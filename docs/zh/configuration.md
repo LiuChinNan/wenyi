@@ -176,7 +176,7 @@ DeepSeek 模型，只要它要求 OpenAI 的 `reasoning_effort` 格式，就应�
 ```yaml
 pipeline:
   review: false
-  polish: true
+  polish: false
   backtranslate_sample: 0
   consistency_qa: false
   rolling_context_segments: 6
@@ -196,13 +196,13 @@ pipeline:
 ```
 
 - `review`：默认关闭；开启后在全书翻译完成时自动执行取证式全书审校。关闭时仍可显式调用 `trans-novel review`。
-- `polish`：翻译后再调用强模型润色，质量可能提升，但显著增加耗时和成本。
+- `polish`：默认关闭；开启后每个翻译批次在落盘前用强档模型内联润色（严格等长契约——结构错误会让整批失败，绝不静默当成成功）。章节级精修仍以独立 `trans-novel polish` 命令为主。
 - `backtranslate_sample`：回译抽检比例，`0` 为关闭。
 - `consistency_qa`：全书完成后进行跨章术语、人称、语气和标点检查。
 - `rolling_context_segments`：每批翻译附带的前文译文段数。
 - `book_understanding`：预扫全书，生成章节梗概和全书概览。
 - `prescan_concurrency`：预扫章节梗概的并发数。
-- `annotation_alignment`：默认开启。EPUB 中存在脚注、尾注等内部链接时，每个含注释的逻辑段在翻译、润色和标点定稿后立即串行调用一次模型定位；超长续段会先重新合并，不含注释的段落不会调用模型。关闭后，译文侧仍保留链接但退化为段末可点击标记；未翻译原文及双语版原文侧保留源 EPUB 中的原始位置。
+- `annotation_alignment`：默认开启。EPUB 中存在脚注、尾注等内部链接时，每个含注释的逻辑段在翻译和标点定稿后立即串行调用一次模型定位；超长续段会先重新合并，不含注释的段落不会调用模型。关闭后，译文侧仍保留链接但退化为段末可点击标记；未翻译原文及双语版原文侧保留源 EPUB 中的原始位置。
 - `review_concurrency`：针对同一份不可变译文快照执行连续审校块和同轮 Fixer 调用的并发上限；设为 `1` 时串行执行。
 - `review_output_retries`：本地 JSON 修复和较大审校块拆分后，单段响应仍缺少有效完成回执时的额外重试次数；设为 `2` 表示连同初次调用最多尝试 3 次。
 - `review_agent_loop`：原有 Reviewer 提示词在成功叶块中发现候选后，允许 Agent Loop 选择性请求证据，再确认、驳回或细化这些候选。
@@ -214,13 +214,23 @@ pipeline:
 - `review_clean_confirmations`：开启影子 Fix 后，需要连续无问题的全书 Review 次数，范围为 `1` 到 `2`，默认 `2`。
 - `glossary_scope`：`chapter` 仅带本章相关术语，`full` 带全量术语表。
 
-`translate` 命令的 `--polish`、`--no-polish`、`--review`、`--no-review`、
+`translate` 命令的 `--review`、`--no-review`、`--polish`、`--no-polish`、
 `--qa`、`--no-qa` 会覆盖对应配置。
 
+`translate` 批内的内联润色是可选项且默认关闭（`pipeline.polish: false`）。
+章节级精修使用命令
+`trans-novel polish INPUT --chapter N [--mode polish|expand|drill]`，
+再用 `trans-novel review INPUT --chapter N` 重新生成该章证据。独立 `polish`
+是精修循环推荐的 mutation stage：它会带快照把译文写回章节状态，保持段
+拓扑不变，每次运行前把整章快照写入
+`state/<书名>/polishes/polish-<时间戳>/before/`。
+
 可使用 `trans-novel review INPUT` 独立执行最终审校。每次调用都会从头审查完整
-译文。Review 只会修改本次运行的影子译文，不会把替换写入正式翻译状态；统一
-结果和内部逐轮记录会保存到 `state/<书名>/reviews/review-<时间戳>/`。
-本次 Review 用量既保存为目录内增量，也会计入本书累计用量。
+译文；配合 `--chapter N` 时工作项只限该章，证据索引仍覆盖全书，并记录 subject
+（章节）与 context（全书）两个 content digest，以便检测过期证据。Review 只会
+修改本次运行的影子译文，不会把替换写入正式翻译状态；统一结果和内部逐轮记录会
+保存到 `state/<书名>/reviews/review-<时间戳>/`。本次 Review 用量既保存为目录内
+增量，也会计入本书累计用量。
 
 ## 输出
 

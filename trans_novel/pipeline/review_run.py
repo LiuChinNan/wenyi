@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import os
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -10,6 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from threading import Lock
 from typing import Any
+
+from .runstore import StageRun, write_json_atomic
 
 
 def review_candidate_id(
@@ -42,45 +43,21 @@ class ReviewOutcome:
         return list(self.result.get("changes") or [])
 
 
-class ReviewRunStore:
+class ReviewRunStore(StageRun):
     """管理一次只读 Review 的结果、事件与逐轮记录。"""
 
+    usage_event_name = "review_usage_recorded"
+
     def __init__(self, book_run_dir: str, *, now: datetime | None = None):
-        moment = (now or datetime.now().astimezone()).astimezone()
-        stamp = moment.strftime("%Y%m%d-%H%M%S-%f")
-        review_root = os.path.join(book_run_dir, "reviews")
-        os.makedirs(review_root, exist_ok=True)
-
-        candidate = os.path.join(review_root, f"review-{stamp}")
-        suffix = 1
-        while True:
-            try:
-                os.makedirs(candidate)
-                break
-            except FileExistsError:
-                candidate = os.path.join(review_root, f"review-{stamp}-{suffix:02d}")
-                suffix += 1
-
-        self.run_dir = candidate
-        self.review_id = os.path.basename(candidate)
-        self.started_at = moment.isoformat(timespec="microseconds")
-        self._event_path = os.path.join(candidate, "events.jsonl")
-        self._event_lock = Lock()
-        self._sequence = 0
+        super().__init__(book_run_dir, prefix="review", root_name="reviews", now=now)
+        self.review_id = self.run_id
         self._result_lock = Lock()
         self._initial_issues: list[dict[str, Any]] = []
         self._dismissed_issues: list[dict[str, Any]] = []
         self._active_round: int | None = None
-        self._reviewed_content_digest = ""
-
-    @staticmethod
-    def _atomic_json(path: str, data: Any) -> None:
-        """把 JSON 原子写入目标路径，避免中断留下半个文件。"""
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = f"{path}.tmp"
-        with open(tmp, "w", encoding="utf-8") as file:
-            json.dump(data, file, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)
+        self._scope: dict[str, Any] = {}
+        self._subject_content_digest = ""
+        self._context_content_digest = ""
 
     def path(self, relative: str) -> str:
         """返回本次 Review 目录内的绝对路径。"""
@@ -102,23 +79,14 @@ class ReviewRunStore:
     def write_json(self, relative: str, data: Any) -> str:
         """原子保存一个逐轮 JSON 并返回绝对路径。"""
         path = self.path(relative)
-        self._atomic_json(path, data)
+        write_json_atomic(path, data)
         return path
 
     def log_event(self, event: str, **data: Any) -> None:
         """线程安全地追加本次 Review 的结构化事件。"""
         if self._active_round is not None:
             data.setdefault("review_round", self._active_round)
-        with self._event_lock:
-            self._sequence += 1
-            row = {
-                "seq": self._sequence,
-                "ts": datetime.now().astimezone().isoformat(timespec="microseconds"),
-                "event": event,
-                **data,
-            }
-            with open(self._event_path, "a", encoding="utf-8") as file:
-                file.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+        super().log_event(event, **data)
 
     def record_initial_issues(
         self,
@@ -201,24 +169,48 @@ class ReviewRunStore:
 
         return sorted(initial, key=position), sorted(dismissed, key=position)
 
-    def start(self, *, reviewed_content_digest: str, metadata: dict[str, Any]) -> None:
-        """在首个模型调用前创建运行中结果并保存运行参数。"""
-        self._reviewed_content_digest = reviewed_content_digest
+    def start(
+        self,
+        *,
+        scope: dict[str, Any],
+        subject_content_digest: str,
+        context_content_digest: str,
+        metadata: dict[str, Any],
+    ) -> None:
+        """在首个模型调用前创建运行中结果并保存运行参数。
+
+        ``scope`` 记录本次 Review 的求值范围（如 ``{"chapter": 3}``；全书审校
+        为 ``{"chapter": None}``）。``content_digests`` 记录 subject（被审范围
+        摘要，章级=该章、全书=全书）与 context（全书摘要），供 freshness 判定。
+        新版 result 不再写顶层 ``reviewed_content_digest`` / ``chapter`` 字段；
+        旧记录保持只读可加载（见 ``RunStore.load_latest_review_result``）。
+        """
+        self._scope = dict(scope)
+        self._subject_content_digest = subject_content_digest
+        self._context_content_digest = context_content_digest
         self.write_json("rounds/metadata.json", metadata)
-        self._atomic_json(
+        write_json_atomic(
             os.path.join(self.run_dir, "result.json"),
             {
                 "review_id": self.review_id,
                 "status": "running",
                 "termination": "not_started",
-                "reviewed_content_digest": reviewed_content_digest,
+                "scope": dict(self._scope),
+                "content_digests": {
+                    "subject": self._subject_content_digest,
+                    "context": self._context_content_digest,
+                },
                 "started_at": self.started_at,
                 "summary": {"issue_count": 0, "change_count": 0},
                 "issues": [],
                 "changes": [],
             },
         )
-        self.log_event("review_started", review_id=self.review_id)
+        self.log_event(
+            "review_started",
+            review_id=self.review_id,
+            chapter=self._scope.get("chapter"),
+        )
 
     def finish(
         self,
@@ -235,7 +227,11 @@ class ReviewRunStore:
             "review_id": self.review_id,
             "status": status,
             "termination": termination,
-            "reviewed_content_digest": self._reviewed_content_digest,
+            "scope": dict(self._scope),
+            "content_digests": {
+                "subject": self._subject_content_digest,
+                "context": self._context_content_digest,
+            },
             "started_at": self.started_at,
             "finished_at": datetime.now().astimezone().isoformat(timespec="microseconds"),
             "summary": dict(summary),
@@ -244,7 +240,7 @@ class ReviewRunStore:
         }
         if error is not None:
             result["error"] = dict(error)
-        self._atomic_json(os.path.join(self.run_dir, "result.json"), result)
+        write_json_atomic(os.path.join(self.run_dir, "result.json"), result)
         self.log_event(
             "review_finished",
             review_id=self.review_id,
@@ -255,7 +251,5 @@ class ReviewRunStore:
         )
         return result
 
-    def save_usage(self, usage: dict[str, Any]) -> None:
-        """保存本次 Review 的 Token 增量。"""
-        self._atomic_json(os.path.join(self.run_dir, "usage.json"), usage)
-        self.log_event("review_usage_recorded", **usage["totals"])
+
+__all__ = ["ReviewOutcome", "ReviewRunStore", "review_candidate_id"]

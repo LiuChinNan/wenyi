@@ -1,7 +1,7 @@
 """编排器：驱动全流程，章级状态机 + 断点续跑。
 
 单章翻译流水线（章内批次**串行**，逐批刷新滚动上下文与术语快照；跨章亦串行传递梗概）：
-  每批：渲染上下文（含前一批刚译出的译文）→ 翻译（对齐保证）→ 润色（可选）→
+  每批：渲染上下文（含前一批刚译出的译文）→ 翻译（对齐保证）→
         含注释逻辑段定稿并串行定位链接 → 术语/称呼/固定表达实时抽取入库 →
         立即供下一批参照。
   章末：其余段落标点规范化 → 全章术语兜底抽取 → 回译抽检 → 落盘标记 done。
@@ -31,7 +31,7 @@ from ..agents.annotation_aligner import (
     AnnotationUnit,
     target_digest,
 )
-from ..agents.polisher import Polisher
+from ..agents.polisher import POLISH_MODES, Polisher
 from ..agents.review_fixer import (
     ProvisionalPatch,
     ReviewFixer,
@@ -57,9 +57,10 @@ from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
+from .polish_run import PolishOutcome, PolishRunStore
 from .review_evidence import BookEvidenceIndex
 from .review_run import ReviewOutcome, ReviewRunStore
-from .runstore import STATUS_DONE, RunStore, slugify
+from .runstore import STATUS_DONE, RunStore, content_digest, slugify
 
 ProgressFn = Callable[[int, int, str], None]
 
@@ -168,29 +169,6 @@ def _review_overlay_digest(
             chapter.index,
             text_index,
             overrides.get((chapter.index, text_index), segment.target or ""),
-        )
-        for chapter in chapters
-        for text_index, segment in enumerate(chapter.text_segments)
-    ]
-    encoded = json.dumps(
-        payload,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
-def _review_content_digest(chapters) -> str:
-    """计算本次 Review 实际读取的正式正文摘要。"""
-    payload = [
-        (
-            chapter.index,
-            text_index,
-            segment.index,
-            segment.anchor or "",
-            segment.kind,
-            segment.source,
-            segment.target or "",
         )
         for chapter in chapters
         for text_index, segment in enumerate(chapter.text_segments)
@@ -1441,8 +1419,8 @@ class Orchestrator:
                 chapter=ci,
                 start_index=batch_start,
                 count=len(b),
-                polished=self.config.pipeline.polish,
                 punctuation_normalized=self._punctuation_enabled(),
+                polished=self.config.pipeline.polish,
                 backtranslate_sample_count=len(res.bt_samples),
                 segments=[
                     {
@@ -1593,9 +1571,16 @@ class Orchestrator:
         review_round: int,
         target_overrides: Mapping[tuple[int, int], str],
         progress: ProgressFn | None = None,
+        review_chapters=None,
     ) -> _ReviewRoundResult:
-        """对同一份只读影子译文完成一轮全书审校和冲突仲裁。"""
-        total = sum(len(chapter.text_segments) for chapter in loaded)
+        """对同一份只读影子译文完成一轮审校和冲突仲裁。
+
+        ``review_chapters`` 限定本轮实际送审的章节（默认全书）；证据索引
+        ``evidence`` 仍为全书，保证章节级审校可引用跨章术语与上下文。
+        """
+        if review_chapters is None:
+            review_chapters = loaded
+        total = sum(len(chapter.text_segments) for chapter in review_chapters)
         done = 0
         review_label = (
             f"全书审校 R{review_round}" if review_round == 1 else f"全书盲审 R{review_round}"
@@ -1603,7 +1588,7 @@ class Orchestrator:
         if progress:
             progress(0, total, review_label)
         raw_issues: list[dict[str, Any]] = []
-        for chapter in loaded:
+        for chapter in review_chapters:
             text_segs = chapter.text_segments
             if self.config.pipeline.glossary_scope == "chapter":
                 source_text = "\n".join(segment.source for segment in text_segs)
@@ -1944,38 +1929,66 @@ class Orchestrator:
         all_terms: list[GlossaryTerm],
         *,
         progress: ProgressFn | None = None,
+        chapter: int | None = None,
     ) -> ReviewOutcome:
         """在只读影子译文上循环 Review→临时 Fix→盲复审。
 
         正式 chapter、manifest 和术语库始终不变。每轮 Fix 只更新内存 overlay
         与本次 Review 目录；下一轮全书 Review 不接收旧问题说明，只读取修改后
         的影子译文。会话摘要、用量与正式事件在结束时持久化。
+
+        ``chapter`` 非 None 时限定工作项：只送审该章段落；证据索引仍为全书。
         """
         manifest = store.load_manifest()
-        pending = [
-            chapter["index"]
-            for chapter in manifest.get("chapters", [])
-            if chapter.get("status") != STATUS_DONE
-        ]
-        if pending:
-            joined = ", ".join(str(index) for index in pending[:10])
-            suffix = "…" if len(pending) > 10 else ""
-            raise ValueError(f"全书审校要求所有章节先完成翻译；仍待翻译章节：{joined}{suffix}")
+        if chapter is not None:
+            chapter_status = next(
+                (
+                    item["status"]
+                    for item in manifest.get("chapters", [])
+                    if item["index"] == chapter
+                ),
+                None,
+            )
+            if chapter_status != STATUS_DONE:
+                raise ValueError(
+                    f"章节 {chapter} 尚未完成翻译（status={chapter_status or 'unknown'}），"
+                    "无法审校。请先完成该章翻译。"
+                )
+        else:
+            pending = [
+                chapter["index"]
+                for chapter in manifest.get("chapters", [])
+                if chapter.get("status") != STATUS_DONE
+            ]
+            if pending:
+                joined = ", ".join(str(index) for index in pending[:10])
+                suffix = "…" if len(pending) > 10 else ""
+                raise ValueError(f"全书审校要求所有章节先完成翻译；仍待翻译章节：{joined}{suffix}")
 
         chapter_rows = manifest.get("chapters", [])
         loaded = [store.load_chapter(item["index"]) for item in chapter_rows]
-        total = sum(len(chapter.text_segments) for chapter in loaded)
+        review_chapters = (
+            [next(c for c in loaded if c.index == chapter)] if chapter is not None else loaded
+        )
+        total = sum(len(chapter.text_segments) for chapter in review_chapters)
         analysis = store.load_analysis() or {}
-        reviewed_content_digest = _review_content_digest(loaded)
+        context_digest = content_digest(loaded)
+        subject_content_digest = (
+            content_digest([review_chapters[0]]) if chapter is not None else context_digest
+        )
+        context_content_digest = context_digest
         debug = ReviewRunStore(store.run_dir)
         debug.start(
-            reviewed_content_digest=reviewed_content_digest,
+            scope={"chapter": chapter},
+            subject_content_digest=subject_content_digest,
+            context_content_digest=context_content_digest,
             metadata={
                 "source_path": manifest.get("source_path"),
                 "title": manifest.get("title"),
                 "source_lang": self.config.source_lang,
                 "target_lang": self.config.target_lang,
                 "chapter_count": len(loaded),
+                "chapter": chapter,
                 "total_segments": total,
                 "config": {
                     "review_concurrency": self.config.pipeline.review_concurrency,
@@ -1998,7 +2011,12 @@ class Orchestrator:
             "review_started",
             review_id=debug.review_id,
             review_dir=debug.run_dir,
-            reviewed_content_digest=reviewed_content_digest,
+            scope={"chapter": chapter},
+            content_digests={
+                "subject": subject_content_digest,
+                "context": context_content_digest,
+            },
+            chapter=chapter,
         )
         usage_before = self.client.usage_summary()
 
@@ -2119,6 +2137,7 @@ class Orchestrator:
                         review_round=review_round,
                         target_overrides=target_overrides,
                         progress=progress,
+                        review_chapters=review_chapters,
                     )
 
                     current_issue_keys = {
@@ -2814,12 +2833,13 @@ class Orchestrator:
         book_synopsis: str = "",
         chapter_digest: str = "",
     ) -> _BatchResult:
-        """单个批次：整批翻译 → 润色。
+        """单个批次：整批翻译。
 
         每段都在自身上下文里翻译，不跨位置复用译文（避免丢失语境信息）。
         全书概览/本章梗概作为恒定前缀注入，让译者把握全局。
         标点规范化在章末统一执行，以维持跨段引号状态。
         LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
+        内联润色由 pipeline.polish 控制（默认关）；章节级精修用独立 polish 命令。
         """
         sources = [s.source for s in batch]
         targets = self.translator.translate_batch(
@@ -2830,11 +2850,14 @@ class Orchestrator:
             book_synopsis=book_synopsis,
             chapter_digest=chapter_digest,
         )
-
         if self.config.pipeline.polish:
-            polished = self.polisher.polish(targets, glossary_terms=terms, style=style)
-            if len(polished) == len(targets):
-                targets = polished
+            # 严格等长契约：结构化错误由 rewrite 上抛，不静默原样返回当成功。
+            targets = self.polisher.rewrite(
+                "polish",
+                targets,
+                glossary_terms=terms,
+                style=style,
+            )
 
         bt_samples: list[tuple[str, str]] = []
         rate = self.config.pipeline.backtranslate_sample
@@ -2852,9 +2875,14 @@ class Orchestrator:
         self,
         input_path: str,
         *,
+        chapter: int | None = None,
         progress: ProgressFn | None = None,
     ) -> dict[str, Any]:
-        """全量执行只读 Review，并保存正式结果、事件与用量。"""
+        """执行只读 Review（全书或指定章），保存正式结果、事件与用量。
+
+        ``chapter`` 非 None 时工作项限该章，证据索引仍为全书；record 存
+        双 digest（subject=章 / context=全书）。
+        """
         store = self._locate_existing_store(input_path, progress=progress)
         with store.lock():
             manifest = store.load_manifest()
@@ -2864,6 +2892,7 @@ class Orchestrator:
                 store,
                 terms,
                 progress=progress,
+                chapter=chapter,
             )
         return {
             "store": store,
@@ -2872,6 +2901,128 @@ class Orchestrator:
             "review_result": outcome.result,
             "review_dir": outcome.run_dir,
         }
+
+    def run_polish(
+        self,
+        input_path: str,
+        *,
+        chapter: int,
+        mode: str = "polish",
+        progress: ProgressFn | None = None,
+    ) -> PolishOutcome:
+        """章节级 polish（mutation stage）：同拓扑改写指定章 target 并记录快照。
+
+        流程（store.lock() 内）：load_chapter → status gate → before 快照 →
+        依 mode 调用 Polisher（等长契约）→ 覆写正文 → after 快照 + 章/全书
+        digest。任何错误在覆写前抛出：stage 标 failed、正文未写、快照即回滚源。
+        """
+        store = self._locate_existing_store(input_path, progress=progress)
+        with store.lock():
+            manifest = store.load_manifest()
+            self._apply_language(manifest.get("source_lang") or self.config.source_lang)
+            chapter_status = next(
+                (
+                    item["status"]
+                    for item in manifest.get("chapters", [])
+                    if item["index"] == chapter
+                ),
+                None,
+            )
+            if chapter_status != STATUS_DONE:
+                raise ValueError(
+                    f"章节 {chapter} 尚未完成翻译（status={chapter_status or 'unknown'}），"
+                    "无法润色。请先完成该章翻译。"
+                )
+            chapter_obj = store.load_chapter(chapter)
+            analysis = store.load_analysis() or {}
+            style = self.analyzer.style_brief(analysis)
+            terms = GlossaryStore.load_terms_readonly(store.glossary_path)
+            if self.config.pipeline.glossary_scope == "chapter":
+                src_text = "\n".join(s.source for s in chapter_obj.text_segments)
+                hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
+                term_snapshot = [t for t in terms if t.source in hit]
+            else:
+                term_snapshot = terms
+
+            if mode not in POLISH_MODES:
+                raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
+
+            targets = [s.target or "" for s in chapter_obj.text_segments]
+            run = PolishRunStore(store.run_dir)
+            run.start(chapter=chapter, before=chapter_obj.to_dict())
+            store.log_event(
+                "polish_started",
+                polish_id=run.polish_id,
+                polish_dir=run.run_dir,
+                chapter=chapter,
+                mode=mode,
+            )
+            usage_before = self.client.usage_summary()
+            try:
+                polished = self.polisher.rewrite(
+                    mode,
+                    targets,
+                    glossary_terms=term_snapshot,
+                    style=style,
+                )
+                for segment, new_target in zip(chapter_obj.text_segments, polished):
+                    segment.target = new_target
+                # 全部校验通过后才覆写正文（原子写，失败不会留下半成品）。
+                store.save_chapter(chapter_obj)
+                run.write_after(chapter_obj.to_dict())
+                subject_digest = content_digest([chapter_obj])
+                loaded = [
+                    store.load_chapter(item["index"]) for item in manifest.get("chapters", [])
+                ]
+                context_digest = content_digest(loaded)
+                result = run.finish(
+                    status="succeeded",
+                    termination="completed",
+                    summary={
+                        "mode": mode,
+                        "segment_count": len(targets),
+                    },
+                    subject_content_digest=subject_digest,
+                    context_content_digest=context_digest,
+                )
+                usage = usage_delta(self.client.usage_summary(), usage_before)
+                run.save_usage(usage)
+                self._flush_usage(store, scope="polish")
+                store.log_event(
+                    "polish_finished",
+                    polish_id=run.polish_id,
+                    polish_dir=run.run_dir,
+                    chapter=chapter,
+                    mode=mode,
+                    status="succeeded",
+                    segment_count=len(targets),
+                    subject_digest=subject_digest,
+                    context_digest=context_digest,
+                )
+                return PolishOutcome(run_dir=run.run_dir, result=result, usage=usage)
+            except Exception as error:  # noqa: BLE001 - 必须记录失败 stage 后保留原始异常
+                usage = usage_delta(self.client.usage_summary(), usage_before)
+                run.save_usage(usage)
+                code = getattr(error, "reason", None) or type(error).__name__
+                run.finish(
+                    status="failed",
+                    termination="error",
+                    summary={"mode": mode, "segment_count": len(targets)},
+                    subject_content_digest="",
+                    context_content_digest="",
+                    error={"code": str(code), "message": str(error)},
+                )
+                self._flush_usage(store, scope="polish")
+                store.log_event(
+                    "polish_finished",
+                    polish_id=run.polish_id,
+                    polish_dir=run.run_dir,
+                    chapter=chapter,
+                    mode=mode,
+                    status="failed",
+                    error=str(error),
+                )
+                raise
 
     def run_steps(
         self,

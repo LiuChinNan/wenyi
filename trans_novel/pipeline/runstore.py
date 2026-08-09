@@ -15,18 +15,72 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from datetime import datetime
+from threading import Lock
 from typing import Any
 
 from ..ingest.models import Chapter, Document
 
 STATUS_PENDING = "pending"
 STATUS_DONE = "done"
+
+
+def content_digest(chapters: Iterable[Chapter]) -> str:
+    """计算一组章节正式正文的 SHA-256 摘要（review/polish 新鲜度判定的 SSOT）。
+
+    payload 固定为 (chapter / text_index / segment.index / anchor / kind /
+    source / target)，全书写/单章写共用同一规则；单章调用传 ``[chapter]``。
+    """
+    payload = [
+        (
+            chapter.index,
+            text_index,
+            segment.index,
+            segment.anchor or "",
+            segment.kind,
+            segment.source,
+            segment.target or "",
+        )
+        for chapter in chapters
+        for text_index, segment in enumerate(chapter.text_segments)
+    ]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def write_json_atomic(path: str, data: Any) -> None:
+    """通过同目录临时文件原子写入格式化 JSON（RunStore/StageRun 共用 SSOT）。"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)  # 原子替换，防写一半中断
+
+
+def _review_scope_chapter(result: dict[str, Any]) -> int | None:
+    """从新旧 Review record 读取记录对应的章号（无章限定时为 None）。
+
+    旧 schema 用顶层 ``chapter`` 字段；新版用 ``scope.chapter``（全书审校为
+    null）。布尔值 / 缺失 / 非法类型一律视为 None。
+    """
+    if "chapter" in result:
+        value = result.get("chapter")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    scope = result.get("scope")
+    if isinstance(scope, dict):
+        value = scope.get("chapter")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return None
 
 
 def slugify(name: str) -> str:
@@ -129,15 +183,6 @@ class RunStore:
 
     # ── 通用 JSON ─────────────────────────────────────────────────────────
     @staticmethod
-    def _write_json(path: str, data) -> None:
-        """通过同目录临时文件原子写入格式化 JSON。"""
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        tmp = path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, path)  # 原子替换，防写一半中断
-
-    @staticmethod
     def _read_json(path: str):
         """读取并解析 UTF-8 JSON 文件。"""
         with open(path, "r", encoding="utf-8") as f:
@@ -178,7 +223,7 @@ class RunStore:
 
     def save_manifest(self, manifest: dict) -> None:
         """原子保存书籍清单和章节状态。"""
-        self._write_json(self.manifest_path, manifest)
+        write_json_atomic(self.manifest_path, manifest)
 
     def load_manifest(self) -> dict:
         """读取书籍清单和章节状态。"""
@@ -201,16 +246,20 @@ class RunStore:
     # ── 章 ────────────────────────────────────────────────────────────────
     def save_chapter(self, chapter: Chapter) -> None:
         """原子保存一个章节的源文、译文和阶段元数据。"""
-        self._write_json(self.chapter_path(chapter.index), chapter.to_dict())
+        write_json_atomic(self.chapter_path(chapter.index), chapter.to_dict())
 
     def load_chapter(self, ci: int) -> Chapter:
         """读取并校验指定章节状态。"""
         return Chapter.from_dict(self._read_json(self.chapter_path(ci)))
 
+    def chapter_digest(self, ci: int) -> str:
+        """计算单章正式正文摘要，用于 review 新鲜度比较（委托 ``content_digest`` SSOT）。"""
+        return content_digest([self.load_chapter(ci)])
+
     # ── 上下文 / 分析 / 报告 ──────────────────────────────────────────────
     def save_context(self, data: dict) -> None:
         """原子保存滚动上下文快照。"""
-        self._write_json(self.context_path, data)
+        write_json_atomic(self.context_path, data)
 
     def load_context(self) -> dict | None:
         """读取滚动上下文；文件尚不存在时返回 None。"""
@@ -218,7 +267,7 @@ class RunStore:
 
     def save_analysis(self, data: dict) -> None:
         """原子保存全书分析和概览数据。"""
-        self._write_json(self.analysis_path, data)
+        write_json_atomic(self.analysis_path, data)
 
     def load_analysis(self) -> dict | None:
         """读取全书分析；文件尚不存在时返回 None。"""
@@ -226,18 +275,23 @@ class RunStore:
 
     def save_report(self, data: dict) -> None:
         """原子保存质量检查报告。"""
-        self._write_json(self.report_path, data)
+        write_json_atomic(self.report_path, data)
 
     def save_usage(self, data: dict) -> None:
         """原子保存本书累计 token 用量。"""
-        self._write_json(self.usage_path, data)
+        write_json_atomic(self.usage_path, data)
 
     def load_usage(self) -> dict | None:
         """读取累计 token 用量；文件尚不存在时返回 None。"""
         return self._read_json(self.usage_path) if os.path.isfile(self.usage_path) else None
 
-    def load_latest_review_result(self) -> dict[str, Any] | None:
-        """按目录时间顺序读取最近一次完整或失败的 Review 结果。"""
+    def load_latest_review_result(self, *, chapter: int | None = None) -> dict[str, Any] | None:
+        """按目录时间顺序读取最近一次完整或失败的 Review 结果。
+
+        传入 ``chapter`` 时只返回该章最近一次记录：兼容旧 record 的顶层
+        ``chapter`` 字段与新版 ``scope.chapter``（全书 Review 的 chapter 为
+        null，不参与章级匹配）；不传则返回全局最近一次。
+        """
         if not os.path.isdir(self.reviews_dir):
             return None
         for name in sorted(os.listdir(self.reviews_dir), reverse=True):
@@ -250,8 +304,11 @@ class RunStore:
                 result = self._read_json(path)
             except (OSError, json.JSONDecodeError, TypeError):
                 continue
-            if isinstance(result, dict):
-                return result
+            if not isinstance(result, dict):
+                continue
+            if chapter is not None and _review_scope_chapter(result) != chapter:
+                continue
+            return result
         return None
 
     # ── 批次恢复检查点 ────────────────────────────────────────────────────
@@ -305,3 +362,82 @@ class RunStore:
                 self._batch_glossary_event_cache.setdefault(chapter, set()).add(
                     self.batch_glossary_key(start, count)
                 )
+
+
+class StageRun:
+    """一次独立 stage 运行的轻量共用骨架。
+
+    负责 stage 目录创建（``<root_name>/<prefix>-<stamp>``，同名戳自动加后缀）、
+    原子 JSON 写入、线程安全 JSONL 事件、usage.json 与 result.json 骨架。
+    目录命名与事件格式同构（review → reviews/，polish → polishes/）。
+
+    ReviewRunStore 与 PolishRunStore 都继承本类。硬边界：抽取不得改变
+    review 产物格式与既有测试（由 review 测试套件守护）。
+    """
+
+    usage_event_name = "stage_usage_recorded"
+
+    def __init__(
+        self,
+        book_run_dir: str,
+        *,
+        prefix: str,
+        root_name: str,
+        now: datetime | None = None,
+    ):
+        moment = (now or datetime.now().astimezone()).astimezone()
+        stamp = moment.strftime("%Y%m%d-%H%M%S-%f")
+        root = os.path.join(book_run_dir, root_name)
+        os.makedirs(root, exist_ok=True)
+
+        candidate = os.path.join(root, f"{prefix}-{stamp}")
+        suffix = 1
+        while True:
+            try:
+                os.makedirs(candidate)
+                break
+            except FileExistsError:
+                candidate = os.path.join(root, f"{prefix}-{stamp}-{suffix:02d}")
+                suffix += 1
+
+        self.run_dir = candidate
+        self.run_id = os.path.basename(candidate)
+        self.started_at = moment.isoformat(timespec="microseconds")
+        self._event_path = os.path.join(candidate, "events.jsonl")
+        self._event_lock = Lock()
+        self._sequence = 0
+
+    def write_result(self, result: dict[str, Any]) -> None:
+        """原子保存本次 stage 的 result.json。"""
+        write_json_atomic(os.path.join(self.run_dir, "result.json"), result)
+
+    def log_event(self, event: str, **data: Any) -> None:
+        """线程安全地追加本次 stage 的结构化事件。"""
+        with self._event_lock:
+            self._sequence += 1
+            row = {
+                "seq": self._sequence,
+                "ts": datetime.now().astimezone().isoformat(timespec="microseconds"),
+                "event": event,
+                **data,
+            }
+            with open(self._event_path, "a", encoding="utf-8") as file:
+                file.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def save_usage(self, usage: dict[str, Any]) -> None:
+        """保存本次 stage 的 Token 增量到 usage.json 并记录事件。"""
+        write_json_atomic(os.path.join(self.run_dir, "usage.json"), usage)
+        totals = usage.get("totals")
+        if isinstance(totals, dict):
+            self.log_event(self.usage_event_name, **totals)
+
+
+__all__ = [
+    "STATUS_DONE",
+    "STATUS_PENDING",
+    "RunStore",
+    "StageRun",
+    "content_digest",
+    "slugify",
+    "write_json_atomic",
+]

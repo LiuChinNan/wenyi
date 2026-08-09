@@ -142,6 +142,33 @@ finally:
 
 `manifest.json` 中每个章节有 `status` 字段（`STATUS_PENDING`/`STATUS_DONE`），`pending_chapters()` 返回未完成章节 (`pipeline/runstore.py:187-199`)。
 
+### Stage 共用基底 `StageRun`（runstore.py）
+
+`ReviewRunStore` 与 `PolishRunStore` 共用 `runstore.py` 的 `StageRun` 基底（目录命名、原子 JSON、events、usage、result status 骨架）。**run 目录命名用 `prefix-root` stamp**（如 `review-<ts>` / `polish-<ts>`），避免复数拼写 bug（`polishs` 错字曾出现）：
+
+```python
+# pipeline/runstore.py — StageRun.__init__ 命名
+candidate = os.path.join(root, f"{prefix}-{stamp}")
+```
+
+抽取规则：若共用基底改动既有 stage（review）的产物格式 → **停止泛化**，新 stage 独立小实作（复用 `_write_json` / event 模式），既有产物格式是硬边界。
+
+### run 目录布局：`before/` + `after/`（mutation stage）
+
+mutation stage（`polish`）覆写正文前把整章快照写入 `before/chapter.json`（回滚源，state/ gitignored → 快照即唯一回滚），覆写后写 `after/chapter.json` + result（status/error/digests）：
+
+```
+state/<book>/polishes/polish-<ts>/
+├── before/chapter.json   # 覆写前整章（回滚源）
+├── after/chapter.json    # 覆写后整章
+├── result.json           # status / termination / summary / error / digests
+├── events.jsonl
+└── usage.json
+```
+
+- content digest：`content_digest(chapters)` 是单章与全书共同 SSOT；`RunStore.chapter_digest(ci)` 仅委托此函数。review record 的 `content_digests.subject`（章节）与 `content_digests.context`（全书）用于 freshness 判定；polish 后前者不匹配 → stale 可侦测。
+- **正文只在全部校验通过后写**：任何错误在覆写前抛出，run 标 failed、`result.json` 写 `error`。
+
 ---
 
 ## Naming Conventions
@@ -165,3 +192,5 @@ STATUS_DONE = "done"
 - **忽略事务回滚**：写操作必须 `try/except` + `rollback`，否则 `BEGIN IMMEDIATE` 后异常会留下半提交状态 (`glossary/store.py:332-334`)。
 - **直接修改术语库文件**：Review 阶段只读快照通过 `load_terms_readonly` 复制临时文件 (`glossary/store.py:220-266`)，不应直接打开书籍 `glossary.db`。
 - **在 JSON state 中存二进制或大对象**：state 目录仅存元数据 + 索引，输入缓存放在 `source/` 子目录 (`runstore.py:1-14`)。
+- **run 目录复数拼写错误**：stage run 目录名用 `StageRun` 基底的 `prefix-root` stamp（`review-<ts>`/`polish-<ts>`），不要手写复数形式（`polishs` 错字曾导致目录不匹配）。
+- **mutation stage 不写 before 快照**：覆写正文（`polish`）前必须把整章快照到 `before/chapter.json`（state/ gitignored → 快照即唯一回滚），否则无法回滚。

@@ -39,7 +39,7 @@ class TestConfigFileCreation(unittest.TestCase):
             self.assertFalse(cfg.output.bilingual_preserve_source_style)
             self.assertTrue(cfg.output.about_page)
             self.assertFalse(cfg.pipeline.review)
-            self.assertTrue(cfg.pipeline.polish)
+            self.assertFalse(cfg.pipeline.polish)
             self.assertEqual(cfg.pipeline.backtranslate_sample, 0.0)
             self.assertFalse(cfg.pipeline.consistency_qa)
             self.assertTrue(cfg.pipeline.annotation_alignment)
@@ -71,7 +71,7 @@ class TestConfigFileCreation(unittest.TestCase):
         cfg = Config.from_dict({"pipeline": {"review": False}})
 
         self.assertFalse(cfg.pipeline.review)
-        self.assertTrue(cfg.pipeline.polish)
+        self.assertFalse(cfg.pipeline.polish)
         self.assertEqual(cfg.pipeline.backtranslate_sample, 0.0)
         self.assertFalse(cfg.pipeline.consistency_qa)
         self.assertTrue(cfg.pipeline.annotation_alignment)
@@ -89,6 +89,11 @@ class TestConfigFileCreation(unittest.TestCase):
         cfg = Config.from_dict({"output": {"about_page": False}})
 
         self.assertFalse(cfg.output.about_page)
+
+    def test_pipeline_polish_yaml_override(self):
+        cfg = Config.from_dict({"pipeline": {"polish": True}})
+
+        self.assertTrue(cfg.pipeline.polish)
 
     def test_compatible_reasoning_style_is_loaded(self):
         cfg = Config.from_dict(

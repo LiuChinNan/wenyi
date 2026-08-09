@@ -134,7 +134,7 @@ def _config(state_dir: str):
                 "provider": "fake",
                 "tiers": {"strong": {"model": "p"}, "cheap": {"model": "f"}},
             },
-            "pipeline": {"review": True, "polish": True, "backtranslate_sample": 0.0},
+            "pipeline": {"review": True, "backtranslate_sample": 0.0},
             "paths": {"state_dir": state_dir},
         }
     )
@@ -184,7 +184,7 @@ class TestAssembleText(unittest.TestCase):
             self.assertEqual(os.path.dirname(out), os.path.join(d, "output"))
             with open(out, encoding="utf-8") as f:
                 content = f.read()
-            self.assertIn("润0", content)  # 译文已写入
+            self.assertIn("译0", content)  # 译文已写入
 
     def test_about_page_is_not_written_when_opf_cannot_reference_it(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -258,7 +258,7 @@ class TestAssembleText(unittest.TestCase):
             doc = load_document(out, "ja", "zh")
             self.assertGreaterEqual(len(doc.chapters), 2)
             alltext = "".join(s.source for c in doc.chapters for s in c.text_segments)
-            self.assertIn("润", alltext)
+            self.assertIn("译", alltext)
 
 
 class TestAssembleEpub(unittest.TestCase):
@@ -1085,7 +1085,7 @@ Isaac Asimov<br/><br/>Tales of the Black Widowers<br/>
                 html = z.read("OEBPS/ch1.xhtml").decode("utf-8")
                 about = z.read("OEBPS/trans-novel-about.xhtml").decode("utf-8")
                 opf = BeautifulSoup(z.read("OEBPS/content.opf"), "xml")
-            self.assertIn("润0", html)  # 译文已替换
+            self.assertIn("译0", html)  # 译文已替换
             self.assertNotIn("data-tn-id", html)  # 占位标记已清除
             self.assertNotIn("綾小路は教室", html)  # 原文已被替换
             self.assertIn("关于此翻译", about)

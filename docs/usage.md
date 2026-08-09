@@ -127,9 +127,9 @@ uv run trans-novel translate book.epub --format txt
 uv run trans-novel prepare book.epub
 uv run trans-novel translate book.pdf
 
-# Override polishing, final review, and whole-book QA settings
-uv run trans-novel translate book.epub --polish --review --qa
-uv run trans-novel translate book.epub --no-polish --no-review --no-qa
+# Override final review, in-line polish, and whole-book QA settings
+uv run trans-novel translate book.epub --review --polish --qa
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa
 
 # Produce both editions, or only the bilingual edition
 uv run trans-novel translate book.epub --bilingual
@@ -147,16 +147,22 @@ uv run trans-novel translate book.epub
 uv run trans-novel status book.epub
 ```
 
-Changing polishing settings does not automatically rerun translation batches that
-are already complete. Review is different: every `review` invocation rechecks the
-complete translated book and creates a new timestamped read-only review run.
-Use a new state directory or remove the corresponding state only when you
-intentionally want a fresh translation.
+Completed translation batches are not automatically rerun. Review is different:
+every `review` invocation rechecks the complete translated book (or only the
+selected chapter with `--chapter N`) and creates a new timestamped read-only
+review run. If the chapter text changed after the last review (for example after
+a `polish` run), the old review is detected as stale by its content digest and a
+hint is printed. Use a new state directory or remove the corresponding state
+only when you intentionally want a fresh translation.
 
 ## Independent stages and glossary management
 
 ```bash
 uv run trans-novel review book.epub
+uv run trans-novel review book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3 --mode expand
+uv run trans-novel polish book.epub --chapter 3 --mode drill
 uv run trans-novel glossary list book.epub
 uv run trans-novel glossary conflicts book.epub
 uv run trans-novel glossary resolve book.epub "source term" "chosen translation"
@@ -178,6 +184,28 @@ delta, an event stream, and internal round traces to
 `state/<book>/reviews/review-<timestamp>/`. The same usage delta is also added once
 to the book's cumulative `usage.json`; `report.json` contains only a compact
 read-only review summary.
+
+`review --chapter N` limits the work items to chapter N while the evidence index
+still covers the whole book, so cross-chapter terminology and context stay
+available. Each run records `scope: {"chapter": N}` and
+`content_digests.subject` for the reviewed chapter plus `content_digests.context`
+for the whole book. If the chapter text changed since the last review (for
+example after a `polish` run), the subject digest no longer matches and the CLI
+prints a stale hint.
+
+Standalone `polish` writes translated text back into one chapter with a
+before/after snapshot. It targets exactly one chapter (`--chapter N`) and keeps the segment
+topology unchanged — segment count, index, anchor, and source are never
+modified, only each segment's `target` text. Three modes share one equal-length
+contract: `polish` (default) improves literary fluency while preserving meaning,
+`expand` adds concepts and detail inside a segment using newline-separated
+paragraphs (rendered as `<br>` in assembled EPUB output), and `drill` trims
+redundancy and over-conceptualization without deleting segments. Before every
+run the whole chapter is snapshotted to
+`state/<book>/polishes/polish-<timestamp>/before/` (the rollback source), and
+the after snapshot plus content digests are recorded next to it. When the model
+output fails validation, the error is raised, the run is marked failed, and the
+chapter text is not written.
 
 `qa` and `report` collect problems without modifying translated text. `assemble`
 rebuilds output from existing state without calling the model again.

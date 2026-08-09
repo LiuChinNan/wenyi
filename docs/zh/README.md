@@ -42,7 +42,7 @@
 | 逐段翻译，彼此孤立，缺乏上下文 | 全书预扫 + 逐章梗概 + 滚动上下文 |
 | 术语靠人工事后整理 | 翻译中实时抽取专有名词，自动检测译法冲突，立即影响后续批次 |
 | 一次性翻译，中断即作废 | 批次检查点 + 章节状态记录，任意中断后重新执行同一命令即可续跑 |
-| 模型直出，无系统性质控 | 翻译 → 润色 → 章末回译抽检 → 最终审校 → 跨章一致性 QA |
+| 模型直出，无系统性质控 | 翻译 → 全书审校 → 章节润色循环 → 最终审校 → 跨章一致性 QA |
 
 文译为**长文本**设计 —— 长篇小说、社科专著、纪实文学……
 
@@ -52,7 +52,7 @@
 
 - **全书理解** — 翻译前预扫源文，生成逐章梗概和全书概览，注入每批翻译上下文
 - **实时术语闭环** — 翻译中自动提取人名、地名、术语和固定表达；检测译法冲突并提示人工裁决
-- **多阶段质量保证** — 可选润色（强档模型重译）、全书最终 AI 审校、回译抽检、跨章一致性 QA
+- **多阶段质量保证** — 章节润色循环（polish / expand / drill，强档模型）、全书最终 AI 审校、回译抽检、跨章一致性 QA
 - **断点续跑** — 批次级检查点、章节状态记录和原子状态写入；任意中断后重新执行同一命令即可续跑
 - **多种 LLM 支持** — DeepSeek、OpenAI、OpenRouter、Google Gemini、Ollama、vLLM，以及通用 OpenAI 兼容端点
 - **原生 EPUB 回填** — 基于原书 XHTML 模板替换译文片段，尽量保留原书样式、图片、目录和锚点
@@ -102,10 +102,14 @@ uv run trans-novel translate book.epub
 # 3. 独立审校 — 基于最终术语库的逐章审校
 uv run trans-novel review book.epub
 
-# 4. 一致性 QA
+# 4. 章节润色循环 — 逐章精修并重审（可选、可反复）
+uv run trans-novel polish book.epub --chapter 3 --mode polish   # 或 expand / drill
+uv run trans-novel review book.epub --chapter 3                 # 重新生成该章证据
+
+# 5. 一致性 QA
 uv run trans-novel qa book.epub
 
-# 5. 查看进度
+# 6. 查看进度
 uv run trans-novel status book.epub
 ```
 
@@ -120,8 +124,8 @@ uv run trans-novel translate book.epub
 ### 命令行覆盖
 
 ```bash
-uv run trans-novel translate book.epub --polish --review --qa     # 启用全部质量阶段
-uv run trans-novel translate book.epub --no-polish                 # 关闭润色
+uv run trans-novel translate book.epub --review --polish --qa   # 启用最终审校、内联润色与 QA
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa   # 同时关闭
 uv run trans-novel translate book.epub --bilingual                 # 同时生成双语版
 uv run trans-novel translate book.epub --chapter 0                 # 仅翻译第一章（索引从 0 开始）
 uv run trans-novel translate book.epub --format txt                # 导出为纯文本
@@ -134,10 +138,19 @@ uv run trans-novel translate book.epub --format txt                # 导出为�
 uv run trans-novel review book.epub
 ```
 
+`translate` 批内的内联润色同样默认关闭。设置 `pipeline.polish: true`
+（或传 `--polish`）会在每个批次落盘前用强档模型润色；严格等长契约意味着任何
+结构错误都会让整批失败，而不是静默写入未润色的正文。章节级精修仍使用独立的
+`polish` 命令。
+
 每次 Review 都会从头全量运行，并发检查文本块，并可按需获取跨章证据后处理互相
 矛盾的一致性建议。确认的问题可生成仅限本次运行的完整单段影子修订；下一轮从头盲审
 只会看到影子译文，不会收到上一轮的问题说明。正式译文和正式状态始终不变，修订、
 复审结果及未解决建议集中写入 `state/<书名>/reviews/review-<时间戳>/result.json`。
+
+使用 `--chapter N` 可只审校单章：工作项限该章，证据索引仍覆盖全书。若上次审校后
+正文被改动（例如执行过 `polish`），记录的 content digest 不再匹配，CLI 会先提示
+证据过期再重新生成。
 
 ---
 
@@ -164,7 +177,7 @@ flowchart TD
 
     subgraph T[逐章翻译]
         E[注入上下文并翻译一个批次]
-        E --> F[润色并保存译文]
+        E --> F[保存译文]
         F --> FA[立即串行定位含注释逻辑段<br/>关闭或无注释时跳过]
         FA --> G[抽取术语并刷新术语快照]
         G --> H{还有待译批次？}
@@ -175,7 +188,11 @@ flowchart TD
     end
 
     J --> K[可选并行全书审校<br/>使用完整术语库]
-    K --> N{存在确认问题且<br/>仍有修订轮次？}
+    K --> KP{需要润色章节？}
+    KP -- 是 --> PL[polish --chapter N<br/>polish / expand / drill]
+    PL --> KR[review --chapter N<br/>重新生成章节证据]
+    KR --> KP
+    KP -- 否 --> N{存在确认问题且<br/>仍有修订轮次？}
     N -- 是 --> O[基于同一固定快照<br/>生成临时影子修订]
     O --> K
     N -- 否或达到停止条件 --> P[保存只读问题<br/>与修改建议]
@@ -184,6 +201,11 @@ flowchart TD
 ```
 
 启用全书理解时，预扫阶段按可配置并发数并行执行，并且幂等可续跑——已完成的梗概会跨运行复用。翻译过程中，每批获得最新的术语快照和已译上下文，确保代词、术语和语气跨章一致。
+
+独立 `polish` 命令会带 before/after 快照写回一章正文。每次运行保持段拓扑不变——段数、index、
+anchor、source 全部不动；`expand` 在段内用换行分隔的新段补充细节（成稿渲染为
+`<br>`），`drill` 收紧文字但不删段。运行前后会把整章快照写入
+`state/<书名>/polishes/polish-<时间戳>/`，`before` 快照即回滚源。
 Review Fixer 同样会获得风格指南、全书概览、本章梗概、相关术语及邻近原译文，
 以保持全书风格；它生成的替换只存在于本次运行的影子译文中。
 
@@ -193,7 +215,7 @@ Review Fixer 同样会获得风格指南、全书概览、本章梗概、相关�
 
 - [使用指南](usage.md) — 安装、Windows 使用、输入输出、断点续跑和独立工作流阶段
 - [配置说明](configuration.md) — 模型提供商、源语言、流水线开关、切分与路径配置
-- [翻译流程](pipeline.md) — 预扫、术语、上下文、润色、审校和断点续跑如何协作
+- [翻译流程](pipeline.md) — 预扫、术语、上下文、润色循环、审校和断点续跑如何协作
 - [贡献指南](CONTRIBUTING.md) — 开发、测试和贡献要求
 
 公版书翻译生成的状态目录可在 [wenyi-bookcase](https://github.com/BigDawnGhost/wenyi-bookcase) 查看，也欢迎提交分享。请勿提交或分享无授权的版权文本、私人书籍或包含敏感信息的 `state/` 目录。

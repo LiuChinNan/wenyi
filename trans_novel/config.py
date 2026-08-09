@@ -50,8 +50,8 @@ segment:
 # ── 流水线开关（质量/成本平衡）───────────────────────────────────────────
 pipeline:
   review: false # 默认关闭；开启后在全书翻译完成后自动执行最终审校
+  polish: false # 默认关闭；开启后 translate 批内内联润色（强档，等长契约）；章节级精修用独立 polish 命令
   align_retry_limit: 2
-  polish: true # 润色（强档）：等于用 pro 把全书再翻一遍，最烧钱；默认开
   backtranslate_sample: 0 # 回译抽检比例（0 关闭）
   consistency_qa: false # 全书跨章一致性收尾扫描
   rolling_context_segments: 6 # 注入的前文译文尾段数
@@ -121,8 +121,8 @@ class SegmentConfig(BaseModel):
 
 class PipelineConfig(BaseModel):
     review: bool = False
+    polish: bool = False  # 默认关；translate 批内内联润色（强档），开启后每批译文润色；章节级精修用独立 polish 命令
     align_retry_limit: int = 2  # 批次翻译段数不符时的整批重试次数，超限后逐段兜底
-    polish: bool = True  # 默认开：润色=用强档把全书再翻一遍，可在配置中关闭以节省成本
     backtranslate_sample: float = 0.0
     consistency_qa: bool = False
     rolling_context_segments: int = 6

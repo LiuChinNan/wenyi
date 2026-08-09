@@ -11,11 +11,12 @@
 -> 预扫整书，生成章节梗概和全书概览
 -> 分析样章，建立初始术语表和风格指南
 -> 按章、按批翻译
--> 可选润色每个已完成批次
+-> 可选逐批内联润色（pipeline.polish，默认关）
 -> 每个含注释的 EPUB 逻辑段完成后立即串行定位链接
 -> 实时抽取和更新术语
 -> 章末规范化其余段落标点
 -> 可选执行取证式全书审校
+-> 逐章循环：润色该章（polish / expand / drill），再重审该章
 -> 可选全书一致性 QA
 -> 生成报告
 -> 回填并组装指定格式的成品
@@ -36,9 +37,10 @@
 ## 质量控制
 
 - **段数对齐**：模型必须返回与输入等长的 JSON 数组；失败会重试，仍失败时逐段兜底。
-- **润色**：不改变原意和段落数量的前提下提升中文流畅度。
+- **逐批内联润色（可选）**：`pipeline.polish`（默认 `false`）会在每个翻译批次落盘前用强档模型润色。它与独立命令共用严格等长契约，结构错误会让整批失败，而不是静默写入未润色的正文。章节级精修仍以独立 `polish` 命令为主。
+- **章节润色循环**：独立 `polish` 命令会带 before/after 快照写回一章译文。它一次只处理一章（`--chapter N`），且从不改变段拓扑——段数、index、anchor、source 全部不动，只改写每个段的 `target` 文字。三种模式共用同一个等长契约：`polish`（默认）在不改原意的前提下提升中文流畅度；`expand` 在段内用换行分隔的新段补充概念与细节（成稿 EPUB 中渲染为 `<br>`）；`drill` 收紧冗余与过度概念，但不删段。每次运行前都会先快照整章，`before/` 快照即回滚源。
 - **标点规范化**：统一为简体中文大陆常用全角标点。
-- **EPUB 注释定位**：解析时从待译源文中移除已识别的脚注号，同时保留具有正文含义的上下标；每个含注释的逻辑段完成翻译、润色和标点定稿后，立即串行调用一次模型并落盘原始 `a/sup/href/id/class` 的定位结果。超长续段会先重新合并，无关段落不产生调用。定位过程不得改动译文；失败时降级为段末可点击标记，不会静默丢链接。未翻译原文和双语版原文侧直接保留源 EPUB 中的注释位置。该元数据格式引入前创建的 EPUB 状态需从源书重新准备。
+- **EPUB 注释定位**：解析时从待译源文中移除已识别的脚注号，同时保留具有正文含义的上下标；每个含注释的逻辑段完成翻译和标点定稿后，立即串行调用一次模型并落盘原始 `a/sup/href/id/class` 的定位结果。超长续段会先重新合并，无关段落不产生调用。定位过程不得改动译文；失败时降级为段末可点击标记，不会静默丢链接。未翻译原文和双语版原文侧直接保留源 EPUB 中的注释位置。该元数据格式引入前创建的 EPUB 状态需从源书重新准备。
 - **Agent Review**：全部章节翻译完成后才开始，并使用最终术语库。章节按连续文本块并发执行原有 Reviewer 提示词。每次响应都必须以“实际审校段数 + `complete: true`”作为末尾完成回执。单纯的 JSON 语法损坏会先用 `json-repair` 在本地修复；缺少或不符合预期的回执只会递归拆分受影响的审校块，单段最多尝试 `1 + review_output_retries` 次。
 - **选择性取证循环**：成功完成初审的叶块若产生候选问题，且开启 `review_agent_loop`，有界 Agent Loop 会确认、驳回或细化候选，也可补充当前块内的问题。它能按原文或别名读取单个术语条目，按首次、中间、末次或第 N 次请求术语命中，获取指定段落的相邻原译文，以及有限的全书概览、章节梗概和风格信息，无需给每个请求注入整本书或全量术语表。循环默认使用 `strong` 档，并必须在最多 `review_agent_max_evidence_rounds` 轮取证后给出结论。
 - **跨块仲裁**：所有并发块完成后，同一术语、人称或固定表达若出现互相矛盾的一致性建议，可再交给终局仲裁器。最终建议集会保守地把所有落选建议统一改写为胜出值；所有被替代的旧建议仍保留在逐轮记录中，不会修改术语库或正文。
@@ -53,8 +55,9 @@ uv run trans-novel review book.epub
 ```
 
 即使关闭 `pipeline.review`，显式调用上述命令仍会执行审校。每次运行都会从头
-审查完整译文。它只会更新本次运行内存中的影子译文，不会修改章节 JSON、manifest
-或术语库。最终结果、本次用量、事件和内部逐轮记录写入：
+审查完整译文；配合 `--chapter N` 时工作项只限该章，证据索引仍覆盖全书，跨章
+术语与上下文照常可用。它只会更新本次运行内存中的影子译文，不会修改章节 JSON、
+manifest 或术语库。最终结果、本次用量、事件和内部逐轮记录写入：
 
 ```text
 state/<书名>/reviews/review-YYYYMMDD-HHMMSS-ffffff/
@@ -71,6 +74,29 @@ state/<书名>/reviews/review-YYYYMMDD-HHMMSS-ffffff/
 包括 `clean_confirmed`、`max_rounds`、`no_progress`、`cycle_detected`
 和 `unresolved_fixes`（已确认问题未获得有效补丁时，即使后续 Reviewer
 漏报也不会被当成 clean）。
+
+## 润色循环与审校新鲜度
+
+管线的约定是：translate 与 polish 都是 mutation stage，`review` 与 `qa` 只读求值。
+stage 之间的契约是 content digest，而不是执行顺序。
+每次审校记录一个 `scope`（求值范围，如 `{"chapter": 3}`；全书审校为
+`{"chapter": null}`）与 `content_digests`——`subject`（被审范围摘要，章级=该章、
+全书=全书）与 `context`（全书摘要）。当 `polish` 改动某章后，下一次章节级审校会发现
+旧 subject digest 与当前章节不再匹配，先提示证据过期再重新生成。旧审校记录保持
+只读，不会自动删除。
+
+反复精修可循环执行：
+
+```bash
+uv run trans-novel polish book.epub --chapter 3 --mode polish   # 或 expand / drill
+uv run trans-novel review book.epub --chapter 3                 # 重新生成该章证据
+```
+
+润色目录位于 `state/<书名>/polishes/polish-<时间戳>/`，包含
+`before/chapter.json`（回滚源）、`after/chapter.json`、`result.json`、
+`events.jsonl` 与 `usage.json`。polish 的 `result.json` 与审校记录同构：
+`scope`（`{"chapter": N}`）与 `content_digests`（`subject`=润色后该章摘要、
+`context`=润色后全书摘要）。
 
 ## 断点续跑
 

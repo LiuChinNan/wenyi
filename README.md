@@ -42,7 +42,7 @@ Whole-book analysis · Real-time glossary · Multi-stage review
 | Segments translated in isolation, unaware of surrounding content | Whole-book prescan with chapter digests and rolling context |
 | Glossary managed manually or as an afterthought | Real-time term extraction with conflict detection, fed back into subsequent batches |
 | Single-pass translation, fragile to interruptions | Batch checkpoints and chapter status tracking: resume any interrupted run with the same command |
-| Raw model output, no systematic quality process | Translate → polish → chapter-level backtranslation sampling → final review → consistency QA |
+| Raw model output, no systematic quality process | Translate → whole-book review → chapter-level polish loop → final review → consistency QA |
 
 Wenyi is designed for **long-form texts** — novels, social-science monographs, narrative nonfiction, and more.
 
@@ -52,7 +52,7 @@ Wenyi is designed for **long-form texts** — novels, social-science monographs,
 
 - **Whole-book understanding** — prescans the source before translation, creating per-chapter digests and a book-level synopsis injected into every batch
 - **Real-time glossary** — extracts proper names, terms, and recurring expressions as translation progresses; detects conflicting translations and surfaces them for resolution
-- **Multi-stage quality** — optional polishing (strong model), final AI review, backtranslation sampling, and cross-chapter consistency QA
+- **Multi-stage quality** — chapter-level polish loop (polish / expand / drill, strong model), final AI review, backtranslation sampling, and cross-chapter consistency QA
 - **Resumability** — batch-level checkpoints, chapter status tracking, and atomic state writes; interrupt at any point and resume with the same command
 - **Multiple LLM providers** — DeepSeek, OpenAI, OpenRouter, Google Gemini, Ollama, vLLM, and generic OpenAI-compatible endpoints
 - **Native EPUB preservation** — writes translated text back into the original XHTML templates and attempts to preserve styles, images, TOC, and anchors
@@ -102,10 +102,14 @@ uv run trans-novel translate book.epub
 # 3. Review — independent final review against the completed glossary
 uv run trans-novel review book.epub
 
-# 4. Consistency QA
+# 4. Chapter polish loop — refine and re-review one chapter at a time (optional, repeatable)
+uv run trans-novel polish book.epub --chapter 3 --mode polish   # or expand / drill
+uv run trans-novel review book.epub --chapter 3                 # regenerate chapter evidence
+
+# 5. Consistency QA
 uv run trans-novel qa book.epub
 
-# 5. Check progress
+# 6. Check progress
 uv run trans-novel status book.epub
 ```
 
@@ -120,8 +124,8 @@ uv run trans-novel translate book.epub
 ### Command-line overrides
 
 ```bash
-uv run trans-novel translate book.epub --polish --review --qa     # enable all quality stages
-uv run trans-novel translate book.epub --no-polish                 # disable polishing
+uv run trans-novel translate book.epub --review --polish --qa   # enable final review, inline polish, and QA
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa     # disable them
 uv run trans-novel translate book.epub --bilingual                 # produce both editions
 uv run trans-novel translate book.epub --chapter 0                 # translate the first chapter (indices start at 0)
 uv run trans-novel translate book.epub --format txt                # export as plain text
@@ -135,6 +139,12 @@ reached its final state, or run Agent Review independently:
 uv run trans-novel review book.epub
 ```
 
+In-line polishing inside `translate` batches is also disabled by default. Set
+`pipeline.polish: true` (or pass `--polish`) to polish every batch with the
+strong model before it is saved; the strict equal-length contract means any
+structural error aborts the batch rather than silently writing unpolished text.
+Chapter-level refinement stays on the standalone `polish` command.
+
 Each Review run starts from the beginning, checks chunks concurrently, and can
 selectively request cross-book evidence before resolving contradictory
 consistency suggestions. Confirmed issues can produce provisional full-segment
@@ -143,6 +153,12 @@ the shadow text—but not the previous issue explanation—and validates it agai
 Formal translation state is never modified. The consolidated read-only result,
 run usage, events, and internal round records are written under
 `state/<book>/reviews/review-<timestamp>/`.
+
+Use `--chapter N` to review only one chapter: the work items are limited to that
+chapter while the evidence index still covers the whole book. If the chapter
+text has changed since the last review (for example after a `polish` run), the
+recorded content digest no longer matches and the CLI prints a stale hint before
+regenerating the evidence.
 
 ---
 
@@ -169,7 +185,7 @@ flowchart TD
 
     subgraph T[Translate chapter by chapter]
         E[Inject context and translate a batch]
-        E --> F[Polish and persist translations]
+        E --> F[Persist translations]
         F --> FA[Immediately align annotated EPUB paragraphs<br/>Sequential; skipped when disabled or absent]
         FA --> G[Extract terms and refresh the glossary]
         G --> H{More batches?}
@@ -180,7 +196,11 @@ flowchart TD
     end
 
     J --> K[Optional parallel whole-book review<br/>Using the completed glossary]
-    K --> N{Confirmed issues and<br/>Fix budget remaining?}
+    K --> KP{Polish a chapter?}
+    KP -- Yes --> PL[polish --chapter N<br/>polish / expand / drill]
+    PL --> KR[review --chapter N<br/>Regenerate chapter evidence]
+    KR --> KP
+    KP -- No --> N{Confirmed issues and<br/>Fix budget remaining?}
     N -- Yes --> O[Generate provisional shadow fixes<br/>From one immutable snapshot]
     O --> K
     N -- No or stopped --> P[Save read-only issues<br/>and modification suggestions]
@@ -189,6 +209,14 @@ flowchart TD
 ```
 
 When enabled, the prescan runs in parallel with configurable concurrency and is idempotent — completed digests are reused across runs. During translation, each batch receives the most recent glossary snapshot and translated context, keeping pronouns, terms, and tone consistent across chapters.
+
+Standalone `polish` writes one chapter back with before/after snapshots. Each chapter run keeps
+the segment topology unchanged — segment count, index, anchor, and source are
+never modified. `expand` adds detail inside a segment using newline-separated
+paragraphs (rendered as `<br>` in assembled output), and `drill` tightens text
+without deleting segments. Before and after snapshots are written under
+`state/<book>/polishes/polish-<timestamp>/`; the `before` snapshot is the
+rollback source.
 The Review Fixer receives the same style brief, book synopsis, chapter digest,
 relevant glossary subset, and nearby source/translation context used to preserve
 the book's voice. Its replacements remain temporary review suggestions.
@@ -199,7 +227,7 @@ the book's voice. Its replacements remain temporary review suggestions.
 
 - [Usage guide](docs/usage.md) — installation, Windows setup, input/output, resumability, independent stages
 - [Configuration](docs/configuration.md) — providers, languages, pipeline switches, segmentation, paths
-- [Translation pipeline](docs/pipeline.md) — whole-book analysis, terminology, context, polishing, review
+- [Translation pipeline](docs/pipeline.md) — whole-book analysis, terminology, context, polish loop, review
 - [Contributing](CONTRIBUTING.md) — development, testing, and contribution guidelines
 
 Translated state directories for public-domain books may be shared through [wenyi-bookcase](https://github.com/BigDawnGhost/wenyi-bookcase). Do not publish copyrighted text, private books, or `state/` directories containing sensitive information without permission.

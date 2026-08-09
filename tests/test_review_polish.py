@@ -8,7 +8,7 @@ import tempfile
 import threading
 import unittest
 
-from trans_novel.agents.polisher import Polisher
+from trans_novel.agents.polisher import Polisher, PolisherError
 from trans_novel.agents.reviewer import BackTranslator, Reviewer, ReviewOutputError
 from trans_novel.config import Config
 from trans_novel.ingest.models import Segment
@@ -323,17 +323,17 @@ class TestPolisher(unittest.TestCase):
             )
         )
         p = Polisher(client, _cfg())
-        out = p.polish(["甲", "乙"])
+        out = p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(out, ["润色甲", "润色乙"])
         self.assertEqual(client.calls[-1]["tier"], "strong")
 
-    def test_polish_mismatch_keeps_original(self):
+    def test_polish_mismatch_raises(self):
         client = FakeClient(
             handler=lambda m, t, j: json.dumps({"polished": ["只有一段"]}, ensure_ascii=False)
         )
         p = Polisher(client, _cfg())
-        out = p.polish(["甲", "乙"])
-        self.assertEqual(out, ["甲", "乙"])  # 段数不符 → 保守保留原译
+        with self.assertRaisesRegex(PolisherError, "polished_mismatch"):
+            p.rewrite("polish", ["甲", "乙"])
 
 
 class TestBackTranslator(unittest.TestCase):

@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
+from trans_novel.agents.polisher import PolisherError
 from trans_novel.agents.reviewer import ReviewOutputError
 from trans_novel.config import Config
 from trans_novel.glossary.store import GlossaryStore
@@ -75,7 +76,6 @@ def _config(state_dir: str):
             "segment": {"max_chars_per_batch": 1800},
             "pipeline": {
                 "review": True,
-                "polish": True,
                 "backtranslate_sample": 0.0,
                 "consistency_qa": True,
             },
@@ -374,7 +374,7 @@ class TestOrchestrator(unittest.TestCase):
             self.assertEqual(len(m["chapters"]), 2)
             self.assertTrue(all(c["status"] == STATUS_DONE for c in m["chapters"]))
 
-            # 每段都有译文（润色后为 "润{i}"）
+            # 每段都有译文（未启用内联润色 → 直接为翻译输出）
             ch0 = store.load_chapter(0)
             self.assertTrue(all(s.target for s in ch0.text_segments))
 
@@ -394,6 +394,59 @@ class TestOrchestrator(unittest.TestCase):
                 c for c in client2.calls if "文学翻译" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(translate_calls), 0)
+
+    def test_inline_polish_rewrites_batches_when_enabled(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            # 每批译文经 strict 润色：target 为 polisher 输出（"润{i}"）而非翻译输出（"译{i}"）
+            ch0 = store.load_chapter(0)
+            self.assertTrue(all(s.target and s.target.startswith("润") for s in ch0.text_segments))
+            polish_calls = [
+                c for c in client.calls if "中文润色编辑" in c["messages"][0]["content"]
+            ]
+            self.assertTrue(polish_calls)
+
+    def test_inline_polish_skipped_by_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))  # pipeline.polish 默认关
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            ch0 = store.load_chapter(0)
+            self.assertTrue(all(s.target and s.target.startswith("译") for s in ch0.text_segments))
+            polish_calls = [
+                c for c in client.calls if "中文润色编辑" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(polish_calls), 0)
+
+    def test_inline_polish_protocol_error_propagates(self):
+        """内联 mutation 不能把畸形润色输出降级为未润色成功。"""
+
+        def handler(messages, tier, json_mode):
+            if "中文润色编辑" in messages[0]["content"]:
+                return '{"polished": []}'
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+            orch = Orchestrator(cfg, client=FakeClient(handler=handler))
+            batch = [Segment(index=0, source="源文", target=None)]
+
+            with self.assertRaises(PolisherError) as context:
+                orch._process_batch(batch, [], "", "")
+
+        self.assertEqual(context.exception.reason, "polished_mismatch")
 
     def test_resume_after_partial(self):
         with tempfile.TemporaryDirectory() as d:
@@ -454,7 +507,6 @@ class TestSegmentLevelResume(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
             cfg.segment.max_chars_per_batch = 8  # 每段≈独立批，便于精确续跑
-            cfg.pipeline.polish = False  # 保留翻译标记，便于断言（与续跑无关）
 
             # 第一次：用 R1 译完第 0 章
             c1 = FakeClient(handler=self._tr_handler("R1"))
@@ -490,7 +542,6 @@ class TestSegmentLevelResume(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
             cfg.segment.max_chars_per_batch = 100_000
-            cfg.pipeline.polish = False
 
             first_client = FakeClient(handler=self._tr_handler("R1"))
             store = Orchestrator(cfg, client=first_client).run(txt, only_chapter=0)
@@ -2165,7 +2216,6 @@ class TestGlossaryScope(unittest.TestCase):
                     "# 第一章\n\n「夏帆ちゃん」と母親が言った。\n\n夏帆ちゃんは窓の外を見た。\n"
                 )
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
             cfg.pipeline.review = False
             cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
@@ -2188,7 +2238,6 @@ class TestGlossaryScope(unittest.TestCase):
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
             cfg.pipeline.review = False
             cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
@@ -2278,7 +2327,6 @@ class TestGlossaryScope(unittest.TestCase):
                     "# 第二章\n\n後半で夏帆ちゃんが再び現れた。\n"
                 )
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
             cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
             cfg.segment.max_chars_per_batch = 200

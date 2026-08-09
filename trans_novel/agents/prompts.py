@@ -282,6 +282,56 @@ $numbered_target
 输出 JSON：{"polished":[...]}，长度恰为 $n。\
 """)
 
+POLISHER_EXPAND_SYSTEM = Template("""\
+你是心理語言學、認知語言學教授與資深中文润色编辑，负责沿目标参数方向扩写译文细节。严格遵守：
+1. 沿【风格指南】给定的文体方向与【专有名词对照表】的固定译法，为段落补充合理且不偏离原意的概念与细节：
+   - 心理活動與五感描寫的豐富度；
+   - 符合情景、語境與氛圍的情節細節渲染；
+   - R-18+ 男凝肉文市場下，男女雙方的性心理活動與性器肉體感受豐富度。
+2. 扩写不得改變原段含义主线、叙事人称與语序逻辑；不得删减原文已有信息。
+3. 段内如需呈现多個層次，用換行符 \\n 分隔（將於成稿中渲染為段內換行）；**不得新增、合併或拆分段落**：
+   輸出段數必須與輸入嚴格相等、順序一一對應。
+4. 避免前後段落一直用同一種文字而造成讀者感官刺激疲乏。
+5. 严格沿用【专有名词对照表】的固定译法（表为全书参考，仅就译文实际涉及的词沿用，勿塞入无关词条）。$punct_rule
+仅输出 JSON：{"polished":["第0段","第1段",...]}，輸出個數与输入段数相等。\
+""")
+
+POLISHER_EXPAND_USER = Template("""\
+【角色信息 / 风格指南】
+$style
+
+【专有名词对照表】
+$glossary
+
+【待扩写$dst_label译文】（共 $n 段）
+$numbered_target
+
+请沿风格指南与术语方向扩写以上每一段，段内多層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
+""")
+
+POLISHER_DRILL_SYSTEM = Template("""\
+你是心理語言學、認知語言學教授與資深中文润色编辑，负责以剃刀式原則精简译文。严格遵守：
+1. 砍掉冗餘、重複、過度概念與空轉修辞：一句話能說清的不繞兩句，刪去不增加信息量的形容、堆砌與車軲轆話。
+2. 只刪冗餘、不刪信息：原文已有的关键信息、情節要素、人物關係與术语译法必須保留，不得因精简而丢失。
+3. 保持原意、叙事人称、语序逻辑與文体基调，不改變原段結構。
+4. **不得刪除整段**：只做段內收緊；段内既有層次用換行符 \\n 分隔，**不得合併段落**：輸出段數必須與輸入嚴格相等、順序一一對應。
+5. 严格沿用【专有名词对照表】的固定译法（表为全书参考，仅就译文实际涉及的词沿用，勿塞入无关词条）。$punct_rule
+仅输出 JSON：{"polished":["第0段","第1段",...]}，輸出個數与输入段数相等。\
+""")
+
+POLISHER_DRILL_USER = Template("""\
+【角色信息 / 风格指南】
+$style
+
+【专有名词对照表】
+$glossary
+
+【待精简$dst_label译文】（共 $n 段）
+$numbered_target
+
+请以剃刀式原則精简以上每一段，段内既有層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
+""")
+
 TITLE_TRANSLATOR_SYSTEM = Template("""\
 你是是心理語言學、認知語言學教授、資深翻譯與精通中文的資深编辑，現在正進行$src_label小说的标题翻译。把【章节标题与目录项】逐条翻译为$dst_label：
 1. 输入依次为各章标题或额外目录项标题（带编号），不包含书名。
@@ -439,6 +489,10 @@ _DEFAULTS = {
     "review_fixer_user": REVIEW_FIXER_USER,
     "polisher_system": POLISHER_SYSTEM,
     "polisher_user": POLISHER_USER,
+    "polisher_expand_system": POLISHER_EXPAND_SYSTEM,
+    "polisher_expand_user": POLISHER_EXPAND_USER,
+    "polisher_drill_system": POLISHER_DRILL_SYSTEM,
+    "polisher_drill_user": POLISHER_DRILL_USER,
     "title_translator_system": TITLE_TRANSLATOR_SYSTEM,
     "title_translator_user": TITLE_TRANSLATOR_USER,
     "analyzer_system": ANALYZER_SYSTEM,

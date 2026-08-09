@@ -170,7 +170,6 @@ class TestRunAll(unittest.TestCase):
                     },
                     "pipeline": {
                         "review": True,
-                        "polish": True,
                         "backtranslate_sample": 0.0,
                         "consistency_qa": True,
                     },

@@ -163,7 +163,7 @@ Local Ollama and vLLM endpoints are available through the `ollama` and `vllm` pr
 ```yaml
 pipeline:
   review: false
-  polish: true
+  polish: false
   backtranslate_sample: 0
   consistency_qa: false
   rolling_context_segments: 6
@@ -183,13 +183,13 @@ pipeline:
 ```
 
 - `review`: disabled by default; when enabled, automatically run the evidence-driven whole-book review after the complete book has been translated. The explicit `trans-novel review` command remains available while this is disabled.
-- `polish`: run the strong model over translated batches again for style. This may improve quality but significantly increases runtime and cost.
+- `polish`: disabled by default; when enabled, each translation batch is polished in-line with the strong model before it is saved (strict equal-length contract — structural errors abort the batch, never silently succeed). Chapter-level refinement still goes through the standalone `trans-novel polish` command.
 - `backtranslate_sample`: fraction of translated segments to inspect through backtranslation; `0` disables it.
 - `consistency_qa`: run a final cross-chapter check of terminology, references, voice, and punctuation.
 - `rolling_context_segments`: number of recent translated segments included with each translation batch.
 - `book_understanding`: prescan the book to create chapter digests and a whole-book synopsis.
 - `prescan_concurrency`: number of chapter-digest requests that may run concurrently.
-- `annotation_alignment`: enabled by default. After each annotated logical paragraph has been fully translated and polished, finalize its punctuation and immediately locate EPUB footnote/endnote links with one sequential model call. Split continuations are rejoined first, and segments without internal links do not call the model. When disabled, translated links remain clickable but fall back to end-of-paragraph markers; untranslated text and the source side of bilingual output retain the original link positions.
+- `annotation_alignment`: enabled by default. After each annotated logical paragraph has been fully translated and its punctuation finalized, immediately locate EPUB footnote/endnote links with one sequential model call. Split continuations are rejoined first, and segments without internal links do not call the model. When disabled, translated links remain clickable but fall back to end-of-paragraph markers; untranslated text and the source side of bilingual output retain the original link positions.
 - `review_concurrency`: concurrency limit for contiguous review chunks and same-round Fixer calls against an immutable translation snapshot; set it to `1` for sequential work.
 - `review_output_retries`: extra attempts for a single-segment review whose output still lacks a valid completion receipt after local JSON repair and larger-chunk splitting; `2` means at most three attempts including the first call.
 - `review_agent_loop`: after the unchanged initial Reviewer finds candidates in a successful leaf chunk, let an Agent Loop selectively request evidence and confirm, dismiss, or refine those candidates.
@@ -201,12 +201,25 @@ pipeline:
 - `review_clean_confirmations`: consecutive issue-free whole-book Review passes required after shadow fixing, from `1` to `2`; the default is `2`.
 - `glossary_scope`: `chapter` includes terms relevant to the current chapter; `full` includes the complete glossary.
 
-The command-line flags `--polish`, `--no-polish`, `--review`, `--no-review`,
+The command-line flags `--review`, `--no-review`, `--polish`, `--no-polish`,
 `--qa`, and `--no-qa` override the corresponding configuration values for a
 `translate` run.
 
+In-line polishing inside `translate` batches is optional and off by default
+(`pipeline.polish: false`). For chapter-level refinement, use the
+`trans-novel polish INPUT --chapter N [--mode polish|expand|drill]` command,
+then regenerate its evidence with
+`trans-novel review INPUT --chapter N`. Standalone `polish` is the recommended
+mutation stage for the refine loop: it writes translated text back into the
+chapter state, keeps the segment topology unchanged, and snapshots the chapter
+before every run under
+`state/<book>/polishes/polish-<timestamp>/before/`.
+
 Run final review independently with `trans-novel review INPUT`. Each invocation
-reviews the complete translated book from the beginning. Review may modify only a
+reviews the complete translated book from the beginning; with `--chapter N` only
+the selected chapter's work items are checked while the evidence index still
+covers the whole book, and the run records a subject (chapter) and a context
+(book) content digest so stale evidence can be detected. Review may modify only a
 run-local shadow translation; it never persists replacements to formal translation
 state. The consolidated result and internal round records are written under
 `state/<book>/reviews/review-<timestamp>/`. Review usage is stored both as the

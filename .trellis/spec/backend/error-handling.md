@@ -162,7 +162,8 @@ raise ValueError(
 
 ## Common Mistakes
 
-- **在 Agent 内部吞掉协议错误**：`_ask_json`/`_ask_text` 的默认回退仅适用于**文本/辅助调用**，结构化协议错误（`ReviewOutputError` 等）**不应**被静默回退，必须向上抛出供重试/裁决 (`agents/base.py:41-54`)。
+- **在 Agent 内部吞掉协议错误**：`_ask_json`/`_ask_text` 的默认回退仅适用于**文本/辅助调用**，结构化协议错误（`ReviewOutputError` 等）**不应**被静默回退，必须抛出供重试/裁决 (`agents/base.py:41-54`)。
+- **mutation stage 用保守回退**：**写正文的阶段**（`translate`/`polish` 等 mutation stage）调用 agent 时必须走无默认回退的严格路径；畸形/等长不符的 LLM 输出必须抛 `ValueError` 子类 + snake_case code 并标 run failed、**正文不写**。保守回退（`_ask_json` 默认值）只用于辅助/文本调用；`Polisher.rewrite()` 的三种模式共用此严格契约。
 - **包装原始异常**：`retrying.py:272` 故意**重新抛出原始异常**而非包装，否则调用方无法用 `isinstance` 判断错误类型。
 - **在 CLI 内部捕获 `Exit`**：`typer.Exit` 应在 CLI 边界抛出，**禁止**在业务逻辑中捕获它。
 - **用英文向用户显示错误**：CLI 边界消息为中文 (`cli.py:269`)，`console.print(f"[red]错误：{error}[/]")`。

@@ -125,9 +125,9 @@ uv run trans-novel translate book.epub --format txt
 uv run trans-novel prepare book.epub
 uv run trans-novel translate book.pdf
 
-# 覆盖配置中的润色、最终审校与一致性 QA 开关
-uv run trans-novel translate book.epub --polish --review --qa
-uv run trans-novel translate book.epub --no-polish --no-review --no-qa
+# 覆盖配置中的最终审校、内联润色与一致性 QA 开关
+uv run trans-novel translate book.epub --review --polish --qa
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa
 
 # 同时生成单语和双语版 / 仅生成双语版
 uv run trans-novel translate book.epub --bilingual
@@ -145,14 +145,19 @@ uv run trans-novel translate book.epub
 uv run trans-novel status book.epub
 ```
 
-更改润色设置不会自动重跑已经完成的翻译批次。Review 不同：每次执行
-`review` 都会全量重审完整译文，并创建新的时间戳只读审校目录。只有需要从头翻译时
-才应使用新的状态目录或清理对应状态。
+已完成的翻译批次不会自动重跑。Review 不同：每次执行 `review` 都会全量重审完整
+译文（或配合 `--chapter N` 只审指定章节），并创建新的时间戳只读审校目录。若上次
+审校后正文被改动（例如执行过 `polish`），CLI 会依据 content digest 判断旧审校已
+过期并提示。只有需要从头翻译时才应使用新的状态目录或清理对应状态。
 
 ## 独立阶段与术语管理
 
 ```bash
 uv run trans-novel review book.epub
+uv run trans-novel review book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3 --mode expand
+uv run trans-novel polish book.epub --chapter 3 --mode drill
 uv run trans-novel glossary list book.epub
 uv run trans-novel glossary conflicts book.epub
 uv run trans-novel glossary resolve book.epub "原文术语" "指定译名"
@@ -169,6 +174,21 @@ uv run trans-novel assemble book.epub
 `result.json`、本次模型用量、事件和内部逐轮记录写入
 `state/<书名>/reviews/review-<时间戳>/`。同一份用量增量还会且只会计入一次
 本书累计 `usage.json`；`report.json` 只保存简短的只读审校摘要。
+
+`review --chapter N` 把工作项限定到第 N 章，但证据索引仍覆盖全书，跨章术语与
+上下文照常可用。每次运行记录 `scope: {"chapter": N}`，并在
+`content_digests.subject` 保存被审章节摘要、在 `content_digests.context` 保存全书
+摘要。若上次审校后正文被改动（例如执行过 `polish`），subject digest 不再匹配，CLI
+会提示证据过期。
+
+独立 `polish` 命令会带 before/after 快照把译文写回一章状态。它一次只处理一章（`--chapter N`），
+并保持段拓扑不变——段数、index、anchor、source 全部不动，只改写每个段的
+`target` 文字。三种模式共用同一个等长契约：`polish`（默认）在不改原意的前提下
+提升文学性流畅度；`expand` 在段内用换行分隔的新段补充概念与细节（成稿 EPUB 中
+渲染为 `<br>`）；`drill` 剃刀式收紧冗余与过度概念，但不删段。每次运行前会把整章
+快照写入 `state/<书名>/polishes/polish-<时间戳>/before/`（回滚源），并记录
+after 快照与 content digest。模型输出未通过校验时错误上抛、run 标记 failed，
+正文不会写入。
 
 `qa` 和 `report` 默认只汇总问题，不会修改正文；`assemble` 可在不重新调用模型
 的情况下重新导出已有译文。

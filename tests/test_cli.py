@@ -29,6 +29,16 @@ class FakeStore:
         return None
 
 
+class FakeReviewCliStore:
+    """review 命令前置 store 检查用的伪 store（无章级 review 证据）。"""
+
+    def exists(self):
+        return True
+
+    def load_latest_review_result(self, chapter=None):
+        return None
+
+
 class TestCliConfig(unittest.TestCase):
     def test_progress_bridge_reuses_one_task_across_review_stages(self):
         progress = Progress(disable=True)
@@ -157,15 +167,15 @@ class TestCliConfig(unittest.TestCase):
         cfg = Config.from_dict(
             {
                 "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
-                "pipeline": {"polish": True, "consistency_qa": False},
+                "pipeline": {"consistency_qa": False},
             }
         )
         captured = {}
 
         class FakeOrchestrator:
             def __init__(self, config):
-                captured["polish"] = config.pipeline.polish
                 captured["review"] = config.pipeline.review
+                captured["polish"] = config.pipeline.polish
 
             def run_all(self, input_path, **kwargs):
                 captured["run_all"] = kwargs
@@ -191,22 +201,21 @@ class TestCliConfig(unittest.TestCase):
             result = CliRunner().invoke(app, ["translate", "input.txt"])
 
         self.assertEqual(result.exit_code, 0, result.output)
-        self.assertTrue(captured["polish"])
         self.assertFalse(captured["review"])
+        self.assertFalse(captured["polish"])
         self.assertIsNone(captured["run_all"]["do_qa"])
 
     def test_translate_flags_override_config_switches(self):
         cfg = Config.from_dict(
             {
                 "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
-                "pipeline": {"polish": True, "consistency_qa": False},
+                "pipeline": {"consistency_qa": False},
             }
         )
         captured = {}
 
         class FakeOrchestrator:
             def __init__(self, config):
-                captured["polish"] = config.pipeline.polish
                 captured["review"] = config.pipeline.review
 
             def run_all(self, input_path, **kwargs):
@@ -235,16 +244,63 @@ class TestCliConfig(unittest.TestCase):
                 [
                     "translate",
                     "input.txt",
-                    "--no-polish",
                     "--review",
                     "--qa",
                 ],
             )
 
         self.assertEqual(result.exit_code, 0, result.output)
-        self.assertFalse(captured["polish"])
         self.assertTrue(captured["review"])
         self.assertTrue(captured["run_all"]["do_qa"])
+
+    def test_translate_polish_flags_override_config(self):
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+        captured = {}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                captured["polish"] = config.pipeline.polish
+
+            def run_all(self, input_path, **kwargs):
+                return {
+                    "report": {
+                        "summary": {
+                            "chapters_done": 1,
+                            "chapters_total": 1,
+                            "terms": 0,
+                        }
+                    },
+                    "audit": [],
+                    "qa_issues": [],
+                    "output": "out.epub",
+                    "store": FakeStore(),
+                }
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(app, ["translate", "input.txt", "--polish"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["polish"])
+
+        captured = {}
+        cfg.pipeline.polish = True
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(app, ["translate", "input.txt", "--no-polish"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertFalse(captured["polish"])
 
     def test_prepare_stops_before_translation(self):
         cfg = Config.from_dict(
@@ -430,6 +486,7 @@ class TestCliConfig(unittest.TestCase):
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
             patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli._runstore_for", return_value=FakeReviewCliStore()),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
             result = CliRunner().invoke(app, ["review", "input.txt"])

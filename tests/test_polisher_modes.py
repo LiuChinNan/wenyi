@@ -1,0 +1,215 @@
+"""polish / expand / drill 模式测试（离线）：等长契约 + PolisherError 上抛。
+
+三种模式都是严格 mutation 契约：结构化错误（JSON 不可解析 / 数量不符 /
+元素非字符串 / 空白元素）上抛 PolisherError，绝不静默原样返回。
+唯一执行体是 rewrite(mode, ...)；调用方以 mode 区分行为。
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+
+from trans_novel.agents.polisher import POLISH_MODES, Polisher, PolisherError
+from trans_novel.config import Config
+from trans_novel.llm.providers.fake import FakeClient
+
+
+def _cfg():
+    return Config.from_dict(
+        {
+            "language": {"source": "ja", "target": "zh"},
+            "llm": {
+                "provider": "fake",
+                "tiers": {"strong": {"model": "p"}, "cheap": {"model": "f"}},
+            },
+        }
+    )
+
+
+def _ok_response(items, key="polished"):
+    return json.dumps({key: items}, ensure_ascii=False)
+
+
+class TestPolisherModes(unittest.TestCase):
+    def test_modes_are_polish_expand_drill(self):
+        self.assertEqual(POLISH_MODES, ("polish", "expand", "drill"))
+
+    def test_rewrite_ok_returns_equal_length(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["润色甲", "润色乙"]))
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(client.calls[-1]["tier"], "strong")
+
+    def test_rewrite_rejects_unknown_mode_without_call(self):
+        client = FakeClient()
+        p = Polisher(client, _cfg())
+        with self.assertRaisesRegex(ValueError, "未知润色模式"):
+            p.rewrite("bogus", ["甲"])
+        self.assertEqual(len(client.calls), 0)
+
+    def test_rewrite_selects_mode_template(self):
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "扩写" in system:
+                return _ok_response(["扩写甲"])
+            self.fail(f"未命中预期模板：{system[:60]}")
+
+        client = FakeClient(handler=handler)
+        Polisher(client, _cfg()).rewrite("expand", ["甲"])
+
+    def test_rewrite_empty_returns_empty_without_call(self):
+        client = FakeClient()
+        p = Polisher(client, _cfg())
+        self.assertEqual(p.rewrite("polish", []), [])
+        self.assertEqual(len(client.calls), 0)
+
+
+class TestPolisherExpand(unittest.TestCase):
+    def test_expand_ok_returns_equal_length(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["扩写甲", "扩写乙"]))
+        p = Polisher(client, _cfg())
+        out = p.rewrite("expand", ["甲", "乙"])
+        self.assertEqual(out, ["扩写甲", "扩写乙"])
+        self.assertEqual(client.calls[-1]["tier"], "strong")
+
+    def test_expand_preserves_inline_newline(self):
+        # 段内多段以 \n 分隔：原样保留，不拆段
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["首段\n次段", "乙"]))
+        p = Polisher(client, _cfg())
+        out = p.rewrite("expand", ["甲", "乙"])
+        self.assertEqual(out, ["首段\n次段", "乙"])
+        self.assertEqual(len(out), 2)  # 段数不变
+
+    def test_expand_uses_expand_template(self):
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            user = messages[-1]["content"]
+            self.assertIn("扩写", system)
+            self.assertIn("\\n", user)  # 提示段内换行分隔方式
+            return _ok_response(["扩写甲", "扩写乙"])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        p.rewrite("expand", ["甲", "乙"])
+
+    def test_expand_empty_returns_empty_without_call(self):
+        client = FakeClient()
+        p = Polisher(client, _cfg())
+        self.assertEqual(p.rewrite("expand", []), [])
+        self.assertEqual(len(client.calls), 0)
+
+    def test_expand_mismatch_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["只有一段"]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("expand", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_expand_malformed_json_raises(self):
+        client = FakeClient(handler=lambda m, t, j: "")
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("expand", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "malformed_json")
+
+    def test_expand_transport_error_propagates_raw(self):
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("provider 挂了")
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(RuntimeError):
+            p.rewrite("expand", ["甲", "乙"])
+
+
+class TestPolisherDrill(unittest.TestCase):
+    def test_drill_ok_returns_equal_length(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["精简甲", "精简乙"]))
+        p = Polisher(client, _cfg())
+        out = p.rewrite("drill", ["甲", "乙"])
+        self.assertEqual(out, ["精简甲", "精简乙"])
+        self.assertEqual(client.calls[-1]["tier"], "strong")
+
+    def test_drill_uses_drill_template(self):
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            self.assertIn("剃刀", system)
+            return _ok_response(["精简甲", "精简乙"])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        p.rewrite("drill", ["甲", "乙"])
+
+    def test_drill_mismatch_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["一段"]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("drill", ["甲", "乙", "丙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+
+class TestPolisherStrictContract(unittest.TestCase):
+    """polish / expand / drill 共用的严格等长契约（无保守回退）。"""
+
+    def test_polish_ok_returns_equal_length(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["润色甲", "润色乙"]))
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["润色甲", "润色乙"])
+
+    def test_polish_mismatch_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["只有一段"]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_polish_malformed_json_raises(self):
+        client = FakeClient(handler=lambda m, t, j: "")
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲"])
+        self.assertEqual(ctx.exception.reason, "malformed_json")
+
+    def test_polish_transport_error_propagates_raw(self):
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("provider 挂了")
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(RuntimeError):
+            p.rewrite("polish", ["甲", "乙"])
+
+    def test_non_string_item_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", 123]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_null_item_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", None]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_empty_item_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", ""]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "empty_polished_item")
+
+    def test_whitespace_only_item_raises(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", "   "]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "empty_polished_item")
+
+
+if __name__ == "__main__":
+    unittest.main()

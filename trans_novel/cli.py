@@ -25,6 +25,7 @@ from rich.progress import (
 from rich.table import Table
 from typer.core import TyperGroup
 
+from .agents.polisher import POLISH_MODES
 from .config import Config
 from .ingest.errors import IngestError
 from .ingest.segmenter import load_document
@@ -238,6 +239,46 @@ def _apply_store_languages(config: Config, store: _ManifestStore) -> None:
         config.target_lang = target_lang
 
 
+def _review_subject_digest(result: dict[str, Any]) -> str:
+    """从新旧 Review record 读取 subject 摘要；无法识别时返回空串。
+
+    新版记录在 ``content_digests.subject``；旧版在顶层 ``subject_content_digest``。
+    """
+    digests = result.get("content_digests")
+    if isinstance(digests, dict):
+        subject = digests.get("subject")
+        if isinstance(subject, str) and subject:
+            return subject
+    subject = result.get("subject_content_digest")
+    return subject if isinstance(subject, str) else ""
+
+
+def _print_review_stale_hint(store: RunStore, chapter: int) -> None:
+    """若上次该章的 Review 基于的正文摘要与当前章摘要不符，打印过期提示。
+
+    通过 ``load_latest_review_result(chapter=...)`` 只取该章最近一次记录
+    （兼容旧字段 ``chapter`` 与新版 ``scope.chapter``）；其它章或全书 Review
+    不参与章级新鲜度判定。不自动删除任何只读证据。
+    """
+    latest = store.load_latest_review_result(chapter=chapter)
+    if not isinstance(latest, dict):
+        return
+    subject = _review_subject_digest(latest)
+    if not subject:
+        return
+    try:
+        current = store.chapter_digest(chapter)
+    except (OSError, ValueError, KeyError):
+        return
+    if subject == current:
+        return
+    review_id = latest.get("review_id") or "?"
+    console.print(
+        f"[yellow]提示：上次审校（{review_id}）基于第 {chapter} 章的旧正文，"
+        f"证据已过期。请运行 review --chapter {chapter} 重新生成。[/]"
+    )
+
+
 def _translate_impl(
     input_path: str,
     *,
@@ -245,8 +286,8 @@ def _translate_impl(
     fmt: str = "epub",
     out: str | None = None,
     pdf_engine: str = "weasyprint",
-    polish: bool | None = None,
     review: bool | None = None,
+    polish: bool | None = None,
     qa: bool | None = None,
     mono: bool | None = None,
     bilingual: bool | None = None,
@@ -259,8 +300,8 @@ def _translate_impl(
             fmt=fmt,
             out=out,
             pdf_engine=pdf_engine,
-            polish=polish,
             review=review,
+            polish=polish,
             qa=qa,
             mono=mono,
             bilingual=bilingual,
@@ -277,8 +318,8 @@ def _translate_impl_or_raise(
     fmt: str = "epub",
     out: str | None = None,
     pdf_engine: str = "weasyprint",
-    polish: bool | None = None,
     review: bool | None = None,
+    polish: bool | None = None,
     qa: bool | None = None,
     mono: bool | None = None,
     bilingual: bool | None = None,
@@ -290,10 +331,10 @@ def _translate_impl_or_raise(
     fmt = _validate_output_format(fmt)
     pdf_engine = _validate_pdf_engine(pdf_engine)
     config = _load_config()
-    if polish is not None:
-        config.pipeline.polish = polish
     if review is not None:
         config.pipeline.review = review
+    if polish is not None:
+        config.pipeline.polish = polish
     if mono is not None:
         config.output.mono = mono
     if bilingual is not None:
@@ -306,6 +347,8 @@ def _translate_impl_or_raise(
             ignored.append("--out")
         if review is not None:
             ignored.append("--review/--no-review")
+        if polish is not None:
+            ignored.append("--polish/--no-polish")
         if qa is not None:
             ignored.append("--qa/--no-qa")
         if mono is not None:
@@ -471,15 +514,15 @@ def translate(
         "--pdf-engine",
         help="PDF 渲染引擎：weasyprint（默认）/ fpdf2",
     ),
-    polish: bool | None = typer.Option(
-        None,
-        "--polish/--no-polish",
-        help="覆盖 pipeline.polish，控制翻译后是否润色",
-    ),
     review: bool | None = typer.Option(
         None,
         "--review/--no-review",
         help="覆盖 pipeline.review，控制全书翻译后是否执行最终审校",
+    ),
+    polish: bool | None = typer.Option(
+        None,
+        "--polish/--no-polish",
+        help="覆盖 pipeline.polish，控制翻译批内是否内联润色（强档等长契约）",
     ),
     qa: bool | None = typer.Option(
         None,
@@ -504,8 +547,8 @@ def translate(
         fmt=fmt,
         out=out,
         pdf_engine=pdf_engine,
-        polish=polish,
         review=review,
+        polish=polish,
         qa=qa,
         mono=mono,
         bilingual=bilingual,
@@ -526,8 +569,77 @@ def prepare(
 @app.command(rich_help_panel="质量检查")
 def review(
     input: str = typer.Argument(..., help="全书正文已经翻译完成的源文件"),
+    chapter: int | None = typer.Option(
+        None,
+        "--chapter",
+        min=0,
+        help="仅审校指定章节（从 0 起）；证据索引仍为全书",
+    ),
 ):
-    """全量运行取证、影子修订与盲复审；不修改正式正文。"""
+    """全量运行取证、影子修订与盲复审；不修改正式正文。可限定单章。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    _require_input_file(input)
+    config = _load_config()
+    orch = Orchestrator(config)
+
+    try:
+        store = _runstore_for(config, input)
+        if not store.exists():
+            console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
+            raise typer.Exit(1)
+        if chapter is not None:
+            _print_review_stale_hint(store, chapter)
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as prog:
+            cb = _RichProgressBridge(prog, "准备全书审校…")
+            result = orch.run_review(input, chapter=chapter, progress=cb)
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    review_result = result["review_result"]
+    summary = review_result["summary"]
+    scope = f"第 {chapter} 章 " if chapter is not None else ""
+    console.print(
+        f"[bold green]{scope}Agent 审校完成[/]：{review_result['termination']}，"
+        f"仍有 {summary['issue_count']} 项问题，"
+        f"生成 {summary['change_count']} 项修改建议。"
+    )
+    console.print("审校结果为只读建议，正式章节译文未修改。")
+    console.print(f"审校目录：{result['review_dir']}")
+
+
+@app.command(rich_help_panel="质量检查")
+def polish(
+    input: str = typer.Argument(..., help="全书正文已经翻译完成的源文件"),
+    chapter: int = typer.Option(
+        ...,
+        "--chapter",
+        min=0,
+        help="要润色的章节（从 0 起）",
+    ),
+    mode: str = typer.Option(
+        "polish",
+        "--mode",
+        help=(
+            "润色模式："
+            + " / ".join(POLISH_MODES)
+            + "（等长契约；expand 段内扩充、drill 段内收紧）"
+        ),
+    ),
+):
+    """章节级润色（唯一写回正文的阶段）；只改写指定章译文，不改变段数/index/anchor/source。
+
+    polish/expand/drill 均为等长契约；expand 段内多段以换行分隔（成稿渲染为段内换行）。
+    每次运行前后把整章快照写入 polishes/ 目录，before 快照即回滚源。
+    """
     from .pipeline.orchestrator import Orchestrator
 
     _require_input_file(input)
@@ -543,21 +655,23 @@ def review(
             TimeElapsedColumn(),
             console=console,
         ) as prog:
-            cb = _RichProgressBridge(prog, "准备全书审校…")
-            result = orch.run_review(input, progress=cb)
+            cb = _RichProgressBridge(prog, "准备章节润色…")
+            result = orch.run_polish(input, chapter=chapter, mode=mode, progress=cb)
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
 
-    review_result = result["review_result"]
-    summary = review_result["summary"]
+    run_result = result.result
+    summary = run_result["summary"]
+    subject_digest = str((run_result.get("content_digests") or {}).get("subject") or "")[:12]
     console.print(
-        f"[bold green]全书 Agent 审校完成[/]：{review_result['termination']}，"
-        f"仍有 {summary['issue_count']} 项问题，"
-        f"生成 {summary['change_count']} 项修改建议。"
+        f"[bold green]第 {chapter} 章 {mode} 润色完成[/]："
+        f"{summary.get('segment_count', 0)} 段，"
+        f"章节摘要 {subject_digest}"
     )
-    console.print("审校结果为只读建议，正式章节译文未修改。")
-    console.print(f"审校目录：{result['review_dir']}")
+    console.print(f"润色目录：{result.run_dir}")
+    store = _runstore_for(config, input)
+    _print_review_stale_hint(store, chapter)
 
 
 # ── 查询 / 细粒度命令 ──────────────────────────────────────────────────────
