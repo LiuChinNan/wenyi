@@ -27,3 +27,24 @@ Filled 5 placeholder backend spec templates with codebase-grounded AI guidelines
 ### Status
 
 [OK] **Completed**
+
+
+## Session 2: Standalone polish workflow command + inline polish restore
+
+**Date**: 2026-08-10
+**Task**: Standalone polish workflow command + inline polish restore
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+Implemented standalone chapter-level polish command (polish/expand/drill, strict equal-length rewrite contract, PolishRunStore before/after snapshots, review --chapter N with dual content digests, digest-based staleness). Two oracle review rounds applied. Per user reversal, restored translate inline polish as opt-in (pipeline.polish default false, --polish/--no-polish) using same strict contract. 450 tests + 38 subtests pass (1 pre-existing env failure).
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cb2a495` | (see git log) |
+
+### Status
+
+[OK] **Completed**
