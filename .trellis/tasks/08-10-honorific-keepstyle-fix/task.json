@@ -1,0 +1,28 @@
+{
+  "id": "honorific-keepstyle-fix",
+  "name": "honorific-keepstyle-fix",
+  "title": "修復 honorific keep_style 敬稱壓平問題",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-08-10",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "08-10-r18-register-keep"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

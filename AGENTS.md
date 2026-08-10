@@ -74,3 +74,38 @@ Managed by Trellis. Edits outside this block are preserved; edits inside may be 
 - 禁止刪除 spec/design 中的決策軌跡與歷史背景；過時決策標記 `LEGACY` / `DEPRECATED` / `DONE`（附 `Deprecated by …`），不直接刪除。
 - 若因 codegen 導致大面積 diff，必須把「機械變更」與「行為變更」拆開（不同任務/不同 commit message 草稿），並提供最小化驗收。
 <!-- ARCHITECT:END -->
+
+<!-- TECH-STACK:START -->
+# Tech Stack — Wenyi / trans_novel
+
+> 本專案實際技術棧與分層契約。證據來自 `trans_novel/` 程式碼與 `.trellis/spec/backend/`（見 `python3 ./.trellis/scripts/get_context.py --mode packages`）。
+
+## 語言與工具鏈
+
+- **Python >=3.10**，`requires-python` 由 pyproject.toml 宣告
+- **uv** 依賴/虛擬環境管理（`uv sync`、`uv run trans-novel ...`），**hatchling** 建置（版本取自 VCS）
+- **ruff** lint（E/W/F/I，line-length 100；E501 豁免中文 prompt 字面量）+ **pytest** + **pre-commit**
+- 文件與 docstring 全中文，程式識別符保留英文（`.trellis/spec/backend/index.md` 規範）
+
+## 分層架構（feature-first，agent 模式）
+
+```
+cli.py ──> config.py ──> pipeline/orchestrator.py
+              │
+              ├─ ingest/     格式解析（epub/fb2/txt/html/pdf→MinerU）
+              ├─ llm/       LLMClient 抽象（provider 分層 + tenacity 重試）
+              ├─ agents/    LLM 業務代理（translator/reviewer/polisher/...）
+              ├─ glossary/  術語庫（sqlite3，僅此用 DB）
+              ├─ assemble/  回填原格式 + 匯出（epub/txt/html/md/pdf，mono/bilingual）
+              └─ postprocess/ 中文全角標點規範化
+```
+
+## 關鍵契約（勿違背）
+
+- **持久化**：正文/狀態全 **JSON**（`state/<book>/`，`write_json_atomic` 原子寫，`.run.lock` 跨進程鎖）；**sqlite3 僅用於術語庫**（`glossary.db`）。`manifest.json` 為斷點續跑 SSOT。
+- **資料模型**：`Document → Chapter → Segment`，pydantic v2 + `to_dict/from_dict`；Segment 含 `index/source/kind/anchor/resource_href`。
+- **LLM 契約**：`LLMClient.complete(messages, tier, json_mode, max_tokens, stage)`；tier 三檔 strong/cheap/fast；多 provider（deepseek/openai/openrouter/gemini/ollama/vllm/openai-compatible/fake）。
+- **重試**：僅 408/409/429/5xx + 網路/超時可重試（`Retry-After` 優先）；URL/TLS/協定錯立即失敗；`x-should-retry` 可覆蓋。
+- **Agent 契約**：`Agent._ask_json/_ask_text` 失敗回退預設值，不讓單一 LLM 失敗中斷管線。
+- **對齊保證**：polish 等長契約、批內翻譯對齊——結構性錯誤 abort 而非靜默寫入未潤色文字。
+<!-- TECH-STACK:END -->

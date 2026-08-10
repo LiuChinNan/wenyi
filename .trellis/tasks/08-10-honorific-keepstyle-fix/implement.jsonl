@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "專案品質守則：ruff/pytest/命名/必要 pattern，實作前必讀"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "模組組織與檔案佈局，確認 agents/ 與 config/ 結構慣例"}
+{"file": ".trellis/tasks/08-10-honorific-keepstyle-fix/research/honorific-chain.md", "reason": "本任務證據鏈：敬稱注入點、覆蓋率缺口、測量基準 53%"}
+{"file": ".trellis/tasks/08-10-honorific-keepstyle-fix/design.md", "reason": "本任務設計：強化 keep_style 文字、補 $lang_guidance 占位、呼叫點傳 config 策略"}

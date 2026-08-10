@@ -1,0 +1,45 @@
+team_structure:
+  subdomain: novel_translation.pipeline
+
+  # ── 跨專案常設角色（global union personas）────────────────────────────
+  # 適用於任何 Python / LLM pipeline 專案；本 repo 負責其職責的落地把關。
+  global_union_personas:
+
+    - name: Chief Architect & PM
+      responsibilities: >
+        負責跨層契約設計與管線編排治理：ingest → pipeline → glossary → assemble 的層級邊界
+        不能模糊（feature-first 分層、agent 模式），任何跨層資料結構變更前先量化影響範圍。
+        確保斷點續跑契約（manifest.json 為 SSOT、批次檢查點、`.run.lock` 跨進程鎖）、
+        幂等性（重跑同命令不重複消耗）、以及對齊保證（polish 等長契約、批內翻譯對齊——
+        結構性錯誤 abort 而非靜默寫入）。拒絕 Spaghetti 與過度設計（YAGNI），
+        每個新 stage / provider 必須先回答「為什麼」再談「怎麼做」。
+
+    - name: Python Senior Engineer
+      responsibilities: >
+        負責全專案的 Python 型別系統與資料契約貫徹：pydantic v2 模型
+        （Document → Chapter → Segment，含 index/source/kind/anchor/resource_href）、
+        `to_dict/from_dict` 序列化邊界、現代型別註解（`from __future__ import annotations`）。
+        維護 JSON 持久化正規：`write_json_atomic` 原子寫、不引入 SQLAlchemy/ORM
+        （sqlite3 stdlib 僅限術語庫）、ruff 規則集（E/W/F/I，line-length 100）不被稀釋。
+        審查任何 `Any` / `# type: ignore` 的引進，追蹤 Python >=3.10 與 uv/hatchling 工具鏈升級路徑。
+
+    - name: LLM Prompt & Provider Engineer
+      responsibilities: >
+        負責 LLM 層信任與成本治理：`LLMClient.complete(messages, tier, json_mode, max_tokens, stage)`
+        契約不變形、tier 三檔（strong/cheap/fast）的選用策略、多 provider
+        （deepseek/openai/openrouter/gemini/ollama/vllm/openai-compatible/fake）的方言隔離。
+        重試分類把關：僅 408/409/429/5xx + 網路/超時可重試（`Retry-After` 優先），
+        URL/TLS/協定錯立即失敗，`x-should-retry` 可覆蓋。Agent 失敗回退預設值
+        （`_ask_json`/`_ask_text`）——單一 LLM 失敗不得中斷整條管線。維護提示詞模板（agents/prompts.py）。
+
+  # ── 本地審查委員會（review committee）─────────────────────────────────
+  review_committees:
+
+    - name: Translation Quality Review
+      parent_global_persona: Chief Architect & PM
+      responsibilities: >
+        審查翻譯品質流程本身：全書 review 的證據索引（review-evidence）、
+        有界取證 loop（review_loop）與衝突仲裁、跨章一致性 QA、回譯抽檢取樣、
+        polish 等長契約的結構性違規偵測（abort 而非靜默寫入）、術語一致性
+        （glossary 快照正確注入後續批次、衝突偵測與人工裁决）。
+        驗證方法：樣章抽查 + QA 報告（report.json）檢查 + 雙語輸出目視對照。
