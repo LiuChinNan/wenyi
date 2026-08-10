@@ -2,6 +2,19 @@
 
 > 依 design.md 執行。每個階段有獨立驗收；完成後跑 lint + type-check。
 
+## Phase 0：oracle 審查修復（與本任務同批次，先修紅燈）
+
+**P0-1 同語言防呆**：`trans_novel/pipeline/orchestrator.py:385` 恢復 `_normalize_lang` 正規化比較（`ja` vs `ja-JP`）→ `tests/test_newfeatures.py:64-76` 回綠。
+
+**P1 隨任務範圍一併修**（依 prd Review Context）：
+- polisher source 傳遞：`Polisher.rewrite()` 擴充 `sources` 參數，先驗等長；`run_polish` 同步（不新增小 class/薄 wrapper）
+- full-book review stale：`RunStore.latest_review_covering(chapter)` 取代 scope 全等判斷
+- raw exception 落盤 → 只持久化穩定錯誤碼 + exception type（CLI 顯示受控訊息）
+- reviewer issue type：prompt 新增項併入 `mistranslation` 子類；允許類型單一常數
+- extractor source/target 出現於輸入的 deterministic 驗證，未命中 reject
+
+**驗收**：`uv run pytest -q` 全綠（目前 1 failed，450 passed）。
+
 ## 前置確認（環境）
 
 - [x] hanlp 2.1.3 + torch 2.6.0 已裝於 base env（.venv symlink 指向 miniconda base）
@@ -97,3 +110,24 @@
 
 - 全部新增檔案可刪；既有檔案改動皆為「加參數（預設 None/False）+ 模板段（空值退化）」——還原 = 移除參數/段
 - transformers pin 是環境變更；若要還原 5.12.0，僅影響 HanLP（repo 無 transformers 依賴）
+
+## 驗收總表（接 handoff 0810_1928 補齊）
+
+### test_nlp_real.py 歸屬決議（item 3）
+- **結論**：`tests/test_nlp_real.py` 留在 **r18-register-keep** 驗收。
+- 理由：該檔測的是本任務交付的 `nlp/runner.py`（HanLPRunner 聚合/語言防呆）+ `extractor` 注入路徑（真實小說源文 → `aggregate` → prompt 注入），正是 Phase 2/4 的產出；與 `r18-seed-glossary`（regex/seed，模型無關）分工不變。
+
+### 依賴版本（item 4，實測基線）
+- `hanlp 2.1.3` / `torch 2.13.0` / `transformers 4.57.6`（`<5`，`encode_plus` 在 5.x 被移除 → zh 模型 AttributeError）。
+- pyproject `nlp` extra 已加：`["hanlp>=2.1,<3", "transformers>=4.27,<5", "torch>=2.0"]`；`uv.lock` 已更新。
+- harness 驗收：`uv sync --extra nlp`。
+
+### 真實 NLP 基線（item 4）
+- `tests/test_nlp_real.py`：6 測試全綠（zh《那些年》ch4、ja《美人課長》ch4 真實源文；含 `run_document` 端到端落盤）。
+- 全套件基線：`479 passed + 6 真實 NLP` 無回歸。
+- 執行：`uv run pytest tests/test_nlp_real.py -v`（首次跑會下載模型到 ~/.hanlp，需數分鐘）。
+
+### 接手者下一步（原 handoff 建議，已併入上）
+1. ~~檢視 test_nlp_real.py 歸屬~~ → 決議留本任務（見上）。
+2. ~~依賴版本 + test_nlp_real 基線補 prd/implement 驗收段~~ → 已補（prd Acceptance + 本節）。
+3. 完成 Phase 6 全套件 + `ruff check` 收尾 → 見 Phase 6。

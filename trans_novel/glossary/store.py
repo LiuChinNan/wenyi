@@ -16,7 +16,7 @@ import sqlite3
 import tempfile
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 # 术语类型
@@ -28,6 +28,13 @@ TYPE_SPEECH = "口癖"
 TYPE_FIXED_EXPR = "固定表达"
 
 _SOURCE_ONLY_TYPES = {TYPE_APPELLATION, TYPE_HONORIFIC, TYPE_SPEECH, TYPE_FIXED_EXPR}
+
+_MAX_TERM_LEN = 64
+
+
+def _has_control_char(text: str) -> bool:
+    """判断文本是否含控制字符（C0/C1），防模型输出写入不可见字符。"""
+    return any(unicodedata.category(ch) == "Cc" for ch in text)
 
 
 @dataclass
@@ -270,6 +277,46 @@ class GlossaryStore:
         """按原文精确查询术语；不存在时返回 None。"""
         row = self.conn.execute("SELECT * FROM glossary WHERE source = ?", (source,)).fetchone()
         return GlossaryTerm.from_row(row) if row else None
+
+    def validate_term_input(
+        self,
+        term: GlossaryTerm,
+        *,
+        source_text: str | None = None,
+        target_text: str | None = None,
+        origin: str = "manual",
+    ) -> GlossaryTerm:
+        """验证并规范化准备写入 glossary.db 的术语；不合法抛 ValueError。
+
+        集中所有 writer（extractor / refiner）的入库前防御：长度上限、
+        控制字符拒绝、alias 去重；``origin="extractor"`` 时 alias 必须命中
+        源文（避免把模型捏造的别名写进 SSOT）。type/gender 不做白名单强制，
+        避免误杀既有合法数据。
+        """
+        if not (0 < len(term.source) <= _MAX_TERM_LEN):
+            raise ValueError(f"invalid_term_source_length:{len(term.source)}")
+        if not (0 < len(term.target) <= _MAX_TERM_LEN):
+            raise ValueError(f"invalid_term_target_length:{len(term.target)}")
+        if _has_control_char(term.source) or _has_control_char(term.target):
+            raise ValueError("invalid_term_control_char")
+
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for alias in term.aliases:
+            a = alias.strip()
+            if not a or len(a) > _MAX_TERM_LEN or a in seen:
+                continue
+            if _has_control_char(a):
+                continue
+            if (
+                origin == "extractor"
+                and source_text is not None
+                and not (source_matches_text(a, source_text) or term.source in a)
+            ):
+                continue
+            seen.add(a)
+            cleaned.append(a)
+        return replace(term, aliases=cleaned)
 
     def upsert_term(self, term: GlossaryTerm, chapter: int | None = None) -> str:
         """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'。

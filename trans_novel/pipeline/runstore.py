@@ -177,6 +177,15 @@ class RunStore:
         return os.path.join(self.run_dir, "source")
 
     @property
+    def nlp_dir(self) -> str:
+        """返回 HanLP 源文標註目錄（prepare --nlp 產出，與 chapters/ 並存）。"""
+        return os.path.join(self.run_dir, "nlp")
+
+    def nlp_path(self, ci: int) -> str:
+        """返回指定章節的 NLP 標註文件路徑。"""
+        return os.path.join(self.nlp_dir, f"ch{ci}.nlp.json")
+
+    @property
     def reviews_dir(self) -> str:
         """返回只读全书 Review 的运行记录目录。"""
         return os.path.join(self.run_dir, "reviews")
@@ -256,6 +265,16 @@ class RunStore:
         """计算单章正式正文摘要，用于 review 新鲜度比较（委托 ``content_digest`` SSOT）。"""
         return content_digest([self.load_chapter(ci)])
 
+    # ── NLP 標註 ───────────────────────────────────────────────────────────
+    def save_nlp_chapter(self, ci: int, data: dict) -> None:
+        """原子保存一章的 HanLP 標註（tok/pos/ner + 章級聚合清單）。"""
+        write_json_atomic(self.nlp_path(ci), data)
+
+    def load_nlp_chapter(self, ci: int) -> dict | None:
+        """讀取一章的 HanLP 標註；檔案缺失時返回 None（extractor 退化不注入）。"""
+        path = self.nlp_path(ci)
+        return self._read_json(path) if os.path.isfile(path) else None
+
     # ── 上下文 / 分析 / 报告 ──────────────────────────────────────────────
     def save_context(self, data: dict) -> None:
         """原子保存滚动上下文快照。"""
@@ -307,6 +326,32 @@ class RunStore:
             if not isinstance(result, dict):
                 continue
             if chapter is not None and _review_scope_chapter(result) != chapter:
+                continue
+            return result
+        return None
+
+    def latest_review_covering(self, *, chapter: int | None = None) -> dict[str, Any] | None:
+        """按目录时间顺序返回最近一次覆盖指定章的 Review 结果。
+
+        与 ``load_latest_review_result`` 不同：章级查询时，全书 Review
+        （``scope.chapter`` 为 None）也视为覆盖该章；不传则与全局最近一次相同。
+        """
+        if not os.path.isdir(self.reviews_dir):
+            return None
+        for name in sorted(os.listdir(self.reviews_dir), reverse=True):
+            if not name.startswith("review-"):
+                continue
+            path = os.path.join(self.reviews_dir, name, "result.json")
+            if not os.path.isfile(path):
+                continue
+            try:
+                result = self._read_json(path)
+            except (OSError, json.JSONDecodeError, TypeError):
+                continue
+            if not isinstance(result, dict):
+                continue
+            record_chapter = _review_scope_chapter(result)
+            if chapter is not None and record_chapter not in (None, chapter):
                 continue
             return result
         return None

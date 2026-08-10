@@ -10,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from trans_novel.errors import error_record
+
 from ..llm.json_parser import parse_json_result
 from . import langprofile, prompts
 from .base import Agent
@@ -21,6 +23,10 @@ class ReviewOutputError(ValueError):
     def __init__(self, reason: str):
         super().__init__(f"审校输出协议错误：{reason}")
         self.reason = reason
+
+
+#: 审校问题类型唯一共用常數（reviewer / review_loop / 提示詞協議共同遵守）。
+ISSUE_TYPES = frozenset({"missing", "added", "mistranslation", "terminology", "pronoun"})
 
 
 @dataclass(frozen=True)
@@ -83,13 +89,7 @@ class Reviewer(Agent):
             )
         except Exception as error:
             if trace:
-                trace(
-                    "error",
-                    {
-                        "error_type": type(error).__name__,
-                        "error": str(error),
-                    },
-                )
+                trace("error", error_record(error))
             raise
         if trace:
             trace("response", {"raw_response": text})
@@ -136,13 +136,6 @@ class Reviewer(Agent):
         segment_count: int,
     ) -> list[dict[str, Any]]:
         """规范并验证所有候选，防止坏字段被静默当成“无问题”。"""
-        allowed_types = {
-            "missing",
-            "added",
-            "mistranslation",
-            "terminology",
-            "pronoun",
-        }
         for item in issues:
             index = item.get("index")
             if isinstance(index, str):
@@ -156,7 +149,7 @@ class Reviewer(Agent):
                 or not 0 <= index < segment_count
             ):
                 raise ReviewOutputError("invalid_issue_index")
-            if item.get("type") not in allowed_types:
+            if item.get("type") not in ISSUE_TYPES:
                 raise ReviewOutputError("invalid_issue_type")
             for field in ("detail", "suggestion"):
                 value = item.get(field)
@@ -214,3 +207,12 @@ class BackTranslator(Agent):
                 default=[],
             )
         )
+
+
+__all__ = [
+    "ISSUE_TYPES",
+    "BackTranslator",
+    "ReviewOutputError",
+    "ReviewResult",
+    "Reviewer",
+]

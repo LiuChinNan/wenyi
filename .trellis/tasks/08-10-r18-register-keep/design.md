@@ -25,6 +25,8 @@ glossary 目前是「譯文衍生」的——extractor 只看譯者實際寫了�
 | D2b | zh=CLOSE_ELECTRA_SMALL(114MB) / ja=NPCMJ_BERT_BASE(398MB)，依 source_lang 切換 | spike 實測，prd D2b |
 | D4 | R-18 核心=seed+regex（模型無關）；POS 只輔助過濾 | prd D4 |
 | D5 | glossary refine 用既有 LLM client（零新依賴） | prd D5 |
+| D6 | **NLP 注入既有 glossary prompt（主上 2026-08-10 定案）**：原文 + TOK/NER/POS 標注當作**輸入證據**，餵給既有 `GLOSSARY_EXTRACTOR` prompt——不是新 pipeline/候選隊列/新 stage。目的：(a) 提高既有 glossary prompt 品質（source 詞彙抓得更準），(b) review 對照標注過的 source 有真相可依。NLP 標注 = LLM 的證據輸入；glossary SSOT 照舊；不動 extractor 輸出路徑，只增強輸入 | 主上指示 + oracle 二輪 |
+| D7 | 授權：HanLP code Apache-2.0（商用 OK）；**zh/ja 模型 CC BY-NC-SA 4.0（僅供研究/教學）** → 商用排除 HanLP 模型；jieba MIT 無風險 | prd D3，oracle 成本核實 |
 
 ## 資料流
 
@@ -70,7 +72,7 @@ class HanLPRunner:
         # 結構見下方「nlp JSON 格式」
 ```
 
-- **依賴**：hanlp（base，非 full/tf）+ torch。**transformers 需 pin `<4.55`**（5.x 移除 `encode_plus`，spike 實測 AttributeError；4.54.1 正常）。
+- **依賴**：hanlp（base，非 full/tf）+ torch。**transformers 需 pin `<4.55`** — **DEPRECATED: superseded by tested `<5` constraint**（5.x 移除 `encode_plus`，spike 實測 AttributeError；4.54.1 正常；後續驗證 `<5` 可行）。
 - **載入策略**：runner 進程內單例，`prepare --nlp` 一次 load 一個模型；每段解析 0.0–0.1s。
 - **輸出欄位命名**：統一 `{tok, pos, ner}`；pos/ner 標籤集依語言不同（zh=CTB9/MSRA，ja=NPCMJ/UD），下游只依賴「名詞類標籤」與「NER 實體存在與否」，不硬編碼標籤名。
 

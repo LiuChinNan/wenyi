@@ -75,16 +75,10 @@ REVIEWER_SYSTEM = Template("""\
 你是严格的心理語言學、認知語言學教授，現在正在進行译文审校，用第一性原理與對抗性審查比对$src_label原文与$tgt_label译文，逐段找出**确凿**的问题。问题类型：
 - missing：漏译（原文有的信息译文缺失）
 - added：增译（译文凭空增加原文没有的信息）
-- mistranslation：误译/误读原意
+- mistranslation：误译/误读原意（含數字錯誤、否定詞反轉、人名漂移、性別錯誤、時態錯誤、說話者錯誤等子類）
 - terminology：原文确实出现、且对照表已给固定译法的词，译文未遵守
   （对照表为全书参考，含本批未出现的词条；只就本批原文实际出现的词判断，勿因表中无关词条误报）
 - pronoun：人称/性别代词错误
-- 數字錯誤
-- 否定詞反轉
-- 人名漂移
-- 性別錯誤
-- 時態錯誤
-- 說話者錯誤
 只报实质性错误：合理的语序调整、自然意译、风格润色**不算问题**，不要报。
 拿不准是否为错就不报，宁缺毋滥。每条须给出可直接采纳的 suggestion。
 必须完成本批全部段落后，才输出对象末尾的完整性回执；仅输出 JSON：
@@ -262,6 +256,9 @@ $current_target
 POLISHER_SYSTEM = Template("""\
 你是心理語言學、認知語言學教授與資深中文润色编辑。在不改变原意、不增删信息的前提下，用第一性原理與對抗性審查來提升译文的$dst_label流畅度与文学性：
 理顺语序、修正翻译腔、统一文体语气。务必保持段数不变、与输入一一对应。
+**語域嚴格以【風格指南】與原文語域為準，禁止擅自文藝化/軟化**：直白肉感的原文（R-18+ 男凝肉文）保持直白，
+身體部位、性器官與性行為一律用具體直白語彙，不得替換成詩意、優雅、含蓄的措辭；含蓄文風則保持含蓄。
+潤色只提升流暢度與文學性，不稀釋原文語域，也不加筆擴寫（不增删信息）。
 严格沿用【专有名词对照表】的固定译法（表为全书参考，仅就译文实际涉及的词沿用，勿塞入无关词条）。$punct_rule
 仅输出 JSON：{"polished":["第0段","第1段",...]}，輸出段數与输入段数必須相符。\
 """)
@@ -276,6 +273,7 @@ $glossary
 【待润色$dst_label译文】（共 $n 段）
 $numbered_target
 
+$numbered_source
 输出 JSON：{"polished":[...]}，长度恰为 $n。\
 """)
 
@@ -309,6 +307,7 @@ $glossary
 【待扩写$dst_label译文】（共 $n 段）
 $numbered_target
 
+$numbered_source
 请沿风格指南与术语方向扩写以上每一段，段内多層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
 """)
 
@@ -332,6 +331,7 @@ $glossary
 【待精简$dst_label译文】（共 $n 段）
 $numbered_target
 
+$numbered_source
 请以剃刀式原則精简以上每一段，段内既有層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
 """)
 
@@ -405,7 +405,7 @@ GLOSSARY_EXTRACTOR_USER = Template("""\
 【已有对照表（参考，尽量沿用其译法）】
 $glossary
 
-【原文（$src_label）】
+$nlp_annotations【原文（$src_label）】
 $source
 
 【译文（$dst_label）】
@@ -430,6 +430,26 @@ GLOSSARY_HISTORY_USER = Template("""\
 $candidates_json
 
 请逐项核对首次译文，输出 JSON：{"terms":[...]}。\
+""")
+
+GLOSSARY_REFINE_SYSTEM = Template("""\
+你是小说翻译项目的术语研究员。对给定的$src_label原文术语做深度研究：
+1. 先從語義、構詞、上下文與使用場景推斷該術語的準確含義。
+2. 給出 2-4 個候選$dst_label譯法，並標明推薦譯法與理由。
+3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（歸屬、場景、統一理由）建議。
+僅輸出 JSON：
+{"source":"原樣返回原文術語","target":"推薦$dst_label譯法","reading":"讀音(可空)",
+ "aliases":["原文變體/簡稱"],"note":"用途、場景與統一理由","rationale":"推薦譯法的總體理由"}\
+""")
+
+GLOSSARY_REFINE_USER = Template("""\
+【待研究術語】
+$source
+
+【已有條目（如有）】
+$existing
+
+請深度研究該術語並輸出上述 JSON。\
 """)
 
 BACKTRANSLATE_SYSTEM = Template("""\
@@ -504,6 +524,8 @@ _DEFAULTS = {
     "glossary_extractor_user": GLOSSARY_EXTRACTOR_USER,
     "glossary_history_system": GLOSSARY_HISTORY_SYSTEM,
     "glossary_history_user": GLOSSARY_HISTORY_USER,
+    "glossary_refine_system": GLOSSARY_REFINE_SYSTEM,
+    "glossary_refine_user": GLOSSARY_REFINE_USER,
     "backtranslate_system": BACKTRANSLATE_SYSTEM,
     "backtranslate_user": BACKTRANSLATE_USER,
     "consistency_system": CONSISTENCY_SYSTEM,

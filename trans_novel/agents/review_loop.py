@@ -9,14 +9,16 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from trans_novel.errors import error_record
+
 from ..config import Config
 from ..llm.base import LLMClient
 from ..llm.json_parser import parse_json_result
 from ..pipeline.review_evidence import BookEvidenceIndex
 from ..pipeline.review_run import ReviewRunStore, review_candidate_id
 from . import prompts
+from .reviewer import ISSUE_TYPES
 
-_ISSUE_TYPES = {"missing", "added", "mistranslation", "terminology", "pronoun"}
 _CONSISTENCY_KINDS = {"term", "pronoun", "fixed"}
 _MAX_ARBITRATION_PROPOSALS = 32
 _MAX_ARBITRATION_PAYLOAD_BYTES = 96_000
@@ -140,10 +142,7 @@ class _ActionLoop:
                     )
                 except Exception as error:
                     turn["status"] = "failed"
-                    turn["error"] = {
-                        "type": type(error).__name__,
-                        "message": str(error),
-                    }
+                    turn["error"] = error_record(error)
                     self.debug.write_json(relative, trace)
                     raise
                 turn["status"] = "responded"
@@ -480,7 +479,7 @@ class ReviewAgentLoop:
                 issue_type = issue.get("type")
                 detail = _text(issue.get("detail"))
                 suggestion = _text(issue.get("suggestion"))
-                if issue_type not in _ISSUE_TYPES or not detail or not suggestion:
+                if issue_type not in ISSUE_TYPES or not detail or not suggestion:
                     raise ReviewLoopProtocolError("invalid_new_issue")
                 kept.append(
                     {

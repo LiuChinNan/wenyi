@@ -31,6 +31,7 @@ class Polisher(Agent):
         mode: str,
         targets: list[str],
         *,
+        sources: list[str] | None = None,
         glossary_terms: list[GlossaryTerm] | None = None,
         style: str = "",
     ) -> list[str]:
@@ -40,6 +41,9 @@ class Polisher(Agent):
         - ``expand``：沿 style/glossary 方向加概念与细节；段内多段以 \\n 分隔。
         - ``drill``：剃刀式收紧段内文字、不删段。
 
+        传入 ``sources`` 时先验证与 targets 等长，并把对应原文注入提示词，
+        让模型以原文语域为锚判断软化；``sources`` 为 None 时不注入（退化兼容）。
+
         任何结构化错误（JSON 不可解析 / 数量不符 / 元素非字符串 / 空白元素）
         → PolisherError（snake_case 错误码），不静默原样返回。
         """
@@ -47,6 +51,8 @@ class Polisher(Agent):
             raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
         if not targets:
             return []
+        if sources is not None and len(sources) != len(targets):
+            raise PolisherError("source_target_mismatch")
         n = len(targets)
         # 模板命名：polish → polisher_system/user；expand/drill → polisher_<mode>_system/user
         if mode == "polish":
@@ -63,6 +69,11 @@ class Polisher(Agent):
             style=style or "（无）",
             n=n,
             numbered_target=prompts.numbered(targets),
+            numbered_source=(
+                "【对应原文（供語域守恆參考）】\n" + prompts.numbered(sources)
+                if sources is not None
+                else ""
+            ),
         )
         try:
             items = self._ask_json(system, user, tier="strong", key="polished")

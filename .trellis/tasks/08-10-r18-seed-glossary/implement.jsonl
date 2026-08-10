@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec entry point: pre-development checklist + quality check for all trans_novel code"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "glossary.db writes via GlossaryStore.upsert_term must follow sqlite3 stdlib conventions (transaction/conflict semantics)"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "CLI exit codes + ValueError subclasses for glossary seed command"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "glossary_seed_completed event logging convention + Rich console output"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/naming/required patterns for new modules (seed_r18.py, seed_scanner.py)"}
+{"file": ".trellis/tasks/08-10-r18-seed-glossary/research/", "reason": "Task research dir; r18-register-keep spike findings on NER limits + ja variants referenced from parent prd"}

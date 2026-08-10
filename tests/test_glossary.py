@@ -160,6 +160,24 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(term.status, "ok")
         self.assertEqual(self.store.open_conflicts(), [])
 
+    def test_validate_term_input_rejects_invalid_fields_and_cleans_aliases(self):
+        with self.assertRaisesRegex(ValueError, "invalid_term_source_length"):
+            self.store.validate_term_input(GlossaryTerm(source="x" * 65, target="译名"))
+        with self.assertRaisesRegex(ValueError, "invalid_term_control_char"):
+            self.store.validate_term_input(GlossaryTerm(source="原\x00文", target="译名"))
+
+        term = self.store.validate_term_input(
+            GlossaryTerm(
+                source="堀北",
+                target="堀北",
+                aliases=["堀北", "堀北", "堀北\x00", "x" * 65, "堀北さん"],
+            ),
+            source_text="堀北在教室。",
+            origin="extractor",
+        )
+
+        self.assertEqual(term.aliases, ["堀北", "堀北さん"])
+
     def test_concurrent_upserts_make_one_atomic_conflict_decision(self):
         path = os.path.join(self.tmp.name, "concurrent.db")
         initial = GlossaryStore(path)

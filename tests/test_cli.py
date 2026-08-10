@@ -38,6 +38,9 @@ class FakeReviewCliStore:
     def load_latest_review_result(self, chapter=None):
         return None
 
+    def latest_review_covering(self, chapter=None):
+        return None
+
 
 class TestCliConfig(unittest.TestCase):
     def test_progress_bridge_reuses_one_task_across_review_stages(self):
@@ -505,7 +508,10 @@ class TestCliConfig(unittest.TestCase):
         cfg = Config.from_dict({"llm": {"provider": "deepseek"}})
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.cli.os.path.isfile") as isfile,
+            patch(
+                "trans_novel.cli.os.path.isfile",
+                side_effect=lambda p: p == "/etc/os-release",
+            ) as isfile,
             patch.dict(os.environ, {}, clear=True),
         ):
             result = CliRunner().invoke(app, ["translate", missing])
@@ -514,7 +520,10 @@ class TestCliConfig(unittest.TestCase):
         self.assertIn("DEEPSEEK_API_KEY", result.output)
         self.assertNotIn("输入文件不存在", result.output)
         self.assertNotIn("Traceback", result.output)
-        isfile.assert_not_called()
+        # CLI 必须在检查 API key 之前不检查输入文件；忽略无关的
+        # /etc/os-release 平台探测对 isfile 的调用。
+        inspected = [c.args[0] for c in isfile.call_args_list]
+        self.assertNotIn(missing, inspected)
 
     def test_assemble_skips_api_preflight(self):
         cfg = Config.from_dict({"llm": {"provider": "deepseek"}})

@@ -7,6 +7,9 @@ import re
 
 
 def _count_numbered(text: str) -> int:
+    match = re.search(r"共 (\d+) 段", text)
+    if match:
+        return int(match.group(1))
     return len(re.findall(r"^\[(\d+)\]", text, re.MULTILINE))
 
 
@@ -53,8 +56,9 @@ def routing_handler(messages, tier, json_mode):
         )
 
     if "术语" in system and "抽取器" in system:
+        # target 必须命中本批实际译文（deterministic 驗證）；假譯文為「译{i}」
         return json.dumps(
-            {"terms": [{"source": "堀北", "target": "堀北", "type": "人物", "gender": "女"}]},
+            {"terms": [{"source": "堀北", "target": "译0", "type": "人物", "gender": "女"}]},
             ensure_ascii=False,
         )
 

@@ -13,6 +13,7 @@ from trans_novel.glossary.extractor import (
     GlossaryExtractor,
     TranslatedSegmentEvidence,
 )
+from trans_novel.glossary.refiner import Refiner
 from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.context import RollingContext
@@ -138,7 +139,12 @@ class TestExtractor(unittest.TestCase):
         ext = GlossaryExtractor(client, _cfg())
         with tempfile.TemporaryDirectory() as d:
             store = GlossaryStore(os.path.join(d, "g.db"))
-            summary = ext.extract_and_store(store, "原文", "译文", chapter=1)
+            summary = ext.extract_and_store(
+                store,
+                "堀北在屋上。",
+                "堀北在天台。",
+                chapter=1,
+            )
             self.assertEqual(summary["inserted"], 2)
             horikita = store.get_term("堀北")
             self.assertIsNotNone(horikita)
@@ -304,6 +310,75 @@ class TestExtractor(unittest.TestCase):
             )
             self.assertIsNone(store.get_term("綾小路"))
             self.assertEqual(summary["history_unresolved"], 1)
+            store.close()
+
+
+class TestRefiner(unittest.TestCase):
+    def test_research_and_apply(self):
+        suggestion = {
+            "source": "クリトリス",
+            "target": "阴蒂",
+            "reading": "",
+            "aliases": ["クリト"],
+            "note": "身体部位，直白译法",
+            "rationale": "R-18 直白語域",
+        }
+        client = FakeClient(handler=lambda m, t, j: json.dumps(suggestion, ensure_ascii=False))
+        refiner = Refiner(client, _cfg())
+        result = refiner.research("クリトリス")
+        self.assertIsNotNone(result)
+        assert result is not None
+        self.assertEqual(result.source, "クリトリス")
+        self.assertEqual(result.target, "阴蒂")
+        self.assertEqual(result.aliases, ["クリト"])
+        self.assertEqual(result.note, "身体部位，直白译法")
+        self.assertEqual(result.rationale, "R-18 直白語域")
+
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            outcome = refiner.apply(store, result)
+            self.assertEqual(outcome, "inserted")
+            term = store.get_term("クリトリス")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.target, "阴蒂")
+            store.close()
+
+    def test_research_failure_returns_none(self):
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("provider 挂了")
+
+        refiner = Refiner(FakeClient(handler=handler), _cfg())
+        self.assertIsNone(refiner.research("クリトリス"))
+
+    def test_research_rejects_unusable_output(self):
+        client = FakeClient(handler=lambda m, t, j: json.dumps({"source": "x"}, ensure_ascii=False))
+        refiner = Refiner(client, _cfg())
+        self.assertIsNone(refiner.research("クリトリス"))
+
+    def test_research_rejects_model_source_mismatch(self):
+        client = FakeClient(
+            handler=lambda m, t, j: json.dumps(
+                {"source": "別的術語", "target": "错误译法"}, ensure_ascii=False
+            )
+        )
+        refiner = Refiner(client, _cfg())
+        self.assertIsNone(refiner.research("クリトリス"))
+
+    def test_apply_conflict_records_pending(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            store.upsert_term(GlossaryTerm(source="クリトリス", target="豆豆"))
+            refiner = Refiner(FakeClient(), _cfg())
+            from trans_novel.glossary.refiner import RefineSuggestion
+
+            outcome = refiner.apply(
+                store,
+                RefineSuggestion(source="クリトリス", target="阴蒂"),
+                chapter=3,
+            )
+            self.assertEqual(outcome, "conflict")
+            self.assertEqual(len(store.open_conflicts()), 1)
             store.close()
 
 

@@ -27,6 +27,13 @@ pdf-output = [
 pdf-output-lite = [
     "fpdf2>=2.8.5",
 ]
+# prepare --nlp 的本機標註依賴（hanlp 2.1.x + torch）。
+# transformers 必須 <5：5.x 移除 encode_plus，hanlp 2.1 的中文模型會 AttributeError（實測）。
+nlp = [
+    "hanlp>=2.1,<3",
+    "transformers>=4.27,<5",
+    "torch>=2.0",
+]
 
 [dependency-groups]
 dev = [

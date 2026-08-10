@@ -8,6 +8,8 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from trans_novel.errors import error_record
+
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import parse_json_result
 from . import prompts
@@ -256,13 +258,7 @@ class ReviewFixer(Agent):
             )
         except Exception as error:
             if trace:
-                trace(
-                    "error",
-                    {
-                        "error_type": type(error).__name__,
-                        "error": str(error),
-                    },
-                )
+                trace("error", error_record(error))
             raise
         if trace:
             trace("response", {"raw_response": raw})

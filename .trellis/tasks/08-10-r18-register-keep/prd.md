@@ -44,6 +44,18 @@
   - **R-18 身體詞（核心）**：seed 詞表 + regex 比對 + 詞頻門檻，與分詞模型無關。zh 源文直接比對；ja 源文含變體正規化（片假/平假/チ×ポ 遮蔽）。
 - **D5（glossary-refine 命令，2026-08-10 定案）= 既有 LLM client 深度研究**：新增 `glossary refine` 子命令——指定既有 term（--source），用現有 LLM client（DeepSeek/Gemini，零新依賴）多輪推理（source 語言語義 → 候選譯法 → note/aliases 建議）回寫 glossary.db。**不接 web search API**（repo 零外部研究能力，A 方案先落地；web 驗證留後續增強）。
 
+## Review Context（oracle 對抗性審查，2026-08-10 補錄）
+
+> 來源：本任務規劃期對分支 `feat-v0.4.1` 相對 `main` 的 diff 之 oracle 審查。修復義務與本任務共用同一批次。
+
+- **P0-1 同語言防呆被破壞**：orchestrator.py:385 移除 `_normalize_lang` 比較 → `ja` vs `ja-JP` 不再相等 → `tests/test_newfeatures.py:64-76` 失敗。**必須修復**（唯一正規化 SSOT）。
+- **P1 polisher 無 source**：`Polisher.rewrite()` 僅收 `targets`（polisher.py:29-66、orchestrator.py:2950-2967），卻宣稱守恆原文語域 → 無法判斷軟化。修：擴充唯一介面 `rewrite(mode, sources, targets, *, glossary_terms, style)`，先驗等長；不新增薄 wrapper/小 class。
+- **P1 全書 review 被排除於 stale**：`RunStore.load_latest_review_result(chapter=...)` 只收 scope 完全相同（runstore.py:288-312），全書 review 的 `scope.chapter=None` → CLI 漏報失效。修：`latest_review_covering(chapter)` 章級/全書皆取。
+- **P1 raw exception 落盤**：orchestrator.py:3003-3024 將 `str(error)` 寫入 result/events → 可能含 URL/response/憑據。修：只持久化穩定錯誤碼與 exception type。
+- **P1 reviewer issue type 矛盾**：prompts.py:75-91 新增「數字錯誤/否定詞反轉/人名漂移…」，程式僅接受 `missing/added/mistranslation/terminology/pronoun`（reviewer.py:139-160）→ 遵 prompt 即 `invalid_issue_type` 可令 review 失敗。修：新增項併入 `mistranslation` 子類；允許類型只留一份共用常數。
+- **P1 extractor 未驗證 source/target 出現於輸入**（extractor.py:99-118、227-245）→ LLM 可憑空污染 glossary SSOT。修：寫入前 deterministic 驗證 source 命中源文、target 命中譯文，未命中 reject。
+- **P2 其餘**：batch glossary checkpoint 無內容 fingerprint（runstore.py:316-344）；未決 conflict 可無限重複插入（store.py:80-89、336-343）；storage identity(raw PK) vs matcher identity(NFKC/casefold) 不一致（store.py:61-73 vs 95-132）→ seed 用 canonical source，變體放 aliases。
+
 ## Acceptance Criteria
 
 - [ ] 那些年 glossary.db 含 R-18 身體詞條目（至少：肉棒、乳峰、龜頭、陰唇、臀溝 等，source→target 固定）。
@@ -51,9 +63,15 @@
 - [ ] 重新跑 translate+polish 後，新增 target 的 R-18 詞語域與源文一致（肉度 ≥ 源文，無文藝化稀釋）。
 - [ ] POLISHER_SYSTEM 語域守恆條款存在且不帶「合理變長/加筆添增」授權。
 - [ ] 非 R-18 書（若驗證）不因條件式規則被誤傷（含蓄文風保持含蓄）。
+- [ ] **NLP 管線（本任務交付範圍）**：`prepare --nlp` 在 state 目錄產出 `nlp/ch*.nlp.json`，事件 log 含 `nlp_parse_completed`；無 `--nlp` 時行為不變。
+- [ ] **extractor 注入**：有 nlp 檔時 user prompt 含「源文 NLP 標註」段；無檔案時輸出與改前 byte 相同（退化）。
+- [ ] **glossary refine**：`glossary refine --source <term> --input <book> --yes` 回寫 glossary.db，與 `glossary resolve` 的 conflict 機制正常互動。
+- [ ] **依賴（pyproject `nlp` extra）**：`hanlp>=2.1,<3`、`transformers>=4.27,<5`、`torch>=2.0`；`uv sync --extra nlp` 通過。transformers 5.x 移除 `encode_plus` → zh 模型 `AttributeError`，故 pin `<5`（實測 4.57.6 可用）。
+- [ ] **真實 NLP 驗收**：`tests/test_nlp_real.py`（6 測試，真實小說源文，非 mock）全綠；基線 `479 passed + 6 真實 NLP` 無回歸（該測試歸屬本任務驗收，見 implement.md）。
 
 ## Out of Scope
 
+- **R-18 seed+regex 詞表抽取（D4 核心）→ 拆分至新任務 `08-10-r18-seed-glossary`**（主上 2026-08-10 指示：另一任務，不入本任務範圍；本任務只交付 `prepare --nlp` + extractor 注入 + glossary refine）。
 - 既有壓平/軟化 glossary 凍結條目的清理（視驗證結果列 follow-up）。
 - HanLP 模型訓練/微調（只用預訓練）。
 - 不重寫 extractor 的快照行為。
@@ -64,3 +82,14 @@
 - [x] R-18 術語進 glossary 的方式 → **D4 定案**：seed 詞表 + regex 比對 + 詞頻門檻，模型無關；`prepare --nlp` 的 POS 名詞過濾輔助（非核心）。
 - [ ] review 是否需要針對「語域軟化」新增專用檢查類型，或沿用 terminology 檢查即可？（設計先沿用既有 terminology 檢查，驗證後視結果）
 - [x] 驗證範圍 → **implement.md Phase 6 / 驗收表**：先 ch2 端到端，再決定是否全書。
+
+## Rejected Findings（oracle 高階審查 2026-08-10，session `ora-1`）
+
+> 資深工程師裁決：以下 oracle 發現經審視後**駁回**（太 edge 或非本任務範圍），不阻塞本任務 commit。完整審查見 session `ora-1 / ses_0141ffbceffea8NLYkaHmZNSDI`。
+
+- **P2b — prompt evidence 長度/字元預算上限**：駁回為**非阻塞**。非回歸；`aggregate` 已 `top-50` 限數量。若做，併入 C1 的集中欄位校驗（不另加分支）。
+- **C2-wide — repo-wide 全站 exception 脫敏**：駁回為**超出本任務**。本任務只修「本任務 diff 觸及」的 site（見下 Accepted 清單）；其餘全站列 follow-up，不擋 commit。
+- **A-framework — 完整 Source Analysis Sidecar 正式模型 + 單一 evidence renderer**：駁回為**過大**。其重部件（schema_version / source digest / 正式 record / 單一投影）正是 3 個新 task 的基礎，不應在本任務衝刺。最小 DRY（合併 orchestrator 兩處 `load_nlp_chapter().get("aggregate")`）留本任務；正式 record 交 `r18-resume-nlp`。
+
+## Accepted Must-Fix（本任務 commit 前修，另見 implement 收尾）
+- P0 `--nlp` 缺依賴崩潰；T1 `test_cli` 1 failed；refiner「多輪」措辭；C1 glossary.db 入庫集中校驗；C2 本任務觸及 site 脫敏；S1 design.md transformers 版本漂移。

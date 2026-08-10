@@ -87,6 +87,11 @@ def _seed_book(directory: str, *, done: tuple[int, ...] = (0, 1)) -> RunStore:
 
 
 def _numbered_count(user: str) -> int:
+    # 优先读「共 N 段」头部：润色 prompt 现在同时含译文与原文两个编号块，
+    # 逐行计数会把原文块也数进去导致翻倍。
+    match = re.search(r"共 (\d+) 段", user)
+    if match:
+        return int(match.group(1))
     return len(re.findall(r"^\[(\d+)\]", user, re.MULTILINE))
 
 
@@ -492,7 +497,7 @@ class TestRunStoreScopedLatestReview(unittest.TestCase):
             self.assertEqual(latest["review_id"], "r-new")
             self.assertIsNone(store.load_latest_review_result(chapter=0))
 
-    def test_full_book_review_does_not_match_chapter_filter(self):
+    def test_full_book_review_covers_every_chapter(self):
         with tempfile.TemporaryDirectory() as d:
             store = _seed_book(d)
             self._write_review_result(
@@ -500,14 +505,22 @@ class TestRunStoreScopedLatestReview(unittest.TestCase):
                 "review-full",
                 {"review_id": "r-full", "chapter": None, "status": "succeeded"},
             )
+            # 全书 Review（scope.chapter=None）覆盖全部章：章级 stale 判定必须命中
+            latest = store.latest_review_covering(chapter=3)
+            assert latest is not None
+            self.assertEqual(latest["review_id"], "r-full")
+            covering_ch0 = store.latest_review_covering(chapter=0)
+            assert covering_ch0 is not None
+            self.assertEqual(covering_ch0["review_id"], "r-full")
+            # 旧接口 load_latest_review_result 仍保持严格章级匹配（不回退全书）
             self.assertIsNone(store.load_latest_review_result(chapter=3))
 
 
 class FakeReviewStore:
     """CLI 测试用的伪 store：制造「上次审校已过期」证据。
 
-    ``load_latest_review_result`` 模拟 RunStore 的章级过滤（兼容旧字段
-    ``chapter`` 与新版 ``scope.chapter``）。
+    ``latest_review_covering`` 模拟 RunStore 的章级过滤（兼容旧字段
+    ``chapter`` 与新版 ``scope.chapter``；全书 Review 覆盖全部章）。
     """
 
     def __init__(self, latest):
@@ -516,14 +529,14 @@ class FakeReviewStore:
     def exists(self):
         return True
 
-    def load_latest_review_result(self, chapter=None):
+    def latest_review_covering(self, chapter=None):
         if not isinstance(self._latest, dict):
             return None
         scope = self._latest.get("scope")
         record_chapter = (
             scope.get("chapter") if isinstance(scope, dict) else self._latest.get("chapter")
         )
-        if chapter is not None and record_chapter != chapter:
+        if chapter is not None and record_chapter not in (None, chapter):
             return None
         return self._latest
 

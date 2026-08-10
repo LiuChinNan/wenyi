@@ -66,6 +66,37 @@ class TestPolisherModes(unittest.TestCase):
         self.assertEqual(len(client.calls), 0)
 
 
+class TestPolisherSourceRegister(unittest.TestCase):
+    """P1：傳入 sources 時驗證等長並把原文注入提示詞（語域守恆錨）。"""
+
+    def test_sources_mismatch_raises_before_call(self):
+        client = FakeClient()
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"], sources=["甲"])
+        self.assertEqual(ctx.exception.reason, "source_target_mismatch")
+        self.assertEqual(len(client.calls), 0)
+
+    def test_sources_injected_into_user_prompt(self):
+        def handler(messages, tier, json_mode):
+            user = messages[-1]["content"]
+            self.assertIn("【对应原文（供語域守恆參考）】", user)
+            self.assertIn("[0] 肉棒插入", user)
+            return _ok_response(["润色甲"])
+
+        client = FakeClient(handler=handler)
+        Polisher(client, _cfg()).rewrite("polish", ["润色甲"], sources=["肉棒插入"])
+
+    def test_without_sources_keeps_legacy_prompt_shape(self):
+        def handler(messages, tier, json_mode):
+            user = messages[-1]["content"]
+            self.assertNotIn("对应原文", user)
+            return _ok_response(["润色甲"])
+
+        client = FakeClient(handler=handler)
+        Polisher(client, _cfg()).rewrite("polish", ["润色甲"])
+
+
 class TestPolisherExpand(unittest.TestCase):
     def test_expand_ok_returns_equal_length(self):
         client = FakeClient(handler=lambda m, t, j: _ok_response(["扩写甲", "扩写乙"]))

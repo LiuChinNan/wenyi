@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 from threading import Lock
 from typing import Any
 
+from trans_novel.errors import error_record
+
 from ..agents.analyzer import Analyzer
 from ..agents.annotation_aligner import (
     AnnotationAligner,
@@ -48,13 +50,18 @@ from ..agents.reviewer import BackTranslator, Reviewer, ReviewOutputError
 from ..agents.synopsis import Synopsizer
 from ..agents.translator import Translator
 from ..config import Config
-from ..glossary.extractor import GlossaryExtractor, TranslatedSegmentEvidence
+from ..glossary.extractor import (
+    GlossaryExtractor,
+    TranslatedSegmentEvidence,
+    render_nlp_annotations,
+)
 from ..glossary.store import GlossaryStore, GlossaryTerm
 from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments, load_document
 from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
+from ..nlp import HanLPRunner, UnsupportedLanguageError
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
 from .polish_run import PolishOutcome, PolishRunStore
@@ -358,6 +365,13 @@ class Orchestrator:
         target = (self.config.target_lang or "").lower().replace("_", "-")
         return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
 
+    def _load_nlp_aggregate(self, store: RunStore, chapter: int) -> Any | None:
+        """加载指定章节的 NLP 聚合标注；缺文件/无聚合返回 None。"""
+        nlp_data = store.load_nlp_chapter(chapter)
+        if not nlp_data:
+            return None
+        return nlp_data.get("aggregate")
+
     def _flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""
         current = self.client.usage_summary()
@@ -385,7 +399,7 @@ class Orchestrator:
         """把解析出的源语言应用到 config 与各 agent（auto 检测后调用）。"""
         resolved = lang or self.config.source_lang
         source = _normalize_lang(resolved)
-        target = self.config.target_lang
+        target = _normalize_lang(self.config.target_lang)
         if source and target and source == target:
             raise ValueError(
                 f"源语言与目标语言相同（{source}），无需翻译；"
@@ -438,11 +452,20 @@ class Orchestrator:
         self._bind_llm_events(store)
         return store
 
-    def prepare(self, input_path: str, *, progress: ProgressFn | None = None) -> RunStore:
+    def prepare(
+        self,
+        input_path: str,
+        *,
+        nlp: bool = False,
+        progress: ProgressFn | None = None,
+    ) -> RunStore:
         """解析输入并定位状态目录；首次运行时在书级锁内完成初始化。
 
         PDF 的状态目录可直接由文件名确定，因此续跑时先检查 manifest，
         避免重新调用外部转换服务；首次转换产生的 HTML 缓存在该状态目录中。
+
+        ``nlp=True`` 时在初始化完成后用 HanLP 逐章標註源文（tok/pos/ner），
+        供術語抽取與 review 參考；續跑（已有 manifest）不重跑。
         """
         if os.path.splitext(input_path)[1].lower() == ".pdf":
             # PDF 的书名固定取文件名，首次解析前即可确定状态目录。
@@ -467,7 +490,7 @@ class Orchestrator:
                     split_segments=self.config.segment.max_chars_per_segment,
                     cache_dir=store.source_dir,
                 )
-                return self._prepare_locked(doc, store, input_path, progress)
+                return self._prepare_locked(doc, store, input_path, progress, nlp=nlp)
 
         if progress:
             progress(0, 0, "解析文档…")
@@ -482,7 +505,7 @@ class Orchestrator:
         store = RunStore(run_dir)
         self._bind_llm_events(store)
         with store.lock():
-            return self._prepare_locked(doc, store, input_path, progress)
+            return self._prepare_locked(doc, store, input_path, progress, nlp=nlp)
 
     def _prepare_locked(
         self,
@@ -490,6 +513,8 @@ class Orchestrator:
         store: RunStore,
         input_path: str,
         progress: ProgressFn | None,
+        *,
+        nlp: bool = False,
     ) -> RunStore:
         """恢复已有状态；新运行分阶段写入，并以 manifest 原子提交完成标志。"""
         if store.exists():
@@ -552,7 +577,44 @@ class Orchestrator:
             )
         finally:
             glossary.close()
+        if nlp:
+            self._run_nlp_annotate(doc, store, progress)
         return store
+
+    def _run_nlp_annotate(
+        self,
+        doc,
+        store: RunStore,
+        progress: ProgressFn | None,
+    ) -> None:
+        """用 HanLP 逐章標註源文（tok/pos/ner）並落盤 nlp/ch{N}.nlp.json。
+
+        不支援語言或缺依賴時記錄事件並跳過（不失敗）：nlp 檔案缺失時，
+        translate 階段的 extractor 自動退化為不注入（見 _extract_batch_glossary）。
+        """
+        source_lang = self.config.source_lang or doc.source_lang
+        try:
+            runner = HanLPRunner(source_lang)
+            stats = runner.run_document(doc, store, progress=progress)
+        except UnsupportedLanguageError:
+            store.log_event(
+                "nlp_parse_completed",
+                chapters=0,
+                skipped_lang=source_lang,
+            )
+            return
+        except (ImportError, OSError, RuntimeError) as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type=type(error).__name__,
+            )
+            return
+        store.log_event(
+            "nlp_parse_completed",
+            chapters=stats["chapters"],
+            segments=stats["segments"],
+        )
 
     def _detect_language_ai(self, doc) -> str:
         """用模型检测正文主要语言，返回 ISO 代码（如 ja/en/ru）。失败返回空串。"""
@@ -622,14 +684,16 @@ class Orchestrator:
         self,
         input_path: str,
         *,
+        nlp: bool = False,
         progress: ProgressFn | None = None,
     ) -> RunStore:
         """完成全部译前准备并停止，不翻译正文。
 
         包括文档解析、语言识别、风格/初始术语分析，以及配置开启时的
         逐章预扫和全书概览。所有阶段均可续跑，再次调用会复用已落盘结果。
+        ``nlp=True`` 时透传给 ``prepare`` 执行 HanLP 源文標註。
         """
-        store = self.prepare(input_path, progress=progress)
+        store = self.prepare(input_path, nlp=nlp, progress=progress)
         with store.lock():
             manifest = store.load_manifest()
             self._apply_language(manifest.get("source_lang") or self.config.source_lang)
@@ -1064,7 +1128,7 @@ class Orchestrator:
                     "titles_translation_failed",
                     batch=batch_index,
                     count=len(titles),
-                    error=repr(error),
+                    error=error_record(error),
                 )
                 raise
             out = data.get("titles") if isinstance(data, dict) else data
@@ -1478,6 +1542,7 @@ class Orchestrator:
             history=translation_history.values(),
             before=(ci, len(text_segs)),
             source_corpus=source_corpus,
+            nlp_annotations=render_nlp_annotations(self._load_nlp_aggregate(store, ci)),
         )
         store.log_event(
             "chapter_glossary_extracted",
@@ -1541,6 +1606,8 @@ class Orchestrator:
         """每批译完/续跑跳过后即时抽取术语，供同章后续批次使用。"""
         src_text = "\n".join(s.source for s in batch)
         tgt_text = "\n".join(s.target or "" for s in batch)
+        # prepare --nlp 產出的源文標註：缺檔/無聚合 → None（不注入，行為與改前一致）
+        nlp_annotations = render_nlp_annotations(self._load_nlp_aggregate(store, chapter))
         summary = self.extractor.extract_and_store(
             glossary,
             src_text,
@@ -1549,6 +1616,7 @@ class Orchestrator:
             history=translation_history.values(),
             before=(chapter, start_index),
             source_corpus=source_corpus,
+            nlp_annotations=nlp_annotations,
         )
         store.log_event(
             "batch_glossary_extracted",
@@ -2501,7 +2569,10 @@ class Orchestrator:
                 },
                 issues=public_issues,
                 changes=partial_changes,
-                error={"type": type(error).__name__, "message": str(error)},
+                error={
+                    "code": str(getattr(error, "reason", None) or type(error).__name__),
+                    "error_type": type(error).__name__,
+                },
             )
             save_review_usage()
             store.log_event(
@@ -2513,7 +2584,7 @@ class Orchestrator:
                 issue_count=len(public_issues),
                 change_count=len(partial_changes),
                 error_type=type(error).__name__,
-                error=str(error),
+                error_code=str(getattr(error, "reason", None) or type(error).__name__),
             )
             raise
 
@@ -2855,6 +2926,7 @@ class Orchestrator:
             targets = self.polisher.rewrite(
                 "polish",
                 targets,
+                sources=sources,
                 glossary_terms=terms,
                 style=style,
             )
@@ -2948,6 +3020,7 @@ class Orchestrator:
                 raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
 
             targets = [s.target or "" for s in chapter_obj.text_segments]
+            sources = [s.source for s in chapter_obj.text_segments]
             run = PolishRunStore(store.run_dir)
             run.start(chapter=chapter, before=chapter_obj.to_dict())
             store.log_event(
@@ -2962,6 +3035,7 @@ class Orchestrator:
                 polished = self.polisher.rewrite(
                     mode,
                     targets,
+                    sources=sources,
                     glossary_terms=term_snapshot,
                     style=style,
                 )
@@ -3010,7 +3084,10 @@ class Orchestrator:
                     summary={"mode": mode, "segment_count": len(targets)},
                     subject_content_digest="",
                     context_content_digest="",
-                    error={"code": str(code), "message": str(error)},
+                    error={
+                        "code": str(code),
+                        "error_type": type(error).__name__,
+                    },
                 )
                 self._flush_usage(store, scope="polish")
                 store.log_event(
@@ -3020,7 +3097,8 @@ class Orchestrator:
                     chapter=chapter,
                     mode=mode,
                     status="failed",
-                    error=str(error),
+                    error_code=str(code),
+                    error_type=type(error).__name__,
                 )
                 raise
 

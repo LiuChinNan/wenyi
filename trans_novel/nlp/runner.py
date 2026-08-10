@@ -1,0 +1,157 @@
+"""HanLP 本地標註：tok + pos + ner，依 source_lang 切換模型。
+
+prepare --nlp 使用。模型 lazy load、進程內單例（module-level cache）；
+zh / ja 各一 MTL 模型，輸出統一正規化為 ``{tok, pos, ner}``。
+
+模型授權：zh/ja 模型均為 CC BY-NC-SA 4.0（僅供研究/教學）——商用請改用
+jieba（MIT）等方案；本模組只做標註，不把授權寫入任何產物。
+"""
+
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable
+from typing import Any
+
+from .errors import UnsupportedLanguageError
+
+#: 依 source_lang 選擇的 HanLP MTL 模型（註冊名，lazy load）。
+_MODELS = {
+    "zh": "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH",
+    "ja": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+}
+
+#: POS 標籤以名詞類前綴開頭即視為名詞（zh=CTB 的 NN/NR/NT，ja=NPCMJ 的 N/NPR/N-MENTION）。
+_NOUN_PREFIX = "N"
+
+#: 名詞聚合上限：章級提示注入只取 top N，避免把整個 prompt 塞滿。
+_TOP_NOUNS = 50
+_TOP_ENTITIES = 50
+
+#: 過濾單字 token（人名/身體詞幾乎都是 ≥2 字，單字多為助詞雜訊）。
+_MIN_TOKEN_LENGTH = 2
+
+#: 進程內模型單例快取（lazy load；同一進程只載入一次模型）。
+_PIPE_CACHE: dict[str, Any] = {}
+
+ProgressFn = Callable[[int, int, str], None]
+
+
+def _noun_tag(tag: str) -> bool:
+    """判斷 POS 標籤是否為名詞類。"""
+    return bool(tag) and tag.startswith(_NOUN_PREFIX)
+
+
+def _model_language(source_lang: str) -> str:
+    """將 BCP 47/底線語言碼歸一為 HanLP 模型註冊表使用的主語言碼。"""
+    return (source_lang or "").lower().replace("_", "-").split("-", 1)[0]
+
+
+class HanLPRunner:
+    """依 source_lang 解析源文的 tok/pos/ner，並產生章級聚合清單。"""
+
+    def __init__(self, source_lang: str):
+        """綁定語言；不支援的語言直接拋錯（prepare 捕獲後警告跳過）。"""
+        normalized_lang = _model_language(source_lang)
+        if normalized_lang not in _MODELS:
+            raise UnsupportedLanguageError(source_lang or "?")
+        self.source_lang = normalized_lang
+        self._pipe: Any | None = None
+
+    @property
+    def model_name(self) -> str:
+        """返回本次使用的模型註冊名（寫入 nlp JSON 供追溯）。"""
+        return _MODELS[self.source_lang]
+
+    def _ensure_pipe(self) -> Any:
+        """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
+        if self._pipe is None:
+            if self.source_lang not in _PIPE_CACHE:
+                try:
+                    import hanlp
+                except ImportError as error:
+                    raise RuntimeError(
+                        "未安裝 hanlp/torch：prepare --nlp 需要 hanlp 2.1.x + torch"
+                        "（模型已緩存在 ~/.hanlp）"
+                    ) from error
+                _PIPE_CACHE[self.source_lang] = hanlp.load(_MODELS[self.source_lang])
+            self._pipe = _PIPE_CACHE[self.source_lang]
+        return self._pipe
+
+    def parse_segment(self, source: str) -> dict[str, list]:
+        """解析單段源文，回傳正規化後的 ``{tok, pos, ner}``（與 tok 對齊）。
+
+        空段直接回空清單，不呼叫模型。
+        """
+        if not source or not source.strip():
+            return {"tok": [], "pos": [], "ner": []}
+        raw = self._ensure_pipe()(source)
+        if self.source_lang == "zh":
+            tok = raw.get("tok/fine") or []
+            pos = raw.get("pos/ctb") or []
+            ner = raw.get("ner/msra") or []
+        else:
+            tok = raw.get("tok/fine") or []
+            pos = raw.get("pos/npcmj") or []
+            ner = raw.get("ner") or []
+        return {"tok": list(tok), "pos": list(pos), "ner": list(ner)}
+
+    def aggregate_chapter(self, segments: list[dict]) -> dict:
+        """產生章級聚合：高頻名詞（依 POS）+ NER 實體（去重計數）。
+
+        只依「名詞類標籤前綴」與「NER 實體存在與否」判斷，不硬編碼標籤名。
+        """
+        nouns: Counter[str] = Counter()
+        entities: Counter[tuple[str, str]] = Counter()
+        for segment in segments:
+            tok = segment.get("tok") or []
+            pos = segment.get("pos") or []
+            for token, tag in zip(tok, pos):
+                if isinstance(token, str) and len(token) >= _MIN_TOKEN_LENGTH and _noun_tag(tag):
+                    nouns[token] += 1
+            for ner in segment.get("ner") or []:
+                if not isinstance(ner, (list, tuple)) or len(ner) < 2:
+                    continue
+                term, entity_type = ner[0], ner[1]
+                if isinstance(term, str) and term and isinstance(entity_type, str):
+                    entities[(term, entity_type)] += 1
+        return {
+            "nouns": [
+                {"term": term, "count": count} for term, count in nouns.most_common(_TOP_NOUNS)
+            ],
+            "entities": [
+                {"term": term, "type": entity_type, "count": count}
+                for (term, entity_type), count in entities.most_common(_TOP_ENTITIES)
+            ],
+        }
+
+    def run_document(self, doc, store, progress: ProgressFn | None = None) -> dict:
+        """逐章逐段解析源文並落盤 ``nlp/ch{N}.nlp.json``，回傳統計。
+
+        ``store`` 需提供 ``save_nlp_chapter(ci, data)``（RunStore 擴充）。
+        """
+        chapters = doc.chapters
+        total = len(chapters)
+        segment_count = 0
+        for index, chapter in enumerate(chapters):
+            label = f"NLP 標註：{chapter.title or f'第 {chapter.index + 1} 章'}…"
+            if progress:
+                progress(index, total, label)
+            parsed = []
+            for segment in chapter.text_segments:
+                parsed.append({"index": segment.index, **self.parse_segment(segment.source)})
+            segment_count += len(parsed)
+            store.save_nlp_chapter(
+                chapter.index,
+                {
+                    "chapter": chapter.index,
+                    "source_lang": self.source_lang,
+                    "model": self.model_name,
+                    "segments": parsed,
+                    "aggregate": self.aggregate_chapter(parsed),
+                },
+            )
+        return {"chapters": total, "segments": segment_count}
+
+
+__all__ = ["HanLPRunner", "ProgressFn"]

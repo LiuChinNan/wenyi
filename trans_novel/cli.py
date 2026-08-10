@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sys
 from collections.abc import Sequence
+from dataclasses import replace
 from importlib.metadata import version as package_version
 from typing import Any, Protocol
 
@@ -254,13 +255,13 @@ def _review_subject_digest(result: dict[str, Any]) -> str:
 
 
 def _print_review_stale_hint(store: RunStore, chapter: int) -> None:
-    """若上次该章的 Review 基于的正文摘要与当前章摘要不符，打印过期提示。
+    """若上次覆盖该章的 Review 基于的正文摘要与当前章摘要不符，打印过期提示。
 
-    通过 ``load_latest_review_result(chapter=...)`` 只取该章最近一次记录
-    （兼容旧字段 ``chapter`` 与新版 ``scope.chapter``）；其它章或全书 Review
-    不参与章级新鲜度判定。不自动删除任何只读证据。
+    通过 ``latest_review_covering(chapter=...)`` 取章级或全书最近一次记录
+    （兼容旧字段 ``chapter`` 与新版 ``scope.chapter``；全书 Review 覆盖全部章）。
+    不自动删除任何只读证据。
     """
-    latest = store.load_latest_review_result(chapter=chapter)
+    latest = store.latest_review_covering(chapter=chapter)
     if not isinstance(latest, dict):
         return
     subject = _review_subject_digest(latest)
@@ -410,7 +411,7 @@ def _translate_impl_or_raise(
         console.print(f"审校目录：{result['review_dir']}")
 
 
-def _prepare_impl(input_path: str) -> None:
+def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
     """完成译前准备并停止，不生成正文译文或输出文件。"""
     from .pipeline.orchestrator import Orchestrator
 
@@ -437,7 +438,7 @@ def _prepare_impl(input_path: str) -> None:
                 prog.remove_task(task)
                 task = prog.add_task(label, total=None)
 
-            store = orch.prepare_for_translation(input_path, progress=cb)
+            store = orch.prepare_for_translation(input_path, nlp=nlp, progress=cb)
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
@@ -561,9 +562,14 @@ def prepare(
         ...,
         help="待准备书籍（EPUB / FB2 / TXT / Markdown / HTML / PDF）",
     ),
+    nlp: bool = typer.Option(
+        False,
+        "--nlp",
+        help="用 HanLP 標註源文（tok/pos/ner，zh/ja；不支援語言或缺依賴時跳過）",
+    ),
 ) -> None:
     """只解析书籍、识别语言、分析风格和术语并预扫全书，不翻译正文。"""
-    _prepare_impl(input)
+    _prepare_impl(input, nlp=nlp)
 
 
 @app.command(rich_help_panel="质量检查")
@@ -780,6 +786,104 @@ def glossary_resolve(
             console.print(f"[red]术语不存在：{source}[/]")
             raise typer.Exit(1)
         console.print(f"已裁定 {source} → {target}")
+    finally:
+        glossary.close()
+
+
+@glossary_app.command("refine")
+def glossary_refine(
+    input: str = typer.Option(
+        ...,
+        "--input",
+        help="已建立翻译状态的源文件",
+    ),
+    source: str | None = typer.Option(
+        None,
+        "--source",
+        help="要深度研究的原文术语；缺省列出未决冲突供挑选",
+    ),
+    target: str | None = typer.Option(
+        None,
+        "--target",
+        help="预填目标译名（覆盖模型推荐，仅展示不改写 prompt）",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        help="跳过确认直接回写",
+    ),
+) -> None:
+    """用 LLM 深度研究术语并把建议回写术语库（沿用冲突机制）。"""
+    from .glossary.refiner import Refiner
+    from .glossary.store import GlossaryStore
+    from .llm.factory import build_client
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
+        raise typer.Exit(1)
+    glossary = GlossaryStore(store.glossary_path)
+    try:
+        if not source:
+            conflicts = glossary.open_conflicts()
+            if not conflicts:
+                console.print("没有未决冲突；请用 --source 指定要研究的术语。")
+                raise typer.Exit(2)
+            console.print("未决冲突（可用 --source 指定其一）：")
+            for conflict in conflicts:
+                console.print(
+                    f"  {conflict['source']}: 现有「{conflict['existing_target']}」 vs "
+                    f"提议「{conflict['proposed_target']}」"
+                    f"（第 {conflict['chapter']} 章）"
+                )
+            raise typer.Exit(2)
+        assert source is not None  # 上方無 --source 時已列出衝突並退出
+
+        existing_term = glossary.get_term(source)
+        existing_text = ""
+        if existing_term is not None:
+            parts = [f"source: {existing_term.source}", f"target: {existing_term.target}"]
+            if existing_term.reading:
+                parts.append(f"reading: {existing_term.reading}")
+            if existing_term.type:
+                parts.append(f"type: {existing_term.type}")
+            if existing_term.aliases:
+                parts.append(f"aliases: {', '.join(existing_term.aliases)}")
+            if existing_term.note:
+                parts.append(f"note: {existing_term.note}")
+            existing_text = "\n".join(parts)
+
+        refiner = Refiner(build_client(config), config)
+        suggestion = refiner.research(source, existing_text)
+        if suggestion is None:
+            console.print("[red]模型未能产出可用建议，请检查 LLM 配置后重试。[/]")
+            raise typer.Exit(1)
+        if target:
+            suggestion = replace(suggestion, target=target)
+
+        console.print(f"建议：{suggestion.source} → [bold]{suggestion.target}[/]")
+        if suggestion.reading:
+            console.print(f"读音：{suggestion.reading}")
+        if suggestion.aliases:
+            console.print(f"别名：{'、'.join(suggestion.aliases)}")
+        if suggestion.note:
+            console.print(f"说明：{suggestion.note}")
+        if suggestion.rationale:
+            console.print(f"理由：{suggestion.rationale}")
+        if not yes:
+            confirm = typer.confirm("回写术语库？", default=False)
+            if not confirm:
+                console.print("已取消，未写入。")
+                raise typer.Exit(0)
+
+        result = refiner.apply(glossary, suggestion)
+        label = {
+            "inserted": "已写入",
+            "unchanged": "与现有译法一致，无需变更",
+            "conflict": "与现有译法不同，已记录为未决冲突（用 glossary resolve 裁定）",
+        }.get(result, result)
+        console.print(f"[green]{label}[/]：{suggestion.source} → {suggestion.target}")
     finally:
         glossary.close()
 

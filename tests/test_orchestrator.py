@@ -1107,7 +1107,7 @@ class TestReviewReporting(unittest.TestCase):
                 receipt = json.load(file)
             self.assertEqual(receipt["status"], "failed")
             self.assertEqual(receipt["termination"], "error")
-            self.assertEqual(receipt["error"]["type"], "RuntimeError")
+            self.assertEqual(receipt["error"]["error_type"], "RuntimeError")
             with open(
                 os.path.join(store.reviews_dir, runs[-1], "usage.json"),
                 encoding="utf-8",

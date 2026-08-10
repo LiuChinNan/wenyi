@@ -23,6 +23,8 @@ These guides help you **ask the right questions before coding**.
 |-------|---------|-------------|
 | [Code Reuse Thinking Guide](./code-reuse-thinking-guide.md) | Identify patterns and reduce duplication | When you notice repeated patterns |
 | [Cross-Layer Thinking Guide](./cross-layer-thinking-guide.md) | Think through data flow across layers | Features spanning multiple layers |
+| [Sub-Agent Reconciliation](./subagent-reconciliation.md) | 子代理空結果 ≠ 沒做事；先對帳工作樹再驗證 | 任何預期改檔的子代理任務結束後 |
+| [Test Isolation](./test-isolation.md) | mock stdlib 測試容忍無關平台探測，勿斷言從未被呼叫 | 硬化 mock stdlib 的測試、隔離紅/全套件綠 |
 
 ---
 
