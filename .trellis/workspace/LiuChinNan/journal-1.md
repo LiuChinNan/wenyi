@@ -48,3 +48,25 @@ Implemented standalone chapter-level polish command (polish/expand/drill, strict
 ### Status
 
 [OK] **Completed**
+
+
+## Session 3: R-18 語域守恆修復：oracle 高階審查重構 + spec 同步
+
+**Date**: 2026-08-11
+**Task**: R-18 語域守恆修復：oracle 高階審查重構 + spec 同步
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+完成 08-10-r18-register-keep：先收尾 option A（validate_term_input 集中校驗 / 刪 RefineSuggestion.candidates / 最小 DRY / design transformers 版本 / test 隔離），經 oracle 高階審查後由 @fixer 落地重構——新增 GlossaryStore.validate_term_claim 收斂 extractor/refiner/manual 三條入庫路徑、NLP 標註 JSON key aggregate→lexical_evidence（含 surface/label/occurrence_count 欄位改名）、error_record .reason 脫敏 whitelist、runstore 去重、prompts 單一 target。spec/design/PRD 同步更新（高熵，Evidence-Bound Lexical Claim 框架）。兩顆乾淨 commit（ce73ee7 refactor / 2967b70 docs），保留既有 5ae7c71 不動。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ce73ee7` | (see git log) |
+| `2967b70` | (see git log) |
+
+### Status
+
+[OK] **Completed**
