@@ -70,3 +70,24 @@ Implemented standalone chapter-level polish command (polish/expand/drill, strict
 ### Status
 
 [OK] **Completed**
+
+
+## Session 4: prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查
+
+**Date**: 2026-08-12
+**Task**: prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+Phase 3.3 spec 同步（flow-diagrams 併入 backend spec、glossary-guidelines 對帳、README 管線圖）；08-11-prepare-nlp-loop prd/design 高熵決策軌跡補寫（Q6 前提錯誤、glossary 重建張力、SKIP 由來、不引入外部 tracker、Q1/Q2/Q4/Q5 裁決）；git_commit_msg 草案經 ora-3 語言認知學審查 PASS-with-fixes 後修訂；主上以 10ee3f4 打包 commit 全部 22 files（含 prompts.py）；archive 08-10-T01-r18-resume-nlp
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `10ee3f4` | (see git log) |
+
+### Status
+
+[OK] **Completed**

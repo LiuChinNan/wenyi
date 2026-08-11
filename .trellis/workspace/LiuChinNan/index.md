@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 3
-- **Last Active**: 2026-08-11
+- **Total Sessions**: 4
+- **Last Active**: 2026-08-12
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~72 | Active |
+| `journal-1.md` | ~93 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 4 | 2026-08-12 | prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查 | `10ee3f4` | `feat-v0.4.1` |
 | 3 | 2026-08-11 | R-18 語域守恆修復：oracle 高階審查重構 + spec 同步 | `ce73ee7`, `2967b70` | `feat-v0.4.1` |
 | 2 | 2026-08-10 | Standalone polish workflow command + inline polish restore | `cb2a495` | `feat-v0.4.1` |
 | 1 | 2026-08-09 | init backend AI guidelines spec from codebase evidence | `99ca402`, `c05d88b` | `feat-v0.4.1` |
