@@ -43,28 +43,32 @@ class Refiner(Agent):
     def __init__(self, client: LLMClient, config: Config):
         super().__init__(client, config)
 
-    def research(self, term: str, existing: str = "") -> RefineSuggestion | None:
-        """研究指定術語，回傳建議；服務異常或輸出不可用時回 None。"""
+    def research(self, source: str, existing_entry_context: str = "") -> RefineSuggestion | None:
+        """研究指定術語，回傳建議；服務異常或輸出不可用時回 None。
+
+        ``source`` 是 glossary 的 PK（原文术语）；``existing_entry_context`` 為既有條目的
+        可讀文本摘要（供模型參考），空串表示無既有條目。
+        """
         system = prompts.render("glossary_refine_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "glossary_refine_user",
             src=self.src,
             tgt=self.tgt,
-            source=term,
-            existing=existing or "（無）",
+            source=source,
+            existing=existing_entry_context or "（無）",
         )
         data = self._ask_json(system, user, tier="fast", default=None)
         if not isinstance(data, dict):
             return None
-        source = _text(data.get("source"))
+        returned_source = _text(data.get("source"))
         target = _text(data.get("target"))
         # 指定術語是 CLI 的回寫身份；模型不得藉輸出換掉 glossary 的 source PK。
-        if source != term or not target:
+        if returned_source != source or not target:
             return None
         raw_aliases = data.get("aliases")
         aliases = [cleaned for alias in (raw_aliases or []) if (cleaned := _text(alias))]
         return RefineSuggestion(
-            source=source,
+            source=returned_source,
             target=target,
             reading=_text(data.get("reading")),
             aliases=aliases,
@@ -86,7 +90,11 @@ class Refiner(Agent):
             aliases=list(suggestion.aliases),
             note=suggestion.note,
         )
-        term = store.validate_term_input(term, origin="refiner")
+        term = store.validate_term_claim(
+            term,
+            writer="refiner",
+            expected_source=suggestion.source,
+        )
         return store.upsert_term(term, chapter=chapter)
 
 

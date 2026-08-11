@@ -126,15 +126,15 @@ class TestHanLPRunner(unittest.TestCase):
         ]
         runner = HanLPRunner("ja")
         aggregate = runner.aggregate_chapter(segments)
-        nouns = {item["term"]: item["count"] for item in aggregate["nouns"]}
+        nouns = {item["surface"]: item["occurrence_count"] for item in aggregate["nouns"]}
         self.assertEqual(nouns.get("おっぱい"), 2)
         self.assertEqual(nouns.get("クリトリス"), 1)
         # 單字 token 被過濾
         self.assertNotIn("チ", nouns)
         entities = aggregate["entities"]
         self.assertEqual(len(entities), 1)
-        self.assertEqual(entities[0]["term"], "ＯＬ")
-        self.assertEqual(entities[0]["type"], "PERSON")
+        self.assertEqual(entities[0]["surface"], "ＯＬ")
+        self.assertEqual(entities[0]["label"], "PERSON")
 
 
 class TestPrepareNlp(unittest.TestCase):
@@ -152,7 +152,7 @@ class TestPrepareNlp(unittest.TestCase):
                         {
                             "chapter": chapter.index,
                             "source_lang": self.source_lang,
-                            "aggregate": {"nouns": [], "entities": []},
+                            "lexical_evidence": {"nouns": [], "entities": []},
                             "segments": [],
                         },
                     )
@@ -214,8 +214,8 @@ class TestExtractorNlpInjection(unittest.TestCase):
     def test_render_nlp_annotations_builds_section(self):
         section = render_nlp_annotations(
             {
-                "nouns": [{"term": "肉棒", "count": 3}, {"term": "乳峰", "count": 2}],
-                "entities": [{"term": "小熙", "type": "PERSON", "count": 5}],
+                "nouns": [{"surface": "肉棒", "occurrence_count": 3}, {"surface": "乳峰", "occurrence_count": 2}],
+                "entities": [{"surface": "小熙", "label": "PERSON", "occurrence_count": 5}],
             }
         )
         self.assertIn("【源文 NLP 標註", section)
@@ -255,7 +255,7 @@ class TestExtractorNlpInjection(unittest.TestCase):
             return json.dumps({"terms": []}, ensure_ascii=False)
 
         section = render_nlp_annotations(
-            {"nouns": [{"term": "クリトリス", "count": 4}], "entities": []}
+            {"nouns": [{"surface": "クリトリス", "occurrence_count": 4}], "entities": []}
         )
         GlossaryExtractor(FakeClient(handler=handler), cfg).extract(
             "原文", "译文", [], nlp_annotations=section

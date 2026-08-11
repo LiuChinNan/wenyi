@@ -28,6 +28,10 @@ _ARBITRATION_SAMPLE_TEXT_LIMIT = 1500
 class ReviewLoopProtocolError(ValueError):
     """Agent Loop 返回了不符合动作协议的内容。"""
 
+    def __init__(self, reason: str):
+        super().__init__(f"Review 协议错误：{reason}")
+        self.reason = reason
+
 
 @dataclass(frozen=True)
 class ReviewLoopOutcome:
@@ -263,7 +267,7 @@ class _ActionLoop:
             reason = (
                 str(error)
                 if isinstance(error, ReviewLoopProtocolError)
-                else f"{type(error).__name__}: {error}"
+                else error_record(error)["code"]
             )
             trace["status"] = "fallback"
             trace["fallback_reason"] = reason

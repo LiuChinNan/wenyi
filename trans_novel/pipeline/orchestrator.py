@@ -37,7 +37,6 @@ from ..agents.polisher import POLISH_MODES, Polisher
 from ..agents.review_fixer import (
     ProvisionalPatch,
     ReviewFixer,
-    ReviewFixerProtocolError,
 )
 from ..agents.review_loop import (
     ReviewAgentLoop,
@@ -365,12 +364,12 @@ class Orchestrator:
         target = (self.config.target_lang or "").lower().replace("_", "-")
         return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
 
-    def _load_nlp_aggregate(self, store: RunStore, chapter: int) -> Any | None:
-        """加载指定章节的 NLP 聚合标注；缺文件/无聚合返回 None。"""
+    def _load_lexical_evidence(self, store: RunStore, chapter: int) -> Any | None:
+        """加载指定章节的 NLP 词汇证据；缺文件/无聚合返回 None。"""
         nlp_data = store.load_nlp_chapter(chapter)
         if not nlp_data:
             return None
-        return nlp_data.get("aggregate")
+        return nlp_data.get("lexical_evidence")
 
     def _flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""
@@ -1320,8 +1319,7 @@ class Orchestrator:
                 segment=segment.index,
                 anchor=segment.anchor,
                 unit_id=unit.unit_id,
-                error=type(error).__name__,
-                detail=str(error),
+                error=error_record(error),
             )
             return
 
@@ -1542,7 +1540,7 @@ class Orchestrator:
             history=translation_history.values(),
             before=(ci, len(text_segs)),
             source_corpus=source_corpus,
-            nlp_annotations=render_nlp_annotations(self._load_nlp_aggregate(store, ci)),
+            nlp_annotations=render_nlp_annotations(self._load_lexical_evidence(store, ci)),
         )
         store.log_event(
             "chapter_glossary_extracted",
@@ -1607,7 +1605,7 @@ class Orchestrator:
         src_text = "\n".join(s.source for s in batch)
         tgt_text = "\n".join(s.target or "" for s in batch)
         # prepare --nlp 產出的源文標註：缺檔/無聚合 → None（不注入，行為與改前一致）
-        nlp_annotations = render_nlp_annotations(self._load_nlp_aggregate(store, chapter))
+        nlp_annotations = render_nlp_annotations(self._load_lexical_evidence(store, chapter))
         summary = self.extractor.extract_and_store(
             glossary,
             src_text,
@@ -1936,10 +1934,7 @@ class Orchestrator:
                 )
             except Exception as error:  # noqa: BLE001 - 单段 Fix 失败保留为未解决建议
                 trace["status"] = "failed"
-                trace["error"] = {
-                    "type": type(error).__name__,
-                    "message": str(error),
-                }
+                trace["error"] = error_record(error)
                 debug.write_json(trace_path, trace)
                 return None, {
                     "issue_ids": [issue["issue_id"] for issue in issues],
@@ -1947,11 +1942,7 @@ class Orchestrator:
                     "index": index,
                     "segment_ref": segment.ref,
                     "status": "failed",
-                    "reason": (
-                        str(error)
-                        if isinstance(error, ReviewFixerProtocolError)
-                        else f"{type(error).__name__}: {error}"
-                    ),
+                    "reason": error_record(error)["code"],
                 }
             trace["status"] = "finished"
             trace["patch"] = patch.as_dict()
@@ -2679,10 +2670,7 @@ class Orchestrator:
             except Exception as error:
                 if debug is not None and initial_trace is not None:
                     initial_trace["status"] = "failed"
-                    initial_trace["error"] = {
-                        "type": type(error).__name__,
-                        "message": str(error),
-                    }
+                    initial_trace["error"] = error_record(error)
                     debug.write_json(initial_path, initial_trace)
                 raise
             if review_result.repaired:

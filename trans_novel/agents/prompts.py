@@ -435,7 +435,7 @@ $candidates_json
 GLOSSARY_REFINE_SYSTEM = Template("""\
 你是小说翻译项目的术语研究员。对给定的$src_label原文术语做深度研究：
 1. 先從語義、構詞、上下文與使用場景推斷該術語的準確含義。
-2. 給出 2-4 個候選$dst_label譯法，並標明推薦譯法與理由。
+2. 給出一個推薦$dst_label譯法與理由。
 3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（歸屬、場景、統一理由）建議。
 僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$dst_label譯法","reading":"讀音(可空)",

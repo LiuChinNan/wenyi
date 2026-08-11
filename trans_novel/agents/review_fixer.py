@@ -27,6 +27,10 @@ _OUTPUT_FIELDS = {
 class ReviewFixerProtocolError(ValueError):
     """Fixer 的输入或模型输出不符合临时补丁协议。"""
 
+    def __init__(self, reason: str):
+        super().__init__(f"Fixer 协议错误：{reason}")
+        self.reason = reason
+
 
 @dataclass(frozen=True)
 class ProvisionalPatch:

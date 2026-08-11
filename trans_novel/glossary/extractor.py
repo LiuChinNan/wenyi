@@ -31,29 +31,29 @@ def _text(value: object, default: str = "") -> str:
     return default
 
 
-def render_nlp_annotations(aggregate: dict | None) -> str:
-    """把章級 NLP 聚合清單序列化為注入段；無資料時回空串（byte 相同退化）。
+def render_nlp_annotations(lexical_evidence: dict | None) -> str:
+    """把章級 NLP 詞彙證據序列化為注入段；無資料時回空串（byte 相同退化）。
 
     注入段含標頭與換行，由模板佔位直接拼接；空串時輸出與未開 NLP 完全一致。
     """
-    if not isinstance(aggregate, dict):
+    if not isinstance(lexical_evidence, dict):
         return ""
-    nouns = aggregate.get("nouns") or []
-    entities = aggregate.get("entities") or []
+    nouns = lexical_evidence.get("nouns") or []
+    entities = lexical_evidence.get("entities") or []
     lines: list[str] = []
     if nouns:
         items = "、".join(
-            f"{item.get('term')}({item.get('count', 0)})"
+            f"{item.get('surface')}({item.get('occurrence_count', 0)})"
             for item in nouns
-            if isinstance(item, dict) and item.get("term")
+            if isinstance(item, dict) and item.get("surface")
         )
         if items:
             lines.append(f"高频名词（源文）：{items}")
     if entities:
         items = "、".join(
-            f"{item.get('term')}/{item.get('type')}({item.get('count', 0)})"
+            f"{item.get('surface')}/{item.get('label')}({item.get('occurrence_count', 0)})"
             for item in entities
-            if isinstance(item, dict) and item.get("term")
+            if isinstance(item, dict) and item.get("surface")
         )
         if items:
             lines.append(f"命名实体（源文）：{items}")
@@ -301,7 +301,12 @@ class GlossaryExtractor(Agent):
             evidence = occurrences.get(t.source)
             t.first_chapter = evidence.chapter if evidence is not None else chapter
             try:
-                t = store.validate_term_input(t, source_text=source_text, origin="extractor")
+                t = store.validate_term_claim(
+                    t,
+                    writer="extractor",
+                    expected_source=t.source,
+                    source_evidence=source_text,
+                )
             except ValueError:
                 continue
             result = store.upsert_term(t, chapter=chapter)

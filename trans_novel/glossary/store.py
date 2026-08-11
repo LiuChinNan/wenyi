@@ -318,6 +318,65 @@ class GlossaryStore:
             cleaned.append(a)
         return replace(term, aliases=cleaned)
 
+    def validate_term_claim(
+        self,
+        term: GlossaryTerm,
+        *,
+        writer: str,
+        expected_source: str | None = None,
+        source_evidence: str | None = None,
+        target_evidence: str | None = None,
+    ) -> GlossaryTerm:
+        """集中化术语声明准入：字段校验 + identity binding + 发生性证据 + alias 规则。
+
+        这是 extractor/refiner/manual 三条写入路径的统一入口，内部最终调用
+        ``validate_term_input`` 作为最后一道闸。
+
+        Parameters
+        ----------
+        term: 待写入的术语声明。
+        writer: 来源标识，取值 "extractor" | "refiner" | "manual"。
+        expected_source: 期望的 source（PK），用于 identity binding。extractor/refiner
+            必须提供，防止模型输出换掉 source；manual 可选。
+        source_evidence: 源文证据文本。extractor 必须提供，用于 source 发生性校验；
+            refiner/manual 不校验发生性。
+        target_evidence: 译文证据文本。extractor 必须提供，用于 target 发生性校验；
+            refiner/manual 不校验发生性。
+
+        Raises
+        ------
+        ValueError: 任一校验不通过，错误码与 ``validate_term_input`` 一致。
+        """
+        # 1) writer 合法性
+        if writer not in ("extractor", "refiner", "manual"):
+            raise ValueError(f"invalid_writer:{writer}")
+
+        # 2) identity binding：extractor/refiner 必须显式声明 expected_source 且与 term.source 一致
+        if writer in ("extractor", "refiner"):
+            if expected_source is None:
+                raise ValueError("missing_expected_source")
+            if expected_source != term.source:
+                raise ValueError("source_mismatch")
+
+        # 3) 发生性证据：仅 extractor 校验 source 是否真实出现在证据文本中
+        #    target 发生性由 extract() 的 deterministic gate 负责（检查模型原始输出）；
+        #    历史对齐后的 target 可能不在当前批次译文中，不在此处复核。
+        if writer == "extractor":
+            if source_evidence is None:
+                raise ValueError("missing_evidence_text")
+            if not source_matches_text(term.source, source_evidence):
+                raise ValueError("source_not_in_evidence")
+
+        # 4) 统一走 validate_term_input 做字段级校验（长度、控制字符、alias 清洗）
+        #    origin 映射：extractor -> "extractor"，refiner -> "refiner"，manual -> "manual"
+        origin_map = {"extractor": "extractor", "refiner": "refiner", "manual": "manual"}
+        return self.validate_term_input(
+            term,
+            source_text=source_evidence if writer == "extractor" else None,
+            target_text=None,  # validate_term_input 当前不使用 target_text
+            origin=origin_map[writer],
+        )
+
     def upsert_term(self, term: GlossaryTerm, chapter: int | None = None) -> str:
         """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'。
 

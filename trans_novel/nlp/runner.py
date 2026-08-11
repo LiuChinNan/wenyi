@@ -97,9 +97,10 @@ class HanLPRunner:
         return {"tok": list(tok), "pos": list(pos), "ner": list(ner)}
 
     def aggregate_chapter(self, segments: list[dict]) -> dict:
-        """產生章級聚合：高頻名詞（依 POS）+ NER 實體（去重計數）。
+        """產生章級詞彙證據：高頻名詞（依 POS）+ NER 實體（去重計數）。
 
         只依「名詞類標籤前綴」與「NER 實體存在與否」判斷，不硬編碼標籤名。
+        輸出欄位：nouns[].surface/occurrence_count, entities[].surface/label/occurrence_count
         """
         nouns: Counter[str] = Counter()
         entities: Counter[tuple[str, str]] = Counter()
@@ -117,10 +118,10 @@ class HanLPRunner:
                     entities[(term, entity_type)] += 1
         return {
             "nouns": [
-                {"term": term, "count": count} for term, count in nouns.most_common(_TOP_NOUNS)
+                {"surface": term, "occurrence_count": count} for term, count in nouns.most_common(_TOP_NOUNS)
             ],
             "entities": [
-                {"term": term, "type": entity_type, "count": count}
+                {"surface": term, "label": entity_type, "occurrence_count": count}
                 for (term, entity_type), count in entities.most_common(_TOP_ENTITIES)
             ],
         }
@@ -148,7 +149,7 @@ class HanLPRunner:
                     "source_lang": self.source_lang,
                     "model": self.model_name,
                     "segments": parsed,
-                    "aggregate": self.aggregate_chapter(parsed),
+                    "lexical_evidence": self.aggregate_chapter(parsed),
                 },
             )
         return {"chapters": total, "segments": segment_count}

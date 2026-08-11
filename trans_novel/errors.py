@@ -6,14 +6,21 @@
 
 from __future__ import annotations
 
+import re
+
+_REASON_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
+
 
 def error_record(error: BaseException) -> dict[str, str]:
     """把异常收敛成 ``{code, error_type}``，供落盘用。
 
-    ``code`` 优先取协议错误码（如 ``ReviewOutputError.reason``），否则退化为
-    异常类名；``error_type`` 为异常类名。两者皆稳定、不含原始 message。
+    ``code`` 优先取协议错误码（如 ``ReviewOutputError.reason``），且仅当其匹配
+    ``^[a-z][a-z0-9_]*$`` 时采用；否则退化为异常类名。``error_type`` 为异常类名。
+    两者皆稳定、不含原始 message。
     """
     code = getattr(error, "reason", None)
-    if not code:
+    if code and isinstance(code, str) and _REASON_PATTERN.match(code):
+        pass
+    else:
         code = type(error).__name__
     return {"code": str(code), "error_type": type(error).__name__}

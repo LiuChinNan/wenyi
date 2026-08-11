@@ -304,15 +304,15 @@ class RunStore:
         """读取累计 token 用量；文件尚不存在时返回 None。"""
         return self._read_json(self.usage_path) if os.path.isfile(self.usage_path) else None
 
-    def load_latest_review_result(self, *, chapter: int | None = None) -> dict[str, Any] | None:
-        """按目录时间顺序读取最近一次完整或失败的 Review 结果。
+    def _iter_review_results_newest(self) -> Iterator[tuple[str, dict[str, Any]]]:
+        """按目录时间倒序迭代所有可解析的 Review 结果。
 
-        传入 ``chapter`` 时只返回该章最近一次记录：兼容旧 record 的顶层
-        ``chapter`` 字段与新版 ``scope.chapter``（全书 Review 的 chapter 为
-        null，不参与章级匹配）；不传则返回全局最近一次。
+        Yields
+        ------
+        (review_dir_name, result_dict)
         """
         if not os.path.isdir(self.reviews_dir):
-            return None
+            return
         for name in sorted(os.listdir(self.reviews_dir), reverse=True):
             if not name.startswith("review-"):
                 continue
@@ -325,6 +325,16 @@ class RunStore:
                 continue
             if not isinstance(result, dict):
                 continue
+            yield name, result
+
+    def load_latest_review_result(self, *, chapter: int | None = None) -> dict[str, Any] | None:
+        """按目录时间顺序读取最近一次完整或失败的 Review 结果。
+
+        传入 ``chapter`` 时只返回该章最近一次记录：兼容旧 record 的顶层
+        ``chapter`` 字段与新版 ``scope.chapter``（全书 Review 的 chapter 为
+        null，不参与章级匹配）；不传则返回全局最近一次。
+        """
+        for _, result in self._iter_review_results_newest():
             if chapter is not None and _review_scope_chapter(result) != chapter:
                 continue
             return result
@@ -336,20 +346,7 @@ class RunStore:
         与 ``load_latest_review_result`` 不同：章级查询时，全书 Review
         （``scope.chapter`` 为 None）也视为覆盖该章；不传则与全局最近一次相同。
         """
-        if not os.path.isdir(self.reviews_dir):
-            return None
-        for name in sorted(os.listdir(self.reviews_dir), reverse=True):
-            if not name.startswith("review-"):
-                continue
-            path = os.path.join(self.reviews_dir, name, "result.json")
-            if not os.path.isfile(path):
-                continue
-            try:
-                result = self._read_json(path)
-            except (OSError, json.JSONDecodeError, TypeError):
-                continue
-            if not isinstance(result, dict):
-                continue
+        for _, result in self._iter_review_results_newest():
             record_chapter = _review_scope_chapter(result)
             if chapter is not None and record_chapter not in (None, chapter):
                 continue

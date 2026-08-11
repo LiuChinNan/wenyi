@@ -74,7 +74,7 @@ class TestRealHanLPRunner(unittest.TestCase):
                 {"index": 1, **runner.parse_segment(ZH_REAL_2)},
             ]
         )
-        nouns = {item["term"]: item["count"] for item in aggregate["nouns"]}
+        nouns = {item["surface"]: item["occurrence_count"] for item in aggregate["nouns"]}
         self.assertIn("肉棒", nouns)
         self.assertGreaterEqual(nouns["肉棒"], 1)
         self.assertIn("龟头", nouns)
@@ -94,12 +94,12 @@ class TestRealHanLPRunner(unittest.TestCase):
         """ja 真實小說聚合：至少含 クリトリス×1（第二次出現被拆散，故 ≥1 非 ≥2）。"""
         runner = HanLPRunner("ja")
         aggregate = runner.aggregate_chapter([{"index": 0, **runner.parse_segment(JA_REAL)}])
-        nouns = {item["term"]: item["count"] for item in aggregate["nouns"]}
+        nouns = {item["surface"]: item["occurrence_count"] for item in aggregate["nouns"]}
         self.assertIn("クリトリス", nouns)
         self.assertGreaterEqual(nouns["クリトリス"], 1)
 
     def test_real_run_document_writes_nlp_files(self):
-        """真實模型 run_document：逐章落盤 nlp JSON，aggregate 非空且含 R-18 詞。"""
+        """真實模型 run_document：逐章落盤 nlp JSON，lexical_evidence 非空且含 R-18 詞。"""
         from trans_novel.ingest.models import Chapter, Document, Segment
 
         doc = Document(
@@ -127,8 +127,8 @@ class TestRealHanLPRunner(unittest.TestCase):
             data = store.load_nlp_chapter(0)
             self.assertIsNotNone(data)
             assert data is not None
-            self.assertTrue(data["aggregate"]["nouns"], "聚合名詞不得為空")
-            nouns = {item["term"]: item["count"] for item in data["aggregate"]["nouns"]}
+            self.assertTrue(data["lexical_evidence"]["nouns"], "聚合名詞不得為空")
+            nouns = {item["surface"]: item["occurrence_count"] for item in data["lexical_evidence"]["nouns"]}
             self.assertIn("肉棒", nouns)
 
 
