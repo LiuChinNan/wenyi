@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary 契約 + SSOT 治理——set 命令永不寫 glossary.db 依據"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規（write_json_atomic、原子寫、lock）——TSV 原子寫 + 並行安全依循"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層與 CLI exit code——list/confirm/freeze 錯誤處理依循"}

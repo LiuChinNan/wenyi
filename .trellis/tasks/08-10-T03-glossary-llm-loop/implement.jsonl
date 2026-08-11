@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary 契約 + SSOT 治理——dump 資產與 dict 通道依據"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "assets/glossary/{lang}.json 位置 + 模組邊界"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層——HanLP dictionary 通道失敗的錯誤處理"}

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "nlp/ sidecar 產物目錄契約 + state/<book> 結構——sidecar 落盤位置依循"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層與 CLI exit code——補跑/校驗失敗的錯誤處理依循"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "JSON state 持久化正規（write_json_atomic、原子寫）——sidecar 寫入依循"}

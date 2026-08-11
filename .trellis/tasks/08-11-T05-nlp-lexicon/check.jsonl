@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理（NLP/LLM 猜測不直接寫 glossary）——upsert_term 改動合規驗證"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——TSV 模組 + upsert_term 測試品質驗收"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規——空 target 填充規則不破壞 extractor/refine/seed 驗證"}

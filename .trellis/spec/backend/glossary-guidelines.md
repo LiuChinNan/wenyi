@@ -255,7 +255,7 @@ def validate_term_claim(
 **駁回：完整 `SourceAnalysisRecord`**（schema_version / source_digest / 正式 record / 單一 evidence renderer）：
 
 - oracle 曾建議建立正式 persisted contract（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、lexical_evidence，讀取必先驗 identity）——**被資深工程師駁回為過大**。
-- 其重部件正是 3 個新任務的基礎：`08-10-nlp-config-params`（config-driven model selection）、`08-10-r18-resume-nlp`（digest/stale policy）、`08-10-nlp-sentence-split`（sentence boundary）。
+- 其重部件正是 3 個新任務的基礎：`08-10-T02-nlp-config-params`（config-driven model selection）、`08-10-T01-r18-resume-nlp`（digest/stale policy）、`08-10-T04-nlp-sentence-split`（sentence boundary）。
 - **本任務只做最小 DRY**：`Orchestrator._load_lexical_evidence(store, chapter)`（orchestrator.py:367-372）合併兩處 `(store.load_nlp_chapter(...) or {}).get("lexical_evidence")` 解包，使用點 orchestrator.py:1543 與 :1608。此 helper 是**已接受的**最小 DRY；oracle 建議的 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）是**被駁回的**過度範圍，屬 `r18-resume-nlp`。
 
 **其他駁回項（一律不得做）**：

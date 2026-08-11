@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理（glossary.db 只增不刪、只由既有通道寫入）——錨點同步合規驗證"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——prepare-nlp 命令 + 錨點同步測試品質驗收"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規——nlp/ 重建 + glossary.db 不動（冪等）驗證"}

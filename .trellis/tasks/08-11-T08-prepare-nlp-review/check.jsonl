@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理（LLM 猜測不直接寫 glossary、不 patch nlp json）——候選寫入合規驗證"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——review 命令 + fake LLM 測試品質驗收"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約——_ask_json parse 失敗回退路徑驗證"}

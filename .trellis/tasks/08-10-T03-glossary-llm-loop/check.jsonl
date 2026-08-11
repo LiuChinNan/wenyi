@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——dict 通道程式碼品質驗收"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理——dump 併集不違背 glossary 契約驗證"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約——通道失敗降級路徑驗證"}
