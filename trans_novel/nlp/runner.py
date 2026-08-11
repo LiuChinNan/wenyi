@@ -13,6 +13,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
+from ..pipeline.runstore import NLP_SCHEMA_VERSION, source_chapter_digest
 from .errors import UnsupportedLanguageError
 
 #: 依 source_lang 選擇的 HanLP MTL 模型（註冊名，lazy load）。
@@ -47,6 +48,12 @@ def _model_language(source_lang: str) -> str:
     return (source_lang or "").lower().replace("_", "-").split("-", 1)[0]
 
 
+def analyzer_id_for(source_lang: str) -> str | None:
+    """返回指定語言對應的分析器標識（模型名稱）；不支援語言返回 None。"""
+    lang = _model_language(source_lang)
+    return _MODELS.get(lang)
+
+
 class HanLPRunner:
     """依 source_lang 解析源文的 tok/pos/ner，並產生章級聚合清單。"""
 
@@ -62,6 +69,11 @@ class HanLPRunner:
     def model_name(self) -> str:
         """返回本次使用的模型註冊名（寫入 nlp JSON 供追溯）。"""
         return _MODELS[self.source_lang]
+
+    @property
+    def analyzer_id(self) -> str:
+        """返回分析器標識（模型名稱），寫入 nlp JSON 供校驗。"""
+        return self.model_name
 
     def _ensure_pipe(self) -> Any:
         """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
@@ -130,6 +142,9 @@ class HanLPRunner:
         """逐章逐段解析源文並落盤 ``nlp/ch{N}.nlp.json``，回傳統計。
 
         ``store`` 需提供 ``save_nlp_chapter(ci, data)``（RunStore 擴充）。
+
+        冪等：已存在且 sidecar 校驗通過（schema_version/digest/analyzer_id 匹配）
+        的章節會被跳過，不重複解析。
         """
         chapters = doc.chapters
         total = len(chapters)
@@ -138,6 +153,12 @@ class HanLPRunner:
             label = f"NLP 標註：{chapter.title or f'第 {chapter.index + 1} 章'}…"
             if progress:
                 progress(index, total, label)
+            digest = source_chapter_digest(chapter)
+            # 冪等：已存在且校驗通過的章節跳過
+            if store.nlp_chapter_is_valid(
+                chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter
+            ):
+                continue
             parsed = []
             for segment in chapter.text_segments:
                 parsed.append({"index": segment.index, **self.parse_segment(segment.source)})
@@ -147,7 +168,9 @@ class HanLPRunner:
                 {
                     "chapter": chapter.index,
                     "source_lang": self.source_lang,
-                    "model": self.model_name,
+                    "analyzer_id": self.analyzer_id,
+                    "schema_version": NLP_SCHEMA_VERSION,
+                    "source_digest": digest,
                     "segments": parsed,
                     "lexical_evidence": self.aggregate_chapter(parsed),
                 },
@@ -155,4 +178,4 @@ class HanLPRunner:
         return {"chapters": total, "segments": segment_count}
 
 
-__all__ = ["HanLPRunner", "ProgressFn"]
+__all__ = ["HanLPRunner", "ProgressFn", "analyzer_id_for"]

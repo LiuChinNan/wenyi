@@ -1,6 +1,6 @@
 # prepare-nlp 命令家族設計（design.md）
 
-> Meta task: 08-11-prepare-nlp-loop。本文件定義命令家族的架構、資料契約、與 08-10 child tasks 的介面。v2 依 Oracle 審查修正（3 命令、雙 SSOT、lexicon 移出 nlp/、不清 glossary.db）。
+> Meta task: 08-11-prepare-nlp-loop。本文件定義命令家族的架構、資料契約、與 8 個 child tasks（T01-T08，含 08-10 上游能力 + 08-11 命令層分解）的介面。v2 依 Oracle 審查修正（3 命令、雙 SSOT、lexicon 移出 nlp/、不清 glossary.db）。流程圖與狀態機見 `.trellis/spec/backend/flow-diagrams.md`（研究期 `research/flow-diagrams.md` 已併入 spec）。
 
 ## 1. 目的與邊界
 
@@ -21,10 +21,11 @@
 
 - CLI：`trans-novel prepare-nlp <book> [--force]`
 - **重建語意**：清空 `nlp/` → 以 dict 全量重標註；**glossary.db 只做錨點增量同步**（不清庫、不刪既有 target——Oracle P0-2 + 主上「只增不刪」定案）
-- **glossary 錨點同步**（只增不刪，Oracle P0-2 + 主上定案）：凍結 set 的 noun/person/honorific 以 source-anchored 錨點（target 空）同步進 glossary.db，**逐條守則**（附圖 research/flow-diagrams.md 圖 3b）：
+- **glossary 錨點同步**（只增不刪，Oracle P0-2 + 主上定案；**唯一允許的 SSOT #2 寫入例外**——僅 frozen noun/person/honorific 的空 target 錨點，逐條守則，不得擴大）：凍結 set 的 noun/person/honorific 以 source-anchored 錨點（target 空）同步進 glossary.db，**逐條守則**（附圖 `.trellis/spec/backend/flow-diagrams.md` 圖 3b）：
   - existing 不存在 → insert 錨點（target 空）
   - existing.target 空 → merge（冪等）
   - **existing.target 非空 → SKIP**（★關鍵守則：否則空 target upsert 會走 conflict 分支把既有詞打成假衝突）
+  - **守則由來（對抗性檢查軌跡）**：主上質疑「Still, i don't trust your flow can do it well」→ 以流程圖（`research/flow-diagrams.md` 圖 3b）對抗性自查 → **抓到錨點同步對「已有非空 target 詞」upsert 空 target 會誤入 conflict 分支的假衝突漏洞** → 加 SKIP 守則。教訓：主上不信任是有價值的對抗性訊號，畫圖讓隱藏路徑顯形。
   - `upsert_term` 天生保留語意（store.py:380-437）：新 source 才 insert、target 相同 unchanged、不同 conflict 保留舊值——**既有 extractor/人工 target 永不覆蓋、永不刪除，任何書（含已翻譯）可跑、冪等**。verb/adj 僅進 dict
 - **dict 組裝**：global 資產（`assets/glossary/{lang}.json`，glossary-llm-loop 產物）∪ per-book 凍結 lexicon（`source-lexicon.tsv` confirmed/frozen）——**唯讀投影，per-book set 不回寫全域資產**
 - **重建步驟**：
@@ -34,9 +35,12 @@
   4. 凍結 set 的 noun/person/honorific → glossary.db 錨點增量同步（upsert_term，target 空；既有 target 全保留）
 - **安全守則**：
   - `source-lexicon.tsv` 位於書根（**nlp/ 之外**）——永不被本命令刪除（Oracle P0-1 修正）
-  - 無 `--force` 時若 `nlp/` 已有 sidecar 且 digest 未變 → skip（冪等）；`--force` 強制重建
+  - **兩個不可混稱的 digest 值**（Oracle review 2026-08-11 釐清）：
+    - **T01 `source_digest`**（sidecar 欄位，runstore.py:37-52）＝ **source-only** SHA-256，僅驗證**源文**沒變。不得把 dict/analyzer 身份塞進它。
+    - **`rebuild_fingerprint`**（T05/T06 設計值，`[設]`）＝ `hash(source_digest + analyzer_id + dict_identity)`，**只供 `prepare-nlp` 判斷是否重建**（dict 變了才重跑）。不寫入 sidecar、不污染 T01 契約。
+  - 無 `--force` 且 `rebuild_fingerprint` 未變 → skip（冪等）；`--force` 強制重建
   - 沿用 `.run.lock` 跨進程鎖
-- **與 r18-resume-nlp 介面**：sidecar 契約 + digest 驅動「dictionary 變了才重跑」；舊 `aggregate` key 檔視為缺失重跑
+- **與 r18-resume-nlp 介面（[定] 已落地）**：sidecar 契約（schema_version/source_digest/analyzer_id，`RunStore.nlp_chapter_is_valid` runstore.py:304-340 為單一校驗 SSOT）；舊 `aggregate` key 檔（無 schema_version）視為缺失重跑、不靜默注入。**注意**：T01 `source_digest` 僅驗源文；「dict 變了才重跑」由 `prepare-nlp` 自己的 `rebuild_fingerprint`（含 dict_identity）負責，不混入 T01 契約（見 §2.1 安全守則）。
 - **與 nlp-config-params 介面**：模型選擇（token_mtl/token_eos/覆寫）讀 `config.yaml` `nlp:` 區段；無區段 = 現狀
 
 ### 2.2 `prepare-nlp-review`（fork 自 review 機制的**輕量版**）
@@ -75,7 +79,7 @@
 | source-lexicon | `state/<book>/source-lexicon.tsv` + `.frozen` | TSV 3 欄（source/type/status） | 本 meta |
 | nlp json | `state/<book>/nlp/ch{N}.nlp.json` | sidecar：schema_version + source_digest + analyzer_id + segments + lexical_evidence | 08-10-T01-r18-resume-nlp |
 | review 取證 | `state/<book>/nlp/review-<ts>/ch{N}.json` | 候選 + reason + 章節 + fingerprint（可丟棄） | 本 meta |
-| glossary.db | `state/<book>/glossary.db` | sqlite3 翻譯對照（**不可重建**） | 既有通道（extractor/refine/resolve/seed） |
+| glossary.db | `state/<book>/glossary.db` | sqlite3 翻譯對照（**不可重建**；target mapping 僅既有通道寫；唯一例外 = `prepare-nlp` 空 target source-anchor 錨點） | 既有通道（extractor/refine/resolve/seed）+ prepare-nlp 錨點例外 |
 | dict 資產 | `assets/glossary/{lang}.json` | `{"source": null}` 併集 | 08-10-T03-glossary-llm-loop（專屬寫入） |
 | config nlp 區段 | `config.yaml` | token_mtl/token_eos + 模型覆寫 | 08-10-T02-nlp-config-params |
 
@@ -92,16 +96,26 @@
  ⑥（翻譯流程）extractor 從原文 LLM 抽 source→target 入 glossary.db（現狀不變）
 ```
 
-## 5. 與 child tasks 的介面契約
+## 5. 與 child tasks 的介面契約（8 個，2026-08-11 全數掛接）
+
+> **拆分設計決策軌跡（geju/goudi 審查，2026-08-11）**：拆分時曾考慮引入 `to-spec` / `to-ticket` 外部 issue tracker——**否決（第一性：Trellis task 系統即 tracker，雙 tracker = SSOT 漂移）**。理由：本專案已以 `.trellis/tasks/` 為唯一任務 SSOT（prd/design/implement/jsonl + 依賴 DAG 全在此）；再掛外部 tracker 會產生「哪邊是權威」的同步成本與漂移風險，且本任務樹（1 meta + 8 child）規模不需外部工具。決策：**child 任務與依賴關係全寫在 `.trellis/tasks/` 內**，以 `task.py add-subtask` 掛接；meta 保留整合與最終審查所有權。
 
 | Child | 提供 | meta 消費 | 依賴等級 |
 |---|---|---|---|
-| 08-10-T01-r18-resume-nlp | nlp json sidecar 契約（schema_version/digest/analyzer id）+ 補跑語意 | prepare-nlp 寫入格式 + digest 重跑判斷 | **必等** |
-| 08-10-T03-glossary-llm-loop | dump 資產 + HanLP dictionary C 通道 | prepare-nlp dict 組裝（global 層） | **必等** |
-| 08-10-T02-nlp-config-params | config.yaml `nlp:` 區段 | prepare-nlp 模型選擇/開關 | 必等（命令讀取） |
-| 08-10-T04-nlp-sentence-split | HanLP EOS 句界能力 | 不綁首版；child 完成後可選整合 | 可延後 |
+| T01 08-10-r18-resume-nlp | nlp json sidecar 契約（[定]：schema_version/digest/analyzer id）+ 補跑語意 | prepare-nlp 寫入格式 + digest 重跑判斷 | **必等（已落地）** |
+| T02 08-10-nlp-config-params | config.yaml `nlp:` 區段 | prepare-nlp 模型選擇/開關 | 必等（命令讀取） |
+| T03 08-10-glossary-llm-loop | dump 資產（`assets/glossary/{lang}.json`）+ **C 通道 spike 證據**（注入實作屬 T06） | prepare-nlp dict 組裝（global 層） | **必等** |
+| T04 08-10-nlp-sentence-split | HanLP EOS 句界能力 | 不綁首版；child 完成後可選整合 | 可延後 |
+| T05 08-11-nlp-lexicon | source-lexicon.tsv 讀寫模組（TSV 3 欄/去重/freeze 標記）+ upsert_term「空 target 填充」契約小改 | 命令層共用地基（T06/T07/T08 全部消費） | **必等（命令層前置）** |
+| T06 08-11-prepare-nlp-cmd | prepare-nlp 命令實作（重建+dict 組裝+**runner dictionary 注入 = C 通道落地**+錨點同步） | 本 meta 的 b/e 需求落地；**C 通道實作 owner** | 必等 T01/T02/T03/T05 |
+| T07 08-11-prepare-nlp-set | prepare-nlp-set 命令（TSV list/confirm/freeze/unfreeze） | 本 meta 的 d 需求落地 | 必等 T05 |
+| T08 08-11-prepare-nlp-review | prepare-nlp-review 命令（LLM 候選→pending） | 本 meta 的 c 需求落地 | 必等 T05 + T01 輸入格式 |
 
-依賴順序（寫入各 child prd）：r18-resume-nlp → nlp-config-params → glossary-llm-loop →（sentence-split 可延後）→ 本 meta 命令層。
+依賴順序（DAG，寫入各 child prd；Oracle review 2026-08-11：非硬序列，可並行者並行）：
+- **可獨立並行**：T01、T02（無前置）、T03（無前置）、T05（無前置，命令層地基）
+- **匯流點**：T06 必等 T01/T02/T03/T05；T07 必等 T05；T08 必等 T05 + T01（sidecar 輸入格式）
+- T04（EOS 句界）可延後，不阻塞命令層
+- 最終 meta 整合在 T06/T07/T08 完成後
 
 ## 6. 關鍵實作點與風險
 

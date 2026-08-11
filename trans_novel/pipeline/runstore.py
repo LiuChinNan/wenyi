@@ -30,6 +30,27 @@ from ..ingest.models import Chapter, Document
 STATUS_PENDING = "pending"
 STATUS_DONE = "done"
 
+#: NLP sidecar JSON 的 schema 版本；改動欄位結構時遞增，舊版檔案視為過期重跑。
+NLP_SCHEMA_VERSION = 1
+
+
+def source_chapter_digest(chapter: Chapter) -> str:
+    """計算單章**源文**的 SHA-256 摘要（NLP sidecar 校驗用）。
+
+    payload 固定為 (chapter.index / text_index / segment.index / segment.source)，
+    僅含源文不含譯文；源文改邊界或章節重排時 digest 改變，觸發 NLP 重跑。
+    """
+    payload = [
+        (chapter.index, text_index, segment.index, segment.source)
+        for text_index, segment in enumerate(chapter.text_segments)
+    ]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
 
 def content_digest(chapters: Iterable[Chapter]) -> str:
     """计算一组章节正式正文的 SHA-256 摘要（review/polish 新鲜度判定的 SSOT）。
@@ -261,6 +282,11 @@ class RunStore:
         """读取并校验指定章节状态。"""
         return Chapter.from_dict(self._read_json(self.chapter_path(ci)))
 
+    def load_chapters(self) -> list[Chapter]:
+        """從 manifest 載入所有章節（用於續跑 NLP 標註）。"""
+        manifest = self.load_manifest()
+        return [self.load_chapter(c["index"]) for c in manifest.get("chapters", [])]
+
     def chapter_digest(self, ci: int) -> str:
         """计算单章正式正文摘要，用于 review 新鲜度比较（委托 ``content_digest`` SSOT）。"""
         return content_digest([self.load_chapter(ci)])
@@ -274,6 +300,44 @@ class RunStore:
         """讀取一章的 HanLP 標註；檔案缺失時返回 None（extractor 退化不注入）。"""
         path = self.nlp_path(ci)
         return self._read_json(path) if os.path.isfile(path) else None
+
+    def nlp_chapter_is_valid(
+        self,
+        ci: int,
+        *,
+        source_digest: str | None = None,
+        analyzer_id: str | None,
+        chapter_obj: Chapter | None = None,
+    ) -> bool:
+        """檢查 NLP 檔案是否存在且 sidecar 校驗通過。
+
+        校驗項目：schema_version / source_digest / analyzer_id 全匹配才視為有效；
+        任一不符（含舊版無 schema_version）視為過期，觸發重跑。
+        analyzer_id 為 None 時視為無效（不支援語言不應消費舊 NLP 檔）。
+
+        ``source_digest`` 省略時，從 ``chapter_obj`` 計算（若 ``chapter_obj`` 亦為
+        None 則自動載入章節）；此為單一 SSOT，呼叫端無需自行計算 digest。
+        """
+        try:
+            data = self.load_nlp_chapter(ci)
+        except (OSError, json.JSONDecodeError, TypeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        if data.get("schema_version") != NLP_SCHEMA_VERSION:
+            return False
+        if source_digest is None:
+            if chapter_obj is None:
+                try:
+                    chapter_obj = self.load_chapter(ci)
+                except (OSError, KeyError, TypeError, ValueError):
+                    return False
+            source_digest = source_chapter_digest(chapter_obj)
+        if data.get("source_digest") != source_digest:
+            return False
+        if analyzer_id is None or data.get("analyzer_id") != analyzer_id:
+            return False
+        return True
 
     # ── 上下文 / 分析 / 报告 ──────────────────────────────────────────────
     def save_context(self, data: dict) -> None:
@@ -475,11 +539,13 @@ class StageRun:
 
 
 __all__ = [
+    "NLP_SCHEMA_VERSION",
     "STATUS_DONE",
     "STATUS_PENDING",
     "RunStore",
     "StageRun",
     "content_digest",
     "slugify",
+    "source_chapter_digest",
     "write_json_atomic",
 ]

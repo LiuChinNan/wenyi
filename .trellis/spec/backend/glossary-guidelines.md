@@ -251,12 +251,14 @@ def validate_term_claim(
 ## 3. Oracle 駁回範圍（禁止模式）
 
 > 來源：oracle 高階審查（research/oracle_high_end_review.md §2 row 4、§3.3）、prd.md Rejected Findings A-framework、handoff 0811_0133 §3。**未來 AI 不得在本任務範圍重新引入。**
+> ⚠ **2026-08-11 對帳更新**：§3 原文曾把「schema_version / source_digest / 正式 record」整包列為駁回，易誤導後續 AI 以為 sidecar 契約不存在。實際：**正式 record class 與單一 evidence renderer 被駁回**，但 **三欄位 sidecar 契約已由 `r18-resume-nlp` 以最小形式落地**（[定]，見下「已落地邊界」）。被駁回的是「過度設計」，不是「校驗」本身。
 
-**駁回：完整 `SourceAnalysisRecord`**（schema_version / source_digest / 正式 record / 單一 evidence renderer）：
+**駁回：完整 `SourceAnalysisRecord` 正式 record class（schema_version / source_digest / language / analyzer_id / segments / lexical_evidence / 單一 evidence renderer）**：
 
-- oracle 曾建議建立正式 persisted contract（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、lexical_evidence，讀取必先驗 identity）——**被資深工程師駁回為過大**。
+- oracle 曾建議建立正式 persisted contract class（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、lexical_evidence，讀取必先驗 identity）——**被資深工程師駁回為過大**：不建 record class、不建統一 renderer、不建五合一 `load_source_evidence`。
 - 其重部件正是 3 個新任務的基礎：`08-10-T02-nlp-config-params`（config-driven model selection）、`08-10-T01-r18-resume-nlp`（digest/stale policy）、`08-10-T04-nlp-sentence-split`（sentence boundary）。
-- **本任務只做最小 DRY**：`Orchestrator._load_lexical_evidence(store, chapter)`（orchestrator.py:367-372）合併兩處 `(store.load_nlp_chapter(...) or {}).get("lexical_evidence")` 解包，使用點 orchestrator.py:1543 與 :1608。此 helper 是**已接受的**最小 DRY；oracle 建議的 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）是**被駁回的**過度範圍，屬 `r18-resume-nlp`。
+- **已落地邊界（r18-resume-nlp，2026-08-11，[定]）**：只做三欄位 sidecar 附加（`schema_version`=NLP_SCHEMA_VERSION runstore.py:34、`source_digest`=source_chapter_digest runstore.py:37-52、`analyzer_id`）+ 單一校驗 SSOT `RunStore.nlp_chapter_is_valid`（runstore.py:304-340，schema/digest/analyzer 全匹配才有效，任一不符視為缺失重跑）+ 最小 DRY 投影 `Orchestrator._load_lexical_evidence`（orchestrator.py:372-390，委託 `nlp_chapter_is_valid`，通過才回傳 `lexical_evidence`，否則 None 使 extractor 退化不注入）。使用點 orchestrator.py:1590（render_nlp_annotations）與 :1658（translate 批次）。
+- **「被駁回的」與「已落地的」之差異**：駁回 = 正式 record class + 統一 renderer + 五合一 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）；落地 = 三欄位 + 一個校驗函式 + 一個 DRY 投影函式。**未來 AI 不得重新引入 record class / renderer / 五合一 helper；sidecar 三欄位與校驗邏輯不得被移除或簡化。**
 
 **其他駁回項（一律不得做）**：
 
@@ -306,7 +308,7 @@ def validate_term_claim(
 
 - **繞過 `validate_term_input` 直接 `upsert_term` 模型輸出**：所有 writer 必須先驗證。glossary 是 SSOT，不可讓 metadata 成為無界模型垃圾桶（oracle §2 row 6）。
 - **把 extractor alias 規則「簡化」回字面 source-only 匹配**：會殺掉敬稱 alias（堀北さん），見 §1.7。
-- **重新引入 `SourceAnalysisRecord` 或正式 record class**：已駁回，屬 `r18-resume-nlp`，見 §3。
+- **重新引入 `SourceAnalysisRecord` 正式 record class / 統一 evidence renderer / 五合一 `load_source_evidence`**：已駁回（見 §3）；但 **sidecar 三欄位（schema_version/source_digest/analyzer_id）與 `nlp_chapter_is_valid` 校驗是已落地契約 [定]，不得移除或簡化**。
 - **假設 `validate_term_input` 驗證 target 出現性**：`target_text` 參數目前未使用；target 出現性由 extractor.py:151-154 的 deterministic gate 負責。
 - **把 extractor 的 invalid term 當成 abort**：extractor 呼叫點是 `continue` 跳過（自動化批次不中斷）；refiner 呼叫點才讓 `ValueError` 上拋（互動命令明確失敗）。
 - **動 prompts.py:165/:430 的 `$candidates_json`**：那是 glossary_history 模板，與已刪除的 `RefineSuggestion.candidates` 無關。

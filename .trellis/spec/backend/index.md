@@ -20,6 +20,7 @@ This directory contains guidelines for backend development. Each file documents 
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp 命令家族流程圖/狀態機 + 已定型 NLP sidecar 契約 | Ready |
 
 ---
 

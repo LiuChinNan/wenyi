@@ -3,7 +3,12 @@
 > 主上 2026-08-10 指示：NLP 不可信 → 人工 refine glossary terms → dump 成全域資產、
 > 可傳進 HanLP dict。本任務 = 「資料清理循環」：人清一次資料，成果回饋工具，
 > 工具下次產出更乾淨的資料，人再清，直到收斂。
-> 父任務：`08-10-honorific-keepstyle-fix`。
+> 父任務：`08-11-prepare-nlp-loop`（meta；2026-08-11 由 honorific-keepstyle-fix 改掛，
+> 因 dump 資產是 prepare-nlp 命令家族 dict 組裝的 global 層輸入——見 meta design.md §5）。
+> **ownership 邊界（Oracle review 2026-08-11 釐清）**：本 task 只 owner **dump 資產**
+> （`assets/glossary/{lang}.json`）與 **C 通道 spike 證據**（實測可行，見下）；
+> runner `dictionary` 參數注入、`_PIPE_CACHE` cache identity、命令層 dict 組裝、
+> 端到端重建驗收全部屬 **T06（prepare-nlp-cmd）**。雙方不重複改 runner。
 
 ## Goal
 
@@ -31,21 +36,23 @@ dump 資產是成果的機器可讀出口，HanLP dict 注入讓成果反哺斷�
     → `'她摸着他的肉棒'` tok 直接出 `['她','摸','着','他','的','肉棒']` ✓
   - ja 模型同法 `dictionary={'クリトリス':'N'}` → 直接命中 ✓
   - **value 可為 None**（不需 POS 標籤）→ dump 資產格式極簡：`{source: null}`。
-- **人工 refine 機制已有**：`glossary refine --book <書> --source <詞>`（cli.py:792-887），
-  Refiner 深度研究 + upsert conflict 保護（store.py:274-334）；`glossary resolve` 裁定衝突。
+- **人工 refine 機制已有**：`glossary refine --book <書> --source <詞>`（cli.py:794 `glossary_refine`），
+  Refiner 深度研究（refiner.py:46 `research`）+ upsert conflict 保護（store.py:380-437 `upsert_term`；入庫前收斂入口 `validate_term_claim` store.py:321-378）；`glossary resolve` 裁定衝突（resolver.py:12）。
   本任務**不新建 LLM 審核 agent**——審核者是人工，refine 是既有工具。
 - **NLP 聚合已有**：`RunStore.load_nlp_chapter` / nlp JSON 結構（runstore），
   跨章聚合出候選清單供人工挑詞 refine。
-- **runner 現況**：`hanlp.load(_MODELS[lang])` 無 dictionary 參數（runner.py:66-79）。
+- **runner 現況**：`hanlp.load(_MODELS[lang])` 無 dictionary 參數（runner.py:89，`_PIPE_CACHE` lazy 單例 :66-79；模型表 runner.py:20-22）——注入點需新增 dictionary 參數 + cache key 含 dictionary 身份（防污染，meta design.md §6.3）。
 
 ## Requirements
 
 1. **dump 全域資產**：新命令 `glossary dump`（或 `export`）把 glossary.db 的
    source+aliases 匯出為跨書共用的全域資產檔（`assets/glossary/{lang}.json`，
    `{"source": null, ...}` 格式，spike 驗證可直接傳 HanLP dictionary）。
-2. **傳 HanLP dict（C 通道）**：`HanLPRunner` 載入全域資產 → `hanlp.load(_MODELS[lang], dictionary=資產)`；
-   zh/ja 各自對應資產檔；無資產檔 → 現行為（零成本退化）。
-3. **閉環可重跑**：資產更新後重跑 `prepare --nlp` 即生效（斷詞更準）；
+2. **C 通道 spike 證據（本 task）＋ 注入落地（T06）**：本 task 提供實測證明
+   `hanlp.load(_MODELS[lang], dictionary=資產)` 直接命中（見 Background spike）；
+   **runner `dictionary` 參數實作、`_PIPE_CACHE` key 含 dict 身份、命令層 dict
+   組裝與端到端重建均屬 T06（prepare-nlp-cmd）**，不在本 task 實作。
+3. **閉環可重跑**：資產更新後重跑 `prepare-nlp` 即生效（斷詞更準；T06 命令層）；
    人工 refine → dump → 重跑，形成 data cleaning loop。收斂 = 新候選增量低於閾值（人工判斷）。
 4. **候選產出**：NLP 聚合結果即可作為「候選清單」供人工 refine（不新增命令；
    若需友善輸出，dump 可附帶聚合 top-N 清單）。
@@ -68,8 +75,7 @@ dump 資產是成果的機器可讀出口，HanLP dict 注入讓成果反哺斷�
 
 - [ ] `glossary dump` 對真實書（那些年 zh / 美人課長 ja）匯出 `assets/glossary/zh.json` / `ja.json`，
       格式 `{"肉棒": null, ...}`，含 source+aliases。
-- [ ] **注入生效（真實端到端 gate）**：dump 資產後重跑 `prepare --nlp`，
-      真實小說句「肉棒被拆散」情境 tok 直接命中 肉棒（`tests/test_nlp_real.py` 對應測試綠）。
+- [ ] **C 通道 spike 證據（本 task）**：dump 資產格式可直接傳 `hanlp.load(dictionary=...)`（單元層面驗證格式契約；端到端注入生效的實作與驗收屬 T06）
 - [ ] 無資產檔時退化：不傳 dictionary，現有 6 測試不破。
 - [ ] 多書同語言合併：兩本 zh 書 dump → 同一 zh.json，詞併集無重複。
 - [ ] dump 不寫回 glossary.db（唯讀匯出）；conflict 條目不進資產（僅 status 正常者）。
@@ -85,7 +91,7 @@ dump 資產是成果的機器可讀出口，HanLP dict 注入讓成果反哺斷�
 
 ## Notes
 
-- 依賴既有：glossary.db 結構（store.py）、nlp JSON（runstore）、refine CLI（cli.py:792-887）。
+- 依賴既有：glossary.db 結構（store.py）、nlp JSON（runstore）、refine CLI（cli.py:794）、C 通道注入實作（T06）。
 - 無新增 DB schema、無 migrate。
 
 ## 高熵上下文（chat history 提取，2026-08-10）
@@ -109,8 +115,8 @@ dump 資產是成果的機器可讀出口，HanLP dict 注入讓成果反哺斷�
   - ja：`dictionary={'クリトリス':'N'}` → 直接命中 ✓
   - **value 可為 None**（不需 POS 標籤）→ 資產格式極簡。
   - 對照：無字典時該模型把 肉棒 拆成 肉+棒（tests/test_nlp_real.py 已鎖定）。
-- **砍掉 reviewer.py 的理由**：審核者是人工；既有 `glossary refine`（cli.py:792-887）已提供
-  逐詞深度研究 + upsert conflict 保護。LLM 批量審核是多餘抽象（YAGNI），且與「人工審核」
+- **砍掉 reviewer.py 的理由**：審核者是人工；既有 `glossary refine`（cli.py:794）已提供
+  逐詞深度研究 + upsert conflict 保護（store.py:380-437）。LLM 批量審核是多餘抽象（YAGNI），且與「人工審核」
   定調衝突。
 - **收斂判定**：人工判斷「新候選增量低於閾值」即停，**不自動化**（主上未要求自動收斂）。
 - **follow-up 註記**：若未來某 HanLP 模型不支援 dictionary 參數 → post-merge（A 合併層）

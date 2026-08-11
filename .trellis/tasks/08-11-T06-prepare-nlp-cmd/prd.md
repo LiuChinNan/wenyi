@@ -8,7 +8,7 @@ Fork 現行 `prepare --nlp`（cli.py:559）為獨立命令 `trans-novel prepare-
 
 - 現行 `prepare --nlp` 單一入口、無法人工介入、dictionary 注入後全量重建語意缺失（meta prd.md §現況）。
 - **Oracle P0-2**：空 target 全量清空/覆寫會刪真實翻譯決策 → 本命令「不清庫、不刪既有 target」；**P0-1**：set.tsv 在 nlp/ 內會被清空 → lexicon 在書根。
-- 錨點同步逐條守則（meta design.md §2.1，附圖 research/flow-diagrams.md 圖 3b）：
+- 錨點同步逐條守則（meta design.md §2.1，附圖 `.trellis/spec/backend/flow-diagrams.md` 圖 3b；研究期 `research/flow-diagrams.md` 已併入 spec）：
   - existing 不存在 → insert 錨點（target 空）
   - existing.target 空 → merge（冪等；T05 契約小改後直接填充）
   - **existing.target 非空 → SKIP**（★關鍵守則：否則空 target upsert 走 conflict 分支把既有詞打成假衝突）
@@ -24,14 +24,14 @@ Fork 現行 `prepare --nlp`（cli.py:559）為獨立命令 `trans-novel prepare-
 3. **dict 組裝**：global 資產（T03 產物 `assets/glossary/{lang}.json`）∪ per-book 凍結 lexicon（T05 模組讀取）→ HanLP dictionary（C 通道，T03 spike 驗證）；`_PIPE_CACHE` key 含 dictionary 身份（防污染）
 4. **sidecar 寫入**：依 T01 契約（schema_version + source_digest + analyzer_id + segments + lexical_evidence）；舊 `aggregate` 檔視為缺失重跑
 5. **glossary 錨點增量同步**：凍結 set 的 noun/person/honorific → `upsert_term` 錨點（target 空），逐條守則見上（SKIP 守則必實作）；verb/adj 僅進 dict
-6. **冪等**：無 `--force` 且 sidecar 存在 + digest 未變 → skip；`--force` 強制重建
+6. **冪等**：無 `--force` 且 `rebuild_fingerprint = hash(source_digest + analyzer_id + dict_identity)` 未變 → skip；`--force` 強制重建。**注意**：T01 `source_digest`（sidecar 欄位）僅驗源文，不得塞入 dict 身份；dict 變更偵測是本命令的 `rebuild_fingerprint`（T05 模組計算，Oracle review 2026-08-11 釐清）
 7. **安全守則**：`source-lexicon.tsv` / `.frozen` 永不被本命令刪除或覆寫；glossary.db / chapters / manifest 一律不動
 8. 模型選擇/功能開關讀 `config.yaml` `nlp:` 區段（T02 產物）；無區段 = 現狀（auto）
 
 ## Acceptance Criteria
 
-- [ ] 新書與已 prepared 書（無 `nlp/`）跑 `prepare-nlp` → 產出完整 `nlp/ch{N}.nlp.json`（含契約欄位）；重跑（digest 未變）→ skip 不重複解析
-- [ ] `--force` → 強制全量重建（digest 相同也重建）
+- [ ] 新書與已 prepared 書（無 `nlp/`）跑 `prepare-nlp` → 產出完整 `nlp/ch{N}.nlp.json`（含契約欄位）；重跑（rebuild_fingerprint 未變）→ skip 不重複解析
+- [ ] `--force` → 強制全量重建（rebuild_fingerprint 相同也重建）
 - [ ] dict 注入生效：凍結含「クリトリス」的 lexicon 後重標註 → 該詞不再切散（實測對照）
 - [ ] 錨點同步：凍結 noun/person/honorific 以空 target 入 glossary.db；**既有非空 target 詞 → SKIP，不覆蓋、不刪除、不產生假 conflict**
 - [ ] 冪等：同 set 重跑 `prepare-nlp` → unchanged（無重複 insert、無 conflict 新增）；任何書（含已翻譯）可跑

@@ -60,13 +60,18 @@ from ..ingest.segmenter import batch_segments, load_document
 from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
-from ..nlp import HanLPRunner, UnsupportedLanguageError
+from ..nlp import HanLPRunner, UnsupportedLanguageError, analyzer_id_for
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
 from .polish_run import PolishOutcome, PolishRunStore
 from .review_evidence import BookEvidenceIndex
 from .review_run import ReviewOutcome, ReviewRunStore
-from .runstore import STATUS_DONE, RunStore, content_digest, slugify
+from .runstore import (
+    STATUS_DONE,
+    RunStore,
+    content_digest,
+    slugify,
+)
 
 ProgressFn = Callable[[int, int, str], None]
 
@@ -364,12 +369,25 @@ class Orchestrator:
         target = (self.config.target_lang or "").lower().replace("_", "-")
         return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
 
-    def _load_lexical_evidence(self, store: RunStore, chapter: int) -> Any | None:
-        """加载指定章节的 NLP 词汇证据；缺文件/无聚合返回 None。"""
-        nlp_data = store.load_nlp_chapter(chapter)
-        if not nlp_data:
+    def _load_lexical_evidence(
+        self,
+        store: RunStore,
+        chapter: int,
+        *,
+        chapter_obj: Chapter | None = None,
+    ) -> Any | None:
+        """加载指定章节的 NLP 词汇证据；缺文件/校驗不符返回 None。
+
+        委託 ``RunStore.nlp_chapter_is_valid`` 進行 sidecar 校驗（單一 SSOT）；
+        校驗通過時回傳 ``lexical_evidence``，否則返回 None 使 extractor 退化為不注入。
+        """
+        aid = analyzer_id_for(self.config.source_lang)
+        if not store.nlp_chapter_is_valid(
+            chapter, analyzer_id=aid, chapter_obj=chapter_obj
+        ):
             return None
-        return nlp_data.get("lexical_evidence")
+        nlp_data = store.load_nlp_chapter(chapter)
+        return nlp_data.get("lexical_evidence") if nlp_data else None
 
     def _flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""
@@ -463,8 +481,9 @@ class Orchestrator:
         PDF 的状态目录可直接由文件名确定，因此续跑时先检查 manifest，
         避免重新调用外部转换服务；首次转换产生的 HTML 缓存在该状态目录中。
 
-        ``nlp=True`` 时在初始化完成后用 HanLP 逐章標註源文（tok/pos/ner），
-        供術語抽取與 review 參考；續跑（已有 manifest）不重跑。
+        ``nlp=True`` 時在初始化完成後用 HanLP 逐章標註源文（tok/pos/ner），
+        供術語抽取與 review 參考；續跑（已有 manifest）時若 nlp 檔缺失或
+        過期，會補跑缺失章節（已存在且校驗通過者跳過）。
         """
         if os.path.splitext(input_path)[1].lower() == ".pdf":
             # PDF 的书名固定取文件名，首次解析前即可确定状态目录。
@@ -479,6 +498,8 @@ class Orchestrator:
                         input_path=input_path,
                         run_dir=store.run_dir,
                     )
+                    if nlp:
+                        self._resume_nlp_annotate(store, progress)
                     return store
                 if progress:
                     progress(0, 0, "解析文档…")
@@ -518,6 +539,10 @@ class Orchestrator:
         """恢复已有状态；新运行分阶段写入，并以 manifest 原子提交完成标志。"""
         if store.exists():
             store.log_event("run_resumed", input_path=input_path, run_dir=store.run_dir)
+            if nlp:
+                # 續跑以 manifest 的已解析語言為準；config 可能仍為 auto。
+                doc.source_lang = store.load_manifest().get("source_lang") or doc.source_lang
+                self._run_nlp_annotate(doc, store, progress)
             return store  # 已有进度 → 直接续跑，不重置（语言在 run() 里按 manifest 应用）
 
         # 新建：auto 时只使用模型检测主要语言；失败则要求用户显式指定。
@@ -591,7 +616,7 @@ class Orchestrator:
         不支援語言或缺依賴時記錄事件並跳過（不失敗）：nlp 檔案缺失時，
         translate 階段的 extractor 自動退化為不注入（見 _extract_batch_glossary）。
         """
-        source_lang = self.config.source_lang or doc.source_lang
+        source_lang = getattr(doc, "source_lang", None) or self.config.source_lang
         try:
             runner = HanLPRunner(source_lang)
             stats = runner.run_document(doc, store, progress=progress)
@@ -614,6 +639,26 @@ class Orchestrator:
             chapters=stats["chapters"],
             segments=stats["segments"],
         )
+
+    def _resume_nlp_annotate(
+        self,
+        store: RunStore,
+        progress: ProgressFn | None,
+    ) -> None:
+        """續跑時缺 NLP 檔案，從 store 載入章節後補跑標註（PDF 續跑專用）。
+
+        PDF 續跑時 doc 尚未載入，只能從 manifest + chapters/ 重建章節列表。
+        run_document 內部會跳過已存在且校驗通過的章節（冪等）。
+        """
+        from types import SimpleNamespace
+
+        manifest = store.load_manifest()
+        source_lang = manifest.get("source_lang") or self.config.source_lang
+        doc = SimpleNamespace(
+            chapters=store.load_chapters(),
+            source_lang=source_lang,
+        )
+        self._run_nlp_annotate(doc, store, progress)
 
     def _detect_language_ai(self, doc) -> str:
         """用模型检测正文主要语言，返回 ISO 代码（如 ja/en/ru）。失败返回空串。"""
@@ -1431,6 +1476,7 @@ class Orchestrator:
                         b,
                         translation_history,
                         source_corpus,
+                        chapter_obj=chapter,
                     )
                     glossary_checkpoints.add(glossary_key)
                 term_snapshot = self._chapter_term_snapshot(glossary, text_segs)
@@ -1506,6 +1552,7 @@ class Orchestrator:
                 b,
                 translation_history,
                 source_corpus,
+                chapter_obj=chapter,
             )
             self._update_translation_history(translation_history, ci, batch_start, b)
             glossary_checkpoints.add(glossary_key)
@@ -1540,7 +1587,7 @@ class Orchestrator:
             history=translation_history.values(),
             before=(ci, len(text_segs)),
             source_corpus=source_corpus,
-            nlp_annotations=render_nlp_annotations(self._load_lexical_evidence(store, ci)),
+            nlp_annotations=render_nlp_annotations(self._load_lexical_evidence(store, ci, chapter_obj=chapter)),
         )
         store.log_event(
             "chapter_glossary_extracted",
@@ -1600,12 +1647,16 @@ class Orchestrator:
         batch,
         translation_history: dict[tuple[int, int], TranslatedSegmentEvidence],
         source_corpus: str,
+        *,
+        chapter_obj: Chapter | None = None,
     ) -> dict[str, int]:
         """每批译完/续跑跳过后即时抽取术语，供同章后续批次使用。"""
         src_text = "\n".join(s.source for s in batch)
         tgt_text = "\n".join(s.target or "" for s in batch)
-        # prepare --nlp 產出的源文標註：缺檔/無聚合 → None（不注入，行為與改前一致）
-        nlp_annotations = render_nlp_annotations(self._load_lexical_evidence(store, chapter))
+        # prepare --nlp 產出的源文標註：缺檔/校驗不符 → None（不注入，行為與改前一致）
+        nlp_annotations = render_nlp_annotations(
+            self._load_lexical_evidence(store, chapter, chapter_obj=chapter_obj)
+        )
         summary = self.extractor.extract_and_store(
             glossary,
             src_text,

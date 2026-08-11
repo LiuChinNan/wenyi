@@ -179,7 +179,10 @@ regenerating the evidence.
 ```mermaid
 flowchart TD
     A[Input file] --> B[Parse chapters and detect language]
-    B --> C[Analyze style and seed the glossary]
+    B --> BNLP{prepare --nlp?}
+    BNLP -- Yes --> NLP[Annotate source with HanLP<br/>tok / pos / ner -> nlp/ch*.nlp.json<br/>sidecar: schema_version + source_digest + analyzer_id]
+    NLP --> C
+    BNLP -- No --> C[Analyze style and seed the glossary]
     C --> D[Optional parallel prescan<br/>Chapter digests and book synopsis]
     D --> E
 
@@ -187,7 +190,7 @@ flowchart TD
         E[Inject context and translate a batch]
         E --> F[Persist translations]
         F --> FA[Immediately align annotated EPUB paragraphs<br/>Sequential; skipped when disabled or absent]
-        FA --> G[Extract terms and refresh the glossary]
+        FA --> G[Extract terms and refresh the glossary<br/>NLP annotations injected as source evidence when present]
         G --> H{More batches?}
         H -- Yes --> E
         H -- No --> I[Normalize remaining punctuation]

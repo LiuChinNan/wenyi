@@ -171,7 +171,10 @@ uv run trans-novel review book.epub
 ```mermaid
 flowchart TD
     A[输入文件] --> B[解析章节并检测语言]
-    B --> C[分析风格并建立初始术语]
+    B --> BNLP{prepare --nlp？}
+    BNLP -- 是 --> NLP[用 HanLP 标注源文<br/>tok / pos / ner -> nlp/ch*.nlp.json<br/>sidecar: schema_version + source_digest + analyzer_id]
+    NLP --> C
+    BNLP -- 否 --> C[分析风格并建立初始术语]
     C --> D[可选并行预扫<br/>生成逐章梗概与全书概览]
     D --> E
 
@@ -179,7 +182,7 @@ flowchart TD
         E[注入上下文并翻译一个批次]
         E --> F[保存译文]
         F --> FA[立即串行定位含注释逻辑段<br/>关闭或无注释时跳过]
-        FA --> G[抽取术语并刷新术语快照]
+        FA --> G[抽取术语并刷新术语快照<br/>存在 NLP 标注时作为源文证据注入]
         G --> H{还有待译批次？}
         H -- 是 --> E
         H -- 否 --> I[章末规范化其余段落标点]

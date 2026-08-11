@@ -20,8 +20,9 @@
 2. freeze 標記：
    - `source-lexicon.frozen` 寫入/判讀（一輪版本凍結）；`unfreeze` 解除（Oracle kill-list：非永久不可修改）
    - freeze 後全表視為 confirmed（T07 命令層消費此語意）
-3. `upsert_term` 契約小改：existing.target 為空 → 直接填充新 target、**不記 conflict**；existing.target 非空 → 行為不變（相同 unchanged / 不同 conflict 保留舊值）。附測試。
-4. 模組不直接寫 glossary.db（除上述 upsert_term 契約外零耦合）；不產 CLI。
+3. `rebuild_fingerprint` 計算：`hash(source_digest + analyzer_id + dict_identity)`——供 T06 判斷「dict 變了才重跑」；**只供 prepare-nlp 使用，不寫入 sidecar、不與 T01 `source_digest`（source-only）混稱**（Oracle review 2026-08-11 釐清）
+4. `upsert_term` 契約小改：existing.target 為空 → 直接填充新 target、**不記 conflict**；existing.target 非空 → 行為不變（相同 unchanged / 不同 conflict 保留舊值）。附測試。
+5. 模組不直接寫 glossary.db（除上述 upsert_term 契約外零耦合）；不產 CLI。
 
 ## Acceptance Criteria
 
@@ -29,6 +30,7 @@
 - [ ] 非法 type/status（如 `type=foo`、缺欄）→ 明確錯誤，非靜默跳過
 - [ ] 去重：同 (source,type) 重複寫入 → 合併為一（或明確報錯，二選一並寫入 prd 決策）
 - [ ] freeze 寫入 `.frozen`、判讀正確；unfreeze 後解除；freeze 狀態可由 T07/T08 讀取
+- [ ] `rebuild_fingerprint` 計算正確（含 dict_identity；重複計算穩定）；不含 dict 身份變更時值改變
 - [ ] `upsert_term`：existing.target 空 → 直接填充、無 conflict；target 相同 → unchanged；target 不同 → conflict 保留舊值（回歸）
 - [ ] 現有庫（含空 target 語意）不受影響：既有 extractor/refine/seed 測試綠
 - [ ] 新增單元測試覆蓋 TSV 解析/寫入/去重/freeze + upsert_term 空 target 路徑；全套件測試綠

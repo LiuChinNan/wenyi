@@ -8,6 +8,6 @@ CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）等方�
 from __future__ import annotations
 
 from .errors import UnsupportedLanguageError
-from .runner import HanLPRunner
+from .runner import HanLPRunner, analyzer_id_for
 
-__all__ = ["HanLPRunner", "UnsupportedLanguageError"]
+__all__ = ["HanLPRunner", "UnsupportedLanguageError", "analyzer_id_for"]

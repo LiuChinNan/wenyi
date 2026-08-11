@@ -119,10 +119,15 @@ class TestRealHanLPRunner(unittest.TestCase):
             ],
         )
         with tempfile.TemporaryDirectory() as d:
-            from trans_novel.pipeline.runstore import RunStore
+            from trans_novel.pipeline.runstore import (
+                NLP_SCHEMA_VERSION,
+                RunStore,
+                source_chapter_digest,
+            )
 
             store = RunStore(os.path.join(d, "state", "book"))
-            stats = HanLPRunner("zh").run_document(doc, store)
+            runner = HanLPRunner("zh")
+            stats = runner.run_document(doc, store)
             self.assertGreaterEqual(stats["chapters"], 1)
             data = store.load_nlp_chapter(0)
             self.assertIsNotNone(data)
@@ -130,6 +135,13 @@ class TestRealHanLPRunner(unittest.TestCase):
             self.assertTrue(data["lexical_evidence"]["nouns"], "聚合名詞不得為空")
             nouns = {item["surface"]: item["occurrence_count"] for item in data["lexical_evidence"]["nouns"]}
             self.assertIn("肉棒", nouns)
+            # 驗證 sidecar 字段
+            self.assertEqual(data["schema_version"], NLP_SCHEMA_VERSION)
+            self.assertEqual(data["analyzer_id"], runner.analyzer_id)
+            self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
+            # 冪等：重跑 run_document 不重新解析
+            stats2 = runner.run_document(doc, store)
+            self.assertEqual(stats2["segments"], 0)
 
 
 if __name__ == "__main__":
