@@ -8,9 +8,10 @@
 
 術語庫是**已核准譯法的 SSOT（single source of truth）**，不是模型輸出的垃圾桶。本檔記錄三件事：
 
-1. **`GlossaryStore.validate_term_input` 的完整可執行契約**（所有 writer 的統一入庫防禦）
-2. **Oracle 駁回的範圍**（`SourceAnalysisRecord` 正式 record 等——未來 AI 不得重新引入）
-3. **R-18 源文錨定意圖**（glossary 為何必須源文錨定、不能譯文軟化）
+1. **`GlossaryStore.validate_term_input` 的完整可執行契約**（所有 writer 的 final gate）
+2. **`GlossaryStore.validate_term_claim` 公開入庫入口**（收斂 extractor/refiner/manual 三條路徑，委派 `validate_term_input`；含 Evidence-Bound Lexical Claim 框架，見 §1.8）
+3. **Oracle 駁回的範圍**（`SourceAnalysisRecord` 正式 record 等——未來 AI 不得重新引入）
+4. **R-18 源文錨定意圖**（glossary 為何必須源文錨定、不能譯文軟化）
 
 心智模型（handoff 0811_0133 §7）：
 
@@ -18,6 +19,7 @@
 源文可觀測事實             翻譯中觀測到的映射              已核准全書譯法
 NLP token / POS / NER  ->  extractor LLM candidate  ->  glossary.db SSOT
 ```
+- **Evidence-Bound Lexical Claim 框架（概念錨）**：NLP 標註是「源文 lexical-evidence 投影」（只回答源文出現了哪些詞，不回答怎麼譯）；extractor/refiner 輸出是「未授信 lexical claim」（待驗證的聲稱）；只有通過 `validate_term_claim` → `validate_term_input` 的 claim 才成為 `GlossaryTerm`（唯一被核准的映射）寫入 SSOT。見 §1.8。
 
 - `GlossaryTerm`（store.py:40-65）：`source`(PK)/`target`/`reading`/`type`/`gender`/`aliases`/`first_chapter`/`note`/`status`。`source` 是 storage identity（raw PK）。
 - 信心框架：種子/人工 resolve/Review 糾正 ＞ 抽取快照；recurrence≥2 高信心；軟化 target（肉棒→勃挺）低信心。
@@ -32,7 +34,7 @@ NLP token / POS / NER  ->  extractor LLM candidate  ->  glossary.db SSOT
 ### 1.1 Scope / Trigger
 
 - **範圍**：所有準備寫入 glossary.db 的 `GlossaryTerm` 的集中入庫前防禦。所有 writer（extractor / refiner）**必須**先過此函式再進 `upsert_term`。
-- **觸發**：`extractor.extract_and_store`（extractor.py:304）與 `refiner.apply`（refiner.py:89）兩個呼叫點。**禁止**繞過它直接 `upsert_term` 模型輸出。
+- **觸發**：`extractor.extract_and_store`（extractor.py:304）與 `refiner.apply`（refiner.py:89）兩個呼叫點都先呼叫 `validate_term_claim(writer=..., ...)`（fix-4 收斂入口），再由它委派本函式作為 final gate。**禁止**繞過 `validate_term_claim` 直接 `upsert_term` 模型輸出，也禁止繞過本函式。
 - **背景**：此函式是 oracle 審查 P1「glossary 入庫驗證未收斂」的落地（oracle_high_end_review.md §2 row 6、§5 step 3）。先前 extractor/refiner 各自驗證、metadata（aliases/note/reading/type/gender）無等效防禦，模型可把任意垃圾寫進 SSOT。
 
 ### 1.2 Signatures
@@ -181,6 +183,59 @@ with pytest.raises(ValueError, match="invalid_term_control_char"):
 
 ---
 
+## 1.8 `validate_term_claim` 公開入庫入口（oracle 收斂建議的落地）
+
+> 來源：oracle 高階審查（research/oracle_high_end_review.md §2 row 6、§5 step 3，P1「glossary 入庫驗證未收斂」）。**所有 writer（extractor / refiner / manual）現在都必須透過 `validate_term_claim` 進庫，再由它委派 `validate_term_input` 作為 final gate。** 這是把先前散落在 extractor/refiner 各自驗證邏輯收斂成單一可審計入口（fix-4 落地，store.py:321-378）。
+
+### Evidence-Bound Lexical Claim 框架（本任務的概念錨）
+
+- **NLP 標註 = 源文 lexical-evidence 投影**：HanLP 輸出是「源文可觀測的詞彙/實體證據」，只回答「源文出現了哪些詞」，不回答「該怎麼譯」。它**不是** glossary 候選。
+- **extractor / refiner 輸出 = 未授信 lexical claim**：LLM 對一個 source 主張「它的 target / reading / aliases 是 X」——這是待驗證的聲稱，不是事實。
+- **`GlossaryTerm` = 唯一被核准的映射**：只有通過 `validate_term_claim` → `validate_term_input` 的 claim 才被允許寫入 glossary.db SSOT。
+- 這個框架解釋了為什麼 glossary 必須 source-anchored（§5），以及為什麼 `validate_term_claim` 是「聲稱進庫前的最後一道關卡」而不是「又一個 validator」。
+
+### 1.8.1 Signatures
+
+```python
+# glossary/store.py:321-329（fix-4 新增）
+def validate_term_claim(
+    self,
+    term: GlossaryTerm,
+    *,
+    writer: str,                       # 取值 "extractor" | "refiner" | "manual"
+    expected_source: str | None = None,
+    source_evidence: str | None = None,
+    target_evidence: str | None = None,
+) -> GlossaryTerm:
+```
+
+- `writer`：`str`，非法值（不在三取一）→ `ValueError(f"invalid_writer:{writer}")`。
+- `expected_source`：extractor/refiner **必須**提供（identity binding，防止模型輸出換掉 source PK）；manual 可省。
+- `source_evidence`：extractor **必須**提供（源文句子，用於 source 出現性 gate 與 alias 源文命中規則 §1.3-d）；refiner/manual 不驗證出現性。
+- `target_evidence`：**當前接受但未使用**——target 出現性由更早的 `extract()` deterministic gate（extractor.py:149-154）負責；歷史對齊後的 target 可能不在當前批次譯文中，故不在本函式複核。未來若啟用需先讀 §1.3 與 oracle §2 row 7。
+- 回傳：通過後的 `GlossaryTerm`（經 `validate_term_input` 清洗 aliases）。
+- **委派關係（關鍵）**：內部呼叫 `validate_term_input(term, source_text=source_evidence if writer=="extractor" else None, target_text=None, origin=writer)` 作為 **final gate**。`validate_term_input` 契約（§1）完全不變——`validate_term_claim` 是收斂入口，不是新 validator、不是 thin wrapper、不是新 record class（oracle 駁回的新 class 見 §3）。
+
+### 1.8.2 各 writer 的驗證語意與錯誤碼
+
+| writer | 必須參數 | 額外 gate | 違反錯誤碼 |
+|---|---|---|---|
+| `extractor` | `expected_source`, `source_evidence` | identity binding + source 出現性（`source_matches_text`）+ alias 源文命中（§1.3-d） | `missing_expected_source` / `source_mismatch` / `missing_evidence_text` / `source_not_in_evidence` |
+| `refiner` | `expected_source` | identity binding（`term.source == expected_source`） | `missing_expected_source` / `source_mismatch` |
+| `manual` | 無 | 僅過 `validate_term_input` 基礎防禦 | （沿用 §1.4 矩陣） |
+
+> 所有錯誤碼都與 `validate_term_input` 一致地拋 `ValueError`；`validate_term_claim` 自身新增的碼：`invalid_writer:{w}`、`missing_expected_source`、`source_mismatch`、`missing_evidence_text`、`source_not_in_evidence`。
+
+### 1.8.3 Wrong vs Correct（收斂前 vs 收斂後）
+
+**Wrong（收斂前——oracle 指出的散裂）**：
+- extractor 在 `extract_and_store` 內聯做一部分驗證，refiner 在 `apply` 內聯做 `expected_source` 檢查，manual 直接 `upsert_term`。三條路徑、三套不完全一致的防禦。模型可在 refiner 路徑繞過 extractor 的 alias 規則。
+
+**Correct（收斂後）**：
+- 三條路徑都呼叫 `validate_term_claim(writer=...)` → 統一委派 `validate_term_input`。防禦邏輯單點維護；未來 AI 改驗證只需改 store.py 一處，不會有路徑漂移。
+
+---
+
 ## 2. 呼叫點與失敗語義
 
 | 呼叫點 | 傳參 | 失敗處理 | 理由 |
@@ -189,7 +244,7 @@ with pytest.raises(ValueError, match="invalid_term_control_char"):
 | `refiner.apply`（refiner.py:89） | `origin="refiner"`（無 source_text） | 不捕獲，`ValueError` 向上傳出 `glossary_refine`（cli.py:880 呼叫點無 except，僅 `finally: glossary.close()`，cli.py:887-888），由 Typer 預設處理 → exit 1 | 互動命令（人工在 loop）：資料格式錯誤應明確失敗 |
 
 - extractor 的 target 出現性驗證在**更早**的 deterministic gate（extractor.py:149-154）：`source_matches_text(source, source_text)` 與 `source_matches_text(target, target_text)` 任一不命中 → `continue`。這是 P1-5 的落地，**只驗證出現性（occurrence），不驗證映射正確性（mapping）**——固定 seed/人工 resolve 才是權威 mapping 來源（oracle §2 row 7）。
-- refiner 的 `research()` 另有一道身份守衛（refiner.py:61-63）：模型回傳的 `source` 必須等於 CLI 指定的 term（source 是 glossary PK，模型不得藉輸出換掉），否則回 `None`。
+- refiner 的 `research(source, existing_entry_context="")` 另有一道身份守衛（refiner.py:46-63）：參數 `source` 即 CLI 指定的 glossary PK term；模型回傳的 `source` 必須等於它（source 是 glossary PK，模型不得藉輸出換掉），否則回 `None`。（原 `research(term, existing)` 已 rename——參數語意是 glossary PK source，不是 LLM 提出的 term；`existing_entry_context` 為既有條目的可讀摘要。）
 
 ---
 
@@ -199,9 +254,9 @@ with pytest.raises(ValueError, match="invalid_term_control_char"):
 
 **駁回：完整 `SourceAnalysisRecord`**（schema_version / source_digest / 正式 record / 單一 evidence renderer）：
 
-- oracle 曾建議建立正式 persisted contract（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、aggregate，讀取必先驗 identity）——**被資深工程師駁回為過大**。
+- oracle 曾建議建立正式 persisted contract（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、lexical_evidence，讀取必先驗 identity）——**被資深工程師駁回為過大**。
 - 其重部件正是 3 個新任務的基礎：`08-10-nlp-config-params`（config-driven model selection）、`08-10-r18-resume-nlp`（digest/stale policy）、`08-10-nlp-sentence-split`（sentence boundary）。
-- **本任務只做最小 DRY**：`Orchestrator._load_nlp_aggregate(store, chapter)`（orchestrator.py:368-373）合併兩處 `(store.load_nlp_chapter(...) or {}).get("aggregate")` 解包，使用點 orchestrator.py:1545 與 :1610。此 helper 是**已接受的**最小 DRY；oracle 建議的 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）是**被駁回的**過度範圍，屬 `r18-resume-nlp`。
+- **本任務只做最小 DRY**：`Orchestrator._load_lexical_evidence(store, chapter)`（orchestrator.py:367-372）合併兩處 `(store.load_nlp_chapter(...) or {}).get("lexical_evidence")` 解包，使用點 orchestrator.py:1543 與 :1608。此 helper 是**已接受的**最小 DRY；oracle 建議的 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）是**被駁回的**過度範圍，屬 `r18-resume-nlp`。
 
 **其他駁回項（一律不得做）**：
 
@@ -219,7 +274,7 @@ with pytest.raises(ValueError, match="invalid_term_control_char"):
 - **P0-1 同語言守衛**：`_normalize_lang` 正規化比較（orchestrator.py:392-398），`ja` vs `ja-JP` 相等。
 - **P1-1 polisher source**：`Polisher.rewrite(mode, sources, targets, *, glossary_terms, style)` 先驗等長（polisher.py:34,54,73-74）。
 - **P1-2 `latest_review_covering`**：章級/全書 review 皆可取（runstore.py:333、cli.py:263）。
-- **P1-3 穩定錯誤碼**：`error_record(error) -> {"code": str(reason or type), "error_type": type}`（trans_novel/errors.py）；raw `str(error)`/`repr(error)` 不再落盤（orchestrator.py:2570-2584）。
+- **P1-3 穩定錯誤碼（含脫敏 whitelist）**：`error_record(error) -> {"code": <whitelisted reason or type(error).__name__>, "error_type": type(error)}`（trans_novel/errors.py:14-26）。`.reason` 必須匹配 `^[a-z][a-z0-9_]*$` 才採用，否則回退 `type(error).__name__`——**禁止把 raw `str(error)`/`repr(error)` 落盤或進 log**（防 secret/body/response 洩漏）。review_loop.py / orchestrator.py 的 raw `str(error)` 洩漏點已改為 `error_record(error)["code"]`。
 - **P1-4 reviewer ISSUE_TYPES**：允許類型單一常數（reviewer.py:27,156-157）。
 - **P1-5 extractor deterministic gate**：source/target 出現性驗證（extractor.py:149-154）。
 - **`RefineSuggestion.candidates` 已刪**：refiner.py 無 candidates field；prompts.py:165/:430 的 `$candidates_json` 是 **glossary_history** 的別的東西，**勿動**。cli.py:863 用 `dataclasses.replace(suggestion, target=target)`（cli.py:12 import）取代反射 `type(suggestion)(**{...})`。

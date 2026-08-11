@@ -87,9 +87,9 @@
 
 > 資深工程師裁決：以下 oracle 發現經審視後**駁回**（太 edge 或非本任務範圍），不阻塞本任務 commit。完整審查見 session `ora-1 / ses_0141ffbceffea8NLYkaHmZNSDI`。
 
-- **P2b — prompt evidence 長度/字元預算上限**：駁回為**非阻塞**。非回歸；`aggregate` 已 `top-50` 限數量。若做，併入 C1 的集中欄位校驗（不另加分支）。
+- **P2b — prompt evidence 長度/字元預算上限**：駁回為**非阻塞**。非回歸；`lexical_evidence` 已 `top-50` 限數量。若做，併入 C1 的集中欄位校驗（不另加分支）。
 - **C2-wide — repo-wide 全站 exception 脫敏**：駁回為**超出本任務**。本任務只修「本任務 diff 觸及」的 site（見下 Accepted 清單）；其餘全站列 follow-up，不擋 commit。
-- **A-framework — 完整 Source Analysis Sidecar 正式模型 + 單一 evidence renderer**：駁回為**過大**。其重部件（schema_version / source digest / 正式 record / 單一投影）正是 3 個新 task 的基礎，不應在本任務衝刺。最小 DRY（合併 orchestrator 兩處 `load_nlp_chapter().get("aggregate")`）留本任務；正式 record 交 `r18-resume-nlp`。
+- **A-framework — 完整 Source Analysis Sidecar 正式模型 + 單一 evidence renderer**：駁回為**過大**。其重部件（schema_version / source digest / 正式 record / 單一投影）正是 3 個新 task 的基礎，不應在本任務衝刺。最小 DRY（合併 orchestrator 兩處 `load_nlp_chapter().get("lexical_evidence")`）留本任務；正式 record 交 `r18-resume-nlp`。
 
 ## Accepted Must-Fix（本任務 commit 前修，另見 implement 收尾）
 - P0 `--nlp` 缺依賴崩潰；T1 `test_cli` 1 failed；refiner「多輪」措辭；C1 glossary.db 入庫集中校驗；C2 本任務觸及 site 脫敏；S1 design.md transformers 版本漂移。

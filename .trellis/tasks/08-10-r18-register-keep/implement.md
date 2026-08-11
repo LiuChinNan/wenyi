@@ -50,7 +50,7 @@
    - 只留長度 ≥2 的 token（濾單字雜訊）
 4. `run_document(doc, store, progress)`：逐章逐段 parse → `store.save_nlp_chapter(ci, ...)`；進度回報
 
-**驗收**：spike 腳本改用 runner——跑那些年 ch2 + 全裸書 ch2，`aggregate.nouns` 含 肉棒/クリトリス 等。
+**驗收**：spike 腳本改用 runner——跑那些年 ch2 + 全裸書 ch2，`lexical_evidence.nouns` 含 肉棒/クリトリス 等。
 
 ## Phase 3：prepare --nlp
 
@@ -73,7 +73,7 @@
 1. `GLOSSARY_EXTRACTOR_USER` 加 `$nlp_annotations` 段（空值退化，prompts.py:404-415）
 2. `extractor.extract(..., nlp_annotations=None)` 穿透 render（extractor.py:84-118）
 3. `extract_and_store(..., nlp_annotations=None)` 穿透（extractor.py:201-245）
-4. `_extract_batch_glossary`（orchestrator.py:1531-1560）：`store.load_nlp_chapter(chapter)` → 取 `aggregate` → 序列化注入文字 → 傳入；缺檔/None → 不注入
+4. `_extract_batch_glossary`（orchestrator.py:1531-1560）：`store.load_nlp_chapter(chapter)` → 取 `lexical_evidence` → 序列化注入文字 → 傳入；缺檔/None → 不注入
 5. prompts.py `_DEFAULTS` 加新模板 key（若有新模板；本例僅改 USER 模板變數，不需新 key）
 
 **驗收**：跑 translate 單批（或 mock）→ 有 nlp 檔案時 user prompt 含「源文 NLP 標註」段；無檔案時輸出與改前 byte 相同。
@@ -84,7 +84,7 @@
 
 1. prompts.py 新模板 `GLOSSARY_REFINE_SYSTEM/USER` + `_DEFAULTS` key（模式照 GLOSSARY_HISTORY，prompts.py:417-433）
 2. 新 `glossary/refiner.py`：`Refiner(client, config)`
-   - `research(term) -> dict`：組 prompt → `_ask_json`（tier="fast" 或標準）→ 回 {source, target, reading, aliases, note, rationale}
+    - `research(source, existing_entry_context="") -> RefineSuggestion | None`：組 prompt → `_ask_json`（tier="fast" 或標準）→ 回 {source, target, reading, aliases, note, rationale}；`source` 是 glossary PK
    - `apply(store, suggestion, chapter=None)`：`store.upsert_term(...)` 回寫
 3. CLI `glossary refine`（glossary_app，cli.py:707-784 附近）：
    - `--source` 必填（缺省列出 open conflicts 供挑選）
@@ -115,7 +115,7 @@
 
 ### test_nlp_real.py 歸屬決議（item 3）
 - **結論**：`tests/test_nlp_real.py` 留在 **r18-register-keep** 驗收。
-- 理由：該檔測的是本任務交付的 `nlp/runner.py`（HanLPRunner 聚合/語言防呆）+ `extractor` 注入路徑（真實小說源文 → `aggregate` → prompt 注入），正是 Phase 2/4 的產出；與 `r18-seed-glossary`（regex/seed，模型無關）分工不變。
+- 理由：該檔測的是本任務交付的 `nlp/runner.py`（HanLPRunner 聚合/語言防呆）+ `extractor` 注入路徑（真實小說源文 → `lexical_evidence` → prompt 注入），正是 Phase 2/4 的產出；與 `r18-seed-glossary`（regex/seed，模型無關）分工不變。
 
 ### 依賴版本（item 4，實測基線）
 - `hanlp 2.1.3` / `torch 2.13.0` / `transformers 4.57.6`（`<5`，`encode_plus` 在 5.x 被移除 → zh 模型 AttributeError）。

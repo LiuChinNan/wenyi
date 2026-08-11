@@ -26,5 +26,5 @@
 
 ## Deferred from r18-register-keep oracle review（2026-08-10, session `ora-1`）
 - **P1a — sidecar schema_version + source digest + `SourceAnalysisRecord` 基礎**：`prepare --nlp` 落盤的 `nlp/chN.nlp.json` 目前只記 chapter/lang/model，無版本/源身份 → 源文改邊界或模型切換後舊檔可被靜默誤用。本 task 負責 sidecar lifecycle：落盤記 source-only digest + `schema_version` + analyzer id；讀取時校驗，不符即視為缺失重跑。
-- **A-framework 最小 DRY 例外**：orchestrator 兩處 `load_nlp_chapter(...).get("aggregate")`（`:1536-1538`、`:1603-1606`）合併為單一投影函式，由本 task 一併收掉（屬 sidecar 契約定型的一部分）。
+- **A-framework 最小 DRY 例外**：orchestrator 兩處 `load_nlp_chapter(...).get("lexical_evidence")`（`:1536-1538`、`:1603-1606`）合併為單一投影函式（現為 `_load_lexical_evidence`），由本 task 一併收掉（屬 sidecar 契約定型的一部分）。
 - 來源：`ora-1 / ses_0141ffbceffea8NLYkaHmZNSDI`。本 task 是 sidecar 契約 owner；正式 record 模型在此定型，供 `nlp-sentence-split` / `nlp-config-params` 共用。

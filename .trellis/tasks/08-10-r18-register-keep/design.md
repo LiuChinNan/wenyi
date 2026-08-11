@@ -86,14 +86,13 @@ class HanLPRunner:
   "segments": [
     {"index": 0, "tok": ["..."], "pos": ["..."], "ner": [["ＯＬ","PERSON",21,22]]}
   ],
-  "aggregate": {
-    "nouns": [{"term": "クリトリス", "count": 3}, ...],
-    "entities": [{"term": "ＯＬ", "type": "PERSON", "count": 5}, ...]
+  "lexical_evidence": {
+    "nouns": [{"surface": "クリトリス", "occurrence_count": 3}, ...],
+    "entities": [{"surface": "ＯＬ", "label": "PERSON", "occurrence_count": 5}, ...]
   }
 }
-```
 
-- `segments` 保留原始標註（供 review/未來複用）；`aggregate` 是 prompt 注入用的聚合清單。
+- `segments` 保留原始標註（供 review/未來複用）；`lexical_evidence` 是 prompt 注入用的聚合清單（原 JSON key 為 `aggregate`，fix-4 重命名為 `lexical_evidence`；`aggregate_chapter` 方法名不變）。
 - 寫入用 `RunStore.save_nlp_chapter`（新方法，原子寫，模式照 `save_chapter`）。
 
 ### 3. RunStore 擴充（`trans_novel/pipeline/runstore.py`）
@@ -120,7 +119,8 @@ def load_nlp_chapter(self, ci: int) -> dict | None: ...        # 缺檔回 None
 
 - `GlossaryExtractor.extract()` 加 `nlp_annotations: str | None = None` 參數；非 None 時 render user prompt 附加 `nlp_annotations=`（新模板變數）
 - `extract_and_store()` 加 `nlp_annotations` 穿透參數
-- 呼叫點 `_extract_batch_glossary`（orchestrator.py:1531）：依 `chapter` 讀 `store.load_nlp_chapter(chapter)`，取 `aggregate` 序列化成注入文字；缺檔回 None
+- 呼叫點 `_extract_batch_glossary`（orchestrator.py:1531）：依 `chapter` 讀 `store.load_nlp_chapter(chapter)`，取 `lexical_evidence` 序列化成注入文字；缺檔回 None
+- **入庫收斂（fix-4）**：extractor/refiner/manual 三條 writer 路徑都改呼叫 `GlossaryStore.validate_term_claim(writer=..., ...)`（store.py:321 新增），再由它委派 `validate_term_input` 作 final gate。設計詳見 spec `glossary-guidelines.md` §1.8（Evidence-Bound Lexical Claim 框架：NLP 標註是 source lexical-evidence 投影，不是 glossary 候選）。
 - `GLOSSARY_EXTRACTOR_USER` 模板新增段：
 
 ```
@@ -151,7 +151,7 @@ $nlp_annotations
 
 | 驗收 | 驗證 |
 |---|---|
-| `prepare --nlp` 產 nlp/ch{N}.nlp.json | 跑那些年 ch2 → 檔案存在、`aggregate.nouns` 含 肉棒/乳峰/龜頭 |
+| `prepare --nlp` 產 nlp/ch{N}.nlp.json | 跑那些年 ch2 → 檔案存在、`lexical_evidence.nouns` 含 肉棒/乳峰/龜頭 |
 | extractor 注入生效 | 跑 translate ch2 某批 → events.jsonl 顯示 glossary 抽取含源文名詞 |
 | ja 側 | 跑全裸書 ch2 --nlp → nlp JSON 含 クリトリス/チ×ポ（POS N/NPR） |
 | refine 回寫 | `glossary refine --source クリトリス --input <全裸書>` → upsert 成功、conflict 機制正常 |
