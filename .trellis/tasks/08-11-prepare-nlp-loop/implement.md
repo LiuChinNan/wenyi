@@ -6,7 +6,7 @@
 
 ```
 Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約：schema_version/digest/analyzer id + 補跑）── 必等（已落地 2026-08-11）
-Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等
+Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等（已落地 2026-08-12，tre-1/tre-2 驗證 507 tests 綠）
 Gate C: 08-10-T03-glossary-llm-loop 完成（dump 資產 + HanLP dictionary C 通道）── 必等
 Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層
 Gate E: 08-11-T05-nlp-lexicon 完成（source-lexicon.tsv 模組 + upsert_term 契約小改）── 命令層地基，必等

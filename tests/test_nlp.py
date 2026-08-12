@@ -11,16 +11,24 @@ import json
 import os
 import tempfile
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
-from trans_novel.config import Config
+from trans_novel.config import Config, NlpConfig
 from trans_novel.glossary.extractor import (
     GlossaryExtractor,
     render_nlp_annotations,
 )
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.nlp.errors import UnsupportedLanguageError
-from trans_novel.nlp.runner import HanLPRunner
+from trans_novel.nlp.runner import (
+    _EOS_MODELS,
+    _KNOWN_EOS_MODELS,
+    _KNOWN_MODELS,
+    _MODELS,
+    HanLPRunner,
+    analyzer_id_for,
+)
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import (
     NLP_SCHEMA_VERSION,
@@ -126,7 +134,10 @@ class TestHanLPRunner(unittest.TestCase):
             "pos/ctb": ["PN", "VV", "NN"],
             "ner/msra": [["小熙", "PERSON", 0, 2]],
         }
-        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {"zh": _fake_pipe(raw)}):
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE",
+            {"CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH": _fake_pipe(raw)},
+        ):
             runner = HanLPRunner("zh")
             parsed = runner.parse_segment("她摸肉棒")
             self.assertEqual(parsed["tok"], ["她", "摸", "肉棒"])
@@ -139,7 +150,10 @@ class TestHanLPRunner(unittest.TestCase):
             "pos/npcmj": ["N", "P"],
             "ner": [],
         }
-        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {"ja": _fake_pipe(raw)}):
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE",
+            {"NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA": _fake_pipe(raw)},
+        ):
             runner = HanLPRunner("ja")
             parsed = runner.parse_segment("おっぱいを")
             self.assertEqual(parsed["tok"], ["おっぱい", "を"])
@@ -148,13 +162,19 @@ class TestHanLPRunner(unittest.TestCase):
 
     def test_bcp47_language_code_uses_matching_model(self):
         raw = {"tok/fine": ["肉棒"], "pos/ctb": ["NN"], "ner/msra": []}
-        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {"zh": _fake_pipe(raw)}):
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE",
+            {"CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH": _fake_pipe(raw)},
+        ):
             runner = HanLPRunner("zh-Hans")
             self.assertEqual(runner.source_lang, "zh")
             self.assertEqual(runner.parse_segment("肉棒")["tok"], ["肉棒"])
 
     def test_parse_segment_empty_skips_model(self):
-        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {"zh": None}):
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE",
+            {"CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH": None},
+        ):
             runner = HanLPRunner("zh")
             parsed = runner.parse_segment("   ")
             self.assertEqual(parsed, {"tok": [], "pos": [], "ner": []})
@@ -190,7 +210,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang):
+            def __init__(self, source_lang, nlp_config=None):
                 self.source_lang = source_lang
 
             @property
@@ -252,7 +272,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang):
+            def __init__(self, source_lang, nlp_config=None):
                 self.source_lang = source_lang
 
             @property
@@ -313,7 +333,7 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang):
+            def __init__(self, source_lang, nlp_config=None):
                 self.source_lang = source_lang
 
             @property
@@ -373,7 +393,7 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang):
+            def __init__(self, source_lang, nlp_config=None):
                 self.source_lang = source_lang
 
             @property
@@ -457,7 +477,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang):
+            def __init__(self, source_lang, nlp_config=None):
                 raise UnsupportedLanguageError(source_lang)
 
         with tempfile.TemporaryDirectory() as d:
@@ -482,7 +502,10 @@ class TestExtractorNlpInjection(unittest.TestCase):
     def test_render_nlp_annotations_builds_section(self):
         section = render_nlp_annotations(
             {
-                "nouns": [{"surface": "肉棒", "occurrence_count": 3}, {"surface": "乳峰", "occurrence_count": 2}],
+                "nouns": [
+                    {"surface": "肉棒", "occurrence_count": 3},
+                    {"surface": "乳峰", "occurrence_count": 2},
+                ],
                 "entities": [{"surface": "小熙", "label": "PERSON", "occurrence_count": 5}],
             }
         )
@@ -530,6 +553,145 @@ class TestExtractorNlpInjection(unittest.TestCase):
         )
         self.assertIn("源文 NLP 標註", seen[0])
         self.assertIn("クリトリス(4)", seen[0])
+
+
+class TestNlpConfigRunner(unittest.TestCase):
+    """nlp_config 驅動的 HanLPRunner 行為測試。"""
+
+    def test_token_mtl_no_skips_model_and_sidecar(self):
+        """token_mtl: no → 不載模型、不產 sidecar，run_document 回空統計。"""
+        cfg = NlpConfig(token_mtl="no")
+        runner = HanLPRunner("zh", nlp_config=cfg)
+
+        self.assertIsNone(runner.model_name)
+        self.assertIsNone(runner.analyzer_id)
+        self.assertFalse(runner.eos_enabled)
+
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(os.path.join(d, "state", "book"))
+            stats = runner.run_document(None, store)
+            self.assertEqual(stats, {"chapters": 0, "segments": 0})
+            self.assertFalse(os.path.exists(store.nlp_dir))
+
+    def test_token_mtl_no_does_not_raise_unsupported_language(self):
+        """token_mtl: no 時不拋 UnsupportedLanguageError（無需載模型）。"""
+        cfg = NlpConfig(token_mtl="no")
+        runner = HanLPRunner("ru", nlp_config=cfg)
+        self.assertIsNone(runner.model_name)
+
+    def test_token_mtl_no_parse_segment_returns_empty(self):
+        cfg = NlpConfig(token_mtl="no")
+        runner = HanLPRunner("zh", nlp_config=cfg)
+        self.assertEqual(
+            runner.parse_segment("任意文本"),
+            {"tok": [], "pos": [], "ner": []},
+        )
+
+    def test_models_override_reflected_in_analyzer_id(self):
+        """models 覆寫為白名單內變體 → analyzer_id 反映實際模型名。"""
+        override = "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"
+        cfg = NlpConfig(models={"zh": override})
+        runner = HanLPRunner("zh", nlp_config=cfg)
+
+        self.assertEqual(runner.model_name, override)
+        self.assertEqual(runner.analyzer_id, override)
+
+    def test_models_override_is_loaded_and_cached_by_model_name(self):
+        """模型覆寫必須傳給 HanLP，且不能與預設模型共用快取。"""
+        override = "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"
+        cfg = NlpConfig(models={"zh": override})
+        loaded: list[str] = []
+
+        class FakeHanLP:
+            @staticmethod
+            def load(model_name):
+                loaded.append(model_name)
+                return _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+
+        with (
+            patch.dict("sys.modules", {"hanlp": FakeHanLP}),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {}, clear=True),
+        ):
+            HanLPRunner("zh", nlp_config=cfg).parse_segment("文本")
+            HanLPRunner("zh").parse_segment("文本")
+
+        self.assertEqual(
+            loaded,
+            [override, "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH"],
+        )
+
+    def test_unknown_model_override_raises(self):
+        """未知模型名 → 明確錯誤（非靜默 fallback）。"""
+        cfg = NlpConfig(models={"zh": "UNKNOWN_MODEL"})
+        with self.assertRaises(ValueError) as ctx:
+            HanLPRunner("zh", nlp_config=cfg)
+        self.assertIn("UNKNOWN_MODEL", str(ctx.exception))
+        self.assertIn("可用模型", str(ctx.exception))
+
+    def test_orchestrator_propagates_unknown_model_override(self):
+        """未知模型配置不可被 prepare --nlp 靜默降級。"""
+        cfg = _cfg("")
+        cfg.nlp = NlpConfig(models={"zh": "UNKNOWN_MODEL"})
+        store = RunStore("unused")
+
+        with self.assertRaisesRegex(ValueError, "UNKNOWN_MODEL"):
+            Orchestrator(cfg, client=FakeClient())._run_nlp_annotate(
+                SimpleNamespace(source_lang="zh"), store, None
+            )
+
+    def test_token_eos_yes_enables_eos(self):
+        """token_eos: yes → eos_enabled True，EOS 模型名可讀。"""
+        cfg = NlpConfig(token_eos="yes")
+        runner = HanLPRunner("zh", nlp_config=cfg)
+
+        self.assertTrue(runner.eos_enabled)
+        self.assertEqual(runner.eos_model_name, "UD_CTB_EOS_MUL")
+
+    def test_token_eos_auto_disables_eos(self):
+        cfg = NlpConfig(token_eos="auto")
+        runner = HanLPRunner("zh", nlp_config=cfg)
+        self.assertFalse(runner.eos_enabled)
+        self.assertIsNone(runner.eos_model_name)
+
+    def test_token_eos_yes_ja_no_eos_model(self):
+        """ja 無預設 EOS 模型 → eos_model_name 為 None。"""
+        cfg = NlpConfig(token_eos="yes")
+        runner = HanLPRunner("ja", nlp_config=cfg)
+        self.assertTrue(runner.eos_enabled)
+        self.assertIsNone(runner.eos_model_name)
+
+    def test_analyzer_id_for_no_config_is_backward_compatible(self):
+        """無 nlp_config → 現狀（語言預設模型）。"""
+        self.assertEqual(
+            analyzer_id_for("zh"),
+            "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH",
+        )
+        self.assertEqual(
+            analyzer_id_for("ja"),
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+        )
+        self.assertIsNone(analyzer_id_for("ru"))
+
+    def test_analyzer_id_for_token_mtl_no_returns_none(self):
+        cfg = NlpConfig(token_mtl="no")
+        self.assertIsNone(analyzer_id_for("zh", cfg))
+
+    def test_analyzer_id_for_override(self):
+        override = "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"
+        cfg = NlpConfig(models={"zh": override})
+        self.assertEqual(analyzer_id_for("zh", cfg), override)
+
+    def test_analyzer_id_for_unknown_override_raises(self):
+        cfg = NlpConfig(models={"zh": "BAD_MODEL"})
+        with self.assertRaises(ValueError):
+            analyzer_id_for("zh", cfg)
+
+    def test_default_model_in_whitelist(self):
+        """預設模型必須在白名單內（sidecar 校驗鏈不破）。"""
+        for lang, model in _MODELS.items():
+            self.assertIn(model, _KNOWN_MODELS)
+        for model in _EOS_MODELS.values():
+            self.assertIn(model, _KNOWN_EOS_MODELS)
 
 
 if __name__ == "__main__":

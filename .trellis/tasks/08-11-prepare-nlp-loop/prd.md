@@ -72,7 +72,7 @@
 
 ```
 T01 08-10-r18-resume-nlp      [定] sidecar 契約（schema_version/digest/analyzer id）+ 補跑 —— 已落地
-T02 08-10-nlp-config-params   config.yaml nlp: 區段（token_mtl/token_eos + 模型覆寫）
+T02 08-10-nlp-config-params   config.yaml nlp: 區段（token_mtl/token_eos + 模型覆寫）—— 已落地（2026-08-12）
 T03 08-10-glossary-llm-loop   每書 glossary dump → assets/{lang}.json 併集 → HanLP dictionary C 通道
 T04 08-10-nlp-sentence-split  HanLP EOS 句界（可延後）
 T05 08-11-nlp-lexicon         source-lexicon.tsv 讀寫模組 + upsert_term「空 target 填充」契約小改（命令層地基）

@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trans_novel.config import Config
+from trans_novel.config import Config, NlpConfig
 
 
 class TestConfigFileCreation(unittest.TestCase):
@@ -106,6 +106,56 @@ class TestConfigFileCreation(unittest.TestCase):
         )
 
         self.assertEqual(cfg.llm.reasoning_style, "deepseek")
+
+
+class TestNlpConfig(unittest.TestCase):
+    def test_defaults(self):
+        cfg = Config.from_dict({})
+
+        self.assertEqual(cfg.nlp.token_mtl, "auto")
+        self.assertEqual(cfg.nlp.token_eos, "auto")
+        self.assertEqual(cfg.nlp.models, {})
+
+    def test_no_nlp_section_is_backward_compatible(self):
+        """無 nlp: 時行為等同現狀。"""
+        cfg = Config.from_dict({"language": {"source": "zh", "target": "zh"}})
+
+        self.assertEqual(cfg.nlp.token_mtl, "auto")
+        self.assertEqual(cfg.nlp.token_eos, "auto")
+        self.assertEqual(cfg.nlp.models, {})
+
+    def test_nlp_section_loaded_from_dict(self):
+        cfg = Config.from_dict(
+            {
+                "nlp": {
+                    "token_mtl": "no",
+                    "token_eos": "yes",
+                    "models": {"zh": "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"},
+                }
+            }
+        )
+
+        self.assertEqual(cfg.nlp.token_mtl, "no")
+        self.assertEqual(cfg.nlp.token_eos, "yes")
+        self.assertEqual(
+            cfg.nlp.models["zh"],
+            "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH",
+        )
+
+    def test_nlp_config_extra_forbid(self):
+        """NlpConfig 不允許未知欄位。"""
+        with self.assertRaises(Exception):
+            NlpConfig.model_validate({"token_mtl": "yes", "unknown_field": True})
+
+    def test_default_yaml_contains_nlp_section(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "config.yaml"
+            Config.create_default_file(str(path))
+            generated = path.read_text(encoding="utf-8")
+
+            self.assertIn("nlp:", generated)
+            self.assertIn("token_mtl: auto", generated)
+            self.assertIn("token_eos: auto", generated)
 
 
 if __name__ == "__main__":

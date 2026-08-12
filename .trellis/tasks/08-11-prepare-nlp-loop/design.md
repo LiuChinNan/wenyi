@@ -41,7 +41,7 @@
   - 無 `--force` 且 `rebuild_fingerprint` 未變 → skip（冪等）；`--force` 強制重建
   - 沿用 `.run.lock` 跨進程鎖
 - **與 r18-resume-nlp 介面（[定] 已落地）**：sidecar 契約（schema_version/source_digest/analyzer_id，`RunStore.nlp_chapter_is_valid` runstore.py:304-340 為單一校驗 SSOT）；舊 `aggregate` key 檔（無 schema_version）視為缺失重跑、不靜默注入。**注意**：T01 `source_digest` 僅驗源文；「dict 變了才重跑」由 `prepare-nlp` 自己的 `rebuild_fingerprint`（含 dict_identity）負責，不混入 T01 契約（見 §2.1 安全守則）。
-- **與 nlp-config-params 介面**：模型選擇（token_mtl/token_eos/覆寫）讀 `config.yaml` `nlp:` 區段；無區段 = 現狀
+- **與 nlp-config-params 介面**：模型選擇（token_mtl/token_eos/覆寫）讀 `config.yaml` `nlp:` 區段；無區段 = 現狀。**已落地（2026-08-12）**：固定策略寫死 code（`_MODELS` 預設表 + 白名單），config 只做開關/覆寫；EOS 載入/句界屬 T04（T02 只做選擇與校驗）。完整決策軌跡與主上原話見 T02 prd.md 高熵上下文段
 
 ### 2.2 `prepare-nlp-review`（fork 自 review 機制的**輕量版**）
 

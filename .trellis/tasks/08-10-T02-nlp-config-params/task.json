@@ -3,7 +3,7 @@
   "name": "nlp-config-params",
   "title": "config.yaml 增加 nlp pipeline 參數",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

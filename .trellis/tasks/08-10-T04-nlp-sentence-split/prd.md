@@ -47,7 +47,9 @@
 ## 依賴
 
 - 父任務：`08-11-prepare-nlp-loop`（meta；可延後，不阻塞命令層首版）。
-- **必等**：`nlp-config-params`（T02）先提供 EOS 模型選擇與載入基礎（`token_eos`）。
+- **必等**：`nlp-config-params`（T02）先提供 `token_eos` 開關 + EOS 模型名選擇與白名單校驗
+  （**已落地 2026-08-12**；T02 只做選擇/校驗，**EOS 模型載入、句界切分、fallback 屬本 task**——
+  所有權邊界見 T02 prd.md 高熵上下文 §EOS 所有權重疊裁決）。
 - 契約上游：`r18-resume-nlp`（T01）sidecar 契約 [定]——句界作為第二投影寫入/擴展 sidecar，digest 驅動重建。
 
 ## Deferred from r18-register-keep oracle review（2026-08-10, session `ora-1`）

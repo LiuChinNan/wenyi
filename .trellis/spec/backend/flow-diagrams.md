@@ -93,6 +93,53 @@ prepare-nlp <book> [--force]
 
 **resume 語意**：`prepare --nlp` 續跑（manifest 存在）時若 `nlp/` 缺檔或章節不完整 → 仍執行 `_run_nlp_annotate`，僅補缺失章節（已存在且校驗通過 skip，冪等）；`prepare` 無 `--nlp` 續跑行為不變。
 
+## 附：config `nlp:` 區段契約（nlp-config-params，2026-08-12 落地）[定]
+
+`config.yaml` `nlp:` 區段驅動模型選擇與功能開關（`NlpConfig`，config.py:172-184；無區段 = 現狀 auto 預設）：
+
+| 欄位 | 值 | 語意 |
+|---|---|---|
+| `token_mtl` | `auto` \| `yes` \| `no` | MTL tok/pos/ner 標註開關；`no` = 不載模型、不產 sidecar、`run_document` 回空統計 |
+| `token_eos` | `auto` \| `yes` \| `no` | EOS **選擇/校驗**開關（非句分割執行）；`eos_enabled`/`eos_model_name` 可讀；**實際載入與句界切分僅 T04**（所有權見 T02 prd.md 高熵上下文 §EOS 裁決） |
+| `models` | `{zh: ..., ja: ...}` 覆寫 | 語言 → 模型名覆寫；**必須在白名單**（`_KNOWN_MODELS`/`_KNOWN_EOS_MODELS`，runner.py:27-41），未知名拋 `ValueError`（含可用清單），不靜默 fallback |
+
+### 設計意圖（為什麼長這樣，2026-08-12 主上裁決軌跡）
+
+這個區段是「最小可用」的定案產物，**不是**完整的模型管理系統。設計約束來自主上原話
+（完整脈絡見 `.trellis/tasks/08-10-T02-nlp-config-params/prd.md` 高熵上下文段）：
+
+1. **「This is hand coded auto translate cli」** —— 這是手寫自動翻譯 CLI，不是企業系統。
+   配置層要輕，不為假設中的未來需求設計。
+2. **「Use minimal config, fixed policy and config」** —— **固定策略寫死在 code**：
+   語言→預設模型表（`runner.py:21-24 _MODELS`）不進 config；config 只做三件事：
+   開關（auto/yes/no）+ 選模型變體（可選覆寫）。
+3. **「You and oracle are always talking too edge … MAKE A MINIMAL RUNNING SYSTEM FIRST!」**
+   —— 砍掉 ModelSpec 註冊表 / 輸出 key 正規化映射等抽象（那正是審查者偏好的 edge case
+   考據，被主上否決）。**白名單校驗即足**。
+4. **HanLP 任務契約事實（查證官方文件）**：MTL 模型 raw text 一次全出 tok/pos/ner；
+   standalone POS 模型吃**已分詞 token 清單**（`pos(['我','的',...])`），不能單獨跑。
+   故本區段**只支援 MTL 路線**；standalone tok/pos/ner 選擇（選項 B）明確 out of scope——
+   那是 pipeline 組合 + 分層白名單，需另開任務。
+
+### 消費鏈與失效語意（sidecar 校驗鏈，無額外 stale 邏輯）
+
+`HanLPRunner(source_lang, nlp_config)`（runner.py:97）→ `run_document` 逐章落盤 sidecar
+（`analyzer_id` = 實際模型名，覆寫時為覆寫值）→ `Orchestrator._load_lexical_evidence` 用
+`analyzer_id_for(source_lang, config.nlp)`（orchestrator.py:384）校驗。
+
+- **模型換 → `analyzer_id` 變 → 舊 nlp 檔被 `nlp_chapter_is_valid`（runstore.py:304-340）
+  判無效重跑** ——「模型換了會重標註」的正確語意由 T01 sidecar 契約自動提供。
+- **`token_mtl: no` → `analyzer_id_for` 回 None → 校驗視為無效 → 不產 sidecar → extractor
+  無 tok/pos/ner 可注入，輸出與未開 NLP 完全一致（byte 相同退化，extractor.py:36-37）**。
+
+### 實作注意（trellis-check 抓到的坑，防回歸）
+
+- **覆寫必須同時改載入，不只改 metadata**：`_PIPE_CACHE`/`hanlp.load` 的 key 必須是
+  **實際 model_name**（非 source_lang），否則覆寫模型被靜默忽略、仍載語言預設。
+- **未知覆寫不得靜默跳過**：orchestrator 捕獲 `ValueError` 後 log 並 **re-raise**，
+  否則使用者換錯模型不知道（違反「不靜默」精神）。
+- 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學，商用排除）。
+
 ## 圖 3a：upsert_term 契約變更後的分支（store.py:380-437）
 
 ```

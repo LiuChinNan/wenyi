@@ -78,6 +78,14 @@ honorific:
 punctuation:
   normalize: true
 
+# ── NLP 標註（prepare --nlp）────────────────────────────────────────────────
+# 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
+nlp:
+  token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
+  token_eos: auto   # auto | yes | no —─ 是否開啟 EOS 句分割（T04 載入/句界）
+  # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
+  #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
+
 # ── 路径 ─────────────────────────────────────────────────────────────────
 paths:
   state_dir: state # 运行状态、各章中间产物、术语库
@@ -161,6 +169,21 @@ class OutputConfig(BaseModel):
     about_page: bool = True  # 在书末附加项目说明页
 
 
+class NlpConfig(BaseModel):
+    """NLP 標註開關與模型選擇（prepare --nlp 用）。
+
+    固定策略（寫死在 code）：語言→預設模型映射表。
+    config 只做：開關（auto/yes/no）+ 選模型變體（可選覆寫）。
+    模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學）。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    token_mtl: Literal["auto", "yes", "no"] = "auto"
+    token_eos: Literal["auto", "yes", "no"] = "auto"
+    models: dict[str, str] = Field(default_factory=dict)
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -168,6 +191,7 @@ class Config(BaseModel):
     segment: SegmentConfig = Field(default_factory=SegmentConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
+    nlp: NlpConfig = Field(default_factory=NlpConfig)
     honorific_strategy: str = "keep_style"
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -212,6 +236,7 @@ class Config(BaseModel):
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})
         pipeline = PipelineConfig.model_validate(raw.get("pipeline", {}) or {})
         output = OutputConfig.model_validate(raw.get("output", {}) or {})
+        nlp = NlpConfig.model_validate(raw.get("nlp", {}) or {})
         punct = raw.get("punctuation", {}) or {}
         return cls(
             source_lang=lang.get("source", "auto"),
@@ -220,6 +245,7 @@ class Config(BaseModel):
             segment=segment,
             pipeline=pipeline,
             output=output,
+            nlp=nlp,
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),

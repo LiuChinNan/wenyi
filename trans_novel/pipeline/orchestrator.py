@@ -381,10 +381,8 @@ class Orchestrator:
         委託 ``RunStore.nlp_chapter_is_valid`` 進行 sidecar 校驗（單一 SSOT）；
         校驗通過時回傳 ``lexical_evidence``，否則返回 None 使 extractor 退化為不注入。
         """
-        aid = analyzer_id_for(self.config.source_lang)
-        if not store.nlp_chapter_is_valid(
-            chapter, analyzer_id=aid, chapter_obj=chapter_obj
-        ):
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp)
+        if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
             return None
         nlp_data = store.load_nlp_chapter(chapter)
         return nlp_data.get("lexical_evidence") if nlp_data else None
@@ -618,7 +616,7 @@ class Orchestrator:
         """
         source_lang = getattr(doc, "source_lang", None) or self.config.source_lang
         try:
-            runner = HanLPRunner(source_lang)
+            runner = HanLPRunner(source_lang, nlp_config=self.config.nlp)
             stats = runner.run_document(doc, store, progress=progress)
         except UnsupportedLanguageError:
             store.log_event(
@@ -634,6 +632,14 @@ class Orchestrator:
                 error_type=type(error).__name__,
             )
             return
+        except ValueError as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type="ValueError",
+                error=str(error),
+            )
+            raise
         store.log_event(
             "nlp_parse_completed",
             chapters=stats["chapters"],
@@ -1587,7 +1593,9 @@ class Orchestrator:
             history=translation_history.values(),
             before=(ci, len(text_segs)),
             source_corpus=source_corpus,
-            nlp_annotations=render_nlp_annotations(self._load_lexical_evidence(store, ci, chapter_obj=chapter)),
+            nlp_annotations=render_nlp_annotations(
+                self._load_lexical_evidence(store, ci, chapter_obj=chapter)
+            ),
         )
         store.log_event(
             "chapter_glossary_extracted",
