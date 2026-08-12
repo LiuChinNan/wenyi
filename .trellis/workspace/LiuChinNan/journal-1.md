@@ -112,3 +112,24 @@ T02 落地：config.yaml nlp: 區段（token_mtl/token_eos/models 白名單覆�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 6: T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合）
+
+**Date**: 2026-08-13
+**Task**: T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+主上指令（2026-08-12）：更新 all SPECs + DESIGN/PRD（含 meta + child），以 geju/goudi 第一性原則 + 對抗性審查，把過去 low-entropy 壓縮的決策脈絡擴展重寫為 high-entropy context。盤點 12 tasks + 13 spec：meta 三檔 + T05/T06/T08/T09/T04 停在 v9/半 v12（誤導源頭）。派 3 fixer 平行重寫（meta design/implement、T05/T06、T08/T09/T04）+ orchestrator 自寫 meta prd（528 行）+ fix-4 回修 T04/T09。定義 high-entropy 重寫標準（7 層骨架）與語言認知學 review 準則（E1-E6 六維，design.md）。ora-1 兩輪對抗性審查：抽樣三檔全過，抓出 T04/T09 缺漏 + meta design list[dict] 契約殘留 → 全修。580 passed + 40 subtests、ruff 綠。git_commit_msg 4 commits 提案經 ora-1 復審閉合，主上執行 commit a5c0532。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a5c0532` | (see git log) |
+
+### Status
+
+[OK] **Completed**
