@@ -91,3 +91,24 @@ Phase 3.3 spec 同步（flow-diagrams 併入 backend spec、glossary-guidelines 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 5: T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡
+
+**Date**: 2026-08-12
+**Task**: T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T02 落地：config.yaml nlp: 區段（token_mtl/token_eos/models 白名單覆寫）驅動 HanLP 模型選擇/開關。流程：oracle 對抗性審查（2 P0+4 P1）→ 主上裁決最小可用（砍 ModelSpec、固定策略寫死 code）→ trellis-implement 實作 → trellis-check 修 3 缺陷（覆寫實載入/未知 re-raise/EOS 白名單）→ 507 tests 綠。高熵化：T02 PRD 重寫保留主上原話與選項 A/B 決策、flow-diagrams spec 補設計意圖、T04 EOS 所有權校準；ora-1 語意保真 review 兩輪通過。git_commit_msg 草稿已備（主上執行 commit 使用完整草稿全文，含 prompts.py 排除項）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bc0d6fb` | (see git log) |
+
+### Status
+
+[OK] **Completed**
