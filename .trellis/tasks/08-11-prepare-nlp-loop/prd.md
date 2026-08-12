@@ -12,7 +12,7 @@
 >
 > 命令架構與資料契約細節見 `design.md`；執行分解見 `implement.md`；
 > 流程圖與狀態機見 `.trellis/spec/backend/flow-diagrams.md`。
-> 子任務：8 個（T01-T08），見 §子任務分解（v9 映射）。
+> 子任務：9 個（T01-T09，含 T07 DEPRECATED），見 §子任務分解（v9 映射）。
 
 ## Goal（v9，2026-08-12 定稿）
 
@@ -132,7 +132,7 @@ Oracle goudi：「最小步 = 真實單章、固定 sidecar、單一 span POS �
 - extractor：翻譯流程中從原文抽詞、**target 來自 LLM 建議**，寫入 glossary.db + term_conflicts（extractor.py:119-169,252-314；store.py:380-449）
 - **治理規則**：NLP/LLM 猜測不得直接寫 glossary SSOT（r18-seed-glossary 決策）；glossary.db 的 target mapping 只由人工確認/seed 詞表/人工 refine 寫入。**v9：correction ledger 也不觸 glossary store**（§不變契約）
 
-## 子任務分解（8 個 child tasks，v9 映射 2026-08-12）
+## 子任務分解（9 個 child tasks，v9 映射 2026-08-12；T09 於 2026-08-12 拆分移交新增）
 
 > **v9 對任務樹的影響（2026-08-12，方向糾正後重新映射）**：v3 的「TSV source
 > lexicon + prepare-nlp-set 人工確認 + freeze + HanLP dict 注入重標註」整條
@@ -143,18 +143,20 @@ Oracle goudi：「最小步 = 真實單章、固定 sidecar、單一 span POS �
 ```
 T01 08-10-r18-resume-nlp      [定] sidecar 契約（schema_version/digest/analyzer id）+ 補跑 —— 已落地，v9 不動（sidecar 仍 V1 投影）
 T02 08-10-nlp-config-params   config.yaml nlp: 區段 —— 已落地（2026-08-12）；v9 另需 confidence_upper/refine_tier/refine_batch_size 三 key（T03 擴充）
-T03 08-10-glossary-llm-loop   ★ v9 主體（in_progress）：correction ledger + LLM 修正 POS/NER + overlay 重建 + translator 直接吃標注
+T03 08-10-glossary-llm-loop   ★ v9 主體（in_progress）：correction ledger + LLM 修正 POS/NER + overlay 重建（translator 吃標注移交 T09，2026-08-12 定案 A）
 T04 08-10-nlp-sentence-split  HanLP EOS 句界（可延後，不綁 v9 首版；--sentence 用現有 segment_ref）
 T05 08-11-nlp-lexicon         ★ RE-SCOPE：correction ledger 資料層模組（pos.json/ner.json 讀寫/upsert/revision/confidence）；原 source-lexicon.tsv 職責作廢（v3 專屬）
 T06 08-11-prepare-nlp-cmd     ★ RE-SCOPE：prepare-nlp 命令 v9（HanLP + LLM pos 修正 + ledger 寫入 + overlay 重建 + dict_tags 投影）；原 glossary.db 錨點同步作廢（v3 專屬）
 T07 08-11-prepare-nlp-set     ✗ DEPRECATED：TSV set 命令整個作廢（v9 無人工 set 流程；低 confidence 走 review-nlp --show-low + COMMENT 機制）
 T08 08-11-prepare-nlp-review  ★ RE-SCOPE：review-nlp 命令（pos+ner refine + 範圍 --chapter/--sentence/--paragraph + --confidence 覆蓋 + --show-low）
+T09 08-12-translator-nlp-consume ★ NEW：translator 直接吃 overlay 後 nlp 標注（$nlp_annotations 區塊 + system 規則 + orchestrator 接線；無 sidecar 退化）
 ```
 
 - **依賴順序（DAG）**：T01/T02/T03 可各自獨立並行（T03 無前置，v9 主體）；T05
   可並行（ledger 資料層）；T06 必等 T01/T02/T03/T05；T08 必等 T05 + T01；T04 可
-  延後；T07 不實作（DEPRECATED）；meta 整合在命令層完成後（Oracle review 2026-08-11
-  釐清：非硬序列）。
+  延後；T07 不實作（DEPRECATED）；**T09 依賴 T03 的 `apply_pos_ner_overlay`
+  契約（管線骨架可先行，overlay 整合驗證等 T03 完成，T09 implement Gate C）**；
+  meta 整合在命令層完成後（Oracle review 2026-08-11 釐清：非硬序列）。
 - 既有 08-10 弱相關任務：`08-10-glossary-honorific-support`（敬稱資料治理）、
   `08-10-honorific-keepstyle-fix`（prompt/agent 層，T03 原父任務）、
   `08-10-r18-seed-glossary`（seed 詞表 → glossary.db，間接資料上下游）。
@@ -179,11 +181,13 @@ T08 08-11-prepare-nlp-review  ★ RE-SCOPE：review-nlp 命令（pos+ner refine 
   門檻；`--show-low` 掃 ledger 列低 confidence 條目（COMMENT 機制轉主上 review）；
   流程：載入範圍 chapters → refine → apply_fixes → 印 diff（from→to + confidence +
   comment + occurrence）。
-- **d. translator 直接吃 nlp 標注**（定案 B）：`_call_batch` 加
-  `nlp_annotations: list[dict] | None = None`；user prompt 加 `$nlp_annotations`
-  區塊（【專有名詞對照表】後、【前文譯文】前）；system 加規則（標注是理解輔助，
-  與語境衝突時以語境為準）；orchestrator 翻譯步驟載入 overlay 後標注（無 sidecar
-  → None 原路退化，向後相容）。
+- **d. translator 直接吃 nlp 標注**（定案 B）：**> T09 owns
+  （08-12-translator-nlp-consume，2026-08-12 定案 A 拆分移交）**——`_call_batch`
+  加 `nlp_annotations: str | None`（**render 後字串；T03 §3.3 早期 list[dict]
+  已由 T09 design §2.2 取代**）；user prompt 加 `$nlp_annotations` 區塊
+  （【專有名詞對照表】後、【前文譯文】前）；system 規則**僅有標注時動態加入**
+  （T09 design §2.1）；orchestrator 翻譯步驟載入 overlay 後標注（無 sidecar
+  → None 原路退化，向後相容）。細節以 T09 prd/design/implement 為準。
 - **e. 閉環收斂**：主上確認譯文正確 → 停；一輪 review-nlp 後無新修正（ledger
   revision 無變化）→ 停；同 target+occurrence 連續 2 輪修正建議相同但主上仍不
   滿意 → 停，主上人工裁定。
@@ -213,14 +217,14 @@ T08 08-11-prepare-nlp-review  ★ RE-SCOPE：review-nlp 命令（pos+ner refine 
 - [ ] `prepare-nlp` 命令存在：HanLP 標注 → LLM 修正 POS（kind=pos）→ ledger pos.json 寫入（revision+1、occurrence 定位、from-match 驗證）→ overlay 重建 sidecar
 - [ ] confidence ≥ 門檻（config 或 `--confidence`）→ 自動寫 ledger + overlay 套用；< 門檻 → 留 ledger 帶 key 不套用
 - [ ] `review-nlp` 支援 `--chapter N` / `--sentence S`（segment_ref）/ `--paragraph P`（連續塊）範圍組合 + `--confidence X` 覆蓋 + `--show-low` 掃 ledger
-- [ ] `translate` 後譯文與 nlp 標注掛鉤：translator prompt 含標注區塊；無 sidecar 書向後相容不破
+- [ ] `translate` 後譯文與 nlp 標注掛鉤：translator prompt 含標注區塊；無 sidecar 書向後相容不破（**> 由 T09 驗收：08-12-translator-nlp-consume**）
 - [ ] sidecar V1 schema 不遷移（無 confidence 欄位）；ledger 帶完整 provenance（from/confidence/comment/source/updated_at）
 - [ ] 重跑冪等（兩層）：HanLP 層 digest 未變跳過重標註；LLM refine 層
       per-chapter provenance 判斷（非 digest）；ledger revision 確定性；
       overlay 重建後同標注同輸出
 - [ ] glossary.db 零變動（ledger 不觸 store；extractor/refine/seed 行為不變）
 - [ ] 真 HanLP + 真 provider smoke（Oracle #6）：真實單章、單一 span POS 修正 → overlay → 捕獲 prompt → live smoke
-- [ ] meta 連結：8 個 child tasks 掛接完成，依賴順序寫入 child artifacts（T06 必等 T01/T02/T03/T05；T08 必等 T05+T01；T07 DEPRECATED）；EOS 句界可延後
+- [ ] meta 連結：9 個 child tasks 掛接完成，依賴順序寫入 child artifacts（T06 必等 T01/T02/T03/T05；T08 必等 T05+T01；T07 DEPRECATED；**T09 依賴 T03 overlay 契約**）；EOS 句界可延後
 - [ ] 既有 08-10 任務的 prd 決策不被違背（尤其 r18-seed-glossary 的 SSOT 治理、honorific-keepstyle-fix 的 prompt 契約）
 
 ## Out of Scope（v9）

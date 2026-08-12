@@ -26,7 +26,8 @@
     "08-11-T05-nlp-lexicon",
     "08-11-T06-prepare-nlp-cmd",
     "08-11-T07-prepare-nlp-set",
-    "08-11-T08-prepare-nlp-review"
+    "08-11-T08-prepare-nlp-review",
+    "08-12-translator-nlp-consume"
   ],
   "parent": null,
   "relatedFiles": [],

@@ -75,6 +75,9 @@ prepare-nlp（HanLP tok/pos/ner → sidecar + LLM 修正 POS → ledger pos.json
    confidence 項）。
 3. **translator 直接吃 nlp 標注**：overlay 後 sidecar 標注進 translator
    prompt（$nlp_annotations 區塊 + system 規則）；無 sidecar → 原路退化。
+   **> 已移交 T09（08-12-translator-nlp-consume，2026-08-12 主上定案 A）**：
+   本任務收縮為 ledger + prepare-nlp + review-nlp 主體；translator 消費
+   標注為獨立交付單元，見 T09 prd/design/implement。
 4. **ledger 唯一 SSOT**：pos.json/ner.json 帶 revision/occurrences/
    confidence/provenance；sidecar 是衍生投影（確定性重建，V1 schema 不遷移）；
    T06 從 ledger 生成 dict_tags 投影。
@@ -108,11 +111,13 @@ prepare-nlp（HanLP tok/pos/ner → sidecar + LLM 修正 POS → ledger pos.json
       config 門檻；`--show-low` 列出 ledger 低 confidence 項。
 - [ ] translator prompt 含 $nlp_annotations 區塊；orchestrator 翻譯時載入
       sidecar 標注傳 translator；無 sidecar → 原路退化（既有測試不破）。
+      **> 移交 T09：此 AC 由 T09 驗收（08-12-translator-nlp-consume），
+      T03 不重複驗收。**
 - [ ] config.yaml 有 nlp.confidence_upper / refine_tier / refine_batch_size；
       NlpConfig 對應欄位。
 - [ ] 真 HanLP + 真 provider smoke 測試存在（Oracle #6）。
 - [ ] 全測試套件無回歸（479+ 現有 + 新增 test_refine.py / test_ledger.py /
-      test_overlay.py / test_translator_nlp.py 全綠）。
+      test_overlay.py 全綠；**test_translator_nlp.py 屬 T09 驗收，T03 不列**）。
 
 ## Out of Scope
 

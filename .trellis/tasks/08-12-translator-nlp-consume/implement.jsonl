@@ -1,0 +1,6 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "v9 圖 5 translate 吃標注 + 兩層冪等契約"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§6 correction ledger 與 nlp 標注迴路 + extractor 間接通道契約"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "nlp/ 模組 + sidecar 布局 + ledger 契約"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 契約 / _ask_json 失敗回退"}
+{"file": ".trellis/tasks/08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md", "reason": "v9 意圖原典（translator 直接吃標注決策軌跡）"}

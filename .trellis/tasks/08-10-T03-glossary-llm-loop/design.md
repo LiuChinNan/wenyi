@@ -104,16 +104,26 @@ ledger，`--show-low` 列出轉主上檢視。
 
 ### 3.3 `trans_novel/assemble/translator.py` + `prompts.py` + orchestrator
 
+> **> 已移交 T09（08-12-translator-nlp-consume，2026-08-12 主上定案 A）**：
+> 本節設計作為 T09 基底，translator 消費標注的實作/測試由 T09 承擔
+> （T09 design §2.2-2.4）。本節保留決策軌跡（不刪），T03 不再實作。
+
 - `Translator._call_batch` 加 `nlp_annotations: list[dict] | None = None`：
+  **> 歷史設計標註（2026-08-12）**：`list[dict]` 為移交前早期設計，已由
+  T09 design §2.2 定案改為 **render 後字串 `str | None`**（render 職責
+  移 orchestrator、translator 純消費）。本行保留決策軌跡，**T03 不再定義
+  此 API 簽名**；現行契約以 T09 design 為準。
   user prompt 加 `$nlp_annotations` 區塊（【專有名詞對照表】後、【前文譯文】
   前，沿 prompts.py:10 靜態→動態排列）；system 加規則：源文 NLP 標注
   （tok/pos/ner）是理解輔助——專名、器官、人名、地點按標注辨識，避免誤譯；
   標注與語境衝突以語境為準。
 - `prompts.py`：`TRANSLATOR_SYSTEM` 加規則、`TRANSLATOR_USER` 加區塊；
   render 時 nlp_annotations None → 區塊省略（Template 條件占位或空字串）。
+  **> 移交 T09 後 system 規則動態條件加入（見 T09 design §2.1 定案）。**
 - `orchestrator.py:2963` `_process_batch`：翻譯前載入該章 sidecar
   （`runstore.load_nlp_chapter`），`apply_pos_ner_overlay`（讀 ledger）後傳
   translator `nlp_annotations=`；無 sidecar → None（原路退化）。
+  **> 移交 T09：接線細節見 T09 design §2.4，T03 不實作。**
 
 ### 3.4 `trans_novel/nlp/ledger.py`（新，ledger SSOT）
 
@@ -154,16 +164,17 @@ ledger，`--show-low` 列出轉主上檢視。
 |---|---|
 | `trans_novel/nlp/refine.py` | 新增（PosNerRefiner / apply_fixes / apply_pos_ner_overlay）|
 | `trans_novel/nlp/ledger.py` | 新增（ledger SSOT：upsert/revision/conflict/low-conf/投影）|
-| `trans_novel/agents/prompts.py` | 加 NER_POS_REFINE_SYSTEM/USER + _DEFAULTS；translator 加 nlp 區塊與規則 |
+| `trans_novel/agents/prompts.py` | 加 NER_POS_REFINE_SYSTEM/USER + _DEFAULTS（refine 用）；**translator nlp 區塊與規則 → T09 owns（見 T09 design §2.1）** |
 | `trans_novel/cli.py` | 加 `prepare-nlp`（filter pos）/ `review-nlp`（pos+ner + 範圍 + --show-low）|
-| `trans_novel/assemble/translator.py` | `_call_batch` 加 nlp_annotations 參數 |
-| `trans_novel/pipeline/orchestrator.py` | `_process_batch` overlay 後傳 translator |
+| `trans_novel/assemble/translator.py` | **→ T09 owns**（nlp_annotations 參數，T09 design §2.2；T03 不實作）|
+| `trans_novel/pipeline/orchestrator.py` | **→ T09 owns**（overlay 後傳 translator，T09 design §2.4；T03 不實作）|
+| `trans_novel/nlp/annotations.py` | **→ T09 owns**（render_source_annotations，T09 design §2.5）|
 | `trans_novel/config.py` | NlpConfig 擴 three 欄位 |
 | `config.yaml` | nlp 區塊加三 key |
 | `tests/test_refine.py` | 新：refine 建議 / apply_fixes 高/低 conf / 衝突 / occurrence |
 | `tests/test_ledger.py` | 新：upsert/revision/conflict/low-conf/投影 |
 | `tests/test_overlay.py` | 新：apply_pos_ner_overlay 確定性重建 |
-| `tests/test_translator_nlp.py` | 新：nlp_annotations 進 prompt、None 退化 |
+| `tests/test_translator_nlp.py` | **→ T09 owns**（T09 implement 步驟 5；T03 不建）|
 | `tests/test_cli.py` | 擴：prepare-nlp / review-nlp 命令路徑 |
 | `tests/test_nlp_real.py` | 擴：真 HanLP + 真 provider smoke（Oracle #6）|
 

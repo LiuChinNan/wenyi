@@ -60,7 +60,12 @@
    - 測試 `tests/test_cli.py` 擴：兩命令 invoke 路徑（mock refine store）。
 
 4. **`trans_novel/assemble/translator.py` + `prompts.py`**
+   > **> 已移交 T09（08-12-translator-nlp-consume，2026-08-12 主上定案 A）**：
+   > 本步驟由 T09 承擔（T09 implement 步驟 1-3）。保留決策軌跡，T03 不實作。
+
    - `Translator._call_batch` 加 `nlp_annotations: list[dict] | None = None`：
+  **> 歷史設計標註：`list[dict]` 已由 T09 design §2.2 定案改為 `str | None`
+  （render 後字串）；T03 不再定義此 API，現行契約以 T09 為準。**
      user prompt 加 `$nlp_annotations` 區塊（【專有名詞對照表】後、【前文
      譯文】前）；None → 區塊省略（空字串占位）。
    - `prompts.py`：`TRANSLATOR_SYSTEM` 加規則（NLP 標注是理解輔助，語境
@@ -71,6 +76,9 @@
      nlp 區塊；None 不進區塊；既有 translator 測試不破。
 
 5. **`trans_novel/pipeline/orchestrator.py`**
+   > **> 已移交 T09（08-12-translator-nlp-consume，2026-08-12 主上定案 A）**：
+   > 本步驟由 T09 承擔（T09 implement 步驟 4）。保留決策軌跡，T03 不實作。
+
    - `_process_batch`（L2945, translate_batch L2963）：翻譯前
      `runstore.load_nlp_chapter(ci)` → `apply_pos_ner_overlay`（讀
      ledger pos.json/ner.json）→ 傳 translator `nlp_annotations=`；無
@@ -92,21 +100,26 @@
 
 ```bash
 uv run pytest tests/ -q                                    # 全套件（479 現有 + 新增）
-uv run pytest tests/test_ledger.py tests/test_refine.py tests/test_overlay.py tests/test_translator_nlp.py -q
-uv run pytest tests/test_cli.py tests/test_nlp.py tests/test_translator.py -q
-uv run ruff check trans_novel/nlp/ledger.py trans_novel/nlp/refine.py trans_novel/cli.py trans_novel/assemble/translator.py trans_novel/pipeline/orchestrator.py trans_novel/config.py
+uv run pytest tests/test_ledger.py tests/test_refine.py tests/test_overlay.py -q
+uv run pytest tests/test_cli.py tests/test_nlp.py -q
+uv run ruff check trans_novel/nlp/ledger.py trans_novel/nlp/refine.py trans_novel/cli.py trans_novel/config.py
 ```
+
+> 註：translator/orchestrator/annotations 的測試與 lint 屬 T09
+> （08-12-translator-nlp-consume）驗收範圍，T03 不重複。
 
 ## Review Gates
 
 - 每步完成跑對應測試（上列清單內嵌）。
-- 步驟 5 完成後：`trellis-check` 審跨層（ledger/refine/cli/translator/orchestrator/config）。
-- 完成後：全套件綠才算完成；translator 對齊保證測試破 → 回步驟 4 修。
+- 步驟 3 完成後：`trellis-check` 審跨層（ledger/refine/cli/config）。
+- 完成後：全套件綠才算完成；**translator 消費標注整合驗證 → T09 Gate C**
+  （T03 overlay 完成後由 T09 驗收，見 T09 implement.md）。
 
 ## Rollback
 
 - 步驟 1-3 失敗：只動新 ledger.py/refine.py + CLI，`prepare` 舊命令不動
   （prepare-nlp 是新增命令，不覆蓋 prepare）。
-- 步驟 4-5 失敗：nlp_annotations=None 即恢復現行為（向後相容設計）。
 - 步驟 6 失敗：NlpConfig 預設值回退。
+- **translator/orchestrator 接線回滾 → T09 Rollback**（`nlp_annotations=`
+  不傳即恢復現行為；T03 不持有此責任）。
 - 全程無 DB schema 變更、無 migrate、無破壞性操作。
