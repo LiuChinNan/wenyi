@@ -1,6 +1,15 @@
 # Glossary Guidelines
 
 > 術語庫（glossary.db）契約與 R-18 源文錨定設計決策。
+>
+> **v9 補充（2026-08-12）**：本檔新增 §6「correction ledger 與 nlp 標注修正迴路」——v9 方向
+> （LLM 自動修正 POS/NER 標注 + translator 直接吃標注）下，**correction ledger 是修正 SSOT，
+> 與 glossary.db 完全分離**：ledger 不觸 glossary store，glossary 仍只由
+> extractor/refine/resolve/seed 寫入。完整設計見
+> `.trellis/tasks/08-11-prepare-nlp-loop/`（meta，v9）+ `flow-diagrams.md` v9 段落。
+> **心智模型不變**：NLP 標注是源文 lexical-evidence 投影；glossary 是已核准譯法 SSOT；
+> v9 只是讓標注本身可被 LLM 修正（ledger），修正後的標注同時餵 translator（直接吃）
+> 與 extractor（間接通道保留）。
 
 ---
 
@@ -304,6 +313,73 @@ def validate_term_claim(
 
 ---
 
+## 6. correction ledger 與 nlp 標注修正迴路（v9，2026-08-12）
+
+> 來源：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`（意圖原典）+ meta
+> `08-11-prepare-nlp-loop/`（v9）。**本節是 v9 方向的核心契約，與本檔 §1-5 正交**：
+> §1-5 管「詞怎麼譯」（glossary SSOT）；本節管「源文標注怎麼修」（correction ledger SSOT）。
+
+### 6.1 為什麼需要（第一性）
+
+- 源文 POS/NER 標注錯（HanLP 對 R-18 語料不可信）→ 譯文錯。主上不懂 JA、只看
+  最終 ZH 譯文（C3）→ 需要「譯文錯誤 → 源文標注修正 → 重譯」回饋迴路。
+- 主上 6 步規格（原話，意圖原典 §0.3）：`prepare-nlp`（HanLP 標注 + LLM 修正 POS）
+  → `translate`（直接吃標注）→ 主上 review 譯文 → `review-nlp`（範圍 refine
+  POS/NER + confidence 覆蓋）→ `translate` 重譯。
+- **底層約束 C1-C6**（意圖原典 §0.2）：不信任本地 LLM / 不信任 HanLP 標注 /
+  主上只看譯文 / LLM 不審譯文 / fixer 全自動 / 低 confidence 走 COMMENT 機制。
+
+### 6.2 correction ledger（修正 SSOT）
+
+- 位置：`state/<book>/nlp/pos.json` + `ner.json`（每書一本，沿 glossary.db per-book 模式）。
+- 結構：`{schema_version:1, revision:N, entries:[{target, pos|ner, from,
+  occurrences[{chapter,segment,token}], scope(global|local), confidence, comment,
+  source, updated_at}]}`（完整契約見 `flow-diagrams.md` v9 圖 2）。
+- **與 glossary.db 的關係：零耦合**。ledger 不 import glossary store、不寫入；
+  glossary 仍只由 extractor/refine/resolve/seed 寫入（§Overview + §3 治理不變）。
+  v3 曾設計的「glossary 錨點增量同步」已作廢（見 meta prd.md Appendix A）。
+- **sidecar = 衍生投影**：`nlp/ch{N}.nlp.json`（V1，[定]）寫入者限兩類——
+  HanLP runner（raw baseline）與 overlay（覆寫為修正後產物）；
+  confidence/provenance 永不寫 sidecar（Oracle #1：V1 schema 不遷移）
+
+### 6.3 套用規則（prepare-nlp 與 review-nlp 共用，全自動 C5）
+
+- confidence ≥ 門檻（config `confidence_upper`，default 0.9；`--confidence X` 覆蓋）
+  → 寫 ledger（upsert，revision+1；同 target+occurrence 衝突 → 高 confidence 勝，
+  低者記 comment）
+- confidence < 門檻 → 留 ledger 帶 key，**不套用**（`review-nlp --show-low` 掃描，
+  COMMENT 機制，C6）
+- scope=global 且無歧義 → 全域條目（T06 生成 dict_tags word→tag 純映射）；
+  scope=local → 僅列舉 occurrence 套用（Oracle #3：from-match 驗證防錯位）
+
+### 6.4 消費鏈（translator 直接吃 + extractor 間接通道保留）
+
+```
+prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar
+        ├─► translate：orchestrator 讀 sidecar 標注 → translator prompt
+        │     （$nlp_annotations 區塊，assemble/translator.py 新參數）
+        └─► extractor：render_nlp_annotations 繼續吃重聚後 lexical_evidence
+              （間接通道保留，雙通道皆吃新標注）
+```
+
+- **不變契約**：translator 對齊保證（等長數組 + 逐段兜底）不破；無 sidecar →
+  nlp_annotations=None 原路退化（既有測試不破）；glossary 治理（§1-3）不變。
+
+### 6.5 收斂準則
+
+- 主上確認譯文正確 → 停；一輪 review-nlp 後 ledger revision 無變化 → 停；
+  同 target+occurrence 連續 2 輪同建議仍不滿意 → 主上人工裁定。
+
+### 6.6 與 §1.8 Evidence-Bound Lexical Claim 框架的關係
+
+- 框架不變：NLP 標注（含 ledger 修正後）= 源文 lexical-evidence 投影；
+  extractor/refiner 輸出 = 未授信 lexical claim；`GlossaryTerm` = 唯一核准映射。
+- **v9 新增一層**：correction ledger 修正的是「證據本身」（標注），不是「譯法」；
+  ledger 條目不經過 `validate_term_claim`（那是 glossary 入庫 gate，與 ledger 無關）。
+  兩條 SSOT 通道互不干涉。
+
+---
+
 ## Common Mistakes
 
 - **繞過 `validate_term_input` 直接 `upsert_term` 模型輸出**：所有 writer 必須先驗證。glossary 是 SSOT，不可讓 metadata 成為無界模型垃圾桶（oracle §2 row 6）。
@@ -313,3 +389,8 @@ def validate_term_claim(
 - **把 extractor 的 invalid term 當成 abort**：extractor 呼叫點是 `continue` 跳過（自動化批次不中斷）；refiner 呼叫點才讓 `ValueError` 上拋（互動命令明確失敗）。
 - **動 prompts.py:165/:430 的 `$candidates_json`**：那是 glossary_history 模板，與已刪除的 `RefineSuggestion.candidates` 無關。
 - **宣稱 occurrence gate 是 mapping validation**：它只驗證出現性，不驗證映射正確性（oracle §2 row 7）。
+- **v9：correction ledger 觸 glossary store**：ledger 是獨立 SSOT（§6），與 glossary.db 零耦合；任何「ledger 修正同步進 glossary.db」的設計都是 v3 錨點同步的復辟（已作廢）。
+- **v9：直接改 sidecar / 把 confidence 寫進 sidecar**：sidecar 是投影，寫入者
+  限 HanLP runner（raw baseline）與 overlay（覆寫）；confidence/provenance 留
+  ledger（V1 schema 不遷移，Oracle #1）。
+- **v9：把 ledger 條目送去 `validate_term_claim`**：那是 glossary 入庫 gate，與 ledger 無關（§6.6）；ledger 修的是標注，不是譯法。

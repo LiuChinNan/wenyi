@@ -1,123 +1,146 @@
-# glossary data-cleaning loop：人工 refine → dump 全域資產 → 傳 HanLP dict
+# glossary-llm-loop：prepare-nlp → LLM 修正 POS/NER → translate 閉環（v9）
 
-> 主上 2026-08-10 指示：NLP 不可信 → 人工 refine glossary terms → dump 成全域資產、
-> 可傳進 HanLP dict。本任務 = 「資料清理循環」：人清一次資料，成果回饋工具，
-> 工具下次產出更乾淨的資料，人再清，直到收斂。
-> 父任務：`08-11-prepare-nlp-loop`（meta；2026-08-11 由 honorific-keepstyle-fix 改掛，
-> 因 dump 資產是 prepare-nlp 命令家族 dict 組裝的 global 層輸入——見 meta design.md §5）。
-> **ownership 邊界（Oracle review 2026-08-11 釐清）**：本 task 只 owner **dump 資產**
-> （`assets/glossary/{lang}.json`）與 **C 通道 spike 證據**（實測可行，見下）；
-> runner `dictionary` 參數注入、`_PIPE_CACHE` cache identity、命令層 dict 組裝、
-> 端到端重建驗收全部屬 **T06（prepare-nlp-cmd）**。雙方不重複改 runner。
+> 主上 2026-08-12 定調（v8 定稿，v9 吸收 Oracle 契約修正）：**LLM 修正/回寫
+> POS/NER 標注**，translator 直接吃 nlp 標注。閉環六步：
+> 1. `prepare-nlp <input>`：HanLP token/POS/NER
+> 2. LLM 修正/回寫 POS 標注（POS.json = nlp JSON 側車檔），全書跑，
+>    default confidence level upper 在 config.yaml
+> 3. `translate` → 主上 review 最終 ZH 譯文發現錯
+> 4. `review-nlp <input> [--chapter N] [--sentence S] [--paragraph P]
+>    [--confidence X] [--show-low]`：review/refine POS/NER（by chapter /
+>    by sentence / by paragraph），arg 可 override confidence upper
+> 5. 再 `translate` 重譯
+> 6. 收斂：譯文正確 / 無新修正
+> 詳細設計：`research/pos-llm-fix-design.md`（v9）。
+> **Oracle 審查（2026-08-12）**：方向不推翻，落地契約閉合——ledger 唯一
+> SSOT（sidecar 投影）、fix 帶 occurrence 定位、prepare 只修 POS、
+> confidence 留 ledger 不遷移 sidecar V1 schema、真 HanLP+provider smoke。
 
 ## Goal
 
-建立 glossary 的資料清理閉環：
+建立 POS/NER 標注的 LLM 修正閉環：HanLP 標注 → LLM 全書修正 POS →
+translator 直接吃修正後標注 → 譯文更準 → 主上發現錯 → review-nlp 針對性
+refine → 重譯，直到收斂。
 
 ```
-prepare --nlp（無字典，雜訊多）
-  → NLP 聚合候選（名詞/實體）
-  → 人工 refine（既有 glossary refine，逐詞確認 source/target/aliases）
-  → glossary.db
-  → dump 全域資產（跨書共用，assets/glossary/{lang}.json）
-  → 重跑 prepare --nlp（hanlp.load(dictionary=資產)）
-  → 斷詞更準、候選更乾淨 → 再 refine → 收斂
+prepare-nlp（HanLP tok/pos/ner → sidecar + LLM 修正 POS → ledger pos.json）
+  → translate（ledger overlay 確定性重建 → translator 直接吃標注）
+  → 主上 review ZH 譯文 → 發現錯
+  → review-nlp（範圍 refine POS/NER，--confidence override，--show-low）
+  → translate 重譯 → 主上再看 → 收斂
 ```
 
-核心：**人工是審核者**（data cleaning 的人），glossary.db 是清理成果（SSOT），
-dump 資產是成果的機器可讀出口，HanLP dict 注入讓成果反哺斷詞。
+核心：**LLM 是自動 fixer**（全自動，不逐步問主上）；半自動 = 高 confidence
+自動寫 ledger、低 confidence 帶 confidence key 留 ledger，`review-nlp
+--show-low` 轉主上檢視（沿 repo glossary conflicts + resolve 既有模式）。
 
 ## Background（證據）
 
-- **斷詞不穩定（實測）**：`tests/test_nlp_real.py` 證實 HanLP 真實模型對 R-18 詞拆散
-  （肉棒→肉+棒、クリトリス→ク/リト/リ/ス），單字 token 被聚合過濾 → 漏詞。
-- **C 通道可行（spike 實測 2026-08-10）**：
-  - `hanlp.load('CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH', dictionary={'肉棒': None})`
-    → `'她摸着他的肉棒'` tok 直接出 `['她','摸','着','他','的','肉棒']` ✓
-  - ja 模型同法 `dictionary={'クリトリス':'N'}` → 直接命中 ✓
-  - **value 可為 None**（不需 POS 標籤）→ dump 資產格式極簡：`{source: null}`。
-- **人工 refine 機制已有**：`glossary refine --book <書> --source <詞>`（cli.py:794 `glossary_refine`），
-  Refiner 深度研究（refiner.py:46 `research`）+ upsert conflict 保護（store.py:380-437 `upsert_term`；入庫前收斂入口 `validate_term_claim` store.py:321-378）；`glossary resolve` 裁定衝突（resolver.py:12）。
-  本任務**不新建 LLM 審核 agent**——審核者是人工，refine 是既有工具。
-- **NLP 聚合已有**：`RunStore.load_nlp_chapter` / nlp JSON 結構（runstore），
-  跨章聚合出候選清單供人工挑詞 refine。
-- **runner 現況**：`hanlp.load(_MODELS[lang])` 無 dictionary 參數（runner.py:89，`_PIPE_CACHE` lazy 單例 :66-79；模型表 runner.py:20-22）——注入點需新增 dictionary 參數 + cache key 含 dictionary 身份（防污染，meta design.md §6.3）。
+- **HanLP 標注不可信（實測）**：`tests/test_nlp_real.py` 證實 R-18 語料
+  斷詞不穩（肉棒→肉+棒、クリトリス→ク/リト/リ/ス）。
+- **POS/NER dict_tags 依賴 tok（實測 hanlp 2.1.3）**：`pipe['pos/ctb'].
+  dict_tags` / `pipe['ner/msra'].dict_tags` 對 tok 層切好的 token 序列
+  longest-prefix-match（runner.py:180-187 取 token_key）；tok 沒切出 → 永不命中。
+  注入須成對：tok dict_force + pos/ner dict_tags（屬 T06，本任務不碰 runner）。
+- **translator 現況（exp-6 #3）**：translator **不吃** nlp 標注；僅 glossary
+  extractor 吃 lexical_evidence 聚合（extractor.py:34-66）。**主上 2026-08-12
+  定案：translator 直接吃 nlp 標注**（overlay 後 sidecar 標注進 translator
+  prompt）。
+- **nlp sidecar（現有）**：`state/<book>/nlp/ch{N}.nlp.json`（runstore.py:200-207）
+  schema：`{chapter, source_lang, analyzer_id, schema_version:1, source_digest,
+  segments:[{index, tok[], pos[], ner[]}], lexical_evidence}`。冪等校驗
+  `nlp_chapter_is_valid`（runstore.py:304-338，**schema 嚴驗 → V1 不遷移**）。
+- **Agent 契約**：`_ask_json(system, user, *, tier, key, default, max_tokens)`
+  （base.py:26-35）；stage 自動 = 類名（base.py:49）；失敗回退 default 不中斷。
+- **CLI 模式**：`prepare(input, nlp: bool)` cli.py:560 → `_prepare_impl` L414 →
+  `orch.prepare_for_translation` L441；`review(input, chapter: int|None)` cli.py:576
+  → `orch.run_review(input, chapter=chapter)` L608（--chapter typer Option 模式）。
+- **translator 呼叫點**：orchestrator.py:2963 `translate_batch(sources,
+  glossary_terms=..., style=..., context=..., book_synopsis=..., chapter_digest=...)`
+  （`_process_batch` L2945，batch 為 `_pack_contiguous` L2929 連續塊）。
+- **tagset**：無完整白名單表；runner 僅 `_NOUN_PREFIX="N"` 前綴判斷
+  （runner.py:52-53,68-70）+ key `pos/ctb`/`pos/npcmj`（L182-186）。
+- **測試模式**：test_nlp.py mock pipe 用 `patch.dict("...runner._PIPE_CACHE",
+  {模型名: _fake_pipe(raw)})`（L137-140）；test_cli.py 用 typer CliRunner。
 
 ## Requirements
 
-1. **dump 全域資產**：新命令 `glossary dump`（或 `export`）把 glossary.db 的
-   source+aliases 匯出為跨書共用的全域資產檔（`assets/glossary/{lang}.json`，
-   `{"source": null, ...}` 格式，spike 驗證可直接傳 HanLP dictionary）。
-2. **C 通道 spike 證據（本 task）＋ 注入落地（T06）**：本 task 提供實測證明
-   `hanlp.load(_MODELS[lang], dictionary=資產)` 直接命中（見 Background spike）；
-   **runner `dictionary` 參數實作、`_PIPE_CACHE` key 含 dict 身份、命令層 dict
-   組裝與端到端重建均屬 T06（prepare-nlp-cmd）**，不在本 task 實作。
-3. **閉環可重跑**：資產更新後重跑 `prepare-nlp` 即生效（斷詞更準；T06 命令層）；
-   人工 refine → dump → 重跑，形成 data cleaning loop。收斂 = 新候選增量低於閾值（人工判斷）。
-4. **候選產出**：NLP 聚合結果即可作為「候選清單」供人工 refine（不新增命令；
-   若需友善輸出，dump 可附帶聚合 top-N 清單）。
-5. **不違背既有契約**：glossary.db 仍是 SSOT（dump 是唯讀匯出，不寫回）；
-   aliases 只服務比對（dump 時 aliases 併入資產，不進 PK）；seed+regex 固定值不受影響。
+1. **`prepare-nlp` 命令**：HanLP tok/pos/ner → sidecar（現有 prepare --nlp
+   邏輯擴充），接著 **LLM 全書修正 POS（filter kind=pos）** → 寫 ledger
+   pos.json（高 confidence 自動，低 confidence 帶 key 留 ledger）→ overlay
+   確定性重建 sidecar。
+2. **`review-nlp` 命令**：範圍 refine POS+NER——`--chapter N`（章）/
+   `--sentence S`（segment，`ch{N}-text{M}`）/ `--paragraph P`（段聚合）/
+   `--confidence X`（override config 門檻）/ `--show-low`（列 ledger 低
+   confidence 項）。
+3. **translator 直接吃 nlp 標注**：overlay 後 sidecar 標注進 translator
+   prompt（$nlp_annotations 區塊 + system 規則）；無 sidecar → 原路退化。
+4. **ledger 唯一 SSOT**：pos.json/ner.json 帶 revision/occurrences/
+   confidence/provenance；sidecar 是衍生投影（確定性重建，V1 schema 不遷移）；
+   T06 從 ledger 生成 dict_tags 投影。
+5. **不違背既有契約**：glossary.db 仍是 SSOT；translator 對齊保證（等長
+   數組、逐段兜底）不破；無 sidecar 時現行為零退化（測試不破）。
 
 ## 技術決策
 
-- **D1（通道）**：C 通道為核心——HanLP `dictionary` 參數直接注入（spike 證實有效）。
-  不再需要 A 合併層（post-merge）作為主機制；僅當某模型不支援 dictionary 時才考慮
-  post-merge fallback（本任務不做，留 follow-up）。
-- **D2（資產格式）**：`assets/glossary/{lang}.json` = `{"source": null, "alias": null, ...}`
-  （value 恆 null，POS 由模型自判；spike 驗證 null 可行）。
-- **D3（觸發點）**：`glossary dump --book <書> [--lang zh|ja]`（預設匯出該書語言）；
-  可選 `--include-aliases`（預設開）。資產檔按語言合併（多書同語言 → 併入同一資產檔）。
-- **D4（人工 refine 流程）**：沿用既有 `glossary refine` / `glossary resolve`；
-  本任務只補 dump + 注入，不碰 refine 既有行為。
+- **D1（修正載體）**：correction ledger（`state/<book>/nlp/pos.json` /
+  `ner.json`），含 revision/occurrences/scope/confidence/comment/source/
+  updated_at；格式供 T06 生成 HanLP dict_tags 投影。
+- **D2（生效通道，主上定案 B）**：translator 直接吃 nlp 標注——
+  overlay 函式從 ledger 確定性重建 sidecar segments 的 pos/ner 欄位 →
+  orchestrator 翻譯時載入 sidecar 傳 translator。
+- **D3（半自動）**：confidence ≥ config 門檻自動寫 ledger；< 門檻帶 key 留
+  ledger（不套用）；`--show-low` 轉主上檢視。同 repo glossary
+  conflicts/resolve 模式。
+- **D4（LLM fixer）**：`trans_novel/nlp/refine.py` 共用核心（prepare /
+  review-nlp 同用），per chapter batch，`_ask_json` 結構驗證，失敗回退不中斷；
+  fix 必帶 occurrence 定位（chapter/segment/token + from-match 驗證）。
+- **D5（Oracle 修正）**：prepare 只修 POS（review-nlp 才 POS+NER）；
+  ledger revision 消 LLM 重跑隨機；真 HanLP + 真 provider smoke。
 
 ## Acceptance Criteria
 
-- [ ] `glossary dump` 對真實書（那些年 zh / 美人課長 ja）匯出 `assets/glossary/zh.json` / `ja.json`，
-      格式 `{"肉棒": null, ...}`，含 source+aliases。
-- [ ] **C 通道 spike 證據（本 task）**：dump 資產格式可直接傳 `hanlp.load(dictionary=...)`（單元層面驗證格式契約；端到端注入生效的實作與驗收屬 T06）
-- [ ] 無資產檔時退化：不傳 dictionary，現有 6 測試不破。
-- [ ] 多書同語言合併：兩本 zh 書 dump → 同一 zh.json，詞併集無重複。
-- [ ] dump 不寫回 glossary.db（唯讀匯出）；conflict 條目不進資產（僅 status 正常者）。
-- [ ] 全測試套件無回歸（479+ 現有測試全綠）。
+- [ ] `prepare-nlp <input>`：HanLP 標注 + LLM 修正 POS（filter kind=pos）→
+      ledger pos.json 產生（revision/occurrences/confidence），conf ≥ 門檻
+      overlay 確定性重建 sidecar。
+- [ ] `review-nlp <input> --chapter N` / `--sentence ch3-text17` /
+      `--paragraph P` 各能限定範圍 refine POS+NER；`--confidence X` 覆蓋
+      config 門檻；`--show-low` 列出 ledger 低 confidence 項。
+- [ ] translator prompt 含 $nlp_annotations 區塊；orchestrator 翻譯時載入
+      sidecar 標注傳 translator；無 sidecar → 原路退化（既有測試不破）。
+- [ ] config.yaml 有 nlp.confidence_upper / refine_tier / refine_batch_size；
+      NlpConfig 對應欄位。
+- [ ] 真 HanLP + 真 provider smoke 測試存在（Oracle #6）。
+- [ ] 全測試套件無回歸（479+ 現有 + 新增 test_refine.py / test_ledger.py /
+      test_overlay.py / test_translator_nlp.py 全綠）。
 
 ## Out of Scope
 
-- LLM 批量審核 agent（主上否決：審核者是人工）。
-- A 合併層（post-merge）主機制（C 已證實有效；僅留 follow-up 註記）。
-- HanLP 模型訓練/微調、NER 增強。
-- glossary refine 深度研究改造（既有 Refiner 不動）。
-- seed+regex 固定詞表擴充（r18-seed-glossary 任務）。
+- HanLP runner 注入通道（tok dict_force + pos/ner dict_tags）——**T06**。
+- glossary dump 資產 + HanLP dictionary 注入（舊 v3 方向，已廢棄，見
+  research/pos-llm-fix-design.md §0 版本軌跡）。
+- HanLP 模型訓練/微調。
+- LLM 審 ZH 譯文（主上否決：主上自己看譯文）。
 
 ## Notes
 
-- 依賴既有：glossary.db 結構（store.py）、nlp JSON（runstore）、refine CLI（cli.py:794）、C 通道注入實作（T06）。
+- 依賴既有：nlp sidecar（runstore）、Agent 基類、translator 對齊保證、
+  CLI Typer 模式、extractor lexical_evidence（保留間接通道）。
 - 無新增 DB schema、無 migrate。
 
-## 高熵上下文（chat history 提取，2026-08-10）
+---
 
-> 來源：本任務規劃期對話（主上 NLP 決策討論 + spike 實測）。這些是任務存在的「為什麼」與
-> 決策軌跡證據，防止 chat 壓縮後丟失。與 seed-glossary prd 的高熵段同慣例。
+## Appendix A — DEPRECATED 舊方向（v3，2026-08-10，已廢棄）
 
-- **起點（主上）**：「I don't trust NLP is perfect, so do local LLM to detect glossary」——
-  最初方向是 LLM 偵測 glossary。
-- **第一次設計偏航（我的錯）**：我設計了「LLM 批量審核 agent（reviewer.py）+ 自動閉環」，
-  主上否決：「No, it's loop steps: 1. manually refine glossary terms 2. dump glossary terms
-  as global asset and can pass into HanLP dict」。
-- **定調（主上）**：「FUCK YOU! it is like data science data cleaning loop!」——這是**資料清理
-  循環**：**人工是審核者**，glossary.db 是清理成果（SSOT），dump 資產是機器可讀出口，
-  HanLP dict 注入讓成果反哺斷詞。不是 LLM 自動閉環。
-- **「Use A into C」決策**：A（glossary 字典資產）以 C 通道（HanLP `dictionary` 參數）注入；
-  不用 A 合併層（post-merge）作主機制。
-- **C 通道 spike 實測（本任務規劃期）**：
-  - `hanlp.load('CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH', dictionary={'肉棒': None})`
-    → `'她摸着他的肉棒'` tok 直接出 `['她','摸','着','他','的','肉棒']` ✓
-  - ja：`dictionary={'クリトリス':'N'}` → 直接命中 ✓
-  - **value 可為 None**（不需 POS 標籤）→ 資產格式極簡。
-  - 對照：無字典時該模型把 肉棒 拆成 肉+棒（tests/test_nlp_real.py 已鎖定）。
-- **砍掉 reviewer.py 的理由**：審核者是人工；既有 `glossary refine`（cli.py:794）已提供
-  逐詞深度研究 + upsert conflict 保護（store.py:380-437）。LLM 批量審核是多餘抽象（YAGNI），且與「人工審核」
-  定調衝突。
-- **收斂判定**：人工判斷「新候選增量低於閾值」即停，**不自動化**（主上未要求自動收斂）。
-- **follow-up 註記**：若未來某 HanLP 模型不支援 dictionary 參數 → post-merge（A 合併層）
-  作 fallback；本任務不做。
+> Deprecated by v4-v9（2026-08-11/12）。保留決策軌跡，不刪。完整版本
+> 軌跡見 `research/pos-llm-fix-design.md` §0。舊方向 = glossary data
+> cleaning loop（人工 refine → dump 全域資產 → HanLP dict 注入），與
+> v8/v9（LLM 修正 POS/NER 標注 + translator 直接吃）**方向不同**。
+
+- 舊 Goal：glossary.db 資料清理閉環——人工 refine → dump
+  `assets/glossary/{lang}.json` → `hanlp.load(dictionary=資產)` 反哺斷詞。
+- 舊決策：D1 C 通道（dictionary 注入）、D2 `{source: null}` 資產格式、
+  D3 `glossary dump` 命令、D4 人工 refine 流程。
+- 廢棄原因：主上規格重述（2026-08-12）——修正標注（非 glossary 資產）、
+  LLM 自動 fixer（非人工 refine 為主）、translator 直接吃 nlp（非 dict
+  注入通道）。dump/dict 注入邏輯若有價值，屬 T06 範圍，不在本任務。

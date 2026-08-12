@@ -1,4 +1,5 @@
-{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
-{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——dict 通道程式碼品質驗收"}
-{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理——dump 併集不違背 glossary 契約驗證"}
-{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約——通道失敗降級路徑驗證"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Quality Check 指引——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——新增 ledger/refine/overlay 程式碼品質驗收"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約——_ask_json 回退、ledger 寫入失敗路徑驗證"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理——ledger 不違背 glossary 契約；衝突裁定模式驗證"}
+{"file": ".trellis/tasks/08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md", "reason": "v9 設計：Oracle 審查 6 項契約修正是否正確落地驗證"}

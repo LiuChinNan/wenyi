@@ -4,6 +4,12 @@
 > 的能力任務（**可延後**，不綁 meta 命令層首版）。依賴：T02（`token_eos` 開關 +
 > EOS 模型選擇）、T01（sidecar 契約 [定]，句界是 sidecar 分析的第二投影）。
 > 複雜任務：start 前需 `design.md` + `implement.md`。
+>
+> **v9 對照（2026-08-12，meta 方向糾正後）**：本任務方向**不變**（EOS 句界能力
+> 仍可延後，不阻塞 v9 命令層）。v9 的 `review-nlp --sentence S` 用**現有
+> segment_ref**（`ch{N}-text{M}`，review_loop.py:751），**不綁 EOS**；若本任務
+> 完成 EOS 句界，`--sentence` 可選用語言學句界細分，但非首版必要。方向糾正
+> 完整軌跡見 `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §0.3。
 
 ## Goal
 
@@ -23,6 +29,7 @@
   - **EOS 設定/模型變動** → `source_digest` **不變** → 需由 **composite `analyzer_id`**（模型身分含 EOS 組件）或本 task 的 **analysis/rebuild fingerprint** 失效舊句界。
   - **sentence-boundary 欄位首次加入 sidecar 時** → 遞增 `NLP_SCHEMA_VERSION`（runstore.py:34），舊檔視為過期重跑。
   - 此因果必須寫死在設計中，避免「換 EOS 模型後舊句界被當有效」的靜默誤用（與 T01 契約同源的精神：校驗不符即重跑）。
+  - **v9 注意（2026-08-12）**：v9 的 `NLP_SCHEMA_VERSION` 維持 V1 **不遷移**（confidence/provenance 留 correction ledger，sidecar 是衍生投影——見 meta design.md §3、§7）。本任務若新增 sentence-boundary 欄位，需與 T03（ledger/overlay owner）協商版本遞增與 overlay 重建順序，避免與 v9「sidecar 寫入者限 HanLP runner（baseline）+ overlay（覆寫）」契約衝突。
 
 ## Requirements（待設計確認）
 
@@ -43,6 +50,7 @@
 - [ ] 模型不可用時自動 fallback 現有 regex，行為不退化。
 - [ ] 翻譯輸出網格粒度為句子級；對齊保證（等長/批內）不破壞。
 - [ ] 新增離線/單元測試覆蓋句分割路徑 + fallback。
+- [ ] **v9 相容**：sentence-boundary 欄位加入不破壞 V1 sidecar 契約與 overlay 重建（與 T03 協商版本遞增）
 
 ## 依賴
 

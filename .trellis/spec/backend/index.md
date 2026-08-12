@@ -16,11 +16,48 @@ This directory contains guidelines for backend development. Each file documents 
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
 | [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
-| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖 | Ready |
+| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v9 correction ledger 迴路** | Ready |
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
-| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp 命令家族流程圖/狀態機 + 已定型 NLP sidecar 契約 | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **v9 correction ledger 契約** + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+
+---
+
+## Pre-Development Checklist
+
+> 在 backend 層寫程式碼前，先確認以下事項（依序檢查，任一未過先補）：
+
+1. **讀本 index 相關指南**：至少讀與本次改動最相關的 1-2 個指南全文（含
+   file:line 錨點與 Common Mistakes），不要只靠記憶。
+2. **確認資料契約**：改動是否觸及 glossary.db / sidecar / correction ledger /
+   manifest？查 `glossary-guidelines.md`（§1 validate_term_input 契約 + §6 v9
+   ledger 迴路）與 `flow-diagrams.md`（sidecar [定] 契約 + ledger 契約）。
+   **SSOT 治理**：glossary.db 只由 extractor/refine/resolve/seed 寫入；
+   correction ledger 是標注修正 SSOT（不觸 glossary store）；sidecar 是投影
+   （寫入者限 HanLP runner baseline + overlay 覆寫，V1 不遷移）。
+3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
+   `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。
+4. **確認錯誤處理**：`ValueError` 錯誤碼規格（`error_record` 脫敏 whitelist）、
+   重試僅 408/409/429/5xx + 網路/超時、Agent `_ask_json` 失敗回退預設值
+   （見 `error-handling.md`）。
+5. **確認 logging 禁令**：模組層禁止 `logging.basicConfig`/`setLevel`/`addHandler`
+   （見 `logging-guidelines.md`）。
+6. **確認命名與風格**：snake_case / PascalCase / `__all__`；中文 docstring
+   （見 `directory-structure.md` §Naming + `quality-guidelines.md`）。
+
+## Quality Check
+
+> 程式碼寫完後，依序驗證（見 `quality-guidelines.md`）：
+
+1. **ruff**：`uv run ruff check .` 全綠（line-length 100；E501 豁免中文 prompt 字面量）。
+2. **pytest**：`uv run pytest` 全綠；新增行為要有對應測試（含 fake LLM /
+   契約 parse 失敗路徑）。
+3. **跨層一致性**：改動跨層時檢查資料流契約（Document→Chapter→Segment；
+   sidecar↔ledger↔glossary 的 SSOT 關係）。
+4. **向後相容**：無 sidecar 書 / 舊 `aggregate` key 檔 / 既有 glossary 通道行為
+   ——舊 `aggregate` key nlp 檔**判無效並觸發重標註**（不靜默消費、不當有效
+   sidecar 讀）；glossary extractor 通道行為不退化。
 
 ---
 

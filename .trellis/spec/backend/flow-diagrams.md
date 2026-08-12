@@ -1,90 +1,196 @@
 # prepare-nlp 命令家族 — 流程圖與狀態機（backend spec）
 
-> 供深入檢視設計。所有圖為 ASCII 流程圖/狀態機。證據錨點：store.py:380-437（upsert_term）、extractor.py:300-313、orchestrator.py:608-641（_run_nlp_annotate；續跑分支 :540-546；_resume_nlp_annotate :643-661；_load_lexical_evidence :372-390）、runstore.py:150-191。
+> 供深入檢視設計。所有圖為 ASCII 流程圖/狀態機。
 >
-> **契約狀態標記**：`[定]` = 已定型契約（r18-resume-nlp 落地）；`[設]` = 設計中（未來命令，owner 見 design.md）。
+> **版本狀態（2026-08-12）：v9 CURRENT / v3 DEPRECATED**。主上第三次方向糾正
+> （完整軌跡見 `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §0.3）
+> 後，命令家族從 v3「prepare-nlp / prepare-nlp-review / prepare-nlp-set + TSV
+> lexicon + HanLP dict 注入」改為 **v9「prepare-nlp / review-nlp + correction
+> ledger SSOT + overlay 重建 + translator 直接吃標注」**。v3 圖全部保留於
+> **Appendix A（DEPRECATED）**，不刪決策軌跡。
+>
+> **契約狀態標記**：`[定]` = 已定型契約（r18-resume-nlp / nlp-config-params 落地）；
+> `[設]` = 設計中（v9 命令，owner 見 meta design.md §5）。
+>
+> 證據錨點：runner.py:141-178（run_document）、runstore.py:304-340
+> （nlp_chapter_is_valid）、review_loop.py:751（segment.ref）、orchestrator.py:2929
+> （_pack_contiguous）、config.py:172-184（NlpConfig）。
 
-## 圖 1：資料清洗循環總流程（一輪）
+---
+
+# v9（CURRENT）流程
+
+## 圖 1：標注修正閉環（一輪，v9）
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│                   資料清洗循環（一輪）                          │
+│              NLP 標注修正閉環（一輪）                           │
 └──────────────────────────────────────────────────────────────┘
 
-  [A] prepare-nlp <book>            初始 / 重建標註
+  [A] prepare-nlp <book> [--confidence X]     HanLP tok/pos/ner（現有 runner 不改）
+      │   1. LLM 全書自動修正 POS（kind=pos，tier=config refine_tier）
+      │   2. 套用規則：conf ≥ 門檻 → 寫 ledger；< 門檻 → 留 ledger 帶 key
+      │   3. overlay 重建 sidecar（確定性，從 ledger 重建）
+      ▼
+  nlp/ch{N}.nlp.json (sidecar，V1，投影)   ◄── correction ledger（SSOT）
+      │                                          nlp/pos.json + nlp/ner.json
+      ▼
+  [B] translate <book>                      orchestrator 讀 overlay 後標注
+      │   → translator prompt 加 $nlp_annotations 區塊（直接吃標注）
+      ▼
+  ZH 譯文 ──► 主上檢視（C3：唯一人工回饋通道）
       │
-      v
-  nlp/ch{N}.nlp.json (sidecar)      ← 可丟棄派生
+      ├─ 譯文對 ──► 收斂（停）
       │
-  [B] prepare-nlp-review <book>     LLM 逐章讀 → 候選
-      │   ├─ 已 freeze？→ 拒絕（先 unfreeze）
-      │   ├─ 候選合併 → source-lexicon.tsv (pending)
-      │   └─ 取證 → nlp/review-<ts>/ch{N}.json（可丟棄）
-      v
-  source-lexicon.tsv (SSOT #1，書根，nlp/ 之外)
+      └─ 發現錯（源文標注錯 → 譯錯）
+          ▼
+  [C] review-nlp <book> [--chapter N] [--sentence S] [--paragraph P]
+                        [--confidence X] [--show-low]
+      │   1. 範圍內 LLM refine POS+NER（kinds=pos+ner）
+      │   2. 套用規則 → ledger revision+1 → overlay 重建
+      │   3. 印 diff（from→to + confidence + comment + occurrence）
+      ▼
+  [D] translate <book>                      重譯 → 回主上檢視
       │
-  [C] prepare-nlp-set confirm       pending → confirmed
-      │   （可反覆 B⇄C）
-      v
-  confirmed 詞表
-      │
-  [D] prepare-nlp-set freeze        → source-lexicon.frozen（一輪版本）
-      │
-      v
-  凍結詞表
-      │
-  [E] prepare-nlp <book>            重建（見圖 2）：
-      │   1. dict = assets ∪ 凍結 lexicon（唯讀投影）
-      │   2. digest 變？→ 清 nlp/ 全量重標註
-      │   3. glossary.db 錨點增量同步（只增不刪，見圖 3b）
-      v
-  nlp sidecar v2 ＋ glossary.db 錨點
-      │
-  [F] translate                     現有 extractor 填充 target
-      │   （錨點直接填；非錨點衝突機制原樣）
-      v
-  glossary.db（source→target 完整，SSOT #2）
-      │
-  [G] prepare-nlp-set unfreeze      → 下一輪
+      └─► 一輪後無新修正（revision 無變化）→ 收斂（停）
 ```
 
-## 圖 2：prepare-nlp 內部流程（activity）
+## 圖 2：correction ledger 資料契約（SSOT，[設]）
 
-```
-prepare-nlp <book> [--force]
-│
-├─ 1. 讀輸入
-│     ├─ source-lexicon.tsv（confirmed 子集 / frozen 全表）
-│     ├─ source-lexicon.frozen（存在？）
-│     └─ assets/glossary/{lang}.json（global，glossary-llm-loop 產物）
-│
-├─ 2. 組裝 dict = global ∪ lexicon（noun/person/honorific/verb/adj 全型別）
-│
-├─ 3. digest = hash(dict_identity + source_digest)   [設]
-│     └─ sidecar 已存在 && digest 相同 && 無 --force → SKIP（冪等）
-│        （dict_identity 屬 prepare-nlp 命令設計；`prepare --nlp` 現況
-│         僅用 source_digest 判冪等，見「附：已定型 sidecar 契約」）
-│
-├─ 4. 取 .run.lock（跨進程）
-│
-├─ 5. 清空 nlp/（僅 sidecar，可丟棄；glossary.db / chapters / manifest 不碰）
-│
-├─ 6. 逐章：HanLPRunner.run_document(ch, dict)
-│     └─ 寫 sidecar（schema_version / source_digest / analyzer_id）[定]
-│        欄位與校驗語意見「附：已定型 sidecar 契約」；寫入方必須遵此
-│
-├─ 7. glossary 錨點同步（見圖 3b）
-│
-└─ 8. 釋放 lock
+`state/<book>/nlp/pos.json`（`ner.json` 同構，`"ner": "B-ORG"`）：
+
+```json
+{"schema_version": 1, "revision": 7, "entries": [
+  {"target": "ペニス", "pos": "NR", "from": "NN",
+   "occurrences": [{"chapter": 3, "segment": 17, "token": 5}],
+   "scope": "global", "confidence": 0.97,
+   "comment": "專名（器官），pos 應為 NR",
+   "source": "prepare-nlp|review-nlp", "updated_at": "..."}]}
 ```
 
-## 附：已定型 sidecar 契約（r18-resume-nlp，2026-08-11 落地）[定]
+| 欄位 | 語意 |
+|---|---|
+| `occurrences` | chapter/segment/token 定位；**from-match 驗證**（現標注 == from 才套用，防錯位，Oracle #3）|
+| `scope` | `global`（全書一致，T06 升 dict_tags 投影）/ `local`（僅列舉 occurrence）|
+| `confidence` / `from` / `comment` / `source` / `updated_at` | provenance（Oracle #1：不寫 sidecar，V1 不遷移）|
+| `revision` | 每次寫入 +1；overlay 重跑判斷 + 收斂判斷（一輪無新修正）|
+
+**套用規則**（prepare-nlp 與 review-nlp 共用，全自動 C5）：
+- confidence ≥ 門檻（config `confidence_upper` 或 `--confidence` 覆蓋）→ 寫
+  ledger（upsert，revision+1；同 target+occurrence 衝突 → 高 confidence 勝，
+  低者記 comment）
+- confidence < 門檻 → 留 ledger 帶 key，**不套用**（`--show-low` 可掃，C6）
+- scope=global 且無歧義 → 全域條目（T06 生成 dict_tags word→tag 純映射）；
+  scope=local → 僅列舉 occurrence 套用
+
+## 圖 3：prepare-nlp 內部流程（activity，v9）
+
+```
+prepare-nlp <book> [--confidence X]
+│
+├─ 1. 逐章 HanLP tok/pos/ner（現有 runner 邏輯不改，runner.py:141-178）
+│
+├─ 2. LLM 修正 pass（全書，per chapter batch，kinds=["pos"]）
+│     │   輸入 = source text + HanLP pos/ner + tok + tagset 白名單（CTB/npcmj）
+│     │   輸出（JSON schema，_ask_json 失敗回退不中斷）：
+│     │   {fixes:[{kind,target,from,to,occurrences[],scope,comment,confidence}]}
+│
+├─ 3. 套用規則（見圖 2）→ 寫 ledger（T05 模組 upsert，revision+1）
+│
+├─ 4. overlay 重建：apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)
+│     │   從 ledger 確定性重建 segments pos/ner（sidecar=投影，V1 不遷移）
+│     │   lexical_evidence 重聚（extractor 間接通道保留，雙通道皆吃新標注）
+│
+└─ 5. 冪等（兩層，Oracle review 2026-08-12）：HanLP 層 digest 未變 → 跳過
+       重標註；**LLM refine 層以 per-chapter refine provenance 判斷（非 digest）**
+       ——既有有效 sidecar 未跑過 refine 仍須完成全書 LLM pass（見不變契約表冪等行）
+```
+
+## 圖 4：review-nlp 內部流程（activity，v9）
+
+```
+review-nlp <book> [--chapter N] [--sentence S] [--paragraph P]
+                  [--confidence X] [--show-low]
+│
+├─ 0. --show-low → 掃 ledger：列 confidence < 門檻條目（COMMENT 機制，C6）
+│      （不寫 sidecar；sidecar 維持 V1 schema）
+│
+├─ 1. 範圍解析（可組合，缺省全書）：
+│     ├─ --chapter N：單章
+│     ├─ --sentence S：單句（segment_ref ch{N}-text{M}，review_loop.py:751）
+│     └─ --paragraph P：章內 text_segments 連續塊（_pack_contiguous L2929）
+│
+├─ 2. 載入範圍 chapters + sidecar → LLM refine（kinds=["pos","ner"]）
+│     └─ --confidence X 覆蓋 config 門檻（主上規格 arg to override）
+│
+├─ 3. apply_fixes（套用規則見圖 2）→ ledger revision+1 → overlay 重建
+│
+└─ 4. 印 diff：from → to + confidence + comment + occurrence
+      （無翻譯 gate；不審譯文 C4；無 shadow overlay）
+```
+
+## 圖 5：translate 吃標注（定案 B，v9）
+
+```
+prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar
+        ▼
+translate <book>：orchestrator 翻譯步驟載入 sidecar 標注
+        ▼
+translator._call_batch(..., nlp_annotations)   ← 新參數
+        │   user prompt：$nlp_annotations 區塊
+        │     （【專有名詞對照表】後、【前文譯文】前，prompts.py:10 排列）
+        │   system：標注是理解輔助；與語境衝突以語境為準，不機械照搬
+        ▼
+無 sidecar / 標注缺失 → nlp_annotations=None → 原路退化（向後相容，
+既有 translator 測試不破；對齊保證等長數組 + 逐段兜底不變）
+```
+
+## 圖 6：模組與資料契約（component，v9）
+
+```
+cli.py
+├─ prepare-nlp ────────► orchestrator（LLM 修正 pass + 套用規則）
+│                         ├─ nlp/ledger.py      （correction ledger 資料層：upsert/revision/low-conf/global）
+│                         ├─ nlp/refine.py      （PosNerRefiner + apply_fixes + apply_pos_ner_overlay）
+│                         ├─ nlp/runner.py      （現有，不改）
+│                         └─ pipeline/runstore.py（sidecar 校驗/寫入）
+├─ review-nlp ─────────► nlp/refine.py          （範圍 refine + --show-low + diff）
+└─ translate ──────────► assemble/translator.py （nlp_annotations 參數 + prompt 區塊）
+
+資料契約：
+  nlp/pos.json + nlp/ner.json   ← correction ledger（SSOT，revision/occurrences/confidence）
+  nlp/ch{N}.nlp.json            ← sidecar（V1 投影；寫入者 = HanLP runner baseline + overlay 覆寫）
+  glossary.db                   ← SSOT（ledger 不觸；只由 extractor/refine/resolve/seed 寫入）
+```
+
+## 不變契約（v9）
+
+| 契約 | 驗證 |
+|---|---|
+| glossary.db 是 SSOT | ledger 不觸 glossary store |
+| **ledger 是修正 SSOT** | sidecar/投影皆衍生（確定性重建）|
+| translator 對齊保證 | 等長數組 + 逐段兜底不破（translator.py:61-64,107-123）|
+| 無 sidecar 退化 | nlp_annotations=None → 既有 translator 測試不破 |
+| sidecar V1 schema 不遷移 | confidence/provenance 留 ledger，不寫 sidecar |
+| Agent 契約 | _ask_json 失敗回退、stage 自動 |
+| 冪等 | HanLP 層：sidecar digest 未變 → 跳過重標註；**LLM refine 層：以 per-chapter refine provenance 判斷（非 digest）——既有有效 sidecar 未跑過 refine 仍須完成全書 LLM pass**（runstore.py:304 既有 + Oracle review 2026-08-12）|
+| 字典 key 正規化 | 與 glossary matcher 同（NFKC+casefold）|
+
+## 收斂準則（v9）
+
+- 主上確認譯文正確 → 停；
+- 一輪 review-nlp 後無新修正（ledger revision 無變化）→ 停（標注已穩）；
+- 同 target+occurrence 連續 2 輪修正建議相同但主上仍不滿意 → 停，主上人工裁定。
+
+---
+
+# 附：已定型 sidecar 契約（r18-resume-nlp，2026-08-11 落地）[定]
 
 `nlp/ch{N}.nlp.json` 結構（寫入方 prepare-nlp / `prepare --nlp` 共用；`nlp-sentence-split` / `nlp-config-params` 在此契約上演進）：
 
 | 欄位 | 值 | 說明 |
 |---|---|---|
-| `schema_version` | `1`（`NLP_SCHEMA_VERSION`，runstore.py:34） | 輸出契約版本；結構變更時遞增，舊檔視為過期重跑 |
+| `schema_version` | `1`（`NLP_SCHEMA_VERSION`，runstore.py:34） | 輸出契約版本；結構變更時遞增，舊檔視為過期重跑。**v9：維持 V1 不遷移**（confidence/provenance 留 ledger）|
 | `source_digest` | source-only SHA-256 | `source_chapter_digest(chapter)`（runstore.py:37-52）：payload 固定 `(chapter.index, text_index, segment.index, segment.source)`，**不含譯文**；源文改邊界/重排即變 |
 | `analyzer_id` | 模型註冊名（`HanLPRunner.analyzer_id` = `model_name`） | 分析器身分軸；模型切換後舊標註視為過期。**`model` 欄位已移除**（零讀者，與 analyzer_id 重複） |
 | `chapter` / `source_lang` / `segments` / `lexical_evidence` | 既有內容 | 逐段 tok/pos/ner + 章級聚合 |
@@ -93,7 +199,15 @@ prepare-nlp <book> [--force]
 
 **resume 語意**：`prepare --nlp` 續跑（manifest 存在）時若 `nlp/` 缺檔或章節不完整 → 仍執行 `_run_nlp_annotate`，僅補缺失章節（已存在且校驗通過 skip，冪等）；`prepare` 無 `--nlp` 續跑行為不變。
 
-## 附：config `nlp:` 區段契約（nlp-config-params，2026-08-12 落地）[定]
+**v9 補充（2026-08-12）**：sidecar 是**衍生投影**——寫入者限兩類（Oracle
+review 2026-08-12 閉合）：**HanLP runner**（寫 raw baseline：未套 ledger 的
+原始標注，`prepare --nlp` / `prepare-nlp` 首次落盤）與 **overlay**（覆寫為
+baseline + 已套用修正的確定性結果）。任何其他「直接改 sidecar」的路徑都是
+違約（Oracle geju：三份可寫真相是錯誤目標）。sidecar 與 ledger 的因果：
+ledger 變 → overlay 重建 sidecar → translate 吃新標注；overlay 只在
+baseline 之上套用，baseline 丟失須重跑 HanLP（不能只靠 ledger 重建）。
+
+# 附：config `nlp:` 區段契約（nlp-config-params，2026-08-12 落地）[定]
 
 `config.yaml` `nlp:` 區段驅動模型選擇與功能開關（`NlpConfig`，config.py:172-184；無區段 = 現狀 auto 預設）：
 
@@ -102,6 +216,9 @@ prepare-nlp <book> [--force]
 | `token_mtl` | `auto` \| `yes` \| `no` | MTL tok/pos/ner 標註開關；`no` = 不載模型、不產 sidecar、`run_document` 回空統計 |
 | `token_eos` | `auto` \| `yes` \| `no` | EOS **選擇/校驗**開關（非句分割執行）；`eos_enabled`/`eos_model_name` 可讀；**實際載入與句界切分僅 T04**（所有權見 T02 prd.md 高熵上下文 §EOS 裁決） |
 | `models` | `{zh: ..., ja: ...}` 覆寫 | 語言 → 模型名覆寫；**必須在白名單**（`_KNOWN_MODELS`/`_KNOWN_EOS_MODELS`，runner.py:27-41），未知名拋 `ValueError`（含可用清單），不靜默 fallback |
+| `confidence_upper` | 0.9（v9 新增 [設]） | 修正回寫門檻（default）；review-nlp `--confidence` 覆蓋 |
+| `refine_tier` | `strong`（v9 新增 [設]） | LLM refine 用 tier |
+| `refine_batch_size` | 20（v9 新增 [設]） | per chapter 建議批 |
 
 ### 設計意圖（為什麼長這樣，2026-08-12 主上裁決軌跡）
 
@@ -140,7 +257,87 @@ prepare-nlp <book> [--force]
   否則使用者換錯模型不知道（違反「不靜默」精神）。
 - 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學，商用排除）。
 
-## 圖 3a：upsert_term 契約變更後的分支（store.py:380-437）
+---
+
+# Appendix A（DEPRECATED，2026-08-12）：v3 流程圖全文
+
+> **本附錄為 v3 流程圖完整保留（決策軌跡，不刪）**。v3 已作廢（主上第三次
+> 方向糾正——「LLM 自動修正標注 + translator 直接吃」取代「人工 review →
+> set → freeze → dict 注入」）。**任何未來 AI session 讀到本附錄時必須知道：
+> 這是歷史設計，不是現行設計**。現行設計見本文檔 v9 段落。
+
+## v3 圖 1：資料清洗循環總流程（一輪）
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                   資料清洗循環（一輪）                          │
+└──────────────────────────────────────────────────────────────┘
+
+  [A] prepare-nlp <book>            初始 / 重建標註
+      │
+      v
+  nlp/ch{N}.nlp.json (sidecar)      ← 可丟棄派生
+      │
+  [B] prepare-nlp-review <book>     LLM 逐章讀 → 候選
+      │   ├─ 已 freeze？→ 拒絕（先 unfreeze）
+      │   ├─ 候選合併 → source-lexicon.tsv (pending)
+      │   └─ 取證 → nlp/review-<ts>/ch{N}.json（可丟棄）
+      v
+  source-lexicon.tsv (SSOT #1，書根，nlp/ 之外)
+      │
+  [C] prepare-nlp-set confirm       pending → confirmed
+      │   （可反覆 B⇄C）
+      v
+  confirmed 詞表
+      │
+  [D] prepare-nlp-set freeze        → source-lexicon.frozen（一輪版本）
+      │
+      v
+  凍結詞表
+      │
+  [E] prepare-nlp <book>            重建：
+      │   1. dict = assets ∪ 凍結 lexicon（唯讀投影）
+      │   2. digest 變？→ 清 nlp/ 全量重標註
+      │   3. glossary.db 錨點增量同步（只增不刪，見 v3 圖 3b）
+      v
+  nlp sidecar v2 ＋ glossary.db 錨點
+      │
+  [F] translate                     現有 extractor 填充 target
+      │   （錨點直接填；非錨點衝突機制原樣）
+      v
+  glossary.db（source→target 完整，SSOT #2）
+      │
+  [G] prepare-nlp-set unfreeze      → 下一輪
+```
+
+## v3 圖 2：prepare-nlp 內部流程（activity）
+
+```
+prepare-nlp <book> [--force]
+│
+├─ 1. 讀輸入
+│     ├─ source-lexicon.tsv（confirmed 子集 / frozen 全表）
+│     ├─ source-lexicon.frozen（存在？）
+│     └─ assets/glossary/{lang}.json（global，glossary-llm-loop 產物）
+│
+├─ 2. 組裝 dict = global ∪ lexicon（noun/person/honorific/verb/adj 全型別）
+│
+├─ 3. digest = hash(dict_identity + source_digest)   [設]
+│     └─ sidecar 已存在 && digest 相同 && 無 --force → SKIP（冪等）
+│
+├─ 4. 取 .run.lock（跨進程）
+│
+├─ 5. 清空 nlp/（僅 sidecar，可丟棄；glossary.db / chapters / manifest 不碰）
+│
+├─ 6. 逐章：HanLPRunner.run_document(ch, dict)
+│     └─ 寫 sidecar（schema_version / source_digest / analyzer_id）[定]
+│
+├─ 7. glossary 錨點同步（見 v3 圖 3b）
+│
+└─ 8. 釋放 lock
+```
+
+## v3 圖 3a：upsert_term 契約變更後的分支（store.py:380-437）
 
 ```
 upsert_term(term, chapter):
@@ -158,7 +355,7 @@ upsert_term(term, chapter):
   COMMIT
 ```
 
-## 圖 3b：glossary 錨點同步守則（prepare-nlp 第 7 步）★含修正後關鍵守則
+## v3 圖 3b：glossary 錨點同步守則（prepare-nlp 第 7 步）
 
 ```
 for each frozen lexicon 條目（noun / person / honorific）:
@@ -174,7 +371,7 @@ for each frozen lexicon 條目（noun / person / honorific）:
 verb / adj → 不進 glossary.db（僅 dict，無翻譯映射）
 ```
 
-## 圖 4：prepare-nlp-review → lexicon 合併
+## v3 圖 4：prepare-nlp-review → lexicon 合併
 
 ```
 prepare-nlp-review <book> [--chapter N]
@@ -196,7 +393,7 @@ prepare-nlp-review <book> [--chapter N]
 └─ 5. 完成
 ```
 
-## 圖 5：lexicon 狀態機（兩層）
+## v3 圖 5：lexicon 狀態機（兩層）
 
 ```
 條目層：
@@ -210,7 +407,7 @@ prepare-nlp-review <book> [--chapter N]
   frozen 時：review 合併拒絕；prepare-nlp 用全表；set confirm 拒絕
 ```
 
-## 圖 6：模組與資料契約（component）
+## v3 圖 6：模組與資料契約（component）
 
 ```
 cli.py
@@ -231,10 +428,12 @@ cli.py
   assets/glossary/{lang}.json    ← global（glossary-llm-loop 專屬寫入）
 ```
 
-## 已知殘餘風險（對抗性自查）
+## v3 已知殘餘風險（對抗性自查，保留）
 
-1. **錨點同步假衝突**（已修）：圖 3b 的 SKIP 守則——若無，既有 target 詞會被空 target upsert 打成 conflict
-2. **digest 語意** [設]：未來 `prepare-nlp` 重建須含 dict 身份（assets + lexicon），否則換 dict 不觸發重建；現行 `prepare --nlp` 僅 source-only digest（已定型，見附錄）——dict 身份納入 digest 屬 `prepare-nlp` 命令設計，不得在 `prepare --nlp` 靜默加料
-3. **未 freeze 時的 prepare-nlp**：用 confirmed 子集重建（freeze 只是 review 合併閘門，非重建必要條件）——語意要在 CLI 文案明定
-4. **review 並發**：多章並行寫 lexicon 需 lock + 原子寫（圖 4 第 3 步）
-5. **LLM 品質**：候選只污染 pending，不污染 SSOT/DB——殘餘風險受控
+1. **錨點同步假衝突**（已修）：v3 圖 3b 的 SKIP 守則
+2. **digest 語意** [設]：dict 身份納入 digest 屬 `prepare-nlp` 命令設計（v3 概念；
+   v9 由 ledger revision 承擔 dict 變更偵測）
+3. **未 freeze 時的 prepare-nlp**：用 confirmed 子集重建（v3 概念，v9 作廢）
+4. **review 並發**：多章並行寫需 lock + 原子寫（v9：ledger 寫入沿用）
+5. **LLM 品質**：候選只污染 pending，不污染 SSOT/DB（v3 概念；v9 由 confidence
+   門檻 + --show-low 承接精神）
