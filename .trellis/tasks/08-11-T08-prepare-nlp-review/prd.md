@@ -1,123 +1,225 @@
-# PRD — review-nlp 命令 v9：範圍 refine POS/NER + confidence 覆蓋 + --show-low（RE-SCOPED）
+# PRD — review-nlp 命令 v12：範圍 refine POS/NER + confidence 覆蓋 + --show-low（CURRENT）
 
 > 父任務：`08-11-prepare-nlp-loop`（meta）。
 >
-> **版本狀態（2026-08-12）：v9 RE-SCOPE / v3 DEPRECATED**。原 v3 職責
-> 「prepare-nlp-review：LLM 候選 → source-lexicon.tsv pending」已作廢
-> （v3 方向整條被 v9 取代）；本任務 **re-scope 為 v9 的 review-nlp 命令**：
-> 範圍（chapter/sentence/paragraph）內 LLM review/refine POS+NER → 套用規則
-> 寫 correction ledger → overlay 重建 → 印 diff；`--confidence` 覆蓋門檻、
-> `--show-low` 掃低 confidence。v3 原 PRD 全文保留於 **Appendix A（DEPRECATED）**。
+> **版本狀態（2026-08-12）：v12 CURRENT / v9, v3 DEPRECATED**。
+> - v3（prepare-nlp-review：LLM 候選 → source-lexicon.tsv pending）已作廢
+>   （v3 方向整條被 v9 取代），全文保留於 **Appendix A（DEPRECATED）**。
+> - v9（review-nlp 以 correction ledger 雙檔 + overlay 覆寫 sidecar）已作廢
+>   （**v12 主上定案 A + Oracle P0**），全文保留於 **Appendix B（DEPRECATED）**。
+> - 本任務現行為 **v12 review-nlp 命令**：範圍（chapter/sentence/paragraph）
+>   內 LLM refine POS+NER → 套用規則**只寫 corrections.json**（不碰 sidecar、
+>   不碰 chapters）→ 印 diff；`--confidence` 覆蓋門檻、`--show-low` 掃低
+>   confidence。**overlay 是消費端（translate）即時純函數，本命令不 overlay
+>   寫回、不落盤**。
+>
 > 設計依據：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`
-> （意圖原典 §3.3 命令面）+ meta design.md §2.2。
+> （意圖原典 §8 v12 + §3.3 命令面）+ `flow-diagrams.md` 圖 4（review-nlp 內部，
+> v12）+ `glossary-guidelines.md` §6（corrections 迴路）+ HANDOFF_0812_2351.md
+> §2（Oracle 裁定表）與 §3（tre-1 修復記錄）。
 
-## Goal（v9）
+---
+
+## Goal（v12）
 
 提供 `trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`：
 範圍（可組合，缺省 = 全書）內 LLM refine 源文 **POS + NER** 標注（主上規格
 第 5 步：review/refine POS/NER by chapter or by stance with arg to override
-confidence level upper）→ apply_fixes（同 prepare-nlp 套用規則）→ overlay
-重建 → 印 diff（from → to + confidence + comment + occurrence）。
+confidence level upper）→ apply_fixes（同 prepare-nlp 套用規則）→ **只寫
+corrections.json** → 印 diff（from → to + confidence + comment + occurrence）。
 **不審譯文（C4）**、無翻譯 gate、無 shadow overlay（不產 changes/patch）。
+**不 overlay 寫回 sidecar**（sidecar 只讀 raw；overlay 由 translate 消費端
+即時純函數套用，非本命令職責）。
+
+## 主上原話（v12 決策依據，勿再犯）
+
+> **主上 6 步規格第 5 步**（意圖原典 §0.3，一字不改）：「Use `review-nlp`
+> command to review/refine POS /NER by chapter or by stance with arg to
+> override confidence level upper.」
+
+> **主上定案 A 的根因**（意圖原典 §8.1）：「HanLP 跑一次很貴（模型推斷）=>
+> no true。LLM 跑才貴。為什麼我要引入 nlp，就是他很快，還比較好。」
+> 「nlp 很快還比較好但又沒那麼好 60 分而已。LLM REVIEW 修過才 80 分，
+> 我還能續修才重要才 100 分。」
+> 「Why must splited to so many json? Keep source, final update state in
+> one json?」
+> 「我都叫 task 是 LOOP 了，data cleaning loop 不能參考嗎」
+> 「我高估了機器的品質」
+
+**價值排序（主上原話）**：**NLP(60) < LLM auto-fix(80) < 主上續修(100)**。
+HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的是 LLM（cloud）**。
+**設計核心 = 讓主上續修順暢**：`--show-low` 列低信心 corrections 項 → 主上手
+改 corrections.json（同 glossary conflicts → `glossary resolve` 人工裁決介面，
+意圖原典 §8.1 第 4 句）。
 
 ## Background（證據）
 
-- **主上 6 步規格第 5 步**（意圖原典 §0.3，一字不改）：「Use `review-nlp`
-  command to review/refine POS /NER by chapter or by stance with arg to
-  override confidence level upper.」
-- **定案 1A+1B（by stance = sentence + paragraph 都要）**（意圖原典 §0.4）：
-  - `--sentence S`：segment 級，segment_ref `ch{N}-text{M}`（沿
-    review_loop.py:751 segment.ref——現有標注即有，**不綁 EOS**）
+- **主上 6 步規格第 5 步**（意圖原典 §0.3）：`review-nlp` 修 POS/NER by
+  chapter or by stance with arg to override confidence level upper。
+- **定案 1A+1B（by stance = sentence + paragraph 都要）**（意圖原典 §0.4，
+  meta prd 定案）：
+  - `--sentence S`：segment 級，segment_ref **`ch{N}:text{M}:seg{K}`**（沿
+    review_evidence.py:40-57 SegmentRef.ref；現有標注即有，**不綁 EOS**；
+    v9 曾寫 `ch{N}-text{M}`，v12 修正為 SegmentRef 同構格式——見 Oracle 對抗
+    性 §2 row 2）
   - `--paragraph P`：章內 text_segments 連續塊（沿 _pack_contiguous
     L2929 包裝；CLI 顯示段落序）
   - 可與 `--chapter` 組合
-- **Oracle 審查**（意圖原典 §2）：① confidence 不進 sidecar（V1 不遷移）→
-  留 ledger；③ fix 必帶 occurrence + from-match 驗證；④ **review-nlp 修
-  pos+ner**（prepare-nlp 只修 pos）；⑤ ledger revision + 確定性 overlay 重建；
-  ⑥ 真 HanLP + 真 provider smoke。
+- **Oracle 審查**（意圖原典 §2；v9 落地，v12 沿用不推翻）：③ fix 必帶
+  occurrence + from-match 驗證（**v12 occurrence 雙 key**：chapter/text_index/
+  segment_index/token，與 SegmentRef 同構）；④ **review-nlp 修 pos+ner**
+  （prepare-nlp 只修 pos）；⑤ revision 消 LLM 重跑隨機；⑥ 真 HanLP + 真
+  provider smoke。
 - **定案 3（low-confidence 出口）**（意圖原典 §0.4）：主上原提「maybe
   confidence is nlp/ch*.json's key. with `review-nlp --show-low`」——Oracle
-  修正為 confidence 帶 key 留 **correction ledger**（sidecar V1 不遷移），
-  `--show-low` 掃 ledger。**精神不變：低 confidence 可查、可轉人工**（C6：
+  修正為 confidence 帶 key 留 **corrections.json**（sidecar V1 不遷移），
+  `--show-low` 掃 corrections。**精神不變：低 confidence 可查、可轉人工**（C6：
   COMMENT 機制，同 glossary conflicts → resolve）。
-- **套用規則**（同 prepare-nlp，意圖原典 §3.3）：conf ≥ 門檻（config 或
-  `--confidence` 覆蓋）→ 寫 ledger（upsert，revision+1）；< 門檻 → 留 ledger
-  帶 key 不套用；scope=global 升 dict_tags 投影；scope=local 僅列舉
-  occurrence。
-- **LLM 輸出契約**：同 prepare-nlp 的 fixes[]（JSON schema）；`_ask_json`
-  parse 失敗回退預設值（Agent 契約，不中斷管線）。
+- **套用規則**（同 prepare-nlp，意圖原典 §3.3 + flow-diagrams 圖 2）：conf ≥
+  門檻（config `confidence_upper` 或 `--confidence` 覆蓋）→ 寫 corrections
+  （upsert，revision+1）；< 門檻 → 留 corrections 帶 key 不套用；scope=global
+  升 T06 dict_tags 投影；scope=local 僅列舉 occurrence。
+- **LLM 輸出契約**：同 prepare-nlp 的 fixes[]（JSON schema，entries 帶
+  `kind ∈ {pos, ner}`）；`_ask_json` parse 失敗回退預設值（Agent 契約，不中斷
+  管線）。
 
-## Requirements（v9）
+## 對抗性論證（Oracle 裁定 → v12 處理，勿再重開）
+
+| # | Oracle finding / 主上質疑 | 裁定 | v12 處理 |
+|---|---|---|---|
+| P1-1 | NER schema 混合（prompt 強制 BIO token tag、sidecar 是 msra span label）+ from:null 假支援 | **接受（HANDOFF §2）** | prompt 改 span label space（PERSON/ORGANIZATION 等，禁 B-ORG/I-ORG）；**ner from 必填**、from:null 由 RefineOutputError 拒絕；NER 只能改既有 span 型別，不新增/刪除 span |
+| P1-2 | `refined[chapter]` 未綁 sidecar identity；源文變更後 LLM refine 被跳過 | **接受（最小版）** | `refined[chapter]` 加 `source_digest`；`is_refined` **kinds + source_digest 全匹配**；缺 digest 舊 record 視為未 refined |
+| P1-3 | `--force` 名實不符（只繞 cloud gate，不重跑 refine） | **接受（主上 A 案）** | cli.py:712 `skip_refined=not force`（review-nlp / prepare-nlp `--force` 強制重跑 refine） |
+| P1-5 | `load_corrections` 無嚴格載入驗證（手改可延遲崩潰） | **接受** | ledger.py:86-97 一次驗 schema_version/revision/refined/entries 型別；`ValueError("invalid_corrections:<reason>")`；**不做 setdefault 寬容補值**（corrections 是主上人工續修入口） |
+| P2-9 | LLM/人工內容直接送 Rich markup（終端偽造）+ 未限長 | **接受（P2，順手）** | review-nlp diff（cli.py:798）與 `_print_low_confidence`（cli.py:652）用 **`Text()` 物件**（Rich markup 防偽造 + 限長） |
+| P2-7 / P2-8 | CLI 擁有 NLP workflow / 衝突回報原始 entry | **拒絕（太 edge，HANDOFF §2）** | 不擋 commit；P2-7 屬機械重構，排獨立清理任務 |
+| 主上「why so many json」 | pos.json/ner.json 雙檔 SSOT | **主上定案 A ②** | **corrections.json 單檔合一**（POS+NER 靠 `kind` 區分） |
+| Oracle P0（v10 裁 NO-GO） | overlay 覆寫唯一 raw baseline → 無法確定性重建 + from-match 失效 | **主上定案 A ①③** | sidecar = 只讀 raw（HanLP runner 唯一寫入者）；overlay = 消費端即時純函數不落盤 |
+
+## 契約細節（v12，不可違背）
+
+- **修正載體 = corrections.json 單檔**（`state/<book>/nlp/corrections.json`，
+  POS+NER 靠 `kind ∈ {pos, ner}` 區分；取代 v9 pos.json/ner.json 雙檔）：
+  `{schema_version:1, revision:N, refined:{chapter:{kinds, revision,
+  source_digest, updated_at}}, entries:[{kind, target, from, to, occurrences
+  [{chapter, text_index, segment_index, token}], scope(global|local),
+  confidence, comment, source, updated_at}]}`。完整契約見 flow-diagrams 圖 2。
+- **sidecar = 只讀 raw baseline**（`state/<book>/nlp/ch{N}.nlp.json`，V1，
+  [定]）：寫入者**僅 HanLP runner**；`apply_fixes` / overlay / review-nlp
+  **不得寫**。confidence/provenance 永不寫 sidecar（Oracle #1，V1 不遷移）。
+- **overlay = 消費端即時純函數** `apply_pos_ner_overlay(sidecar, corrections,
+  threshold=config.nlp.confidence_upper)`（T03 已落地，含 threshold kwarg）；
+  **本命令不 overlay 寫回**。
+- **冪等兩層**：HanLP digest 未變 → 跳過重標註；**refine 層以 corrections
+  `refined[chapter]`（kinds + source_digest 全匹配）判斷**（P1-2）；源文變更 →
+  digest 變 → 重跑；缺 digest 舊 record → 重跑；`--force` 強制重跑 refine。
+- **NER from 必填（P1-1）**：NER 修正只能改**既有 span 的型別**；from:null 由
+  `RefineOutputError` 拒絕。NER label space = sidecar 現有 **msra span 標籤**
+  （PERSON/LOCATION/ORGANIZATION/DATE/TIME/GPE），**禁 BIO token tag**
+  （B-ORG/I-ORG 不得使用）。
+- **occurrence 雙 key**：text_index（text_segments 過濾後序）+ segment_index
+  （chapter JSON 原始 index），與 SegmentRef.ref `ch{N}:text{M}:seg{K}` 同構；
+  from-match 驗證（現標注 == from 才套用，防錯位，Oracle #3）。
+- **P2-9 diff 輸出**：用 `Text()` 物件（cli.py:798，Rich markup 防偽造 + 限長）。
+
+## Requirements（v12）
 
 1. CLI：`trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`
 2. **範圍解析**（可組合，缺省全書）：
    - `--chapter N` 單章
-   - `--sentence S` 單句（segment_ref `ch{N}-text{M}`，沿 review_loop.py:751）
+   - `--sentence S` 單句（segment_ref **`ch{N}:text{M}:seg{K}`**，沿
+     review_evidence.py:40-57 SegmentRef.ref / :140 segment_ref）
    - `--paragraph P` 段落（章內 text_segments 連續塊，沿 _pack_contiguous
      L2929 包裝；CLI 顯示段落序）
 3. **LLM refine**（**kinds=["pos","ner"]**——Oracle #4）：範圍內 chapters +
-   sidecar → fixes[]（必帶 occurrence/from/to/scope/confidence/comment）
-4. **套用規則**（同 prepare-nlp）：conf ≥ 門檻寫 ledger（T05 模組 upsert，
-   revision+1）；< 門檻留 ledger 帶 key 不套用；scope=global 升 dict_tags
-   投影
-5. **overlay 重建**：`apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)`
-   確定性重建 → 重譯全章生效（ledger 跨章共享 SSOT）
+   sidecar（只讀）→ fixes[]（entries 帶 kind，必帶 occurrence/from/to/scope/
+   confidence/comment；**ner from 必填**）
+4. **套用規則**（同 prepare-nlp，flow-diagrams 圖 2）：conf ≥ 門檻寫
+   corrections（T05 模組 upsert，revision+1；同 target+kind+occurrence 衝突 →
+   高 confidence 勝，低者記 comment）；< 門檻留 corrections 帶 key 不套用；
+   scope=global 升 T06 dict_tags 投影
+5. **只寫 corrections.json**：review-nlp **不 overlay 寫回 sidecar、不碰
+   sidecar、不碰 chapters**（overlay 是 translate 消費端即時純函數）
 6. **印 diff**：from → to + confidence + comment + occurrence（主上可視化
-   檢視修正）
+   檢視修正；**用 `Text()` 物件**，P2-9）
 7. **`--confidence X`**：覆蓋 config `confidence_upper` 門檻（主上規格 arg to
    override）
-8. **`--show-low`**：掃 **ledger** 中 confidence < 門檻條目列出（不寫 sidecar，
-   COMMENT 機制，C6）
+8. **`--show-low`**：掃 **corrections.json** 中 confidence < 門檻條目列出
+   （不寫 sidecar，COMMENT 機制，C6；`Text()` 物件，P2-9）
 9. **不審譯文**（C4）、無「全書翻譯完成」gate、無 shadow overlay（不產
    changes/patch）
-10. 並行寫入安全：寫 ledger 用原子寫 + `.run.lock`（與 T06 共用）
+10. 並行寫入安全：寫 corrections 用原子寫 + `.run.lock`（與 T06 共用）
 
-## Acceptance Criteria（v9）
+## Acceptance Criteria（v12）
 
-- [ ] 範圍組合生效：`--chapter N` / `--sentence S`（segment_ref）/ `--paragraph P`
-      （連續塊）單獨與組合皆只處理指定範圍
-- [ ] 修 POS + NER（kinds 兩者皆修）
-- [ ] 套用規則正確：conf ≥ 門檻 → 寫 ledger + overlay；< 門檻 → 留 ledger 帶
-      key 不套用
-- [ ] `--confidence X` 覆蓋 config 門檻（門檻規則：`confidence ≥ threshold` 才套用——
-      提高 threshold → **更少**修正套用；降低 → 更多。Oracle review 2026-08-12 修正）
-- [ ] `--show-low` 列出 ledger 中 confidence < 門檻條目（含 target/from/to/
-      confidence/comment/occurrence）
-- [ ] diff 輸出格式正確（from → to + confidence + comment + occurrence）
-- [ ] overlay 重建後重譯生效（ledger revision 變化 → 重譯全章）
-- [ ] **不寫回 sidecar 非 baseline/overlay 路徑**（nlp/ch*.nlp.json 寫入者限
-      HanLP runner baseline + overlay 覆寫；review-nlp 只改 ledger）；
-      **不產翻譯 target**；**不寫 glossary.db**
+- [ ] 範圍組合生效：`--chapter N` / `--sentence S`（segment_ref
+      `ch{N}:text{M}:seg{K}`）/ `--paragraph P`（連續塊）單獨與組合皆只處理
+      指定範圍
+- [ ] 修 POS + NER（kinds 兩者皆修；ner from 必填，from:null 由
+      RefineOutputError 拒絕）
+- [ ] 套用規則正確：conf ≥ 門檻 → 寫 corrections；< 門檻 → 留 corrections 帶
+      key 不套用（不 overlay 寫回 sidecar）
+- [ ] `--confidence X` 覆蓋 config 門檻（門檻規則：`confidence ≥ threshold`
+      才套用——提高 threshold → **更少**修正套用；降低 → 更多）
+- [ ] `--show-low` 列出 corrections 中 confidence < 門檻條目（含
+      target/from/to/confidence/comment/occurrence）
+- [ ] diff 輸出格式正確（from → to + confidence + comment + occurrence；用
+      `Text()` 物件，Rich markup 防偽造）
+- [ ] **不寫 sidecar**（nlp/ch*.nlp.json 寫入者僅 HanLP runner；review-nlp
+      只寫 corrections.json）；**不 overlay 落盤**；**不產翻譯 target**；
+      **不寫 glossary.db**
+- [ ] refined[chapter] 綁 source_digest：kinds + source_digest 全匹配才視為
+      已 refined（P1-2）；`--force` 強制重跑 refine（P1-3）
 - [ ] 無翻譯 gate：未翻譯完成的書也可 review-nlp
 - [ ] `_ask_json` 失敗 → 回退預設值不中斷管線（fake LLM 測試）
 - [ ] 真 HanLP + 真 provider smoke（Oracle #6）：真實單章 → 單一 span POS/NER
-      修正 → overlay → 捕獲 prompt → live 驗證
-- [ ] 新增測試（fake LLM / 契約 parse 失敗 / 範圍解析）；全套件測試綠
+      修正 → corrections → 捕獲 prompt → live 驗證
+- [ ] 新增測試（fake LLM / 契約 parse 失敗 / 範圍解析 / ner from-match 負面
+      測試）；全套件測試綠
 
-## 依賴 / 關係（v9）
+## 依賴 / 關係（v12）
 
-- **必等**：T05（ledger 資料層模組）；T01（sidecar 契約，讀取 nlp json 輸入
-  格式）
-- 實務輸入：T06 產出（或現行 `prepare --nlp` 產出）的 sidecar + T03 ledger
-- 與 T06 共用 ledger 資料層與 overlay（lock 協定）
+- **必等**：T05（corrections 資料層模組，load_corrections/upsert_entry/
+  mark_refined/is_refined）；T01（sidecar 契約，讀取 nlp json 輸入格式）
+- 實務輸入：T06 產出（或現行 `prepare --nlp` 產出）的 sidecar + T03
+  corrections.json
+- 與 T06 共用 corrections 資料層與 lock 協定
 - 可延後：T04（EOS 句界，`--sentence` 用現有 segment_ref）
 
-## Out of Scope（v9）
+## 代價與風險
 
-- 直接 patch sidecar 非 baseline/overlay 路徑（已定案：sidecar = 投影，寫入者
-  限 HanLP runner baseline + overlay 覆寫）
-- 審 ZH 譯文（C4，主上自己看）
-- 產出翻譯 target / 寫 glossary.db（全域禁止）
-- 全書翻譯審校（現行 review 命令，不改動）
-- prepare-nlp 的「全書 LLM 修正 pass」（→ T06；本命令是針對性 refine）
-- EOS 句界整合（→ T04）
+- **LLM 修正品質不穩** → 高 confidence 門檻保守（0.9）；低 confidence 留
+  corrections 不套用，主上 `--show-low` 檢視；失敗回退不中斷。
+- **同詞異義誤覆寫** → occurrence 雙 key 定位 + from-match 驗證；僅
+  scope=global 才升 T06 dict_tags 投影。
+- **corrections 手改延遲崩潰** → `load_corrections` 嚴格校驗（P1-5），手改
+  錯誤立即 `ValueError`，不延遲到 overlay。
+- **NER from:null 假支援** → from 必填 + RefineOutputError 拒絕（P1-1），
+  不聲稱可修 false negative。
+
+## 警示（給未來 AI）
+
+- **不設計 overlay 覆寫 sidecar**：sidecar 只讀 raw，寫入者僅 HanLP runner；
+  review-nlp 只寫 corrections.json；overlay 是消費端即時純函數不落盤。任何
+  「overlay 覆寫 sidecar」都是 v9/v10 復辟。
+- **不拆回 pos.json/ner.json 雙檔**：corrections.json 單檔合一，POS+NER 靠
+  kind 區分（主上「why so many json」）。
+- **NER 不用 BIO token tag**：corrections 用 msra span label；dict_tags 注入
+  才轉 BMESO（S-TYPE），兩層別混。
+- **`--sentence` 用 `ch{N}:text{M}:seg{K}`**（SegmentRef 同構），不是
+  `ch{N}-text{M}`。
+- **diff 用 `Text()` 物件**（cli.py:798，Rich markup 防偽造 + 限長）。
+- **先讀 code 再問**：corrections 資料層在 ledger.py、overlay/refine 在
+  refine.py；glossary conflicts/resolve loop 是人工裁決介面的參考範本。
+- **主上續修（100 分）是核心**：`--show-low` 列低信心項 → 主上手改
+  corrections.json。
 
 ---
 
 ## Appendix A（DEPRECATED，2026-08-12）：v3 原 PRD 全文
 
 > **本附錄為 v3 原 PRD 完整保留（決策軌跡，不刪）**。v3 已作廢，本任務
-> re-scope 為 v9 review-nlp 命令。**任何未來 AI session 讀到本附錄時必須
+> re-scope 為 v12 review-nlp 命令。**任何未來 AI session 讀到本附錄時必須
 > 知道：這是歷史方向，不是現行設計。**
 
 ### v3 Goal
@@ -175,14 +277,56 @@ nlp json、不產翻譯 target、不寫 glossary.db**（source-side only）。
 
 ---
 
-## 作廢對照（v3 → v9，防止誤讀）
+## Appendix B（DEPRECATED，2026-08-12）：v9 原 PRD 全文
 
-| 面向 | v3 prepare-nlp-review（DEPRECATED） | v9 review-nlp（CURRENT） |
-|---|---|---|
-| 命令名 | prepare-nlp-review | review-nlp |
-| LLM 角色 | 產候選（只讀，不寫）| 自動修正寫 ledger（refine pos+ner）|
-| 輸出 | TSV pending + review-<ts>/ 取證 | ledger entries + overlay 重建 + diff |
-| 範圍 | --chapter N | --chapter / --sentence / --paragraph 組合 |
-| confidence | 無 | --confidence 覆蓋 + --show-low 掃描 |
-| SSOT | source-lexicon.tsv | correction ledger |
-| 人工介面 | prepare-nlp-set confirm | --show-low（COMMENT 機制）+ 主上看譯文 |
+> **Deprecated by v12（2026-08-12，主上定案 A + Oracle P0）**。保留決策軌跡，
+> 不刪。v9 的 review-nlp 命令面（範圍/confidence/show-low/不審譯文）在 v12
+> **沿用不推翻**；推翻的是產物契約（pos.json/ner.json 雙檔 + overlay 覆寫
+> sidecar → corrections.json 單檔 + sidecar 只讀 + overlay 即時純函數）。
+> **任何「拆回雙檔 / overlay 覆寫 sidecar」都是 v9 復辟，不得重引入。**
+
+### v9 Goal
+
+提供 `trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`：
+範圍（可組合，缺省 = 全書）內 LLM refine 源文 **POS + NER** 標注（主上規格
+第 5 步）→ apply_fixes（同 prepare-nlp 套用規則）→ overlay 重建 → 印 diff
+（from → to + confidence + comment + occurrence）。**不審譯文（C4）**、無
+翻譯 gate、無 shadow overlay。
+
+### v9 Requirements（與 v12 的差異處標註）
+
+1. CLI：`review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`
+2. 範圍解析：`--sentence S` 用 segment_ref `ch{N}-text{M}`（**v12 改為
+   `ch{N}:text{M}:seg{K}`，SegmentRef 同構**）；`--paragraph P` 連續塊沿
+   _pack_contiguous L2929
+3. LLM refine：kinds=["pos","ner"]
+4. 套用規則：conf ≥ 門檻寫 ledger（pos.json + ner.json）；< 門檻留 ledger
+   帶 key；scope=global 升 dict_tags 投影
+5. **overlay 重建：`apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)`
+   確定性重建 → 重譯全章生效**（**v12 推翻：overlay 不再落盤重建 sidecar；
+   只寫 corrections.json，overlay 由 translate 消費端即時純函數套用**）
+6. 印 diff：from → to + confidence + comment + occurrence
+7. `--confidence X` 覆蓋 config 門檻
+8. `--show-low` 掃 ledger 中 confidence < 門檻條目（**v12：掃 corrections.json**）
+9. 不審譯文（C4）、無翻譯 gate、無 shadow overlay
+10. 並行寫入安全：原子寫 + `.run.lock`
+
+### v9 作廢對照（v3 → v9 → v12，防止誤讀）
+
+| 面向 | v3 prepare-nlp-review（DEPRECATED） | v9 review-nlp（DEPRECATED） | v12 review-nlp（CURRENT） |
+|---|---|---|---|
+| 命令名 | prepare-nlp-review | review-nlp | review-nlp |
+| LLM 角色 | 產候選（只讀，不寫）| 自動修正寫 ledger（pos/ner 雙檔）| 自動修正寫 **corrections.json**（單檔，kind 區分）|
+| 輸出 | TSV pending + review-<ts>/ 取證 | ledger entries + **overlay 重建 sidecar** + diff | corrections entries + diff（**不 overlay 落盤**）|
+| 範圍 | --chapter N | --chapter / --sentence / --paragraph 組合 | 同 v9（`--sentence` 改 SegmentRef 同構格式）|
+| confidence | 無 | --confidence 覆蓋 + --show-low 掃描 | 同 v9（掃 corrections.json）|
+| sidecar 寫入者 | 不寫 | HanLP runner baseline + **overlay 覆寫** | **僅 HanLP runner**（只讀 raw）|
+| SSOT | source-lexicon.tsv | pos.json/ner.json | **corrections.json** |
+| 人工介面 | prepare-nlp-set confirm | --show-low（COMMENT 機制）| --show-low（COMMENT 機制）+ 主上手改 corrections.json |
+
+### v9 被推翻根因（Oracle P0 + 主上定案 A）
+
+- **Oracle P0**：overlay 覆寫唯一 raw baseline → 無法由 ledger 確定性重建
+  sidecar、from-match 失效。
+- **主上定案 A**：sidecar = 只讀 raw（HanLP runner 唯一寫入者）；corrections
+  .json 單檔合一（「why so many json」）；overlay = 消費端即時純函數不落盤。

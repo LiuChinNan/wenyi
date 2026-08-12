@@ -1,19 +1,40 @@
-# Design — translator 直接吃 nlp 標注（nlp_annotations 管線）
+# Design — translator 直接吃 nlp 標注（nlp_annotations 管線，v12 同步）
 
-> 拆分移交自 T03 §3.3 / implement 步驟 4-5（2026-08-12 主上定案 A）。本設計
+> **版本狀態（2026-08-12）：v12 CURRENT**。主體已 v12 精神（overlay 即時、
+> None 退化），本版同步：修正載體命名（pos.json/ner.json → **corrections.json
+> 單檔**）+ overlay 新簽名（含 threshold kwarg）+ refined 綁 source_digest
+> 提及 + 補 v12 決策軌跡引用。
+>
+> 拆分移交自 T03 §3.3 / implement 步驟 4-5（2026-08-12 主上定案 A）。**為何拆**
+> （決策軌跡）：T03 已是大而複雜的閉環任務（corrections.json + prepare-nlp +
+> review-nlp）；translator 消費標注有**獨立驗收面**（對齊保證契約不破、既有
+> translator/orchestrator 測試不破 479+、標注注入測試 `test_translator_nlp.py`
+> 獨立）——拆為 T09 讓「消費端接線」可獨立實作、獨立驗證、獨立驗收，避免 T03
+> 過載（meta prd 三定案 2「> 實作移交 T09」；T03 prd requirement 3）。本設計
 > 以 T03 §3.3 為基底獨立化，並補足與既有 extractor 間接通道的界線。
+>
+> 設計依據：`flow-diagrams.md` 圖 5（translate 吃標注，v12）+ 圖 2
+> （corrections.json 契約）+ `glossary-guidelines.md` §6.4（消費鏈）+
+> `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §8（v12 定案 A）。
 
 ## 1. 資料流
 
 ```
 translate 流程（orchestrator._process_batch → translate_batch）：
 sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ───────────────► nlp_annotations=None（原路退化）
-                        └─ 有效 ─► apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)
+                        └─ 有效 ─► apply_pos_ner_overlay(sidecar, corrections,
+                                   threshold=config.nlp.confidence_upper)
                                    └─► segments[].tok/pos/ner（overlay 後確定性標注）
                                         └─► render_source_annotations(segments) → str
                                              └─► Translator._call_batch(nlp_annotations=...)
                                                   └─► user prompt 標注區塊 + system 規則
+                                                  （僅有標注時 system 動態加規則）
 ```
+
+> **v12 關鍵**：sidecar = **只讀 raw baseline**（寫入者僅 HanLP runner）；
+> `apply_pos_ner_overlay` = **消費端即時純函數**（含 threshold kwarg），**不
+> 落盤、不寫 sidecar**；修正 SSOT = **corrections.json**（單檔，POS+NER 帶
+> kind；`refined[chapter]` 綁 source_digest）。
 
 ## 2. 模組變更
 
@@ -22,7 +43,7 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 - `TRANSLATOR_SYSTEM`：加規則（編號維持既有序列，見下方「規則插入」）：
   「源文 NLP 標注（tok/pos/ner）是理解輔助——專名/器官/人名/地點按標注
   辨識，避免誤譯；標注與語境衝突時以語境為準，不得機械照搬標注」。
-  **> 定案（ora-1 review 2026-08-12）：system 規則**僅在有標注時動態加入**
+  **> 定案（ora-1 review 2026-08-12）：system 規則僅在有標注時動態加入**
   （translator render 時 `if nlp_annotations: system += 規則段`）——否則
   system prompt 改變，`nlp_annotations=None` 時 byte 相同承諾不成立。
   system 模板本體不動，規則段由 translator 端條件拼接。
@@ -37,7 +58,7 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 > list[dict] | None`。T09 定案調整為 **render 後字串 `str | None`**——
 > 理由：① render 職責單一化，orchestrator 端產字串、translator 純消費，
 > 沿既有 extractor `render_nlp_annotations -> str` 模式（extractor.py:34）；
-> ② translator 不需依賴 ledger/sidecar 資料結構（低耦合）；
+> ② translator 不需依賴 corrections/sidecar 資料結構（低耦合）；
 > ③ prompt 注入本就是字串拼接。T03 §3.3 的 list[dict] 屬早期設計，
 > T09 以 str 為準（T03 標記移交時保留原軌跡，不刪）。
 
@@ -50,16 +71,21 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 
 ### 2.3 `trans_novel/nlp/refine.py`（T03 產物，T09 消費）
 
-- `apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)`：T03 實作，
-  T09 不重寫。T09 依賴其輸出 segments[].tok/pos/ner 為 overlay 後確定性值。
-- T09 不呼叫、不測試 refine/ledger 內部——只消費 overlay 結果。
+- `apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.
+  confidence_upper)`：T03 實作，T09 不重寫。**v12：此為消費端即時純函數，
+  含 threshold kwarg；不落盤、不寫 sidecar**。T09 依賴其輸出
+  segments[].tok/pos/ner 為 overlay 後確定性值。
+- **corrections.json 是標注修正 SSOT**（T03 產物，單檔，POS+NER 帶 kind；
+  `refined[chapter]` 綁 source_digest）。T09 讀 corrections（或接收 overlay
+  結果），不呼叫、不測試 refine/ledger 內部——只消費 overlay 結果。
 
 ### 2.4 `trans_novel/pipeline/orchestrator.py`
 
 - 新輔助 `_load_overlay_annotations(store, ci, chapter_obj)`（或沿用
   `_load_lexical_evidence` 模式 :372-384）：
   - `store.nlp_chapter_is_valid(ci, analyzer_id=...)` 校驗（runstore.py:304）；
-  - 有效 → `load_nlp_chapter(ci)` → `apply_pos_ner_overlay(...)` →
+  - 有效 → `load_nlp_chapter(ci)` → `apply_pos_ner_overlay(sidecar,
+    corrections, threshold=config.nlp.confidence_upper)` →
     `render_source_annotations(segments)`；
   - 無效/缺檔 → None（與 extractor 退化一致）。
 - `_process_batch`（:2945）：呼叫 `translate_batch` 前載入 overlay 標注，
@@ -69,7 +95,7 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 
 > **定案（ora-1 review 2026-08-12）**：`render_source_annotations` 由 T09
 > 新增於 `trans_novel/nlp/annotations.py`，為 translator 標注 renderer 的
-> 唯一位置；不併入 T03 refine.py（T03 專注 ledger/refine/overlay 核心，
+> 唯一位置；不併入 T03 refine.py（T03 專注 corrections/refine/overlay 核心，
 > render 屬消費端管線，歸 T09）。T09 implement 固定新增此檔，無跨任務
 > 模組所有權模糊。
 
@@ -83,13 +109,15 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 | 通道 | 來源 | 消費端 | 格式 |
 |---|---|---|---|
 | extractor 間接（既有）| lexical_evidence 聚合 | GlossaryExtractor（:1596,1665）| extractor.py:34-66 |
-| translator 直接（T09）| sidecar + ledger overlay | Translator._call_batch | 新 render_source_annotations |
+| translator 直接（T09）| sidecar + **corrections overlay** | Translator._call_batch | 新 render_source_annotations |
 
 - 兩通道並存、各自來源/消費端明確；T09 **不修改** extractor.py /
   `render_nlp_annotations` / `_load_lexical_evidence`。
-- glossary.db 仍是 SSOT；ledger 是修正 SSOT（T03 契約，T09 不觸）。
-- sidecar V1 schema 不遷移（confidence/provenance 留 ledger，runstore
-  `nlp_chapter_is_valid` 嚴驗 :304-338）。
+- glossary.db 仍是 SSOT；**corrections.json 是修正 SSOT**（T03 契約，T09
+  不觸）；overlay 是消費端即時純函數不落盤。
+- sidecar V1 schema 不遷移（**sidecar = 只讀 raw，寫入者僅 HanLP runner**；
+  confidence/provenance 留 corrections，runstore `nlp_chapter_is_valid` 嚴驗
+  :304-338）。
 
 ## 4. 向後相容 / 回滾
 
@@ -100,10 +128,29 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
 
 ## 5. 風險
 
-- **overlay 依賴 T03**：T09 消費 `apply_pos_ner_overlay`，需 T03 完成後
-  overlay 才有實作——T09 與 T03 的依賴順序寫入 implement.md（不靠 task
-  樹位置）。T09 可先以「未 overlay 的 sidecar 原始標注」跑通管線測試，
-  再等 T03 overlay 後做整合驗證。
+- **overlay 依賴 T03**：T09 消費 `apply_pos_ner_overlay`（含 threshold
+  kwarg），需 T03 完成後 overlay 才有實作——T09 與 T03 的依賴順序寫入
+  implement.md（不靠 task 樹位置）。T09 可先以「未 overlay 的 sidecar 原始
+  標注」跑通管線測試，再等 T03 overlay 後做整合驗證。
 - **prompt 長度**：標注壓縮格式控制篇幅（每段一行）；長章標注量大時
   不超過 token 預算（設計目標：章級數 KB 級）。
 - **標注與語境衝突**：system 規則明示語境優先，避免 LLM 機械照搬標注。
+- **載體命名混淆**：早期設計曾寫 pos.json/ner.json 雙檔；**v12 定為
+  corrections.json 單檔**（主上「why so many json」），T09 不得再拆回雙檔。
+
+## 6. v12 決策軌跡（補充）
+
+- **主上定案 B（translator 直接吃）**：「Yes, I want translator to reference
+  or 直接吃 nlp」——不走 glossary 間接通道，overlay 後標注進 translator
+  prompt。
+- **主上定案 A（載體合一）**：pos.json/ner.json 雙檔 → corrections.json 單檔
+  （POS+NER 靠 kind）；sidecar = 只讀 raw（HanLP runner 唯一寫入者）；overlay
+  = 消費端即時純函數不落盤。
+- **主上定案 A（拆分移交）**：T03 §3.3 → **T09 獨立可驗證交付單元**（2026-08-12）。
+  原因：translator 消費標注有獨立驗收面（對齊保證契約不破 / 既有測試 479+ 不破 /
+  `test_translator_nlp.py` 標注注入測試獨立）；T03 已是大而複雜閉環任務，並入
+  translator 消費會過載，拆出讓消費端接線可獨立實作/驗證/驗收（見檔頭 + prd 決策軌跡）。
+- **Oracle P1-2**：`refined[chapter]` 綁 source_digest（kinds + digest 全匹配
+  才視為已 refined）——T09 讀 corrections 時若 overlay 依此判斷需知曉。
+- **P1-1**：NER label space = msra span label（PERSON/ORGANIZATION 等），禁
+  BIO token tag；from 必填。

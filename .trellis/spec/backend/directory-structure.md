@@ -44,7 +44,7 @@ trans_novel/
 | `llm/` | provider 抽象、重试、用量 | `base.py`（`LLMClient` ABC），`factory.py`（`build_client`），`retrying.py` |
 | `agents/` | 各类翻译/审校 Agent | `base.py`（`Agent` 基类），`translator.py`，`reviewer.py` |
 | `glossary/` | 术语抽取/存储 | `store.py`（`GlossaryStore`，SQLite） |
-| `nlp/` | NLP 标注（HanLP MTL 模型）+ **v9 correction ledger / refine** | `runner.py`（`HanLPRunner`，`_PIPE_CACHE`），`errors.py`；v9 新增 `ledger.py`（correction ledger SSOT）、`refine.py`（`PosNerRefiner` + `apply_fixes` + `apply_pos_ner_overlay`） |
+| `nlp/` | NLP 标注（HanLP MTL 模型）+ **v12 corrections.json / refine** | `runner.py`（`HanLPRunner`，`_PIPE_CACHE`），`errors.py`；v12：`ledger.py`（corrections SSOT：load/upsert/refined/projection）、`refine.py`（`PosNerRefiner` + `apply_fixes` + `apply_pos_ner_overlay` 纯函数） |
 | `pipeline/` | 全流程编排与状态 | `orchestrator.py`（~3072 行），`runstore.py`（`RunStore`） |
 | `assemble/` | 成稿输出 | `writer.py`（EPUB/HTML/PDF 导出） |
 | `postprocess/` | 确定性标点规范化 | `punct.py` |
@@ -70,22 +70,20 @@ report.json           QA 报告
 events.jsonl          追加式事件日志
 reviews/              全书 Review 记录
 nlp/                  NLP 标注产物（per-book）
-├── ch{n}.nlp.json    sidecar（V1 契约 [定]；v9 = 衍生投影，只由 HanLP runner 写 baseline + overlay 覆写）
-├── pos.json          correction ledger（v9 SSOT，POS 修正）
-└── ner.json          correction ledger（v9 SSOT，NER 修正）
+├── ch{n}.nlp.json    sidecar（V1 契约 [定]；**v12 = 只读 raw baseline，写入者仅 HanLP runner**）
+└── corrections.json  corrections SSOT（v12 单档合一，POS+NER 带 kind；取代 v9 pos.json/ner.json）
 ```
 
-> **v9 注意（2026-08-12）**：`nlp/` 内文件分两类——`ch{n}.nlp.json`
-> sidecar 是**可丢弃投影**（重跑即恢复，见 `flow-diagrams.md` 附：已定型
-> sidecar 契约）；`pos.json`/`ner.json` 是 **correction ledger（唯一 SSOT）**，
-> 含 revision/occurrences/confidence，**不可随意删除**（误套用 → 编辑 ledger
-> 条目 → 重跑 overlay 即恢复）。ledger 不触 `glossary.db`（SSOT 治理）。
-> **Oracle review 2026-08-12 修正（重建依赖）**：sidecar「可丢弃」≠「ledger
-> 可重建 sidecar」——overlay 只能在 **HanLP raw baseline 之上**套用 ledger
-> 修正（baseline = HanLP runner 首次写盘的原始标注；overlay = baseline +
-> 已套用修正的确定性结果，两阶段写者见 `flow-diagrams.md` v9 图 1）。若
-> baseline 丢失，须先重跑 HanLP 标注重建 baseline，不能只靠 ledger 重建。
-> 4 本真实书目前均无 `nlp/`（仅 sample_ja 有旧格式档）——补跑语义见 T01。
+> **v12 注意（2026-08-12，主上定案 A）**：`nlp/` 内文件分两类——
+> `ch{n}.nlp.json` sidecar 是**只读 raw baseline**（HanLP runner 唯一写
+> 入者，`prepare --nlp` / `prepare-nlp` 落盘；重跑 HanLP 即可再生，raw 非
+> 资产）；`corrections.json` 是 **corrections SSOT（唯一真相）**，含
+> revision/occurrences/confidence/refined（per-chapter provenance 带
+> source_digest），**不可随意删除**（误套用 → 编辑 corrections → 重跑
+> translate overlay 即恢复；主上续修 = 手改 corrections.json）。overlay
+> （`apply_pos_ner_overlay`）是消费端（translate）即时纯函数，不落盘、不
+> 写 sidecar。corrections 不触 `glossary.db`（SSOT 治理）。4 本真实书目前
+> 均无 `nlp/`（仅 sample_ja 有旧格式档）——补跑语义见 T01。
 
 ---
 

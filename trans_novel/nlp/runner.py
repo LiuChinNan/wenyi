@@ -91,6 +91,41 @@ def analyzer_id_for(source_lang: str, nlp_config: NlpConfig | None = None) -> st
     return _MODELS.get(lang)
 
 
+def aggregate_chapter(segments: list[dict]) -> dict:
+    """產生章級詞彙證據：高頻名詞（依 POS）+ NER 實體（去重計數）。
+
+    只依「名詞類標籤前綴」與「NER 實體存在與否」判斷，不硬編碼標籤名。
+    輸出欄位：nouns[].surface/occurrence_count, entities[].surface/label/occurrence_count。
+
+    module-level 供 overlay（``refine.apply_pos_ner_overlay``）在修正後
+    重聚 lexical_evidence 使用（sidecar 投影一致性）；HanLPRunner 方法委託。
+    """
+    nouns: Counter[str] = Counter()
+    entities: Counter[tuple[str, str]] = Counter()
+    for segment in segments:
+        tok = segment.get("tok") or []
+        pos = segment.get("pos") or []
+        for token, tag in zip(tok, pos):
+            if isinstance(token, str) and len(token) >= _MIN_TOKEN_LENGTH and _noun_tag(tag):
+                nouns[token] += 1
+        for ner in segment.get("ner") or []:
+            if not isinstance(ner, (list, tuple)) or len(ner) < 2:
+                continue
+            term, entity_type = ner[0], ner[1]
+            if isinstance(term, str) and term and isinstance(entity_type, str):
+                entities[(term, entity_type)] += 1
+    return {
+        "nouns": [
+            {"surface": term, "occurrence_count": count}
+            for term, count in nouns.most_common(_TOP_NOUNS)
+        ],
+        "entities": [
+            {"surface": term, "label": entity_type, "occurrence_count": count}
+            for (term, entity_type), count in entities.most_common(_TOP_ENTITIES)
+        ],
+    }
+
+
 class HanLPRunner:
     """依 source_lang 解析源文的 tok/pos/ner，並產生章級聚合清單。"""
 
@@ -188,35 +223,8 @@ class HanLPRunner:
         return {"tok": list(tok), "pos": list(pos), "ner": list(ner)}
 
     def aggregate_chapter(self, segments: list[dict]) -> dict:
-        """產生章級詞彙證據：高頻名詞（依 POS）+ NER 實體（去重計數）。
-
-        只依「名詞類標籤前綴」與「NER 實體存在與否」判斷，不硬編碼標籤名。
-        輸出欄位：nouns[].surface/occurrence_count, entities[].surface/label/occurrence_count
-        """
-        nouns: Counter[str] = Counter()
-        entities: Counter[tuple[str, str]] = Counter()
-        for segment in segments:
-            tok = segment.get("tok") or []
-            pos = segment.get("pos") or []
-            for token, tag in zip(tok, pos):
-                if isinstance(token, str) and len(token) >= _MIN_TOKEN_LENGTH and _noun_tag(tag):
-                    nouns[token] += 1
-            for ner in segment.get("ner") or []:
-                if not isinstance(ner, (list, tuple)) or len(ner) < 2:
-                    continue
-                term, entity_type = ner[0], ner[1]
-                if isinstance(term, str) and term and isinstance(entity_type, str):
-                    entities[(term, entity_type)] += 1
-        return {
-            "nouns": [
-                {"surface": term, "occurrence_count": count}
-                for term, count in nouns.most_common(_TOP_NOUNS)
-            ],
-            "entities": [
-                {"surface": term, "label": entity_type, "occurrence_count": count}
-                for (term, entity_type), count in entities.most_common(_TOP_ENTITIES)
-            ],
-        }
+        """產生章級詞彙證據（委託 module-level ``aggregate_chapter``）。"""
+        return aggregate_chapter(segments)
 
     def run_document(self, doc, store, progress: ProgressFn | None = None) -> dict:
         """逐章逐段解析源文並落盤 ``nlp/ch{N}.nlp.json``，回傳統計。
@@ -262,4 +270,4 @@ class HanLPRunner:
         return {"chapters": total, "segments": segment_count}
 
 
-__all__ = ["HanLPRunner", "ProgressFn", "analyzer_id_for"]
+__all__ = ["HanLPRunner", "ProgressFn", "aggregate_chapter", "analyzer_id_for"]

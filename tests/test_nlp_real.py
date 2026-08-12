@@ -144,5 +144,133 @@ class TestRealHanLPRunner(unittest.TestCase):
             self.assertEqual(stats2["segments"], 0)
 
 
+def _live_llm_available() -> bool:
+    """真 provider smoke 前置：需 TRANSNOVEL_LIVE_LLM=1 且憑證可驗證。"""
+    if not os.environ.get("TRANSNOVEL_LIVE_LLM"):
+        return False
+    try:
+        from trans_novel.config import Config
+        from trans_novel.llm.factory import build_client
+
+        build_client(Config()).validate_credentials()
+        return True
+    except Exception:  # noqa: BLE001 - 缺 key / 配置錯誤皆視為不可用
+        return False
+
+
+class TestRealNlpRefineLoop(unittest.TestCase):
+    """真實 HanLP + LLM 修正閉環 smoke（Oracle #6）。"""
+
+    def _doc(self):
+        from trans_novel.ingest.models import Chapter, Document, Segment
+
+        return Document(
+            title="测试",
+            source_lang="zh",
+            target_lang="zh",
+            fmt="text",
+            chapters=[
+                Chapter(
+                    index=0,
+                    title="第一章",
+                    segments=[
+                        Segment(index=0, source=ZH_REAL, kind="text"),
+                        Segment(index=1, source=ZH_REAL_2, kind="text"),
+                    ],
+                )
+            ],
+        )
+
+    def test_real_flow_prepare_nlp_with_fake_llm(self):
+        """真 HanLP run_document → sidecar；FakeClient 無修正 → apply/overlay 確定性。"""
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.fake import FakeClient
+        from trans_novel.nlp import ledger
+        from trans_novel.nlp.refine import (
+            PosNerRefiner,
+            annotate_text_indices,
+            apply_fixes,
+            apply_pos_ner_overlay,
+        )
+        from trans_novel.pipeline.runstore import RunStore
+
+        doc = self._doc()
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(os.path.join(d, "state", "book"))
+            runner = HanLPRunner("zh")
+            runner.run_document(doc, store)
+            sidecar = store.load_nlp_chapter(0)
+            self.assertIsNotNone(sidecar)
+            assert sidecar is not None
+
+            cfg = Config.from_dict(
+                {
+                    "language": {"source": "zh", "target": "zh"},
+                    "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+                }
+            )
+            refiner = PosNerRefiner(
+                FakeClient(handler=lambda m, t, j: '{"fixes": []}'), cfg
+            )
+            fixes = refiner.refine_chapter(
+                doc.chapters[0],
+                {"chapter": 0, "segments": annotate_text_indices(sidecar["segments"])},
+                ["pos"],
+                0.9,
+            )
+            self.assertEqual(fixes, [])
+
+            corrections = ledger.empty_corrections()
+            applied, low_conf = apply_fixes(
+                sidecar["segments"],
+                fixes,
+                corrections,
+                chapter=0,
+                kinds=["pos"],
+                confidence_upper=0.9,
+                source="prepare-nlp",
+            )
+            self.assertEqual(applied, [])
+            self.assertEqual(low_conf, [])
+
+            rebuilt = apply_pos_ner_overlay(sidecar, corrections)
+            # V1 欄位保留；確定性：重跑 overlay 結果相同；無修正 → segments 不變
+            self.assertEqual(rebuilt["schema_version"], 1)
+            self.assertEqual(rebuilt["source_digest"], sidecar["source_digest"])
+            self.assertEqual(rebuilt["analyzer_id"], sidecar["analyzer_id"])
+            self.assertEqual(
+                apply_pos_ner_overlay(sidecar, corrections),
+                rebuilt,
+            )
+            self.assertEqual(rebuilt["segments"], sidecar["segments"])
+
+    @unittest.skipUnless(_live_llm_available(), "需要 TRANSNOVEL_LIVE_LLM=1 且可用 API key")
+    def test_real_flow_prepare_nlp_with_real_llm(self):
+        """真 HanLP + 真 provider 一輪 refine smoke（無 key 自動 skip，不破 CI）。"""
+        from trans_novel.config import Config
+        from trans_novel.llm.factory import build_client
+        from trans_novel.nlp.refine import PosNerRefiner, annotate_text_indices
+        from trans_novel.pipeline.runstore import RunStore
+
+        doc = self._doc()
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(os.path.join(d, "state", "book"))
+            runner = HanLPRunner("zh")
+            runner.run_document(doc, store)
+            sidecar = store.load_nlp_chapter(0)
+            self.assertIsNotNone(sidecar)
+            assert sidecar is not None
+
+            cfg = Config()
+            refiner = PosNerRefiner(build_client(cfg), cfg)
+            fixes = refiner.refine_chapter(
+                doc.chapters[0],
+                {"chapter": 0, "segments": annotate_text_indices(sidecar["segments"])},
+                ["pos"],
+                0.9,
+            )
+            self.assertIsInstance(fixes, list)
+
+
 if __name__ == "__main__":
     unittest.main()

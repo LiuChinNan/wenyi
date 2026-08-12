@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
@@ -24,6 +25,7 @@ from rich.progress import (
     TimeElapsedColumn,
 )
 from rich.table import Table
+from rich.text import Text
 from typer.core import TyperGroup
 
 from .agents.polisher import POLISH_MODES
@@ -459,6 +461,355 @@ def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
     _print_usage({"usage": store.load_usage() or {}})
 
 
+# ── NLP 標注修正（prepare-nlp / review-nlp，v12 閉環）────────────────────────
+# occurrence 定位沿 SegmentRef.ref = ch{N}:text{M}:seg{K}（text=過濾後序、seg=章內原始 index）。
+# v12：sidecar 只讀 raw；修正只寫 corrections.json（POS+NER 合一）；overlay 為消費端純函數。
+_SENTENCE_REF_RE = re.compile(r"^ch(\d+):text(\d+):seg(\d+)$")
+
+#: C1′ cloud allowlist：refine 使用的 provider 須為 cloud（不信任本地 LLM
+#: 當生產修正源）；ollama/vllm/fake 等非 cloud provider 跑 refine 須 --force。
+_CLOUD_PROVIDERS = {"deepseek", "openai", "openrouter", "gemini"}
+
+
+def _require_cloud_provider(config: Config, *, force: bool, command: str) -> None:
+    """C1′ cloud allowlist：refine 執行前校驗 llm.provider 為 cloud provider。
+
+    ``--force`` 允許非 cloud provider（本地 LLM）跑 refine；``--show-low``
+    等唯讀路徑不在此限。
+    """
+    provider = (config.llm.provider or "").lower()
+    if provider in _CLOUD_PROVIDERS or force:
+        return
+    console.print(
+        f"[yellow]{command} 需要 cloud LLM provider（C1：不信任本地 LLM 當"
+        f"生產修正源）——當前 provider 為 {provider}；若確知要跑，加 "
+        f"--force 覆蓋。[/]"
+    )
+    raise typer.Exit(1)
+
+
+def _pack_chapter_paragraphs(store: RunStore, ci: int, budget: int) -> list[list]:
+    """把一章 text_segments 依字元預算打包為連續塊（沿 _pack_contiguous）。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    chapter = store.load_chapter(ci)
+    return Orchestrator._pack_contiguous(chapter.text_segments, budget)
+
+
+def _resolve_review_scope(
+    store: RunStore,
+    config: Config,
+    *,
+    chapter: int | None,
+    sentence: str | None,
+    paragraph: int | None,
+) -> list[tuple[int, set[int] | None]]:
+    """把 review-nlp 範圍參數解析為 ``(章號, 允許 segment index 集合或 None)``。
+
+    --sentence（沿 SegmentRef.ref 格式）→ 單段；--paragraph → 章內連續塊
+    （沿 _pack_contiguous）；兩者可與 --chapter 組合；缺省 = 全書。
+    非法輸入拋 ValueError（CLI 轉 exit 2）。
+    """
+    manifest = store.load_manifest()
+    indices = [item["index"] for item in manifest.get("chapters", [])]
+    if sentence is not None and paragraph is not None:
+        raise ValueError("--sentence 與 --paragraph 不能同時使用")
+    if sentence is not None:
+        match = _SENTENCE_REF_RE.match(sentence.strip())
+        if not match:
+            raise ValueError("--sentence 格式須為 ch{N}:text{M}:seg{K}（如 ch3:text15:seg17）")
+        ref_chapter, ref_text, ref_seg = (int(match.group(i)) for i in (1, 2, 3))
+        if chapter is not None and chapter != ref_chapter:
+            raise ValueError(f"--sentence 指定章 {ref_chapter} 與 --chapter {chapter} 衝突")
+        chapter = ref_chapter
+        if chapter not in indices:
+            raise ValueError(f"章节编号 {chapter} 不存在")
+        chapter_obj = store.load_chapter(chapter)
+        text_index = next(
+            (i for i, seg in enumerate(chapter_obj.text_segments) if seg.index == ref_seg),
+            None,
+        )
+        if text_index is None:
+            raise ValueError(f"第 {chapter} 章無 segment index {ref_seg}")
+        if text_index != ref_text:
+            raise ValueError(f"--sentence 的 text 序不符：seg{ref_seg} 的 text 序為 {text_index}")
+        return [(chapter, {ref_seg})]
+    if paragraph is not None:
+        targets = [chapter] if chapter is not None else indices
+        budget = config.segment.max_chars_per_batch
+        scopes: list[tuple[int, set[int] | None]] = []
+        for ci in targets:
+            if ci not in indices:
+                raise ValueError(f"章节编号 {ci} 不存在")
+            blocks = _pack_chapter_paragraphs(store, ci, budget)
+            if not 0 <= paragraph < len(blocks):
+                raise ValueError(f"第 {ci} 章段落塊數 {len(blocks)}，--paragraph 須在 0..{len(blocks) - 1}")
+            scopes.append((ci, {seg.index for seg in blocks[paragraph]}))
+        return scopes
+    targets = [chapter] if chapter is not None else indices
+    for ci in targets:
+        if ci not in indices:
+            raise ValueError(f"章节编号 {ci} 不存在")
+    return [(ci, None) for ci in targets]
+
+
+def _refine_nlp_flow(
+    store: RunStore,
+    client,
+    config: Config,
+    *,
+    kinds: list[str],
+    threshold: float,
+    source: str,
+    scopes: Sequence[tuple[int, set[int] | None]],
+    skip_refined: bool,
+    progress=None,
+) -> dict:
+    """共用 LLM refine 流程：逐章 refine → 寫 corrections.json（**不動 sidecar**）。
+
+    v12：sidecar 只讀 raw（HanLP runner 唯一寫入者），本流程不 overlay
+    寫回 sidecar；overlay 是消費端（translate）即時純函數。
+
+    無 tok 段（表紙/目次等）跳過 LLM pass（sidecar 仍產、不寫 refined）；
+    scope 限定（--sentence/--paragraph）不記錄 refined（不代表整章全書 pass）。
+    """
+    from .nlp import ledger, refine
+
+    refiner = refine.PosNerRefiner(client, config)
+    corrections = ledger.load_corrections(store.nlp_corrections_path)
+    processed: list[int] = []
+    skipped: list[int] = []
+    applied_entries: list[dict] = []
+    low_conf_entries: list[dict] = []
+    total = len(scopes)
+    for index, (ci, allowed) in enumerate(scopes):
+        if progress:
+            progress(index, total, f"NLP 修正：第 {ci} 章…")
+        sidecar = store.load_nlp_chapter(ci)
+        if sidecar is None:
+            skipped.append(ci)
+            continue
+        # P1-2：refined 冪等綁 sidecar digest——源文變更（digest 變）→
+        # is_refined 判 False → LLM refine 重跑；缺 digest 的舊 sidecar
+        # 視為未 refined（其餘由 HanLP 層 digest 校驗觸發重標註）。
+        digest_value = sidecar.get("source_digest")
+        digest = digest_value if isinstance(digest_value, str) else ""
+        segments = refine.annotate_text_indices(sidecar.get("segments") or [])
+        if allowed is not None:
+            segments = [seg for seg in segments if seg.get("index") in allowed]
+        if not any(seg.get("tok") for seg in segments):
+            skipped.append(ci)
+            continue
+        if skip_refined and ledger.is_refined(corrections, ci, kinds, source_digest=digest):
+            skipped.append(ci)
+            continue
+        try:
+            chapter = store.load_chapter(ci)
+        except (OSError, ValueError, KeyError, TypeError):
+            skipped.append(ci)
+            continue
+        fixes = refiner.refine_chapter(
+            chapter,
+            {"chapter": ci, "segments": segments},
+            kinds,
+            threshold,
+        )
+        applied, low_conf = refine.apply_fixes(
+            segments,
+            fixes,
+            corrections,
+            chapter=ci,
+            kinds=kinds,
+            confidence_upper=threshold,
+            source=source,
+            mark_refined=allowed is None,
+            source_digest=digest,
+        )
+        applied_entries.extend(applied)
+        low_conf_entries.extend(low_conf)
+        processed.append(ci)
+    if processed:
+        ledger.write_corrections(store.nlp_corrections_path, corrections)
+    return {
+        "processed": processed,
+        "skipped": skipped,
+        "applied": applied_entries,
+        "low_conf": low_conf_entries,
+    }
+
+
+def _print_low_confidence(store: RunStore, threshold: float) -> None:
+    """列出 corrections.json 中低 confidence 修正（--show-low，COMMENT 機制）。"""
+    from .nlp import ledger
+
+    low = ledger.list_low_confidence(
+        ledger.load_corrections(store.nlp_corrections_path), threshold
+    )
+    if not low:
+        console.print("没有低 confidence 的 corrections 条目标注。")
+        return
+    for entry in low:
+        line = Text()
+        line.append(f"  [{entry.get('kind', '?')}] ", style="bold")
+        # P2-9：動態值（target/comment/source 等）可能含 Rich markup，
+        # 用 Text 物件關閉 markup 解讀，防終端輸出偽造。
+        line.append(str(entry.get("target", "?")), style="bold")
+        line.append(
+            f" {entry.get('from')}→{entry.get('to')}"
+            f"（confidence {entry.get('confidence')}，{entry.get('scope')}，"
+            f"source {entry.get('source', '?')}）"
+        )
+        console.print(line)
+
+
+def _prepare_nlp_impl(
+    input_path: str,
+    confidence: float | None = None,
+    *,
+    force: bool = False,
+) -> None:
+    """HanLP 標注源文後，用 LLM 全書修正 POS（寫 corrections.json；**不 overlay 寫回 sidecar**）。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    try:
+        _require_input_file(input_path)
+        config = _load_config()
+        _require_cloud_provider(config, force=force, command="prepare-nlp")
+        orch = Orchestrator(config)
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as prog:
+            task = prog.add_task("準備中…", total=None)
+
+            def cb(done: int, total: int, label: str) -> None:
+                """把階段進度同步到同一個 Rich 任務。"""
+                nonlocal task
+                if total > 0:
+                    prog.update(task, completed=done, total=total, description=label)
+                    return
+                prog.remove_task(task)
+                task = prog.add_task(label, total=None)
+
+            store = orch.prepare_for_translation(input_path, nlp=True, progress=cb)
+            threshold = confidence if confidence is not None else config.nlp.confidence_upper
+            manifest = store.load_manifest()
+            scopes = [(int(item["index"]), None) for item in manifest.get("chapters", [])]
+            with store.lock():
+                summary = _refine_nlp_flow(
+                    store,
+                    orch.client,
+                    config,
+                    kinds=["pos"],
+                    threshold=threshold,
+                    source="prepare-nlp",
+                    scopes=scopes,
+                    # P1-3：--force 名實相符——同時強制重跑 refine（忽略 refined 冪等）
+                    skip_refined=not force,
+                    progress=cb,
+                )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    console.print(
+        f"[bold green]NLP 標注修正完成[/]：处理 {len(summary['processed'])} 章，"
+        f"套用 {len(summary['applied'])} 条 POS 修正，"
+        f"低 confidence {len(summary['low_conf'])} 条留 corrections.json"
+        f"（可用 review-nlp --show-low 檢視）。"
+    )
+    if summary["skipped"]:
+        console.print(f"跳过（无 tok / 已修正 / 无 sidecar）：{len(summary['skipped'])} 章")
+    console.print(f"状态目录：[bold]{store.run_dir}[/]")
+    _print_usage({"usage": store.load_usage() or {}})
+
+
+def _review_nlp_impl(
+    input_path: str,
+    *,
+    chapter: int | None = None,
+    sentence: str | None = None,
+    paragraph: int | None = None,
+    confidence: float | None = None,
+    show_low: bool = False,
+    force: bool = False,
+) -> None:
+    """範圍內用 LLM 審校 POS/NER 標注（**只寫 corrections.json，不碰 sidecar、不碰 chapters**）。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    try:
+        config = _load_config()
+        store = _runstore_for(config, input_path)
+        if not store.exists():
+            console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
+            raise typer.Exit(1)
+        _apply_store_languages(config, store)
+        threshold = confidence if confidence is not None else config.nlp.confidence_upper
+        if show_low:
+            _print_low_confidence(store, threshold)
+            return
+        try:
+            scopes = _resolve_review_scope(
+                store, config, chapter=chapter, sentence=sentence, paragraph=paragraph
+            )
+        except ValueError as error:
+            console.print(f"[red]错误：{error}[/]")
+            raise typer.Exit(2) from None
+        _require_cloud_provider(config, force=force, command="review-nlp")
+        orch = Orchestrator(config)
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as prog:
+            cb = _RichProgressBridge(prog, "準備 NLP 審校…")
+            with store.lock():
+                summary = _refine_nlp_flow(
+                    store,
+                    orch.client,
+                    config,
+                    kinds=["pos", "ner"],
+                    threshold=threshold,
+                    source="review-nlp",
+                    scopes=scopes,
+                    skip_refined=False,
+                    progress=cb,
+                )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    console.print(
+        f"[bold green]NLP 審校完成[/]：处理 {len(summary['processed'])} 章，"
+        f"套用 {len(summary['applied'])} 条修正（POS/NER），"
+        f"低 confidence {len(summary['low_conf'])} 条留 corrections.json。"
+    )
+    for entry in summary["applied"]:
+        occ = entry["occurrences"][0] if entry.get("occurrences") else {}
+        ref = f"ch{occ.get('chapter')}:text{occ.get('text_index')}:seg{occ.get('segment_index')}"
+        comment = f"；{entry['comment']}" if entry.get("comment") else ""
+        line = Text()
+        line.append(f"  [{entry.get('kind', '?')}] ", style="bold")
+        # P2-9：動態值（target/comment 等）可能含 Rich markup，
+        # 用 Text 物件關閉 markup 解讀，防終端輸出偽造。
+        line.append(str(entry.get("target", "?")), style="bold")
+        line.append(
+            f" {entry.get('from')}→{entry.get('to')}"
+            f"（confidence {entry.get('confidence')}，{entry.get('scope')}）@{ref}"
+            f" token {occ.get('token')}{comment}"
+        )
+        console.print(line)
+    if summary["skipped"]:
+        console.print(f"跳过（无 tok / 无 sidecar）：{len(summary['skipped'])} 章")
+
+
 def _print_usage(report: dict) -> None:
     """打印本书累计 token 用量与分档缓存命中率（无数据时静默跳过）。"""
     usage = report.get("usage") or {}
@@ -572,6 +923,29 @@ def prepare(
     _prepare_impl(input, nlp=nlp)
 
 
+@app.command(rich_help_panel="NLP 標注")
+def prepare_nlp(
+    input: str = typer.Argument(
+        ...,
+        help="待处理书籍（与 translate / prepare 相同的源文件）",
+    ),
+    confidence: float | None = typer.Option(
+        None,
+        "--confidence",
+        min=0.0,
+        max=1.0,
+        help="覆盖 config.nlp.confidence_upper 的修正回写门槛",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="允许非 cloud LLM provider（ollama/vllm/fake）跑 refine（C1 覆盖），并强制重跑 refine（忽略 refined 幂等）",
+    ),
+) -> None:
+    """HanLP 标注源文后，用 LLM 全书修正 POS 标注（写 corrections.json；sidecar 只读，不覆写）。"""
+    _prepare_nlp_impl(input, confidence, force=force)
+
+
 @app.command(rich_help_panel="质量检查")
 def review(
     input: str = typer.Argument(..., help="全书正文已经翻译完成的源文件"),
@@ -620,6 +994,56 @@ def review(
     )
     console.print("审校结果为只读建议，正式章节译文未修改。")
     console.print(f"审校目录：{result['review_dir']}")
+
+
+@app.command(rich_help_panel="NLP 標注")
+def review_nlp(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    chapter: int | None = typer.Option(
+        None,
+        "--chapter",
+        min=0,
+        help="仅审校指定章节（从 0 起）",
+    ),
+    sentence: str | None = typer.Option(
+        None,
+        "--sentence",
+        help="仅审校单段，格式 ch{N}:text{M}:seg{K}（如 ch3:text15:seg17）",
+    ),
+    paragraph: int | None = typer.Option(
+        None,
+        "--paragraph",
+        min=0,
+        help="仅审校章内段落聚合块（可与 --chapter 组合）",
+    ),
+    confidence: float | None = typer.Option(
+        None,
+        "--confidence",
+        min=0.0,
+        max=1.0,
+        help="覆盖 config.nlp.confidence_upper 的修正回写门槛",
+    ),
+    show_low: bool = typer.Option(
+        False,
+        "--show-low",
+        help="列出 corrections.json 中低 confidence 修正（不跑 LLM）",
+    ),
+    force: bool = typer.Option(
+        False,
+        "--force",
+        help="允许非 cloud LLM provider（ollama/vllm/fake）跑 refine（C1 覆盖）",
+    ),
+    ) -> None:
+    """范围内用 LLM 审校 POS/NER 标注（只写 corrections.json，不碰 sidecar/chapters），或列出低 confidence 修正。"""
+    _review_nlp_impl(
+        input,
+        chapter=chapter,
+        sentence=sentence,
+        paragraph=paragraph,
+        confidence=confidence,
+        show_low=show_low,
+        force=force,
+    )
 
 
 @app.command(rich_help_panel="质量检查")

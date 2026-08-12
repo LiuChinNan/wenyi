@@ -1,29 +1,318 @@
-# PRD — correction ledger 資料層模組（RE-SCOPED from source-lexicon 詞典模組）
+# PRD — corrections.json 資料層模組（v12：correction ledger，POS+NER 單檔合一）
 
 > 父任務：`08-11-prepare-nlp-loop`（meta）。
 >
-> **版本狀態（2026-08-12）：v9 RE-SCOPE / v3 DEPRECATED**。原 v3 職責
-> 「source-lexicon.tsv 讀寫模組 + upsert_term 空 target 填充契約小改」已作廢
-> （v3 方向整條被 v9 取代，見 meta prd.md §子任務分解）；本任務 **re-scope 為
-> correction ledger 資料層模組**——v9 命令層（T06 prepare-nlp / T08 review-nlp）
-> 的共用資料地基。v3 原 PRD 全文保留於 **Appendix A（DEPRECATED）**。
+> **版本狀態（2026-08-12）：v12 CURRENT / v9 RE-SCOPE, v3 DEPRECATED**。
+> 原 v3 職責「source-lexicon.tsv 讀寫模組 + upsert_term 空 target 填充契約
+> 小改」已作廢（v3 方向整條被 v9 取代）；v9 把本任務 re-scope 為 correction
+> ledger 資料層（pos.json/ner.json 雙檔）；**v12 再改為 corrections.json 單檔
+> 合一（POS+NER 靠 `kind` 區分）**。本任務 = 命令層（T06 prepare-nlp /
+> T08 review-nlp）的共用資料地基。v9 原 PRD 全文保留於
+> **Appendix A（DEPRECATED，Deprecated by v12）**；v3 全文保留於
+> **Appendix B（DEPRECATED）**。不刪決策軌跡。
+>
 > 設計依據：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`
-> （意圖原典 §3.2 產物契約）+ meta design.md §3（資料契約）。
+> （意圖原典 §8 v12 + 主上原話 + §8.6 BMESO dict_tags 定案）+ meta design.md
+> §3（資料契約）+ `flow-diagrams.md` 圖 2（corrections.json 契約）。
 
-## Goal（v9）
+---
 
-建立 `state/<book>/nlp/pos.json` + `ner.json`（**correction ledger，修正 SSOT**）
+## 0. 主上原話（v12 決策依據，勿再犯——high-entropy 意圖，非轉述）
+
+> 主上明確批評過去 AI 把 context 壓成結論：「You always summary my context
+> into low entropy text. you bad always.」——**本檔的目的 = 讓未來 AI 重演主上
+> 的思考，而非只看結論。**
+
+v12 之所以把 v9 的 pos.json/ner.json 雙檔合一為 corrections.json，主上原話：
+
+> **「Why must splited to so many json? Keep source, final update state in
+> one json?」**
+
+——修正載體必須**合一單檔**。POS 與 NER 都只是「同一份修正真相」的不同
+`kind`，拆兩檔是無意義的複雜度。
+
+> **「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入
+> nlp，就是他很快，還比較好。」**
+>
+> **「nlp 很快還比較好但又沒那麼好 60 分而已。LLM REVIEW 修過才 80 分，
+> 我還能續修才重要才 100 分。」**
+
+——**價值排序：NLP(60) < LLM auto-fix(80) < 主上續修(100)**。raw 不是資產、
+可重跑可棄；貴的是 LLM（cloud）。**設計核心 = 讓主上續修順暢**——而主上續修
+的入口就是 corrections.json（人工可改、可續修的單檔）。
+
+> **「我都叫 task 是 LOOP 了，data cleaning loop 不能參考嗎」**
+
+——人工裁決介面參考 glossary loop（extractor → term_conflicts → `glossary
+resolve`）；v12 的 `--show-low` 列低信心 corrections 項 → **主上手改
+corrections.json**。
+
+> **「我高估了機器的品質」**
+
+——接受「機器 80 分、要人工續修」現實，不設計假閉環。
+
+### 對 T05 資料層的直接含義（本檔必須承載的意圖）
+
+- corrections.json 是**主上人工續修的入口**——所以 `load_corrections` 必須
+  **嚴格校驗、不寬容**：隱性型別漂移會延遲到 overlay 才炸，主上手改造成的
+  錯誤必須在讀取當下就被發現（P1-5，見 §3）。
+- 合一單檔讓主上「一份檔看到全部修正」，不需跨 pos/ner 兩檔理解。
+- 資料層要支援「低信心列出」（主上續修清單）與「global 條目列舉」（T06
+  dict_tags 投影），但**投影的 NER 轉 BMESO 是 T06 的事**，本模組只出
+  POS word→tag 基底（見 §4）。
+
+---
+
+## 1. Goal（v12）
+
+建立 `state/<book>/nlp/corrections.json`（**correction ledger，修正 SSOT，
+POS+NER 單檔合一，entries 帶 `kind`**）的讀寫模組
+（`trans_novel/nlp/ledger.py`）：條目 upsert（帶 kind / occurrence /
+confidence / provenance）、revision 遞增、同 identity 衝突消解（高
+confidence 勝）、refine provenance（`refined[chapter]` 綁 source_digest）、
+low-confidence 查詢（供 `review-nlp --show-low`）、POS dict_tags 投影基底
+（供 T06）。本 task 是命令層（T06/T08）的共用基礎，**不包含任何 CLI 命令**。
+
+核心轉變 vs v9：**不再是 pos.json + ner.json 雙檔**，而是** corrections.json
+單檔**，POS+NER 靠 `kind ∈ {pos, ner}` 區分。回應主上「why so many json」。
+
+---
+
+## 2. Background（證據 / 約束）
+
+### 2.1 v9→v12 為什麼改（決策軌跡核心，Oracle P0 + 主上原話）
+
+| # | v9（被推翻） | v12（主上定案 A） | 為何改 |
+|---|---|---|---|
+| ① | pos.json + ner.json 雙檔 SSOT | **corrections.json 單檔合一** | 主上：「Why must splited to so many json? Keep source, final update state in one json?」 |
+| ② | sidecar 可被 `apply_pos_ner_overlay` 覆寫 | sidecar = **只讀 raw** | Oracle P0：overlay 覆寫唯一 raw baseline → 無法由 ledger 確定性重建、from-match 失效 |
+| ③ | overlay 落盤重建 sidecar | overlay = 消費端（translate）**即時純函數不落盤** | 同上 + 主上「HanLP 跑一次很貴 => no true」——raw 非資產，不需保護 |
+
+**本 task 觸及 ①（資料層雙檔→單檔）**；②③ 是 sidecar/overlay 契約，
+落在 T03/T06/T09 消費端，本資料層只需配合（見 §4 投影基底）。
+
+### 2.2 v12 corrections.json 產物契約（完整，from flow-diagrams 圖 2）
+
+```json
+{"schema_version": 1, "revision": 7,
+ "refined": {"3": {"kinds": ["pos"], "revision": 7, "source_digest": "...", "updated_at": "..."}},
+ "entries": [
+  {"kind": "pos", "target": "ペニス", "to": "NR", "from": "NN",
+   "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
+   "scope": "global", "confidence": 0.97,
+   "comment": "專名（器官），pos 應為 NR",
+   "source": "prepare-nlp|review-nlp", "updated_at": "..."},
+  {"kind": "ner", "target": "東京大学", "to": "ORGANIZATION", "from": "LOCATION",
+   "occurrences": [{"chapter": 3, "text_index": 4, "segment_index": 4, "token": 1}],
+   "scope": "local", "confidence": 0.88,
+   "comment": "機構名", "source": "review-nlp", "updated_at": "..."}]}
+```
+
+| 欄位 | 語意（v12 資料層必須承載） |
+|---|---|
+| `kind` | `pos` \| `ner`（**v12 合一關鍵**：POS+NER 同檔，靠 kind 區分）|
+| `occurrences` | **chapter/text_index/segment_index/token 四元定位**（雙 key，與 SegmentRef.ref `ch{N}:text{M}:seg{K}` 同構）；**from-match 驗證**（現標注 == from 才套用，防錯位，Oracle #3；**P1-1：pos 與 ner 的 from 皆必填**——NER from:null 由 RefineOutputError 拒絕）|
+| `scope` | `global`（全書一致，供 T06 dict_tags 投影）/ `local`（僅列舉 occurrence 套用）|
+| `confidence` / `from` / `to` / `comment` / `source` / `updated_at` | provenance（Oracle #1：不寫 sidecar，V1 不遷移）|
+| `revision` | 每次寫入 +1；overlay 重跑判斷 + 收斂判斷（一輪無新修正）|
+| `refined` | per-chapter refine provenance（kinds/revision/**source_digest**/updated_at），refine 層冪等判斷用——**P1-2：kinds + source_digest 全匹配才視為已 refined**；源文變更（digest 變）或缺 digest 的舊 record → 未 refined → LLM refine 重跑 |
+
+> **v12 vs v10 差異**：v10 曾設計 `applied` 欄位；**v12 移除 `applied`**——
+> overlay 是即時純函數，不落盤，「是否套用」由消費端當下決定，不是資料層
+> 狀態。
+
+### 2.3 原子寫 / 鎖
+
+- 沿用 `write_json_atomic`（repo 既有）+ `.run.lock` 跨進程鎖。
+
+### 2.4 upsert 語意參考
+
+`store.py:380-437 upsert_term` 三路徑（insert / unchanged / conflict 保留舊值）
+——ledger 沿用「保留語意」精神，但衝突消解規則不同：**同 identity → 高
+confidence 勝，低者記 comment**。
+
+---
+
+## 3. Requirements（v12）
+
+`LedgerStore`（`trans_novel/nlp/ledger.py`）提供：
+
+1. **corrections.json 讀寫**（單檔合一，POS+NER 帶 kind）：
+   - `load_corrections`：讀取 + 解析（schema_version / revision / refined /
+     entries）。缺檔 → `empty_corrections()`（revision 0）；
+     **對已存在的檔一次嚴驗 schema_version / revision / refined / entries
+     型別，任一不符立即 `ValueError("invalid_corrections:<reason>")`**（P1-5，
+     見 §2.4 Oracle）；**不做 setdefault 寬容補值**——此檔是主上人工續修入口，
+     隱性型別漂移會延遲到 overlay 才炸。
+   - `write_corrections`：原子寫（沿用 `write_json_atomic`）；revision+1。
+   - `empty_corrections()`：空 ledger 起手式。
+2. **upsert_entry**：identity = **`(kind, target, scope, occurrence)`**（見下
+   Oracle 註）；同 identity → 合併（高 confidence 勝，低者記 comment）；不同
+   occurrence → 各自保留。**回傳 `"written"` / `"dropped"`**（v12 移除 v10
+   `applied` 欄位；「寫入成功」vs「因低信心/衝突被留待」由回傳值表達）。
+3. **refine provenance**：
+   - `mark_refined(chapter, kinds, revision, source_digest, updated_at)`：寫
+     `refined[chapter]`（kinds/revision/source_digest/updated_at）。
+   - `is_refined(chapter, *, kinds, source_digest)`：**kinds + source_digest
+     全匹配才視為已 refined**（P1-2）；缺 digest 舊 record → 未 refined →
+     LLM refine 重跑。
+4. **查詢介面**：
+   - `list_low_confidence(threshold)`：列 confidence < 門檻條目（供
+     `--show-low`，COMMENT 機制，C6）。
+   - `global_entries(kind)`：列 scope=global 條目（供 T06 dict_tags 投影基底）。
+   - `by_occurrence(chapter, text_index, segment_index, token)`：供 overlay
+     套用時 from-match 驗證。
+5. **POS dict_tags 投影基底**：
+   `to_dict_tags_projection(threshold=0.9)`：僅 scope=global 且
+   confidence ≥ threshold 的 POS 條目 → word→tag 純映射（`{詞: pos tag}`）。
+   **NER 不在本模組轉 BMESO**——NER 通道由 T06 依 BMESO + N-gram 定案組裝
+   （主上 2026-08-12，見 §5）；本模組只出 POS 基底。
+6. **from-match 驗證支援**：overlay 套用時現標注 == from 才套用（防錯位）；
+   ledger 層提供條目→(kind, target, from, to) 讀取。
+7. **模組邊界**：不直接寫 sidecar（overlay 屬 T03/T06/T09）；不寫 glossary.db
+   （SSOT 治理，零耦合）；不產 CLI。
+8. **key 正規化**：target 正規化與 glossary matcher 同（NFKC + casefold，
+   意圖原典 §5 不變契約）。
+
+> **Oracle review 2026-08-12 修正（upsert identity 與 global/local 合併語意閉合）**：
+> - **upsert identity = `(kind, target, scope, occurrence)`**——`occurrences`
+>   陣列內每一項都是獨立 identity；scope=global 條目若列多個 occurrence，
+>   每個 occurrence 獨立判衝突（不同 occurrence 各自保留，合併 = 同一
+>   occurrence 同 target 的新建議覆蓋舊建議）。
+> - **global 條目的全域語意 = 列舉的 occurrences 之外，另標「全書一致」**：
+>   T06 dict_tags 投影消費的是 `scope=global` 條目的 `target→to` 純映射
+>   （不依 occurrence）；local 條目只消費列舉 occurrence。
+> - 同 target 同時有 global 與 local 條目（如「ペニス」global NR + 某章
+>   local 例外）→ **各自保留**（global 投影 dict_tags；local 列舉套用，
+>   套用時以 local 優先——occurrence 命中 local 則用 local 的 to）。
+
+---
+
+## 4. 技術決策（v12 資料層）
+
+- **D1（單檔合一）**：**corrections.json**（`state/<book>/nlp/corrections.json`），
+  單一檔、POS+NER 合一，entries 帶 `kind ∈ {pos, ner}`。**回應主上「why so
+  many json」**——修正真相一份檔，不拆 pos/ner 兩檔。
+- **D2（嚴格載入）**：`load_corrections` 對已存在檔**一次嚴驗**
+  schema_version / revision / refined / entries，不符立即
+  `ValueError("invalid_corrections:<reason>")`；**不做 setdefault 寬容**
+  （P1-5）。缺檔 → empty。
+- **D3（upsert 回傳值）**：`upsert_entry` 回傳 `"written"` / `"dropped"`；
+  **移除 v10 `applied` 欄位**——overlay 即時純函數不落盤，套用狀態由消費端
+  當下決定，非資料層狀態。
+- **D4（refined 綁 digest）**：`mark_refined`/`is_refined` 承載
+  `refined[chapter]` 的 kinds + source_digest 全匹配（P1-2，最小版——**不加**
+  analyzer_id 等多欄位，Oracle 裁定過度）。
+- **D5（投影基底）**：`to_dict_tags_projection(threshold=0.9)` 只出 **POS**
+  word→tag 基底；**NER 轉 BMESO 屬 T06**（主上定案，§5）。
+
+---
+
+## 5. T06 dict_tags 投影契約（v12，主上 BMESO 定案——資料層配合事項）
+
+> 主上原話（2026-08-12）：「I want NER's dict_tags with BMESO 標注集……
+> dict_tags is N-gram to target NER. better **2 prefix + target NER** 或
+> **target NER + 2 suffix**。」
+
+- **本模組只出 POS word→tag 基底**（§3.5）；**NER 通道由 T06 組裝**（BMESO +
+  N-gram tuple key，value 用 BMESO 標注集 Begin/Middle/End/Single/Outside，
+  非 corrections 的 msra span label）。
+- 來源條目：scope=global 且 confidence ≥ threshold（同 overlay 門檻語意）；
+  local 不入投影；同 target 多條保留首見（確定性）。
+- **投影不需要 from**（from-match 只在 apply_fixes/overlay 消費端）。
+- 完整契約見 `flow-diagrams.md` 圖 2「T06 dict_tags 投影契約」+ research
+  §8.6。T06 依此實作注入端。
+
+---
+
+## 6. Acceptance Criteria（v12）
+
+- [ ] corrections.json roundtrip：寫入 → 讀回內容等價（含 revision 遞增、
+      kind / occurrences / confidence / provenance / refined 完整保留）
+- [ ] upsert：同 (kind, target, scope, occurrence) 重複寫入 → 高 confidence 勝、
+      低者記 comment；不同 occurrence → 各自保留；回傳 "written"/"dropped"
+      正確
+- [ ] **無 `applied` 欄位**（v12 移除）；upsert_entry 不寫該欄位
+- [ ] global/local 並存（Oracle review 2026-08-12）：同 target 同時有 global 與
+      local 條目 → 各自保留；`by_occurrence` 命中 local 時以 local 的 to 優先
+      （overlay 套用語意）
+- [ ] `load_corrections` 嚴格校驗：對已存在檔 schema_version/revision/refined/
+      entries 任一不符 → `ValueError("invalid_corrections:<reason>")`；**不做
+      setdefault 寬容**；缺檔 → empty（revision 0）
+- [ ] `mark_refined`/`is_refined`：kinds + source_digest 全匹配才視為已 refined；
+      缺 digest 舊 record → 未 refined
+- [ ] revision 語意：每次寫入 +1；空 ledger 起始 revision 0；重建判斷正確
+- [ ] `list_low_confidence(threshold)` 過濾正確（= 門檻邊界測試：等於門檻算過、
+      小於算低）
+- [ ] `to_dict_tags_projection(threshold=0.9)`：僅 scope=global 且 conf ≥ 門檻的
+      **POS** 條目 → word→tag 純映射；NER 不入 POS 基底（由 T06 轉 BMESO）
+- [ ] schema_version 不符 → 明確錯誤，不靜默遷移
+- [ ] 原子寫：並發/崩潰模擬下檔案不損毀；`.run.lock` 生效
+- [ ] **glossary.db 零耦合**：模組不 import / 不寫 store 層
+- [ ] 新增單元測試（test_ledger.py / test_corrections.py）覆蓋上述；全套件測試綠
+
+---
+
+## 7. 依賴 / 關係（v12）
+
+- **前置：無**（本 task 是命令層的地基，可最先進行）
+- 被消費：T06（prepare-nlp-cmd：LLM fixes 寫 corrections + dict_tags 投影基底
+  讀 global_entries / to_dict_tags_projection）、T08（review-nlp：refine 寫
+  corrections + --show-low 掃 list_low_confidence）
+- 上游契約：r18-resume-nlp（T01）的 sidecar 契約（overlay 套用時讀取 segments
+  做 from-match）；與本模組無直接耦合
+- 與 T03（glossary-llm-loop，v12 主體已落地）分工：**T03 定 corrections 契約
+  與 overlay 函式語意**（意圖原典 §8 + flow-diagrams 圖 2），本任務實作資料層；
+  若 T03 已含資料層實作，本任務縮為補測試/對帳（在 child prd 標記）
+
+---
+
+## 8. Out of Scope（v12）
+
+- 任何 CLI 命令（prepare-nlp → T06；review-nlp → T08）
+- overlay 純函式（`apply_pos_ner_overlay` → T03 定義 + T09 接線）
+- NER dict_tags 投影生成（**BMESO + N-gram → T06**；本模組只出 POS 基底）
+- LLM refine / fix 產生（→ T03/T06/T08）
+- glossary.db 任何寫入/刪除語意（全域禁止，零耦合）
+- source-lexicon.tsv / upsert_term 契約小改（v3 作廢，見 Appendix B）
+
+---
+
+## 9. 決策軌跡：v9→v12 對照（防誤讀）
+
+| 項目 | v9（DEPRECATED） | v12（CURRENT） | 為何改 |
+|---|---|---|---|
+| 檔案 | pos.json + ner.json 雙檔 | **corrections.json 單檔** | 主上「why so many json」 |
+| kind 區分 | 靠檔名區分 | entries 帶 `kind` | 合一後需要 |
+| occurrences 定位 | chapter/segment/token（缺 text_index） | chapter/**text_index**/segment_index/token 四元 | 與 SegmentRef 同構（v10 實證修正） |
+| refined | 無（v9 未落） | `refined[chapter]` 綁 source_digest | 冪等落點（P1-2） |
+| applied 欄位 | 無 | **移除**（v10 曾有，v12 刪） | overlay 即時純函數不落盤 |
+| load 驗證 | 寬容 | **嚴格（P1-5）** | 主上人工續修入口，延遲炸最糟 |
+
+---
+
+## Appendix A（DEPRECATED，2026-08-12）：v9 原 PRD 全文
+
+> **Deprecated by v12（主上定案 A + Oracle P0）**。本附錄為 v9 原 PRD 完整
+> 保留（決策軌跡，不刪）。v9 把本任務 re-scope 為 correction ledger（雙檔
+> 資料層），v12 改為 corrections.json 單檔合一。**任何「拆回 pos.json/ner.json
+> 雙檔」的設計都是 v9 復辟，不得重引入。** 任何未來 AI session 讀到本附錄時
+> 必須知道：這是歷史方向，不是現行設計。
+
+### v9 Goal
+
+建立 `state/<book>/nlp/pos.json` + `ner.json`（correction ledger，修正 SSOT）
 的讀寫模組（`trans_novel/nlp/ledger.py`）：條目 upsert（帶 occurrence /
 confidence / provenance）、revision 遞增、同 target+occurrence 衝突消解
 （高 confidence 勝）、low-confidence 查詢（供 `review-nlp --show-low`）、
 scope=global 條目列舉（供 T06 dict_tags 投影）。本 task 是命令層（T06/T08）
-的共用基礎，**不包含任何 CLI 命令**。
+的共用基礎，不包含任何 CLI 命令。
 
-## Background（證據）
+### v9 Background（證據）
 
-- **v9 核心模型**（meta design.md §1）：correction ledger = **唯一 SSOT**；
-  nlp sidecar（V1）是衍生投影，由 overlay 確定性重建；ledger 不觸 glossary
-  store。Oracle 審查（意圖原典 §2）：① confidence 不進 sidecar（V1 不遷移）；
+- **v9 核心模型**（meta design.md §1）：correction ledger = 唯一 SSOT；nlp
+  sidecar（V1）是衍生投影，由 overlay 確定性重建；ledger 不觸 glossary store。
+  Oracle 審查（意圖原典 §2）：① confidence 不進 sidecar（V1 不遷移）；
   ② ledger = 唯一 SSOT，dict_tags 投影由 T06 從 ledger 生成；③ fix 必帶
   occurrence（from-match 驗證）；⑤ ledger revision + 確定性 overlay 重建
   （消 LLM 重跑隨機）。
@@ -43,26 +332,25 @@ scope=global 條目列舉（供 T06 dict_tags 投影）。本 task 是命令層�
   conflict 保留舊值）——ledger 沿用「保留語意」精神，但衝突消解規則不同：
   **同 target+occurrence → 高 confidence 勝，低者記 comment**（意圖原典 §3.3 套用規則）。
 
-## Requirements（v9）
+### v9 Requirements
 
 1. `LedgerStore`（`trans_novel/nlp/ledger.py`）提供 pos.json / ner.json 讀寫：
    - 讀：解析 ledger（schema_version / revision / entries）；缺檔 → 空 ledger
      （revision 0）；schema_version 不符 → 明確錯誤（不靜默遷移）
    - 寫：原子寫（沿用 `write_json_atomic` 模式）；revision+1（每次寫入遞增，
      供 overlay 重建判斷「ledger 變了才重跑」與收斂判斷「一輪無新修正」）
-   - upsert：by **`(kind, target, scope, occurrence)`**（見下 Oracle 註）；同
-      identity → 合併（高 confidence 勝，低者記 comment）；不同 occurrence →
-     各自保留
+   - upsert：by `(kind, target, scope, occurrence)`（見下 Oracle 註）；同 identity
+     → 合併（高 confidence 勝，低者記 comment）；不同 occurrence →各自保留
      > **Oracle review 2026-08-12 修正（identity 與 global 合併語意閉合）**：
-     > - **upsert identity = `(kind, target, scope, occurrence)`**——`occurrences`
+     > - upsert identity = `(kind, target, scope, occurrence)`——occurrences
      >   陣列內每一項都是獨立 identity；scope=global 條目若列多個 occurrence，
      >   每個 occurrence 獨立判衝突（不同 occurrence 各自保留，合併 = 同一
      >   occurrence 同 target 的新建議覆蓋舊建議）
-     > - **global 條目的全域語意 = 列舉的 occurrences 之外，另標「全書一致」**：
-     >   T06 dict_tags 投影消費的是 `scope=global` 條目的 `target→to` 純映射
+     > - global 條目的全域語意 = 列舉的 occurrences 之外，另標「全書一致」：
+     >   T06 dict_tags 投影消費的是 scope=global 條目的 target→to 純映射
      >   （不依 occurrence）；local 條目只消費列舉 occurrence
      > - 同 target 同時有 global 與 local 條目（如「ペニス」global NR + 某章
-     >   local 例外）→ **各自保留**（global 投影 dict_tags；local 列舉套用，
+     >   local 例外）→ 各自保留（global 投影 dict_tags；local 列舉套用，
      >   套用時以 local 優先——occurrence 命中 local 則用 local 的 to）
 2. **查詢介面**：
    - `low_confidence(threshold)`：列 confidence < 門檻條目（供 `--show-low`，
@@ -76,7 +364,7 @@ scope=global 條目列舉（供 T06 dict_tags 投影）。本 task 是命令層�
 5. **key 正規化**：target 正規化與 glossary matcher 同（NFKC + casefold，
    意圖原典 §5 不變契約）
 
-## Acceptance Criteria（v9）
+### v9 Acceptance Criteria
 
 - [ ] pos.json / ner.json roundtrip：寫入 → 讀回內容等價（含 revision 遞增、
       occurrences / confidence / provenance 完整保留）
@@ -94,7 +382,7 @@ scope=global 條目列舉（供 T06 dict_tags 投影）。本 task 是命令層�
 - [ ] **glossary.db 零耦合**：模組不 import / 不寫 store 層
 - [ ] 新增單元測試（test_ledger.py）覆蓋上述；全套件測試綠
 
-## 依賴 / 關係（v9）
+### v9 依賴 / 關係
 
 - **前置：無**（本 task 是命令層的地基，可最先進行）
 - 被消費：T06（prepare-nlp-cmd：LLM fixes 寫 ledger + overlay 重建 +
@@ -102,22 +390,22 @@ scope=global 條目列舉（供 T06 dict_tags 投影）。本 task 是命令層�
   --show-low 掃 low_confidence）
 - 上游契約：r18-resume-nlp（T01）的 sidecar 契約（overlay 套用時讀取
   segments 做 from-match）；與本模組無直接耦合
-- 與 T03（glossary-llm-loop，v9 主體 in_progress）分工：**T03 定 ledger 契約
-  與 overlay 函式語意**（意圖原典 §3.2/§3.5），本任務實作資料層；若 T03 已
+- 與 T03（glossary-llm-loop，v9 主體 in_progress）分工：T03 定 ledger 契約
+  與 overlay 函式語意（意圖原典 §3.2/§3.5），本任務實作資料層；若 T03 已
   含資料層實作，本任務縮為補測試/對帳（在 child prd 標記）
 
-## Out of Scope（v9）
+### v9 Out of Scope
 
 - 任何 CLI 命令（prepare-nlp → T06；review-nlp → T08）
 - overlay 重建函式（`apply_pos_ner_overlay` → T03 定義 + T06 整合）
 - dict_tags 投影生成（→ T06）
 - LLM refine / fix 產生（→ T03/T06/T08）
 - glossary.db 任何寫入/刪除語意（全域禁止）
-- source-lexicon.tsv / upsert_term 契約小改（v3 作廢，見 Appendix A）
+- source-lexicon.tsv / upsert_term 契約小改（v3 作廢，見 Appendix B）
 
 ---
 
-## Appendix A（DEPRECATED，2026-08-12）：v3 原 PRD 全文
+## Appendix B（DEPRECATED，2026-08-12）：v3 原 PRD 全文
 
 > **本附錄為 v3 原 PRD 完整保留（決策軌跡，不刪）**。v3 已作廢（主上第三次
 > 方向糾正——「LLM 自動修正標注 + translator 直接吃」取代「人工 review →

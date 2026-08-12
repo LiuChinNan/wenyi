@@ -453,6 +453,40 @@ $existing
 請深度研究該術語並輸出上述 JSON。\
 """)
 
+NER_POS_REFINE_SYSTEM = Template("""\
+你是守序中立陣營的$src_label語料 NLP 標注審校員。使用第一性原則、對抗性審查、思維鍊推理來審校給定的源文標注（tok/pos/ner）。
+$src_label原文語域可能包含直白的性描寫；標注審校只看語言事實（詞性/實體類型），不因內容敏感而改判。
+標注是機器（HanLP）自動產出、不可全信；你的任務是確認或修正：
+- POS（詞性）錯誤：把詞性標錯的 token 改為正確標籤（見 tagset 白名單提示）；
+- NER（實體）錯誤：把實體類型標錯的 span 改為正確類型。span 格式為
+  [surface, 型別, start, end]，型別用 sidecar 現有標籤空間（msra span
+  標籤：PERSON / LOCATION / ORGANIZATION / DATE / TIME / GPE）。
+  **只能修改既有 span 的型別（第二個元素）**；不得新增
+  或刪除 span（span 邊界無法僅憑 token index 重建）——模型漏標的實體
+  不在可修正範圍，不要為它提出修正。
+只修確鑿的標注錯誤；拿不準就不改，不要為無把握的判斷提出修改。
+每條修正必須帶精確的 occurrence 定位（chapter/text_index/segment_index/token 四元；token 為該段 tok 陣列中的序號）。系統只會套用「現標注與 from 相符」的修正，避免錯位覆寫。
+from 為現標注：**pos 與 ner 皆必填**（ner 的 from = 該 span 的現型別，
+如 ORGANIZATION；不存在 from:null 語意）。
+範圍統一（全書一致的修正）用 scope=global；僅該處適用用 scope=local。
+confidence 為 0~1 的小數：你對這條修正的確信度；低於門檻的修正只記錄供人工檢視，不會自動套用。
+僅輸出 JSON：
+{"fixes":[{"kind":"pos|ner","target":"源文詞","from":"現標注","to":"修正後標注",
+  "occurrences":[{"chapter":整數,"text_index":整數,"segment_index":整數,"token":整數}],
+  "scope":"global|local","confidence":0~1,"comment":"修正理由"}]}
+沒有修正時輸出 {"fixes":[]}。\
+""")
+
+NER_POS_REFINE_USER = Template("""\
+【可用 POS 標籤（白名單提示，非窮舉）】
+$tagset_hint
+
+【待審標注】（章 $chapter，共 $n 段）
+$segments
+
+請審校全部標注並輸出 JSON：{"fixes":[...]}。\
+""")
+
 BACKTRANSLATE_SYSTEM = Template("""\
 你是守序中立陣營的回译译者。用第一性原則、對抗性審查、思維鍊推理來把给定的$dst_label译文回译成$src_label，只看$dst_label、忠实表达其含义，输出 JSON：
 {"backtranslations":["...",...]}，长度与输入一致。\
@@ -527,6 +561,8 @@ _DEFAULTS = {
     "glossary_history_user": GLOSSARY_HISTORY_USER,
     "glossary_refine_system": GLOSSARY_REFINE_SYSTEM,
     "glossary_refine_user": GLOSSARY_REFINE_USER,
+    "ner_pos_refine_system": NER_POS_REFINE_SYSTEM,
+    "ner_pos_refine_user": NER_POS_REFINE_USER,
     "backtranslate_system": BACKTRANSLATE_SYSTEM,
     "backtranslate_user": BACKTRANSLATE_USER,
     "consistency_system": CONSISTENCY_SYSTEM,

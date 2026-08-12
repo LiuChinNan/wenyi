@@ -5,11 +5,48 @@
 > EOS 模型選擇）、T01（sidecar 契約 [定]，句界是 sidecar 分析的第二投影）。
 > 複雜任務：start 前需 `design.md` + `implement.md`。
 >
-> **v9 對照（2026-08-12，meta 方向糾正後）**：本任務方向**不變**（EOS 句界能力
-> 仍可延後，不阻塞 v9 命令層）。v9 的 `review-nlp --sentence S` 用**現有
-> segment_ref**（`ch{N}-text{M}`，review_loop.py:751），**不綁 EOS**；若本任務
-> 完成 EOS 句界，`--sentence` 可選用語言學句界細分，但非首版必要。方向糾正
-> 完整軌跡見 `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §0.3。
+> **版本狀態（2026-08-12）：v12 CURRENT**。本任務是 **EOS 句界能力**任務，**與
+> v12 三硬改正交**——v12 只改 corrections 載體（pos.json/ner.json → corrections
+> .json 單檔）、sidecar 寫入者（只讀 raw，僅 HanLP runner）、overlay 形式（消費
+> 端即時純函數不落盤），**不影響「句界切分」能力本體**。但本任務引用 sidecar /
+> T03 契約時**需對齊 v12**（sidecar 只讀 raw、寫入者僅 HanLP runner、overlay
+> 消費端即時純函數不落盤、corrections.json 單檔合一；見 Background 因果段）。
+> EOS 句界能力**不綁首版**：`--sentence` 定位用現有 segment_ref，無需 EOS
+> （見下方主上原話 + 決策軌跡）。
+
+## 主上原話（--sentence 定位需求 + EOS 延後依據，勿轉述）
+
+> **主上 6 步規格第 5 步**（意圖原典 §0.3，一字不改）：「Use `review-nlp`
+> command to review/refine POS /NER by chapter or by stance with arg to
+> override confidence level upper.」——主上規格只要求 **by chapter or by
+> stance** 定位，**未要求語言學句界（EOS）**。這是本任務「`--sentence` 用
+> 現有 segment_ref 即可定位」的上游需求。
+
+> **主上定案 1A+1B**（意圖原典 §0.4，meta prd 定案）：「by stance = by
+> sentence + by paragraph 都要」：`--sentence S` 用**現有 segment_ref**
+> `ch{N}:text{M}:seg{K}`（現有標注即有，沿 review_evidence.py:40-57
+> SegmentRef.ref）；`--paragraph P` 用章內 text_segments 連續塊。
+
+> **EOS 延後定案（主上定案，meta prd/design 2026-08-12）**：EOS 句界**不綁
+> 首版**。現行句子切分是 regex（`ingest/segmenter.py:25`）+ 字數上限
+> `max_chars_per_segment`（1200），`--sentence` 用 SegmentRef 即可定位，無需
+> 語言學句界。本任務（EOS 句界能力）**可延後**，不阻塞 meta 命令層交付。
+
+## 決策軌跡（EOS 句界為何可延後）
+
+- **選了什麼**：`--sentence` 定位用**現有 segment_ref**（`ch{N}:text{M}:seg{K}`，
+  現有標注即有，不綁 EOS）；EOS 句界能力（本任務）**降為可延後的進階優化**，
+  非 review-nlp 定位的前置依賴。
+- **否決了什麼**：否決「`--sentence` 需先有語言學句界才能用」的假設——主上
+  6 步規格第 5 步（by stance）本就可用既有 segment 定位，不必等 EOS。
+- **為什麼**（主上定案）：現行句子切分（regex + 字數上限）已足以支撐
+  `--sentence` 定位；EOS 是「翻譯網格下探到語言學句子」的進階目標，不綁首版
+  即不阻塞 meta 命令層交付。
+- **代價**：翻譯網格暫時維持「字數段」粒度，batch 對齊 / glossary 抽取享受
+  不到語言學句邊界；本任務完成後 `--sentence` 可選用 EOS 細分，但非首版必要。
+- **版本演進**：v9 `--sentence ch{N}-text{M}`（review_loop.py:751）→ **v12
+  `ch{N}:text{M}:seg{K}`**（SegmentRef 同構；v9 格式為 Oracle 對抗性修正，
+  見 T08 prd Background 定案 1A+1B）。
 
 ## Goal
 
@@ -29,7 +66,7 @@
   - **EOS 設定/模型變動** → `source_digest` **不變** → 需由 **composite `analyzer_id`**（模型身分含 EOS 組件）或本 task 的 **analysis/rebuild fingerprint** 失效舊句界。
   - **sentence-boundary 欄位首次加入 sidecar 時** → 遞增 `NLP_SCHEMA_VERSION`（runstore.py:34），舊檔視為過期重跑。
   - 此因果必須寫死在設計中，避免「換 EOS 模型後舊句界被當有效」的靜默誤用（與 T01 契約同源的精神：校驗不符即重跑）。
-  - **v9 注意（2026-08-12）**：v9 的 `NLP_SCHEMA_VERSION` 維持 V1 **不遷移**（confidence/provenance 留 correction ledger，sidecar 是衍生投影——見 meta design.md §3、§7）。本任務若新增 sentence-boundary 欄位，需與 T03（ledger/overlay owner）協商版本遞增與 overlay 重建順序，避免與 v9「sidecar 寫入者限 HanLP runner（baseline）+ overlay（覆寫）」契約衝突。
+   - **v12 注意（2026-08-12，主上定案 A 後）**：`NLP_SCHEMA_VERSION` 維持 V1 **不遷移**（confidence/provenance 留 **corrections.json**，sidecar = **只讀 raw baseline**，寫入者**僅 HanLP runner**；overlay = 消費端即時純函數**不落盤**——見 flow-diagrams.md v12、glossary-guidelines.md §6、meta design）。本任務若新增 sentence-boundary 欄位，需與 T03（corrections/overlay owner）協商版本遞增與 overlay **即時套用**（消費端純函數，**非落盤重建**）的協調順序，避免與 v12「sidecar 只讀 raw，寫入者僅 HanLP runner，overlay 消費端純函數不落盤」契約衝突。
 
 ## Requirements（待設計確認）
 
@@ -50,7 +87,9 @@
 - [ ] 模型不可用時自動 fallback 現有 regex，行為不退化。
 - [ ] 翻譯輸出網格粒度為句子級；對齊保證（等長/批內）不破壞。
 - [ ] 新增離線/單元測試覆蓋句分割路徑 + fallback。
-- [ ] **v9 相容**：sentence-boundary 欄位加入不破壞 V1 sidecar 契約與 overlay 重建（與 T03 協商版本遞增）
+- [ ] **v12 相容**：sentence-boundary 欄位加入不破壞 V1 sidecar 契約（只讀 raw、
+      寫入者僅 HanLP runner）與 overlay 即時套用（消費端純函數不落盤）；與 T03
+      協商版本遞增（加入時遞增 `NLP_SCHEMA_VERSION`，舊檔視為過期重跑）
 
 ## 依賴
 
@@ -65,3 +104,21 @@
 - **D6 — sentence boundary 作為 source analysis 的第二投影**：句界是同一源文分析的第二個投影，不是新狀態。本 task 擴展 sidecar record 的 sentence-boundary capability（**加入時遞增 `NLP_SCHEMA_VERSION`**）；消費與失效遵循 T01 digest 契約（源文變 → digest 變 → 重建；EOS 設定變 → `analyzer_id`/fingerprint 失效）；保持 `Document→Chapter→Segment` 對齊。
 - 依賴：`r18-resume-nlp`（sidecar 契約 owner）先定型 record + digest——**已落地 [定]（2026-08-11）**，本 task 在契約之上擴展 sentence boundary 欄位（契約版本遞增 `NLP_SCHEMA_VERSION`，runstore.py:34）。
 - 來源：`ora-1 / ses_0141ffbceffea8NLYkaHmZNSDI`。
+
+---
+
+## Appendix A — DEPRECATED v9 對照（2026-08-12，meta 方向糾正 + v12 對齊後）
+
+> Deprecated by v12（2026-08-12，主上定案 A 後）。保留決策軌跡，不刪。
+
+- **v9 `--sentence` 格式**：`ch{N}-text{M}`（review_loop.py:751）。**v12 修正為
+  `ch{N}:text{M}:seg{K}`**（SegmentRef.ref 同構，review_evidence.py:40-57；
+  v9 格式為 Oracle 對抗性修正，見 T08 prd Background 定案 1A+1B）。本任務若
+  EOS 完成後讓 `--sentence` 可選用語言學句界細分，仍沿用 SegmentRef 定位格式。
+- **v9 「overlay 重建 sidecar」語意**：本任務早期版本曾以「overlay 重建」描述
+  消費端套用。**v12 改為「overlay 消費端即時純函數不落盤」**——sidecar 只讀
+  raw，寫入者僅 HanLP runner；不得把 overlay 誤讀為落盤重建 sidecar
+  （違者 = v9 復辟，見 T03 research 意圖原典 §8 警示）。
+- **v9 「V1 相容」AC 措辭**：早期 AC 寫「v9 相容」。v12 對齊後改為「v12 相容」
+  （見 Acceptance Criteria），指 sidecar V1 契約不遷移 + overlay 即時套用語意，
+  非 v9 載體。

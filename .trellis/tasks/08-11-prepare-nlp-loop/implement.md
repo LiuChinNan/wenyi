@@ -1,101 +1,210 @@
 # prepare-nlp 命令家族執行計畫（implement.md）
 
-> Meta task: 08-11-prepare-nlp-loop。
+> Meta task: `08-11-prepare-nlp-loop`。
 >
-> **版本狀態（2026-08-12）：v9 CURRENT / v3 DEPRECATED**。
-> 方向糾正後執行計畫同步 v9：命令面從 3 命令（prepare-nlp / prepare-nlp-review /
-> prepare-nlp-set + TSX lexicon + freeze）改為 **prepare-nlp / review-nlp +
-> translate 吃標注**，SSOT 從雙源改為 **correction ledger**。v3 執行計畫全文
-> 保留於 **Appendix A（DEPRECATED）**。設計依據：`design.md`（v9）+
-> `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`（意圖原典）。
+> **版本狀態（2026-08-12）：v12 CURRENT / v9, v3 DEPRECATED**。
+> 現況一句話：執行計畫已對齊 **v12**——corrections.json 單檔合一 SSOT、sidecar
+> 只讀 raw baseline、overlay 消費端即時純函數不落盤、review-nlp 只寫
+> corrections.json、T09 接線傳 threshold kwarg。
+>
+> 前序版本軌跡：
+> - **v3（DEPRECATED）**：3 命令 + TSX lexicon + freeze + HanLP dict 注入。
+> - **v9（DEPRECATED，本文檔舊主體）**：prepare-nlp / review-nlp + 雙檔
+>   ledger（pos.json/ner.json）+ overlay 覆寫 sidecar 重建。
+> - **v12（CURRENT，本文檔現主體）**：v9 被 Oracle P0 + 主上「why so many json」
+>   推翻後的三處硬改。v9 全文保留於 **Appendix A（DEPRECATED，Deprecated by
+>   v12）**，不刪決策軌跡。
+>
+> 設計依據：`design.md`（v12）+ `08-10-T03-glossary-llm-loop/research/
+> pos-llm-fix-design.md`（意圖原典 §8 v12）+ `flow-diagrams.md`（v12）。
+> T03（08-10-T03-glossary-llm-loop）已 v12 落地核心碼。
 
-## 依賴順序總覽（v9）
+## 依賴順序總覽（v12）
 
 ```
 Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約：schema_version/digest/analyzer id + 補跑）── 必等（已落地 2026-08-11）
 Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等（已落地 2026-08-12）
-Gate C: 08-10-T03-glossary-llm-loop 完成（correction ledger + LLM 修正 + overlay + translator 吃標注）── 必等（in_progress）
+Gate C: 08-10-T03-glossary-llm-loop 完成（★ v12 核心：corrections API + refine.py + prepare-nlp/review-nlp 主體）── 已 v12 落地（收尾）
 Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層（--sentence 用現有 segment_ref）
-Gate E: 08-11-T05-nlp-lexicon 完成（correction ledger 資料層模組）── 命令層地基，必等
+Gate E: 08-11-T05-nlp-lexicon 完成（corrections 資料層模組，與 T03 ledger.py 同模組收斂）── 命令層地基，必等
 Gate F: 08-11-T06 prepare-nlp-cmd / T08 prepare-nlp-review ── 命令層（T07 DEPRECATED 不實作）
+Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + threshold kwarg）── 必等
 ──► meta 整合（本任務 Phase 5）
 ```
 
-> **分解註記（2026-08-12，v9）**：原 Phase 1-4 執行內容隨 v9 重新映射——
-> Phase 1（lexicon 模組）→ T05 re-scope 為 ledger 資料層；Phase 2（prepare-nlp
-> 命令）→ T06 re-scope；Phase 3（prepare-nlp-set）→ **T07 DEPRECATED 不實作**；
-> Phase 4（prepare-nlp-review）→ T08 re-scope 為 review-nlp。本 meta 保留：
-> Phase 0 連結 + Phase 5 整合收尾。
+> **分解註記（2026-08-12，v12）**：原 v9 Phase 1-4 執行內容已隨 v12 重新映射——
+> Phase 1（corrections 資料層）→ T05 + T03 ledger.py corrections API；Phase 2
+> （prepare-nlp 命令）→ T06；Phase 3（prepare-nlp-set）→ **T07 DEPRECATED 不實作**；
+> Phase 4（review-nlp 命令）→ T08；translator 消費標注 → **T09（overlay 即時純
+> 函數接線 + threshold kwarg）**。T03 已 v12 落地核心碼，本 meta 保留 Phase 0
+> 連結 + Phase 5 整合收尾。
 
-## 執行 Checklist（v9）
+## 執行 Checklist（v12）
 
 ### Phase 0：介面凍結與連結
-- [x] `task.py add-subtask 08-11-prepare-nlp-loop <child>`（8 個：T01-T08——已完成連結，2026-08-11 核實）
-- [x] 把 design.md §5 介面契約寫入各 child prd.md（v9 映射已同步，2026-08-12）
-- [ ] 驗證：`task.py list` 顯示 8 個 subtask 關係
+- [x] `task.py add-subtask 08-11-prepare-nlp-loop <child>`（8 個：T01-T08 +
+      T09——已完成連結，2026-08-11/12 核實）
+- [x] 把 design.md §5 介面契約寫入各 child prd.md（v12 映射已同步，2026-08-12）
+- [ ] 驗證：`task.py list` 顯示 subtask 關係
 
-### Phase 1：correction ledger 資料層 → **T05-nlp-lexicon（RE-SCOPE）**
-- [ ] ledger 模組（`trans_novel/nlp/ledger.py`）：pos.json / ner.json 讀寫
-  （`{schema_version:1, revision, entries:[{target, pos|ner, from, occurrences,
-  scope, confidence, comment, source, updated_at}]}`）
-- [ ] upsert 語意：同 target+occurrence 衝突 → 高 confidence 勝，低者記 comment；
-  revision+1；原子寫
-- [ ] low-conf 查詢（confidence < 門檻，供 `--show-low`）+ scope=global 條目列舉
-  （供 dict_tags 投影）
-- [ ] 驗證：手動建立/更新/衝突/降 confidence → 檔案內容正確、revision 遞增
+### Phase 1：corrections 資料層 → **T05-nlp-lexicon + T03 ledger.py（corrections API）**
+- [ ] **corrections.json 單檔合一**（取代 v9 pos.json/ner.json 雙檔）：
+  `load_corrections(path) -> dict`（缺檔 → `{schema_version:1, revision:0,
+  refined:{}, entries:[]}`；**對已存在檔一次嚴格校驗 schema_version/revision/
+  refined/entries 型別，不符 → `ValueError("invalid_corrections:<reason>")`，
+  不 setdefault 寬容**，P1-5）
+- [ ] `upsert_entry(corrections, entry)`：revision+1；同 target+kind+occurrence
+  衝突 → 高 confidence 勝，低者記 comment（occurrence key = chapter+kind+
+  text_index+segment_index+token）；原子寫（write_json_atomic）
+- [ ] `mark_refined`/`is_refined`（**P1-2：kinds + source_digest 全匹配才視為
+  已 refined**；缺 digest 舊 record → 未 refined）
+- [ ] `list_low_confidence(corrections, threshold)`（--show-low 用）
+- [ ] `to_dict_tags_projection(corrections, threshold=0.9)`（T06 投影：
+  word→tag 純映射；**僅 scope=global 且 conf ≥ 門檻入投影**；含 threshold kwarg）
+- [ ] `write_corrections(path, corrections)`
+- [ ] **移除 v9 ledger 的 `applied: bool` 偏差**（applied 分類移到 apply_fixes，
+  門檻政策與儲存分離）
+- [ ] 驗證：手動建立/更新/衝突/降 confidence → 檔案內容正確、revision 遞增；
+  `tests/test_corrections.py`（取代 v9 test_ledger.py）全綠：空 / upsert
+  revision / 衝突裁定 / low-conf 過濾 / refined 綁 digest / 投影（global 入、
+  local 不入、threshold 過濾）/ 單檔合一（pos+ner 同檔靠 kind）
 
-### Phase 2：`prepare-nlp` 命令 v9 → **T06-prepare-nlp-cmd（RE-SCOPE）**
+### Phase 2：`prepare-nlp` 命令 v12 → **T06-prepare-nlp-cmd（RE-SCOPE）**
 - [ ] cli.py 新命令 `prepare-nlp <book> [--confidence X]`（`_prepare_impl` nlp 分支獨立）
-- [ ] HanLP tok/pos/ner per chapter（現有 runner 邏輯不改）
+- [ ] HanLP tok/pos/ner per chapter（現有 runner 邏輯不改）→ **sidecar raw
+  （只讀，不覆寫）**
 - [ ] LLM 修正 pass（kind=pos，tier = config refine_tier）：source + HanLP 標注 +
-  tagset 白名單 → fixes[]（必帶 occurrence/from/to/scope/confidence）
-- [ ] 套用規則：conf ≥ 門檻寫 ledger（upsert）；< 門檻留 ledger 帶 key 不套用；
-  scope=global 升 dict_tags 投影（word→tag 純映射，Oracle #2）
-- [ ] overlay 重建 `apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)`：
-  從 ledger 確定性重建 sidecar 標注；lexical_evidence 重聚
-- [ ] 冪等（Oracle review 2026-08-12 修正——**digest skip ≠ refine 已跑**）：
+  tagset 白名單 → fixes[]（必帶 occurrence 雙 key/from/to/scope/confidence）
+- [ ] 套用規則：conf ≥ 門檻寫 corrections（upsert）；< 門檻留 corrections 帶 key
+  不套用；scope=global 升 dict_tags 投影（word→tag 純映射，T06 注入端）
+- [ ] **不 overlay 寫回 sidecar**（**v12 硬改①：刪除 v9 的
+  `save_nlp_chapter(apply_pos_ner_overlay(...))`，cli.py 608-610 位址已清）**
+- [ ] **C1′ cloud allowlist**：refine 前校驗 llm.provider 為 cloud；
+  ollama/vllm/fake 須 `--force` 才允許（否則拒絕）
+- [ ] 冪等（**兩層**）：
   - HanLP 標注層：sidecar digest 未變 → 跳過該章重標註（runstore.py:304 既有）
-  - **LLM refine 層：不得以 sidecar digest 判斷**——既有有效 sidecar（如
-    `prepare --nlp` 產出、尚未跑過 LLM refine）digest 不變但仍需完成全書 LLM
-    pass。**須有 per-chapter refine provenance**：ledger 或 `nlp/` 記錄每章
-    「已 refine（revision + 章指紋）」，skip 條件 = digest 未變 **且** 該章
-    已 refine；`--force` 強制重跑 refine
-  - 驗證：拿一個只有 sidecar（無 ledger refine 記錄）的書 → `prepare-nlp`
-    → 該章仍執行 LLM pass 並寫 ledger；重跑 → 真 skip
-- [ ] 驗證：`uv run trans-novel prepare-nlp sample_ja` → sidecar 生成 + ledger
-  pos.json 寫入（含 occurrence/confidence）；重跑 skip；low-conf 條目不套用
+  - **LLM refine 層：以 corrections `refined[chapter]`（kinds + source_digest
+    全匹配，P1-2）判斷**——既有有效 sidecar（如 `prepare --nlp` 產出、尚未跑過
+    LLM refine）digest 不變但仍需完成全書 LLM pass；`--force` 強制重跑 refine
+    （cli.py:712 `skip_refined=not force`）
+  - 驗證：拿一個只有 sidecar（無 corrections refine 記錄）的書 → `prepare-nlp`
+    → 該章仍執行 LLM pass 並寫 corrections；重跑 → 真 skip；--force → 重跑
+- [ ] 無正文章（表紙/目次，無 tok 段）跳過 LLM pass（sidecar 仍產，僅跳 LLM）
+- [ ] 驗證：`uv run trans-novel prepare-nlp sample_ja` → sidecar 生成（不覆寫）
+  + corrections.json 寫入（含 occurrence/confidence）；重跑 skip；low-conf
+  條目不套用
 
 ### Phase 3：`prepare-nlp-set` → **T07（DEPRECATED，不實作）**
 - [ ] ~~list / confirm / freeze / unfreeze~~ —— v9 方向作廢，不建此命令
 - [ ] 替代：低 confidence 走 `review-nlp --show-low`（COMMENT 機制，C6）
 
-### Phase 4：`review-nlp` 命令 → **T08-prepare-nlp-review（RE-SCOPE）**
+### Phase 4：`review-nlp` 命令 v12 → **T08-prepare-nlp-review（RE-SCOPE）**
 - [ ] cli.py 新命令 `review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`
-- [ ] 範圍解析：chapter / sentence（segment_ref `ch{N}-text{M}`）/ paragraph
-  （text_segments 連續塊，沿 _pack_contiguous L2929 包裝；CLI 顯示段落序）
-- [ ] LLM refine（kinds=["pos","ner"]）→ apply_fixes（同 Phase 2 規則）
-  → overlay 重建 → 印 diff（from→to + confidence + comment + occurrence）
-- [ ] `--show-low`：掃 ledger 列 confidence < 門檻條目
+- [ ] 範圍解析：chapter / sentence（segment_ref **`ch{N}:text{M}:seg{K}`**，
+  沿 review_evidence.py:140 segment_ref）/ paragraph（text_segments 連續塊，
+  沿 _pack_contiguous L2929 包裝；CLI 顯示段落序，用「塊 (chunk)」不稱「段」）
+- [ ] LLM refine（kinds=["pos","ner"]）→ apply_fixes（同 Phase 2 規則）→
+  印 diff（from → to + confidence + comment + occurrence）
+- [ ] `--show-low`：掃 **corrections.json** 列 confidence < 門檻條目
+- [ ] **review-nlp 只寫 corrections.json，不碰 sidecar、不碰 chapters**
+  （**v12 硬改**）
 - [ ] `_ask_json` parse 失敗回退預設值（不中斷）；無翻譯 gate
-- [ ] 驗證：`uv run trans-novel review-nlp sample_ja --chapter 0 --sentence ch0-text3`
-  → ledger revision+1、diff 輸出；`--show-low` 列表正確；nlp json 未被直接修改
-  （僅 overlay 重建）
+- [ ] 驗證：`uv run trans-novel review-nlp sample_ja --chapter 0 --sentence
+  ch0:text3:seg17` → corrections revision+1、diff 輸出；`--show-low` 列表正確；
+  **sidecar raw 位元組不變（hash 比對）**
 
 ### Phase 5：整合與收尾（本 meta 直接負責）
 - [ ] 前置：T03/T05/T06/T08 完成（各自驗證通過）
-- [ ] translator 吃標注整合：`_call_batch` 加 nlp_annotations；prompt 加
-  `$nlp_annotations` 區塊；orchestrator 翻譯步驟載入 overlay 後標注
-  （無 sidecar → None 原路退化）
+- [ ] **T09 接線（08-12-translator-nlp-consume）**：orchestrator 翻譯前
+  `load_nlp_chapter(sidecar raw)` + `load_corrections` →
+  `apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.confidence_upper)`
+  （**消費端即時純函數，不落盤、不寫 sidecar**）→ 傳 translator
+  `nlp_annotations=`；無 sidecar → None 原路退化
+- [ ] translator prompt 區塊：user prompt 加 `$nlp_annotations`（【專有名詞
+  對照表】後、【前文譯文】前）；system 加「標注是理解輔助，與語境衝突以語境
+  為準」規則；壓縮格式（`0: ペニス/NR`，無 ner 省略）+ refine_batch_size 上限
+  （**> T09 owns**）
 - [ ] 全書 smoke（Oracle #6 真實驗證）：真實單章 → 單一 span POS 修正 →
-  overlay → 捕獲 prompt → live translate → 主上檢視譯文改善
-- [ ] 收斂測試：一輪 review-nlp 後 revision 無變化 → 停
+  overlay 即時純函數 → 捕獲 prompt → live translate → 主上檢視譯文改善
+- [ ] 收斂測試：一輪 review-nlp 後 corrections revision 無變化 → 停
 - [ ] 既有翻譯流程回歸：glossary extractor 行為不變；無 sidecar 書翻譯正常
 - [ ] ruff + pytest 全綠；`uv run trans-novel --help` 顯示 prepare-nlp / review-nlp
-- [ ] 最後 2.2 全範圍檢查（`.trellis/scripts/get_context.py --mode packages` → 各 package Quality Check）
-- [ ] Phase 3.3 spec update（ledger 契約 + overlay + translator 標注契約寫入
-  .trellis/spec/backend/；flow-diagrams.md 已含 v9 段落）
+- [ ] 最後 2.2 全範圍檢查（`.trellis/scripts/get_context.py --mode packages` →
+  各 package Quality Check）
+- [ ] Phase 3.3 spec update（corrections.json 契約 + sidecar 只讀 + overlay 純
+  函數 + BMESO dict_tags 寫入 `.trellis/spec/backend/`；flow-diagrams.md 已含
+  v12 段落）
 
-## 驗證命令速查（v9）
+## 驗證命令速查（v12）
+
+```bash
+uv run trans-novel prepare-nlp <book> [--confidence X]
+uv run trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]
+uv run trans-novel translate <book>          # overlay 即時純函數套用（T09 接線）
+uv run pytest tests/test_corrections.py tests/test_refine.py tests/test_overlay.py -q
+uv run pytest tests/test_cli.py tests/test_nlp.py -q
+uv run pytest
+uv run ruff check .
+```
+
+## 風險檔案 / 回滾點（v12）
+
+| 風險 | 檔案 | 回滾 |
+|---|---|---|
+| LLM 修正品質不穩 | refine pass | 高 confidence 門檻（0.9）；低 conf 留 corrections 不套用；主上 --show-low 檢視 |
+| 同詞異義誤覆寫 | apply_fixes | occurrence 定位（雙 key）+ from-match 驗證（pos/ner from 皆必填）；僅 scope=global 升投影 |
+| LLM 重跑隨機漂移 | overlay 純函數 | corrections revision + 確定性純函數重建（同標注同輸出，不落盤）|
+| 誤寫 sidecar / V1 違約 | overlay | sidecar 是只讀 raw，重跑 HanLP 即恢復（raw 非資產）；confidence 永不寫 sidecar |
+| 拆回 pos.json/ner.json 雙檔 | ledger.py | corrections.json 單檔合一（違者 = v9 復辟）|
+| translator prompt 變長 | translator | 壓縮格式（`0: ペニス/NR`）+ refine_batch_size 上限 |
+| LLM parse 失敗 | prepare-nlp/review-nlp | `_ask_json` 回退預設值，不中斷 |
+| corrections 併發損毀 / 型別漂移 | ledger.py | 原子寫 + `.run.lock` + load 嚴格校驗（P1-5）；corrections 為 SSOT 可手動編輯 |
+| 本地 LLM 當生產修正源 | refine pass | C1′ cloud allowlist；ollama/vllm/fake 須 --force |
+
+---
+
+## Appendix A（DEPRECATED，2026-08-12）：v9 執行計畫全文
+
+> **Deprecated by v12（2026-08-12，主上定案 A + Oracle P0）**。本附錄為 v9
+> 執行計畫**完整保留（決策軌跡，不刪）**。v9 已作廢，被 v12（本文檔主體）取代。
+> **任何未來 AI session 讀到本附錄時必須知道：這是歷史執行計畫，不是現行計畫。**
+> v9 作廢原因：Oracle 裁 P0（overlay 覆寫唯一 raw baseline）+ 主上否決
+> 「why so many json」（pos.json/ner.json 雙檔過多）。v12 改 corrections.json
+> 單檔 + sidecar 只讀 + overlay 消費端即時純函數。
+
+### v9 依賴順序總覽
+
+```
+Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約）── 必等（已落地 2026-08-11）
+Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等（已落地 2026-08-12）
+Gate C: 08-10-T03-glossary-llm-loop 完成（correction ledger + LLM 修正 + overlay + translator 吃標注）── 必等（in_progress）
+Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層
+Gate E: 08-11-T05-nlp-lexicon 完成（correction ledger 資料層模組）── 命令層地基，必等
+Gate F: 08-11-T06 prepare-nlp-cmd / T08 prepare-nlp-review ── 命令層（T07 DEPRECATED 不實作）
+──► meta 整合（本任務 Phase 5）
+```
+
+### v9 執行 Checklist
+
+- **Phase 0**：介面凍結與連結（與 v12 同，已完成）
+- **Phase 1：correction ledger 資料層 → T05**：ledger 模組（pos.json/ner.json
+  雙檔讀寫 `{schema_version:1, revision, entries:[{target, pos|ner, from,
+  occurrences, scope, confidence, comment, source, updated_at}]}`）；upsert 衝突
+  裁定 + revision+1；low-conf 查詢 + scope=global 列舉；原子寫
+- **Phase 2：`prepare-nlp` 命令 v9 → T06**：cli.py `prepare-nlp`；HanLP 標注；
+  LLM 修正 pass（kind=pos）；套用規則寫 ledger；**overlay 重建
+  `apply_pos_ner_overlay(sidecar, ledger_pos, ledger_ner)`（從 ledger 確定性
+  重建 sidecar 標注，lexical_evidence 重聚）**；冪等兩層（digest skip ≠ refine
+  已跑；per-chapter refine provenance；--force）
+- **Phase 3：`prepare-nlp-set` → T07（DEPRECATED，不實作）**
+- **Phase 4：`review-nlp` 命令 → T08**：cli.py `review-nlp`；範圍解析
+  （chapter / sentence `ch{N}-text{M}` / paragraph）；LLM refine（pos+ner）→
+  apply_fixes → **overlay 重建** → 印 diff；--show-low 掃 ledger
+- **Phase 5：整合與收尾**：translator 吃標注（`_call_batch` 加 nlp_annotations；
+  prompt 加區塊；orchestrator 載入 overlay 後標注）；全書 smoke；收斂測試；
+  extractor 回歸；ruff + pytest 綠
+
+### v9 驗證命令速查
 
 ```bash
 uv run trans-novel prepare-nlp <book> [--confidence X]
@@ -105,7 +214,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-## 風險檔案 / 回滾點（v9）
+### v9 風險檔案 / 回滾點
 
 | 風險 | 檔案 | 回滾 |
 |---|---|---|
@@ -119,14 +228,14 @@ uv run ruff check .
 
 ---
 
-## Appendix A（DEPRECATED，2026-08-12）：v3 執行計畫全文
+### v9 的 Appendix A（DEPRECATED，2026-08-12）：v3 執行計畫全文
 
 > **本附錄為 v3 執行計畫完整保留（決策軌跡，不刪）**。v3 已作廢，被 v9
-> （本文檔主體）取代。**任何未來 AI session 讀到本附錄時必須知道：這是歷史
-> 執行計畫，不是現行計畫**。v3 作廢原因見 `research/pos-llm-fix-design.md` §0.3
-> 第三次糾正（主上親寫 6 步規格）。
+> 取代。**任何未來 AI session 讀到本附錄時必須知道：這是歷史執行計畫，不是
+> 現行計畫**。v3 作廢原因見 `research/pos-llm-fix-design.md` §0.3 第三次糾正
+> （主上親寫 6 步規格）。
 
-### v3 依賴順序總覽
+#### v3 依賴順序總覽
 
 ```
 Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約）── 必等（已落地 2026-08-11）
@@ -138,30 +247,22 @@ Gate F: 08-11-T06 prepare-nlp-cmd / T07 prepare-nlp-set / T08 prepare-nlp-review
 ──► meta 整合（本任務 Phase 5）
 ```
 
-### v3 執行 Checklist
+#### v3 執行 Checklist
 
 - **Phase 0**：介面凍結與連結（與 v9 同，已完成）
-- **Phase 1：source-lexicon 基礎 → T05**：
-  - source-lexicon.tsv 讀寫模組（TSV 3 欄；註解行；原子寫；frozen 標記）
-  - `rebuild_fingerprint` = `hash(source_digest + analyzer_id + dict_identity)`
-  - `upsert_term` 契約小改「existing.target 空 → 直接填充不記 conflict」
-    （store.py:428 前加判斷）
-- **Phase 2：`prepare-nlp` 命令骨架 → T06**：
-  - cli.py `prepare-nlp`；dict 組裝（global 資產 ∪ per-book frozen lexicon）；
-    runner 接受 dictionary；`_PIPE_CACHE` key 含 dictionary 身份
-  - 重建語意：清空 nlp/ 重標註 + glossary.db 錨點增量同步（逐條守則：
-    不存在 insert / target 空 merge / target 非空 SKIP；不清庫、不刪既有 target、
-    冪等）；無 --force 且 rebuild_fingerprint 未變 → skip
-  - 驗證：「クリトリス」不再切散（dict 注入後）
-- **Phase 3：`prepare-nlp-set` → T07**：list / confirm / freeze / unfreeze；
-  文案防禦「confirm 只確認原文詞界，不確認譯法」
-- **Phase 4：`prepare-nlp-review` → T08**：逐章 LLM 讀 nlp json → 候選
-  `{source,type,reason}` 合併入 TSV pending；取證存 nlp/review-<ts>/；
-  不寫回 nlp json
+- **Phase 1：source-lexicon 基礎 → T05**：source-lexicon.tsv 讀寫模組（TSV 3
+  欄；原子寫；frozen 標記）；`rebuild_fingerprint`；`upsert_term` 契約小改
+- **Phase 2：`prepare-nlp` 命令骨架 → T06**：cli.py `prepare-nlp`；dict 組裝；
+  runner 接受 dictionary；`_PIPE_CACHE` key 含 dictionary 身份；重建語意
+  （清空 nlp/ 重標註 + glossary.db 錨點增量同步）；無 --force 且
+  rebuild_fingerprint 未變 → skip
+- **Phase 3：`prepare-nlp-set` → T07**：list / confirm / freeze / unfreeze
+- **Phase 4：`prepare-nlp-review` → T08**：逐章 LLM 讀 nlp json → 候選合併入
+  TSV pending；取證存 nlp/review-<ts>/
 - **Phase 5：整合與收尾**：全書 smoke（① prepare-nlp ② review ③ set confirm
   ④ freeze ⑤ prepare-nlp ⑥ 解凍下一輪）；extractor 回歸；ruff + pytest 綠
 
-### v3 驗證命令速查
+#### v3 驗證命令速查
 
 ```bash
 uv run trans-novel prepare-nlp <book> [--force]
@@ -171,7 +272,7 @@ uv run pytest
 uv run ruff check .
 ```
 
-### v3 風險檔案 / 回滾點
+#### v3 風險檔案 / 回滾點
 
 | 風險 | 檔案 | 回滾 |
 |---|---|---|

@@ -2,14 +2,17 @@
 
 > 術語庫（glossary.db）契約與 R-18 源文錨定設計決策。
 >
-> **v9 補充（2026-08-12）**：本檔新增 §6「correction ledger 與 nlp 標注修正迴路」——v9 方向
-> （LLM 自動修正 POS/NER 標注 + translator 直接吃標注）下，**correction ledger 是修正 SSOT，
-> 與 glossary.db 完全分離**：ledger 不觸 glossary store，glossary 仍只由
-> extractor/refine/resolve/seed 寫入。完整設計見
-> `.trellis/tasks/08-11-prepare-nlp-loop/`（meta，v9）+ `flow-diagrams.md` v9 段落。
-> **心智模型不變**：NLP 標注是源文 lexical-evidence 投影；glossary 是已核准譯法 SSOT；
-> v9 只是讓標注本身可被 LLM 修正（ledger），修正後的標注同時餵 translator（直接吃）
-> 與 extractor（間接通道保留）。
+> **v12 補充（2026-08-12，主上定案 A）**：本檔 §6「corrections.json 與 nlp
+> 標注修正迴路」——v12 方向（LLM 自動修正 POS/NER 標注 + translator 直接吃
+> 標注）下，**corrections.json 是修正 SSOT，與 glossary.db 完全分離**：
+> corrections 不觸 glossary store，glossary 仍只由 extractor/refine/resolve/
+> seed 寫入。**sidecar = 只讀 raw baseline**（HanLP runner 唯一寫入者）；
+> overlay = 消費端即時純函數不落盤。完整設計見
+> `.trellis/tasks/08-10-T03-glossary-llm-loop/`（v12）+ `flow-diagrams.md`
+> v12 段落；舊 v9 契約保留於 §6.7（DEPRECATED）。
+> **心智模型不變**：NLP 標注是源文 lexical-evidence 投影；glossary 是已核准
+> 譯法 SSOT；v12 只是讓標注本身可被 LLM 修正（corrections），修正後的標注
+> 同時餵 translator（直接吃）與 extractor（間接通道保留）。
 
 ---
 
@@ -313,11 +316,19 @@ def validate_term_claim(
 
 ---
 
-## 6. correction ledger 與 nlp 標注修正迴路（v9，2026-08-12）
+## 6. corrections.json 與 nlp 標注修正迴路（v12，2026-08-12 主上定案 A）
 
-> 來源：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`（意圖原典）+ meta
-> `08-11-prepare-nlp-loop/`（v9）。**本節是 v9 方向的核心契約，與本檔 §1-5 正交**：
-> §1-5 管「詞怎麼譯」（glossary SSOT）；本節管「源文標注怎麼修」（correction ledger SSOT）。
+> 來源：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`（意圖原典，
+> §8 v12 定案）。**本節是 v12 方向的核心契約，與本檔 §1-5 正交**：
+> §1-5 管「詞怎麼譯」（glossary SSOT）；本節管「源文標注怎麼修」
+> （**corrections.json 修正 SSOT**）。
+>
+> **v12 三處硬改**（主上定案 A + Oracle P0）：
+> ① **sidecar = 只讀 raw baseline**（HanLP runner 唯一寫入者，永不覆寫）；
+> ② pos.json/ner.json 雙檔 → **corrections.json 單檔合一**（entries 帶 `kind`）；
+> ③ `apply_pos_ner_overlay` = **消費端（translate）即時純函數，不落盤**。
+> 完整決策軌跡見意圖原典 §8（v10 標 DEPRECATED，v12 於 §8 追加）；舊 v9
+> 契約全文保留於本節 **§6.7（DEPRECATED）**，不刪。
 
 ### 6.1 為什麼需要（第一性）
 
@@ -328,36 +339,61 @@ def validate_term_claim(
   POS/NER + confidence 覆蓋）→ `translate` 重譯。
 - **底層約束 C1-C6**（意圖原典 §0.2）：不信任本地 LLM / 不信任 HanLP 標注 /
   主上只看譯文 / LLM 不審譯文 / fixer 全自動 / 低 confidence 走 COMMENT 機制。
+- **價值排序（主上原話）**：NLP(60) < LLM auto-fix(80) < **主上續修(100)**。
+  HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的是 LLM（cloud）**；
+  設計核心 = 讓主上續修順暢（`--show-low` 列低信心項 → 主上手改
+  corrections.json，同 glossary resolve 精神）。
 
-### 6.2 correction ledger（修正 SSOT）
+### 6.2 corrections.json（修正 SSOT，[定]）
 
-- 位置：`state/<book>/nlp/pos.json` + `ner.json`（每書一本，沿 glossary.db per-book 模式）。
-- 結構：`{schema_version:1, revision:N, entries:[{target, pos|ner, from,
-  occurrences[{chapter,segment,token}], scope(global|local), confidence, comment,
-  source, updated_at}]}`（完整契約見 `flow-diagrams.md` v9 圖 2）。
-- **與 glossary.db 的關係：零耦合**。ledger 不 import glossary store、不寫入；
-  glossary 仍只由 extractor/refine/resolve/seed 寫入（§Overview + §3 治理不變）。
-  v3 曾設計的「glossary 錨點增量同步」已作廢（見 meta prd.md Appendix A）。
-- **sidecar = 衍生投影**：`nlp/ch{N}.nlp.json`（V1，[定]）寫入者限兩類——
-  HanLP runner（raw baseline）與 overlay（覆寫為修正後產物）；
-  confidence/provenance 永不寫 sidecar（Oracle #1：V1 schema 不遷移）
+- 位置：`state/<book>/nlp/corrections.json`（**單檔，POS+NER 合一**，取代 v9
+  pos.json/ner.json 雙檔；每書一本，沿 glossary.db per-book 模式）。
+- 結構：`{schema_version:1, revision:N, refined:{chapter:{kinds, revision,
+  source_digest, updated_at}}, entries:[{kind, target, from, to, occurrences
+  [{chapter,text_index,segment_index,token}], scope(global|local), confidence,
+  comment, source, updated_at}]}`（完整契約見 `flow-diagrams.md` v12 圖 2）。
+- **與 glossary.db 的關係：零耦合**。corrections 不 import glossary store、不
+  寫入；glossary 仍只由 extractor/refine/resolve/seed 寫入（§Overview + §3
+  治理不變）。v3 曾設計的「glossary 錨點增量同步」已作廢。
+- **sidecar = 只讀 raw baseline**：`nlp/ch{N}.nlp.json`（V1，[定]）寫入者
+  **僅 HanLP runner**；apply_fixes / overlay / review-nlp **不得寫**。
+  confidence/provenance 永不寫 sidecar（Oracle #1：V1 schema 不遷移）。
+- **refined[chapter] 綁 source_digest（P1-2）**：LLM refine 冪等以
+  kinds + source_digest **全匹配**判斷；源文變更（HanLP 重跑 sidecar、digest
+  變）→ 舊 record 不匹配 → LLM refine 重跑；缺 digest 的舊 record 亦視為
+  未 refined（`ledger.is_refined` / `mark_refined`）。
+- **NER from 必填（P1-1）**：NER 修正只能改**既有 span 的型別**（不能新增/
+  刪除 span——span 邊界無法僅憑 token index 重建）；`from:null` 由
+  `RefineOutputError` 拒絕，prompt 亦不再聲稱 from:null 可修 false negative。
+  NER label space = sidecar 現有 msra **span 標籤**（PERSON / LOCATION /
+  ORGANIZATION / DATE / TIME / GPE，實測 HanLP 輸出），**不是 BIO token
+  標籤**（B-ORG/I-ORG 不得使用）。
 
 ### 6.3 套用規則（prepare-nlp 與 review-nlp 共用，全自動 C5）
 
 - confidence ≥ 門檻（config `confidence_upper`，default 0.9；`--confidence X` 覆蓋）
-  → 寫 ledger（upsert，revision+1；同 target+occurrence 衝突 → 高 confidence 勝，
-  低者記 comment）
-- confidence < 門檻 → 留 ledger 帶 key，**不套用**（`review-nlp --show-low` 掃描，
-  COMMENT 機制，C6）
-- scope=global 且無歧義 → 全域條目（T06 生成 dict_tags word→tag 純映射）；
+  → 寫 corrections（upsert，revision+1；同 target+kind+occurrence 衝突 →
+  高 confidence 勝，低者記 comment）
+- confidence < 門檻 → 留 corrections 帶 key，**不套用**（`review-nlp --show-low`
+  掃描，COMMENT 機制，C6）
+- scope=global 且無歧義 → 全域條目（T06 生成 dict_tags 投影，**NER 用
+  BMESO 標注集 + N-gram key**——主上 2026-08-12 定案；見
+  `flow-diagrams.md` 圖 2「T06 dict_tags 投影契約」）；
   scope=local → 僅列舉 occurrence 套用（Oracle #3：from-match 驗證防錯位）
+- **load_corrections 嚴格校驗（P1-5）**：對已存在檔一次驗證
+  schema_version / revision / refined / entries 型別，任一不符立即
+  `ValueError("invalid_corrections:<reason>")`，**不做 setdefault 寬容補值**
+  （此檔是主上人工續修入口，隱性型別漂移會延遲到 overlay 才炸）。
 
 ### 6.4 消費鏈（translator 直接吃 + extractor 間接通道保留）
 
 ```
-prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar
-        ├─► translate：orchestrator 讀 sidecar 標注 → translator prompt
-        │     （$nlp_annotations 區塊，assemble/translator.py 新參數）
+prepare-nlp / review-nlp → corrections.json（修正 SSOT）
+        ▼
+translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
+        │   ← 消費端即時純函數（v12：不落盤、不寫 sidecar）
+        ├─► translator prompt（$nlp_annotations 區塊，assemble/translator.py
+        │     新參數；> 實作/測試屬 T09，08-12-translator-nlp-consume）
         └─► extractor：render_nlp_annotations 繼續吃重聚後 lexical_evidence
               （間接通道保留，雙通道皆吃新標注）
 ```
@@ -367,16 +403,38 @@ prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar
 
 ### 6.5 收斂準則
 
-- 主上確認譯文正確 → 停；一輪 review-nlp 後 ledger revision 無變化 → 停；
+- 主上確認譯文正確 → 停；一輪 review-nlp 後 corrections revision 無變化 → 停；
   同 target+occurrence 連續 2 輪同建議仍不滿意 → 主上人工裁定。
 
 ### 6.6 與 §1.8 Evidence-Bound Lexical Claim 框架的關係
 
-- 框架不變：NLP 標注（含 ledger 修正後）= 源文 lexical-evidence 投影；
+- 框架不變：NLP 標注（含 corrections 套用後）= 源文 lexical-evidence 投影；
   extractor/refiner 輸出 = 未授信 lexical claim；`GlossaryTerm` = 唯一核准映射。
-- **v9 新增一層**：correction ledger 修正的是「證據本身」（標注），不是「譯法」；
-  ledger 條目不經過 `validate_term_claim`（那是 glossary 入庫 gate，與 ledger 無關）。
-  兩條 SSOT 通道互不干涉。
+- **v12 新增一層**：corrections 修正的是「證據本身」（標注），不是「譯法」；
+  corrections 條目不經過 `validate_term_claim`（那是 glossary 入庫 gate，
+  與 corrections 無關）。兩條 SSOT 通道互不干涉。
+
+### 6.7 DEPRECATED — v9 correction ledger 契約（2026-08-12）
+
+> **Deprecated by v12（主上定案 A + Oracle P0）**。保留決策軌跡，不刪。
+> v12 與 v9 的差異：pos.json/ner.json 雙檔 → corrections.json 單檔；
+> sidecar 從「可被 overlay 覆寫」→ 只讀 raw；overlay 從「落盤重建」→
+> 消費端即時純函數。**任何「拆回雙檔 / overlay 覆寫 sidecar」的設計都是
+> v9 復辟，不得重引入。**
+
+- v9 位置：`state/<book>/nlp/pos.json` + `ner.json`（每書一本，沿 glossary.db
+  per-book 模式）。
+- v9 結構：`{schema_version:1, revision:N, entries:[{target, pos|ner, from,
+  occurrences[{chapter,segment,token}], scope(global|local), confidence, comment,
+  source, updated_at}]}`（完整契約見 `flow-diagrams.md` v9 圖 2，DEPRECATED）。
+- v9 sidecar 語意：`nlp/ch{N}.nlp.json`（V1，[定]）寫入者限兩類——HanLP
+  runner（raw baseline）與 overlay（覆寫為修正後產物）；confidence/provenance
+  永不寫 sidecar（Oracle #1：V1 schema 不遷移）。
+- v9 消費鏈：`prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar`
+  → translate 吃新標注。
+- **v9 被推翻根因（Oracle P0）**：overlay 覆寫唯一 raw baseline → 無法由
+  ledger 確定性重建 sidecar；from-match 失效。v12 改 sidecar 只讀 + overlay
+  即時純函數解此。
 
 ---
 
@@ -389,8 +447,15 @@ prepare-nlp / review-nlp → ledger 修正 → overlay 重建 sidecar
 - **把 extractor 的 invalid term 當成 abort**：extractor 呼叫點是 `continue` 跳過（自動化批次不中斷）；refiner 呼叫點才讓 `ValueError` 上拋（互動命令明確失敗）。
 - **動 prompts.py:165/:430 的 `$candidates_json`**：那是 glossary_history 模板，與已刪除的 `RefineSuggestion.candidates` 無關。
 - **宣稱 occurrence gate 是 mapping validation**：它只驗證出現性，不驗證映射正確性（oracle §2 row 7）。
-- **v9：correction ledger 觸 glossary store**：ledger 是獨立 SSOT（§6），與 glossary.db 零耦合；任何「ledger 修正同步進 glossary.db」的設計都是 v3 錨點同步的復辟（已作廢）。
-- **v9：直接改 sidecar / 把 confidence 寫進 sidecar**：sidecar 是投影，寫入者
-  限 HanLP runner（raw baseline）與 overlay（覆寫）；confidence/provenance 留
-  ledger（V1 schema 不遷移，Oracle #1）。
-- **v9：把 ledger 條目送去 `validate_term_claim`**：那是 glossary 入庫 gate，與 ledger 無關（§6.6）；ledger 修的是標注，不是譯法。
+- **v12：corrections 觸 glossary store**：corrections 是獨立 SSOT（§6），與
+  glossary.db 零耦合；任何「corrections 修正同步進 glossary.db」的設計都是
+  v3 錨點同步的復辟（已作廢）。
+- **v12：直接改 sidecar / 把 confidence 寫進 sidecar / overlay 覆寫 sidecar**：
+  sidecar = 只讀 raw baseline，寫入者**僅 HanLP runner**；confidence/provenance
+  留 corrections（V1 schema 不遷移，Oracle #1）；overlay 是消費端即時純函數
+  不落盤。任何「overlay 覆寫 sidecar」路徑都是 v9 復辟（§6.7）。
+- **v12：把 corrections 條目送去 `validate_term_claim`**：那是 glossary 入庫
+  gate，與 corrections 無關（§6.6）；corrections 修的是標注，不是譯法。
+- **v12：NER from:null / BIO 標籤**：NER 修正只能改既有 span 型別，from 必填
+  （from:null 由 `RefineOutputError` 拒絕）；label space = msra span 標籤
+  （PERSON/LOCATION/ORGANIZATION/...），**不得用 B-ORG/I-ORG BIO 標籤**（P1-1）。

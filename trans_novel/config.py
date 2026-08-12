@@ -83,6 +83,9 @@ punctuation:
 nlp:
   token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
   token_eos: auto   # auto | yes | no —─ 是否開啟 EOS 句分割（T04 載入/句界）
+  confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
+  refine_tier: strong        # LLM 修正/審校用的模型檔位
+  refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
   # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
   #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
 
@@ -175,6 +178,13 @@ class NlpConfig(BaseModel):
     固定策略（寫死在 code）：語言→預設模型映射表。
     config 只做：開關（auto/yes/no）+ 選模型變體（可選覆寫）。
     模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學）。
+
+    ``confidence_upper``：LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp /
+    review-nlp 共用，review-nlp 可 ``--confidence`` 覆蓋）；低於門檻的
+    修正留 correction ledger 不套用（``--show-low`` 掃描）。
+    ``refine_tier``：LLM 修正/審校用的 model tier。
+    ``refine_batch_size``：每章 LLM refine 的單批段數上限（控制 prompt
+    長度）。
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -182,6 +192,9 @@ class NlpConfig(BaseModel):
     token_mtl: Literal["auto", "yes", "no"] = "auto"
     token_eos: Literal["auto", "yes", "no"] = "auto"
     models: dict[str, str] = Field(default_factory=dict)
+    confidence_upper: float = Field(default=0.9, ge=0.0, le=1.0)
+    refine_tier: Literal["strong", "cheap", "fast"] = "strong"
+    refine_batch_size: int = Field(default=20, ge=1)
 
 
 class Config(BaseModel):

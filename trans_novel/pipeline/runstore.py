@@ -202,6 +202,16 @@ class RunStore:
         """返回 HanLP 源文標註目錄（prepare --nlp 產出，與 chapters/ 並存）。"""
         return os.path.join(self.run_dir, "nlp")
 
+    @property
+    def nlp_corrections_path(self) -> str:
+        """返回修正載體（corrections.json，POS+NER 合一 SSOT）路徑。
+
+        v12（2026-08-12）：取代 v10 的 pos.json/ner.json 雙檔——單一檔、
+        entries 帶 ``kind`` 區分 POS/NER；sidecar（nlp/ch{N}.nlp.json）
+        為只讀 raw baseline，修正一律寫此檔。
+        """
+        return os.path.join(self.nlp_dir, "corrections.json")
+
     def nlp_path(self, ci: int) -> str:
         """返回指定章節的 NLP 標註文件路徑。"""
         return os.path.join(self.nlp_dir, f"ch{ci}.nlp.json")

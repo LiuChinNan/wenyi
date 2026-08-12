@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -20,6 +22,8 @@ from trans_novel.cli import (
 )
 from trans_novel.config import Config
 from trans_novel.ingest.errors import MinerUError
+from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.nlp import ledger
 
 
 class FakeStore:
@@ -404,6 +408,8 @@ class TestCliConfig(unittest.TestCase):
             "prepare",
             "review",
             "qa",
+            "prepare-nlp",
+            "review-nlp",
         ):
             with self.subTest(command=command):
                 with patch(
@@ -638,6 +644,389 @@ class TestWindowsConsoleEncoding(unittest.TestCase):
 
         self.assertEqual(out.calls, [{"encoding": "utf-8", "errors": "replace"}])
         self.assertEqual(err.calls, [{"encoding": "utf-8", "errors": "replace"}])
+
+
+def _make_nlp_store(d: str):
+    """建立含一章（source + 有效 sidecar）與 manifest 的 RunStore。"""
+    from trans_novel.ingest.models import Chapter, Segment
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", "book"))
+    store.save_chapter(
+        Chapter(
+            index=0,
+            title="第一章",
+            segments=[
+                Segment(index=0, source="彼女は微笑んだ。"),
+                Segment(index=1, source="ペニスが痛い。"),
+            ],
+        )
+    )
+    store.save_manifest(
+        {
+            "title": "测试",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [{"index": 0, "title": "第一章", "status": "done"}],
+        }
+    )
+    store.save_nlp_chapter(
+        0,
+        {
+            "chapter": 0,
+            "source_lang": "ja",
+            "analyzer_id": "stub-ja",
+            "schema_version": 1,
+            "source_digest": "abc",
+            "segments": [
+                {"index": 0, "tok": ["彼女", "は"], "pos": ["PN", "P"], "ner": []},
+                {"index": 1, "tok": ["ペニス", "が"], "pos": ["NN", "P"], "ner": []},
+            ],
+            "lexical_evidence": {"nouns": [], "entities": []},
+        }
+    )
+    return store
+
+
+def _write_txt(d: str) -> str:
+    src = os.path.join(d, "novel.txt")
+    with open(src, "w", encoding="utf-8") as f:
+        f.write("彼女は微笑んだ。\nペニスが痛い。\n")
+    return src
+
+
+class TestNlpCliCommands(unittest.TestCase):
+    """prepare-nlp / review-nlp 命令（v12 閉環）路徑測試。
+
+    v12 不變式：sidecar 只讀 raw——兩命令執行前後 sidecar 位元組不變
+    （hash 比對）；修正只寫 corrections.json；review-nlp 不碰 chapters。
+    """
+
+    def _sidecar_digest(self, store):
+        with open(store.nlp_path(0), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+    def _chapter_digest(self, store):
+        with open(store.chapter_path(0), "rb") as f:
+            return hashlib.sha256(f.read()).hexdigest()
+
+    def test_prepare_nlp_command_runs_refine_flow(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            sidecar_before = self._sidecar_digest(store)
+
+            class FakeOrchestrator:
+                def __init__(self, config):
+                    self.config = config
+                    self.client = client
+
+                def prepare_for_translation(self, input_path, **kwargs):
+                    return store
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            ):
+                result = CliRunner().invoke(app, ["prepare-nlp", src, "--force"])
+
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("NLP 標注修正完成", result.output)
+            self.assertIn("处理 1 章", result.output)
+            # 全章 pass（即使無修正）也寫 corrections 並標 refined
+            self.assertTrue(os.path.isfile(store.nlp_corrections_path))
+            corrections = ledger.load_corrections(store.nlp_corrections_path)
+            self.assertTrue(ledger.is_refined(corrections, 0, ["pos"], source_digest="abc"))
+            # v12 硬改：sidecar 只讀，prepare-nlp 不得覆寫
+            self.assertEqual(self._sidecar_digest(store), sidecar_before)
+
+    def test_prepare_nlp_skips_chapters_without_sidecar(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            # 移除 sidecar → 該章跳過（不寫 refined）
+            os.remove(store.nlp_path(0))
+
+            class FakeOrchestrator:
+                def __init__(self, config):
+                    self.config = config
+                    self.client = client
+
+                def prepare_for_translation(self, input_path, **kwargs):
+                    return store
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            ):
+                result = CliRunner().invoke(app, ["prepare-nlp", src, "--force"])
+
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("跳过", result.output)
+
+    def test_prepare_nlp_requires_cloud_provider(self):
+        """C1′：fake（非 cloud）provider 跑 refine 必須 --force，否則拒絕。"""
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            with patch("trans_novel.cli._load_config", return_value=cfg):
+                result = CliRunner().invoke(app, ["prepare-nlp", src])
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("cloud LLM provider", result.output)
+
+    def test_prepare_nlp_force_reruns_refined_chapter(self):
+        """P1-3：--force 名實相符——同時強制重跑 refine（忽略 refined 冪等）。"""
+        cfg = Config.from_dict(
+            {"llm": {"provider": "deepseek", "tiers": {"strong": {"model": "p"}}}}
+        )
+        calls = {"n": 0}
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            return '{"fixes": []}'
+
+        client = FakeClient(handler=handler)
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+
+            class FakeOrchestrator:
+                def __init__(self, config):
+                    self.config = config
+                    self.client = client
+
+                def prepare_for_translation(self, input_path, **kwargs):
+                    return store
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+                patch("trans_novel.cli._validate_api_configuration"),
+            ):
+                # 第一次：無 refined 記錄 → 跑 refine
+                result = CliRunner().invoke(app, ["prepare-nlp", src])
+                self.assertEqual(result.exit_code, 0, result.output)
+                self.assertIn("处理 1 章", result.output)
+                first_calls = calls["n"]
+                self.assertGreaterEqual(first_calls, 1)
+                corrections = ledger.load_corrections(store.nlp_corrections_path)
+                self.assertTrue(
+                    ledger.is_refined(corrections, 0, ["pos"], source_digest="abc")
+                )
+                # 第二次：無 --force → refined 命中 → 跳過 LLM
+                result2 = CliRunner().invoke(app, ["prepare-nlp", src])
+                self.assertEqual(result2.exit_code, 0, result2.output)
+                self.assertIn("跳过", result2.output)
+                self.assertEqual(calls["n"], first_calls)
+                # 第三次：--force → 強制重跑 refine
+                result3 = CliRunner().invoke(app, ["prepare-nlp", src, "--force"])
+                self.assertEqual(result3.exit_code, 0, result3.output)
+                self.assertGreater(calls["n"], first_calls)
+
+    def test_review_nlp_full_book_flow(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch("trans_novel.pipeline.orchestrator.build_client", return_value=client),
+            ):
+                result = CliRunner().invoke(app, ["review-nlp", src, "--force"])
+
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("NLP 審校完成", result.output)
+            self.assertIn("处理 1 章", result.output)
+
+    def test_review_nlp_applies_fixes_and_keeps_sidecar_readonly(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "fixes": [
+                        {
+                            "kind": "pos",
+                            "target": "ペニス",
+                            "from": "NN",
+                            "to": "NR",
+                            "occurrences": [
+                                {"chapter": 0, "text_index": 1, "segment_index": 1, "token": 0}
+                            ],
+                            "scope": "global",
+                            "confidence": 0.97,
+                            "comment": "器官專名",
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        client = FakeClient(handler=handler)
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            sidecar_before = self._sidecar_digest(store)
+            chapter_before = self._chapter_digest(store)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch("trans_novel.pipeline.orchestrator.build_client", return_value=client),
+            ):
+                result = CliRunner().invoke(app, ["review-nlp", src, "--force"])
+
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("ペニス NN→NR", result.output)
+            # 修正寫 corrections.json（單檔、kind 區分）
+            self.assertTrue(os.path.isfile(store.nlp_corrections_path))
+            corrections = ledger.load_corrections(store.nlp_corrections_path)
+            self.assertEqual(len(corrections["entries"]), 1)
+            entry = corrections["entries"][0]
+            self.assertEqual(entry["kind"], "pos")
+            self.assertEqual(entry["to"], "NR")
+            self.assertNotIn("applied", entry)
+            # v12 硬改：review-nlp 不碰 sidecar、不碰 chapters
+            self.assertEqual(self._sidecar_digest(store), sidecar_before)
+            self.assertEqual(self._chapter_digest(store), chapter_before)
+
+    def test_review_nlp_sentence_scope(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch("trans_novel.pipeline.orchestrator.build_client", return_value=client),
+            ):
+                result = CliRunner().invoke(
+                    app, ["review-nlp", src, "--sentence", "ch0:text1:seg1", "--force"]
+                )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("处理 1 章", result.output)
+
+    def test_review_nlp_invalid_sentence_format(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["review-nlp", src, "--sentence", "ch0-text1-seg1"]
+                )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("格式須為", result.output)
+
+    def test_review_nlp_sentence_chapter_conflict(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["review-nlp", src, "--chapter", "1", "--sentence", "ch0:text1:seg1"]
+                )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("衝突", result.output)
+
+    def test_review_nlp_sentence_paragraph_conflict(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["review-nlp", src, "--sentence", "ch0:text1:seg1", "--paragraph", "0"]
+                )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("不能同時", result.output)
+
+    def test_review_nlp_show_low(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            corrections = ledger.empty_corrections()
+            ledger.upsert_entry(
+                corrections,
+                {
+                    "kind": "pos",
+                    "target": "橋",
+                    "to": "NR",
+                    "from": "NN",
+                    "occurrences": [
+                        {"chapter": 0, "text_index": 1, "segment_index": 1, "token": 0}
+                    ],
+                    "scope": "local",
+                    "confidence": 0.5,
+                    "comment": "人名（不確定）",
+                    "source": "prepare-nlp",
+                    "updated_at": "2026-08-12T10:00:00+08:00",
+                },
+            )
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(app, ["review-nlp", src, "--show-low"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("橋", result.output)
+            self.assertIn("confidence 0.5", result.output)
+
+    def test_review_nlp_no_progress(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            from trans_novel.pipeline.runstore import RunStore
+
+            empty_store = RunStore(os.path.join(d, "state", "empty"), create=False)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=empty_store),
+            ):
+                result = CliRunner().invoke(app, ["review-nlp", src])
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("尚無進度", result.output)
 
 
 if __name__ == "__main__":
