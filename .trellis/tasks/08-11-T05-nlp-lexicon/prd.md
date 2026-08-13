@@ -44,13 +44,39 @@
 - NER 修正不需 overlay（dict_tags 已落 sidecar）。
 
 **契約 5：corrections 結構（主上裁示 B）——頂層 key 取代 kind**
+
+**主上原話（一字不改，結構精簡的動機）**：
+
+> 「1. OK, keep only one from or like state/**/ch*.json keep only digest」
+> 「2. why kind 欄位? keep pos / ner key as hint?」
+
+[出處：master-quotes.md §5（HANDOFF_0813_1708 §1.7/§1.8）]
+
+**因果拆解（勿精減為「移除 kind」結論）**：
+1. 主上先要求 **載體極簡**——「keep only one from or like state/**/ch*.json
+   keep only digest」：修正載體要**少欄位、少檔案**（呼應 master-quotes.md §11
+   「Why must splited to so many json?」——keep source + final update state in
+   one json 的精神），欄位越少、人工續修越容易。
+2. 主上再質疑 **`kind` 欄位存在意義**——「why kind 欄位? keep pos / ner key
+   as hint?」：既然 top-level 已經有 `pos` 跟 `ner_dict_tags` 兩個 key，各自
+   語意自明，**不需要再用 `kind` 欄位區分通道**——頂層 key 本身就是 hint。
+   kind 是 v12 單檔合一的殘留（POS+NER 靠 kind 區分），REDESIGN 後頂層拆分
+   使 kind 變多餘，**被否決移除**。
+3. 代價：`kind` 移除 → upsert identity 由 `(kind, target, scope, occurrence)`
+   改為 `(target, scope, occurrence)`（見下方職責變化）；pos/ner 分流由頂層 key
+   承擔。POS 條目**保留 from**（from-match 防錯位，Oracle #3——見契約 4）。
+
 ```json
-{"revision": 7, "refined": {"3": {"revision": 7, "updated_at": "..."}},
+{"revision": 7, "refined": {"3": {"revision": 7, "source_digest": "...", "updated_at": "..."}},
  "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
           "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
           "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
  "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
 ```
+
+> **`refined[chapter].source_digest`（不可省略）**：refined 記錄綁 sidecar identity
+> （Oracle P1-2——源文變更後 LLM refine 被跳過；kinds + source_digest 全匹配才視為
+> 已 refined）。完整欄位見 flow-diagrams.md:112-129。
 - **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
   load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）。API 層
   tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
@@ -121,14 +147,18 @@ v12 之所以把 v9 的 pos.json/ner.json 雙檔合一為 corrections.json，主
 `kind`，拆兩檔是無意義的複雜度。
 
 > **「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入
-> nlp，就是他很快，還比較好。」**
+> nlp，就是他很快，還比較好。fuck you」**
 >
-> **「nlp 很快還比較好但又沒那麼好 60 分而已。LLM REVIEW 修過才 80 分，
-> 我還能續修才重要才 100 分。」**
+> **「nlp，就是很快，還比較好，但又沒有那麼好 60 分而已。重新設計一次。
+> 以 nlp 為主，LLM auto fix 為輔。NLP 初稿一點都不重要。LLM REVIEW 修過
+> 才 80 分，我還能續修才重要，才 100 分。」**
 
-——**價值排序：NLP(60) < LLM auto-fix(80) < 主上續修(100)**。raw 不是資產、
-可重跑可棄；貴的是 LLM（cloud）。**設計核心 = 讓主上續修順暢**——而主上續修
-的入口就是 corrections.json（人工可改、可續修的單檔）。
+[出處：master-quotes.md §1（HANDOFF_0812_1738 §1.1-1.2, §1.7）——逐字全文，含錯拼
+「fuck you」]
+
+**推導（非原話，價值排序）**：NLP(60) < LLM auto-fix(80) < 主上續修(100)。
+raw 不是資產、可重跑可棄；貴的是 LLM（cloud）。**設計核心 = 讓主上續修順暢**
+——而主上續修的入口就是 corrections.json（人工可改、可續修的單檔）。
 
 > **「我都叫 task 是 LOOP 了，data cleaning loop 不能參考嗎」**
 

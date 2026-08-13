@@ -7,6 +7,9 @@
 > 收斂：改 NER/斷句 → 只重譯受影響窗口 k..k+N，避免全書重翻）。EOS 句界資產
 > （v1 已落地）保留為長段細分可選優化。契約 SSOT = prd.md「REDESIGN 定稿」段。
 > 實作前必讀：prd.md → design.md → 本檔。
+>
+> **⚠️ 本檔是 high-entropy 契約**：每步附 Why/主上原話/實錘，禁止精減成
+> checkbox 流水。語料庫：`.trellis/tasks/08-11-prepare-nlp-loop/research/master-quotes.md`。
 
 ## 目標一句話
 
@@ -24,40 +27,54 @@
 ## 不做（Out of Scope，違者 = 設計違約）
 
 - ✗ 不改 Document / segmenter / translator 對齊 / manifest（翻譯單位 = 現有
-  segment = stance，已實錘）
+  segment = stance，已實錘 ch10 218 段中位 31 字元）
 - ✗ **NER dict_tags 注入端**（屬 T06：手動白名單 + corrections ner_dict_tags
-  → MTL ner task 注入）
+  → MTL ner task 注入 + **dict identity 計算**——本任務只在 runner
+  `analyzer_id_for` 收 dict_identity 參數併入複合身分，不自己算）
 - ✗ **translator prompt 接線（$nlp_annotations render + overlay 接線 + 整合
   驗證）**（屬 T09）——**nlp_digest 機制本體（config / 計算 / skip 判定 /
   meta 寫入 / 測試）= 本任務 T04 owns**，T09 只在 orchestrator 翻譯流程對接
-  T04 交付的機制（不重複實作計算/寫入）
+  T04 交付的機制（不重複實作計算/寫入；**P1 所有權矛盾已統一，勿再寫 T09
+  自建 `_compute_nlp_digest`**）
 - ✗ corrections 結構遷移（屬 T03/T05：kind → pos/ner_dict_tags 頂層 key）
 - ✗ 不設計「EOS 重切 segments」路線（引爆全書重譯 + corrections 靜默失效）
 
 ## 執行 Checklist（REDESIGN）
 
-### Step 1：config 新增失效窗口參數（trans_novel/config.py + config.yaml）
+### Step 1：失效窗口參數（不新增 config key，沿用既有 `pipeline.rolling_context_segments`）
 
-- [ ] `nlp.retranslate_context_sentences: int = 2`（NLpConfig 欄位）。主上裁示
-  最終：**only +N, no -N**（先提 ±N，後改「I changed my mind, only +N」）——
-  N=2 = 自己 + 後 2 句；窗口 = k..k+N。
-- [ ] config.yaml nlp 區段樣例註釋同步
+- [ ] **不新增 `nlp.retranslate_context_sentences`**（主上裁示 2026-08-13 原話：
+  「No `retranslate_context_sentences` config, use `rolling_context_segments`
+  config instead」）。N = rolling_context_segments（既有 config，預設 6，
+  實錘 config.py:139 PipelineConfig）；窗口 = k..k+N（只 +N——主上改議原話
+  「only +N, no -N」；digest 窗口與前文譯文窗口同源 → 語境閉合）。
+- [ ] config.yaml 樣例註釋：`pipeline.rolling_context_segments` 補「兼作
+  nlp_digest 失效窗口」註記（最小改動）
+- **Why**：舊 N=新增 key（預設 2）< 前文譯文窗口 6 → k+3..k+6 是舊語境譯文
+  卻被保留（語境不閉合，審查 P1）；主上裁示直接用既有 key，同一個 N 閉合。
 
-### Step 2：nlp_digest 計算（純函數，可測）
+### Step 2：nlp_digest 計算（純函數，可測）——翻譯輸入戳記
 
 - [ ] `trans_novel/nlp/`（或 runstore 層）新增
   `nlp_digest_for(analyzer_id, overlay_segments, i, n) -> str`：
-  `sha256(analyzer_id + overlay後標注[i-N..i] 的 tok/pos/ner)`——只 +N
-  （rolling context 語意：前文含改句新譯文，前面譯句不受影響，主上裁示）
+  `sha256(analyzer_id + overlay後標注[i-N..i] 的 tok/pos/ner)`——只 +N，
+  **N = `pipeline.rolling_context_segments`**（主上裁示 2）。
+- [ ] **翻譯輸入戳記語意**（主上裁示 3 原話：「Fix and make sure nlp_digest 是
+  「翻譯輸入戳記」 in upcoming tasks」）：digest 蓋「該句翻譯時 LLM 實際看到的
+  輸入」（analyzer_id + overlay 後標注窗口）；輸入變 → 戳記變 → 該句失效重譯。
 - [ ] overlay 輸入 = `apply_pos_ner_overlay`（refine.py:493，T03 產物）結果；
   無 sidecar → 無 digest（None 語意，既有退化）
 
 ### Step 3：skip 判定擴展（trans_novel/pipeline/orchestrator.py:1452 現行擴展）
 
-- [ ] 現行：批內 target 全非空 → 整批跳過
+- [ ] 現行：批內 target 全非空 → 整批跳過（實錘 runner.py:363-366：
+  `nlp_chapter_is_valid` 只查 source_digest + analyzer_id → **P0 假閉環根源：
+  dict 變不觸發重標註 → digest 不變 → 重譯永不觸發**——本 Step 就是要讓
+  analyzer_id 含 dict 段後此鏈成立）
 - [ ] 改：逐句比對 `target 非空 AND segments[].meta.nlp_digest == 重算值`
   → 保留；不符 → 該句失效
-- [ ] 失效句 ±0（含自己）+ 後 N 句組成重譯窗口（連續 → 一個批次請求）
+- [ ] 失效句 ±0（含自己）+ 後 N 句組成重譯窗口（連續 → 一個批次請求；
+  前文譯文含改句新譯文 → 只 +N 語意，主上裁示）
 - [ ] 舊 chapters（無 nlp_digest 欄位）→ 視為失效重譯（一次遷移後即穩定）
 
 ### Step 4：譯文寫入時記錄 nlp_digest
@@ -68,11 +85,13 @@
 
 ### Step 5：測試（tests/test_nlp_digest.py 或併 test_nlp.py）
 
-- [ ] digest 計算：+N 窗口語意（改 i → digest[k..k+N] 變、digest[k-1] 不變）
+- [ ] digest 計算：+N 窗口語意（改 i → digest[k..k+N] 變、digest[k-1] 不變——
+  驗證「只 +N 不 -N」的主上改議）
 - [ ] skip 判定：target 在 + digest 匹配 → 保留；digest 變 → 重譯窗口
 - [ ] overlay 後標注變（corrections 改）→ digest 變（fake corrections）
+- [ ] **analyzer_id 含 dict 段變 → digest 變**（A 案失效鏈端到端，fake dict）
 - [ ] 無 sidecar / 舊 chapters（無 digest）→ 退化路徑
-- [ ] config N=0 / N=2 邊界
+- [ ] `rolling_context_segments` N=0 / 預設 6 邊界
 
 ### Step 6：驗證
 
@@ -82,7 +101,8 @@
 
 ### Step 7：spec 更新（Phase 3.3）
 
-- [ ] `.trellis/spec/backend/`：nlp_digest 失效契約 + retranslate_context_sentences
+- [ ] `.trellis/spec/backend/`：nlp_digest 失效契約 + 窗口 =
+  `pipeline.rolling_context_segments`
 - [ ] T04 prd/design 已標 REDESIGN（本輪完成）；跨任務標記見 prd「REDESIGN 影響面」
 
 ## 驗證命令速查

@@ -74,14 +74,21 @@
 >   dict_tags（prepare-nlp 注入）；手動白名單另存（同 dict_tags 形狀）。
 > - **kind 欄位移除**（頂層 key 當 hint）。
 
-**契約 6（失效機制 = nlp_digest per stance）**：
+**契約 6（失效機制 = nlp_digest per stance，N = 前文譯文窗口）[2026-08-13 主上裁示更新]**：
 > - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，N = config
->   `nlp.retranslate_context_sentences`（預設 2）。
-> - 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；改 POS
->   corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
+>   `pipeline.rolling_context_segments`（既有 config，預設 6；**不新增
+>   retranslate_context_sentences**，主上裁示 2026-08-13）。
+> - 改 NER dict → analyzer_id dict 段變 → sidecar 重標註 → NER 變 → digest 變；
+>   改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
 > - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
 >   （orchestrator:1452 現行判定擴展）。
 > - **避免全書重翻**（主上核心約束）。
+>
+> **出處（high-entropy，勿精減）**：N 窗口三階段演進（-N..+N → 只 +N →
+> `pipeline.rolling_context_segments`）+「翻譯輸入戳記」裁示，見 master-quotes.md
+> §7/§8（0813_1708 §1.5 + 0813_1808 §1 裁示 2/3）。對本任務：nlp_digest 在
+> **譯文側**（chapters meta），不進 nlp sidecar → 與 T05 sidecar 契約正交、不新增
+> sidecar 欄位（見「結論一」）。
 
 **REDESIGN 影響面（T03/T05 相關行）**：
 > - T03/T05：corrections 結構 `kind` → `pos`/`ner_dict_tags` 頂層 key；NER 移出 overlay。
@@ -135,13 +142,16 @@
 為什麼、被否決選項、代價 → 未來 AI 偏離意圖。**修復原則：文件是意圖的載體，
 寫出決策完整推理鏈。**
 
-### 0.3 本任務的價值座標（繼承 T03，主上原話）
+### 0.3 本任務的價值座標（繼承 T03，主上原話，master-quotes §1 逐字全文）
 
 > **「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入
-> nlp，就是他很快，還比較好。」**
+> nlp，就是他很快，還比較好。fuck you」**
 >
-> **「nlp 很快還比較好但又沒那麼好 60 分而已。LLM REVIEW 修過才 80 分，
-> 我還能續修才重要才 100 分。」**
+> **「nlp，就是很快，還比較好，但又沒有那麼好 60 分而已。重新設計一次。
+> 以 nlp 為主，LLM auto fix 為輔。NLP 初稿一點都不重要。LLM REVIEW 修過才
+> 80 分，我還能續修才重要，才 100 分。」**
+>
+> **「我高估了機器的品質」**
 
 ——**價值排序：NLP(60) < LLM auto-fix(80) < 主上續修(100)**。raw 不是資產、
 重跑便宜（HanLP 本地快）；貴的是 LLM（cloud）。這決定了本任務的每個「動與
@@ -217,6 +227,44 @@ index 值查序**，改全量後這個需求變成強制——這是本任務唯
 4. **lexical_evidence 定位**：保留為 glossary 參考（extractor 專用通道）；
    審查確認 translator 路徑未誤用 → 零 code 變更。
 
+### 4.5 sidecar 現行欄位 + analyzer_id 複合四格式（2026-08-13，REDESIGN 對齊）
+
+**現行 sidecar 欄位（T05 落地後，勿把 schema_version/source_lang 寫回）**：
+
+| 欄位 | 語意 |
+|---|---|
+| `source_digest` | 源文變更偵測（runstore.py:34-49，逐 byte 穩定） |
+| `analyzer_id` | 分析器身分軸（**複合格式，見下**） |
+| `segments`（+ 可選 `sentences`）/ `lexical_evidence` | 逐段 tok/pos/ner + 章級聚合 |
+| ~~`schema_version`~~ | **已移除（主上「不要 json schema version」）** |
+| ~~`source_lang`~~ | **已移除（零讀者，與 analyzer_id 隱含重複）** |
+
+**analyzer_id 複合四格式（REDESIGN 契約 3 + 契約 7 對齊，勿只留一版）**：
+
+`analyzer_id` 從「單一模型註冊名」擴展為**複合身分**，四種格式代表四種分析器
+配置狀態——**任何一個分析器維度變 → analyzer_id 變 → `nlp_chapter_is_valid`
+判無效重跑**（失效語意的唯一軸）：
+
+| # | 格式 | 配置狀態 | 何時出現 |
+|---|---|---|---|
+| ① | `"<mtl>"` | MTL 模型，EOS 停用、dict 空 | 最基礎；無 EOS、無 NER 修正 |
+| ② | `"<mtl>|eos:<eos_model>"` | EOS 啟用 | T04 契約 7：EOS 開/關/換模型 → 此段變 |
+| ③ | `"<mtl>|dict:<dict_identity>"` | NER dict 非空 | T04 契約 3 A 案：dict 變 → 此段變 |
+| ④ | `"<mtl>|eos:<eos_model>|dict:<dict_identity>"` | EOS + NER dict 並存 | 兩維度都變 → 任一失效 |
+
+> **向後相容關鍵（勿違背）**：空 dict → `dict:` 段**缺省**（byte 相同）；EOS 停用
+> → `eos:` 段缺省（byte 相同）——① 是 ②/③/④ 的「全缺省」形式，舊 sidecar 的
+> `analyzer_id` 若不含這些段，與① byte 相同 → **不因此失效**（Rerun 不影響，
+> 與本任務 §2.2 沉默原則同源）。
+
+- **dict identity** = hash(手動白名單 + corrections `ner_dict_tags` revision/內容)，
+  **由 T06 注入端計算**（T04 契約 3），runner `analyzer_id_for` 納入。**空 dict →
+  analyzer_id 與現況 byte 相同**（既有 sidecar 不失效）。
+- **對本任務的意義**：T05 只移除 `source_lang`（其語言資訊由 analyzer_id 複合段
+  隱含承載）；analyzer_id 本身變為複合身分屬 **T04/T06 職責**，本任務不新增 sidecar
+  欄位、不重構 analyzer_id 結構——只須在 spec/警示中明載「analyzer_id 是複合身分，
+  含 eos/dict 段，勿當回單一模型名」。
+
 ---
 
 ## 5. 代價與風險
@@ -238,6 +286,11 @@ index 值查序**，改全量後這個需求變成強制——這是本任務唯
 - **不要恢復 sidecar 的 `schema_version` / `source_lang`**——零讀者，主上
   明令移除；任何人「順手加回」都是違約（尤其 schema_version：主上原話
   「不要 json schema version」）。
+- **勿把 `analyzer_id` 當回單一模型名**——T04/T06 後它是**複合身分**
+  （四狀態：`"<mtl>"` / +`eos:` / +`dict:` / 並存，見 §4.5）。任何消費端
+  校驗 analyzer_id 失效語意時，必須辨識 eos/dict 段；EOS 開關或 NER dict 變
+  → analyzer_id 變 → sidecar 判無效重跑。但**複合身分本身的實作屬 T04/T06**，
+  T05 只移除 source_lang，不重構 analyzer_id。
 - **不要「順手」改 digest payload**——digest 逐 byte 不變是硬契約；改 =
   全書重標註 + LLM refine 重跑（貴），違反 Rerun 不影響。
 - **消費端配對一律用 index 值，禁用數組位置**——過濾空段後數組位置 ≠

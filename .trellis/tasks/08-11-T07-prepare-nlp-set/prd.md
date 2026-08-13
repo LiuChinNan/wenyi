@@ -11,14 +11,30 @@
 > - **無人工 set 流程**。人工介面只有「看 ZH 譯文 + review-nlp 範圍 refine」。
 >
 > 完整方向糾正軌跡見 `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`
-> §0.3（第三次糾正，主上親寫 6 步規格）。本檔保留 v3 原 PRD 全文（決策軌跡，
-> 不刪），供理解「為什麼曾有 set 命令、為什麼作廢」。
+> §0.3（第三次糾正，主上親寫 6 步規格）+ **master-quotes.md §4 方法論原話**
+> （「You should dig into repo code first, these are suck questions」「FUCK,
+> can you reference HanLP usage...」——人工 set 流程被「以 nlp 為主、LLM auto
+> fix 為輔、主上續修」取代的因果）。本檔保留 v3 原 PRD 全文（決策軌跡，不刪），
+> 供理解「為什麼曾有 set 命令、為什麼作廢」。
 >
-> **若未來需要「人工強制覆寫某標注」**：直接編輯 ledger 條目（SSOT，T05 模組）——
-> 把該條目 confidence 提到門檻上 → 重跑 `review-nlp` / `prepare-nlp` overlay 即套用。
-> **注意（Oracle review 2026-08-12 修正）**：不可用 `review-nlp --confidence 1.0` 達此目的——
-> 門檻規則是 `confidence ≥ threshold`，threshold 設 1.0 只會讓**更少**修正被套用，
-> 且 `--confidence` 是 threshold 覆蓋、不是指定某條目。人工覆寫 = 編輯 ledger 本身。
+> **被誰取代（2026-08-13 REDESIGN 後再確認）**：set 命令由 **LLM 全自動修正 +
+> 人工續修**取代，無人工 set 流程——POS 續修 = 編輯 corrections `pos` 條目；
+> NER 續修 = 編輯 corrections `ner_dict_tags` + 重跑 prepare-nlp（T06 注入）。
+> REDESIGN 未復活 `prepare-nlp-set`（見下方 REDESIGN 影響段）。
+>
+> **若未來需要「人工強制覆寫某標注」**：直接編輯 corrections ledger（SSOT，T05
+> 模組）——把該條目 confidence 提到門檻上。**REDESIGN 後生效路徑分流（現行契約，
+> 取代舊「review-nlp / prepare-nlp overlay 即套用」語）**：
+> - **POS** = 編輯 `pos` 條目（改 to/from/confidence）→ 提 confidence 到門檻 →
+>   translate 消費端 **overlay 即時純函數**套用（refine.py:493，**不落盤**、
+>   非 review-nlp/prepare-nlp 動作）。
+> - **NER** = 編輯 `ner_dict_tags`（加/改 N-gram tuple → BMESO tuple）→ 重跑
+>   `prepare-nlp` **注入 dict_tags → sidecar 落修正後標注**（T06 職責）——
+>   **非 overlay**（NER 無 confidence 語意、無 overlay 通道）。
+> **注意（Oracle review 2026-08-12 修正，POS 通道）**：不可用 `review-nlp
+> --confidence 1.0` 達此目的——門檻規則是 `confidence ≥ threshold`，threshold
+> 設 1.0 只會讓**更少**修正被套用，且 `--confidence` 是 threshold 覆蓋、不是指定
+> 某條目。人工覆寫 = 編輯 corrections 本身。
 
 ## REDESIGN 影響（2026-08-13）
 

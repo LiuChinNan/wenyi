@@ -42,8 +42,15 @@ This directory contains guidelines for backend development. Each file documents 
    **REDESIGN（2026-08-13）**：corrections.json 結構 B——頂層 `pos` +
    `ner_dict_tags` 取代 v12 `kind`；**NER 修正走 HanLP `dict_tags`**（`pipe.tasks
    ["ner/..."].dict_tags` 注入，時機 = prepare-nlp 重跑，仍由 HanLP runner 寫
-   sidecar）；**`nlp_digest`** per-stance 失效重譯（`segments[].meta.nlp_digest`，
-   config `nlp.retranslate_context_sentences`，只重譯窗口 k..k+N，避免全書重翻）。
+   sidecar）；**無 NER overlay**（dict_tags 已落 sidecar `ner[]`，overlay 僅 POS，
+   refine.py:493）——任何「overlay 套 POS+NER」語 = 歷史 v12 快照，不得作現行
+   實作依據（見 flow-diagrams.md v12 補充歷史框）；   **`nlp_digest`** per-stance 失效重譯（`segments[].meta.nlp_digest`，
+   窗口 = 既有 `pipeline.rolling_context_segments`（預設 6，不新增
+   `retranslate_context_sentences`），只重譯窗口 k..k+N，避免全書重翻）。
+   **契約 2**：per-stance 標注（tok/pos/ner）要跟 source 一起喂 LLM translator
+   （增進正確率，T09 `$nlp_annotations`）——標注是拿來消費的，不是存檔。
+   **analyzer_id 複合身分**：四狀態（`"<mtl>"` / +`eos:` / +`dict:` / 並存），
+   EOS 開關或 NER dict 變 → analyzer_id 變 → sidecar 判無效重跑（失效語意軸）。
    改動前先讀 `flow-diagrams.md`「REDESIGN」段 7 契約。
 3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
    `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。

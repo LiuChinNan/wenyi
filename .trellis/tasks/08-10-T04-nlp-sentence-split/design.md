@@ -7,6 +7,11 @@
 > 重譯**」——現行契約以 prd.md「REDESIGN 定稿」段為準；v1（下方）語意（EOS 投影、
 > 消費端選用）被取代，保留決策軌跡不刪。本檔 v1 設計的技術資產（analyzer_id 複合、
 > u3000 佔位保護 C'、EOS 載入）仍有效，屬 REDESIGN 契約 7（長段細分可選優化）。
+>
+> **⚠️ 本檔是 high-entropy 契約**：R1-R6 附主上原話（一字不改，含錯拼）、決策
+> 演進鏈、被否決選項、實錘出處。**禁止精減成結論式摘要**（主上 2026-08-13 批判
+> 「You always summary my context into low entropy text. you bad always.」）。
+> 語料庫：`.trellis/tasks/08-11-prepare-nlp-loop/research/master-quotes.md`。
 
 ## REDESIGN 定稿設計（2026-08-13，與 prd 定稿對應）
 
@@ -17,40 +22,102 @@
 > 當然要重譯。改了斷句，不重譯，如何 apply new NER & new zh_TW OUTPUT?」
 > 「當然，要避免全書重翻，但是要確保修正 ner 後有改斷句的 chapter 要重譯吧」
 > ——**本任務 REDESIGN 的全部動機：修正 → 只重譯受影響窗口，避免全書重翻。**
+> 拆解三層意圖（勿精減）：① 主上不懂 ja，唯一判斷依據是 zh_TW 譯文 vs 上下文
+> 對照；② 修正 NER 後**必然重譯**（沒有「改 NER 不重譯」的假閉環選項）；③
+> **硬約束 = 避免全書重翻**——「受影響」如何精確界定 = 本任務全部設計空間。
+>
+> **設計地基（主上價值排序）**：HanLP 便宜可重跑 → raw 不是資產；LLM 修正 80 分、
+> 主上續修 100 分 → 設計核心 = 讓主上續修順暢（修正能正確觸發最小重譯）。
 
 ### R1 翻譯單位 = 現有 segment（= stance）
 - **不動**：Document / segmenter / translator 對齊 / manifest。實錘：ch10 218 段、
   source 中位 31 字元（段≈句）→ 不需句子層。
+- **Why**：主上領悟「FUCK! existing repo are already stance level tranlating」
+  （master-quotes §4）——翻譯單位已對齊，另建句子層 = 重構 Document → 引爆全書
+  重譯 + corrections 靜默失效（occurrences 四元定位依賴現有 segments 結構）。
+- **被否決**：v1「EOS 句界投影進 translator 網格」路線（降為 R6 可選優化）。
 
-### R2 失效機制 = nlp_digest per stance（只 +N）
+### R2 失效機制 = nlp_digest per stance（翻譯輸入戳記，N = 前文譯文窗口）[2026-08-13 主上裁示更新]
 - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
-  N = `config.nlp.retranslate_context_sentences`（預設 2）。
+  N = **`config.pipeline.rolling_context_segments`**（既有 config，預設 6；
+  **不新增 `nlp.retranslate_context_sentences`**，主上裁示 2026-08-13）。
+- **N 值三階段演進（勿只留最新版——本契約最高熵決策）**：
+  - ① 初議：「yes nlp_digest should include -N + target_stance + +N stances NLP output?」
+  - ② 改議：「2. Yes, but I changed my mind, only +N, no -N.」——digest[i] 只蓋
+    [i-N..i]，失效範圍 k..k+N（rolling 語意：前文含改句新譯文 → 後面受影響；
+    前面不受影響）。
+  - ③ 定案：「2. No `retranslate_context_sentences` config, use
+    `rolling_context_segments` config instead」——N 直接用既有 key。
+  - ③ 的因果（審查發現 → 裁示）：舊 N=新增 key（預設 2）< 前文譯文窗口
+    `rolling_context_segments=6`（config.py:139 實錘）→ k+3..k+6 是「舊語境下的
+    譯文」卻被保留 → 語境不閉合。主上裁示 N 直接用既有 key → digest 窗口與前文
+    譯文窗口**同一個 N** → 語境閉合：改句的新譯文正好涵蓋其前文影響範圍。
+- **語意 = 翻譯輸入戳記**（主上裁示 3：「Fix and make sure nlp_digest 是「翻譯
+  輸入戳記」 in upcoming tasks」）：digest 蓋的是「該句翻譯時 LLM 實際看到的輸入」
+  （analyzer_id + overlay 後標注窗口），窗口 = 前文譯文窗口 → 改句的新譯文
+  剛好涵蓋其前文影響範圍，語境閉合。**輸入變 → 戳記變 → 該句失效重譯。**
 - 落點：chapters `segments[].meta.nlp_digest`（譯文側戳記）。
 - skip 判定改（orchestrator:1452 擴展）：`target 非空 AND nlp_digest == 重算` →
-  保留；不符 → 重譯 k..k+N（rolling context 語意，只 +N，主上裁示）。
+  保留；不符 → 重譯 k..k+N（前文含改句新譯文，只 +N，主上裁示）。
 - 計算：overlay 純函數 + 字串 hash per stance，便宜。
 
-### R3 NER 修正 = HanLP dict_tags（全走，無 kind/from）
+### R3 NER 修正 = HanLP dict_tags（全走，無 kind/from）[2026-08-13 主上裁示 A 案更新]
 - 注入端：prepare-nlp 重跑時 `pipe.tasks["ner/..."].dict_tags = {...}`
   （MTL tasks dict 實錘 multi_task_learning.py:111；NER tag_ner.py:110）。
-- 格式（官方 ner_stl.ipynb 實錘）：`{('前詞1','前詞2','target'): ('O','O','S-PERSON')}`
-  （2 prefix + target）或 `{('target','後詞1','後詞2'): ('S-PERSON','O','O')}`。
+- 格式（官方 ner_stl.ipynb 實錘，**勿猜**——主上 1.6 原話：「FUCK, can you
+  reference HanLP usage, don't guess and adding suck keys usless」）：
+  `{('前詞1','前詞2','target'): ('O','O','S-PERSON')}`
+  （2 prefix + target，主上定案「better 2 prefix + target NER or target NER +
+  2 suffix」）或 `{('target','後詞1','後詞2'): ('S-PERSON','O','O')}`。
+- **Why 無 kind/from**（主上 1.7 裁示「kind, from 移除」+ 1.6 原話「Why from?
+  I don't need `from`」）：dict_tags 是官方原生 N-gram 覆寫機制
+  （TupleTrieDict.parse_longest，tagger.py:185-191 純覆寫），修正後標注語意自帶，
+  不需 from（防錯位是 POS LLM 全書自動修正才需要的，見 R4）；通道區分由頂層
+  key 當 hint（R5）。
 - 來源：手動白名單檔 + corrections `ner_dict_tags`（自動生成），合流注入。
+- **失效觸發（主上裁示 A 案）**：dict identity = hash(手動白名單 +
+  corrections `ner_dict_tags` revision/內容)，**由 T06 注入端計算**，併入
+  `analyzer_id` 複合身分（v1 §2.3 複合格式擴展，見下）——dict 變 → analyzer_id
+  變 → `nlp_chapter_is_valid` 判無效 → sidecar 重標註 → NER 變 → nlp_digest 變
+  → 重譯窗口。**空 dict → analyzer_id 與現況 byte 相同**（向後相容）。
+- **A 案歷史脈絡（勿當新機制）**：v9 曾有 `rebuild_fingerprint =
+  hash(source_digest + analyzer_id + dict_identity)`（T06 prd:464）但 v12 作廢時
+  一起丟掉——A 案 = 把被丟掉的失效鏈起點找回來。P0 實錘：改 NER dict → 
+  `nlp_chapter_is_valid`（source_digest + analyzer_id 不變）→ 章節 skip
+  （runner.py:363-366）→ digest 不變 → 重譯永不觸發（主上引爆點場景做無用功）。
+- `analyzer_id` 複合格式擴展（v1 §2.3 資產擴充）：
+  ```
+  analyzer_id = "<mtl>"                        # EOS/dict 皆停用（現況 byte 相同）
+  analyzer_id = "<mtl>|eos:<eos_model>"        # EOS 啟用
+  analyzer_id = "<mtl>|dict:<dict_identity>"   # dict 修正啟用（EOS 停用）
+  analyzer_id = "<mtl>|eos:<eos>|dict:<dict_identity>"  # 兩者皆啟用
+  ```
+  由 runner `analyzer_id_for` 建構（本任務實作）；dict_identity 參數由 T06
+  注入端提供（prepare-nlp 命令組裝）。
 - sidecar NER = dict 修正後 span（寫入者仍僅 HanLP runner，契約不破）。
 - **無 NER overlay**（dict_tags 已落 sidecar）。
 
 ### R4 POS 修正 = corrections（保持 v12）
 - overlay 消費端即時（refine.py:493）；POS 保留 from（from-match 防錯位）。
+- **Why POS 不走 dict_tags**（主上三點裁示 2「POS 修正：保持 corrections」）：
+  POS 無手動通道需求，LLM 自動 + from-match 已足夠；dict_tags 是 NER 專用。
 
 ### R5 corrections 結構（主上裁示 B）
 - 頂層 `pos` / `ner_dict_tags` 取代 `kind`；`pos` 條目含
   {target, to, from, occurrences, scope, confidence, comment}。
+- **主上原話（結構精簡動機）**：「1. OK, keep only one from or like
+  state/**/ch*.json keep only digest」「2. why kind 欄位? keep pos / ner key as
+  hint?」——載體極簡（少檔案少欄位，人工續修容易，master-quotes §5/§11）。
 - 影響 T03/T05（結構）、T06（注入端）、T08（review-nlp 產 ner_dict_tags）、
   T09（消化 + nlp_digest 接線）。
 
 ### R6 EOS 降級
 - EOS 載入/analyzer_id 複合/u3000 佔位（v1 資產）保留；句子細分僅「長段可選優化」。
-- 語義擴散工具不可得（HanLP 2.1.3 無 ja SDP/coref/SRL/AMR，實測）→ ±N config。
+- 語義擴散工具不可得（HanLP 2.1.3 無 ja SDP/coref/SRL/AMR，實測）→
+  N 窗口 config（`pipeline.rolling_context_segments`）。
+- **u3000 排版線索裁示**（master-quotes §9）：`\u3000` 是小段落分隔（≈重排
+  `<br/>`）是排版資產非垃圾——C' 佔位保護已落地（predict 前 `\u3000`→`\x01`、
+  還原後保留；實測 324 → 0 join-fail），**勿再當缺陷修**。
 
 ---
 

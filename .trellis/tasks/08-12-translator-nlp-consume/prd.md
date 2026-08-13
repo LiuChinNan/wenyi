@@ -21,20 +21,53 @@
 
 ### 本任務對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
 
-**契約 2：per-stance 標注（T09 落地點）**
+**契約 2：per-stance 標注（T09 落地點）[2026-08-13 主上重申]**
+
+> **主上原話（一字不改，含錯拼——標注用途的唯一依據）**：
+> 「我再重申一次，TOK / POS / NER 的 per santance output 要跟 source santance
+> 一起餵給 LLM translator，以增進翻譯正確率」
+> [出處：master-quotes.md §3，HANDOFF_0813_1708 §1.2]
+
 - sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
 - T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+- **Why（標注是拿來喂 LLM 的，不是存檔）**：主上「再重申一次」的是用途——
+  per-stance 標注要**跟 source 一起餵給 LLM translator**，目的是「增進翻譯正確率」。
+  標注不是設計來展示/存檔的資料；**任何「標注產出但 translator 不消費」的設計
+  都是沒用的**（這正是主上引爆點場景的反面：譯錯 → 改標注 → 重譯——translator
+  必須真的吃到標注，改標注才對譯文有意義）。
+- **本任務為何存在**：translator 消費標注 = T09 的唯一落地點；若只改 T04（側車
+  產標注）不改 T09（接進 translator），主上改標注仍不影響譯文，等於沒修。
 
 **契約 4：POS 修正通道 = corrections（保持 v12）**
 - LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
 - POS **保留 from**（from-match 防錯位，Oracle #3）。
 
-**契約 6：失效機制 = nlp_digest per stance（只 +N）**
+**契約 6：失效機制 = nlp_digest per stance（翻譯輸入戳記，N = 前文譯文窗口）[2026-08-13 主上裁示更新]**
+
+**N 值演進鏈（三階段裁示，勿只留最新版——本契約最高熵決策）**：
+
+| 階段 | 裁示 | 出處 |
+|---|---|---|
+| ① 初議 | 「yes nlp_digest should include -N + target_stance + +N stances NLP output?」 | master-quotes §7，0813_1708 §1.5 |
+| ② 改議 | 「2. Yes, but I changed my mind, only +N, no -N.」——digest[i] 只蓋 [i-N..i]（前文含改句新譯文，前面譯句不受影響） | master-quotes §7，0813_1708 §1.5 |
+| ③ 定案 | 「2. No `retranslate_context_sentences` config, use `rolling_context_segments` config instead」——N 直接用既有 `pipeline.rolling_context_segments`（預設 6），不新增 key | master-quotes §8 裁示 2，0813_1808 §1 |
+
+**③ 的完整因果（審查發現 → 裁示）**：舊契約 N = 新增 `nlp.retranslate_context_sentences`
+（預設 2）——但審查發現 N=2 < 前文譯文窗口 6（config.py:139 `PipelineConfig`
+`rolling_context_segments: int = 6`）→ k+3..k+6 是「舊語境下的譯文」卻被保留 →
+語境不閉合。主上裁示 2：N 直接用 `pipeline.rolling_context_segments` → digest 窗口
+與 translator 前文譯文窗口**同一個 N** → 語境閉合，不需新增任何 config key。
+
 - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
-  N = config `nlp.retranslate_context_sentences`（預設 2）。
-- 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；
-  改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**
-  （自己 + 後 N 句；rolling context 語意：前文含改句的新譯文，前面譯句不受影響）。
+  N = config **`pipeline.rolling_context_segments`**（既有 config，預設 6；
+  **不新增 `nlp.retranslate_context_sentences`**，主上裁示 2026-08-13）。
+  **nlp_digest = 翻譯輸入戳記**（主上裁示 3：「3. Fix and make sure nlp_digest
+  是「翻譯輸入戳記」 in upcoming tasks」，master-quotes §8）：digest 蓋「該句
+  翻譯時 LLM 實際看到的輸入」（analyzer_id + overlay 後標注窗口），窗口 = 前文
+  譯文窗口 → 語境閉合。
+- 改 NER dict → **analyzer_id 的 dict 段變（契約 3）→ sidecar 重標註 → NER 變
+  → digest 變**；改 POS corrections → overlay 變 → digest 變 → **失效範圍 =
+  k..k+N**（自己 + 後 N 句；前文譯文含改句的新譯文，前面譯句不受影響）。
 - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
   （orchestrator:1452 現行判定擴展）。
 - **避免全書重翻**（主上核心約束）：只重譯失效窗口，其餘原樣。
@@ -57,9 +90,22 @@
     後**的標注。
 - **接 nlp_digest（契約 6）**：
   - 每句譯文記錄 `segments[].meta.nlp_digest`（= sha256(analyzer_id +
-    overlay後標注[i-N..i])，N = config `nlp.retranslate_context_sentences`）。
+    overlay後標注[i-N..i])，N = config `pipeline.rolling_context_segments`，
+    **不新增 retranslate_context_sentences**，主上裁示 2026-08-13）。
   - **skip 判定擴展（orchestrator:1452）**：`target 非空 AND digest==重算` →
     保留；不符 → **重譯窗口 k..k+N**（自己 + 後 N 句）。避免全書重翻。
+  - **機制本體（計算/skip 判定/meta 寫入/測試）= T04 owns**（T04 implement.md
+    Step 2/3/4/5）；本任務只做「orchestrator 翻譯流程對接 T04 交付的機制」+
+    驗證（不重複實作計算/寫入）。
+  - **舊 chapters 無 digest → 失效重譯一次遷移（2026-08-13 審查補注）**：
+    本機制首次落地後，**既有已譯 chapter 的 `segments[].meta.nlp_digest` 為缺省**
+    （REDESIGN 前無此欄位）。skip 判定 = `target 非空 AND nlp_digest == 重算值`
+    ——缺 digest 者 `nlp_digest == 重算值` **不成立** → 依判定**重譯**。這是一次
+    性遷移成本：所有舊譯文會「被當失效」重譯一次。**這不是缺陷，是機制該有的
+    行為**——因為舊譯文翻譯時根本沒有「翻譯輸入戳記」可對齊，無法證明其輸入
+    未變。**是否要全量觸發、或提供 `--force` 抑制，屬 implement 決策**（見
+    implement.md 遷移注記）；但語意上「舊檔無 digest → 失效」必須明載，避免
+    未來 AI 誤把「全量重譯一次」當 bug。
 
 ### 衝突舊語標記（v12 → REDESIGN）
 
@@ -117,11 +163,16 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
 > corrections 結構改 B——頂層 `pos` + `ner_dict_tags` 取代 `kind`（NER 移出
 > overlay，改走 HanLP `dict_tags`）；「POS+NER 靠 kind 區分」語已過時。
 
-> **價值排序（主上原話）**：「nlp 很快還比較好但又沒那麼好 60 分而已。LLM
-> REVIEW 修過才 80 分，我還能續修才重要才 100 分。」——raw 非資產，貴的是
-> LLM（cloud）；設計核心 = 讓主上續修順暢。overlay 是消費端即時純函數
-> （**不落盤、不寫 sidecar**；sidecar = 只讀 raw baseline，HanLP runner 唯一
-> 寫入者）。
+> **價值排序（主上原話，master-quotes §1 逐字全文）**：
+> 「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入
+> nlp，就是他很快，還比較好。fuck you」
+> 「nlp，就是很快，還比較好，但又沒有那麼好 60 分而已。重新設計一次。
+> 以 nlp 為主，LLM auto fix 為輔。NLP 初稿一點都不重要。LLM REVIEW 修過才
+> 80 分，我還能續修才重要，才 100 分。」
+> 「我高估了機器的品質」
+> ——raw 非資產，貴的是 LLM（cloud）；設計核心 = 讓主上續修順暢。overlay 是
+> 消費端即時純函數（**不落盤、不寫 sidecar**；sidecar = 只讀 raw baseline，
+> HanLP runner 唯一寫入者）。
 
 ## 決策軌跡（選了什麼 / 否決了什麼 / 為什麼）
 
@@ -206,6 +257,11 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
   既有（test_extractor）。
 
 ## Requirements
+
+> ⚠️ **歷史語（v12 時期）**：本 Requirements 段原文以 `apply_pos_ner_overlay`
+> 套 POS+NER 描述標注來源。**現行**：NER 修正走 HanLP dict_tags 通道（T06
+> 注入 → sidecar 落修正後標注），**無 NER overlay**；overlay 僅 POS
+> （refine.py:493）。本段不得作現行實作依據——現行以「REDESIGN 影響」段為準。
 
 1. **translator 直接吃 overlay 後標注**：`Translator._call_batch` 加
    `nlp_annotations: str | None = None`（**render 後字串**，非原始 list[dict]

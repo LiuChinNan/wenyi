@@ -33,10 +33,10 @@ Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約：digest/analyzer id �
 Gate A′: 08-13-T05-sidecar-contract（T05 簡化 sidecar 契約）── 必等（已落地 2026-08-13）：移除 `schema_version`/`source_lang` + index 同構。決策鏈：主上「不要 json schema version」→ schema_version 零讀者移除；「index 系統要全系統一致」→ runner 遍歷 `chapter.segments` 全量，sidecar 與 chapter JSON 同構（index 值一一對應，消費端以 index 值配對、禁用數組位置）；source_lang 與 analyzer_id 隱含重複 → 移除；Rerun 不影響（校驗僅 digest+analyzer_id，含舊欄位檔仍判有效）。SSOT：`flow-diagrams.md`「附：已定型 sidecar 契約」T05 段（:234-273）。
 Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等（已落地 2026-08-12）
 Gate C: 08-10-T03-glossary-llm-loop 完成（★ v12 核心：corrections API + refine.py + prepare-nlp/review-nlp 主體）── 已 v12 落地（收尾）
-Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層（--sentence 用現有 segment_ref）
+Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層（--sentence 用現有 segment_ref）；REDESIGN 後 = nlp_digest 機制本體 SSOT（契約 6）
 Gate E: 08-11-T05-nlp-lexicon 完成（corrections 資料層模組，與 T03 ledger.py 同模組收斂）── 命令層地基，必等
 Gate F: 08-11-T06 prepare-nlp-cmd / T08 prepare-nlp-review ── 命令層（T07 DEPRECATED 不實作）
-Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + threshold kwarg）── 必等
+Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + threshold kwarg）── 必等；REDESIGN 後 = 對接 T04 nlp_digest 機制（T04 owns 計算/寫入，T09 只消費端 skip 判定）
 ──► meta 整合（本任務 Phase 5）
 ```
 
@@ -99,18 +99,39 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   （`apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.confidence_upper)`）
   → `$nlp_annotations` 區塊；無 sidecar → None 原路退化。
 - [ ] **nlp_digest per stance 接線（契約 6）**：`nlp_digest[i] = sha256(analyzer_id +
-  overlay後標注[i-N..i])`，N = config `nlp.retranslate_context_sentences`（預設 2）。
+  overlay後標注[i-N..i])`，N = **`pipeline.rolling_context_segments`**（預設 6，
+  不新增 key，主上裁示 2026-08-13）。
 - [ ] **skip 判定擴展（orchestrator:1452）**：`target 非空 AND nlp_digest ==
   重算值` → 保留；不符 → 重譯窗口 **k..k+N**。**避免全書重翻**（主上核心約束）。
-- [ ] config 加 `nlp.retranslate_context_sentences`（預設 2）。
+- [ ] （不新增 `nlp.retranslate_context_sentences` config key；沿用既有
+  `pipeline.rolling_context_segments`）
 - [ ] 驗證：改 NER dict → 重跑 prepare-nlp → sidecar NER 變 → digest 變 →
   只重譯失效窗口（其餘原譯保留）；改 POS corrections → overlay 變 → 同 window。
+
+**RD-4 決策 Why（為何 N = `pipeline.rolling_context_segments`，勿當隨手設的常數）**：
+- N 是三階段演進的最終裁示（master-quotes §7）：初議 -N..+N → 改議只 +N →
+  定案直接用既有 `pipeline.rolling_context_segments`（預設 6，不新增 key）。
+- **語境閉合**：digest 失效窗口與 translator 前文譯文窗口**同一個 N**——若用較小
+  的 `nlp.retranslate_context_sentences`（預設 2），k+3..k+6 是「舊語境譯文」卻被
+  保留 → 語境不閉合（實錘 config.py:57 `rolling_context_segments: int = 6`）。
+- **主上裁示 3（master-quotes §8）**：nlp_digest 是「翻譯輸入戳記」——蓋「該句翻譯
+  時 LLM 實際看到的輸入」；輸入變 → 戳記變 → 該句失效。實作時保持此語意，勿退化成
+  「標注 hash」。
+- 所有權：**計算/寫入屬 T04，T09 只對接**（P1 統一，見 prd REDESIGN 影響面表）。
 
 ### RD-5 EOS 降級 + 語義擴散不可得（契約 7，T04）
 - [ ] EOS 降為「長段細分」可選優化（非核心，不綁首版）；`--sentence` 用
   segment_ref（不改）。
 - [ ] 語義擴散（SDP/coref/SRL/AMR/STS）：HanLP 2.1.3 無 ja 模型（實測 introspect）
-  → 不實作自動擴散，用 ±N config 取代（契約 6/7）。
+  → 不實作自動擴散，用 N 窗口 config（`pipeline.rolling_context_segments`）取代
+  （契約 6/7）。
+
+**RD-5 決策 Why（為何不做自動語義擴散，代價是什麼）**：
+- 原欲用語義工具把一條修正自動擴散到全書同句型。但 **HanLP 2.1.3 無 ja 語義模型**
+  （實測 introspect：SDP zh/en only、coref 模組不存在、SRL zh only、AMR en/zho、
+  STS zh only）→ 自動擴散**技術上不可行**（master-quotes §契約 7 因果）。
+- 替代：N 窗口失效重譯。**代價**：修正只影響失效窗口 k..k+N，同句型其他處需逐處
+  修正——這是「避免全書重翻」（主上核心約束）下的權衡，非疏漏。
 
 ### RD-6 收斂與回歸
 - [ ] 全書 smoke（真 HanLP + 真 provider）：改 NER dict → 重跑 → 只重譯失效

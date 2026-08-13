@@ -30,26 +30,85 @@
 ### 本任務對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
 
 **契約 3：NER 修正通道 = HanLP dict_tags（全走）**
+
+**主上方法論原話（為何全走 dict_tags、勿猜格式——本段是因果根）**：
+
+> 「Why from? I don't need `from`」
+> 「Why `["O","O","O","O","S-PERSON","O","O","O","O","O","O","O","O"]`?
+>    Maybe -2, target or target +2」
+> 「FUCK, can you reference HanLP usage, don't guess and adding suck keys usless.
+> `https://github.com/hankcs/HanLP/blob/doc-zh/plugins/hanlp_demo/hanlp_demo/zh/ner_stl.ipynb`
+> It's only `ner.dict_tags = {('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`」
+
+[出處：master-quotes.md §4（HANDOFF_0813_1708 §1.3/§1.6、HANDOFF_0812_1738 §1.4）]
+
+**因果拆解（勿精減為「用 dict_tags」結論，缺一步都誤判）**：
+1. 主上先質疑 **`from` 欄位**——「Why from? I don't need `from`」。NER
+   dict_tags 是 N-gram 覆寫，無「現標注 == from 防錯位」需求（那是 **POS**
+   LLM 全書自動修正才要的，見契約 4）；`from` 是 POS 通道的欄位，NER 不要。
+2. 主上再質疑 **全句 13 元素陣列**（`["O",...]`）——「Maybe -2, target or
+   target +2」：不需要全句長度對齊，只要 **target 帶局部前後文**的 N-gram
+   就夠（帶前後文是為避免 target 單詞在全書其他位置被同詞異義誤覆寫）。
+3. 主上要求 **reference HanLP 官方 usage，勿猜 + 勿加無用 key**——官方
+   ner_stl.ipynb 只有 `ner.dict_tags = {('名字', '叫', '金华'): ('O','O',
+   'S-PERSON')}`：**key = N-gram tuple、value = 等長 BMESO tuple**，別無其他
+   欄位。自造 `from` / 全句陣列 = 「guess and adding suck keys usless」。
+
+**實錘出處（勿猜格式，先 reference 官方）**：`Tagger.dict_tags` setter
+（tagger.py:205-225，key 支援 str/tuple、value 支援 str/等長 tuple）、
+`TupleTrieDict.parse_longest`（trie 連續 n-gram 最長前綴匹配，tagger.py:185-191
+純覆寫）、官方 ner_stl.ipynb cell 9 `{('名字','叫','金华'): ('O','O','S-PERSON')}`、
+本地 MTL tasks dict `multi_task_learning.py:111` + `tag_ner.py:110`。
+
 - **手動白名單 + corrections 自動生成**，合流注入 MTL pipe 的 ner task
-  （`pipe.tasks["ner/..."].dict_tags = {...}`；本地 source 實錘：
-  `multi_task_learning.py:111` tasks dict、`tag_ner.py:110` dict_tags）。
-- key = N-gram tuple（**2 prefix + target** 或 **target + 2 suffix**，主上定案）；
-  value = 與 key 等長 BMESO tuple（官方 ner_stl.ipynb 實錘：
-  `{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`）。
-- **無 kind、無 from**（dict_tags 純覆寫，longest-prefix-matching，
-  tagger.py:185-191）。
+  （`pipe.tasks["ner/..."].dict_tags = {...}`）。
+- key = N-gram tuple（**2 prefix + target** 或 **target + 2 suffix**，主上定案：
+  「dict_tags is N-gram to target NER. better 2 prefix + target NER or target
+  NER + 2 suffix」，出處 master-quotes.md §6）；value = 與 key 等長 BMESO
+  tuple（`{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`）。
+- **無 kind、無 from**（見上因果 1/3；dict_tags 純覆寫，
+  longest-prefix-matching，tagger.py:185-191）。
 - 注入時機 = **prepare-nlp 重跑時**（sidecar 落 dict 修正後標注；寫入者仍僅
   HanLP runner，sidecar 契約不破）。
+
+**失效觸發（主上裁示 A 案，2026-08-13）——dict identity 計算職責 = 本任務**：
+
+> 「1. A：dict identity（手動白名單 + corrections ner_dict_tags 的 revision/hash）
+>    併入 analyzer_id_for 複合身分」
+
+[出處：master-quotes.md §8 裁示 1（HANDOFF_0813_1808 §1）]
+
+- **dict identity 計算職責 = T06 注入端**：`dict_identity = hash(手動白名單 +
+  corrections `ner_dict_tags` revision/內容)`，**由本任務計算並提供** T04
+  runner `analyzer_id_for` 併入 `analyzer_id` 複合身分
+  （`"<mtl>|eos:<eos>|dict:<dict_identity>"`；空 dict → 不附加、analyzer_id
+  與現況 byte 相同、向後相容，既有 sidecar 不失效）。
+- **A 案的歷史脈絡（勿當新機制看待——這是被丟掉的失效鏈起點找回來）**：v9
+  曾有 `rebuild_fingerprint = hash(source_digest + analyzer_id + dict_identity)`
+  （見本檔 Appendix A v9 Background、Appendix B v3 Requirements 3），但被
+  **v12 作廢時一起丟掉**——A 案 = 把這個失效鏈起點**復活**，不是新發明。
+  **P0 審查發現**（舊契約下的假閉環）：改 NER dict → prepare-nlp →
+  `nlp_chapter_is_valid`（source_digest + analyzer_id 不變）→ 章節被 skip
+  （runner.py:363-366）→ sidecar NER 原樣 → digest 不變 → 重譯永不觸發
+  （**主上引爆點場景做無用功**，見 T04 契約 3 A 案歷史脈絡）。
+- **失效鏈（本任務提供起點，T04 收尾）**：dict 變 → analyzer_id 的 dict 段變
+  → `nlp_chapter_is_valid` 判無效 → sidecar 重標註 → NER 變 → nlp_digest 變
+  → 重譯窗口（T04 契約 6 失效鏈起點）。
 - NER 修正不需 overlay（dict_tags 已落 sidecar）。
 
 **契約 5：corrections 結構（主上裁示 B）——頂層 key 取代 kind**
 ```json
-{"revision": 7, "refined": {"3": {"revision": 7, "updated_at": "..."}},
+{"revision": 7, "refined": {"3": {"revision": 7, "source_digest": "...", "updated_at": "..."}},
  "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
           "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
           "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
  "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
 ```
+
+> **`refined[chapter].source_digest`（不可省略）**：refined 記錄綁 sidecar identity
+> （Oracle P1-2——源文變更後 LLM refine 被跳過；kinds + source_digest 全匹配才視為
+> 已 refined）。完整欄位見 flow-diagrams.md:112-129。
+
 - **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
   load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）。API 層
   tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
@@ -72,6 +131,9 @@
 - **來源 = corrections `ner_dict_tags`（頂層 key）**，非 v12 的 corrections
   ner entry（kind=ner）。T05 產 `ner_dict_tags` 形狀資料，T06 合流手動白名單
   後注入。
+- ★ **dict identity 計算 = T06 職責**：`hash(手動白名單 + corrections
+  `ner_dict_tags` revision/內容)`，計算後提供 T04 runner `analyzer_id_for`
+  併入複合身分（契約 3 A 案，完整因果見上）。
 - NER 修正不需 overlay（dict_tags 已落 sidecar）——本命令的 dict_tags 注入
   是唯一 NER 修正通道。
 
@@ -114,15 +176,19 @@
 ### 0.1 為何 sidecar 只讀（價值排序，主上原話）
 
 > **「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入
-> nlp，就是他很快，還比較好。」**
+> nlp，就是他很快，還比較好。fuck you」**
 >
-> **「nlp 很快還比較好但又沒那麼好 60 分而已。LLM REVIEW 修過才 80 分，
-> 我還能續修才重要才 100 分。」**
+> **「nlp，就是很快，還比較好，但又沒有那麼好 60 分而已。重新設計一次。
+> 以 nlp 為主，LLM auto fix 為輔。NLP 初稿一點都不重要。LLM REVIEW 修過
+> 才 80 分，我還能續修才重要，才 100 分。」**
 
-——**價值排序：NLP(60) < LLM auto-fix(80) < 主上續修(100)**。HanLP 快、便宜、
-本地、可隨時重跑；**raw（sidecar baseline）不是資產，貴的是 LLM（cloud）**。
-所以 prepare-nlp 不必保護 raw、不必 overlay 覆寫 sidecar——修正只落在
-corrections.json，sidecar 保持只讀 raw baseline。
+[出處：master-quotes.md §1（HANDOFF_0812_1738 §1.1-1.2, §1.7）——逐字全文，含錯拼
+「fuck you」]
+
+**推導（非原話，價值排序）**：NLP(60) < LLM auto-fix(80) < 主上續修(100)。
+HanLP 快、便宜、本地、可隨時重跑；**raw（sidecar baseline）不是資產，貴的是
+LLM（cloud）**。所以 prepare-nlp 不必保護 raw、不必 overlay 覆寫 sidecar——
+修正只落在 corrections.json，sidecar 保持只讀 raw baseline。
 
 ### 0.2 為何 corrections.json 單檔（主上原話）
 

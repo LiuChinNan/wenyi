@@ -29,20 +29,44 @@
 
 ### 對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
 
-**契約 2：per-stance 標注（T09 落地點）**
+**契約 2：per-stance 標注（T09 落地點）[2026-08-13 主上重申]**
+
+> **主上原話（一字不改，含錯拼——標注用途的唯一依據）**：
+> 「我再重申一次，TOK / POS / NER 的 per santance output 要跟 source santance
+> 一起餵給 LLM translator，以增進翻譯正確率」
+> [出處：master-quotes.md §3，HANDOFF_0813_1708 §1.2]
+
 - sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
 - T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+- **Why（標注是拿來喂 LLM 的，不是存檔）**：主上「再重申一次」的是用途——
+  per-stance 標注要**跟 source 一起餵給 LLM translator**，目的是「增進翻譯正確率」。
+  標注不是設計來展示/存檔的資料；**任何「標注產出但 translator 不消費」的設計
+  都是沒用的**。本設計所有 render 決策（str 而非 list[dict]）都以此為地基。
 
 **契約 4：POS 修正通道 = corrections（保持 v12）**
 - LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
 - POS **保留 from**（from-match 防錯位，Oracle #3）。
 
-**契約 6：失效機制 = nlp_digest per stance（只 +N）**
+**契約 6：失效機制 = nlp_digest per stance（翻譯輸入戳記，N = 前文譯文窗口）[2026-08-13 主上裁示更新]**
+
+**N 值演進鏈（三階段裁示，勿只留最新版）**：① 初議 -N..+N → ② 改議只 +N
+（digest[i] 蓋 [i-N..i]）→ ③ 定案直接用 `pipeline.rolling_context_segments`
+（主上裁示 2：「No `retranslate_context_sentences` config, use
+`rolling_context_segments` config instead」，master-quotes §8，0813_1808 §1）。
+③ 的因果：舊 N=2（新增 key）< 前文譯文窗口 6 → k+3..k+6 是舊語境譯文卻保留 →
+語境不閉合；用既有 `pipeline.rolling_context_segments` → digest 窗口與 translator
+前文譯文窗口同一個 N → 語境閉合，不需新增 config key。**nlp_digest = 翻譯輸入
+戳記**（主上裁示 3，master-quotes §8）：digest 蓋「該句翻譯時 LLM 實際看到的
+輸入」。
+
 - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
-  N = config `nlp.retranslate_context_sentences`（預設 2）。
-- 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；
-  改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**
-  （自己 + 後 N 句；rolling context 語意：前文含改句的新譯文，前面譯句不受影響）。
+  N = config **`pipeline.rolling_context_segments`**（既有 config，預設 6；
+  **不新增 `nlp.retranslate_context_sentences`**，主上裁示 2026-08-13）。
+  **nlp_digest = 翻譯輸入戳記**：digest 蓋「該句翻譯時 LLM 實際看到的輸入」
+  （analyzer_id + overlay 後標注窗口），窗口 = 前文譯文窗口 → 語境閉合。
+- 改 NER dict → **analyzer_id 的 dict 段變（契約 3）→ sidecar 重標註 → NER 變
+  → digest 變**；改 POS corrections → overlay 變 → digest 變 → **失效範圍 =
+  k..k+N**（自己 + 後 N 句；前文譯文含改句的新譯文，前面譯句不受影響）。
 - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
   （orchestrator:1452 現行判定擴展）。
 - **避免全書重翻**（主上核心約束）：只重譯失效窗口，其餘原樣。
@@ -55,12 +79,22 @@
   POS overlay 後。
 - **接 nlp_digest（契約 6）**：
   - 每句譯文記錄 `segments[].meta.nlp_digest`（= sha256(analyzer_id +
-    overlay後標注[i-N..i])，N = config `nlp.retranslate_context_sentences`）。
+    overlay後標注[i-N..i])，N = config `pipeline.rolling_context_segments`，
+    **不新增 retranslate_context_sentences**，主上裁示 2026-08-13）。
   - **skip 判定擴展（orchestrator:1452）**：`target 非空 AND digest==重算` →
     保留；不符 → **重譯窗口 k..k+N**。
-  - orchestrator 需新輔助：載入 sidecar → POS overlay → render → 同時
-    **計算該句 nlp_digest**（`_compute_nlp_digest`，用 analyzer_id + overlay
-    後標注窗口）；skip/重譯窗口判定在 orchestrator 現行 skip 邏輯擴展。
+  - **機制本體（`nlp_digest_for` 純函數 / skip 判定 / meta 寫入 / 測試）
+    = T04 owns**（T04 implement.md Step 2/3/4/5）；本設計不再自建
+    `_compute_nlp_digest`。orchestrator 翻譯流程**呼叫 T04 交付的機制**
+    （載入 sidecar → POS overlay → render → 同時用 T04 函數算 digest）；
+    skip/重譯窗口判定在 orchestrator 現行 skip 邏輯擴展。
+  - **舊 chapters 無 digest → 失效重譯一次遷移（2026-08-13 審查補注）**：
+    本機制首次落地後，既有已譯 chapter 的 `segments[].meta.nlp_digest` 缺省
+    （REDESIGN 前無此欄位）。skip 判定 `nlp_digest == 重算值` 對缺 digest 者
+    不成立 → 依判定**重譯**——這是**一次性遷移成本**，屬機制該有的行為（舊譯文
+    翻譯時無「翻譯輸入戳記」可對齊，無法證明輸入未變）。語意上「舊檔無 digest
+    → 失效」必須明載，避免未來 AI 誤把全量重譯一次當 bug；是否全量觸發 / 提供
+    抑制，見 implement 遷移注記。
 
 ### 衝突舊語標記（v12 → REDESIGN）
 
@@ -76,6 +110,11 @@
 ---
 
 ## 1. 資料流
+
+> ⚠️ **歷史語（v12 時期）**：本段資料流以 `apply_pos_ner_overlay` 套 POS+NER
+> 描述標注產出。**現行**：NER 修正走 HanLP dict_tags 通道（T06 注入 → sidecar
+> 落修正後標注），**無 NER overlay**；overlay 僅 POS（refine.py:493）。本段
+> 不得作現行實作依據——現行以「REDESIGN 影響 / 本設計職責變化」段為準。
 
 ```
 translate 流程（orchestrator._process_batch → translate_batch）：
@@ -128,6 +167,12 @@ sidecar ch{N}.nlp.json ─┬─ 無/校驗不過 ──────────
   （translator.py:61-64,107-123）。
 
 ### 2.3 `trans_novel/nlp/refine.py`（T03 產物，T09 消費）
+
+> ⚠️ **歷史語（v12 時期）**：本段以 `apply_pos_ner_overlay` 套 POS+NER、輸出
+> segments[].tok/pos/ner 為「overlay 後確定性值」描述。**現行**：NER 修正走
+> HanLP dict_tags 通道（T06 注入 → sidecar 落修正後標注），**無 NER overlay**；
+> overlay 僅 POS（refine.py:493）；sidecar ner[] 即修正後標注。本段不得作現行
+> 實作依據——現行以「REDESIGN 影響 / 本設計職責變化」段為準。
 
 - `apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.
   confidence_upper)`：T03 實作，T09 不重寫。**v12：此為消費端即時純函數，

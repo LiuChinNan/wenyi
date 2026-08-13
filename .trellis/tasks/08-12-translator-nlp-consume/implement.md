@@ -16,9 +16,11 @@
   消費 sidecar（NER 修正後）+ POS overlay 後標注。
 - **接 nlp_digest（契約 6）**：每句譯文記錄 `segments[].meta.nlp_digest`
   （= sha256(analyzer_id + overlay後標注[i-N..i])，N = config
-  `nlp.retranslate_context_sentences` 預設 2）；skip 判定擴展
+  `pipeline.rolling_context_segments` 預設 6，**不新增 key**）；skip 判定擴展
   （orchestrator:1452）：`target 非空 AND digest==重算` → 保留，不符 → **重譯
-  窗口 k..k+N**（避免全書重翻）。
+  窗口 k..k+N**（避免全書重翻）。**機制本體 = T04 owns**（`nlp_digest_for` /
+  skip 判定 / meta 寫入 / 測試），本任務只做 orchestrator 翻譯流程對接 + 驗證，
+  不重複實作計算/寫入。
 
 ## 執行步驟
 
@@ -61,6 +63,15 @@
      `nlp_annotations=`；skip 判定使用 T04 擴展後邏輯（orchestrator:1452）。
    - 測試：無 sidecar → None（既有測試不破）；有 sidecar → 標注傳入；
       標注變 → digest 變 → 重譯窗口觸發（對接 T04 機制後整合驗證）。
+
+> **遷移注記（2026-08-13 審查補注）**：本機制首次落地後，既有已譯 chapter 的
+> `segments[].meta.nlp_digest` **缺省**（REDESIGN 前無此欄位）→ skip 判定
+> `nlp_digest == 重算值` 不成立 → 依判定**重譯**（一次性遷移成本）。本任務
+> implement 時需在 skip 判定對「缺 digest 的舊檔」明確二選一（**屬 T04 skip
+> 判定設計範圍，不是本任務新邏輯**）：a) 全量失效重譯一次（最保守、最符合
+> 「舊檔無戳記即無法證明未變」語意）；b) 提供 `--force` / 標記抑制，讓主上
+> 決定舊譯文是否值得保留。**語意一律「舊檔無 digest → 失效」**，只差觸發與
+> 抑制的執行面——切勿把「全量重譯一次」誤當 bug。
 
 5. **`tests/test_translator_nlp.py`（新）**
    - mock `_ask_json`：含標注區塊；None 不進區塊；POS overlay 修正生效

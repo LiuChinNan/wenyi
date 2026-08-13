@@ -19,7 +19,8 @@
 
 - REDESIGN 契約 7：段已≈句（ch10 實測 218 段、source 中位 31 字元、max 97 =
   日文輕小說句長）→ EOS 降為「長段細分」可選優化（非核心，不綁首版）；語義擴散
-  不可得（HanLP 2.1.3 無 ja 語義模型）→ **±N config 取代**（主上接受）。
+  不可得（HanLP 2.1.3 無 ja 語義模型）→ **N 窗口 config
+  （`pipeline.rolling_context_segments`）取代**（主上接受）。
 - 對本任務：本檔若有「**EOS 句界是重排前置**」語意 → 標 **[DEPRECATED by
   REDESIGN（2026-08-13）]**——EOS 降級後，重排排版線索（`\u3000` 小段分隔、
   `…` 語氣單位、空行/段界）**仍可由現有 segment 層級承擔**，不需 EOS 語言學句界
@@ -54,11 +55,12 @@
 > - sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
 > - T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
 
-**契約 6（失效機制 = nlp_digest per stance）**：
+**契約 6（失效機制 = nlp_digest per stance，N = 前文譯文窗口）[2026-08-13 主上裁示更新]**：
 > - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，N = config
->   `nlp.retranslate_context_sentences`（預設 2）。
-> - 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；改 POS
->   corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
+>   `pipeline.rolling_context_segments`（既有 config，預設 6；**不新增
+>   retranslate_context_sentences**，主上裁示 2026-08-13）。
+> - 改 NER dict → analyzer_id dict 段變 → sidecar 重標註 → NER 變 → digest 變；
+>   改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
 > - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
 >   （orchestrator:1452 現行判定擴展）。
 > - **避免全書重翻**（主上核心約束）。
@@ -67,7 +69,14 @@
 > - 段已≈句 → EOS 降為「長段細分」可選優化（非核心，不綁首版）。
 > - 語義擴散工具：HanLP 2.1.3 **無 ja 語義模型**（實測 introspect：SDP zh/en
 >   only、coref 模組不存在、SRL zh only、AMR en/zho、STS zh only）→ 自動擴散
->   不可行，**±N config 取代**（主上接受）。
+>   不可行，**N 窗口 config（`pipeline.rolling_context_segments`）取代**
+>   （主上接受）。
+
+> **出處索引（high-entropy 引用，勿精減）**：契約 6 的 N 窗口三階段演進
+> （初議 -N..+N → 只 +N → `rolling_context_segments`）與「nlp_digest = 翻譯輸入
+> 戳記」裁示，見 master-quotes.md §7/§8（HANDOFF_0813_1708 §1.5 + 0813_1808
+> §1 裁示 2/3）；`\u3000` 排版線索裁示原話（無效舉證 + 保留為重排資產）見
+> master-quotes.md §9 + 上方「主上原話」段原文。
 
 ### 本任務職責變化
 
@@ -117,18 +126,25 @@
 
 ## 排版線索分層（重排渲染藍圖）
 
-| 層 | 排版線索 | 來源 | 重排渲染（zh-TW） |
+> ⚠️ **歷史 / 可選投影（2026-08-13 REDESIGN 對齊）**：下表「來源」欄的 **EOS
+> 投影為「可選，非前置」**——首版重排 **L2-L4 來源 = 現有 segment / source 線索**
+> （`\u3000` 在 source 天然保留、`…` 在 source 天然保留；EOS 投影落地後才啟用
+> L3/L4 細分），不需 EOS 語言學句界即可重排。EOS 是長段細分可選優化（契約 7，
+> 見上 REDESIGN 段），本表保留 EOS 投影為「落地後的進階細分」軌跡，非首版前置。
+
+| 層 | 排版線索 | 來源（首版 = segment/source；EOS = 可選） | 重排渲染（zh-TW） |
 |---|---|---|---|
 | L0 章節 | 章/節邊界、空行 | source（upstream 零處理） | 章節結構 |
 | L1 段落 | 空行分隔 | source | `<p>` |
-| **L2 小段分隔** | **`\u3000`（全形空格，句首）** | **EOS 投影保留（C'）** | **`<br/>` + 縮排** |
-| L3 句子 | 句末標點（。！？…） | EOS 投影 | 句號邊界 |
-| L4 語氣單位 | `…`（省略號）獨立句 | EOS 投影 | 保留中文省略號 `……` |
+| **L2 小段分隔** | **`\u3000`（全形空格，句首）** | **source 天然保留（`\u3000` 在段內）；EOS 投影 C' 保留 = 可選** | **`<br/>` + 縮排** |
+| L3 句子 | 句末標點（。！？…） | source 天然保留（句末標點在段內）；EOS 投影細分 = 可選 | 句號邊界 |
+| L4 語氣單位 | `…`（省略號）獨立句 | source 天然保留（`…` 在段內）；EOS 投影拆獨立句 = 可選 | 保留中文省略號 `……` |
 | L5 標注 | tok/pos/ner（專名/語氣詞） | HanLP | 重排時語義輔助 |
 
 **不變契約**：排版線索（L0-L4）是**非語義內容**（不進翻譯語義判定），但**必須
-保留為重排資產**——`source`（upstream 零處理，天然保留）+ `sentences` 投影
-（T04 C' 保護）雙層持有，**零丟失**。
+保留為重排資產**——**首版由 `source` 單層持有**（upstream 零處理，天然保留
+`\u3000`/`…`）；EOS `sentences` 投影（T04 C' 保護）落地後為**可選第二層**
+（同 `source` 逐字元契約 `"".join(sentences) == source`），**零丟失**。
 
 ## Background（實證）
 
