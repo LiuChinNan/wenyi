@@ -414,7 +414,8 @@ class Orchestrator:
         """把解析出的源语言应用到 config 与各 agent（auto 检测后调用）。"""
         resolved = lang or self.config.source_lang
         source = _normalize_lang(resolved)
-        target = _normalize_lang(self.config.target_lang)
+        #target = _normalize_lang(self.config.target_lang)
+        target = self.config.target_lang
         if source and target and source == target:
             raise ValueError(
                 f"源语言与目标语言相同（{source}），无需翻译；"
