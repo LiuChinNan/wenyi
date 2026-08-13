@@ -21,7 +21,7 @@ pipeline:
   polish: true
   backtranslate_sample: 0
   consistency_qa: true
-  rolling_context_segments: 6
+  rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04）
   book_understanding: true
   prescan_concurrency: 1
   annotation_alignment: true

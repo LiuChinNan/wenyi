@@ -54,7 +54,7 @@ pipeline:
   align_retry_limit: 2
   backtranslate_sample: 0 # 回译抽检比例（0 关闭）
   consistency_qa: false # 全书跨章一致性收尾扫描
-  rolling_context_segments: 6 # 注入的前文译文尾段数
+  rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04：标注变更 → 重译该句 + 后 N 句）
   book_understanding: true # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译
   prescan_concurrency: 4 # 预扫逐章梗概的并发线程数（各章独立，1=串行）
   annotation_alignment: true # 逐段定位 EPUB 注释链接；关闭时仅译文侧退化为段末标记

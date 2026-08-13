@@ -83,6 +83,13 @@
   runner `analyzer_id_for` 併入 `analyzer_id` 複合身分
   （`"<mtl>|eos:<eos>|dict:<dict_identity>"`；空 dict → 不附加、analyzer_id
   與現況 byte 相同、向後相容，既有 sidecar 不失效）。
+- **T04 已落地（2026-08-13 實作完成，本任務接縫端確定）**：T04 runner
+  `analyzer_id_for` 已收 `dict_identity` 參數併入複合身分（`trans_novel/nlp/
+  runner.py`，含空 dict byte 相同單測）——**本任務只需計算 dict_identity 值並
+  傳入**，不再需要改 runner 簽名。dict 失效鏈端到端（dict 變 → analyzer_id 變
+  → sidecar 重標註 → nlp_digest 變 → 重譯窗口）在 T04 側的 consumer wiring
+  （config-derived aid 感知 dict）仍屬本任務，T04 以
+  `test_dict_augmented_sidecar_requires_t06_consumer_wiring` 明示接縫未閉合。
 - **A 案的歷史脈絡（勿當新機制看待——這是被丟掉的失效鏈起點找回來）**：v9
   曾有 `rebuild_fingerprint = hash(source_digest + analyzer_id + dict_identity)`
   （見本檔 Appendix A v9 Background、Appendix B v3 Requirements 3），但被

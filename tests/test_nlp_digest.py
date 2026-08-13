@@ -1,0 +1,465 @@
+"""T04 REDESIGN：nlp_digest per-stance 翻譯輸入戳記測試（離線，不依賴 hanlp）。
+
+覆蓋（implement.md Step 5）：
+- digest 計算：+N 窗口語意（只 +N 不 -N，主上改議）、analyzer_id 併入、
+  確定性、N=0 / 預設 6 邊界、無效輸入回 None
+- skip 判定：target 非空 AND digest 匹配 → 保留；不符 → 重譯窗口
+- overlay 後標注變（POS corrections）→ digest 變 → 只重譯窗口
+- analyzer_id 含 dict 段變 → 全章失效重譯（A 案失效鏈端到端）
+- 無 sidecar → 沿用 target 續跑既有行為（退化路徑）
+- runner analyzer_id 複合身分含 dict 段
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+import unittest
+
+from tests.fake_llm import routing_handler
+from tests.sample_data import write_sample_txt
+from trans_novel.config import Config, NlpConfig
+from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.nlp import ledger
+from trans_novel.nlp.digest import nlp_digest_for
+from trans_novel.nlp.runner import HanLPRunner, analyzer_id_for
+from trans_novel.pipeline.orchestrator import Orchestrator
+from trans_novel.pipeline.runstore import STATUS_PENDING, RunStore, source_chapter_digest
+
+
+def _cfg(state_dir: str, n: int = 2) -> Config:
+    """測試用配置：ja→zh、fake provider、可指定 rolling_context_segments。"""
+    return Config.from_dict(
+        {
+            "language": {"source": "ja", "target": "zh"},
+            "llm": {
+                "provider": "fake",
+                "tiers": {"strong": {"model": "p"}, "cheap": {"model": "f"}},
+            },
+            "segment": {"max_chars_per_batch": 100_000},
+            "pipeline": {
+                "book_understanding": False,
+                "rolling_context_segments": n,
+                "review": False,
+                "polish": False,
+                "backtranslate_sample": 0.0,
+                "consistency_qa": False,
+            },
+            "paths": {"state_dir": state_dir},
+        }
+    )
+
+
+def _rows(n: int, tag: str = "t") -> list[dict]:
+    """構造 n 段 overlay 後標注序列（tok/pos/ner）。"""
+    return [{"tok": [f"{tag}{i}"], "pos": ["N"], "ner": []} for i in range(n)]
+
+
+def _tr_handler(tag: str):
+    """帶標記的翻譯 handler（譯文形如 ``{tag}譯{i}``），其餘走默認路由。"""
+
+    def handler(messages, tier, json_mode):
+        if "文学翻译" in messages[0]["content"]:
+            n = len(re.findall(r"^\[(\d+)\]", messages[-1]["content"], re.MULTILINE))
+            return json.dumps(
+                {"translations": [f"{tag}译{i}" for i in range(n)]},
+                ensure_ascii=False,
+            )
+        return routing_handler(messages, tier, json_mode)
+
+    return handler
+
+
+def _translated_para_count(calls) -> int:
+    """統計送進翻譯模型的源段總數（按編號行計）。"""
+    n = 0
+    for c in calls:
+        if "文学翻译" in c["messages"][0]["content"]:
+            n += len(re.findall(r"^\[(\d+)\]", c["messages"][-1]["content"], re.MULTILINE))
+    return n
+
+
+def _write_sidecar(
+    store: RunStore, chapter, cfg: Config, *, analyzer_id: str | None = None
+) -> None:
+    """寫一章 sidecar（source_digest/analyzer_id 與 config 匹配，可被消費）。"""
+    aid = analyzer_id or analyzer_id_for("ja", cfg.nlp)
+    segments = []
+    for seg in chapter.segments:
+        if seg.source.strip():
+            segments.append(
+                {
+                    "index": seg.index,
+                    "tok": [f"tok{seg.index}"],
+                    "pos": ["N"],
+                    "ner": [],
+                }
+            )
+        else:
+            segments.append({"index": seg.index, "tok": [], "pos": [], "ner": []})
+    store.save_nlp_chapter(
+        chapter.index,
+        {
+            "chapter": chapter.index,
+            "analyzer_id": aid,
+            "source_digest": source_chapter_digest(chapter),
+            "segments": segments,
+            "lexical_evidence": {"nouns": [], "entities": []},
+        },
+    )
+
+
+class TestNlpDigestFunction(unittest.TestCase):
+    """digest 純函數語意（implement.md Step 5 前四項）。"""
+
+    def test_window_only_plus_n(self):
+        """只 +N：改第 4 段標注 → digest[4..4+N] 變、digest[3] 不變。"""
+        aid = "aid"
+        rows = _rows(12)
+        before = [nlp_digest_for(aid, rows, i, 2) for i in range(12)]
+        changed = [dict(row, pos=["V"]) if i == 4 else row for i, row in enumerate(rows)]
+        after = [nlp_digest_for(aid, changed, i, 2) for i in range(12)]
+        # 窗口 [i-2..i]：i=4,5,6 的窗口含第 4 段
+        self.assertNotEqual(after[4], before[4])
+        self.assertNotEqual(after[5], before[5])
+        self.assertNotEqual(after[6], before[6])
+        # 前面（i=3 窗口 [1,2,3]）與後面（i=7 窗口 [5,6,7]）不受影響
+        self.assertEqual(after[3], before[3])
+        self.assertEqual(after[7], before[7])
+        self.assertEqual(after[0], before[0])
+
+    def test_window_plus_n_default_six(self):
+        """N=6（config 預設）：改第 4 段 → digest[4..10] 變、digest[3]/[11] 不變。"""
+        aid = "aid"
+        rows = _rows(12)
+        before = [nlp_digest_for(aid, rows, i, 6) for i in range(12)]
+        changed = [
+            dict(row, ner=[["X", "PERSON", 0, 1]]) if i == 4 else row for i, row in enumerate(rows)
+        ]
+        after = [nlp_digest_for(aid, changed, i, 6) for i in range(12)]
+        for i in range(4, 11):
+            self.assertNotEqual(after[i], before[i], f"digest[{i}] 應變")
+        self.assertEqual(after[3], before[3])
+        self.assertEqual(after[11], before[11])
+
+    def test_analyzer_id_included(self):
+        """analyzer_id 併入 digest：同一標注不同 analyzer_id → 不同 digest。"""
+        rows = _rows(4)
+        d1 = nlp_digest_for("mtl|eos:X", rows, 1, 2)
+        d2 = nlp_digest_for("mtl|eos:X|dict:abc", rows, 1, 2)
+        self.assertIsNotNone(d1)
+        self.assertIsNotNone(d2)
+        assert d1 is not None and d2 is not None
+        self.assertNotEqual(d1, d2)
+
+    def test_deterministic(self):
+        """同輸入 → 同 digest（重算可比對）。"""
+        rows = _rows(4)
+        a = nlp_digest_for("aid", rows, 2, 2)
+        b = nlp_digest_for("aid", rows, 2, 2)
+        self.assertEqual(a, b)
+
+    def test_n_zero_boundary(self):
+        """N=0：digest[i] 只看自己；改第 4 段 → 僅 digest[4] 變。"""
+        aid = "aid"
+        rows = _rows(12)
+        before = [nlp_digest_for(aid, rows, i, 0) for i in range(12)]
+        changed = [dict(row, pos=["V"]) if i == 4 else row for i, row in enumerate(rows)]
+        after = [nlp_digest_for(aid, changed, i, 0) for i in range(12)]
+        self.assertNotEqual(after[4], before[4])
+        for i in (3, 5, 6):
+            self.assertEqual(after[i], before[i], f"digest[{i}] N=0 不應變")
+
+    def test_none_guards(self):
+        """analyzer_id 無效 / 空標注序列 → None（無戳記語意）。"""
+        self.assertIsNone(nlp_digest_for(None, _rows(4), 0, 2))
+        self.assertIsNone(nlp_digest_for("", _rows(4), 0, 2))
+        self.assertIsNone(nlp_digest_for("aid", [], 0, 2))
+
+    def test_first_stance_window_clamped(self):
+        """i=0 窗口下限截斷（不越界）。"""
+        rows = _rows(4)
+        self.assertIsNotNone(nlp_digest_for("aid", rows, 0, 6))
+
+
+class TestAnalyzerIdDictIdentity(unittest.TestCase):
+    """runner analyzer_id 複合身分含 dict 段（T04 R3，A 案）。"""
+
+    def test_analyzer_id_for_dict_only(self):
+        """dict 啟用（EOS 停用）→ ``"<mtl>|dict:<identity>"``。"""
+        cfg = NlpConfig()
+        self.assertEqual(
+            analyzer_id_for("ja", cfg, dict_identity="abc123"),
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc123",
+        )
+
+    def test_analyzer_id_for_eos_and_dict(self):
+        """EOS + dict 並存 → ``"<mtl>|eos:<model>|dict:<identity>"``。"""
+        cfg = NlpConfig(token_eos="yes")
+        self.assertEqual(
+            analyzer_id_for("ja", cfg, dict_identity="abc123"),
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|eos:UD_CTB_EOS_MUL|dict:abc123",
+        )
+
+    def test_analyzer_id_for_empty_dict_backward_compatible(self):
+        """空 dict（無修正）→ 與現況 byte 相同（既有 sidecar 不失效）。"""
+        cfg = NlpConfig()
+        self.assertEqual(
+            analyzer_id_for("ja", cfg),
+            analyzer_id_for("ja", cfg, dict_identity=None),
+        )
+        self.assertEqual(
+            analyzer_id_for("ja", cfg, dict_identity=""),
+            analyzer_id_for("ja", cfg),
+        )
+
+    def test_runner_analyzer_id_includes_dict(self):
+        """HanLPRunner 複合身分含 dict 段。"""
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_identity="abc123")
+        self.assertEqual(
+            runner.analyzer_id,
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc123",
+        )
+        # 無 dict → 與現況 byte 相同
+        plain = HanLPRunner("ja", nlp_config=NlpConfig())
+        assert runner.analyzer_id is not None
+        assert plain.analyzer_id is not None
+        self.assertEqual(plain.analyzer_id, runner.analyzer_id.split("|dict:")[0])
+
+    def test_runner_dict_identity_with_eos(self):
+        """EOS + dict 並存時 runner analyzer_id 反映兩段。"""
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(token_eos="yes"), dict_identity="abc")
+        # EOS pipe 未載入（_eos_ready=False）→ 不附 eos 段（既有語意），dict 段照附
+        self.assertEqual(
+            runner.analyzer_id,
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc",
+        )
+
+
+class TestNlpDigestOrchestrator(unittest.TestCase):
+    """orchestrator 整合：skip 判定 / 重譯窗口 / 退化路徑。"""
+
+    def _prepare_with_sidecar(self, d: str, *, n: int = 2, analyzer_id: str | None = None):
+        txt = os.path.join(d, "novel.txt")
+        write_sample_txt(txt)
+        state = os.path.join(d, "state")
+        cfg = _cfg(state, n=n)
+        store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).prepare(txt)
+        chapter = store.load_chapter(0)
+        _write_sidecar(store, chapter, cfg, analyzer_id=analyzer_id)
+        return txt, cfg, store
+
+    def test_first_translate_writes_digest_and_second_run_skips(self):
+        """首次翻譯寫入 meta.nlp_digest；無變更續跑 → 全部保留（零重譯）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt, cfg, store = self._prepare_with_sidecar(d)
+            c1 = FakeClient(handler=_tr_handler("R1"))
+            store = Orchestrator(cfg, client=c1).run(txt, only_chapter=0)
+            ch = store.load_chapter(0)
+            stances = ch.text_segments
+            self.assertTrue(stances)
+            self.assertTrue(all(s.meta.get("nlp_digest") for s in stances))
+            first_count = _translated_para_count(c1.calls)
+            self.assertEqual(first_count, len(stances))
+
+            # 無變更 → 全保留，零 LLM 翻譯呼叫
+            c2 = FakeClient(handler=_tr_handler("R2"))
+            store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
+            self.assertEqual(_translated_para_count(c2.calls), 0)
+            ch2 = store2.load_chapter(0)
+            for s in ch2.text_segments:
+                assert s.target is not None
+                self.assertTrue(s.target.startswith("R1"))
+
+    def test_pos_correction_retranslates_window_only(self):
+        """POS corrections（overlay）變 → 只重譯失效窗口 k..k+N，其餘保留。"""
+        with tempfile.TemporaryDirectory() as d:
+            n = 2
+            txt, cfg, store = self._prepare_with_sidecar(d, n=n)
+            store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
+                txt, only_chapter=0
+            )
+            ch = store.load_chapter(0)
+            stances = ch.text_segments
+            total = len(stances)
+            self.assertGreaterEqual(total, 3)
+
+            # 改第 1 段（k=1）的 POS：tok0 現標注 "N" → "X"（from-match 成立）
+            target_seg = stances[1]
+            corrections = ledger.empty_corrections()
+            corrections["entries"].append(
+                {
+                    "kind": "pos",
+                    "target": f"tok{target_seg.index}",
+                    "to": "X",
+                    "from": "N",
+                    "occurrences": [
+                        {
+                            "chapter": 0,
+                            "text_index": 1,
+                            "segment_index": target_seg.index,
+                            "token": 0,
+                        }
+                    ],
+                    "scope": "global",
+                    "confidence": 0.99,
+                    "comment": "test",
+                    "source": "test",
+                }
+            )
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+
+            c2 = FakeClient(handler=_tr_handler("R2"))
+            store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
+            # 只重譯 k..k+N = 1..3（N=2）
+            self.assertEqual(_translated_para_count(c2.calls), n + 1)
+            ch2 = store2.load_chapter(0)
+            stances2 = ch2.text_segments
+            assert stances2[0].target is not None
+            self.assertTrue(stances2[0].target.startswith("R1"))  # 窗口外保留
+            for pos in range(1, n + 2):
+                assert stances2[pos].target is not None
+                self.assertTrue(stances2[pos].target.startswith("R2"), f"stance {pos} 應重譯")
+            for pos in range(n + 2, total):
+                assert stances2[pos].target is not None
+                self.assertTrue(stances2[pos].target.startswith("R1"), f"stance {pos} 應保留")
+            # 重譯窗口的戳記已更新為 overlay 後值
+            self.assertIsNotNone(stances2[1].meta.get("nlp_digest"))
+
+    def test_ner_change_same_aid_retranslates_window(self):
+        """NER 標注變（analyzer_id 不變）→ 只重譯失效窗口 k..k+N，其餘保留。
+
+        對應 T04 契約 6 失效鏈的消費端半段：sidecar 重標註後 NER 變 →
+        digest 變 → 重譯窗口（本任務 owns；dict 身分併入 analyzer_id 的
+        注入端屬 T06）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            n = 2
+            txt, cfg, store = self._prepare_with_sidecar(d, n=n)
+            store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
+                txt, only_chapter=0
+            )
+            ch = store.load_chapter(0)
+            stances = ch.text_segments
+            total = len(stances)
+            self.assertGreaterEqual(total, 3)
+
+            # 重寫 sidecar：analyzer_id 不變，僅第 1 段（k=1）NER 變
+            # （模擬 dict 重標註後標注變更；dict 身分段由 T06 提供後 aid 才會變）
+            sidecar = store.load_nlp_chapter(0)
+            assert sidecar is not None
+            for seg in sidecar["segments"]:
+                if seg.get("index") == stances[1].index:
+                    seg["ner"] = [["秀一くん", "PERSON", 0, 1]]
+            store.save_nlp_chapter(0, sidecar)
+
+            c2 = FakeClient(handler=_tr_handler("R2"))
+            store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
+            # 只重譯 k..k+N = 1..3（N=2）
+            self.assertEqual(_translated_para_count(c2.calls), n + 1)
+            ch2 = store2.load_chapter(0)
+            stances2 = ch2.text_segments
+            assert stances2[0].target is not None
+            self.assertTrue(stances2[0].target.startswith("R1"))  # 窗口外保留
+            for pos in range(1, n + 2):
+                assert stances2[pos].target is not None
+                self.assertTrue(stances2[pos].target.startswith("R2"), f"stance {pos} 應重譯")
+            for pos in range(n + 2, total):
+                assert stances2[pos].target is not None
+                self.assertTrue(stances2[pos].target.startswith("R1"), f"stance {pos} 應保留")
+
+    def test_legacy_ner_correction_does_not_overlay_sidecar(self):
+        """NER corrections 不得走舊 overlay 通道；需由 dict_tags 重跑 sidecar。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt, cfg, store = self._prepare_with_sidecar(d)
+            Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(txt, only_chapter=0)
+            chapter = store.load_chapter(0)
+            segment = chapter.text_segments[1]
+            corrections = ledger.empty_corrections()
+            corrections["entries"].append(
+                {
+                    "kind": "ner",
+                    "target": f"tok{segment.index}",
+                    "to": "PERSON",
+                    "from": "O",
+                    "occurrences": [
+                        {
+                            "chapter": 0,
+                            "text_index": 1,
+                            "segment_index": segment.index,
+                            "token": 0,
+                        }
+                    ],
+                    "scope": "global",
+                    "confidence": 0.99,
+                    "comment": "legacy NER correction",
+                    "source": "test",
+                }
+            )
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+
+            client = FakeClient(handler=_tr_handler("R2"))
+            Orchestrator(cfg, client=client).run(txt, only_chapter=0)
+            self.assertEqual(_translated_para_count(client.calls), 0)
+
+    def test_dict_augmented_sidecar_requires_t06_consumer_wiring(self):
+        """接縫（T06 邊界）：sidecar analyzer_id 含 dict 段而 config 未感知
+        → 該 sidecar 不消費（digest 機制關閉，沿用 target 續跑）。
+
+        這是「T06 提供起點、T04 收尾」的明確接縫：T06 注入端把 dict
+        identity 併入 consumer 側 aid 後，整條失效鏈才閉合。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt, cfg, store = self._prepare_with_sidecar(d)
+            store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
+                txt, only_chapter=0
+            )
+            # dict 修正變 → sidecar 重標註（新 analyzer_id 含 dict 段）
+            new_aid = analyzer_id_for("ja", cfg.nlp, dict_identity="changed")
+            _write_sidecar(store, store.load_chapter(0), cfg, analyzer_id=new_aid)
+
+            # config 未感知 dict 身分 → nlp_chapter_is_valid 判無效 → 機制關閉
+            digest_map = Orchestrator(
+                cfg, client=FakeClient(handler=_tr_handler("R2"))
+            )._nlp_digest_map(store, store.load_chapter(0))
+            self.assertIsNone(digest_map)
+
+    def test_no_sidecar_keeps_target_resume(self):
+        """無 sidecar → 無 digest 機制，沿用 target 續跑（只補譯缺譯段）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _cfg(os.path.join(d, "state"), n=2)
+            store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
+                txt, only_chapter=0
+            )
+            ch = store.load_chapter(0)
+            stances = ch.text_segments
+            self.assertTrue(all(s.target for s in stances))
+            # 所有段無 digest（無 sidecar → 不啟動機制）
+            self.assertTrue(all("nlp_digest" not in s.meta for s in stances))
+
+            # 模擬中斷：清空最後一段譯文
+            ch.text_segments[-1].target = ""
+            store.save_chapter(ch)
+            store.set_chapter_status(0, STATUS_PENDING)
+
+            c2 = FakeClient(handler=_tr_handler("R2"))
+            Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
+            self.assertEqual(_translated_para_count(c2.calls), 1)  # 僅缺譯 1 段
+
+    def test_corrupt_corrections_fails_fast(self):
+        """corrections.json 損壞 → 不靜默降級（SSOT 嚴格契約），translate 拋錯。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt, cfg, store = self._prepare_with_sidecar(d)
+            with open(store.nlp_corrections_path, "w", encoding="utf-8") as f:
+                f.write("{not-json")
+            orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1")))
+            with self.assertRaises(ValueError):
+                orch.run(txt, only_chapter=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

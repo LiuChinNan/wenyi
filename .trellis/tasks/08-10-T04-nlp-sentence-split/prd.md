@@ -275,6 +275,38 @@ Document**。缺的是：① per-stance 標注進 translator（T09）；② 標�
 
 ---
 
+### 實作完成 + Oracle 審查裁定（2026-08-13，決策軌跡落檔）
+
+> 本段是**執行結果與審查裁定 SSOT**。bf5cc4b commit 只落契約（上方 REDESIGN
+> 定稿段），執行結果與審查裁定曾只留在 session 對話——**導致其他 AI session
+> 讀檔後誤判本任務未實作**（主上 2026-08-13 痛批：「previous update are useless
+> and let other AI session always misleaded. you bad always.」）。本段補齊
+> 因果鏈，未來 AI 讀本檔即知：做了什麼、偏離什麼、誰裁定、為什麼。
+
+**執行狀態**：機制本體已實作完成（`nlp/digest.py` + orchestrator skip 判定 +
+meta 寫入 + runner dict_identity + 19 tests，全綠）。完整執行結果與偏離軌跡見
+`implement.md`「實作完成摘要（2026-08-13）」段。
+
+**四條決策軌跡（勿精減，讀 implement.md 同段取得完整因果）**：
+
+1. **不另做 +N 擴展**（tre-1 裁定，ora-1/orchestrator 接受）：digest 窗口重疊
+   已自帶「標注第 k 段變 → digest[k..k+N] 全變」語意，與主上「only +N, no -N」
+   裁示一致；再顯式擴展會在斷點續跑缺譯段誤重譯已譯內容。
+2. **dict 失效鏈端到端留接縫給 T06**（tre-1 裁定，ora-1 接受）：runner 收
+   `dict_identity`（T04 職責）落地並單測；consumer wiring 屬 T06（T06
+   prd:81-96），以測試名明示接縫未閉合——**勿誤判整鏈已閉合**。
+3. **corrections 損壞 fail-fast**（tre-1 裁定，ora-1 接受）：`_nlp_digest_map`
+   傳播 ValueError（沿 ledger 嚴格校驗），不靜默降級——靜默會保留忽略
+   corrections 的舊譯文。
+4. **ORA-1 P1 降級裁定（orchestrator 複核，2026-08-13 主上授權 senior 複核）**：
+   T04 消費 v12 `entries/kind`（ledger.py:16-42 現行 SSOT）**不是 bug**——結構 B
+   （`pos`/`ner_dict_tags`）是 T03/T05 設計目標未落地；無真實語料案例（4 本真書
+   全無 nlp/）；所有權邊界明文排除 corrections 遷移。**未來 AI 讀到 T04 用
+   `entries/kind` 不得當 bug 修，不得在 T04 加新舊格式 adapter**；T03/T05 落地
+   結構 B 時改 `_nlp_digest_map` 讀取（orchestrator.py:440-442）即可。
+
+---
+
 > **v1（下方）DEPRECATED**：EOS 句界投影定位、analyzer_id 複合失效、u3000 佔位保護
 > （C'）仍有效技術資產；但「句子=sidecar 投影、消費端選用」語意被 REDESIGN 取代——
 > 翻譯單位已是 stance，句子細分僅為可選優化。

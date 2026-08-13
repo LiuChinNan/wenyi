@@ -97,6 +97,12 @@
   - **機制本體（計算/skip 判定/meta 寫入/測試）= T04 owns**（T04 implement.md
     Step 2/3/4/5）；本任務只做「orchestrator 翻譯流程對接 T04 交付的機制」+
     驗證（不重複實作計算/寫入）。
+  - **T04 機制已落地（2026-08-13 實作完成，對接點確定）**：`nlp_digest_for`
+    純函數已實作（`trans_novel/nlp/digest.py`）；skip 判定 + meta 寫入已在
+    `orchestrator.py`（`_resume_batches` retainable 參數 / `_nlp_digest_map` /
+    `_translate_chapter`）落地；19 tests 全綠。**本任務對接時直接呼叫 T04
+    交付的機制，勿再自建 `_compute_nlp_digest`**（P1 所有權矛盾已統一，見
+    T04 prd「REDESIGN 影響面」+「實作完成 + Oracle 審查裁定」段）。
   - **舊 chapters 無 digest → 失效重譯一次遷移（2026-08-13 審查補注）**：
     本機制首次落地後，**既有已譯 chapter 的 `segments[].meta.nlp_digest` 為缺省**
     （REDESIGN 前無此欄位）。skip 判定 = `target 非空 AND nlp_digest == 重算值`

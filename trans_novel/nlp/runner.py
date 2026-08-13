@@ -63,8 +63,7 @@ def _eos_model_name_for(lang: str, nlp_config: NlpConfig | None) -> str | None:
     model_name = _EOS_MODELS.get(lang)
     if model_name is not None and model_name not in _KNOWN_EOS_MODELS:
         raise ValueError(
-            f"未知 HanLP EOS 模型名：{model_name}\n"
-            f"可用模型：{', '.join(sorted(_KNOWN_EOS_MODELS))}"
+            f"未知 HanLP EOS 模型名：{model_name}\n可用模型：{', '.join(sorted(_KNOWN_EOS_MODELS))}"
         )
     return model_name
 
@@ -95,13 +94,24 @@ def _model_language(source_lang: str) -> str:
     return (source_lang or "").lower().replace("_", "-").split("-", 1)[0]
 
 
-def analyzer_id_for(source_lang: str, nlp_config: NlpConfig | None = None) -> str | None:
-    """返回指定語言對應的分析器標識（複合身份）；不支援語言或 MTL 停用時返回 None。
+def analyzer_id_for(
+    source_lang: str,
+    nlp_config: NlpConfig | None = None,
+    dict_identity: str | None = None,
+) -> str | None:
+    """返回指定语言对应的分析器标识（复合身份）；不支援语言或 MTL 停用时返回 None。
 
-    複合格式：EOS 啟用 → ``"<mtl>|eos:<eos_model>"``；否則僅 ``"<mtl>"``
-    （與 v1 之前 byte 相同，向後相容既有 sidecar）。
+    复合格式（T04 REDESIGN，主上裁示 A 案）：
+    ``"<mtl>"`` → ``"<mtl>|eos:<eos_model>"`` → 可再附
+    ``"<mtl>|eos:<eos_model>|dict:<dict_identity>"``（dict 段 = NER 修正
+    身分；dict 變 → analyzer_id 變 → sidecar 判無效重標註 → NER 變 →
+    nlp_digest 變 → 重譯窗口）。**空 dict（無修正）→ 不附 dict 段，與現況
+    byte 相同**（既有 sidecar 不因此失效）。
 
-    若 ``nlp_config`` 提供模型覆寫，驗證白名單後回傳覆寫值（sidecar 校驗鏈不破）。
+    ``dict_identity`` 由 T06 注入端計算（hash(手動白名單 + corrections
+    ner_dict_tags revision/內容)）；本函式只負責併入複合身分。
+
+    若 ``nlp_config`` 提供模型覆写，验证白名单后回传覆写值（sidecar 校验链不破）。
     """
     lang = _model_language(source_lang)
     if nlp_config is not None and nlp_config.token_mtl == "no":
@@ -117,10 +127,13 @@ def analyzer_id_for(source_lang: str, nlp_config: NlpConfig | None = None) -> st
         mtl_id = _MODELS.get(lang)
     if mtl_id is None:
         return None
+    parts = [mtl_id]
     eos_name = _eos_model_name_for(lang, nlp_config)
     if eos_name is not None:
-        return f"{mtl_id}|eos:{eos_name}"
-    return mtl_id
+        parts.append(f"eos:{eos_name}")
+    if dict_identity:
+        parts.append(f"dict:{dict_identity}")
+    return "|".join(parts)
 
 
 def aggregate_chapter(segments: list[dict]) -> dict:
@@ -161,17 +174,27 @@ def aggregate_chapter(segments: list[dict]) -> dict:
 class HanLPRunner:
     """依 source_lang 解析源文的 tok/pos/ner，並產生章級聚合清單。"""
 
-    def __init__(self, source_lang: str, nlp_config: NlpConfig | None = None):
-        """綁定語言；不支援的語言直接拋錯（prepare 捕獲後警告跳過）。
+    def __init__(
+        self,
+        source_lang: str,
+        nlp_config: NlpConfig | None = None,
+        dict_identity: str | None = None,
+    ):
+        """绑定语言；不支持的語言直接抛错（prepare 捕获后警告跳过）。
 
-        ``nlp_config`` 為可選：None 時等同現狀（向後兼容）。
-        ``token_mtl == "no"`` 時跳過 MTL（不載模型、不產 sidecar）。
-        ``models`` 覆寫必須在白名單內，否則拋出 ValueError。
+        ``nlp_config`` 为可选：None 时等同现状（向后兼容）。
+        ``token_mtl == "no"`` 时跳过 MTL（不载模型、不产 sidecar）。
+        ``models`` 覆写必须在白名单内，否则抛出 ValueError。
+        ``dict_identity``（T04 REDESIGN，T06 注入端提供）：NER dict 修正
+        身份，并入 analyzer_id 复合身份——dict 变 → analyzer_id 变 →
+        sidecar 判无效重标注 → NER 变 → nlp_digest 变 → 重译窗口。
+        空值/None → 不附 dict 段（与现状 byte 相同）。
         """
         normalized_lang = _model_language(source_lang)
         self.source_lang = normalized_lang
         self._nlp_config = nlp_config
         self._mtl_disabled = nlp_config is not None and nlp_config.token_mtl == "no"
+        self._dict_identity = dict_identity or None
 
         if self._mtl_disabled:
             self._model_name: str | None = None
@@ -195,19 +218,23 @@ class HanLPRunner:
 
     @property
     def analyzer_id(self) -> str | None:
-        """返回分析器標識（複合身份：MTL + 可選 EOS），寫入 nlp JSON 供校驗。
+        """返回分析器标识（复合身份：MTL + 可选 EOS + 可选 dict），写入 nlp JSON 供校验。
 
-        EOS 啟用且載入成功 → ``"<mtl>|eos:<eos_model>"``；EOS 停用或載入
-        失敗 → 僅 ``"<mtl>"``（與 v1 之前 byte 相同，既有 sidecar 不因此
-        失效）。MTL 停用時為 None。
+        EOS 启用且载入成功 → 附 ``|eos:<eos_model>``；EOS 停用或载入
+        失败 → 仅 ``"<mtl>"``（与 v1 之前 byte 相同，既有 sidecar 不因此
+        失效）。dict_identity 非空 → 附 ``|dict:<dict_identity>``（T04
+        REDESIGN A 案：NER 修正身份并入，空 dict 不附段）。MTL 停用时为 None。
         """
         if self._model_name is None:
             return None
+        parts = [self._model_name]
         if self.eos_enabled and self._eos_ready:
             eos_name = self.eos_model_name
             if eos_name is not None:
-                return f"{self._model_name}|eos:{eos_name}"
-        return self._model_name
+                parts.append(f"eos:{eos_name}")
+        if self._dict_identity:
+            parts.append(f"dict:{self._dict_identity}")
+        return "|".join(parts)
 
     @property
     def eos_enabled(self) -> bool:
@@ -278,7 +305,9 @@ class HanLPRunner:
         except Exception as error:  # noqa: BLE001 — 降級不中斷
             _LOGGER.warning("EOS 句界預測失敗（segment 略過）：%s", error)
             return {}
-        if not isinstance(sentences, list) or not all(isinstance(sentence, str) for sentence in sentences):
+        if not isinstance(sentences, list) or not all(
+            isinstance(sentence, str) for sentence in sentences
+        ):
             return {}
         sentences = [sentence.replace("\x01", "\u3000") for sentence in sentences]
         if not sentences or "".join(sentences) != source:

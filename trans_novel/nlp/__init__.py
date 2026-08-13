@@ -13,6 +13,7 @@ sidecar（nlp/ch{N}.nlp.json）是 **只讀 raw baseline**（HanLP runner 唯一
 
 from __future__ import annotations
 
+from .digest import nlp_digest_for
 from .errors import UnsupportedLanguageError
 from .ledger import (
     LEDGER_SCHEMA_VERSION,
@@ -50,6 +51,7 @@ __all__ = [
     "list_low_confidence",
     "load_corrections",
     "mark_refined",
+    "nlp_digest_for",
     "normalize_occurrences",
     "to_dict_tags_projection",
     "upsert_entry",

@@ -60,7 +60,14 @@ from ..ingest.segmenter import batch_segments, load_document
 from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
-from ..nlp import HanLPRunner, UnsupportedLanguageError, analyzer_id_for
+from ..nlp import (
+    HanLPRunner,
+    UnsupportedLanguageError,
+    analyzer_id_for,
+    apply_pos_ner_overlay,
+    load_corrections,
+    nlp_digest_for,
+)
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
 from .polish_run import PolishOutcome, PolishRunStore
@@ -130,18 +137,30 @@ def _normalize_lang(code: str) -> str:
     return c[:2] if c[:2].isalpha() else ""
 
 
-def _resume_batches(segments, max_chars: int) -> list[list]:
+def _resume_batches(
+    segments,
+    max_chars: int,
+    retainable: Callable[[Any], bool] | None = None,
+) -> list[list]:
     """按字符预算分批后，再沿“已完成/待翻译”边界切开。
 
     用户调整批次预算时，新的批次可能同时包含已有译文和空译文。若直接重跑
     该混合批次会覆盖已确认内容；按完成状态分组可只补译缺失段。
+
+    ``retainable`` 可选（T04 REDESIGN）：nlp_digest 机制下「完成」=
+    target 非空 **且** 戳记匹配（digest_map 重算 == 存储值）；缺省 =
+    仅 target 非空（既有行为，向后兼容）。
     """
     batches: list[list] = []
     for raw_batch in batch_segments(segments, max_chars):
         current: list = []
         current_done: bool | None = None
         for segment in raw_batch:
-            done = bool(segment.target and segment.target.strip())
+            done = (
+                retainable(segment)
+                if retainable is not None
+                else bool(segment.target and segment.target.strip())
+            )
             if current and done != current_done:
                 batches.append(current)
                 current = []
@@ -387,6 +406,63 @@ class Orchestrator:
         nlp_data = store.load_nlp_chapter(chapter)
         return nlp_data.get("lexical_evidence") if nlp_data else None
 
+    def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
+        """计算一章的 per-stance 翻译输入戳记（segment.index → nlp_digest）。
+
+        T04 REDESIGN（prd 契约 6）：``nlp_digest[i] = sha256(analyzer_id +
+        overlay 后标注[i-N..i])``，N = ``pipeline.rolling_context_segments``
+        （既有 config，默认 6）。窗口含自己 + 前 N 段标注——标注第 k 段变
+        → digest[k..k+N] 变、digest[k-1] 不变（只 +N 语意，主上裁示）。
+
+        overlay 输入使用 ``apply_pos_ner_overlay`` 的 POS 子集（refine.py 的
+        既有纯函数）：POS corrections 变 → overlay 变 → digest 变 → 重译窗口。
+        NER 不走 overlay；其修正已由 T06 的 HanLP ``dict_tags`` 重跑写入 raw
+        sidecar，进而通过 sidecar 的 ``ner`` 数据参与戳记计算。
+
+        回传 None = 本章无有效 sidecar（digest 机制不启动，沿用 target
+        续跑既有行为——无 NLP 标注的书不因此重翻；无 digest 是「既有退化」）。
+        修正档损坏（SSOT 破坏）→ 抛出 ValueError（沿 ledger 严格校验契约，
+        不静默降级为无 digest——静默会保留忽略 corrections 的旧译文）。
+        """
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp)
+        if aid is None:
+            return None
+        if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
+            return None
+        sidecar = store.load_nlp_chapter(chapter.index)
+        if not isinstance(sidecar, dict):
+            return None
+        text_segs = chapter.text_segments
+        corrections = load_corrections(store.nlp_corrections_path)
+        # REDESIGN 契约：overlay 只消费 POS。NER 修正属于 HanLP dict_tags 通道，
+        # 已在 prepare-nlp 重跑时写入 raw sidecar；不得在消费端再次覆盖。
+        pos_corrections = dict(corrections)
+        pos_corrections["entries"] = [
+            entry for entry in corrections.get("entries", []) if entry.get("kind") == "pos"
+        ]
+        overlay = apply_pos_ner_overlay(
+            sidecar,
+            pos_corrections,
+            threshold=self.config.nlp.confidence_upper,
+            text_segment_indices=[s.index for s in text_segs],
+        )
+        rows_by_index = {seg.get("index"): seg for seg in (overlay.get("segments") or [])}
+        rows = [
+            {
+                "tok": (rows_by_index.get(s.index) or {}).get("tok") or [],
+                "pos": (rows_by_index.get(s.index) or {}).get("pos") or [],
+                "ner": (rows_by_index.get(s.index) or {}).get("ner") or [],
+            }
+            for s in text_segs
+        ]
+        n = max(0, int(self.config.pipeline.rolling_context_segments))
+        digest_map: dict[int, str] = {}
+        for pos, seg in enumerate(text_segs):
+            digest = nlp_digest_for(aid, rows, pos, n)
+            if digest is not None:
+                digest_map[seg.index] = digest
+        return digest_map
+
     def _flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""
         current = self.client.usage_summary()
@@ -414,7 +490,7 @@ class Orchestrator:
         """把解析出的源语言应用到 config 与各 agent（auto 检测后调用）。"""
         resolved = lang or self.config.source_lang
         source = _normalize_lang(resolved)
-        #target = _normalize_lang(self.config.target_lang)
+        # target = _normalize_lang(self.config.target_lang)
         target = self.config.target_lang
         if source and target and source == target:
             raise ValueError(
@@ -1431,7 +1507,28 @@ class Orchestrator:
             return done
         chapter_digest = chapter.meta.get("source_digest", "")
 
-        batches = _resume_batches(text_segs, self.config.segment.max_chars_per_batch)
+        # T04 REDESIGN：per-stance 翻译输入戳记（nlp_digest）。sidecar 有效时
+        # 逐句比对「target 非空 AND 戳记匹配」；标注变更（dict 重标注 / POS
+        # corrections overlay）→ 戳记不符 → 只重译失效窗口（自己 + 后 N 句），
+        # 其余原样保留（避免全书重翻，主上核心约束）。无 sidecar → None，
+        # 沿用 target 续跑既有行为。
+        digest_map = self._nlp_digest_map(store, chapter)
+
+        def retainable(segment: Segment) -> bool:
+            """该段可否原样保留：target 非空，且（无戳记机制 → 沿用既有行为；
+            有戳记 → 存储戳记 == 重算值）。"""
+            if not segment.target or not segment.target.strip():
+                return False
+            if digest_map is None:
+                return True
+            stored = segment.meta.get("nlp_digest")
+            return stored is not None and stored == digest_map.get(segment.index)
+
+        batches = _resume_batches(
+            text_segs,
+            self.config.segment.max_chars_per_batch,
+            retainable=retainable,
+        )
         label = self._chapter_progress_label(chapter.title, ci)
         # prepare() 的最后一个标签通常是“解析文档…”。续跑首批可能先恢复术语，
         # 若不在章首刷新，整个模型请求期间都会错误地显示成仍在解析源文件。
@@ -1450,9 +1547,8 @@ class Orchestrator:
         for b in batches:
             batch_start = seg_base
             glossary_key = store.batch_glossary_key(batch_start, len(b))
-            existing_targets = [s.target for s in b if s.target and s.target.strip()]
-            if len(existing_targets) == len(b):
-                # 该批上次已在原位、原上下文中译完 → 复用，重建滚动上下文后跳过
+            if all(retainable(s) for s in b):
+                # 该批上次已在原位、原上下文中译完且戳记匹配 → 复用，重建滚动上下文后跳过
                 self._align_annotations_after_batch(
                     ci,
                     chapter,
@@ -1510,6 +1606,11 @@ class Orchestrator:
             )
             for s, t in zip(b, res.targets):
                 s.target = t
+                # T04：记录本次翻译的输入戳记（标注/修正变更 → 下次比对不符 → 重译）
+                if digest_map is not None:
+                    digest = digest_map.get(s.index)
+                    if digest is not None:
+                        s.meta["nlp_digest"] = digest
             bt_samples.extend(res.bt_samples)
             # 增量持久化译文，下次中断从此批之后续跑。
             store.save_chapter(chapter)
