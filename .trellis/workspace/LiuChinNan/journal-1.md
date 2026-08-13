@@ -175,3 +175,24 @@ T05 corrections.json 資料層 REDESIGN 落地：頂層 pos/ner_dict_tags（結�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 9: T05 fix：21 tests 失敗歸零（prompt 路由劫持 + polish 繁簡失配 + normalize 恢復含 zh_TW 例外）
+
+**Date**: 2026-08-14
+**Task**: T05 fix：21 tests 失敗歸零（prompt 路由劫持 + polish 繁簡失配 + normalize 恢復含 zh_TW 例外）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+修復 21 個 pytest 失敗：① prompts.py 12 處非翻譯模板移除「資深R-18文学翻译」（保留 line 34 TRANSLATOR_SYSTEM 與「資深R-18文學編輯」，362/388 雙逗號整理）；② tests 6 處 handler「中文润色编辑」→「潤色编辑/润色编辑」雙條件（polish 模板繁簡不一致）；③ orchestrator.py _normalize_lang 恢復對 target 套用 + zh_TW 例外（主上方案 B）。fix-1 空回報實已落地、fix-2 session error → 主上裁定親手修。驗證：641 passed / 1 skipped / 0 failed，ruff clean。commit message 過語言認知學 review（ora-1 三評 E1-E6 全 ≥3 通過）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `45b86f8` | (see git log) |
+
+### Status
+
+[OK] **Completed**
