@@ -101,7 +101,7 @@ def _polished_handler(prefix: str):
     def handler(messages, tier, json_mode):
         system = messages[0]["content"]
         user = messages[-1]["content"]
-        if "中文润色编辑" in system:
+        if "潤色编辑" in system or "润色编辑" in system:
             n = _numbered_count(user)
             return json.dumps(
                 {"polished": [f"{prefix}{i}" for i in range(n)]},
@@ -169,7 +169,7 @@ class TestRunPolish(unittest.TestCase):
 
             def handler(messages, tier, json_mode):
                 user = messages[-1]["content"]
-                if "中文润色编辑" in messages[0]["content"]:
+                if "潤色编辑" in messages[0]["content"] or "润色编辑" in messages[0]["content"]:
                     n = _numbered_count(user)
                     return json.dumps(
                         {"polished": ["润甲\n细节A", "润乙"] if n == 2 else ["润丙"]},

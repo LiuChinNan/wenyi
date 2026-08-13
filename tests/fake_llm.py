@@ -40,7 +40,7 @@ def routing_handler(messages, tier, json_mode):
         n = _count_numbered(user)
         return json.dumps({"translations": [f"译{i}" for i in range(n)]}, ensure_ascii=False)
 
-    if "中文润色编辑" in system:
+    if "潤色编辑" in system or "润色编辑" in system:
         n = _count_numbered(user)
         return json.dumps({"polished": [f"润{i}" for i in range(n)]}, ensure_ascii=False)
 

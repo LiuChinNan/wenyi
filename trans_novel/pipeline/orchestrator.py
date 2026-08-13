@@ -487,8 +487,11 @@ class Orchestrator:
         """把解析出的源语言应用到 config 与各 agent（auto 检测后调用）。"""
         resolved = lang or self.config.source_lang
         source = _normalize_lang(resolved)
-        # target = _normalize_lang(self.config.target_lang)
-        target = self.config.target_lang
+        raw_target = self.config.target_lang
+        if raw_target and raw_target.strip().lower().replace("_", "-") == "zh-tw":
+            target = raw_target.strip()  # zh_TW 例外：保留區域標記，避免與 zh 誤判相同
+        else:
+            target = _normalize_lang(raw_target)
         if source and target and source == target:
             raise ValueError(
                 f"源语言与目标语言相同（{source}），无需翻译；"

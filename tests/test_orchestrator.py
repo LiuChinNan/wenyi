@@ -409,7 +409,9 @@ class TestOrchestrator(unittest.TestCase):
             ch0 = store.load_chapter(0)
             self.assertTrue(all(s.target and s.target.startswith("润") for s in ch0.text_segments))
             polish_calls = [
-                c for c in client.calls if "中文润色编辑" in c["messages"][0]["content"]
+                c for c in client.calls
+                if "潤色编辑" in c["messages"][0]["content"]
+                or "润色编辑" in c["messages"][0]["content"]
             ]
             self.assertTrue(polish_calls)
 
@@ -425,7 +427,9 @@ class TestOrchestrator(unittest.TestCase):
             ch0 = store.load_chapter(0)
             self.assertTrue(all(s.target and s.target.startswith("译") for s in ch0.text_segments))
             polish_calls = [
-                c for c in client.calls if "中文润色编辑" in c["messages"][0]["content"]
+                c for c in client.calls
+                if "潤色编辑" in c["messages"][0]["content"]
+                or "润色编辑" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(polish_calls), 0)
 
@@ -433,7 +437,7 @@ class TestOrchestrator(unittest.TestCase):
         """内联 mutation 不能把畸形润色输出降级为未润色成功。"""
 
         def handler(messages, tier, json_mode):
-            if "中文润色编辑" in messages[0]["content"]:
+            if "潤色编辑" in messages[0]["content"] or "润色编辑" in messages[0]["content"]:
                 return '{"polished": []}'
             return routing_handler(messages, tier, json_mode)
 
