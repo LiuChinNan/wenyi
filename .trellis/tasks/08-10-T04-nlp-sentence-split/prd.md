@@ -69,25 +69,25 @@
   - **v1 設計修正（2026-08-13，design.md §3.1 契約決策取代本段舊提議）**：`sentences` 採**可選欄位**——可選欄位對舊檔零破壞（缺欄位 ≠ 無效），失效語意完全由 **analyzer_id 複合身分**（`"<mtl>|eos:<eos_model>"`）承擔，**不靠版本遞增**。**現行契約語**：T05（2026-08-13）已移除 schema_version 欄位（主上裁示「不要 json schema version」），sidecar 現行欄位 = `source_digest` + `analyzer_id`（+ segments/lexical_evidence），**無 schema_version**；「零破壞」精神由可選欄位延續。見 design.md §2.3/§3.1。
    - **v12 注意（2026-08-12，主上定案 A 後）** **[DONE — T05 前版本語，現行以下段為準]**：v12 曾言「`NLP_SCHEMA_VERSION` 維持 V1 **不遷移**」（confidence/provenance 留 **corrections.json**，sidecar = **只讀 raw baseline**，寫入者**僅 HanLP runner**；overlay = 消費端即時純函數**不落盤**——見 flow-diagrams.md v12、glossary-guidelines.md §6、meta design）。**現行契約語**：本任務新增 sentence-boundary 欄位採 **`sentences` 可選欄位**（§3.1），**不涉及版本遞增**——T05（2026-08-13）已移除 schema_version 欄位，無版本可 bump；失效語意由 **analyzer_id 複合身分**承擔，overlay 維持消費端即時純函數**不落盤**，避免與 v12「sidecar 只讀 raw，寫入者僅 HanLP runner，overlay 消費端純函數不落盤」契約衝突。
 
-## Requirements（待設計確認）
+## Requirements（[DONE — 設計已閉合（design v1），語意以 design.md 為準]）
 
-1. 提供 config 開關啟用 HanLP 句子分割（見 `nlp-config-params` 任務的 `token_eos`）。
-2. 加載 EOS 模型（zh: `UD_CTB_EOS_MUL`；ja: TBD），從 HanLP 輸出取得句子邊界。
-3. 源文切分優先使用語言學句界；模型不可用/失敗時 fallback 到現有 regex。
-4. 翻譯網格以句子為最小單位（「stance」），而非字數塊。
+1. 提供 config 開關啟用 HanLP 句子分割（見 `nlp-config-params` 任務的 `token_eos`）。**[已落地 T02，2026-08-12]**
+2. 加載 EOS 模型（**zh/ja 共用 `UD_CTB_EOS_MUL` 多語模型**，Gate 1 閉合，design §2.1），從 HanLP 輸出取得句子邊界。**[DONE]**
+3. ~~源文切分優先使用語言學句界；模型不可用/失敗時 fallback 到現有 regex。~~ **[DEPRECATED by design v1 §2.2]**：實際語意 = **EOS 是 sidecar 投影，不是重切 Document segments**——句界寫入 `segments[].sentences` 可選欄位；EOS 不可用/失敗 → 不寫欄位、消費端走原路（fallback 由「欄位缺省」語意承擔）。重切會引爆全書重譯 + corrections 失效（design §2.2 因果，警示 §10）。
+4. ~~翻譯網格以句子為最小單位（「stance」），而非字數塊。~~ **[DEPRECATED by design v1 §6.2]**：降級為「**提供句子級細分能力（句界投影），消費端選用**」——translator batch packing（`_pack_contiguous`）不改，句子級翻譯網格列後續。
 
-## Open Questions（設計階段回答）
+## Open Questions（[全部 DONE — design v1 §2/§3 閉合，2026-08-13]）
 
-- ja 用哪個 EOS 模型？是否可從 NPCMJ MTL / 其他取得句界？（eos.html 截斷，需補抓/實測）
-- 句分割與現有 `max_chars_per_segment` 如何共存（硬上限仍保留？——設計傾向：EOS 句界為下限切分、字數上限仍為硬保護）
-- 是否影響 glossary 抽取 / review 對齊（句級 vs 段級）？（源文句界變 → `source_digest` 變 → 重標註；EOS 設定變 → `analyzer_id`/fingerprint 失效——見 Background 因果）
+- ~~ja 用哪個 EOS 模型？~~ **[閉合：design §2.1 Gate 1]** — ja 與 zh 共用 `UD_CTB_EOS_MUL` 多語模型（本地 `hanlp/pretrained/eos.py:6` 唯一 EOS 常量 + librarian 外部查證 UD 2.3 涵蓋日文；V2 spike 實測 ja 標點（。！？）全在 eos_chars，missing NONE）
+- ~~句分割與現有 `max_chars_per_segment` 如何共存？~~ **[閉合：design §2.2 Gate 2]** — EOS 是投影不是重切；Document segments 維持 regex + 字數貪心完全不動，EOS 只在 sidecar 投影層記錄句子細分
+- ~~是否影響 glossary 抽取 / review 對齊（句級 vs 段級）？~~ **[閉合：design §3.2]** — segments 結構不變 → occurrences 四元定位不變 → corrections 零影響；EOS 變更 → analyzer_id 變 → sidecar 重標註，refined 綁 source_digest（不變）→ refine 記錄仍匹配（正確語意）
 
-## Acceptance Criteria（草案）
+## Acceptance Criteria（草案；#1/#3 語意已由 design v1 §2.2/§6.2 修正為投影語意——勿按字面重切 segments）
 
-- [ ] config 啟用後，源文按 HanLP 句子邊界切分（非字數）。
-- [ ] 模型不可用時自動 fallback 現有 regex，行為不退化。
-- [ ] 翻譯輸出網格粒度為句子級；對齊保證（等長/批內）不破壞。
-- [ ] 新增離線/單元測試覆蓋句分割路徑 + fallback。
+- [ ] config 啟用後，EOS 產生句子邊界投影寫入 sidecar `segments[].sentences`（**可選欄位**）。~~源文按 HanLP 句子邊界切分（非字數）~~ **[DEPRECATED by design v1 §2.2：投影不重切，Document segments 結構/字數切分不變]**
+- [ ] 模型不可用/失敗時**不寫 `sentences` 欄位**、消費端走原路，行為不退化（等價「fallback 現有 regex」，由欄位缺省語意承擔）。
+- [ ] ~~翻譯輸出網格粒度為句子級~~ **[DEPRECATED by design v1 §6.2：降級為「提供句子級細分能力，消費端選用」]**；對齊保證（等長/批內）不破壞。
+- [ ] 新增離線/單元測試覆蓋句分割路徑 + fallback（mock 不跑真模型）。
 - [ ] **v12/T05 相容**：`sentences` 可選欄位加入不破壞 sidecar 契約（只讀 raw、
       寫入者僅 HanLP runner）與 overlay 即時套用（消費端純函數不落盤）；**無版本
       遞增**——T05 已移除 schema_version 欄位，缺 sentences ≠ 無效，失效語意由

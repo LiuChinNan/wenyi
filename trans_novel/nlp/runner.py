@@ -261,18 +261,26 @@ class HanLPRunner:
     def _sentence_projection(self, source: str) -> dict[str, list[str]]:
         """對單段源文產生 EOS 句界投影；不可用/失敗/不符 → 空 dict（不寫欄位）。
 
+        排版線索保護（2026-08-13 主上裁示，重排願景）：``\u3000``（U+3000 全形
+        空格）是**小段落分隔（≈ 重排的 ``<br/>``）**——EOS ``strip=True`` 會吞掉
+        它 → predict 前換佔位符（``\\x01``）保護、predict 後還原，使
+        ``"".join(sentences) == source`` 逐字元成立且**排版線索保留**（實測：
+        佔位符零干擾 EOS 斷句，5/5 一致；``\u3000`` 落在句首）。
+
         保真守則：``"".join(sentences) == source`` 才寫入；任何失敗一律
         降級不中斷（``_ask_json`` 默認回退精神：單點失敗不炸管線）。
         """
         if not self._eos_ready or self._eos_pipe is None or not source or not source.strip():
             return {}
+        protected = source.replace("\u3000", "\x01")  # 保護排版線索（句首 \u3000）
         try:
-            sentences = self._eos_pipe(source)
+            sentences = self._eos_pipe(protected)
         except Exception as error:  # noqa: BLE001 — 降級不中斷
             _LOGGER.warning("EOS 句界預測失敗（segment 略過）：%s", error)
             return {}
         if not isinstance(sentences, list) or not all(isinstance(sentence, str) for sentence in sentences):
             return {}
+        sentences = [sentence.replace("\x01", "\u3000") for sentence in sentences]
         if not sentences or "".join(sentences) != source:
             return {}
         return {"sentences": sentences}

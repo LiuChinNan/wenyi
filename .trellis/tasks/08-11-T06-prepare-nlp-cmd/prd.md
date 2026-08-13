@@ -68,7 +68,9 @@ corrections.json，sidecar 保持只讀 raw baseline。
 
 Fork 現行 `prepare --nlp`（cli.py:559）為獨立命令
 `trans-novel prepare-nlp <book> [--confidence X]`：HanLP tok/pos/ner per
-chapter（現有 runner 邏輯不改）→ **寫 sidecar raw（只讀 baseline）** → LLM
+chapter（現有 runner 邏輯不改——**註（T04，2026-08-13）：runner 已由 T04 擴充
+EOS 句界投影；EOS 停用（預設 `token_eos: auto`）輸出與先前 byte 相同，T06
+測試不受影響**）→ **寫 sidecar raw（只讀 baseline）** → LLM
 全書自動修正 POS（filter kind=pos）→ 套用規則寫入 **corrections.json**（conf ≥
 門檻自動寫；低 conf 留 key 不套用）→ **從 corrections 生成 HanLP dict_tags 投影
 （POS word→tag 基底 + NER BMESO N-gram）**。**不 overlay 寫回 sidecar**。
@@ -163,7 +165,9 @@ HanLP dict 注入重標註、清空 nlp/ 全量重建、overlay 覆寫 sidecar�
 
 1. CLI：`trans-novel prepare-nlp <book> [--confidence X]`；沿用 `.run.lock`
    跨進程鎖
-2. **HanLP 標注**：per chapter tok/pos/ner（現有 runner 邏輯不改，
+2. **HanLP 標注**：per chapter tok/pos/ner（現有 runner 邏輯不改——**註
+   （T04，2026-08-13）：runner 已由 T04 擴充 EOS 投影，`token_eos: yes` 時
+   sidecar 增 `segments[].sentences` 可選欄位；停用時 byte 不變**，
    `HanLPRunner.run_document` runner.py:141-178）→ **寫 sidecar raw baseline
    （只讀，不覆寫）**
 3. **LLM 修正 pass**（全書，per chapter batch，**kinds=["pos"]**——Oracle #4；

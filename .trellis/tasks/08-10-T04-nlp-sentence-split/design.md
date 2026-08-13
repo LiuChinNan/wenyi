@@ -198,7 +198,7 @@ schema_version 欄位已移除（主上裁示「不要 json schema version」）
 |---|---|
 | `token_eos` 停用 / `eos_enabled` False | 不載 EOS；`sentences` 不寫；analyzer_id 與現況 byte 相同（**零退化**） |
 | EOS 模型載入失敗（網路/本地缺檔/白名單外） | 記 warning，**不中斷管線**；該章 `sentences` 缺省 → 消費端原路；analyzer_id 不含 eos 段（下次重跑若模型可用會補上） |
-| EOS 輸出為空 / 與 source 拼接不符 | 該 segment 不寫 `sentences`（防寫入無效句界）；不 raise（Agent 契約：單點失敗不中斷） |
+| EOS 輸出為空 / 與 source 拼接不符 | 該 segment 不寫 `sentences`（防寫入無效句界）；不 raise（Agent 契約：單點失敗不中斷）。**`\u3000` 排版線索保護（2026-08-13 主上裁示，重排願景）**：`\u3000`（U+3000 全形空格）= 小段落分隔（≈ `<br/>`），是排版線索非垃圾——**C' 已落地**：predict 前 `\u3000`→`\x01` 佔位、predict 後還原（runner.py `_sentence_projection`），join(sentences) == source 逐字元成立、`\u3000` 保留句首。實測：佔位符零干擾 EOS 斷句（5/5），419 段全量 join-fail **324 → 0**。重排契約見 `08-13-zh-tw-full-reflow` task |
 | ja 日文標點不在 eos_chars（spike 驗證失敗） | ja 走 regex fallback：不寫 `sentences`；zh 不受影響（§7 V2 判定） |
 | 舊 sidecar（無 sentences 欄位） | **有效**（V1 不 bump）；無句界能力，不重跑、不報錯 |
 

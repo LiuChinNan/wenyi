@@ -867,6 +867,47 @@ class TestEosSentenceProjection(unittest.TestCase):
                 data = self._run_and_load(runner, store, [source])
         self.assertNotIn("sentences", data["segments"][0])
 
+    def test_run_document_preserves_u3000_layout_hint(self):
+        """排版線索保護（主上 2026-08-13，重排願景）：\u3000（U+3000 全形空格）
+        = 小段落分隔（≈ <br/>）——predict 前佔位保護、還原後 join(sentences) ==
+        source 逐字元成立且 \u3000 保留（324 段恢復的單元驗證）。"""
+        source = "甲！\u3000乙！"
+        # EOS 對 protected input（\u3000→\x01）斷句：\u3000 歸屬下句句首（實測行為）
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe(["甲！", "\x01乙！"])})
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, [source])
+        self.assertEqual(data["segments"][0]["sentences"], ["甲！", "\u3000乙！"])
+        # 保真守則逐字元成立（排版線索保留，非忽略）
+        self.assertEqual("".join(data["segments"][0]["sentences"]), source)
+
+    def test_run_document_ellipsis_is_valid_sentence_unit(self):
+        """省略號（…）拆為獨立句 = 正確輸出（主上 2026-08-13）：句界標點 + 語氣
+        單位，非雜訊、非錯誤——保真通過即寫入，防未來 AI 誤當 bug 修掉。"""
+        source = "「……って言われてなあ」"
+        eos_result = ["「…", "…", "って言われてなあ」"]
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe(eos_result)})
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, [source])
+        self.assertEqual(data["segments"][0]["sentences"], eos_result)
+
     def test_run_document_eos_predict_failure_degrades(self):
         """predict raise → 不中斷管線、不寫 sentences；sidecar 仍寫入（複合 id）。"""
 
