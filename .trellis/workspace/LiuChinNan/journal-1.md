@@ -133,3 +133,24 @@ T02 落地：config.yaml nlp: 區段（token_mtl/token_eos/models 白名單覆�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 7: T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔
+
+**Date**: 2026-08-13
+**Task**: T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T04 REDESIGN 實作落地：nlp_digest per-stance 失效重譯（digest.py 純函數 + orchestrator skip 判定 + meta 寫入 + runner dict_identity），19 tests 全綠、零回歸。oracle 架構審查 P1 降級裁定（corrections 結構 B 屬 T03/T05）。Phase 3.3 補齊決策軌跡落檔 + 語言認知學 review 準則昇華（high-entropy-review-guide）。commit message 過語言認知學 review（ora-1 27/30，3 處校正）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `98cacef` | (see git log) |
+
+### Status
+
+[OK] **Completed**
