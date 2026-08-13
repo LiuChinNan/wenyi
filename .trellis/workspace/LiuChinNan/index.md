@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 7
-- **Last Active**: 2026-08-13
+- **Total Sessions**: 8
+- **Last Active**: 2026-08-14
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~156 | Active |
+| `journal-1.md` | ~177 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 8 | 2026-08-14 | T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂） | `fe0e2de` | `feat-v0.4.1` |
 | 7 | 2026-08-13 | T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔 | `98cacef` | `feat-v0.4.1` |
 | 6 | 2026-08-13 | T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合） | `a5c0532` | `feat-v0.4.1` |
 | 5 | 2026-08-12 | T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡 | `bc0d6fb` | `feat-v0.4.1` |

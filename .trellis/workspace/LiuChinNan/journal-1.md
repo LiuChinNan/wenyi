@@ -154,3 +154,24 @@ T04 REDESIGN 實作落地：nlp_digest per-stance 失效重譯（digest.py 純�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 8: T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂）
+
+**Date**: 2026-08-14
+**Task**: T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T05 corrections.json 資料層 REDESIGN 落地：頂層 pos/ner_dict_tags（結構 B，無 kind/schema_version）、兩層 API、upsert_pos/upsert_ner_dict_tag、legacy migration fail-fast 落清單、深度校驗。審查循環：ora-4 code/arch review（3P1+2P2 全修）→ ora-5 語言認知學診斷 8 檔（6 檔不通過）→ 5 lane 高熵重寫（主上原話 verbatim 嵌入）→ ora-6 複審通過（T05 prd 30/30、meta prd/design 28）。commit message high-entropy 準備稿過語言認知學 review（24/30）。驗證：ruff passed、目標 suite 144 passed、全套件 21 failed = 既有 baseline 零回歸。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fe0e2de` | (see git log) |
+
+### Status
+
+[OK] **Completed**
