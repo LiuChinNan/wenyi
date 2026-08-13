@@ -233,16 +233,44 @@ cli.py
 
 # 附：已定型 sidecar 契約（r18-resume-nlp，2026-08-11 落地）[定]
 
+> **版本狀態（T05 落地後，2026-08-13）**：v12 CURRENT 之上，T05 簡化已
+> 落地（schema_version / source_lang 移除 + index 同構）；v9/v10 設計見
+> Appendix A（DEPRECATED，不刪決策軌跡）。**本段 T05 內容原為 low-entropy
+> 結論標記，主上 2026-08-13 批評「You always summary my context into low
+> entropy text. you bad always.」後，按 08-12-spec-prd-rewrite-v13 七層
+> 骨架重寫為完整決策軌跡**——讀者必須看到主上原話、否決了什麼、代價，
+> 而非只剩一行契約。
+
 `nlp/ch{N}.nlp.json` 結構（寫入方 prepare-nlp / `prepare --nlp` 共用；`nlp-sentence-split` / `nlp-config-params` 在此契約上演進）：
 
 | 欄位 | 值 | 說明 |
 |---|---|---|
-| `schema_version` | `1`（`NLP_SCHEMA_VERSION`，runstore.py:34） | 輸出契約版本；結構變更時遞增，舊檔視為過期重跑。**v9：維持 V1 不遷移**（confidence/provenance 留 ledger）|
-| `source_digest` | source-only SHA-256 | `source_chapter_digest(chapter)`（runstore.py:37-52）：payload 固定 `(chapter.index, text_index, segment.index, segment.source)`，**不含譯文**；源文改邊界/重排即變 |
-| `analyzer_id` | 模型註冊名（`HanLPRunner.analyzer_id` = `model_name`） | 分析器身分軸；模型切換後舊標註視為過期。**`model` 欄位已移除**（零讀者，與 analyzer_id 重複） |
-| `chapter` / `source_lang` / `segments` / `lexical_evidence` | 既有內容 | 逐段 tok/pos/ner + 章級聚合 |
+| ~~`schema_version`~~ | ~~`1`（`NLP_SCHEMA_VERSION`）~~ | **已移除（T05，2026-08-13，主上裁示）[定]**。**主上原話：「不要 json schema version」。** 軌跡：v9 曾維持 V1 不遷移（記錄見 ledger）→ v12 主上定案「V1 不遷移」（confidence/provenance 留 corrections，sidecar 是只讀 raw baseline，見下方 v12 補充）→ `schema_version` 成為**零讀者欄位**——它只承諾「契約版本」，但契約已定死不再演進，讀者無從使用。**被否決選項**：a) **保留**——零成本但繼續寫無用欄位，每次改 sidecar 都要想「要不要 bump」；b) **bump V2** 表示「契約改了」——否決：v12 明確「不遷移」，bump V2 製造「新版契約」假象，誤導讀者以為 sidecar 會演進（**修正狀態**演進全走 corrections.json；相容的 raw 投影欄位如 T04 可選 `sentences` 可由 runner 新增、失效語意由 analyzer_id 複合身分承擔——見下）；c) 換其他版本欄位——與 a/b 同病，版本號機制本身是問題。**代價：Rerun 不影響**——validator 不再查此欄位（runstore.py:311-348，校驗僅 source_digest + analyzer_id，:344-347），含舊欄位的既有檔仍判有效、不觸發重跑。落地：runner.py:337-341（docstring）、:371-379（寫入 payload 已無此欄位）；`NLP_SCHEMA_VERSION` 常數無其他讀者，一併刪除。 |
+| `source_digest` | source-only SHA-256 | `source_chapter_digest(chapter)`（runstore.py:34-49）：payload 固定 `(chapter.index, text_index, segment.index, segment.source)`，**不含譯文**；源文改邊界/重排即變。**T05（2026-08-13）[定]：digest 逐 byte 不變**——runner 改遍歷全量 `chapter.segments`（runner.py:362）後，**text_index 語意維持 text_segments 過濾後序**（空段不佔 text_index），與 index 同構契約正交（見下方）。**推理（對抗性審查結論，design.md §2）**：digest payload 以 `segment.index` + `segment.source` 標識每一非空段，改遍歷不改變任何 segment 的（index, source）對 → 同一章計算結果**逐 byte 不變** → 既有 sidecar 不失效、不觸發全書重標註（Rerun 不影響）。**被否決選項**：text_index 改為全量序（含空段）——否決：digest 是「源文變更偵測」不是「結構描述」，改語意 = 既有 sidecar 全數判無效重跑，違反 Rerun 不影響硬約束，且無消費者依賴「digest 含空段」。 |
+| `analyzer_id` | 模型註冊名（`HanLPRunner.analyzer_id` = `model_name`） | 分析器身分軸；模型切換後舊標註視為過期。**`model` 欄位已移除**（零讀者，與 analyzer_id 重複）。**T04（2026-08-13）：複合格式**——EOS 啟用 → `"<mtl>|eos:<eos_model>"`；EOS 停用 → `"<mtl>"`（與舊格式 byte 相同，向後相容） |
+| `segments[].sentences` | **可選欄位**（T04 新增，2026-08-13） | 該 segment source 的 EOS 句界細分（`"".join(sentences) == source` 才寫入）；EOS 停用/模型不可用/載入失敗 → **缺省**（行為與現況相同）。T04 當時決定**不 bump `NLP_SCHEMA_VERSION`**（可選欄位對舊檔零破壞，缺欄位 ≠ 無效）——該「不 bump」決策在 T05（2026-08-13）後自然演進為「版本欄位整個移除」（見 schema_version 行軌跡），「零破壞」精神一致：既有檔缺 sentences 仍有效。 |
+| `chapter` / `segments` / `lexical_evidence` | 既有內容 | 逐段 tok/pos/ner + 章級聚合。**`source_lang` 已移除（T05，2026-08-13）[定]**。軌跡：`source_lang` 是**零讀者欄位**——sidecar 消費者從不讀它，語言身分由 `analyzer_id` 承載（`analyzer_id_for(source_lang, nlp_config)`，runner.py:98-123；`_model_language` 由 source_lang 歸一為模型註冊主語言碼，runner.py:93-95 → analyzer_id 已隱含語言）→ **與 analyzer_id 隱含重複**。**被否決選項**：a) 保留——繼續寫重複資訊，無消費者受益；b) 擴充為「語言清單 / 偵測結果」——v12 已定 V1 不遷移，結構擴充違反契約（語言偵測結果屬 manifest，不屬 sidecar）。**代價**：無；validator 不查此欄位（runstore.py:311-348），移除不觸發既有檔重跑。落地：runner.py:371-379 寫入 payload 已無此欄位。 |
 
-**讀取校驗（單一 SSOT）**：`RunStore.nlp_chapter_is_valid(ci, *, source_digest=None, analyzer_id, chapter_obj=None)`（runstore.py:304-340）——三項全匹配才有效；任一不符（含舊版無 `schema_version`）視為缺失重跑；`analyzer_id=None`（不支援語言）直接無效。`Orchestrator._load_lexical_evidence` 僅委託此 validator（orchestrator.py:372-390，使用點 :1590/:1658），不內聯任何檢查。
+**T05 index 同構契約（2026-08-13，主上裁示）[定，已落地]**：
+
+**主上原話：「index 系統要全系統一致」。**
+
+- **問題本質（為什麼要改）**：T05 前 runner 遍歷 `chapter.text_segments`（過濾後非空子集）產 sidecar segments——過濾空段後**數組位置 ≠ `segment.index` 值**；消費端若用數組位置配對（「第 3 個 sidecar 段 = 第 3 個 chapter 段」），遇空段即錯位。sidecar 與 chapter JSON segments 結構不一致，是「index 系統」內部衝突。
+- **落地前後對照**：**前**——`for segment in chapter.text_segments`，sidecar segments 僅含非空段，數組位置 = 過濾後序 ≠ index 值；**後**——`for segment in chapter.segments`（runner.py:362），sidecar segments 與 chapter JSON segments **同構（同長、同序、同 index 值）**。
+- **配對規則**：sidecar `segments[].index` 值與 chapter JSON `segments[].index` 值一一對應；消費端一律以 **index 值** 配對，**禁用數組位置**（過濾空段後位置會偏移）。實作：`annotate_text_indices`（refine.py:98-123）以 `{index: pos}` 查表注入 text_index；cli.py:602-605 同構配對。
+- **空段守則（同構的硬約束）**：全量 segments 含空段 → **空段也產條目**（tok/pos/ner 空、sentences 缺省，runner.py:360-368），維持同長同序同 index；**不能跳過空段**（跳過即破壞同構，消費端 index 配對失聯）。空段不佔 text_index（text_index 是 text_segments 過濾後序，空段 index 不在 `{index: pos}` 表 → 不注入，refine.py:117-121）。
+- **text_index 正交性（落地結論）**：**維持 text_segments 過濾後序不變**——`source_chapter_digest`（runstore.py:34-49）與 `annotate_text_indices`（refine.py:98-123）仍以 `text_segments` 序計 text_index；sidecar `segments[].index` 是 chapter JSON 的原始 index 值，**兩者正交**（index 同構只改 sidecar 數組層，不改 text_index 語意）。空段不佔 text_index、但佔 sidecar 數組位置。
+- **lexical_evidence 定位**：保留為 **glossary 參考**（extractor 專用通道，`render_nlp_annotations` orchestrator.py:1596-1598）；**不作為 translator 參考**——T09 translator 通道消費「sidecar raw segments + corrections overlay」的逐段標注（見下 v12 補充），**不是 lexical_evidence**。T05 審查結論：translator 路徑未誤用 lexical_evidence → **零 code 變更**。
+- **已同步確認（對抗性審查，design.md §2）**：三處位置語意均**不隨同構調整**（同構只改 sidecar 數組層）——digest payload 的 text_index（runstore.py:34-49，依 text_segments 序且逐 byte 不變）、`refine.py:98-123` 的 text_index 注入（依 index 值查 text_segments 序）、`ledger.py:28-30` 的 occurrences 定位（text_index = text_segments 過濾後序、segment_index = chapter JSON 原始 index 值，雙 key 與 SegmentRef 同構）。
+
+**讀取校驗（單一 SSOT）**：`RunStore.nlp_chapter_is_valid(ci, *, source_digest=None, analyzer_id, chapter_obj=None)`（runstore.py:311-348）——**T05（2026-08-13）[定]**：校驗 = **source_digest + analyzer_id 兩項**（schema_version 已移除，runstore.py:344-347）；任一不符視為缺失重跑；`analyzer_id=None`（不支援語言）直接無效。**「移除 schema_version 後舊檔仍有效」的推理（Rerun 不影響硬約束）**：validator 的職責是「這份標注還能不能用」，不是「這份標注是哪一版契約寫的」——只有源文變更（digest 不符）或模型變更（analyzer_id 不符）構成過期理由，**欄位存在與否不構成重跑理由**；故含 `schema_version` / `source_lang` 舊欄位的既有檔一律仍判有效（runstore.py:321-325 docstring 明載）。`Orchestrator._load_lexical_evidence` 僅委託此 validator（orchestrator.py:372-390，使用點 :1590/:1658），不內聯任何檢查。
+
+**警示（給未來 AI，T05）**：
+
+- **不得重新引入 `schema_version` / `source_lang`**：主上已裁示移除（「不要 json schema version」），重新引入 = 低熵復辟；sidecar 的**修正狀態演進**（confidence/provenance）由 corrections.json 承載，**相容 raw 投影欄位**（如 T04 可選 `sentences`）可新增但**永不 bump 版本**（版本欄位已移除）——sidecar 是只讀 raw baseline。
+- **消費端禁用數組位置配對**：一律以 `segments[].index` 值對 chapter JSON segments 配對；sidecar 含空段時數組位置 ≠ index 值。
+- **不得改 `source_chapter_digest` payload**：改 = 既有 sidecar 全數判無效重跑（違反 Rerun 不影響）；digest 對同一章必須逐 byte 穩定。
+- **空段不能跳過**：runner 遍歷全量 `chapter.segments`，空段產空條目維持同構。
 
 **resume 語意**：`prepare --nlp` 續跑（manifest 存在）時若 `nlp/` 缺檔或章節不完整 → 仍執行 `_run_nlp_annotate`，僅補缺失章節（已存在且校驗通過 skip，冪等）；`prepare` 無 `--nlp` 續跑行為不變。
 
@@ -262,7 +290,7 @@ sidecar 與 corrections 的因果：corrections 變 → translate 時 overlay �
 | 欄位 | 值 | 語意 |
 |---|---|---|
 | `token_mtl` | `auto` \| `yes` \| `no` | MTL tok/pos/ner 標註開關；`no` = 不載模型、不產 sidecar、`run_document` 回空統計 |
-| `token_eos` | `auto` \| `yes` \| `no` | EOS **選擇/校驗**開關（非句分割執行）；`eos_enabled`/`eos_model_name` 可讀；**實際載入與句界切分僅 T04**（所有權見 T02 prd.md 高熵上下文 §EOS 裁決） |
+| `token_eos` | `auto` \| `yes` \| `no` | EOS **選擇/校驗**開關；`eos_enabled`/`eos_model_name` 可讀。**T04 已落地（2026-08-13）**：載入與句界投影（`segments[].sentences`）屬 runner 執行面，zh/ja 共用 `UD_CTB_EOS_MUL` 多語模型（無 ja 專屬 EOS） |
 | `models` | `{zh: ..., ja: ...}` 覆寫 | 語言 → 模型名覆寫；**必須在白名單**（`_KNOWN_MODELS`/`_KNOWN_EOS_MODELS`，runner.py:27-41），未知名拋 `ValueError`（含可用清單），不靜默 fallback |
 | `confidence_upper` | 0.9（T03 v12 落地 [定]） | 修正回寫門檻（default）；review-nlp `--confidence` 覆蓋 |
 | `refine_tier` | `strong`（T03 v12 落地 [定]） | LLM refine 用 tier |
@@ -294,6 +322,7 @@ sidecar 與 corrections 的因果：corrections 變 → translate 時 overlay �
 
 - **模型換 → `analyzer_id` 變 → 舊 nlp 檔被 `nlp_chapter_is_valid`（runstore.py:304-340）
   判無效重跑** ——「模型換了會重標註」的正確語意由 T01 sidecar 契約自動提供。
+- **T04（2026-08-13）：EOS 開/關/換 EOS 模型 → `analyzer_id` 複合身分變（`"<mtl>|eos:<eos_model>"`）→ 舊 sidecar 判無效重跑** —— `source_digest` 不涵蓋 EOS 設定，失效語意完全靠 analyzer_id；EOS 停用時 analyzer_id 與舊格式 byte 相同（既有 sidecar 不因此失效）。
 - **`token_mtl: no` → `analyzer_id_for` 回 None → 校驗視為無效 → 不產 sidecar → extractor
   無 tok/pos/ner 可注入，輸出與未開 NLP 完全一致（byte 相同退化，extractor.py:36-37）**。
 
@@ -378,7 +407,8 @@ prepare-nlp <book> [--force]
 ├─ 5. 清空 nlp/（僅 sidecar，可丟棄；glossary.db / chapters / manifest 不碰）
 │
 ├─ 6. 逐章：HanLPRunner.run_document(ch, dict)
-│     └─ 寫 sidecar（schema_version / source_digest / analyzer_id）[定]
+│     └─ 寫 sidecar（source_digest / analyzer_id）[定]
+│           （v3 當時曾寫 schema_version——T05 2026-08-13 移除，見 §T05；歷史狀態 [DONE]）
 │
 ├─ 7. glossary 錨點同步（見 v3 圖 3b）
 │

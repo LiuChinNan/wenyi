@@ -594,18 +594,22 @@ def _refine_nlp_flow(
         # 視為未 refined（其餘由 HanLP 層 digest 校驗觸發重標註）。
         digest_value = sidecar.get("source_digest")
         digest = digest_value if isinstance(digest_value, str) else ""
-        segments = refine.annotate_text_indices(sidecar.get("segments") or [])
+        try:
+            chapter = store.load_chapter(ci)
+        except (OSError, ValueError, KeyError, TypeError):
+            skipped.append(ci)
+            continue
+        # T05 index 同構：以 index 值查 text_segments 序（禁用 sidecar 數組位置）
+        segments = refine.annotate_text_indices(
+            sidecar.get("segments") or [],
+            [s.index for s in chapter.text_segments],
+        )
         if allowed is not None:
             segments = [seg for seg in segments if seg.get("index") in allowed]
         if not any(seg.get("tok") for seg in segments):
             skipped.append(ci)
             continue
         if skip_refined and ledger.is_refined(corrections, ci, kinds, source_digest=digest):
-            skipped.append(ci)
-            continue
-        try:
-            chapter = store.load_chapter(ci)
-        except (OSError, ValueError, KeyError, TypeError):
             skipped.append(ci)
             continue
         fixes = refiner.refine_chapter(

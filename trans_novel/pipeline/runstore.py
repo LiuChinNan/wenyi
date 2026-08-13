@@ -30,9 +30,6 @@ from ..ingest.models import Chapter, Document
 STATUS_PENDING = "pending"
 STATUS_DONE = "done"
 
-#: NLP sidecar JSON 的 schema 版本；改動欄位結構時遞增，舊版檔案視為過期重跑。
-NLP_SCHEMA_VERSION = 1
-
 
 def source_chapter_digest(chapter: Chapter) -> str:
     """計算單章**源文**的 SHA-256 摘要（NLP sidecar 校驗用）。
@@ -321,8 +318,11 @@ class RunStore:
     ) -> bool:
         """檢查 NLP 檔案是否存在且 sidecar 校驗通過。
 
-        校驗項目：schema_version / source_digest / analyzer_id 全匹配才視為有效；
-        任一不符（含舊版無 schema_version）視為過期，觸發重跑。
+        校驗項目：source_digest / analyzer_id 全匹配才視為有效；任一不符
+        視為過期，觸發重跑。**T05（2026-08-13）：schema_version 已移除**
+        （主上裁示「不要 json schema version」）——既有 sidecar 含
+        ``schema_version`` / ``source_lang`` 舊欄位仍判有效，不觸發重跑
+        （Rerun 不影響）。
         analyzer_id 為 None 時視為無效（不支援語言不應消費舊 NLP 檔）。
 
         ``source_digest`` 省略時，從 ``chapter_obj`` 計算（若 ``chapter_obj`` 亦為
@@ -333,8 +333,6 @@ class RunStore:
         except (OSError, json.JSONDecodeError, TypeError):
             return False
         if not isinstance(data, dict):
-            return False
-        if data.get("schema_version") != NLP_SCHEMA_VERSION:
             return False
         if source_digest is None:
             if chapter_obj is None:
@@ -549,7 +547,6 @@ class StageRun:
 
 
 __all__ = [
-    "NLP_SCHEMA_VERSION",
     "STATUS_DONE",
     "STATUS_PENDING",
     "RunStore",

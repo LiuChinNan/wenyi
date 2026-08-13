@@ -245,7 +245,22 @@ class TestRefineChapter(unittest.TestCase):
 
 class TestApplyFixes(unittest.TestCase):
     def _segments(self):
-        return annotate_text_indices(_sidecar_segments())
+        return annotate_text_indices(_sidecar_segments(), [17, 18])
+
+    def test_annotate_full_sidecar_uses_index_value_order(self):
+        """T05：全量 sidecar（含空段）text_index 依 index 值查 text_segments 序。"""
+        annotated = annotate_text_indices(
+            [
+                {"index": 17, "tok": ["a"]},
+                {"index": 18, "tok": []},  # 空段（text_segments 過濾掉）
+                {"index": 19, "tok": ["b"]},
+            ],
+            [17, 19],  # chapter.text_segments 的 index 值序（T05 契約）
+        )
+        by_index = {seg["index"]: seg for seg in annotated}
+        self.assertEqual(by_index[17]["text_index"], 0)
+        self.assertNotIn("text_index", by_index[18])  # 空段不注入
+        self.assertEqual(by_index[19]["text_index"], 1)
 
     def test_high_confidence_writes_entry_and_marks_refined(self):
         corrections = _corrections()
@@ -543,7 +558,8 @@ class TestApplyFixes(unittest.TestCase):
                     "pos": ["NR", "P"],
                     "ner": [["架空公司", "LOCATION", 0, 4]],
                 }
-            ]
+            ],
+            [17, 18],
         )
         fixes = [
             {
@@ -584,7 +600,8 @@ class TestApplyFixes(unittest.TestCase):
                     "pos": ["NR", "P"],
                     "ner": [["架空公司", "ORGANIZATION", 0, 4]],
                 }
-            ]
+            ],
+            [17, 18],
         )
         fixes = [
             {

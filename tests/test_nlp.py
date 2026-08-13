@@ -12,6 +12,7 @@ import os
 import tempfile
 import unittest
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import patch
 
 from trans_novel.config import Config, NlpConfig
@@ -31,7 +32,6 @@ from trans_novel.nlp.runner import (
 )
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import (
-    NLP_SCHEMA_VERSION,
     RunStore,
     source_chapter_digest,
 )
@@ -51,8 +51,8 @@ def _cfg(state_dir: str, source: str = "zh") -> Config:
     )
 
 
-def _fake_pipe(result: dict):
-    """返回一個直接回傳固定 raw dict 的偽模型管線。"""
+def _fake_pipe(result: Any):
+    """返回一個直接回傳固定 raw 結果的偽模型管線（dict 或 list 皆可）。"""
 
     def pipe(source: str):
         return result
@@ -77,20 +77,43 @@ class TestRunStoreNlp(unittest.TestCase):
             self.assertIsNone(store.load_nlp_chapter(99))
 
     def test_nlp_chapter_is_valid(self):
-        """sidecar 校驗：schema_version/digest/analyzer_id 全匹配才有效。"""
+        """sidecar 校驗（T05）：source_digest/analyzer_id 兩項；舊欄位仍有效。"""
         with tempfile.TemporaryDirectory() as d:
             store = RunStore(os.path.join(d, "state", "book"))
+            # T05 新契約：舊格式檔（含 schema_version/source_lang）仍判有效（Rerun 不影響）
             store.save_nlp_chapter(
                 0,
                 {
                     "chapter": 0,
-                    "schema_version": NLP_SCHEMA_VERSION,
+                    "schema_version": 1,
+                    "source_lang": "zh",
                     "source_digest": "abc123",
                     "analyzer_id": "stub-zh",
                     "lexical_evidence": {"nouns": []},
                 },
             )
-            # 全匹配 → 有效
+            # 舊格式（含 schema_version）→ 有效
+            self.assertTrue(
+                store.nlp_chapter_is_valid(0, source_digest="abc123", analyzer_id="stub-zh")
+            )
+            # schema_version 不符 → 不再檢查，仍有效（T05 移除校驗）
+            data = store.load_nlp_chapter(0)
+            assert data is not None
+            data["schema_version"] = 999
+            store.save_nlp_chapter(0, data)
+            self.assertTrue(
+                store.nlp_chapter_is_valid(0, source_digest="abc123", analyzer_id="stub-zh")
+            )
+            # 新格式（無 schema_version/source_lang）→ 有效
+            store.save_nlp_chapter(
+                0,
+                {
+                    "chapter": 0,
+                    "source_digest": "abc123",
+                    "analyzer_id": "stub-zh",
+                    "lexical_evidence": {"nouns": []},
+                },
+            )
             self.assertTrue(
                 store.nlp_chapter_is_valid(0, source_digest="abc123", analyzer_id="stub-zh")
             )
@@ -101,14 +124,6 @@ class TestRunStoreNlp(unittest.TestCase):
             # analyzer_id 不符 → 無效
             self.assertFalse(
                 store.nlp_chapter_is_valid(0, source_digest="abc123", analyzer_id="other")
-            )
-            # schema_version 不符 → 無效
-            data = store.load_nlp_chapter(0)
-            assert data is not None
-            data["schema_version"] = 999
-            store.save_nlp_chapter(0, data)
-            self.assertFalse(
-                store.nlp_chapter_is_valid(0, source_digest="abc123", analyzer_id="stub-zh")
             )
             # 檔案缺失 → 無效
             self.assertFalse(
@@ -237,9 +252,7 @@ class TestPrepareNlp(unittest.TestCase):
                         chapter.index,
                         {
                             "chapter": chapter.index,
-                            "source_lang": self.source_lang,
                             "analyzer_id": self.analyzer_id,
-                            "schema_version": NLP_SCHEMA_VERSION,
                             "source_digest": digest,
                             "lexical_evidence": {"nouns": [], "entities": []},
                             "segments": parsed,
@@ -260,8 +273,9 @@ class TestPrepareNlp(unittest.TestCase):
             data = store.load_nlp_chapter(0)
             self.assertIsNotNone(data)
             assert data is not None
-            self.assertEqual(data["source_lang"], "ja")
-            self.assertEqual(data["schema_version"], NLP_SCHEMA_VERSION)
+            # T05：sidecar 不再寫 source_lang / schema_version（零讀者）
+            self.assertNotIn("source_lang", data)
+            self.assertNotIn("schema_version", data)
             self.assertIn("source_digest", data)
             self.assertIn("analyzer_id", data)
             events = open(store.event_log_path, encoding="utf-8").read()
@@ -299,9 +313,7 @@ class TestPrepareNlp(unittest.TestCase):
                         chapter.index,
                         {
                             "chapter": chapter.index,
-                            "source_lang": self.source_lang,
                             "analyzer_id": self.analyzer_id,
-                            "schema_version": NLP_SCHEMA_VERSION,
                             "source_digest": digest,
                             "lexical_evidence": {"nouns": [], "entities": []},
                             "segments": parsed,
@@ -361,9 +373,7 @@ class TestPrepareNlp(unittest.TestCase):
                         chapter.index,
                         {
                             "chapter": chapter.index,
-                            "source_lang": self.source_lang,
                             "analyzer_id": self.analyzer_id,
-                            "schema_version": NLP_SCHEMA_VERSION,
                             "source_digest": digest,
                             "lexical_evidence": {"nouns": [], "entities": []},
                             "segments": parsed,
@@ -421,9 +431,7 @@ class TestPrepareNlp(unittest.TestCase):
                         chapter.index,
                         {
                             "chapter": chapter.index,
-                            "source_lang": self.source_lang,
                             "analyzer_id": self.analyzer_id,
-                            "schema_version": NLP_SCHEMA_VERSION,
                             "source_digest": digest,
                             "lexical_evidence": {"nouns": [], "entities": []},
                             "segments": parsed,
@@ -653,12 +661,12 @@ class TestNlpConfigRunner(unittest.TestCase):
         self.assertFalse(runner.eos_enabled)
         self.assertIsNone(runner.eos_model_name)
 
-    def test_token_eos_yes_ja_no_eos_model(self):
-        """ja 無預設 EOS 模型 → eos_model_name 為 None。"""
+    def test_token_eos_yes_ja_uses_multilingual_eos_model(self):
+        """ja 無專屬 EOS 模型，使用多語模型 UD_CTB_EOS_MUL（與 zh 共用）。"""
         cfg = NlpConfig(token_eos="yes")
         runner = HanLPRunner("ja", nlp_config=cfg)
         self.assertTrue(runner.eos_enabled)
-        self.assertIsNone(runner.eos_model_name)
+        self.assertEqual(runner.eos_model_name, "UD_CTB_EOS_MUL")
 
     def test_analyzer_id_for_no_config_is_backward_compatible(self):
         """無 nlp_config → 現狀（語言預設模型）。"""
@@ -692,6 +700,297 @@ class TestNlpConfigRunner(unittest.TestCase):
             self.assertIn(model, _KNOWN_MODELS)
         for model in _EOS_MODELS.values():
             self.assertIn(model, _KNOWN_EOS_MODELS)
+
+
+class TestEosSentenceProjection(unittest.TestCase):
+    """EOS 句界投影 V1 契約測試（mock 替身，不跑真模型）。
+
+    覆蓋：analyzer_id 複合（byte 相同/變更失效）、sidecar 寫入 sentences、
+    載入/預測失敗降級不中斷、保真守則、舊 sidecar 相容。
+    """
+
+    ZHU_MTL = "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH"
+    JA_MTL = "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA"
+    EOS = "UD_CTB_EOS_MUL"
+
+    @staticmethod
+    def _fake_hanlp_module(pipes: dict[str, Any]):
+        """返回替身 hanlp 模組：load(model) → pipes[model]；缺模型拋錯。"""
+
+        class FakeHanLP:
+            loaded: list[str] = []
+
+            @staticmethod
+            def load(model_name):
+                FakeHanLP.loaded.append(model_name)
+                if model_name not in pipes:
+                    raise RuntimeError(f"no fake model: {model_name}")
+                return pipes[model_name]
+
+        return FakeHanLP
+
+    @staticmethod
+    def _chapter_doc(sources: list[str]):
+        segments = [SimpleNamespace(index=i, source=src) for i, src in enumerate(sources)]
+        chapter = SimpleNamespace(
+            index=0, title="第一章", segments=segments, text_segments=segments
+        )
+        return SimpleNamespace(chapters=[chapter])
+
+    def _run_and_load(self, runner, store, sources):
+        runner.run_document(self._chapter_doc(sources), store)
+        data = store.load_nlp_chapter(0)
+        self.assertIsNotNone(data)
+        assert data is not None
+        return data
+
+    def test_analyzer_id_for_eos_enabled_composite(self):
+        cfg = NlpConfig(token_eos="yes")
+        self.assertEqual(
+            analyzer_id_for("zh", cfg), f"{self.ZHU_MTL}|eos:{self.EOS}"
+        )
+        self.assertEqual(
+            analyzer_id_for("ja", cfg), f"{self.JA_MTL}|eos:{self.EOS}"
+        )
+
+    def test_analyzer_id_for_eos_disabled_byte_same(self):
+        cfg = NlpConfig(token_eos="auto")
+        self.assertEqual(analyzer_id_for("zh", cfg), self.ZHU_MTL)
+        self.assertEqual(analyzer_id_for("ja", cfg), self.JA_MTL)
+        # 無 nlp_config → 現況 byte 相同
+        self.assertEqual(analyzer_id_for("zh"), self.ZHU_MTL)
+        self.assertEqual(analyzer_id_for("ja"), self.JA_MTL)
+
+    def test_analyzer_id_composite_after_eos_load(self):
+        """載入前 analyzer_id 與現況 byte 相同；EOS 載入成功後變複合。"""
+        cfg = NlpConfig(token_eos="yes")
+        runner = HanLPRunner("zh", nlp_config=cfg)
+        # 未載入 → 僅 MTL（byte 相同，既有 sidecar 不因此失效）
+        self.assertEqual(runner.analyzer_id, self.ZHU_MTL)
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe(["句"])})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {}, clear=True),
+        ):
+            runner._ensure_eos_pipe()
+        self.assertEqual(runner.analyzer_id, f"{self.ZHU_MTL}|eos:{self.EOS}")
+        self.assertEqual(fake_hanlp.loaded, [self.EOS])
+
+    def test_nlp_chapter_is_valid_invalidates_after_eos_change(self):
+        """EOS 開關變更 → analyzer_id 複合 → 舊 sidecar 判無效（自動重標註）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(os.path.join(d, "state", "book"))
+            store.save_nlp_chapter(
+                0,
+                {
+                    "chapter": 0,
+                    "source_digest": "abc",
+                    "analyzer_id": self.ZHU_MTL,
+                    "segments": [{"index": 0, "tok": [], "pos": [], "ner": []}],
+                },
+            )
+            # EOS 啟用 → 複合 id → 舊 plain id 判無效
+            self.assertFalse(
+                store.nlp_chapter_is_valid(
+                    0, source_digest="abc", analyzer_id=f"{self.ZHU_MTL}|eos:{self.EOS}"
+                )
+            )
+            # EOS 停用（plain id）→ 舊 sidecar（無 sentences）仍有效
+            self.assertTrue(
+                store.nlp_chapter_is_valid(0, source_digest="abc", analyzer_id=self.ZHU_MTL)
+            )
+
+    def test_run_document_writes_sentences_when_eos_enabled(self):
+        source = "第 1 句。第 2 句。"
+        eos_result = ["第 1 句。", "第 2 句。"]
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe(eos_result)})
+        mtl_pipe = _fake_pipe({"tok/fine": ["第", "1"], "pos/ctb": ["NN", "CD"], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, [source])
+        self.assertEqual(data["analyzer_id"], f"{self.ZHU_MTL}|eos:{self.EOS}")
+        self.assertEqual(data["segments"][0]["sentences"], eos_result)
+        self.assertEqual(fake_hanlp.loaded, [self.EOS])
+
+    def test_run_document_eos_disabled_no_sentences_field(self):
+        """EOS 停用 → 無 sentences 欄位、analyzer_id 與現況 byte 相同（零退化）。"""
+        mtl_pipe = _fake_pipe({"tok/fine": ["第", "1"], "pos/ctb": ["NN", "CD"], "ner/msra": []})
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="auto"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, ["第 1 句。第 2 句。"])
+        self.assertEqual(data["analyzer_id"], self.ZHU_MTL)
+        self.assertNotIn("sentences", data["segments"][0])
+
+    def test_run_document_sentence_projection_fidelity_guard(self):
+        """拼接 != source → 不寫該段 sentences（防無效句界）。"""
+        source = "第 1 句。第 2 句。"
+        bad_result = ["第 1 句", "第 2 句。"]  # join 缺「。」→ 與 source 不符
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe(bad_result)})
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, [source])
+        self.assertNotIn("sentences", data["segments"][0])
+
+    def test_run_document_rejects_non_string_eos_sentence(self):
+        """EOS 輸出含非字串值 → 不寫不完整的句界投影。"""
+        source = "第 1 句。"
+        fake_hanlp = self._fake_hanlp_module({self.EOS: _fake_pipe([source, 1])})
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, [source])
+        self.assertNotIn("sentences", data["segments"][0])
+
+    def test_run_document_eos_predict_failure_degrades(self):
+        """predict raise → 不中斷管線、不寫 sentences；sidecar 仍寫入（複合 id）。"""
+
+        class RaisingPipe:
+            def __call__(self, source):
+                raise RuntimeError("eos boom")
+
+        fake_hanlp = self._fake_hanlp_module({self.EOS: RaisingPipe()})
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": fake_hanlp}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, ["第 1 句。第 2 句。"])
+        self.assertEqual(data["analyzer_id"], f"{self.ZHU_MTL}|eos:{self.EOS}")
+        self.assertNotIn("sentences", data["segments"][0])
+
+    def test_run_document_eos_load_failure_degrades(self):
+        """EOS 模型載入失敗 → warning + 不中斷；analyzer_id 不含 eos 段。"""
+
+        class FailingHanLP:
+            @staticmethod
+            def load(model_name):
+                raise OSError("network down")
+
+        mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
+        with (
+            patch.dict("sys.modules", {"hanlp": FailingHanLP}),
+            patch.dict(
+                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
+            ),
+        ):
+            runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                data = self._run_and_load(runner, store, ["第 1 句。第 2 句。"])
+        self.assertEqual(data["analyzer_id"], self.ZHU_MTL)
+        self.assertNotIn("sentences", data["segments"][0])
+
+
+class TestSidecarContractT05(unittest.TestCase):
+    """T05 sidecar 契約簡化：schema_version/source_lang 移除 + index 同構。"""
+
+    JA_MTL = "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA"
+
+    @staticmethod
+    def _doc_with_empty_segment():
+        """章內含空段（source 空白）的 Document——測試同構與空段條目。"""
+        from trans_novel.ingest.models import Chapter, Document, Segment
+
+        return Document(
+            title="測試",
+            source_lang="ja",
+            target_lang="zh",
+            fmt="text",
+            chapters=[
+                Chapter(
+                    index=0,
+                    title="第一章",
+                    segments=[
+                        Segment(index=0, source="第 1 段。"),
+                        Segment(index=1, source="   "),  # 空段（text_segments 過濾掉）
+                        Segment(index=2, source="第 3 段。"),
+                    ],
+                )
+            ],
+        )
+
+    def _run_with_fake_mtl(self, doc):
+        mtl_pipe = _fake_pipe(
+            {"tok/fine": ["第", "1"], "pos/npcmj": ["NN", "CD"], "ner": []}
+        )
+        runner = HanLPRunner("ja")
+        with patch.dict(
+            "trans_novel.nlp.runner._PIPE_CACHE", {self.JA_MTL: mtl_pipe}, clear=True
+        ):
+            with tempfile.TemporaryDirectory() as d:
+                store = RunStore(os.path.join(d, "state", "book"))
+                runner.run_document(doc, store)
+                data = store.load_nlp_chapter(0)
+                self.assertIsNotNone(data)
+                assert data is not None
+                return store, data
+
+    def test_sidecar_without_schema_version_and_source_lang(self):
+        """T05：sidecar 不再寫 schema_version / source_lang；digest/analyzer 保留。"""
+        doc = self._doc_with_empty_segment()
+        store, data = self._run_with_fake_mtl(doc)
+        self.assertNotIn("schema_version", data)
+        self.assertNotIn("source_lang", data)
+        self.assertEqual(data["analyzer_id"], self.JA_MTL)
+        # digest 語意不變（source_chapter_digest 仍依 text_segments 過濾後序）
+        self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
+
+    def test_sidecar_segments_isomorphic_with_chapter(self):
+        """T05 index 同構：sidecar segments 與 chapter.segments 同長同序同 index。"""
+        doc = self._doc_with_empty_segment()
+        _, data = self._run_with_fake_mtl(doc)
+        chapter_segments = doc.chapters[0].segments
+        sidecar_segments = data["segments"]
+        self.assertEqual(len(sidecar_segments), len(chapter_segments))
+        self.assertEqual(
+            [seg["index"] for seg in sidecar_segments],
+            [seg.index for seg in chapter_segments],
+        )
+
+    def test_empty_segment_entry_produced(self):
+        """空段也產條目（tok/pos/ner 空、sentences 缺省），不跳過（維持同構）。"""
+        doc = self._doc_with_empty_segment()
+        _, data = self._run_with_fake_mtl(doc)
+        seg_by_index = {seg["index"]: seg for seg in data["segments"]}
+        empty = seg_by_index[1]
+        self.assertEqual(empty["tok"], [])
+        self.assertEqual(empty["pos"], [])
+        self.assertEqual(empty["ner"], [])
+        self.assertNotIn("sentences", empty)
+        # 非空段正常標註
+        self.assertTrue(seg_by_index[0]["tok"])
+        self.assertTrue(seg_by_index[2]["tok"])
 
 
 if __name__ == "__main__":

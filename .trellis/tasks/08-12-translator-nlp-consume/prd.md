@@ -94,9 +94,13 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
   （消費端純函數，不落盤），消費端是 translator。兩通道並存，T09 不得改動
   extractor 通道。
 - **nlp sidecar（現有）**：`state/<book>/nlp/ch{N}.nlp.json`（runstore.py:200-207）
-  schema `{chapter, source_lang, analyzer_id, schema_version:1, source_digest,
-  segments:[{index, tok[], pos[], ner[]}], lexical_evidence}`；冪等校驗
-  `nlp_chapter_is_valid`（runstore.py:304-338，schema 嚴驗 → V1 不遷移）。
+  schema `{chapter, analyzer_id, source_digest, segments:[{index, tok[], pos[],
+  ner[]}], lexical_evidence}`（**T05（2026-08-13）[定]**：`source_lang` /
+  `schema_version` 已移除——主上裁示「不要 json schema version」+ 零讀者；
+  segments 與 chapter JSON 同構，消費端以 index 值配對）；冪等校驗
+  `nlp_chapter_is_valid`（runstore.py:304-338，**T05：source_digest + analyzer_id
+  兩項**，含舊欄位的檔仍判有效、不重跑；「V1 不遷移」語意 = confidence/
+  provenance 不進 sidecar）。
   **v12：sidecar = 只讀 raw baseline，寫入者僅 HanLP runner。**
 - **overlay 純函數**：`apply_pos_ner_overlay(sidecar, corrections,
   threshold=config.nlp.confidence_upper)`（T03 refine.py，從 corrections 確定性

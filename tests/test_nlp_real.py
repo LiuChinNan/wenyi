@@ -120,7 +120,6 @@ class TestRealHanLPRunner(unittest.TestCase):
         )
         with tempfile.TemporaryDirectory() as d:
             from trans_novel.pipeline.runstore import (
-                NLP_SCHEMA_VERSION,
                 RunStore,
                 source_chapter_digest,
             )
@@ -135,8 +134,9 @@ class TestRealHanLPRunner(unittest.TestCase):
             self.assertTrue(data["lexical_evidence"]["nouns"], "聚合名詞不得為空")
             nouns = {item["surface"]: item["occurrence_count"] for item in data["lexical_evidence"]["nouns"]}
             self.assertIn("肉棒", nouns)
-            # 驗證 sidecar 字段
-            self.assertEqual(data["schema_version"], NLP_SCHEMA_VERSION)
+            # T05：sidecar 不再含 schema_version / source_lang；digest/analyzer 保留
+            self.assertNotIn("schema_version", data)
+            self.assertNotIn("source_lang", data)
             self.assertEqual(data["analyzer_id"], runner.analyzer_id)
             self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
             # 冪等：重跑 run_document 不重新解析
@@ -214,7 +214,13 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             )
             fixes = refiner.refine_chapter(
                 doc.chapters[0],
-                {"chapter": 0, "segments": annotate_text_indices(sidecar["segments"])},
+                {
+                    "chapter": 0,
+                    "segments": annotate_text_indices(
+                        sidecar["segments"],
+                        [s.index for s in doc.chapters[0].text_segments],
+                    ),
+                },
                 ["pos"],
                 0.9,
             )
@@ -233,13 +239,22 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             self.assertEqual(applied, [])
             self.assertEqual(low_conf, [])
 
-            rebuilt = apply_pos_ner_overlay(sidecar, corrections)
-            # V1 欄位保留；確定性：重跑 overlay 結果相同；無修正 → segments 不變
-            self.assertEqual(rebuilt["schema_version"], 1)
+            rebuilt = apply_pos_ner_overlay(
+                sidecar,
+                corrections,
+                text_segment_indices=[s.index for s in doc.chapters[0].text_segments],
+            )
+            # 契約欄位保留；確定性：重跑 overlay 結果相同；無修正 → segments 不變
+            self.assertNotIn("schema_version", rebuilt)
+            self.assertNotIn("source_lang", rebuilt)
             self.assertEqual(rebuilt["source_digest"], sidecar["source_digest"])
             self.assertEqual(rebuilt["analyzer_id"], sidecar["analyzer_id"])
             self.assertEqual(
-                apply_pos_ner_overlay(sidecar, corrections),
+                apply_pos_ner_overlay(
+                    sidecar,
+                    corrections,
+                    text_segment_indices=[s.index for s in doc.chapters[0].text_segments],
+                ),
                 rebuilt,
             )
             self.assertEqual(rebuilt["segments"], sidecar["segments"])
@@ -265,7 +280,13 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             refiner = PosNerRefiner(build_client(cfg), cfg)
             fixes = refiner.refine_chapter(
                 doc.chapters[0],
-                {"chapter": 0, "segments": annotate_text_indices(sidecar["segments"])},
+                {
+                    "chapter": 0,
+                    "segments": annotate_text_indices(
+                        sidecar["segments"],
+                        [s.index for s in doc.chapters[0].text_segments],
+                    ),
+                },
                 ["pos"],
                 0.9,
             )

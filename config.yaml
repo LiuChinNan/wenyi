@@ -55,7 +55,7 @@ punctuation:
 # 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
 nlp:
   token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
-  token_eos: auto   # auto | yes | no —─ 是否開啟 EOS 句分割（T04 載入/句界）
+  token_eos: auto   # auto | yes | no —─ 是否開啟 EOS 句分割（zh/ja 用 UD_CTB_EOS_MUL 多語模型，產生 segments[].sentences 句界投影）
   confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
   refine_tier: strong        # LLM 修正/審校用的模型檔位
   refine_batch_size: 20      # 每章 LLM refine 的單批段數上限

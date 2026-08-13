@@ -114,9 +114,10 @@ POS 寫 corrections.json）、`review-nlp`（範圍 refine POS/NER + confidence 
   - **無正文章跳過（v10 沿用）**：表紙/目次/版權頁等無實質正文章（無 tok 段），
     sidecar 仍產（HanLP 層），僅跳過 LLM refine pass（省 token）。
   - 沿用 `.run.lock` 跨進程鎖。
-- **與 r18-resume-nlp 介面（[定] 已落地）**：sidecar 契約
-  （schema_version/source_digest/analyzer_id，`RunStore.nlp_chapter_is_valid`
-  runstore.py:304-340 為單一校驗 SSOT）；舊 `aggregate` key 檔視為缺失重跑。
+- **與 r18-resume-nlp 介面（[定] 已落地；T05 2026-08-13 簡化）**：sidecar 契約
+  （source_digest/analyzer_id 校驗兩項——schema_version/source_lang 已移除，
+  `RunStore.nlp_chapter_is_valid` runstore.py:304-340 為單一校驗 SSOT，含舊
+  欄位檔仍判有效）；舊 `aggregate` key 檔視為缺失重跑。
 - **與 nlp-config-params 介面**：模型選擇（token_mtl/token_eos/覆寫）讀
   `config.yaml` `nlp:` 區段；無區段 = 現狀。v12 另需 `confidence_upper` /
   `refine_tier` / `refine_batch_size` 三 key（T03 已落地）。
@@ -179,7 +180,7 @@ POS 寫 corrections.json）、`review-nlp`（範圍 refine POS/NER + confidence 
 | 契約 | 位置 | 格式 | owner |
 |---|---|---|---|
 | **corrections.json（修正 SSOT）** | `state/<book>/nlp/corrections.json` | JSON 單檔合一（POS+NER 靠 `kind`）：`{schema_version:1, revision:N, refined:{chapter:{kinds,revision,source_digest,updated_at}}, entries:[{kind, target, from, to, occurrences[{chapter,text_index,segment_index,token}], scope, confidence, comment, source, updated_at}]}` | T03（已 v12 落地，ledger.py corrections API）+ T05 資料層確認 |
-| nlp sidecar（只讀 raw） | `state/<book>/nlp/ch{N}.nlp.json` | V1：schema_version + source_digest + analyzer_id + segments + lexical_evidence（**不遷移、不寫 confidence**；寫入者僅 HanLP runner） | T01（[定]） |
+| nlp sidecar（只讀 raw） | `state/<book>/nlp/ch{N}.nlp.json` | V1：source_digest + analyzer_id + segments + lexical_evidence（**T05 移除 schema_version/source_lang**；**segments 與 chapter JSON 同構、消費端以 index 值配對**；不遷移、不寫 confidence；寫入者僅 HanLP runner） | T01（[定]） |
 | dict_tags 投影 | 運行期傳 HanLP（不落盤） | word→tag 純映射（T06 由 corrections 生成，**NER 用 BMESO + N-gram key**，POS 用 pos tag） | T06 |
 | config nlp 區段 | `config.yaml` | token_mtl/token_eos/覆寫（T02 已落地）+ confidence_upper/refine_tier/refine_batch_size（T03 已落地） | T02 + T03 |
 | glossary.db | `state/<book>/glossary.db` | sqlite3 翻譯對照（SSOT；**corrections 不觸**） | 既有通道（extractor/refine/resolve/seed）|
@@ -282,7 +283,7 @@ resolve` 模式；主上可手改 corrections.json）。
 
 | Child | 提供 | meta 消費 | v12 狀態 |
 |---|---|---|---|
-| T01 08-10-r18-resume-nlp | nlp sidecar 契約（[定]：schema_version/digest/analyzer id）+ 補跑語意 | overlay 的 raw baseline 基底 + digest 冪等判斷 | **必等（已落地，不變）** |
+| T01 08-10-r18-resume-nlp | nlp sidecar 契約（[定]：digest/analyzer id 校驗兩項；T05 2026-08-13 移除 schema_version/source_lang）+ 補跑語意 | overlay 的 raw baseline 基底 + digest 冪等判斷 | **必等（已落地，T05 簡化）** |
 | T02 08-10-nlp-config-params | config.yaml `nlp:` 區段（token_mtl/token_eos/覆寫） | prepare-nlp 模型選擇 | 必等（已落地）|
 | T03 08-10-glossary-llm-loop | ★ **v12 核心已落地**：corrections API（load/upsert/refined/low-conf/投影）、refine.py（apply_fixes + apply_pos_ner_overlay 純函數）、prepare-nlp/review-nlp 命令主體、config 三欄位、cloud allowlist、--force | 本 meta 全部核心 | **已 v12 落地（in_progress → 收尾）** |
 | T04 08-10-nlp-sentence-split | HanLP EOS 句界能力 | 不綁首版；`--sentence` 用現有 segment_ref | 可延後 |
@@ -449,7 +450,7 @@ glossary store、source-lexicon.tsv / prepare-nlp-set / freeze 不實作（v3 �
 | 契約 | 位置 | 格式 | owner |
 |---|---|---|---|
 | **correction ledger（SSOT）** | `state/<book>/nlp/pos.json` + `ner.json` | JSON：`{schema_version:1, revision:N, entries:[{target, pos|ner, from, occurrences[{chapter,segment,token}], scope(global|local), confidence, comment, source, updated_at}]}` | T03（資料層 T05）|
-| nlp sidecar（投影） | `state/<book>/nlp/ch{N}.nlp.json` | V1：schema_version + source_digest + analyzer_id + segments + lexical_evidence（**不遷移、不寫 confidence**） | T01（[定]）+ overlay 重建（T03/T06）|
+| nlp sidecar（投影） | `state/<book>/nlp/ch{N}.nlp.json` | V1：source_digest + analyzer_id + segments + lexical_evidence（**不遷移、不寫 confidence**；v9 當時曾列 schema_version——T05 2026-08-13 移除，歷史狀態 [DONE]） | T01（[定]）+ overlay 重建（T03/T06）|
 | dict_tags 投影 | 運行期傳 HanLP（不落盤） | `word→tag` 純映射（由 ledger 生成） | T06 |
 | config nlp 區段 | `config.yaml` | token_mtl/token_eos/覆寫（T02 已落地）+ confidence_upper/refine_tier/refine_batch_size（T03） | T02 + T03 |
 | glossary.db | `state/<book>/glossary.db` | sqlite3 翻譯對照（SSOT；**ledger 不觸**） | 既有通道（extractor/refine/resolve/seed）|

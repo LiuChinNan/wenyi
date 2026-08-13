@@ -17,6 +17,7 @@ SSOT，見 ``ledger.py``）；Agent 契約：``_ask_json`` 失敗回退不中斷
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
 
@@ -94,18 +95,30 @@ def _render_segment_lines(segments: list[dict]) -> str:
     return "\n\n".join(lines)
 
 
-def annotate_text_indices(segments: list[dict]) -> list[dict]:
+def annotate_text_indices(
+    segments: list[dict], text_segment_indices: Sequence[int]
+) -> list[dict]:
     """為 sidecar segments 注入 ``text_index``（text_segments 過濾後序）。
 
-    sidecar segments 依 text_segments 順序產出（runner.run_document），
-    enumerate 即為 text_index；已帶 text_index 的段保持原值（scope 過濾
-    後仍保留章內真實序）。回傳新 dict 清單，不 mutate 輸入。
+    ``text_segment_indices`` 為章內非空段（``chapter.text_segments``）的
+    ``segment.index`` 值序列（依 text_segments 序）；text_index = 該 index
+    在序列中的位置。
+
+    **T05 index 同構（2026-08-13）**：sidecar segments 全量（含空段）或
+    子集（舊檔）皆可正確計算——**消費端一律以 index 值查序，禁用數組
+    位置**（過濾空段後數組位置 ≠ index 值）。空段（index 不在序列中）
+    不注入 text_index。已帶 text_index 的段保持原值（scope 過濾後仍保留
+    章內真實序）。回傳新 dict 清單，不 mutate 輸入。
     """
+    order = {seg_index: pos for pos, seg_index in enumerate(text_segment_indices)}
     out: list[dict] = []
-    for index, seg in enumerate(segments):
+    for seg in segments:
         item = dict(seg)
         if "text_index" not in item:
-            item["text_index"] = index
+            seg_index = item.get("index")
+            pos = order.get(seg_index) if isinstance(seg_index, int) else None
+            if pos is not None:
+                item["text_index"] = pos
         out.append(item)
     return out
 
@@ -126,8 +139,9 @@ class PosNerRefiner(Agent):
         ----------
         chapter: 章物件（提供源文；``chapter.text_segments`` 與 sidecar
             segments 依 ``segment.index`` 對齊）。
-        sidecar: 該章 nlp sidecar（``{"chapter", "segments": [...]}``；
-            segments 可含 ``text_index``，缺省由 enumerate 推斷）。
+        sidecar: 該章 nlp sidecar（``{"chapter", "segments": [...]}``）；
+            text_index 依 ``segment.index`` 在 ``chapter.text_segments`` 的位置
+            注入，不能由 sidecar 陣列位置推斷。
         kinds: 本次要審校的類型（``["pos"]`` 或 ``["pos", "ner"]``）。
         confidence_upper: confidence 門檻（提示模型；套用判定在 apply_fixes）。
 
@@ -136,7 +150,10 @@ class PosNerRefiner(Agent):
         """
         src_by_index = {seg.index: seg.source for seg in chapter.text_segments}
         segments = []
-        for seg in annotate_text_indices(sidecar.get("segments") or []):
+        for seg in annotate_text_indices(
+            sidecar.get("segments") or [],
+            [s.index for s in chapter.text_segments],
+        ):
             seg_index = seg.get("index")
             source = src_by_index.get(seg_index, "") if isinstance(seg_index, int) else ""
             segments.append(dict(seg, source_text=source))
@@ -478,6 +495,7 @@ def apply_pos_ner_overlay(
     corrections: dict,
     *,
     threshold: float = 0.9,
+    text_segment_indices: Sequence[int],
 ) -> dict:
     """消費端即時純函數：依 corrections 覆寫 sidecar segments 的 pos/ner 欄位。
 
@@ -486,6 +504,10 @@ def apply_pos_ner_overlay(
       與 ``--show-low`` 掃描同一門檻語意）；
     - 每個 occurrence 需 from-match（現標注 == entry.from 才改，防錯位；
       **P1-1：POS/NER from 皆必填**，from:null 不套用）；
+    - occurrence 雙 key 驗證：``text_index`` 以 ``text_segment_indices``
+      （章內非空段 index 值序列，與 ``annotate_text_indices`` 同序）查
+      segment 的過濾後位置——**T05：禁用 sidecar 數組位置**（全量 sidecar
+      含空段後位置 ≠ 過濾後序）；
     - 不寫 confidence/provenance 進 sidecar（V1 schema 不遷移，Oracle #1）；
     - ``lexical_evidence`` 依覆寫後 segments 重聚（runner 同源聚合），
       使 extractor 間接通道吃到修正後標注；
@@ -499,6 +521,7 @@ def apply_pos_ner_overlay(
     rebuilt = dict(sidecar)
     chapter = sidecar.get("chapter")
     segments = [dict(seg) for seg in (sidecar.get("segments") or [])]
+    order = {seg_index: pos for pos, seg_index in enumerate(text_segment_indices)}
     if isinstance(chapter, int):
         applied_entries = [
             entry
@@ -513,8 +536,9 @@ def apply_pos_ner_overlay(
         )
     else:
         pos_fixes, ner_fixes = {}, {}
-    for text_index, seg in enumerate(segments):
+    for seg in segments:
         seg_index = seg.get("index")
+        text_index = order.get(seg_index) if isinstance(seg_index, int) else None
         pos_list = list(seg.get("pos") or [])
         tok_list = list(seg.get("tok") or [])
         ner_list = [
@@ -525,6 +549,7 @@ def apply_pos_ner_overlay(
         for fix in pos_fixes.get(seg_index, []):
             if (
                 fix["from"] is not None
+                and text_index is not None
                 and fix["text_index"] == text_index
                 and fix["token"] < len(pos_list)
                 and fix["token"] < len(tok_list)
@@ -535,6 +560,7 @@ def apply_pos_ner_overlay(
         for fix in ner_fixes.get(seg_index, []):
             if (
                 fix["from"] is None  # P1-1：from:null 不套用（無法 from-match）
+                or text_index is None
                 or fix["text_index"] != text_index
                 or fix["token"] >= len(tok_list)
                 or tok_list[fix["token"]] != fix["target"]

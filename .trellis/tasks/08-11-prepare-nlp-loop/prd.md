@@ -222,12 +222,12 @@ corrections, threshold=...)`，結果只在記憶體、不落盤。三份可寫�
 ### 現況：NLP 管線
 - HanLP 2.1.x + torch（zh/ja 各一 MTL 模型，`nlp/runner.py:19-22`）；lazy load + 進程內單例 `_PIPE_CACHE`（runner.py:35,66-79）；模型授權 CC BY-NC-SA 4.0（僅研究用途，runner.py:6-7）
 - 呼叫鏈：`prepare --nlp` → `_run_nlp_annotate`（orchestrator.py:608-641）→ `HanLPRunner.run_document`（runner.py:141-178）→ `parse_segment`（tok/pos/ner）→ `aggregate_chapter`
-- 產物：`state/<book>/nlp/ch{N}.nlp.json`——**sidecar 契約已定型 [定]（r18-resume-nlp 落地）**：`{chapter, source_lang, analyzer_id, schema_version, source_digest, segments:[{index, tok[], pos[], ner[]}], lexical_evidence}`。**v12：sidecar = 只讀 raw baseline，寫入者僅 HanLP runner，V1 schema 不遷移**（見 flow-diagrams.md 附錄）
+- 產物：`state/<book>/nlp/ch{N}.nlp.json`——**sidecar 契約已定型 [定]（r18-resume-nlp 落地；T05 2026-08-13 簡化）**：`{chapter, analyzer_id, source_digest, segments:[{index, tok[], pos[], ner[]}], lexical_evidence}`——**T05 移除 schema_version/source_lang**（零讀者，主上裁示「不要 json schema version」；校驗 = source_digest + analyzer_id 兩項，含舊欄位檔仍判有效不重跑）；**segments 與 chapter JSON 同構**（全量含空段、index 值一一對應，消費端以 index 值配對）。**v12：sidecar = 只讀 raw baseline，寫入者僅 HanLP runner，V1 schema 不遷移**（見 flow-diagrams.md 附錄）
 - 句子切分目前是 regex（`ingest/segmenter.py:25`）+ 字數上限 max_chars_per_segment（1200），非 HanLP EOS；v12 的 `--sentence` 定位用 segment_ref（`ch{N}:text{M}:seg{K}`），**不綁 EOS**
 
 ### 真實資料考古（state/ 實檔，2026-08-11）
 - state/ 現存 4 本真實書；**4 本全部無 nlp/ 目錄**（只有 sample_ja 有）——補跑需求（T01）實錘
-- 真實 nlp json（sample_ja/nlp/ch0.nlp.json）是舊 key `aggregate`，非新 `lexical_evidence` → 格式漂移實錘；無 `schema_version` 的舊檔自動視為缺失重跑（不靜默注入、不主動刪）
+- 真實 nlp json（sample_ja/nlp/ch0.nlp.json）是舊 key `aggregate`，非新 `lexical_evidence` → 格式漂移實錘；該檔缺 source_digest/analyzer_id 校驗項 → 視為缺失重跑（T05 後 schema_version 已非校驗項，不再以欄位缺失判定；不靜默注入、不主動刪）
 - 已知 bug（規劃期確認，T01 已收）：舊檔 key `aggregate` vs code 讀 `lexical_evidence`；已初始化書重跑 `prepare --nlp` 直接 return
 
 ### glossary.db 真實範圍（**per-book，主上已確認 + 考古實錘**）
@@ -244,7 +244,7 @@ corrections, threshold=...)`，結果只在記憶體、不落盤。三份可寫�
 > child prd.md 已同步 v12（舊版標 DEPRECATED appendix，不刪）。
 
 ```
-T01 08-10-r18-resume-nlp      [定] sidecar 契約（schema_version/digest/analyzer id）+ 補跑 —— 已落地，v12 不動（sidecar 仍 V1，只讀 raw）
+T01 08-10-r18-resume-nlp      [定] sidecar 契約（digest/analyzer id 校驗兩項；T05 2026-08-13 移除 schema_version/source_lang）+ 補跑 —— 已落地，v12 不動（sidecar 仍 V1，只讀 raw）
 T02 08-10-nlp-config-params   config.yaml nlp: 區段 —— 已落地（2026-08-12）；v12 另需 confidence_upper/refine_tier/refine_batch_size 三 key（T03 擴充，已落地）
 T03 08-10-glossary-llm-loop   ★ v12 主體（已落地，575+ tests）：corrections.json + LLM 修正 POS/NER + overlay 純函數（translator 吃標注移交 T09，2026-08-12 定案 A）
 T04 08-10-nlp-sentence-split  HanLP EOS 句界（可延後，不綁 v12 首版；--sentence 用 segment_ref）

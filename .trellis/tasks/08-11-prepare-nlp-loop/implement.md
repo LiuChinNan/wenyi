@@ -22,7 +22,8 @@
 ## 依賴順序總覽（v12）
 
 ```
-Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約：schema_version/digest/analyzer id + 補跑）── 必等（已落地 2026-08-11）
+Gate A: 08-10-T01-r18-resume-nlp 完成（sidecar 契約：digest/analyzer id 校驗兩項）── 必等（已落地 2026-08-11）
+Gate A′: 08-13-T05-sidecar-contract（T05 簡化 sidecar 契約）── 必等（已落地 2026-08-13）：移除 `schema_version`/`source_lang` + index 同構。決策鏈：主上「不要 json schema version」→ schema_version 零讀者移除；「index 系統要全系統一致」→ runner 遍歷 `chapter.segments` 全量，sidecar 與 chapter JSON 同構（index 值一一對應，消費端以 index 值配對、禁用數組位置）；source_lang 與 analyzer_id 隱含重複 → 移除；Rerun 不影響（校驗僅 digest+analyzer_id，含舊欄位檔仍判有效）。SSOT：`flow-diagrams.md`「附：已定型 sidecar 契約」T05 段（:234-273）。
 Gate B: 08-10-T02-nlp-config-params 完成（config.yaml nlp: 區段）── 必等（已落地 2026-08-12）
 Gate C: 08-10-T03-glossary-llm-loop 完成（★ v12 核心：corrections API + refine.py + prepare-nlp/review-nlp 主體）── 已 v12 落地（收尾）
 Gate D: 08-10-T04-nlp-sentence-split（EOS 句界）── 可延後，不阻塞命令層（--sentence 用現有 segment_ref）

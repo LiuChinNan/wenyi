@@ -364,8 +364,10 @@ HanLP dict 注入重標註、清空 nlp/ 全量重建。dict_tags 投影（word�
   確定性重建 sidecar segments pos/ner 欄位（sidecar=投影，不寫 confidence，
   V1 schema 不遷移）；lexical_evidence 重聚供 extractor 用（extractor 間接
   通道保留，雙通道皆吃新標注）。
-- **sidecar 契約 owner = T01**（[定]：schema_version + source digest + analyzer
-  id + segments + lexical_evidence）；舊 `aggregate` key 檔視為缺失重跑。
+- **sidecar 契約 owner = T01**（[定]：source digest + analyzer id + segments +
+  lexical_evidence；**T05（2026-08-13）[定]**：`schema_version` / `source_lang`
+  已移除——主上裁示「不要 json schema version」+ 零讀者，Rerun 不影響）；舊
+  `aggregate` key 檔視為缺失重跑。
 - **digest 兩值**（Oracle review 2026-08-11 釐清）：T01 `source_digest`
   （sidecar 欄位，runstore.py:37-52）= source-only SHA-256，僅驗源文；
   `rebuild_fingerprint` = `hash(source_digest + analyzer_id + dict_identity)`

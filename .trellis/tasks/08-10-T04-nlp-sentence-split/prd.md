@@ -61,12 +61,13 @@
 - 切分依據是**字數 + 標點啟發式**，非語言學句邊界。
 - HanLP runner（`runner.py:19-22`）只載 MTL 模型、只出 tok/pos/ner，**無 SENT/EOS 組件**，故目前無法直接拿句界切分。
 - HanLP EOS 模型（`eos.html`）：zh 有 `UD_CTB_EOS_MUL`（UD2.3+CTB9）；ja EOS 模型待確認（eos 頁截斷未見，設計階段需補抓）。
-- **T01 落地後的契約關係（2026-08-11，Oracle review 釐清因果）**：sidecar 已定型 `[定]`（schema_version/source_digest/analyzer_id + segments + lexical_evidence）。**`source_digest` 只 hash 章節 index/segment source（runstore.py:37-52），不涵蓋 EOS 模型、EOS 開關或句界演算法**——所以：
+- **T01 落地後的契約關係（2026-08-11，Oracle review 釐清因果）** **[DONE — T05 前狀態，歷史決策軌跡，非現行契約]**：sidecar 曾定型 `[定]`（schema_version/source_digest/analyzer_id + segments + lexical_evidence）。**T05（2026-08-13）已移除 schema_version 欄位**——現行契約 = `source_digest` + `analyzer_id` 兩項（見 flow-diagrams.md T05 段、glossary-guidelines.md §Common Mistakes，勿把 schema_version 寫成現行 sidecar 欄位）。**`source_digest` 只 hash 章節 index/segment source（runstore.py:37-52），不涵蓋 EOS 模型、EOS 開關或句界演算法**——所以：
   - **源文變動** → `source_digest` 變 → 觸發 analysis 重建（既有機制）。
   - **EOS 設定/模型變動** → `source_digest` **不變** → 需由 **composite `analyzer_id`**（模型身分含 EOS 組件）或本 task 的 **analysis/rebuild fingerprint** 失效舊句界。
-  - **sentence-boundary 欄位首次加入 sidecar 時** → 遞增 `NLP_SCHEMA_VERSION`（runstore.py:34），舊檔視為過期重跑。
+  - ~~**sentence-boundary 欄位首次加入 sidecar 時 → 遞增 `NLP_SCHEMA_VERSION`（runstore.py:34），舊檔視為過期重跑**~~ **[DEPRECATED，被 T05（2026-08-13）取代]**：T05 移除 schema_version 欄位本身（主上裁示「不要 json schema version」）；v1 改以 `sentences` **可選欄位** + analyzer_id 複合身分承擔失效語意（見下 v1 設計修正）——「可選欄位零破壞」精神不變。
   - 此因果必須寫死在設計中，避免「換 EOS 模型後舊句界被當有效」的靜默誤用（與 T01 契約同源的精神：校驗不符即重跑）。
-   - **v12 注意（2026-08-12，主上定案 A 後）**：`NLP_SCHEMA_VERSION` 維持 V1 **不遷移**（confidence/provenance 留 **corrections.json**，sidecar = **只讀 raw baseline**，寫入者**僅 HanLP runner**；overlay = 消費端即時純函數**不落盤**——見 flow-diagrams.md v12、glossary-guidelines.md §6、meta design）。本任務若新增 sentence-boundary 欄位，需與 T03（corrections/overlay owner）協商版本遞增與 overlay **即時套用**（消費端純函數，**非落盤重建**）的協調順序，避免與 v12「sidecar 只讀 raw，寫入者僅 HanLP runner，overlay 消費端純函數不落盤」契約衝突。
+  - **v1 設計修正（2026-08-13，design.md §3.1 契約決策取代本段舊提議）**：`sentences` 採**可選欄位**——可選欄位對舊檔零破壞（缺欄位 ≠ 無效），失效語意完全由 **analyzer_id 複合身分**（`"<mtl>|eos:<eos_model>"`）承擔，**不靠版本遞增**。**現行契約語**：T05（2026-08-13）已移除 schema_version 欄位（主上裁示「不要 json schema version」），sidecar 現行欄位 = `source_digest` + `analyzer_id`（+ segments/lexical_evidence），**無 schema_version**；「零破壞」精神由可選欄位延續。見 design.md §2.3/§3.1。
+   - **v12 注意（2026-08-12，主上定案 A 後）** **[DONE — T05 前版本語，現行以下段為準]**：v12 曾言「`NLP_SCHEMA_VERSION` 維持 V1 **不遷移**」（confidence/provenance 留 **corrections.json**，sidecar = **只讀 raw baseline**，寫入者**僅 HanLP runner**；overlay = 消費端即時純函數**不落盤**——見 flow-diagrams.md v12、glossary-guidelines.md §6、meta design）。**現行契約語**：本任務新增 sentence-boundary 欄位採 **`sentences` 可選欄位**（§3.1），**不涉及版本遞增**——T05（2026-08-13）已移除 schema_version 欄位，無版本可 bump；失效語意由 **analyzer_id 複合身分**承擔，overlay 維持消費端即時純函數**不落盤**，避免與 v12「sidecar 只讀 raw，寫入者僅 HanLP runner，overlay 消費端純函數不落盤」契約衝突。
 
 ## Requirements（待設計確認）
 
@@ -87,9 +88,10 @@
 - [ ] 模型不可用時自動 fallback 現有 regex，行為不退化。
 - [ ] 翻譯輸出網格粒度為句子級；對齊保證（等長/批內）不破壞。
 - [ ] 新增離線/單元測試覆蓋句分割路徑 + fallback。
-- [ ] **v12 相容**：sentence-boundary 欄位加入不破壞 V1 sidecar 契約（只讀 raw、
-      寫入者僅 HanLP runner）與 overlay 即時套用（消費端純函數不落盤）；與 T03
-      協商版本遞增（加入時遞增 `NLP_SCHEMA_VERSION`，舊檔視為過期重跑）
+- [ ] **v12/T05 相容**：`sentences` 可選欄位加入不破壞 sidecar 契約（只讀 raw、
+      寫入者僅 HanLP runner）與 overlay 即時套用（消費端純函數不落盤）；**無版本
+      遞增**——T05 已移除 schema_version 欄位，缺 sentences ≠ 無效，失效語意由
+      analyzer_id 複合身分承擔（EOS 變更 → analyzer_id 變 → 重標註）
 
 ## 依賴
 
@@ -101,8 +103,8 @@
 
 ## Deferred from r18-register-keep oracle review（2026-08-10, session `ora-1`）
 
-- **D6 — sentence boundary 作為 source analysis 的第二投影**：句界是同一源文分析的第二個投影，不是新狀態。本 task 擴展 sidecar record 的 sentence-boundary capability（**加入時遞增 `NLP_SCHEMA_VERSION`**）；消費與失效遵循 T01 digest 契約（源文變 → digest 變 → 重建；EOS 設定變 → `analyzer_id`/fingerprint 失效）；保持 `Document→Chapter→Segment` 對齊。
-- 依賴：`r18-resume-nlp`（sidecar 契約 owner）先定型 record + digest——**已落地 [定]（2026-08-11）**，本 task 在契約之上擴展 sentence boundary 欄位（契約版本遞增 `NLP_SCHEMA_VERSION`，runstore.py:34）。
+- **D6 — sentence boundary 作為 source analysis 的第二投影**：句界是同一源文分析的第二個投影，不是新狀態。本 task 擴展 sidecar record 的 sentence-boundary capability（~~加入時遞增 `NLP_SCHEMA_VERSION`~~ **[DONE — 被 v1 設計/T05 取代]**，現行採 `sentences` **可選欄位**、無版本遞增、schema_version 已移除）；消費與失效遵循 T01 digest 契約（源文變 → digest 變 → 重建；EOS 設定變 → `analyzer_id`/fingerprint 失效）；保持 `Document→Chapter→Segment` 對齊。
+- 依賴：`r18-resume-nlp`（sidecar 契約 owner）先定型 record + digest——**已落地 [定]（2026-08-11）**，本 task 在契約之上擴展 sentence boundary 欄位（~~契約版本遞增 `NLP_SCHEMA_VERSION`，runstore.py:34~~ **[DEPRECATED，被 T05（2026-08-13）取代]**：schema_version 已移除，現行以 `sentences` **可選欄位**擴展，無版本遞增）。
 - 來源：`ora-1 / ses_0141ffbceffea8NLYkaHmZNSDI`。
 
 ---

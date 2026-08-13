@@ -264,13 +264,88 @@ def validate_term_claim(
 
 > 來源：oracle 高階審查（research/oracle_high_end_review.md §2 row 4、§3.3）、prd.md Rejected Findings A-framework、handoff 0811_0133 §3。**未來 AI 不得在本任務範圍重新引入。**
 > ⚠ **2026-08-11 對帳更新**：§3 原文曾把「schema_version / source_digest / 正式 record」整包列為駁回，易誤導後續 AI 以為 sidecar 契約不存在。實際：**正式 record class 與單一 evidence renderer 被駁回**，但 **三欄位 sidecar 契約已由 `r18-resume-nlp` 以最小形式落地**（[定]，見下「已落地邊界」）。被駁回的是「過度設計」，不是「校驗」本身。
+> ⚠ **2026-08-13 T05 裁示更新（主上 2026-08-13 四項裁示，已落地 [定]）**：
+> 本段由 T05（`08-13-T05-sidecar-contract`）落地後重寫為完整決策軌跡——先前
+> 只寫「已移除 [定]」一行，被主上批評為 low entropy（主上原話 2026-08-13：
+> 「You always summary my context into low entropy text. you bad always.」）。
+> 完整推理鏈如下；契約 SSOT 見 `flow-diagrams.md`「附：已定型 sidecar 契約」
+> T05 標記段。
+>
+> **主上原話（兩處，非轉述）**：
+> - 「**不要 json schema version**」——對 sidecar `schema_version` 欄位的直接
+>   裁示（prd.md Requirement 1；flow-diagrams.md sidecar 契約段亦引）。
+> - 「**index 系統要全系統一致**」——對 sidecar segments 與 chapter JSON
+>   segments 結構不一致的直接裁示（prd.md Requirement 3；flow-diagrams.md
+>   「T05 index 同構契約」段）。
+>
+> **決策軌跡（選了什麼 / 否決了什麼 / 為什麼）**：
+> - **選：移除 `schema_version`**。原因：v12 已定「V1 不遷移」（confidence/
+>   provenance 留 corrections，sidecar schema 永不 bump）——`schema_version`
+>   是**零讀者欄位**（沒有消費者讀它做版本判斷），留著只是假裝有版本管理。
+> - **選：移除 `source_lang`**。原因：**零讀者**，與 `analyzer_id` 隱含重複
+>   （分析器身分已含語言，`analyzer_id` = 實際模型名，`"<mtl>"` 系列）。
+> - **選：runner 改遍歷 `chapter.segments` 全量（含空段）**，使 sidecar
+>   segments 與 chapter JSON segments 同構（同長、同序、同 index）。原因：
+>   舊實作遍歷 `chapter.text_segments`（過濾空段後子集），sidecar 數組位置 ≠
+>   `segment.index` 值——消費端若用數組位置配對會錯位（主上裁示 index 一致）。
+> - **否決：保留 schema_version 當「輸出契約版本」**。代價：v12 定案後
+>   schema 永不 bump（V1 不遷移），bump 了也沒有消費者遷移邏輯；留 = 假版本
+>   管理，違反主上「不要 json schema version」。
+> - **否決：改 `source_chapter_digest` payload**。代價：改遍歷不改變任何
+>   segment 的（index, source）對，digest 對同一章**逐 byte 不變**；若改 digest
+>   反而觸發全書重標註（違反 Rerun 不影響硬約束，design.md §2 對抗性審查）。
+> - **否決：移除觸發既有檔重跑**。Rerun 不影響是硬約束——含/缺舊欄位的
+>   既有檔一律仍判有效（見下「契約細節」）。
+>
+> **對抗性論證（index 同構後的連帶語意，design.md §2 逐一審查）**：
+> - `source_chapter_digest`（runstore.py:34-49）：text_index =
+>   `enumerate(chapter.text_segments)` 過濾後序，與 segment 一一對應——**不動**
+>   （digest 對同一章逐 byte 不變，既有 sidecar 不失效、不重跑）。
+> - `refine.py:98-123` `annotate_text_indices`：text_index = 該 index 值在
+>   `text_segments` 中的位置——**依 index 值查序，禁用數組位置**；改全量後
+>   空段（index 不在序列中）不注入 text_index。T05 前若以 sidecar 數組位置
+>   推 text_index 會錯位——此為全任務唯一非機械變更點，已以測試釘住。
+> - `ledger.py:28-30` occurrences 雙 key：`text_index`（text_segments 過濾後序）
+>   + `segment_index`（chapter JSON 原始 index），與 `SegmentRef.ref` 同構——**不動**。
+>
+> **契約細節（已落地行號）**：
+> - sidecar 寫入（runner.py:371-380）：payload = `chapter` / `analyzer_id` /
+>   `source_digest` / `segments` / `lexical_evidence`——**無 `schema_version`、
+>   無 `source_lang`**。
+> - runner 全量遍歷（runner.py:362）：`for segment in chapter.segments`（含空段）；
+>   空段也產條目（tok/pos/ner 空、sentences 缺省），維持同構（runner.py:360-361）。
+> - 校驗（runstore.py:311-348）：`nlp_chapter_is_valid` = **source_digest +
+>   analyzer_id 兩項**（runstore.py:344-347）；舊檔含 `schema_version` /
+>   `source_lang` 仍判有效，不重跑（docstring runstore.py:321-326）。
+> - `lexical_evidence` 定位：**保留為 glossary 參考**（extractor 專用通道，
+>   `render_nlp_annotations` orchestrator.py:1596-1598）；**非 translator 參考**——
+>   T09 translator 通道消費「sidecar raw segments + corrections overlay」的逐段
+>   標注（v12 契約），**不是 lexical_evidence**——零 code 變更（prd.md Requirement 4）。
+>
+> **代價與風險**：
+> - 改全量後 refine/ledger text_index 錯位風險 → 對抗性審查（見上）+ 釘住
+>   測試（tests/test_nlp.py）；回滾 = 重跑 prepare-nlp（raw 非資產，主上原話）。
+> - 空段破壞同構風險 → 空段守則（不跳過）+ 測試。
+> - digest 誤改觸發全書重跑風險 → digest 不動（逐 byte 不變，無風險）。
+>
+> **警示（給未來 AI）**：
+> - **不得重新引入 `schema_version` / `source_lang` 到 sidecar**（T05 已移除，
+>   主上明令「不要 json schema version」；重新引入 = 違背裁示）。
+> - **不得用 sidecar 數組位置配對**——一律以 `segment.index` 值配對（過濾空段
+>   後位置會偏移）。
+> - **不得跳過空段**——跳過即破壞同構（runner.py:362 全量遍歷是契約）。
+> - **不得改 `source_chapter_digest` payload**——改 = 全書重標註（違反
+>   Rerun 不影響）。
+> - **`corrections.json`（ledger）的 `schema_version`（LEDGER_SCHEMA_VERSION）
+>   不動**——T05 只移除 sidecar 的，勿混淆（§6.3 load_corrections 嚴格校驗仍查）。
 
 **駁回：完整 `SourceAnalysisRecord` 正式 record class（schema_version / source_digest / language / analyzer_id / segments / lexical_evidence / 單一 evidence renderer）**：
 
 - oracle 曾建議建立正式 persisted contract class（含 `schema_version`、`source_digest`、`language`、`analyzer_id`、segments、lexical_evidence，讀取必先驗 identity）——**被資深工程師駁回為過大**：不建 record class、不建統一 renderer、不建五合一 `load_source_evidence`。
 - 其重部件正是 3 個新任務的基礎：`08-10-T02-nlp-config-params`（config-driven model selection）、`08-10-T01-r18-resume-nlp`（digest/stale policy）、`08-10-T04-nlp-sentence-split`（sentence boundary）。
-- **已落地邊界（r18-resume-nlp，2026-08-11，[定]）**：只做三欄位 sidecar 附加（`schema_version`=NLP_SCHEMA_VERSION runstore.py:34、`source_digest`=source_chapter_digest runstore.py:37-52、`analyzer_id`）+ 單一校驗 SSOT `RunStore.nlp_chapter_is_valid`（runstore.py:304-340，schema/digest/analyzer 全匹配才有效，任一不符視為缺失重跑）+ 最小 DRY 投影 `Orchestrator._load_lexical_evidence`（orchestrator.py:372-390，委託 `nlp_chapter_is_valid`，通過才回傳 `lexical_evidence`，否則 None 使 extractor 退化不注入）。使用點 orchestrator.py:1590（render_nlp_annotations）與 :1658（translate 批次）。
-- **「被駁回的」與「已落地的」之差異**：駁回 = 正式 record class + 統一 renderer + 五合一 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）；落地 = 三欄位 + 一個校驗函式 + 一個 DRY 投影函式。**未來 AI 不得重新引入 record class / renderer / 五合一 helper；sidecar 三欄位與校驗邏輯不得被移除或簡化。**
+- **已落地邊界（r18-resume-nlp，2026-08-11，[定]）**：只做三欄位 sidecar 附加（`schema_version`=NLP_SCHEMA_VERSION、`source_digest`=source_chapter_digest runstore.py:34-49、`analyzer_id`）+ 單一校驗 SSOT `RunStore.nlp_chapter_is_valid` + 最小 DRY 投影 `Orchestrator._load_lexical_evidence`（orchestrator.py:372-390，委託 `nlp_chapter_is_valid`，通過才回傳 `lexical_evidence`，否則 None 使 extractor 退化不注入）。使用點 orchestrator.py:1590（render_nlp_annotations）與 :1658（translate 批次）。
+  - **T05（2026-08-13）更新**：`schema_version` 已移除（主上裁示，見上 blockquote）——**「三欄位」是 2026-08-11 落地時的歷史狀態 [DONE]，現行契約 = `source_digest` + `analyzer_id` 兩欄位**；`_load_lexical_evidence` 與使用點不變。
+- **「被駁回的」與「已落地的」之差異**：駁回 = 正式 record class + 統一 renderer + 五合一 `load_source_evidence`（讀取+schema 驗證+identity 驗證+budget+render）；落地 = 三欄位（2026-08-11；T05 後為兩欄位）+ 一個校驗函式 + 一個 DRY 投影函式。**未來 AI 不得重新引入 record class / renderer / 五合一 helper；sidecar 校驗邏輯不得被移除或簡化；欄位以 T05 定案兩欄位為準（`schema_version` / `source_lang` 勿重新引入）。**
 
 **其他駁回項（一律不得做）**：
 
@@ -442,7 +517,11 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 
 - **繞過 `validate_term_input` 直接 `upsert_term` 模型輸出**：所有 writer 必須先驗證。glossary 是 SSOT，不可讓 metadata 成為無界模型垃圾桶（oracle §2 row 6）。
 - **把 extractor alias 規則「簡化」回字面 source-only 匹配**：會殺掉敬稱 alias（堀北さん），見 §1.7。
-- **重新引入 `SourceAnalysisRecord` 正式 record class / 統一 evidence renderer / 五合一 `load_source_evidence`**：已駁回（見 §3）；但 **sidecar 三欄位（schema_version/source_digest/analyzer_id）與 `nlp_chapter_is_valid` 校驗是已落地契約 [定]，不得移除或簡化**。
+- **重新引入 `SourceAnalysisRecord` 正式 record class / 統一 evidence renderer / 五合一 `load_source_evidence`**：已駁回（見 §3）——那層抽象是「過度設計」被否決，但 **sidecar 校驗契約本身已落地 [定]，不得移除或簡化**：
+  - **sidecar 契約 [定] = `source_digest` + `analyzer_id` 兩欄位 + 校驗 SSOT**：`nlp_chapter_is_valid`（runstore.py:311-348）只查 `source_digest` / `analyzer_id` 兩項（runstore.py:344-347），任一不符視為缺失重跑。這是「校驗」與「過度設計」的界線——簡化校驗 = 回歸 oracle 駁回前的無防禦狀態。
+  - **T05（2026-08-13，已落地 [定]）**：`schema_version` 與 `source_lang` 已依主上裁示移除（主上原話「不要 json schema version」；零讀者欄位）——**勿重新引入**；`source_digest` / `analyzer_id` 兩項與校驗 SSOT 不得移除。
+  - **index 同構契約 [定]**：sidecar `segments[].index` 值 == chapter JSON `segments[].index` 值（runner.py:362 全量遍歷含空段）；消費端以 **index 值**配對、**禁用數組位置**（過濾空段後位置偏移）。完整契約見 `flow-diagrams.md`「T05 index 同構契約」。
+  - **勿混淆**：T05 移除只針對 **sidecar**；`corrections.json`（ledger）的 `schema_version`（LEDGER_SCHEMA_VERSION）**不動**（§6.3 `load_corrections` 嚴格校驗仍查）。
 - **假設 `validate_term_input` 驗證 target 出現性**：`target_text` 參數目前未使用；target 出現性由 extractor.py:151-154 的 deterministic gate 負責。
 - **把 extractor 的 invalid term 當成 abort**：extractor 呼叫點是 `continue` 跳過（自動化批次不中斷）；refiner 呼叫點才讓 `ValueError` 上拋（互動命令明確失敗）。
 - **動 prompts.py:165/:430 的 `$candidates_json`**：那是 glossary_history 模板，與已刪除的 `RefineSuggestion.candidates` 無關。

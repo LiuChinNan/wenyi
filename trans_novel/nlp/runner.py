@@ -1,7 +1,9 @@
 """HanLP 本地標註：tok + pos + ner，依 source_lang 切換模型。
 
 prepare --nlp 使用。模型 lazy load、進程內單例（module-level cache）；
-zh / ja 各一 MTL 模型，輸出統一正規化為 ``{tok, pos, ner}``。
+zh / ja 各一 MTL 模型，輸出統一正規化為 ``{tok, pos, ner}``。EOS 句分割
+（``token_eos: yes``）為**可選投影**：對每段 source 產生語言學句界
+``segments[].sentences``（寫入者僅本 runner），EOS 停用/失敗時不寫欄位。
 
 模型授權：zh/ja 模型均為 CC BY-NC-SA 4.0（僅供研究/教學）——商用請改用
 jieba（MIT）等方案；本模組只做標註，不把授權寫入任何產物。
@@ -9,13 +11,17 @@ jieba（MIT）等方案；本模組只做標註，不把授權寫入任何產物
 
 from __future__ import annotations
 
+import logging
 from collections import Counter
 from collections.abc import Callable
 from typing import Any
 
 from ..config import NlpConfig
-from ..pipeline.runstore import NLP_SCHEMA_VERSION, source_chapter_digest
+from ..pipeline.runstore import source_chapter_digest
 from .errors import UnsupportedLanguageError
+
+#: 模組 logger（內部除錯用；EOS 載入/預測失敗記 warning，不配置 logging）。
+_LOGGER = logging.getLogger(__name__)
 
 #: 依 source_lang 選擇的 HanLP MTL 模型（註冊名，lazy load）。
 _MODELS = {
@@ -30,9 +36,10 @@ _KNOWN_MODELS = {
     "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
 }
 
-#: 依 source_lang 選擇的 EOS 句分割模型（T04 載入/句界專用）。
+#: 依 source_lang 選擇的 EOS 句分割模型（zh/ja 共用多語模型，lazy load）。
 _EOS_MODELS = {
     "zh": "UD_CTB_EOS_MUL",
+    "ja": "UD_CTB_EOS_MUL",
 }
 
 #: 已知可用 EOS 模型白名單。
@@ -47,6 +54,19 @@ def _validate_model_name(name: str) -> None:
         raise ValueError(
             f"未知 HanLP MTL 模型名：{name}\n可用模型：{', '.join(sorted(_KNOWN_MODELS))}"
         )
+
+
+def _eos_model_name_for(lang: str, nlp_config: NlpConfig | None) -> str | None:
+    """EOS 啟用（token_eos == "yes"）時回傳對應模型名（白名單校驗）；否則 None。"""
+    if nlp_config is None or nlp_config.token_eos != "yes":
+        return None
+    model_name = _EOS_MODELS.get(lang)
+    if model_name is not None and model_name not in _KNOWN_EOS_MODELS:
+        raise ValueError(
+            f"未知 HanLP EOS 模型名：{model_name}\n"
+            f"可用模型：{', '.join(sorted(_KNOWN_EOS_MODELS))}"
+        )
+    return model_name
 
 
 #: POS 標籤以名詞類前綴開頭即視為名詞（zh=CTB 的 NN/NR/NT，ja=NPCMJ 的 N/NPR/N-MENTION）。
@@ -76,7 +96,10 @@ def _model_language(source_lang: str) -> str:
 
 
 def analyzer_id_for(source_lang: str, nlp_config: NlpConfig | None = None) -> str | None:
-    """返回指定語言對應的分析器標識（模型名稱）；不支援語言或 MTL 停用時返回 None。
+    """返回指定語言對應的分析器標識（複合身份）；不支援語言或 MTL 停用時返回 None。
+
+    複合格式：EOS 啟用 → ``"<mtl>|eos:<eos_model>"``；否則僅 ``"<mtl>"``
+    （與 v1 之前 byte 相同，向後相容既有 sidecar）。
 
     若 ``nlp_config`` 提供模型覆寫，驗證白名單後回傳覆寫值（sidecar 校驗鏈不破）。
     """
@@ -87,8 +110,17 @@ def analyzer_id_for(source_lang: str, nlp_config: NlpConfig | None = None) -> st
         override = nlp_config.models.get(lang)
         if override is not None:
             _validate_model_name(override)
-            return override
-    return _MODELS.get(lang)
+            mtl_id = override
+        else:
+            mtl_id = _MODELS.get(lang)
+    else:
+        mtl_id = _MODELS.get(lang)
+    if mtl_id is None:
+        return None
+    eos_name = _eos_model_name_for(lang, nlp_config)
+    if eos_name is not None:
+        return f"{mtl_id}|eos:{eos_name}"
+    return mtl_id
 
 
 def aggregate_chapter(segments: list[dict]) -> dict:
@@ -153,6 +185,8 @@ class HanLPRunner:
             else:
                 self._model_name = _MODELS[normalized_lang]
         self._pipe: Any | None = None
+        self._eos_pipe: Any | None = None
+        self._eos_ready = False
 
     @property
     def model_name(self) -> str | None:
@@ -161,26 +195,87 @@ class HanLPRunner:
 
     @property
     def analyzer_id(self) -> str | None:
-        """返回分析器標識（模型名稱），寫入 nlp JSON 供校驗；MTL 停用時為 None。"""
+        """返回分析器標識（複合身份：MTL + 可選 EOS），寫入 nlp JSON 供校驗。
+
+        EOS 啟用且載入成功 → ``"<mtl>|eos:<eos_model>"``；EOS 停用或載入
+        失敗 → 僅 ``"<mtl>"``（與 v1 之前 byte 相同，既有 sidecar 不因此
+        失效）。MTL 停用時為 None。
+        """
+        if self._model_name is None:
+            return None
+        if self.eos_enabled and self._eos_ready:
+            eos_name = self.eos_model_name
+            if eos_name is not None:
+                return f"{self._model_name}|eos:{eos_name}"
         return self._model_name
 
     @property
     def eos_enabled(self) -> bool:
-        """是否啟用 EOS 句分割（token_eos == "yes"）。載入/句界屬 T04。"""
+        """是否啟用 EOS 句分割（token_eos == "yes"）。"""
         return self._nlp_config is not None and self._nlp_config.token_eos == "yes"
 
     @property
     def eos_model_name(self) -> str | None:
-        """返回 EOS 模型名稱（T04 載入用）；未啟用或無對應模型時為 None。"""
+        """返回 EOS 模型名稱（載入用）；未啟用或無對應模型時為 None。"""
         if not self.eos_enabled:
             return None
-        model_name = _EOS_MODELS.get(self.source_lang)
-        if model_name is not None and model_name not in _KNOWN_EOS_MODELS:
-            raise ValueError(
-                f"未知 HanLP EOS 模型名：{model_name}\n"
-                f"可用模型：{', '.join(sorted(_KNOWN_EOS_MODELS))}"
-            )
-        return model_name
+        return _eos_model_name_for(self.source_lang, self._nlp_config)
+
+    def _ensure_eos_pipe(self) -> Any | None:
+        """lazy load 並快取 EOS 句分割管線；失敗 → warning 並降級（不中斷）。
+
+        cache key 含 eos 身份（``eos:<model>``），與 MTL 管線共用
+        ``_PIPE_CACHE`` 但不衝突（防 dictionary 污染）。
+        失敗時 ``_eos_ready`` 保持 False：analyzer_id 回退為僅 MTL，
+        ``sentences`` 不寫入——下次重跑模型可用時自動補上。
+        """
+        if not self.eos_enabled:
+            self._eos_pipe = None
+            self._eos_ready = False
+            return None
+        model_name = self.eos_model_name
+        if model_name is None:
+            self._eos_pipe = None
+            self._eos_ready = False
+            return None
+        if self._eos_pipe is not None:
+            return self._eos_pipe
+        cache_key = f"eos:{model_name}"
+        if cache_key not in _PIPE_CACHE:
+            try:
+                import hanlp
+            except ImportError as error:
+                _LOGGER.warning("EOS 句分割模型載入失敗（未安裝 hanlp）：%s", error)
+                self._eos_ready = False
+                return None
+            try:
+                _PIPE_CACHE[cache_key] = hanlp.load(model_name)
+            except Exception as error:  # noqa: BLE001 — 降級不中斷，單點失敗不影響 MTL
+                _LOGGER.warning("EOS 句分割模型載入失敗（%s）：%s", model_name, error)
+                self._eos_ready = False
+                return None
+        self._eos_pipe = _PIPE_CACHE[cache_key]
+        self._eos_ready = True
+        return self._eos_pipe
+
+    def _sentence_projection(self, source: str) -> dict[str, list[str]]:
+        """對單段源文產生 EOS 句界投影；不可用/失敗/不符 → 空 dict（不寫欄位）。
+
+        保真守則：``"".join(sentences) == source`` 才寫入；任何失敗一律
+        降級不中斷（``_ask_json`` 默認回退精神：單點失敗不炸管線）。
+        """
+        if not self._eos_ready or self._eos_pipe is None or not source or not source.strip():
+            return {}
+        try:
+            sentences = self._eos_pipe(source)
+        except Exception as error:  # noqa: BLE001 — 降級不中斷
+            _LOGGER.warning("EOS 句界預測失敗（segment 略過）：%s", error)
+            return {}
+        if not isinstance(sentences, list) or not all(isinstance(sentence, str) for sentence in sentences):
+            return {}
+        if not sentences or "".join(sentences) != source:
+            return {}
+        return {"sentences": sentences}
 
     def _ensure_pipe(self) -> Any:
         """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
@@ -231,13 +326,23 @@ class HanLPRunner:
 
         ``store`` 需提供 ``save_nlp_chapter(ci, data)``（RunStore 擴充）。
 
-        冪等：已存在且 sidecar 校驗通過（schema_version/digest/analyzer_id 匹配）
-        的章節會被跳過，不重複解析。
+        冪等：已存在且 sidecar 校驗通過（source_digest/analyzer_id 匹配）的章節
+        會被跳過，不重複解析。
 
         ``token_mtl == "no"`` 時不載模型、不產 sidecar，直接回空統計。
+
+        EOS 啟用時先載入句分割管線（失敗降級不中斷），每段 source 產生
+        ``segments[].sentences`` 可選投影（保真守則：拼接 == source 才寫）。
+
+        **T05（2026-08-13）**：sidecar 不再寫 ``schema_version`` / ``source_lang``
+        （零讀者）；遍歷 ``chapter.segments`` 全量（含空段）使 sidecar segments
+        與 chapter JSON segments 同構（同長、同序、同 index，消費端以 index
+        值配對）。
         """
         if self._mtl_disabled:
             return {"chapters": 0, "segments": 0}
+        # 提前載入 EOS：analyzer_id 依載入結果決定是否含 eos 段（影響冪等校驗）
+        self._ensure_eos_pipe()
         chapters = doc.chapters
         total = len(chapters)
         segment_count = 0
@@ -252,16 +357,22 @@ class HanLPRunner:
             ):
                 continue
             parsed = []
-            for segment in chapter.text_segments:
-                parsed.append({"index": segment.index, **self.parse_segment(segment.source)})
+            # T05：遍歷全量 segments（含空段）——空段也產條目（tok/pos/ner 空、
+            # sentences 缺省），維持與 chapter JSON segments 同構（不跳過）。
+            for segment in chapter.segments:
+                parsed.append(
+                    {
+                        "index": segment.index,
+                        **self.parse_segment(segment.source),
+                        **self._sentence_projection(segment.source),
+                    }
+                )
             segment_count += len(parsed)
             store.save_nlp_chapter(
                 chapter.index,
                 {
                     "chapter": chapter.index,
-                    "source_lang": self.source_lang,
                     "analyzer_id": self.analyzer_id,
-                    "schema_version": NLP_SCHEMA_VERSION,
                     "source_digest": digest,
                     "segments": parsed,
                     "lexical_evidence": self.aggregate_chapter(parsed),

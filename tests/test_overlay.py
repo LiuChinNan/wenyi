@@ -19,11 +19,10 @@ from trans_novel.nlp.refine import apply_pos_ner_overlay
 
 
 def _sidecar():
+    """T05 sidecar 新契約形狀（無 schema_version/source_lang；segments 同構）。"""
     return {
         "chapter": 3,
-        "source_lang": "ja",
         "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
-        "schema_version": 1,
         "source_digest": "abc123",
         "segments": [
             {
@@ -41,6 +40,13 @@ def _sidecar():
         ],
         "lexical_evidence": {"nouns": [{"surface": "ペニス", "occurrence_count": 1}], "entities": []},
     }
+
+
+def _apply(sidecar, corrections, **kwargs):
+    """overlay 呼叫包裝：固定提供章內非空段 index 序（T05：禁用數組位置）。"""
+    return apply_pos_ner_overlay(
+        sidecar, corrections, text_segment_indices=[17, 18], **kwargs
+    )
 
 
 def _pos_entry(**overrides):
@@ -64,7 +70,7 @@ class TestOverlay(unittest.TestCase):
     def test_rebuilds_pos_from_corrections(self):
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry())
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NR", "P"])
         # 未命中段保持原樣
@@ -73,12 +79,13 @@ class TestOverlay(unittest.TestCase):
     def test_preserves_v1_fields(self):
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry())
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
+        # 契約欄位保留；T05 後 sidecar 形狀無 schema_version/source_lang
         self.assertEqual(rebuilt["chapter"], 3)
-        self.assertEqual(rebuilt["schema_version"], 1)
+        self.assertNotIn("schema_version", rebuilt)
+        self.assertNotIn("source_lang", rebuilt)
         self.assertEqual(rebuilt["source_digest"], "abc123")
         self.assertEqual(rebuilt["analyzer_id"], _sidecar()["analyzer_id"])
-        self.assertEqual(rebuilt["source_lang"], "ja")
         # confidence / provenance 不寫進 sidecar
         self.assertNotIn("confidence", rebuilt["segments"][0])
         self.assertNotIn("applied", rebuilt["segments"][0])
@@ -86,7 +93,7 @@ class TestOverlay(unittest.TestCase):
     def test_low_confidence_not_applied(self):
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry(confidence=0.7))
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NN", "P"])
 
@@ -94,7 +101,7 @@ class TestOverlay(unittest.TestCase):
         """主上手改 corrections 後（confidence 未升）可調門檻套用——消費端決定。"""
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry(confidence=0.7))
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections, threshold=0.5)
+        rebuilt = _apply(_sidecar(), corrections, threshold=0.5)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NR", "P"])
 
@@ -103,7 +110,7 @@ class TestOverlay(unittest.TestCase):
         entry = _pos_entry()
         entry["from"] = "VV"  # 現標注是 NN → 不匹配
         ledger.upsert_entry(corrections, entry)
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NN", "P"])
 
@@ -113,7 +120,7 @@ class TestOverlay(unittest.TestCase):
         ledger.upsert_entry(corrections, _pos_entry(occurrences=[
             {"chapter": 3, "text_index": 1, "segment_index": 17, "token": 2}
         ]))
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NN", "P"])
 
@@ -125,7 +132,7 @@ class TestOverlay(unittest.TestCase):
         # 同詞第二次出現（token 6）不在 occurrence 清單 → 不套用
         sidecar["segments"][0]["tok"] = ["彼女", "は", "ペニス", "を", "ペニス", "が", "ペニス", "を"]
         sidecar["segments"][0]["pos"] = ["PN", "P", "NN", "P", "NN", "P", "NN", "P"]
-        rebuilt = apply_pos_ner_overlay(sidecar, corrections)
+        rebuilt = _apply(sidecar, corrections)
         seg = rebuilt["segments"][0]
         self.assertEqual(seg["pos"][2], "NR")  # 列舉 occurrence 套用
         self.assertEqual(seg["pos"][4], "NN")  # 未列舉不套用
@@ -153,7 +160,7 @@ class TestOverlay(unittest.TestCase):
         sidecar["segments"][1]["tok"] = ["架空公司", "を"]
         sidecar["segments"][1]["pos"] = ["NR", "P"]
         sidecar["segments"][1]["ner"] = [["架空公司", "LOCATION", 0, 4]]
-        rebuilt = apply_pos_ner_overlay(sidecar, corrections)
+        rebuilt = _apply(sidecar, corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[18]["ner"], [["架空公司", "ORGANIZATION", 0, 4]])
 
@@ -178,14 +185,14 @@ class TestOverlay(unittest.TestCase):
         sidecar = _sidecar()
         sidecar["segments"][1]["tok"] = ["架空公司", "を"]
         sidecar["segments"][1]["pos"] = ["NR", "P"]
-        rebuilt = apply_pos_ner_overlay(sidecar, corrections)
+        rebuilt = _apply(sidecar, corrections)
         segments = {seg["index"]: seg for seg in rebuilt["segments"]}
         self.assertEqual(segments[18]["ner"], [["架空公司", "ORGANIZATION", 0, 4]])
 
     def test_recomputes_lexical_evidence(self):
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry())
-        rebuilt = apply_pos_ner_overlay(_sidecar(), corrections)
+        rebuilt = _apply(_sidecar(), corrections)
         # NR 仍為名詞 → nouns 保留ペニス
         nouns = {item["surface"]: item["occurrence_count"] for item in rebuilt["lexical_evidence"]["nouns"]}
         self.assertIn("ペニス", nouns)
@@ -194,12 +201,53 @@ class TestOverlay(unittest.TestCase):
         corrections = ledger.empty_corrections()
         ledger.upsert_entry(corrections, _pos_entry())
         sidecar = _sidecar()
-        apply_pos_ner_overlay(sidecar, corrections)
+        _apply(sidecar, corrections)
         segments = {seg["index"]: seg for seg in sidecar["segments"]}
         self.assertEqual(segments[17]["pos"], ["PN", "P", "NN", "P"])
 
+    def test_full_sidecar_with_empty_segment_text_index_by_index_value(self):
+        """T05：全量 sidecar（含空段）時 text_index 依 index 值查序（禁用數組位置）。
+
+        章 segments = [17(非空), 18(空), 19(非空)] → text_segments = [17, 19]；
+        空段 18 過濾後數組位置 ≠ 過濾後序——occurrence text_index=1 必須
+        命中 seg19（非數組位置 2）。
+        """
+        corrections = ledger.empty_corrections()
+        ledger.upsert_entry(
+            corrections,
+            _pos_entry(
+                occurrences=[
+                    {"chapter": 3, "text_index": 1, "segment_index": 19, "token": 0}
+                ]
+            ),
+        )
+        sidecar = {
+            "chapter": 3,
+            "source_digest": "abc123",
+            "segments": [
+                {
+                    "index": 17,
+                    "tok": ["彼女", "は", "ペニス", "を"],
+                    "pos": ["PN", "P", "NN", "P"],
+                    "ner": [],
+                },
+                {"index": 18, "tok": [], "pos": [], "ner": []},  # 空段
+                {"index": 19, "tok": ["ペニス", "を"], "pos": ["NN", "P"], "ner": []},
+            ],
+        }
+        rebuilt = apply_pos_ner_overlay(
+            sidecar, corrections, text_segment_indices=[17, 19]
+        )
+        segments = {seg["index"]: seg for seg in rebuilt["segments"]}
+        # text_index=1 → seg19（過濾後序 1）套用
+        self.assertEqual(segments[19]["pos"], ["NR", "P"])
+        # seg17（過濾後序 0）不套用
+        self.assertEqual(segments[17]["pos"], ["PN", "P", "NN", "P"])
+        # 空段保持原樣
+        self.assertEqual(segments[18]["pos"], [])
+
     def test_empty_corrections_leave_segments_unchanged(self):
-        rebuilt = apply_pos_ner_overlay(_sidecar(), ledger.empty_corrections())
+        rebuilt = _apply(_sidecar(), ledger.empty_corrections())
         self.assertEqual(rebuilt["segments"], _sidecar()["segments"])
 
 
