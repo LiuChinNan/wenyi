@@ -17,6 +17,64 @@
 > （corrections.json 契約）+ `glossary-guidelines.md` §6.4（消費鏈）+
 > `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §8（v12 定案 A）。
 
+---
+
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，T04 收斂為「**per-stance 標注進
+> translator + nlp_digest 失效重譯機制**」。本設計（translator 消費端）契約
+> 同步更新。**SSOT = `08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段**。
+> 本段為現行契約；下方 v12 語（overlay 同時套 POS+NER）標 `[DEPRECATED by
+> REDESIGN（2026-08-13）]`，保留軌跡不刪。
+
+### 對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
+
+**契約 2：per-stance 標注（T09 落地點）**
+- sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
+- T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+
+**契約 4：POS 修正通道 = corrections（保持 v12）**
+- LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
+- POS **保留 from**（from-match 防錯位，Oracle #3）。
+
+**契約 6：失效機制 = nlp_digest per stance（只 +N）**
+- `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
+  N = config `nlp.retranslate_context_sentences`（預設 2）。
+- 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；
+  改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**
+  （自己 + 後 N 句；rolling context 語意：前文含改句的新譯文，前面譯句不受影響）。
+- skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
+  （orchestrator:1452 現行判定擴展）。
+- **避免全書重翻**（主上核心約束）：只重譯失效窗口，其餘原樣。
+
+### 本設計職責變化（REDESIGN）
+
+- **overlay 只套 POS**：NER 修正通道 = HanLP dict_tags（契約 3），**dict_tags
+  已落 sidecar**——sidecar `ner[]` 即修正後標注，**不需 overlay 套 NER**。
+  `render_source_annotations` 消費 overlay 後標注 = sidecar（NER 修正後）+
+  POS overlay 後。
+- **接 nlp_digest（契約 6）**：
+  - 每句譯文記錄 `segments[].meta.nlp_digest`（= sha256(analyzer_id +
+    overlay後標注[i-N..i])，N = config `nlp.retranslate_context_sentences`）。
+  - **skip 判定擴展（orchestrator:1452）**：`target 非空 AND digest==重算` →
+    保留；不符 → **重譯窗口 k..k+N**。
+  - orchestrator 需新輔助：載入 sidecar → POS overlay → render → 同時
+    **計算該句 nlp_digest**（`_compute_nlp_digest`，用 analyzer_id + overlay
+    後標注窗口）；skip/重譯窗口判定在 orchestrator 現行 skip 邏輯擴展。
+
+### 衝突舊語標記（v12 → REDESIGN）
+
+- **[DEPRECATED by REDESIGN（2026-08-13）]** §1 資料流之
+  `apply_pos_ner_overlay(sidecar, corrections, ...)`「同時套 POS+NER」→
+  overlay **只套 POS**；NER 已 dict 修正落 sidecar。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** §1/§2.3「segments[].tok/pos/ner
+  = overlay 後確定性值」→ NER 為 dict 修正後 sidecar 值（非 overlay 產物）；
+  POS 為 overlay 後值。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 無 nlp_digest 記錄/比對 → 新增
+  每句 `meta.nlp_digest` + skip 判定擴展（契約 6）。
+
+---
+
 ## 1. 資料流
 
 ```

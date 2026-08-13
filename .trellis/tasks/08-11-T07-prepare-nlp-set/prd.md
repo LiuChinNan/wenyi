@@ -20,6 +20,25 @@
 > 門檻規則是 `confidence ≥ threshold`，threshold 設 1.0 只會讓**更少**修正被套用，
 > 且 `--confidence` 是 threshold 覆蓋、不是指定某條目。人工覆寫 = 編輯 ledger 本身。
 
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，T04 收斂為「**per-stance 標注進
+> translator + nlp_digest 失效重譯機制**」。本任務**無變化**——仍
+> DEPRECATED 不實作。**SSOT = `08-10-T04-nlp-sentence-split/prd.md`
+> 「REDESIGN 定稿」段**。
+
+- **無對應契約**：set 命令不參與 7 契約任何一條（REDESIGN 未復活
+  `prepare-nlp-set`）。
+- **現行人工覆寫入口維持「直接編輯 corrections ledger」**——REDESIGN 後
+  corrections.json 結構為頂層 `pos`（POS 條目）+ `ner_dict_tags`（NER
+  dict_tags 映射）兩部分（見 T05 REDESIGN 影響段契約 5）：
+  - 人工覆寫 POS = 編輯 `pos` 條目（改 `to`/`from`/`confidence`）。
+  - 人工覆寫 NER = 編輯 `ner_dict_tags`（加/改 N-gram tuple → BMESO tuple），
+    重跑 `prepare-nlp` 即注入（T06 職責）——**非** corrections ner entry。
+- 本檔「ner 用 BMESO + N-gram（2 prefix + target / target + 2 suffix）」語意
+  **仍有效**（主上 2026-08-12 → REDESIGN 契約 3 沿用），但那是 **T06 注入端**
+  的形狀，**非本 task 復活依據**。
+
 ## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
 
 > 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是

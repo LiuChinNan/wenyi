@@ -5,6 +5,21 @@
 > 測試）可先行，overlay 缺位時以「未 overlay 的 sidecar 原始標注」跑通。
 > T03 尚 in_progress——以 T03 完成為 Gate C 前提。
 
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，本任務增加 **nlp_digest 失效重譯
+> 機制**（契約 6）。**SSOT = `08-10-T04-nlp-sentence-split/prd.md`「REDESIGN
+> 定稿」段**。現行 v12 步驟（overlay 同時套 POS+NER）需補下列變化：
+
+- **overlay 只套 POS**：NER 已由 HanLP dict_tags 修正落 sidecar（契約 3），
+  sidecar `ner[]` 即修正後標注，不需 overlay 套 NER。`render_source_annotations`
+  消費 sidecar（NER 修正後）+ POS overlay 後標注。
+- **接 nlp_digest（契約 6）**：每句譯文記錄 `segments[].meta.nlp_digest`
+  （= sha256(analyzer_id + overlay後標注[i-N..i])，N = config
+  `nlp.retranslate_context_sentences` 預設 2）；skip 判定擴展
+  （orchestrator:1452）：`target 非空 AND digest==重算` → 保留，不符 → **重譯
+  窗口 k..k+N**（避免全書重翻）。
+
 ## 執行步驟
 
 1. **`trans_novel/nlp/annotations.py`（新）`render_source_annotations`**
@@ -33,17 +48,27 @@
 4. **`trans_novel/pipeline/orchestrator.py`**
    - 新輔助 `_load_overlay_annotations(store, ci, chapter_obj)`：沿
      `_load_lexical_evidence` 模式（:372-384）——`nlp_chapter_is_valid`
-     校驗 → `load_nlp_chapter` → `apply_pos_ner_overlay` →
-     `render_source_annotations`；無效 → None。
+     校驗 → `load_nlp_chapter` → **POS-only overlay**
+     `apply_pos_ner_overlay`（**REDESIGN：只套 POS；NER 已 dict 修正落
+     sidecar，不需 overlay**）→ `render_source_annotations`；無效 → None。
+   - **REDESIGN：對接 T04 交付的 nlp_digest 機制（不重複實作）**——T04 owns
+     `nlp_digest_for()` 純函數、skip 判定擴展（orchestrator:1452）、
+     `segments[].meta.nlp_digest` 寫入與測試（見
+     `08-10-T04-nlp-sentence-split/implement.md` REDESIGN Step 1-4）；
+     本任務在 orchestrator 翻譯流程**呼叫/驗證**該機制（digest 變 → 重譯
+     窗口 k..k+N），不另寫計算邏輯。
    - `_process_batch`（:2945）：`translate_batch` 呼叫（:2963）加
-     `nlp_annotations=`。
-   - 測試：無 sidecar → None（既有測試不破）；有 sidecar → 標注傳入。
+     `nlp_annotations=`；skip 判定使用 T04 擴展後邏輯（orchestrator:1452）。
+   - 測試：無 sidecar → None（既有測試不破）；有 sidecar → 標注傳入；
+      標注變 → digest 變 → 重譯窗口觸發（對接 T04 機制後整合驗證）。
 
 5. **`tests/test_translator_nlp.py`（新）**
-   - mock `_ask_json`：含標注區塊；None 不進區塊；overlay 修正生效
+   - mock `_ask_json`：含標注區塊；None 不進區塊；POS overlay 修正生效
      （pos 覆寫後標注進 prompt）。
+   - **REDESIGN 新增 nlp_digest 測試**：標注變 → digest 變 → 重譯窗口
+     k..k+N 觸發；digest 相同 → skip 保留（契約 6）。
    - **整合 Gate C（T03 overlay 完成後）**：真 sidecar + ledger →
-     overlay → prompt 含修正後標注。
+     POS overlay → prompt 含修正後標注 + nlp_digest 正確。
 
 ## 驗收命令
 

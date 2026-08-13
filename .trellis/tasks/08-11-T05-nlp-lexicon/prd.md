@@ -12,8 +12,83 @@
 > **Appendix B（DEPRECATED）**。不刪決策軌跡。
 >
 > 設計依據：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`
-> （意圖原典 §8 v12 + 主上原話 + §8.6 BMESO dict_tags 定案）+ meta design.md
-> §3（資料契約）+ `flow-diagrams.md` 圖 2（corrections.json 契約）。
+>  （意圖原典 §8 v12 + 主上原話 + §8.6 BMESO dict_tags 定案）+ meta design.md
+>  §3（資料契約）+ `flow-diagrams.md` 圖 2（corrections.json 契約）。
+
+---
+
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，T04 收斂為「**per-stance 標注進
+> translator + nlp_digest 失效重譯機制**」。本任務（corrections 資料層）契約
+> 同步更新。**SSOT = `08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段**。
+> 本段為現行契約；下方 v12 語（`kind` 欄位、NER 走 corrections ner entry）
+> 標 `[DEPRECATED by REDESIGN（2026-08-13）]`，保留軌跡不刪。
+
+### 本任務對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
+
+**契約 4：POS 修正通道 = corrections（保持 v12）**
+- LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
+- POS **保留 from**（from-match 防錯位，Oracle #3——LLM 全書自動修正需現標注
+  == from 才套用，防同詞異義誤改）。
+
+**契約 3：NER 修正通道 = HanLP dict_tags（全走）**
+- **手動白名單 + corrections 自動生成**，合流注入 MTL pipe 的 ner task
+  （`pipe.tasks["ner/..."].dict_tags = {...}`；本地 source 實錘：
+  `multi_task_learning.py:111` tasks dict、`tag_ner.py:110` dict_tags）。
+- key = N-gram tuple（**2 prefix + target** 或 **target + 2 suffix**，主上定案）；
+  value = 與 key 等長 BMESO tuple（官方 ner_stl.ipynb 實錘：
+  `{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`）。
+- **無 kind、無 from**（dict_tags 純覆寫，longest-prefix-matching，
+  tagger.py:185-191）。注入時機 = **prepare-nlp 重跑時**。
+- NER 修正不需 overlay（dict_tags 已落 sidecar）。
+
+**契約 5：corrections 結構（主上裁示 B）——頂層 key 取代 kind**
+```json
+{"revision": 7, "refined": {"3": {"revision": 7, "updated_at": "..."}},
+ "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
+          "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
+          "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
+ "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
+```
+- **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
+  load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）。API 層
+  tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
+  ('O','O','S-PERSON')}`；兩者互為表示，勿混淆。
+- `pos` = POS 修正條目（overlay 消費）；`ner_dict_tags` = LLM 自動生成的 NER
+  dict_tags（prepare-nlp 注入）；手動白名單另存（同 dict_tags 形狀）。
+- **kind 欄位移除**（頂層 key 當 hint）。
+
+### 本任務職責變化（REDESIGN）
+
+- **資料層結構更新**：corrections.json 由「entries 帶 `kind ∈ {pos, ner}`」
+  改為**頂層 `pos`（POS 條目陣列）+ `ner_dict_tags`（NER dict_tags 映射）**：
+  - `kind` 欄位移除：`pos` 條目不再帶 kind；NER 不再以 ner entry 存在
+    corrections 內（改為 `ner_dict_tags` 頂層 key）。
+  - **upsert identity 對應調整**：v12 舊 `(kind, target, scope, occurrence)`
+    → REDESIGN **`(target, scope, occurrence)`**（kind 移除）。
+  - load 嚴格校驗 / revision 遞增 / low-confidence 查詢邏輯對應調整：
+    校驗欄位由 `entries` 改為 `pos` + `ner_dict_tags`；`list_low_confidence`
+    只掃 `pos`（NER 走 dict_tags，無 confidence 語意——`ner_dict_tags` 是
+    等長 tuple 映射，全注入，無門檻過濾）。
+- **`to_dict_tags_projection` 職責受影響**：
+  - **NER 由 T06 注入端消化**——T05 不再產 NER 轉 BMESO 的投影（v12 §5 曾言
+    NER 轉 BMESO 屬 T06，此語意**不變**，但**來源由 corrections ner entry 改
+    為 `ner_dict_tags`**，且不再需要 T05 過濾 confidence 門檻）。
+  - T05 產 `ner_dict_tags` **形狀資料**（N-gram tuple → BMESO tuple），供
+    T06 合流手動白名單後注入 MTL pipe；T05 本身**不注入** MTL pipe。
+
+### 衝突舊語標記（v12 → REDESIGN）
+
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 本檔 §1/§2.2/§3 之「entries 帶
+  `kind ∈ {pos, ner}`」→ 改為頂層 `pos` + `ner_dict_tags`（主上裁示 B，
+  無 kind 欄位）。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「NER 修正走 corrections ner
+  entry（kind=ner）」→ 改為 `ner_dict_tags`（dict_tags 形式，無 kind/from，
+  T06 注入）。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** `to_dict_tags_projection` 之
+  「NER 不入 POS 基底」語意保留，但 NER 來源改為 `ner_dict_tags`（T05 產形狀
+  資料、T06 注入）；POS 基底不變（`pos` 條目 → word→tag 純映射）。
 
 ---
 

@@ -13,6 +13,48 @@
 
 ---
 
+## REDESIGN 影響（2026-08-13）
+
+> SSOT：`08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段。T04 收斂為
+> 「per-stance 標注進 translator + nlp_digest 失效重譯機制」，取代 v1「EOS 句界
+> 投影」。本段標記 REDESIGN 對本設計（sidecar 契約落地）的影響。
+
+### 影響 1：sidecar 契約原樣保留，nlp_digest 不在 sidecar
+
+- `nlp_digest` 寫 **chapters `segments[].meta.nlp_digest`（譯文側）**，**不是
+  nlp sidecar**——本設計 §1-§4（四項裁示、index 同構、消費端 index 值配對）
+  不受影響，不加 sidecar 欄位。
+- **Rerun 不影響（§5）仍成立**：`nlp_chapter_is_valid` 只查 source_digest +
+  analyzer_id（runstore.py:311-348）；`nlp_digest` 是**譯文側**失效判定，不進
+  sidecar 校驗路徑，不破壞本設計 §5 的 Rerun 硬約束。
+
+### 影響 2：NER dict_tags 注入 → sidecar「寫入者僅 HanLP runner」仍成立
+
+- REDESIGN 契約 3：NER 修正 = HanLP dict_tags 全走（手動白名單 + corrections
+  `ner_dict_tags` 合流注入 `pipe.tasks["ner/..."].dict_tags`），注入時機 =
+  prepare-nlp 重跑。**dict_tags 是 runner 載 pipe 時注入，非外部寫 sidecar** →
+  sidecar 寫入者仍僅 HanLP runner，本設計「只讀 raw」契約不破。
+- **無 NER overlay**：本設計 §4「消費端（translate/extractor/**corrections
+  overlay**）以 index 值配對」中的 **overlay 語意限縮為 POS**（契約 4，refine.py:493
+  消費端即時純函數）；「NER overlay 寫 sidecar」語意 → **[DEPRECATED by
+  REDESIGN（2026-08-13）]**。
+
+### 影響 3：corrections 結構 kind → pos/ner_dict_tags
+
+- 頂層 `kind` 移除以 `pos` + `ner_dict_tags` 取代（契約 5）。本設計 §7 警示
+  「corrections.json 的 schema_version（LEDGER_SCHEMA_VERSION）與 sidecar 無關」
+  保留，但讀 corrections 結構者不得再用 kind 欄位判讀。
+
+### 影響 4：對「重排願景關聯」段的互動
+
+- 本設計「重排願景關聯」段所述 sidecar 同構（空段載體、index 值配對、source_digest
+  逐 byte）**仍為重排願景的有效前置**；EOS 句界投影（v1）已被 REDESIGN 降級為
+  可選優化（契約 7）——重排排版線索主力回歸現有 segment 層級 + sidecar 標注
+  （tok/pos/ner = per-stance 標注，契約 2）。「重排願景關聯」段若有「EOS 是
+  重排前置」語意 → 標 [DEPRECATED by REDESIGN（2026-08-13）]。
+
+---
+
 ## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
 
 > 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是

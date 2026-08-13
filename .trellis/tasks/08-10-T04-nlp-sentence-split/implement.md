@@ -1,25 +1,112 @@
-# T04 執行計畫 — HanLP EOS 句子邊界投影（implement.md）
+# T04 執行計畫 — nlp_digest per-stance 失效重譯機制（implement.md）
 
-> Task: `08-10-T04-nlp-sentence-split`。設計依據：`design.md`（v1，含 gate
-> 閉合 + spike 結果）+ 勘察報告（explorer exp-1）+ HanLP 文檔查證
-> （librarian lib-1）。實作前必讀：prd.md → design.md → 本檔。
+> Task: `08-10-T04-nlp-sentence-split`。
+>
+> **版本狀態（2026-08-13）：REDESIGN 定稿 CURRENT（v1 DEPRECATED）**。本任務
+> REDESIGN 後核心交付 = **nlp_digest per-stance 失效重譯機制**（主上多輪裁示
+> 收斂：改 NER/斷句 → 只重譯受影響窗口 k..k+N，避免全書重翻）。EOS 句界資產
+> （v1 已落地）保留為長段細分可選優化。契約 SSOT = prd.md「REDESIGN 定稿」段。
+> 實作前必讀：prd.md → design.md → 本檔。
 
 ## 目標一句話
 
-讓 HanLP runner 對每個 segment source 產生 EOS 句子邊界，作為 sidecar
-**可選投影欄位** `segments[].sentences` 寫入（寫入者僅 runner，v12 硬契約①），
-並把 EOS 身份納入 `analyzer_id` 複合字串（EOS 變更 → 舊 sidecar 自動失效）。
+建立 **nlp_digest per stance** 失效機制：每句譯文記錄其翻譯輸入版本戳記
+（analyzer_id + overlay 後標注窗口），標注變更 → 戳記不符 → 只重譯失效窗口
+（自己 + 後 N 句），其餘原樣保留——把「改 NER/斷句 → 重跑 translate」從
+「章級/全書」收斂為「句級窗口」。
+
+> **引爆點（主上原話，一字不改）**：「等等，我不懂 ja，所以我只能看譯出來的
+> zh_TW 對照上下文，猜測是不是譯錯了。所以回來修正 ner，來重跑整個 PIPELINE。
+> 當然要重譯。改了斷句，不重譯，如何 apply new NER & new zh_TW OUTPUT?」
+> 「當然，要避免全書重翻，但是要確保修正 ner 後有改斷句的 chapter 要重譯吧」
+> ——**主上核心約束 = 避免全書重翻，只重譯受影響窗口。**
 
 ## 不做（Out of Scope，違者 = 設計違約）
 
-- ✗ 不改 `ingest/segmenter.py`（Document segments 結構 / text_index /
-  segment_index 語意完全不動）
-- ✗ 不涉及版本遞增——**schema_version 已移除（T05，2026-08-13）**，sidecar 現行無版本欄位；`sentences` 為可選欄位
-- ✗ 不改 `runstore.py` 校驗邏輯（**兩項校驗**：source_digest + analyzer_id，既有即覆蓋）
-- ✗ 不改 corrections / refine.py / orchestrator.py / translator（消費端 T08 另行）
+- ✗ 不改 Document / segmenter / translator 對齊 / manifest（翻譯單位 = 現有
+  segment = stance，已實錘）
+- ✗ **NER dict_tags 注入端**（屬 T06：手動白名單 + corrections ner_dict_tags
+  → MTL ner task 注入）
+- ✗ **translator prompt 接線（$nlp_annotations render + overlay 接線 + 整合
+  驗證）**（屬 T09）——**nlp_digest 機制本體（config / 計算 / skip 判定 /
+  meta 寫入 / 測試）= 本任務 T04 owns**，T09 只在 orchestrator 翻譯流程對接
+  T04 交付的機制（不重複實作計算/寫入）
+- ✗ corrections 結構遷移（屬 T03/T05：kind → pos/ner_dict_tags 頂層 key）
 - ✗ 不設計「EOS 重切 segments」路線（引爆全書重譯 + corrections 靜默失效）
 
-## 執行 Checklist
+## 執行 Checklist（REDESIGN）
+
+### Step 1：config 新增失效窗口參數（trans_novel/config.py + config.yaml）
+
+- [ ] `nlp.retranslate_context_sentences: int = 2`（NLpConfig 欄位）。主上裁示
+  最終：**only +N, no -N**（先提 ±N，後改「I changed my mind, only +N」）——
+  N=2 = 自己 + 後 2 句；窗口 = k..k+N。
+- [ ] config.yaml nlp 區段樣例註釋同步
+
+### Step 2：nlp_digest 計算（純函數，可測）
+
+- [ ] `trans_novel/nlp/`（或 runstore 層）新增
+  `nlp_digest_for(analyzer_id, overlay_segments, i, n) -> str`：
+  `sha256(analyzer_id + overlay後標注[i-N..i] 的 tok/pos/ner)`——只 +N
+  （rolling context 語意：前文含改句新譯文，前面譯句不受影響，主上裁示）
+- [ ] overlay 輸入 = `apply_pos_ner_overlay`（refine.py:493，T03 產物）結果；
+  無 sidecar → 無 digest（None 語意，既有退化）
+
+### Step 3：skip 判定擴展（trans_novel/pipeline/orchestrator.py:1452 現行擴展）
+
+- [ ] 現行：批內 target 全非空 → 整批跳過
+- [ ] 改：逐句比對 `target 非空 AND segments[].meta.nlp_digest == 重算值`
+  → 保留；不符 → 該句失效
+- [ ] 失效句 ±0（含自己）+ 後 N 句組成重譯窗口（連續 → 一個批次請求）
+- [ ] 舊 chapters（無 nlp_digest 欄位）→ 視為失效重譯（一次遷移後即穩定）
+
+### Step 4：譯文寫入時記錄 nlp_digest
+
+- [ ] 翻譯完成後 `segments[].meta.nlp_digest` 寫入（chapters 原子寫既有）
+- [ ] review/polish 新鮮度（content_digest，runstore:52-76）不受影響（欄位加在
+  meta，payload 不變——需驗證）
+
+### Step 5：測試（tests/test_nlp_digest.py 或併 test_nlp.py）
+
+- [ ] digest 計算：+N 窗口語意（改 i → digest[k..k+N] 變、digest[k-1] 不變）
+- [ ] skip 判定：target 在 + digest 匹配 → 保留；digest 變 → 重譯窗口
+- [ ] overlay 後標注變（corrections 改）→ digest 變（fake corrections）
+- [ ] 無 sidecar / 舊 chapters（無 digest）→ 退化路徑
+- [ ] config N=0 / N=2 邊界
+
+### Step 6：驗證
+
+- [ ] `uv run pytest -q` 全綠（無回歸——EOS 停用路徑 byte 相同）
+- [ ] `uv run ruff check .` 全綠
+- [ ] 真書 smoke（可選）：改一條 corrections → translate → 只有窗口句重譯
+
+### Step 7：spec 更新（Phase 3.3）
+
+- [ ] `.trellis/spec/backend/`：nlp_digest 失效契約 + retranslate_context_sentences
+- [ ] T04 prd/design 已標 REDESIGN（本輪完成）；跨任務標記見 prd「REDESIGN 影響面」
+
+## 驗證命令速查
+
+```bash
+uv run pytest -q
+uv run ruff check .
+```
+
+## 風險 / 回滾點
+
+| 風險 | 緩解 | 回滾 |
+|---|---|---|
+| digest 窗口語意錯（±N 方向） | 只 +N 單元測試（Step 5） | 改回全批 skip（config N=0 語意） |
+| overlay 後標注重算成本 | 純函數 + hash，per stance 便宜 | 無（raw 非資產） |
+| 舊 chapters 遷移 | 無 digest → 失效重譯一次 | 一次性，之後穩定 |
+| dict_tags 注入（T06 依賴） | T04 只管失效機制，不注入 | 分離：T06 完成前 NER 走舊路 |
+
+## Appendix A — DEPRECATED v1 執行計畫（EOS 句界投影，2026-08-13 已被 REDESIGN 取代）
+
+> **Deprecated by REDESIGN（2026-08-13）**。本段為 v1（EOS 句界投影）執行計畫
+> 完整保留（決策軌跡，不刪）。REDESIGN 後 EOS 資產（analyzer_id 複合、u3000
+> 佔位、sentences 投影）已落地保留為長段細分可選優化；現行執行計畫見上方
+> 「執行 Checklist（REDESIGN）」。
 
 ### Step 1：runner.py EOS 載入 + 投影寫入（trans_novel/nlp/runner.py）
 

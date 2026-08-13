@@ -2,6 +2,13 @@
 
 > Meta task: `08-11-prepare-nlp-loop`。
 >
+> **版本狀態（2026-08-13）：REDESIGN 定稿 CURRENT（v12 CURRENT，局部被取代）/
+> v9, v3 DEPRECATED**。
+> 2026-08-13 主上多輪 redesign 裁示後，部分 v12 checklist 步驟被取代。**現行執行
+> 以 §「REDESIGN 執行 Checklist（2026-08-13）」為準**；v12 checklist 中被取代的
+> 步驟標 `[DEPRECATED by REDESIGN（2026-08-13）]`。v12 基底（sidecar 只讀 raw、
+> corrections 單檔、overlay 純函數）不變。完整契約 SSOT = prd.md「REDESIGN 定稿」段。
+>
 > **版本狀態（2026-08-12）：v12 CURRENT / v9, v3 DEPRECATED**。
 > 現況一句話：執行計畫已對齊 **v12**——corrections.json 單檔合一 SSOT、sidecar
 > 只讀 raw baseline、overlay 消費端即時純函數不落盤、review-nlp 只寫
@@ -39,6 +46,79 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
 > Phase 4（review-nlp 命令）→ T08；translator 消費標注 → **T09（overlay 即時純
 > 函數接線 + threshold kwarg）**。T03 已 v12 落地核心碼，本 meta 保留 Phase 0
 > 連結 + Phase 5 整合收尾。
+>
+> **分解註記（2026-08-13，REDESIGN）**：T04 收斂為「per-stance 標注進 translator +
+> nlp_digest 失效重譯」；NER 修正全走 HanLP dict_tags。下方 v12 checklist 中被
+> REDESIGN 取代的步驟已標 `[DEPRECATED by REDESIGN（2026-08-13）]`；REDESIGN
+> 新增/改動的步驟列於「REDESIGN 執行 Checklist（2026-08-13）」。
+
+## REDESIGN 執行 Checklist（2026-08-13，現行）
+
+> 主上 2026-08-13 多輪裁示收斂。完整 7 契約見 prd.md「REDESIGN 定稿」段。此
+> checklist 只列 REDESIGN 相對 v12 的新增/改動執行項；v12 基底（sidecar 只讀 raw、
+> corrections 單檔、POS overlay、refined 綁 digest）沿用不重列。
+
+### RD-1 corrections 資料層結構（契約 5，T05）
+- [ ] corrections 結構改**頂層 `pos` 陣列 + `ner_dict_tags` 對映**，取代
+  `entries 帶 kind`（契約 5）；`kind` 欄位移除（頂層 key 當 hint）
+  `[DEPRECATED by REDESIGN（2026-08-13）]`：v12 Phase 1「corrections.json 單檔
+  合一靠 kind 區分」被此取代（單檔載體不變，僅結構變）。
+- [ ] `ner_dict_tags` 序列化：API 層 tuple dict（`{("前詞1","前詞2","秀一くん"):
+  ("O","O","S-PERSON")}`）於 on-disk JSON 用 **list-of-objects**
+  `[{"tokens":["前詞1","前詞2","秀一くん"],"tags":["O","O","S-PERSON"]}]`；load 時
+  轉 tuple dict 供 HanLP 注入（契約 3）。（JSON object key 不能是 tuple/list——
+  array-as-key 亦無效 JSON，舊「`{"["前詞1"...]": [...]}`」提案作廢。）
+- [ ] `pos` 條目保留 `{target, from, to, occurrences, scope, confidence, comment,
+  source, updated_at}`（去 kind）；from 保留（契約 4）。
+- [ ] 驗證：`tests/test_corrections.py` 全綠 + 新增頂層 pos/ner_dict_tags 結構
+  用例；舊 `entries 帶 kind` 檔遷移用例。
+
+### RD-2 NER dict_tags 注入端（契約 3，T06）
+- [ ] T06 實作 NER dict_tags 注入：手動白名單 + corrections `ner_dict_tags` 合流
+  → 注入 MTL pipe ner task（`pipe.tasks["ner/..."].dict_tags = {...}`）。
+- [ ] key = N-gram tuple（2 prefix + target 或 target + 2 suffix）；value = 等長
+  BMESO tuple（官方例 `{('名字','叫','金华'): ('O','O','S-PERSON')}`）；**無
+  kind、無 from**（dict_tags 純覆寫，longest-prefix-matching）。
+- [ ] 注入時機 = **prepare-nlp 重跑**：sidecar 落 dict 修正後 NER 標注；**寫入者
+  仍僅 HanLP runner**（sidecar 只讀 raw 契約不破）。**無 NER overlay**。
+- [ ] `_PIPE_CACHE` key 納入 dict 身份（REDESIGN 後 NER dict_tags 全走，此為
+  硬需求，防跨書污染）。
+- [ ] 驗證：改 dict_tags → 重跑 prepare-nlp → sidecar NER 標注變 + source_digest
+  不變（源文未變，僅標注變）。
+
+### RD-3 review-nlp 產出分流（契約 3/5，T08）
+- [ ] 修 **POS** → `pos` 條目（overlay 消費，保留 from，契約 4）。
+- [ ] 修 **NER** → 產 **`ner_dict_tags`**（dict_tags 形式，契約 3），不再產
+  `kind=ner` 的 corrections 條目 `[DEPRECATED by REDESIGN（2026-08-13）]`。
+- [ ] 修 NER 後提示/觸發 prepare-nlp 重跑（dict_tags 注入 sidecar 才有生效）。
+- [ ] 驗證：`review-nlp` 修 NER → corrections 產 `ner_dict_tags`；重跑
+  prepare-nlp → sidecar NER 變。
+
+### RD-4 translator 接線 + nlp_digest（契約 2/6，T09）
+- [ ] T09 吃 sidecar（**NER 已 dict 修正後標注**）+ **POS overlay 即時純函數**
+  （`apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.confidence_upper)`）
+  → `$nlp_annotations` 區塊；無 sidecar → None 原路退化。
+- [ ] **nlp_digest per stance 接線（契約 6）**：`nlp_digest[i] = sha256(analyzer_id +
+  overlay後標注[i-N..i])`，N = config `nlp.retranslate_context_sentences`（預設 2）。
+- [ ] **skip 判定擴展（orchestrator:1452）**：`target 非空 AND nlp_digest ==
+  重算值` → 保留；不符 → 重譯窗口 **k..k+N**。**避免全書重翻**（主上核心約束）。
+- [ ] config 加 `nlp.retranslate_context_sentences`（預設 2）。
+- [ ] 驗證：改 NER dict → 重跑 prepare-nlp → sidecar NER 變 → digest 變 →
+  只重譯失效窗口（其餘原譯保留）；改 POS corrections → overlay 變 → 同 window。
+
+### RD-5 EOS 降級 + 語義擴散不可得（契約 7，T04）
+- [ ] EOS 降為「長段細分」可選優化（非核心，不綁首版）；`--sentence` 用
+  segment_ref（不改）。
+- [ ] 語義擴散（SDP/coref/SRL/AMR/STS）：HanLP 2.1.3 無 ja 模型（實測 introspect）
+  → 不實作自動擴散，用 ±N config 取代（契約 6/7）。
+
+### RD-6 收斂與回歸
+- [ ] 全書 smoke（真 HanLP + 真 provider）：改 NER dict → 重跑 → 只重譯失效
+  窗口 → 主上檢視譯文改善。
+- [ ] 收斂測試：一輪 review-nlp 後 corrections revision 無變化 → 停。
+- [ ] ruff + pytest 全綠；既有翻譯回歸（無 sidecar 書、glossary extractor 不變）。
+- [ ] Phase 3.3 spec update：corrections 頂層 pos/ner_dict_tags 結構 + NER
+  dict_tags 注入 + nlp_digest 失效機制寫入 `.trellis/spec/backend/`。
 
 ## 執行 Checklist（v12）
 
@@ -54,14 +134,23 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   refined:{}, entries:[]}`；**對已存在檔一次嚴格校驗 schema_version/revision/
   refined/entries 型別，不符 → `ValueError("invalid_corrections:<reason>")`，
   不 setdefault 寬容**，P1-5）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 5）]`：**結構改頂層 `pos` 陣列 +
+  `ner_dict_tags` 對映**，非 `entries 帶 kind`（見 RD-1）。單檔載體、load 嚴格
+  校驗不變。
 - [ ] `upsert_entry(corrections, entry)`：revision+1；同 target+kind+occurrence
   衝突 → 高 confidence 勝，低者記 comment（occurrence key = chapter+kind+
   text_index+segment_index+token）；原子寫（write_json_atomic）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 5）]`：`kind` 欄位移除，POS 條目
+  進 `pos` 陣列（upsert key = chapter+text_index+segment_index+token）；NER 走
+  `ner_dict_tags`（無此衝突語意）。
 - [ ] `mark_refined`/`is_refined`（**P1-2：kinds + source_digest 全匹配才視為
   已 refined**；缺 digest 舊 record → 未 refined）
 - [ ] `list_low_confidence(corrections, threshold)`（--show-low 用）
 - [ ] `to_dict_tags_projection(corrections, threshold=0.9)`（T06 投影：
   word→tag 純映射；**僅 scope=global 且 conf ≥ 門檻入投影**；含 threshold kwarg）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 3）]`：NER dict_tags 升級為修正
+  主通道（手動白名單 + corrections `ner_dict_tags` 合流，見 RD-2）；此投影
+  函式若保留僅作 POS 用或由注入端取代。
 - [ ] `write_corrections(path, corrections)`
 - [ ] **移除 v9 ledger 的 `applied: bool` 偏差**（applied 分類移到 apply_fixes，
   門檻政策與儲存分離）
@@ -69,6 +158,8 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   `tests/test_corrections.py`（取代 v9 test_ledger.py）全綠：空 / upsert
   revision / 衝突裁定 / low-conf 過濾 / refined 綁 digest / 投影（global 入、
   local 不入、threshold 過濾）/ 單檔合一（pos+ner 同檔靠 kind）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 5）]`：改驗頂層 `pos`/`ner_dict_tags`
+  結構（見 RD-1）。
 
 ### Phase 2：`prepare-nlp` 命令 v12 → **T06-prepare-nlp-cmd（RE-SCOPE）**
 - [ ] cli.py 新命令 `prepare-nlp <book> [--confidence X]`（`_prepare_impl` nlp 分支獨立）
@@ -78,6 +169,9 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   tagset 白名單 → fixes[]（必帶 occurrence 雙 key/from/to/scope/confidence）
 - [ ] 套用規則：conf ≥ 門檻寫 corrections（upsert）；< 門檻留 corrections 帶 key
   不套用；scope=global 升 dict_tags 投影（word→tag 純映射，T06 注入端）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 3）]`：NER dict_tags 改由手動白名單 +
+  corrections `ner_dict_tags` 合流注入（見 RD-2）；scope=global 升投影語僅適用
+  POS。
 - [ ] **不 overlay 寫回 sidecar**（**v12 硬改①：刪除 v9 的
   `save_nlp_chapter(apply_pos_ner_overlay(...))`，cli.py 608-610 位址已清）**
 - [ ] **C1′ cloud allowlist**：refine 前校驗 llm.provider 為 cloud；
@@ -106,6 +200,8 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   沿 _pack_contiguous L2929 包裝；CLI 顯示段落序，用「塊 (chunk)」不稱「段」）
 - [ ] LLM refine（kinds=["pos","ner"]）→ apply_fixes（同 Phase 2 規則）→
   印 diff（from → to + confidence + comment + occurrence）
+  `[DEPRECATED by REDESIGN（2026-08-13，契約 3/5）]`：改「修 POS → pos 條目、
+  修 NER → ner_dict_tags」（見 RD-3）；diff 輸出分 POS/ner_dict_tags 兩通道。
 - [ ] `--show-low`：掃 **corrections.json** 列 confidence < 門檻條目
 - [ ] **review-nlp 只寫 corrections.json，不碰 sidecar、不碰 chapters**
   （**v12 硬改**）
@@ -121,6 +217,9 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   `apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.confidence_upper)`
   （**消費端即時純函數，不落盤、不寫 sidecar**）→ 傳 translator
   `nlp_annotations=`；無 sidecar → None 原路退化
+  `[REDESIGN（2026-08-13，契約 2/3/6）]`：T09 吃 sidecar（NER 已 dict 修正後
+  標注，不需 overlay NER）+ POS overlay；另接線 nlp_digest per stance + skip
+  判定（見 RD-4）。
 - [ ] translator prompt 區塊：user prompt 加 `$nlp_annotations`（【專有名詞
   對照表】後、【前文譯文】前）；system 加「標注是理解輔助，與語境衝突以語境
   為準」規則；壓縮格式（`0: ペニス/NR`，無 ner 省略）+ refine_batch_size 上限
@@ -148,15 +247,17 @@ uv run pytest
 uv run ruff check .
 ```
 
-## 風險檔案 / 回滾點（v12）
+## 風險檔案 / 回滾點（v12 + REDESIGN）
 
 | 風險 | 檔案 | 回滾 |
 |---|---|---|
 | LLM 修正品質不穩 | refine pass | 高 confidence 門檻（0.9）；低 conf 留 corrections 不套用；主上 --show-low 檢視 |
-| 同詞異義誤覆寫 | apply_fixes | occurrence 定位（雙 key）+ from-match 驗證（pos/ner from 皆必填）；僅 scope=global 升投影 |
+| 同詞異義誤覆寫 | apply_fixes | occurrence 定位（雙 key）+ from-match 驗證（POS from 必填；NER 走 dict_tags 無 from，契約 3）；僅 scope=global 升 POS 投影 |
+| NER dict_tags 誤注入 / 過度覆寫 | MTL ner task 注入 | N-gram key 帶前後文（2 prefix/suffix）防同詞異義；誤注入 → 編輯 corrections `ner_dict_tags` → 重跑 prepare-nlp 重新注入；`_PIPE_CACHE` key 納入 dict 身份 |
 | LLM 重跑隨機漂移 | overlay 純函數 | corrections revision + 確定性純函數重建（同標注同輸出，不落盤）|
-| 誤寫 sidecar / V1 違約 | overlay | sidecar 是只讀 raw，重跑 HanLP 即恢復（raw 非資產）；confidence 永不寫 sidecar |
+| 誤寫 sidecar / V1 違約 | overlay | sidecar 是只讀 raw，重跑 HanLP 即恢復（raw 非資產）；confidence 永不寫 sidecar；dict_tags 注入在 runner 內部，寫入者仍僅 HanLP runner |
 | 拆回 pos.json/ner.json 雙檔 | ledger.py | corrections.json 單檔合一（違者 = v9 復辟）|
+| 全書誤重翻（REDESIGN 核心風險）| nlp_digest skip 判定 | 標注變 → digest 變 → 只重譯失效窗口 k..k+N；撤回 corrections 標注 → digest 回復 → 原譯保留 |
 | translator prompt 變長 | translator | 壓縮格式（`0: ペニス/NR`）+ refine_batch_size 上限 |
 | LLM parse 失敗 | prepare-nlp/review-nlp | `_ask_json` 回退預設值，不中斷 |
 | corrections 併發損毀 / 型別漂移 | ledger.py | 原子寫 + `.run.lock` + load 嚴格校驗（P1-5）；corrections 為 SSOT 可手動編輯 |

@@ -20,6 +20,79 @@
 
 ---
 
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，T04 收斂為「**per-stance 標注進
+> translator + nlp_digest 失效重譯機制**」。本任務（review-nlp 命令）契約
+> 同步更新。**SSOT = `08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段**。
+> 本段為現行契約；下方 v12 語（`kind ∈ {pos, ner}`、NER 走 corrections ner
+> entry、NER from 必填 / msra span label）標 `[DEPRECATED by REDESIGN
+> （2026-08-13）]`，保留軌跡不刪。
+
+### 本任務對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
+
+**契約 3：NER 修正通道 = HanLP dict_tags（全走）**
+- **手動白名單 + corrections 自動生成**，合流注入 MTL pipe 的 ner task
+  （`pipe.tasks["ner/..."].dict_tags = {...}`；本地 source 實錘：
+  `multi_task_learning.py:111` tasks dict、`tag_ner.py:110` dict_tags）。
+- key = N-gram tuple（**2 prefix + target** 或 **target + 2 suffix**，主上定案）；
+  value = 與 key 等長 BMESO tuple（官方 ner_stl.ipynb 實錘：
+  `{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`）。
+- **無 kind、無 from**（dict_tags 純覆寫，longest-prefix-matching，
+  tagger.py:185-191）。
+- 注入時機 = **prepare-nlp 重跑時**（sidecar 落 dict 修正後標注；寫入者仍僅
+  HanLP runner，sidecar 契約不破）。
+- NER 修正不需 overlay（dict_tags 已落 sidecar）。
+
+**契約 4：POS 修正通道 = corrections（保持 v12）**
+- LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
+- POS **保留 from**（from-match 防錯位，Oracle #3）。
+
+**契約 5：corrections 結構（主上裁示 B）——頂層 key 取代 kind**
+```json
+{"revision": 7, "refined": {"3": {"revision": 7, "updated_at": "..."}},
+ "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
+          "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
+          "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
+ "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
+```
+- **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
+  load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）。API 層
+  tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
+  ('O','O','S-PERSON')}`；兩者互為表示，勿混淆。
+- `pos` = POS 修正條目（overlay 消費）；`ner_dict_tags` = LLM 自動生成的 NER
+  dict_tags（prepare-nlp 注入）；手動白名單另存（同 dict_tags 形狀）。
+- **kind 欄位移除**（頂層 key 當 hint）。
+
+### 本任務職責變化（REDESIGN）
+
+- **review-nlp 修 NER → 產 `ner_dict_tags`（dict_tags 形式，非 corrections
+  ner entry）**：NER 修正語意由「改既有 span 型別（corrections ner entry、
+  from 必填、msra span label）」改為「**產 N-gram → BMESO dict_tags 映射**」
+  ——等長 tuple（2 prefix + target / target + 2 suffix），無 kind、無 from，
+  重跑 prepare-nlp 注入（T06）。
+- **POS 維持 corrections**：`kind=pos` 語意 → 改為頂層 `pos` key（條目不帶
+  kind，保留 from / occurrences / scope / confidence / comment）。
+- **套用規則分流**：NER 修正寫 `ner_dict_tags`（映射，全注入無門檻）；POS
+  修正寫 `pos` 條目（conf ≥ 門檻才套用、< 門檻留 key——原套用規則僅適用 POS）。
+- **NLP 標注仍是主上續修入口**：`--show-low` 只掃 `pos`（confidence 語意）；
+  NER 續修 = 編輯 `ner_dict_tags` + 重跑 prepare-nlp。
+
+### 衝突舊語標記（v12 → REDESIGN）
+
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「review-nlp 修 pos+ner（kinds
+  兩者皆修、corrections 帶 `kind`）」→ POS 走 `pos` 頂層 key；NER 產
+  `ner_dict_tags`（dict_tags 形式）。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「NER from 必填 / NER label
+  space = msra span label（P1-1）、NER 只能改既有 span 型別」→ NER 改走
+  `ner_dict_tags` 通道（無 kind/from、BMESO N-gram）；「改既有 span 型別」
+  語意被「產 dict_tags 覆寫」取代。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「scope=global 升 T06 dict_tags
+  投影」之 NER 部分 → `ner_dict_tags` 直接是投影來源（映射本身），不經
+  corrections ner entry + confidence 門檻。
+
+---
+
 ## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
 
 > 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是

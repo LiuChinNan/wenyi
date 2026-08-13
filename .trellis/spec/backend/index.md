@@ -16,11 +16,11 @@ This directory contains guidelines for backend development. Each file documents 
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
 | [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
-| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路** | Ready |
+| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**） | Ready |
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
-| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **v12 corrections.json 契約** + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
 | [Layout Clues & Full Reflow](./layout-clues-reflow.md) | **排版線索分層 L0-L5 + zh-TW 全書重排契約**（2026-08-13 主上裁示；`\u3000`=`<br/>`、`…`=語氣單位；不變契約/消費端契約/主上原話出處索引） | Ready |
 
 ---
@@ -33,12 +33,18 @@ This directory contains guidelines for backend development. Each file documents 
    file:line 錨點與 Common Mistakes），不要只靠記憶。
 2. **確認資料契約**：改動是否觸及 glossary.db / sidecar / corrections /
    manifest？查 `glossary-guidelines.md`（§1 validate_term_input 契約 + §6
-   v12 corrections 迴路）與 `flow-diagrams.md`（sidecar [定] 契約 +
+   corrections 迴路）與 `flow-diagrams.md`（sidecar [定] 契約 +
    corrections 契約）。
    **SSOT 治理**：glossary.db 只由 extractor/refine/resolve/seed 寫入；
    corrections.json 是標注修正 SSOT（不觸 glossary store）；sidecar = 只讀
-   raw baseline（寫入者僅 HanLP runner；overlay 消費端純函數不落盤，V1
+   raw baseline（寫入者僅 HanLP runner；POS overlay 消費端純函數不落盤，V1
    不遷移）。
+   **REDESIGN（2026-08-13）**：corrections.json 結構 B——頂層 `pos` +
+   `ner_dict_tags` 取代 v12 `kind`；**NER 修正走 HanLP `dict_tags`**（`pipe.tasks
+   ["ner/..."].dict_tags` 注入，時機 = prepare-nlp 重跑，仍由 HanLP runner 寫
+   sidecar）；**`nlp_digest`** per-stance 失效重譯（`segments[].meta.nlp_digest`，
+   config `nlp.retranslate_context_sentences`，只重譯窗口 k..k+N，避免全書重翻）。
+   改動前先讀 `flow-diagrams.md`「REDESIGN」段 7 契約。
 3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
    `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。
 4. **確認錯誤處理**：`ValueError` 錯誤碼規格（`error_record` 脫敏 whitelist）、

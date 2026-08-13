@@ -9,6 +9,72 @@
 > （corrections.json 契約）+ `glossary-guidelines.md` §6.4（消費鏈）+
 > `08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md` §8（v12）。
 
+---
+
+## REDESIGN 影響（2026-08-13）
+
+> 主上 2026-08-13 多輪 redesign 裁示後，T04 收斂為「**per-stance 標注進
+> translator + nlp_digest 失效重譯機制**」。本任務（translator 消費端）契約
+> 同步更新，為 7 契約中**核心消費端**。**SSOT = `08-10-T04-nlp-sentence-split/
+> prd.md`「REDESIGN 定稿」段**。本段為現行契約；下方 v12 語（overlay 同時套
+> POS+NER）標 `[DEPRECATED by REDESIGN（2026-08-13）]`，保留軌跡不刪。
+
+### 本任務對應契約（照抄 SSOT，HIGH-ENTROPY 不精減）
+
+**契約 2：per-stance 標注（T09 落地點）**
+- sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
+- T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+
+**契約 4：POS 修正通道 = corrections（保持 v12）**
+- LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
+- POS **保留 from**（from-match 防錯位，Oracle #3）。
+
+**契約 6：失效機制 = nlp_digest per stance（只 +N）**
+- `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
+  N = config `nlp.retranslate_context_sentences`（預設 2）。
+- 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；
+  改 POS corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**
+  （自己 + 後 N 句；rolling context 語意：前文含改句的新譯文，前面譯句不受影響）。
+- skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
+  （orchestrator:1452 現行判定擴展）。
+- **避免全書重翻**（主上核心約束）：只重譯失效窗口，其餘原樣。
+
+> 主上原話（引爆點，一字不改——勿正規化拼寫）：「等等，我不懂 ja，所以我只能
+> 看譯出來的 zh_TW 對照上下文，猜測是不是譯錯了。所以回來修正 ner，來重跑整個
+> PIPELINE。當然要重譯。改了斷句，不重譯，如何 apply new NER & new zh_TW OUTPUT?」
+> 「當然，要避免全書重翻，但是要確保修正 ner 後有改斷句的 chapter 要重譯吧」
+> 「我再重申一次，TOK / POS / NER 的 per santance output 要跟 source santance
+> 一起餵給 LLM translator，以增進翻譯正確率」。
+
+### 本任務職責變化（REDESIGN）——★ translator 吃 sidecar + nlp_digest
+
+- ★ **translator 吃 sidecar（NER 已 dict 修正，不再需要 NER overlay）+ POS
+  overlay**：
+  - REDESIGN 後 NER 修正通道 = HanLP dict_tags（契約 3），**dict_tags 已落
+    sidecar**——sidecar 的 `ner[]` 即為修正後標注，**不需要 overlay 套 NER**。
+  - overlay 只套 **POS**（契約 4，corrections `pos` 條目，refine.py:493）。
+  - `$nlp_annotations` render 來源 = **sidecar（NER dict 修正後）+ POS overlay
+    後**的標注。
+- **接 nlp_digest（契約 6）**：
+  - 每句譯文記錄 `segments[].meta.nlp_digest`（= sha256(analyzer_id +
+    overlay後標注[i-N..i])，N = config `nlp.retranslate_context_sentences`）。
+  - **skip 判定擴展（orchestrator:1452）**：`target 非空 AND digest==重算` →
+    保留；不符 → **重譯窗口 k..k+N**（自己 + 後 N 句）。避免全書重翻。
+
+### 衝突舊語標記（v12 → REDESIGN）
+
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「`apply_pos_ner_overlay` 同時
+  overlay 套 POS+NER」→ overlay **只套 POS**；NER 已 dict 修正落 sidecar，
+  不需 overlay。`render_source_annotations` 消費 overlay 後標注 = sidecar（NER
+  修正後）+ POS overlay。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「overlay 後標注即修正後標注」
+  → REDESIGN 需再經 **nlp_digest** 判斷是否重譯：digest 變 → 該句 + 後 N 句
+  重譯（契約 6），非全部重翻。
+- **[DEPRECATED by REDESIGN（2026-08-13）]** 「orchestrator:1452 現行 skip 判定
+  （target 非空）」→ 擴展為 `target 非空 AND nlp_digest==重算值` 才保留。
+
+---
+
 ## Goal
 
 讓 `translate` 命令的 translator **直接吃 overlay 後 sidecar 的 NLP 標注**
@@ -47,6 +113,9 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
 > **定案 A（側車/載體）**：「Why must splited to so many json? Keep source,
 > final update state in one json?」——修正載體合一為 **corrections.json**
 > （POS+NER 靠 `kind` 區分），非 pos.json/ner.json 雙檔。
+> `[DEPRECATED by REDESIGN（2026-08-13）]`：單檔合一精神**保持**，但
+> corrections 結構改 B——頂層 `pos` + `ner_dict_tags` 取代 `kind`（NER 移出
+> overlay，改走 HanLP `dict_tags`）；「POS+NER 靠 kind 區分」語已過時。
 
 > **價值排序（主上原話）**：「nlp 很快還比較好但又沒那麼好 60 分而已。LLM
 > REVIEW 修過才 80 分，我還能續修才重要才 100 分。」——raw 非資產，貴的是
@@ -126,6 +195,10 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
 - **corrections.json（修正 SSOT，T03 產物）**：`state/<book>/nlp/corrections.json`
   單檔、POS+NER 帶 `kind`；`refined[chapter]` 綁 `source_digest`（P1-2，kinds +
   digest 全匹配才視為已 refined）；NER from 必填、msra span label（P1-1）。
+  `[DEPRECATED by REDESIGN（2026-08-13）]`：結構改 B——頂層 `pos` 陣列 +
+  `ner_dict_tags` 取代 `kind`（不含 `schema_version`）；NER 移出 overlay、改走
+  HanLP `dict_tags`（無 kind/from，BMESO N-gram，on-disk list-of-objects 載體，
+  load 轉 tuple dict 供 T06 注入）；POS 仍保留 from/occurrences/scope/confidence。
 - **translator 呼叫點**：orchestrator.py:2945 `_process_batch` → :2963
   `translate_batch`（batch = `_pack_contiguous` :2929 連續塊）。
 - **對齊保證**：等長數組 + 逐段兜底（translator.py:61-64,107-123），不得破壞。

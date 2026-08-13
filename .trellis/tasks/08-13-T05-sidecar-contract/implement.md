@@ -9,6 +9,43 @@
 
 ---
 
+## REDESIGN 影響（2026-08-13）
+
+> SSOT：`08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段。T04 收斂為
+> 「per-stance 標注進 translator + nlp_digest 失效重譯機制」。本段標記對本執行
+> 計畫的影響。
+
+### 對已完成落地：零影響、不需重做
+
+- 本計畫 Step 1-6（runner.py/runstore.py/refine.py/cli.py/測試/spec 校準）**已落地
+  且 REDESIGN 不改 sidecar schema**——四項裁示（schema_version/source_lang 移除、
+  index 同構、index 值配對）**原樣有效**。
+- `nlp_digest` 在 chapters 譯文側 `segments[].meta.nlp_digest`，**不在 nlp sidecar**，
+  不影響本計畫 sidecar 寫入（Step 1 runner.py:337-380）與校驗（Step 2
+  runstore.py:311-348）。
+
+### 對「不做」清單：需補註
+
+- 本計畫「不做」含「✗ 新欄位 / 新抽象」——REDESIGN 的 nlp_digest 落在**譯文側
+  chapters**，非本計畫 sidecar 範圍，不違反本計畫 Out of Scope。
+- NER 修正 = dict_tags（runner 載 pipe 注入，契約 3）→ 本計畫 sidecar「寫入者
+  僅 HanLP runner」硬約束**仍成立**；「無 NER overlay」——本計畫提及 corrections
+  overlay（Step 3/警示）語意**限縮為 POS**。
+
+### 對測試：不破
+
+- 本計畫測試（test_nlp.py TestSidecarContractT05）只斷言 sidecar 欄位/同構；
+  REDESIGN 的 NER dict_tags 注入、nlp_digest 失效機制屬 T06/T09 職責，不影響
+  sidecar 契約測試。
+
+### 交接註記（Step 6 spec 校準）後續
+
+- flow-diagrams.md / glossary-guidelines.md 已標 T05 `[定]`——REDESIGN 定稿後，
+  corrections 結構（kind → pos/ner_dict_tags）屬 **T04 影響面（T03/T05 行）**，
+  後續 spec 校準由 T04 側處理；本計畫 sidecar 契約段不受影響。
+
+---
+
 ## 目標一句話（含 Why）
 
 移除 sidecar `schema_version` / `source_lang` 兩欄位（零讀者，主上明令：

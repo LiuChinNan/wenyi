@@ -2,6 +2,12 @@
 
 > 術語庫（glossary.db）契約與 R-18 源文錨定設計決策。
 >
+> **REDESIGN 更新（2026-08-13）**：本檔 §6 corrections 迴路已被主上 redesign
+> 收斂（SSOT = T04 prd.md「REDESIGN 定稿」段）：corrections 結構 B（`pos` +
+> `ner_dict_tags` 頂層 key 取代 `kind`）、NER 改走 HanLP `dict_tags`（移出
+> overlay）、新增 `nlp_digest` 失效重譯。§6 與 REDESIGN 衝突的 v12 舊語已標
+> `[DEPRECATED by REDESIGN（2026-08-13）]`；glossary SSOT 治理（§1-5）不受影響。
+>
 > **v12 補充（2026-08-12，主上定案 A）**：本檔 §6「corrections.json 與 nlp
 > 標注修正迴路」——v12 方向（LLM 自動修正 POS/NER 標注 + translator 直接吃
 > 標注）下，**corrections.json 是修正 SSOT，與 glossary.db 完全分離**：
@@ -393,6 +399,16 @@ def validate_term_claim(
 
 ## 6. corrections.json 與 nlp 標注修正迴路（v12，2026-08-12 主上定案 A）
 
+> **REDESIGN 更新（2026-08-13，主上多輪裁示收斂，SSOT = T04 prd.md「REDESIGN
+> 定稿」段）**：本節 v12 契約部分被取代——**corrections 結構改 B（頂層
+> `pos` + `ner_dict_tags` 取代 `kind`）**；**NER 修正通道改走 HanLP
+> `dict_tags`（移出 corrections overlay，直接落 sidecar）**；**新增 `nlp_digest`
+> per-stance 失效重譯機制**。本節與 REDESIGN 衝突的 v12 舊語標
+> `[DEPRECATED by REDESIGN（2026-08-13）]`；不衝突處（corrections 仍為修正
+> SSOT、sidecar 只讀 raw 寫入者僅 HanLP runner、POS 走 overlay 消費端純函數）
+> **保持有效**。完整 7 契約與證據 file:line 見 `flow-diagrams.md`「REDESIGN」
+> 段。
+
 > 來源：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`（意圖原典，
 > §8 v12 定案）。**本節是 v12 方向的核心契約，與本檔 §1-5 正交**：
 > §1-5 管「詞怎麼譯」（glossary SSOT）；本節管「源文標注怎麼修」
@@ -421,12 +437,27 @@ def validate_term_claim(
 
 ### 6.2 corrections.json（修正 SSOT，[定]）
 
+> **[DEPRECATED by REDESIGN（2026-08-13，主上裁示 B）]**：本條結構（entries
+> 帶 `kind`、POS+NER 合一）為 v12 契約。REDESIGN 改為**結構 B**——頂層
+> `pos` + `ner_dict_tags` 取代 `kind`；**NER 移出 corrections entries**（改走
+> HanLP `dict_tags`，`ner_dict_tags` 為 dict_tags 形狀：N-gram tuple key +
+> 等長 BMESO tuple value）。現行結構與例見 `flow-diagrams.md`「REDESIGN · 契約 5」。
+
 - 位置：`state/<book>/nlp/corrections.json`（**單檔，POS+NER 合一**，取代 v9
-  pos.json/ner.json 雙檔；每書一本，沿 glossary.db per-book 模式）。
-- 結構：`{schema_version:1, revision:N, refined:{chapter:{kinds, revision,
+  pos.json/ner.json 雙檔；REDESIGN 後 NER 走 `ner_dict_tags` 頂層 key，不再走
+  entries；每書一本，沿 glossary.db per-book 模式）。
+- 結構（v12）：`{schema_version:1, revision:N, refined:{chapter:{kinds, revision,
   source_digest, updated_at}}, entries:[{kind, target, from, to, occurrences
   [{chapter,text_index,segment_index,token}], scope(global|local), confidence,
   comment, source, updated_at}]}`（完整契約見 `flow-diagrams.md` v12 圖 2）。
+- **REDESIGN 結構 B**：`{"revision":7, "refined":{...}, "pos":[{target,to,from,
+  occurrences,scope,confidence,comment}], "ner_dict_tags":[{"tokens":["前詞1",
+  "前詞2","秀一くん"],"tags":["O","O","S-PERSON"]}]}`——`pos` 走 overlay 消費；
+  `ner_dict_tags` prepare-nlp 注入 MTL ner task（`pipe.tasks["ner/..."].dict_tags`）。
+  **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
+  load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）；API 層
+  tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
+  ('O','O','S-PERSON')}`，兩者互為表示，勿混淆。
 - **與 glossary.db 的關係：零耦合**。corrections 不 import glossary store、不
   寫入；glossary 仍只由 extractor/refine/resolve/seed 寫入（§Overview + §3
   治理不變）。v3 曾設計的「glossary 錨點增量同步」已作廢。
@@ -437,9 +468,12 @@ def validate_term_claim(
   kinds + source_digest **全匹配**判斷；源文變更（HanLP 重跑 sidecar、digest
   變）→ 舊 record 不匹配 → LLM refine 重跑；缺 digest 的舊 record 亦視為
   未 refined（`ledger.is_refined` / `mark_refined`）。
-- **NER from 必填（P1-1）**：NER 修正只能改**既有 span 的型別**（不能新增/
-  刪除 span——span 邊界無法僅憑 token index 重建）；`from:null` 由
-  `RefineOutputError` 拒絕，prompt 亦不再聲稱 from:null 可修 false negative。
+- **NER from 必填（P1-1）** [DEPRECATED by REDESIGN（2026-08-13）：NER 改走
+  HanLP `dict_tags` 通道（無 kind、無 from；longest-prefix-matching 純覆寫，
+  tagger.py:185-191），不再走 corrections entries overlay。]：NER 修正只能改
+  **既有 span 的型別**（不能新增/刪除 span——span 邊界無法僅憑 token index
+  重建）；`from:null` 由 `RefineOutputError` 拒絕，prompt 亦不再聲稱
+  from:null 可修 false negative。
   NER label space = sidecar 現有 msra **span 標籤**（PERSON / LOCATION /
   ORGANIZATION / DATE / TIME / GPE，實測 HanLP 輸出），**不是 BIO token
   標籤**（B-ORG/I-ORG 不得使用）。
@@ -447,20 +481,34 @@ def validate_term_claim(
 ### 6.3 套用規則（prepare-nlp 與 review-nlp 共用，全自動 C5）
 
 - confidence ≥ 門檻（config `confidence_upper`，default 0.9；`--confidence X` 覆蓋）
-  → 寫 corrections（upsert，revision+1；同 target+kind+occurrence 衝突 →
-  高 confidence 勝，低者記 comment）
+  → 寫 corrections（upsert，revision+1；**REDESIGN 結構 B：同 `(target, scope,
+  occurrence)` 衝突** → 高 confidence 勝，低者記 comment——v12 的
+  `target+kind+occurrence` 語已隨 `kind` 移除）
 - confidence < 門檻 → 留 corrections 帶 key，**不套用**（`review-nlp --show-low`
   掃描，COMMENT 機制，C6）
 - scope=global 且無歧義 → 全域條目（T06 生成 dict_tags 投影，**NER 用
   BMESO 標注集 + N-gram key**——主上 2026-08-12 定案；見
   `flow-diagrams.md` 圖 2「T06 dict_tags 投影契約」）；
   scope=local → 僅列舉 occurrence 套用（Oracle #3：from-match 驗證防錯位）
-- **load_corrections 嚴格校驗（P1-5）**：對已存在檔一次驗證
-  schema_version / revision / refined / entries 型別，任一不符立即
+  [REDESIGN（2026-08-13）：NER 全域修正改走 corrections `ner_dict_tags` → MTL
+  ner task `dict_tags`（注入時機 = prepare-nlp 重跑，非 overlay）；POS 仍走
+  scope global/local 套用。]
+- **load_corrections 嚴格校驗（P1-5，REDESIGN 結構 B）**：對已存在檔一次驗證
+  **`revision` / `refined` / `pos` / `ner_dict_tags`** 型別，任一不符立即
   `ValueError("invalid_corrections:<reason>")`，**不做 setdefault 寬容補值**
   （此檔是主上人工續修入口，隱性型別漂移會延遲到 overlay 才炸）。
+  **結構 B 不含 `schema_version`**——v12 的 `schema_version / revision / refined /
+  entries` 校驗語 `[DEPRECATED by REDESIGN（2026-08-13）]`（`entries` 已改
+  `pos` + `ner_dict_tags`）。
 
 ### 6.4 消費鏈（translator 直接吃 + extractor 間接通道保留）
+
+> **[DEPRECATED by REDESIGN（2026-08-13）]**：本圖 v12 語（NER 走 corrections
+> overlay 進 translator）。REDESIGN 後：**NER 已由 dict_tags 落 sidecar**（不需
+> overlay）；**POS 仍走 `apply_pos_ner_overlay`** 消費端純函數；新增
+> **`nlp_digest` per-stance 失效重譯機制**（orchestrator:1452 skip 判定擴展，
+> 重譯窗口 k..k+N，避免全書重翻）。完整現行鏈見 `flow-diagrams.md`「REDESIGN」
+> 段。
 
 ```
 prepare-nlp / review-nlp → corrections.json（修正 SSOT）
@@ -538,3 +586,13 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 - **v12：NER from:null / BIO 標籤**：NER 修正只能改既有 span 型別，from 必填
   （from:null 由 `RefineOutputError` 拒絕）；label space = msra span 標籤
   （PERSON/LOCATION/ORGANIZATION/...），**不得用 B-ORG/I-ORG BIO 標籤**（P1-1）。
+  **[DEPRECATED by REDESIGN（2026-08-13）]**：NER 修正通道已改走 HanLP
+  `dict_tags`（`ner_dict_tags`，無 kind/from，N-gram tuple key + BMESO tuple
+  value），不再經 corrections entries overlay；見 §6.2 結構 B 與
+  `flow-diagrams.md`「REDESIGN」段。
+- **REDESIGN：重新引入 corrections `kind` / NER 走 overlay**：REDESIGN 定稿
+  （2026-08-13）結構 B 以頂層 `pos` + `ner_dict_tags` 取代 `kind`；NER 走
+  dict_tags 直接落 sidecar，**不需 overlay**。任何「拆回 kind / NER overlay」
+  設計都是 v12 語復辟（§6.2/§6.4 DEPRECATED 標記）。
+- **REDESIGN：全書重翻**：`nlp_digest` 只重譯失效窗口 k..k+N（自己 + 後 N
+  句），其餘原樣；**不得因單一標注變更觸發全書重譯**（主上核心約束）。

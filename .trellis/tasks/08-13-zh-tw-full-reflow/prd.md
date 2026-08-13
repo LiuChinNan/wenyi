@@ -8,6 +8,78 @@
 > 曾把「含 `\u3000` 段 324 段 join-fail」與「`…` 獨立句」列為句界缺失/雜訊案例——
 > **主上裁示此為無效舉證**（兩者皆排版，無關翻譯），並確立**排版線索要保留**（重排資產）。
 
+## REDESIGN 影響（2026-08-13）
+
+> SSOT：`08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段。T04 由「EOS
+> 句界投影」收斂為「**per-stance 標注進 translator + nlp_digest 失效重譯機制**」；
+> **EOS 降級為長段細分可選優化（契約 7）**。本段標記 REDESIGN 對本重排任務的
+> 影響，避免未來 AI 把 EOS 誤當重排前置。
+
+### 影響一：EOS 降級 → 重排排版線索改由現有 segment 層級承擔
+
+- REDESIGN 契約 7：段已≈句（ch10 實測 218 段、source 中位 31 字元、max 97 =
+  日文輕小說句長）→ EOS 降為「長段細分」可選優化（非核心，不綁首版）；語義擴散
+  不可得（HanLP 2.1.3 無 ja 語義模型）→ **±N config 取代**（主上接受）。
+- 對本任務：本檔若有「**EOS 句界是重排前置**」語意 → 標 **[DEPRECATED by
+  REDESIGN（2026-08-13）]**——EOS 降級後，重排排版線索（`\u3000` 小段分隔、
+  `…` 語氣單位、空行/段界）**仍可由現有 segment 層級承擔**，不需 EOS 語言學句界
+  才可重排。
+- `\u3000` = 小段分隔（L2，`<br/>` + 縮排）仍是有效重排資產——但載體由「EOS
+  sentences 投影」回歸到**現有 segment 層**（段≈句，一段即一句；`\u3000` 在段內
+  仍保留於 source）。「T04 C' 保護策略」（Requirement 2）+ `…` 句界測試
+  （Requirement 3）綁定 EOS sentences 投影 → EOS 降級後屬**可選優化的技術資產**
+  （v1 DEPRECATED 保留），非首版核心。
+
+### 影響二：per-stance 標注（tok/pos/ner）仍是 L5 重排資產
+
+- REDESIGN 契約 2：sidecar `segments[].{tok,pos,ner}`（runner 已產）=
+  per-stance 標注。本任務 L5 層（重排時語義輔助）**不變**：tok/pos/ner 仍是重排
+  資產，由 HanLP runner 產、sidecar 持有。
+- **NER 修正走 dict_tags（契約 3）、POS 修正走 overlay（契約 4）**——與重排消費
+  讀 sidecar 標注不衝突；sidecar 寫入者仍僅 HanLP runner（T05 同構契約，R8/R11
+  仍成立）。
+
+### 影響三：nlp_digest 不影響重排
+
+- REDESIGN 契約 6：`nlp_digest` 寫在 chapters `segments[].meta.nlp_digest`
+  （**譯文側戳記**），不在 nlp sidecar、不參與重排排版線索。重排讀 source +
+  sidecar 標注，不讀譯文側 nlp_digest → 重排邏輯不受影響。
+- **R9（source_digest 級聯守則：重排不得改 source）不受 REDESIGN 影響、仍成立**
+  ——重排是「讀線索 → 投射產出」，改 source = 全書重譯的硬約束與 nlp_digest
+  無關，原樣有效。
+
+### REDESIGN 相關契約全文（照抄 SSOT「REDESIGN 定稿」段，high-entropy 保留）
+
+**契約 2（per-stance 標注）**：
+> - sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
+> - T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+
+**契約 6（失效機制 = nlp_digest per stance）**：
+> - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，N = config
+>   `nlp.retranslate_context_sentences`（預設 2）。
+> - 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；改 POS
+>   corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
+> - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
+>   （orchestrator:1452 現行判定擴展）。
+> - **避免全書重翻**（主上核心約束）。
+
+**契約 7（EOS 降級 + 語義擴散不可得）**：
+> - 段已≈句 → EOS 降為「長段細分」可選優化（非核心，不綁首版）。
+> - 語義擴散工具：HanLP 2.1.3 **無 ja 語義模型**（實測 introspect：SDP zh/en
+>   only、coref 模組不存在、SRL zh only、AMR en/zho、STS zh only）→ 自動擴散
+>   不可行，**±N config 取代**（主上接受）。
+
+### 本任務職責變化
+
+- **排版線索分層（L0-L5）契約不變**——`\u3000`=`<br/>`、`…`=語氣單位、空段載體
+  仍成立；**載體回歸現有 segment 層 + sidecar 標注**，不綁 EOS。
+- **Requirement 2（C' 保護）、Requirement 3（`…` 測試）**標記為「EOS 可選優化
+  關聯」——首版重排不依賴 EOS；若 EOS 長段細分實作，再沿用 C' 保護。
+- **影響面盤點（Requirement 4）**需納入 REDESIGN：per-stance 標注（tok/pos/ner）
+  是重排 L5 資產；nlp_digest 是譯文側戳記，重排消費端不讀。
+
+---
+
 ## 主上原話（2026-08-13，一字不改，high-entropy 意圖）
 
 > 「很好，但是 `\u3000` 是排版，無關翻譯。`\u3000` 是翻譯錯誤是無效舉證。它應該被斷句。開一個排版相關的 task，加入 `\u3000` 是排版的相關 todo test」

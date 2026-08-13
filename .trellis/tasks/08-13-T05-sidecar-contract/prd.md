@@ -12,6 +12,90 @@
 
 ---
 
+## REDESIGN 影響（2026-08-13）
+
+> SSOT：`08-10-T04-nlp-sentence-split/prd.md`「REDESIGN 定稿」段。T04 經主上
+> 多輪 redesign 裁示收斂為「**per-stance 標注進 translator + nlp_digest 失效
+> 重譯機制**」，取代 v1「EOS 句界投影」定位。本段標記 REDESIGN 對本任務
+> （sidecar 契約）的影響，避免未來 AI 誤讀。
+
+### 結論一：sidecar 契約不受 nlp_digest 影響
+
+- REDESIGN 契約 6：`nlp_digest` 寫在 **chapters `segments[].meta.nlp_digest`**
+  （**譯文側戳記**），**不是 nlp sidecar**——與本任務的 sidecar 同構/欄位契約
+  正交，不新增 sidecar 欄位、不破壞同構、不觸發重標註。
+- **Rerun 不影響硬約束仍成立**：`nlp_digest` 不參與 `nlp_chapter_is_valid` 校驗
+  （runstore.py:311-348 只查 source_digest + analyzer_id，那是**譯文側**的失效
+  判定，不在 sidecar 校驗路徑）——REDESIGN 對本任務「含舊欄位仍判有效、不重跑」
+  無任何影響。
+
+### 結論二：NER dict_tags 注入 = runner 內部行為，sidecar「寫入者僅 HanLP runner」仍成立
+
+- REDESIGN 契約 3：NER 修正通道 = HanLP dict_tags（**全走，無 kind/from**），
+  手動白名單 + corrections 自動生成合流注入 MTL pipe 的 ner task
+  （`pipe.tasks["ner/..."].dict_tags`）；注入時機 = prepare-nlp 重跑；sidecar
+  落 dict 修正後標注、**寫入者仍僅 HanLP runner**。
+- 關鍵：dict_tags 是 runner **載 pipe 時注入**，不是外部寫 sidecar → 本任務
+  sidecar「寫入者僅 HanLP runner」硬約束**仍成立、不破**。
+- **無 NER overlay**：契約 3 明定「NER 修正不需 overlay（dict_tags 已落
+  sidecar）」→ 本檔若有「NER overlay 寫 sidecar」語意，一律視為
+  **[DEPRECATED by REDESIGN（2026-08-13）]**。
+- POS overlay（契約 4）保持 v12：overlay 消費端即時純函數（refine.py:493）——
+  本任務消費端「corrections overlay」契約對 **POS** 仍有效，未被 REDESIGN 移除。
+
+### 結論三：corrections 結構（契約 5）kind → pos/ner_dict_tags 頂層 key
+
+- corrections 頂層由 `kind` 改為 `pos` + `ner_dict_tags`（主上裁示 B）。
+- 對本任務：corrections 消費端以 index 值配對（§4）**不變**；但既有警示「sidecar
+  的 schema_version（LEDGER_SCHEMA_VERSION）與 corrections 無關」需對齊——
+  corrections 頂層 key 已由 kind 改為 pos/ner_dict_tags，未來讀 corrections
+  結構者不得再以 kind 欄位判讀。
+
+### REDESIGN 相關契約全文（照抄 SSOT「REDESIGN 定稿」段，high-entropy 保留）
+
+**契約 2（per-stance 標注）**：
+> - sidecar `segments[].{tok,pos,ner}`（runner 已產）= per-stance 標注。
+> - T09：overlay 後標注 render 進 translator prompt（`$nlp_annotations`）。
+
+**契約 3（NER 修正通道 = HanLP dict_tags 全走）**：
+> - 手動白名單 + corrections 自動生成，合流注入 MTL pipe 的 ner task
+>   （`pipe.tasks["ner/..."].dict_tags = {...}`；本地 source 實錘：
+>   `multi_task_learning.py:111` tasks dict、`tag_ner.py:110` dict_tags）。
+> - key = N-gram tuple（**2 prefix + target** 或 **target + 2 suffix**，主上定案）；
+>   value = 與 key 等長 BMESO tuple（官方 ner_stl.ipynb 實錘：
+>   `{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`）。
+> - **無 kind、無 from**（dict_tags 純覆寫，longest-prefix-matching，tagger.py:185-191）。
+> - 注入時機 = **prepare-nlp 重跑時**（sidecar 落 dict 修正後標注；寫入者仍僅
+>   HanLP runner，sidecar 契約不破）。
+> - NER 修正不需 overlay（dict_tags 已落 sidecar）。
+
+**契約 5（corrections 結構）**：
+> - `pos` = POS 修正條目（overlay 消費）；`ner_dict_tags` = LLM 自動生成的 NER
+>   dict_tags（prepare-nlp 注入）；手動白名單另存（同 dict_tags 形狀）。
+> - **kind 欄位移除**（頂層 key 當 hint）。
+
+**契約 6（失效機制 = nlp_digest per stance）**：
+> - `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，N = config
+>   `nlp.retranslate_context_sentences`（預設 2）。
+> - 改 NER dict → prepare-nlp 重跑 → sidecar NER 變 → digest 變；改 POS
+>   corrections → overlay 變 → digest 變 → **失效範圍 = k..k+N**。
+> - skip 判定：`target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口
+>   （orchestrator:1452 現行判定擴展）。
+> - **避免全書重翻**（主上核心約束）。
+
+**REDESIGN 影響面（T03/T05 相關行）**：
+> - T03/T05：corrections 結構 `kind` → `pos`/`ner_dict_tags` 頂層 key；NER 移出 overlay。
+
+### 本任務職責變化
+
+- **不新增工作**：sidecar 同構/欄位契約（四項裁示）**原樣保留**，REDESIGN 未改
+  sidecar schema；nlp_digest 在譯文側，與 sidecar 無關。
+- **需對齊**：任何「NER overlay」語意 → DEPRECATED；corrections 頂層 key 讀法
+  更新為 pos/ner_dict_tags；未來新消費端仍以 index 值配對（含 translate 吃
+  per-stance 標注，T09 落地點——T05 同構契約是它的前置）。
+
+---
+
 ## 0. 主上原話（決策依據，勿再犯）
 
 ### 0.1 本任務的四項裁示（2026-08-13，sidecar 契約簡化）

@@ -2,19 +2,69 @@
 
 > Task: `08-10-T04-nlp-sentence-split`（父：`08-11-prepare-nlp-loop` meta）。
 >
-> **版本狀態（2026-08-13）：v1 CURRENT**。本任務 v1 由 2026-08-13 審查閉合：
-> 決策軌跡完整（見 prd.md）、三 Open Questions 於本檔 §3 閉合、ja EOS gate 於
-> §2 閉合。設計基線 = meta v12 三硬契約（sidecar 只讀 raw、corrections.json
-> 單檔、overlay 消費端即時純函數）+ T01 sidecar 契約 [定] + T02 `token_eos`
-> 開關（已落地）。
+> **版本狀態（2026-08-13）：REDESIGN 定稿 CURRENT（v1 DEPRECATED）**。本任務經
+> 主上多輪 redesign 裁示收斂為「**per-stance 標注進 translator + nlp_digest 失效
+> 重譯**」——現行契約以 prd.md「REDESIGN 定稿」段為準；v1（下方）語意（EOS 投影、
+> 消費端選用）被取代，保留決策軌跡不刪。本檔 v1 設計的技術資產（analyzer_id 複合、
+> u3000 佔位保護 C'、EOS 載入）仍有效，屬 REDESIGN 契約 7（長段細分可選優化）。
+
+## REDESIGN 定稿設計（2026-08-13，與 prd 定稿對應）
+
+> 完整契約見 prd.md「REDESIGN 定稿」段（7 契約，含主上原話全文）。本段只列設計落地點。
 >
-> 設計依據：prd.md（v12 對齊）+ 2026-08-13 勘察報告（explorer：hanlp 套件
-> eos.py / runner.py / segmenter.py / runstore.py 全 file:line + librarian：
-> HanLP 官方 EOS 文檔查證）+ meta design.md（v12）+ flow-diagrams.md。
+> **引爆點（主上原話，一字不改）**：「等等，我不懂 ja，所以我只能看譯出來的
+> zh_TW 對照上下文，猜測是不是譯錯了。所以回來修正 ner，來重跑整個 PIPELINE。
+> 當然要重譯。改了斷句，不重譯，如何 apply new NER & new zh_TW OUTPUT?」
+> 「當然，要避免全書重翻，但是要確保修正 ner 後有改斷句的 chapter 要重譯吧」
+> ——**本任務 REDESIGN 的全部動機：修正 → 只重譯受影響窗口，避免全書重翻。**
+
+### R1 翻譯單位 = 現有 segment（= stance）
+- **不動**：Document / segmenter / translator 對齊 / manifest。實錘：ch10 218 段、
+  source 中位 31 字元（段≈句）→ 不需句子層。
+
+### R2 失效機制 = nlp_digest per stance（只 +N）
+- `nlp_digest[i] = sha256(analyzer_id + overlay後標注[i-N..i])`，
+  N = `config.nlp.retranslate_context_sentences`（預設 2）。
+- 落點：chapters `segments[].meta.nlp_digest`（譯文側戳記）。
+- skip 判定改（orchestrator:1452 擴展）：`target 非空 AND nlp_digest == 重算` →
+  保留；不符 → 重譯 k..k+N（rolling context 語意，只 +N，主上裁示）。
+- 計算：overlay 純函數 + 字串 hash per stance，便宜。
+
+### R3 NER 修正 = HanLP dict_tags（全走，無 kind/from）
+- 注入端：prepare-nlp 重跑時 `pipe.tasks["ner/..."].dict_tags = {...}`
+  （MTL tasks dict 實錘 multi_task_learning.py:111；NER tag_ner.py:110）。
+- 格式（官方 ner_stl.ipynb 實錘）：`{('前詞1','前詞2','target'): ('O','O','S-PERSON')}`
+  （2 prefix + target）或 `{('target','後詞1','後詞2'): ('S-PERSON','O','O')}`。
+- 來源：手動白名單檔 + corrections `ner_dict_tags`（自動生成），合流注入。
+- sidecar NER = dict 修正後 span（寫入者仍僅 HanLP runner，契約不破）。
+- **無 NER overlay**（dict_tags 已落 sidecar）。
+
+### R4 POS 修正 = corrections（保持 v12）
+- overlay 消費端即時（refine.py:493）；POS 保留 from（from-match 防錯位）。
+
+### R5 corrections 結構（主上裁示 B）
+- 頂層 `pos` / `ner_dict_tags` 取代 `kind`；`pos` 條目含
+  {target, to, from, occurrences, scope, confidence, comment}。
+- 影響 T03/T05（結構）、T06（注入端）、T08（review-nlp 產 ner_dict_tags）、
+  T09（消化 + nlp_digest 接線）。
+
+### R6 EOS 降級
+- EOS 載入/analyzer_id 複合/u3000 佔位（v1 資產）保留；句子細分僅「長段可選優化」。
+- 語義擴散工具不可得（HanLP 2.1.3 無 ja SDP/coref/SRL/AMR，實測）→ ±N config。
 
 ---
 
-## 1. 目的與邊界（Why / What / Not）
+## ⚠️ v1 設計主體（§1-§10 以下全部）＝ DEPRECATED by REDESIGN（2026-08-13），僅決策軌跡
+
+> **[v1 EOS 投影設計全文，保留決策軌跡]**。REDESIGN 後本任務現行設計 = 上方
+> 「REDESIGN 定稿設計」段（R1-R6，對應 prd 契約 1-7）。**§1-§10 的 EOS 句界投影
+> 設計不是現行交付**——核心交付已改為 nlp_digest 失效重譯機制（R2）、NER dict_tags
+> 通道（R3）、corrections 結構 B（R5）；EOS 資產（analyzer_id 複合、u3000 佔位、
+> sentences 投影）僅為契約 7「長段細分可選優化」保留，**不綁首版**。任何未來 AI
+> session 讀本檔，以「REDESIGN 定稿設計」段為準；下方 v1 細節（§2 Gate、§3 資料
+> 契約、§7 驗證 V1-V3）是歷史設計與已驗證技術資產，非現行需求。
+
+## 1. 目的與邊界（v1，DEPRECATED by REDESIGN——現行見 R1-R6）
 
 **Why（第一性）**：翻譯網格的原子單位目前是「字數段 + 標點 regex」（
 `ingest/segmenter.py:25` `_SENT_SPLIT`，零寬後行斷言）。EOS 句界能力讓
