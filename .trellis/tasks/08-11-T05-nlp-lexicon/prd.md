@@ -17,6 +17,20 @@
 
 ---
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是
+> 小段落的分隔，可以視為以後重新排版的 `<br/>`。」（主上原話，一字不改）
+>
+> NLP 產物是**全書重排資產**：tok/pos/ner（L5）在重排時作語義輔助。契約 SSOT：
+> `.trellis/spec/backend/layout-clues-reflow.md`（排版線索分層 L0-L5）。
+
+**對本 task 的意義**：術語庫 / 詞典是 L5 標注與 glossary 的介面。重排語境下，
+lexicon 供專名判讀（L5 語義輔助）——術語一致性同時服務翻譯品質與重排的專名結構。
+全形/半形 identity 陷阱（NFKC/casefold matcher vs SQLite PK raw source）注意：
+重排 L2 的 `\u3000` 是全形空格，與全形標點規範化（postprocess）互動時不得破壞
+`"".join(sentences) == source` 逐字元等價（layout-clues-reflow.md §4.2）。
+
 ## 0. 主上原話（v12 決策依據，勿再犯——high-entropy 意圖，非轉述）
 
 > 主上明確批評過去 AI 把 context 壓成結論：「You always summary my context

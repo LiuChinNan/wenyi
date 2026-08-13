@@ -63,6 +63,36 @@ POS 寫 corrections.json）、`review-nlp`（範圍 refine POS/NER + confidence 
 不觸 glossary store、source-lexicon.tsv / prepare-nlp-set / freeze 不實作
 （v3 作廢）、全書翻譯審校不動、EOS 句界不綁首版（--sentence 用現有 segment_ref）。
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+本 task 引入 NLP 的根本目的（主上原話，2026-08-13 14:08:57，一字不改）：
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。
+> 很明顯，\u3000 是小段落的分隔，可以視為以後重新排版的 `<br/>`
+> 幫我以"以後要做zh-tw全書重新排" 來思考，盡量保留排版線索呢?」
+
+**意圖鏈**：NLP（tok/pos/ner + EOS 句界）不是只為翻譯服務——主上引入它的根本
+目的是為**全書重排**儲備語義結構與排版線索。因此本 task 的每一項 NLP 產物
+（sidecar 標注、句界投影、修正迴路）都是**重排資產**，不是翻譯的中間物。
+
+**價值排序（主上原話，HANDOFF_0812_1738）**：「nlp，就是很快，還比較好，但又
+沒有那麼好 60 分而已。重新設計一次。以 nlp 為主，LLM auto fix 為輔。NLP 初稿
+一點都不重要。LLM REVIEW 修過才 80 分，我還能續修才重要，才 100 分。」
+
+**第一動機（data-cleaning loop，早期計畫，ses_0118a34cb）**：NLP 管線最初是為
+「prepare-nlp → review-nlp 修正 → set 覆寫 → 再 review」的資料清理閉環而生
+（LLM 修正 POS/NER + glossary.db 迭代）——後被重排願景覆蓋為更上層目的，但
+修正迴路仍是 L5 標注品質的保證機制，兩者並存不衝突。
+
+**對本 task 的落地意義**：
+- 任何 NLP 產物（sidecar、corrections、句界投影）都不得丟失排版線索（\u3000/…/
+  空行/空段）——契約見 `layout-clues-reflow.md` §2-§3。
+- `--paragraph P` 是字數驅動連續塊（批處理語意），**不是源文自然段**——重排
+  願景下「真自然段（空行分隔）」是 L1 段落層的升級點（設計已列為 T04 EOS 之後
+  的候選，見 design.md paragraph 節）。
+- 源文不可改（`source_digest` 逐 byte 不變硬契約）——重排是「讀線索 → 投射產出」，
+  不是改源文。
+
 ---
 
 ## 2. 命令面設計（v12）

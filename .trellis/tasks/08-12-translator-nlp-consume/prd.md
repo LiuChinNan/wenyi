@@ -21,6 +21,24 @@ translator to reference or 直接吃 nlp」——不走 glossary 間接通道，
 translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有測試不破 + 標注
 注入測試）。
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是
+> 小段落的分隔，可以視為以後重新排版的 `<br/>`。」（主上原話，一字不改）
+
+**意圖鏈**：translator 消費 sidecar 標注（L5）時，是「重排資產」的消費者之一——
+不是唯一消費端，重排渲染器是未來的另一消費端。因此：
+- sidecar = 只讀 raw baseline（寫入者僅 HanLP runner），translator 的 overlay
+  （`apply_pos_ner_overlay`）是即時純函數，不落盤、不寫 sidecar；
+- 消費端依 `segments[].index` 值配對、**禁用數組位置**（sidecar 含空段時位置會
+  偏移——空段是 L0/L1 空行邊界載體，不能跳過）；
+- EOS 句界投影 `sentences`（L3/L4）消費前需校驗 `analyzer_id` 複合身分
+  （`"<mtl>|eos:<eos_model>"`）——EOS 開關/換模型 → 舊 sidecar 判無效重跑；
+- `"".join(sentences) == source` 逐字元契約（含 `\u3000`/`…` 排版線索）是
+  translator 讀取投影的合法性前提。
+
+契約 SSOT：`.trellis/spec/backend/layout-clues-reflow.md` §3-§4。
+
 ## 主上原話（v12 決策依據，勿再犯）
 
 > **定案 B（translator 直接吃 nlp）**：「Yes, I want translator to reference

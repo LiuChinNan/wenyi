@@ -49,6 +49,28 @@ trans_novel/
 | `assemble/` | 成稿输出 | `writer.py`（EPUB/HTML/PDF 导出） |
 | `postprocess/` | 确定性标点规范化 | `punct.py` |
 
+### 排版線索契約（L0-L5，重排願景）
+
+> **SSOT**：見 [排版線索分層與全文重排契約](./layout-clues-reflow.md)（2026-08-13 [定]，
+> 附主上原話 + 實證 + 否決軌跡）。本節只記欄位與跨層邊界。
+
+- **Segment 欄位契約（2026-08-13 補，原 spec 零記載）**：`ingest/models.py`
+  `Document→Chapter→Segment` 的 `index/source/kind/anchor/resource_href`——
+  消費端一律以 **`index` 值 + `anchor`/`resource_href` 定位**，禁用數組位置
+  （sidecar 含空段時位置會偏移，見 flow-diagrams.md T05 同構契約）。
+  - `index`：章內段序（原始值，同構配對鍵）
+  - `source`：段源文（排版線索第一持有層，動它 = `source_digest` 變 → 全書重譯）
+  - `kind`：段種類（正文/章節標題等，重排 L0 章節結構的判讀依據）
+  - `anchor` / `resource_href`：回填/重排定位錨點
+- **assemble（`writer.py`）**：`\n`→`<br>` 機制已存在（`writer.py:480-487`
+  `_append_text_with_breaks`），**只處理 `\n`、不辨識 `\u3000`**——重排 L2
+  `<br/>` 重用此 `<br>` emitter，但**需專用規則把 `\u3000` 映射為換行/`<br>`**
+  （見 layout-clues-reflow.md §4.1；非現有 writer 自動支援，勿假設 U+3000 會被
+  渲染）。assemble = projection stage（把版本投射成產出）；重排渲染器是**新的
+  projection stage**（只讀，不改 source）。
+- **postprocess（`punct.py`）**：標點規範化**不得破壞 `"".join(sentences) == source`
+  逐字元等價**（L2/L3 線索保留，見 layout-clues-reflow.md §4.2）。
+
 运行时目录（gitignored）：
 
 - `state/<book-slug>/` — JSON 状态 + `glossary.db` + `events.jsonl` (`runstore.py:1-14`)

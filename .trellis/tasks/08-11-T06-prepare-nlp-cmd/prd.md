@@ -19,6 +19,21 @@
 
 ---
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是
+> 小段落的分隔，可以視為以後重新排版的 `<br/>`。」（主上原話，一字不改）
+>
+> NLP 產物是**全書重排資產**：tok/pos/ner（L5）在重排時作語義輔助。契約 SSOT：
+> `.trellis/spec/backend/layout-clues-reflow.md`（排版線索分層 L0-L5）。
+
+**對本 task 的意義**：CLI 命令面。主上對 `--paragraph P` 的定義原話（Oracle review
+2026-08-12 修正）——「章內第 P 個連續塊（text_segments 依序包進 token 上限的批次），
+不是自然段」：重排願景下「真自然段 = 源文空行分隔」是 L1 段落層的升級點（T04 EOS
+之後的候選），CLI 文案用「塊 (chunk)」不稱「段」。NER dict_tags 主上裁示 BMESO
+標注集 + N-gram（2 prefix + target NER / target NER + 2 suffix）——L5 標注格式
+（HANDOFF_0812_2351，主上原話）。
+
 ## 0. 主上原話（v12 決策依據，勿再犯——high-entropy 意圖，非轉述）
 
 > 主上批評過去 AI：「You always summary my context into low entropy text.

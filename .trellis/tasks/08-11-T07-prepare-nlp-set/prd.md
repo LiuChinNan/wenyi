@@ -20,6 +20,22 @@
 > 門檻規則是 `confidence ≥ threshold`，threshold 設 1.0 只會讓**更少**修正被套用，
 > 且 `--confidence` 是 threshold 覆蓋、不是指定某條目。人工覆寫 = 編輯 ledger 本身。
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是
+> 小段落的分隔，可以視為以後重新排版的 `<br/>`。」（主上原話，一字不改）
+>
+> NLP 產物是**全書重排資產**：tok/pos/ner（L5）在重排時作語義輔助。契約 SSOT：
+> `.trellis/spec/backend/layout-clues-reflow.md`（排版線索分層 L0-L5）。
+
+**對本 task 的意義（歷史意圖，2026-08-13 語言認知學 review 修正）**：set 命令
+**歷史上曾承擔**「主上手動覆寫 NLP 標注（指定名詞/人名）」的意圖；但本 task 已
+DEPRECATED——現行人工覆寫入口是**直接編輯 corrections ledger**（本檔 :17-21 已載）。
+重排語境下此意圖仍相關：主上續修是「100 分」閉環的關鍵（NLP 60 → LLM 80 → 主上
+續修 100，HANDOFF_0812_1738 主上原話）——只是執行路徑已從 set 命令轉為 ledger
+編輯，**不是本 task 復活**。NER dict_tags 用 BMESO + N-gram（2 prefix + target
+NER / target NER + 2 suffix，主上原話）——帶前後文避免同詞異義全書誤覆寫。
+
 ## v3 原 PRD 全文（DEPRECATED 歷史，不刪）
 
 ### v3 Goal

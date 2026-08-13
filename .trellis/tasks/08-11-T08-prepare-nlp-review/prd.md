@@ -20,6 +20,22 @@
 
 ---
 
+## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
+
+> 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。很明顯，\u3000 是
+> 小段落的分隔，可以視為以後重新排版的 `<br/>`。」（主上原話，一字不改）
+>
+> NLP 產物是**全書重排資產**：tok/pos/ner（L5）在重排時作語義輔助。契約 SSOT：
+> `.trellis/spec/backend/layout-clues-reflow.md`（排版線索分層 L0-L5）。
+
+**對本 task 的意義**：LLM 修正/回寫 POS/NER 的評審迴路。主上原話（6 步規格第 5 步）：
+「Use `review-nlp` command to review/refine POS /NER by chapter or by stance with
+arg to override confidence level upper.」——這是 data-cleaning loop（prepare → review
+→ set → 再 review）的關鍵環節，也是 L5 標注品質保證（LLM auto-fix 80 分）。修正走
+corrections.json，**不得寫 sidecar**（sidecar = 只讀 raw baseline，寫入者僅 HanLP
+runner）。決策方法論：主上原話「空想的 error 沒資格參與決策」——所有修正建議需先有
+實測/真實語料案例，缺出處的錯誤論述不參與決策。
+
 ## Goal（v12）
 
 提供 `trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`：

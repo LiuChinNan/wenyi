@@ -18,6 +18,21 @@
 
 > 「OK, rename typography task as final result 的 zh_TW 要全文重排版(可選)，所以修正 T04（\u3000 保護策略 C'）並把『重排願景 + 排版線索分層』寫入 typography task / spec」
 
+> 「空想的 error 沒資格參與決策。找出實際 ja -> zh_TW 會錯的例子出來，無論是你掰出來的，或是現在我拆的書中有的。這不是 coding，我不該相信你們的空想。找出來，我才決定。」
+> （2026-08-13 13:36，msg_ff99ee038；本 task 所有「會壞」聲稱的實證基準——324 段
+> join-fail、C' 5/5 實測皆由此裁示而生）
+
+> 「Forget it, only i need is maybe mtl eos tok pos ner」
+> （NLP 標注範圍收斂裁示——L5 重排語義輔助只消費這 5 種）
+
+> 「to use 第一性原則、對抗性審查，以及 `.opencode/skills/*` propoer skills +
+> global proper skills to prepare commits message……And make sure comments 通過
+> 語言認知學的團隊成員 review，沒有把我在 context 對話中的意圖，太過精減，變成
+> low entropy text。你應該改寫並擴展我的 context，變成 high entropy context」
+> （2026-08-13 全域元指令——**本 task 的寫作契約**：每一條 to-do/契約必含主上
+> 原話 verbatim + 推理鏈 + 否決軌跡 + 代價，禁止壓縮成單行結論。R5-R14 已依此
+> 重寫，spec keystone 同標準）
+
 ## Goal（重排願景）
 
 **最終目標 = 產生 zh-TW 全文重新排版（可選功能）**：引入 NLP（tok/pos/ner）+ 句界
@@ -69,6 +84,154 @@
 3. **`…` 測試固化**：獨立 `…` 句 = 正確輸出（句界標點 + 語氣單位），測試斷言防誤修。
 4. **影響面盤點**：ingest/segmenter、assemble、postprocess 對排版線索的處理一致性
    （重排願景下的後續消費端契約）。
+
+## 復活 to-do items（2026-08-13 全量 review 既有 tasks/archive/spec 後補入）
+
+> 來源：`@explorer` 兩條並行掃描（active+archive tasks 工件 / `.trellis/spec/**`）+
+> `trellis mem` 歷史對話回收（語料出處：ses_0066f7dc… 2026-08-13 主上裁示鏈、
+> HANDOFF_0812_1738/2151/2351）。
+> **已由本 prd 覆蓋者不重複**（C' 保護、保真守則、`…` 測試、spec 契約 AC#1、影響面盤點
+> Requirement 4）。
+> 每條 = 概念 + **意圖鏈（為什麼這條存在、主上怎麼想的、回答哪個設計問題）** +
+> 證據出處（verbatim 原文）——不是只有一行 to-do。
+
+### R5. L1 真自然段定義（重排 `<p>` 的來源）
+
+**意圖鏈**：NLP 管線的 `--paragraph P` 目前是字數驅動的連續塊（`_pack_contiguous`
+L2929 包裝）——它是**批處理語意**，不是源文的自然段。但主上要「全書重排」時，
+`<p>` 對應的是**源文空行分隔的自然段落**，不是字數塊。若拿字數塊當 `<p>`，重排
+出來就是任意截斷的假段落。所以重排願景要求把「真自然段 = 源文空行分隔」確立為
+L1 段落的定義，與 chunk 語意明確分離。
+
+**證據（verbatim）**：`08-11-prepare-nlp-loop/design.md:133-140`——「`--paragraph P`
+指『章內第 P 個**連續塊**（text_segments 依序包進 token 上限的批次）』，**不是
+自然段**……② 若有穩定自然段資訊（源文空行分隔），後續可升級為真自然段映射
+（T04 EOS 之後的候選）」。
+
+**to-do**：在 meta task 的 paragraph 語意中新增「真自然段（空行分隔）」定義與
+升級路徑；重排 `<p>` 來源 = 真自然段，非字數塊。
+
+### R6. L2 `<br/>` 渲染機制重用（不需新引擎）
+
+**意圖鏈**：重排時 `\u3000` → `<br/>` + 縮排。assemble 已存在 `\n` → `<br>`
+機制（writer.py:480-487）——**同一個 `<br>` emitter 通道**。不要為 `\u3000`
+另造渲染引擎；但**重用的是 emitter，不是現有 writer 對 U+3000 的自動支援**
+（writer.py:480-487 只辨識 `\n`，不識 `\u3000`——語言認知學 review 2026-08-13
+修正）——重排 projection 必須**新增專用規則**把 L2 `\u3000` 映射為換行/`<br>`，
+再走既有 emitter。這符合主上「minimal running system」一貫裁示。
+
+**證據（verbatim）**：`archive/2026-08/08-09-polish-standalone/prd.md:14`——
+「**`\n` → `<br>` 機制已存在**：assemble 把 target 文字中的 `\n` 渲染為 XHTML
+`<br>`（`writer.py:480-487` `_append_text_with_breaks`）。→ expand 段內多段不需要
+新機制。」；design.md:157 權衡表「`<br>` 非真正段落」的代價已記錄。
+
+**to-do**：重排 projection 新增 `\u3000`→`<br/>` 專用映射規則（`\u3000`→`\n` 前導
+或直插 `<br/>`），重用 `_append_text_with_breaks` emitter；定縮排渲染規格。
+
+### R7. reflow 渲染器 = 新 projection stage（跨層定位）
+
+**意圖鏈**：assemble 的定位是 projection stage（把某個版本投射成產出）——
+zh-TW 重排渲染器是**同框架的新投影**：source/sentences → 排版產出。這個定位
+決定它**只讀、不改 source、不寫回**——與「動 source = 全書重譯」硬約束相容。
+
+**證據（verbatim）**：`archive/2026-08/08-09-polish-standalone/design.md:9`——
+「report/assemble = projection stage（把版本投射成產出）」。
+
+**to-do**：確立重排渲染器契約落點（assemble 家族新投影 stage），寫入 spec。
+
+### R8. 空段保留 = L0/L1 空行邊界載體
+
+**意圖鏈**：空段（source 空白）看起來「沒內容」，但它是**章節/段落的空行邊界
+載體**——重排渲染器要靠它知道「這裡有段落分隔」。sidecar 空段也產條目（同構
+硬約束）正是為此：空段不丟，邊界就不丟。
+**限制（語言認知學 review 2026-08-13 修正）**：純文字 ingest **不產空 Segment**
+（`text_reader.py:43` `[p.strip("\n") for p in parts if p.strip()]` 濾空白塊、
+`models.py:57` `text_segments` 以 `source.strip()` 濾空）——空段保留僅在**特定
+ingest 明確保留空 Segment** 時成立；text reader 的空行邊界保留策略是**未解
+gap**（重排承諾全書 `<p>` 前需另立 task 實測）。
+
+**證據（verbatim）**：`08-13-T05-sidecar-contract/design.md:65-67`——「空段
+（source 空白）：全量 segments 含空段 → runner 對空段仍需產 index 值一致的
+條目……**不能跳過空段**（跳過即破壞同構）」；`.trellis/spec/backend/flow-diagrams.md:261`
+同款。
+
+**to-do**：渲染器保留空段 = 空行/段落邊界；消費端以 index 值配對、禁數組位置；
+另立 task 實測 text reader 空行邊界保留策略（目前純文字路徑無法經 sidecar 還原空行）。
+
+### R9. source_digest 級聯守則（重排不得改 source）
+
+**意圖鏈**：重排是「讀線索 → 投射產出」，**不是改源文**。源文改邊界或章節重排
+→ `source_digest` 變 → NLP sidecar + corrections 全數判無效重跑（全書重標註）。
+這是重排工具必須守的邊界：重排器絕不寫回 source；章節重排是顯式接受重標註代價
+的動作，不能隱含觸發。
+
+**證據（verbatim）**：`archive/2026-08/08-10-T01-r18-resume-nlp/prd.md:60-62`——
+「源文改邊界或章節重排時 digest 改變 → 觸發 NLP 重跑」；`flow-diagrams.md:249`——
+「源文改邊界/重排即變」。
+
+**to-do**：spec 明載「重排不改 source」+ 章節重排的重標註代價。
+
+### R10. L5 投影失效語意（analyzer_id 複合身分）
+
+**意圖鏈**：重排消費端讀 `sentences`（L3/L4）時要知道它還能不能用。EOS 開關/換
+EOS 模型 → `analyzer_id` 複合身分（`"<mtl>|eos:<eos_model>"`）變 → 舊 sidecar
+判無效重跑——**失效語意完全靠 analyzer_id，不靠 schema_version**（版本欄位已
+移除）。重排器必須先校驗 analyzer_id 再消費投影。
+
+**證據（verbatim）**：`flow-diagrams.md:325`——「EOS 開/關/換 EOS 模型 →
+`analyzer_id` 複合身分變 → 舊 sidecar 判無效重跑——`source_digest` 不涵蓋 EOS
+設定，失效語意完全靠 analyzer_id」。
+
+**to-do**：重排消費端契約含 analyzer_id 校驗步驟。
+
+### R11. sidecar 只讀 + 相容 raw 投影欄位（先例）
+
+**意圖鏈**：若未來 L0/L1/L5 需要投影欄位（如章節結構、真自然段映射），走 T04
+`sentences` 的先例——**相容 raw 投影欄位可新增、永不 bump 版本**、不違 sidecar
+只讀（寫入者僅 HanLP runner）。重排的結構投影若寫 sidecar，必須同此規則。
+
+**證據（verbatim）**：`flow-diagrams.md:270`——「相容 raw 投影欄位（如 T04 可選
+`sentences`）可新增但**永不 bump 版本**……sidecar 是只讀 raw baseline」。
+
+**to-do**：spec 記「重排結構投影走相容欄位先例」。
+
+### R12. postprocess 不得破壞 join 逐字元等價
+
+**意圖鏈**：`punct.py`（中文全角標點規範化）若在源文側動標點，會打破
+`"".join(sentences) == source`（L2/L3 線索保留的根基）。規範化必須在投影完成
+之後或對譯文側進行，不得逆向吞源文排版線索。
+
+**證據**：`directory-structure.md:50`（postprocess 僅一行記載，spec 零細節——
+本條同時補 spec 缺口）；`flow-diagrams.md:251`（join 逐字元契約）。
+
+**to-do**：spec 補 postprocess 互動守則 + 影響面盤點納入 punct.py。
+
+### R13. Segment 模型欄位契約（anchor/resource_href spec 缺口）
+
+**意圖鏈**：重排/回填消費端依 `anchor`/`resource_href` 定位 Segment，不依數組
+位置。但 spec 對 `index/source/kind/anchor/resource_href` 語義**零記載**（僅
+directory-structure.md:43 一行）。重排依賴回填定位 → 先立契約。
+
+**證據**：`directory-structure.md:43`——「`ingest/`……`models.py`
+（`Document→Chapter→Segment`），`segmenter.py`」；explorer 確認 anchor/resource_href
+全 spec 零命中。
+
+**to-do**：spec 補 Segment 欄位語義契約（已在 directory-structure.md 補入，見
+「排版線索契約」節）。
+
+### R14. assemble 回填規格 + L0-L5 回寫 spec
+
+**意圖鏈**：spec 對排版線索只有 flow-diagrams.md:251 一行引用；assemble 回填
+（`<p>`/`<br/>`/縮排/空行映射）零契約。本 task 的收尾 = 把 L0-L5 全表 + 主上
+原話 + 實證出處回寫 spec——**讓未來 AI session 直接讀 spec 就懂重排契約**，
+不再被低熵一行引用誤導。
+
+**證據**：`flow-diagrams.md:251`（一行引用指向 task prd）；`directory-structure.md:49`
+（assemble 僅一行）。
+
+**to-do**：已完成 keystone——`.trellis/spec/backend/layout-clues-reflow.md`
+（SSOT，附主上原話出處索引 ★1-★10）；flow-diagrams.md:251 / directory-structure.md
+/ index.md 已改指該檔。
 
 ## Acceptance Criteria
 
