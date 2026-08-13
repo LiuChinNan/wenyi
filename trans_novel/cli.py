@@ -654,7 +654,8 @@ def _print_low_confidence(store: RunStore, threshold: float) -> None:
         return
     for entry in low:
         line = Text()
-        line.append(f"  [{entry.get('kind', '?')}] ", style="bold")
+        # REDESIGN（T05 結構 B）：pos 條目無 kind 欄位——頂層 `pos` 即 POS 通道
+        line.append("  [pos] ", style="bold")
         # P2-9：動態值（target/comment/source 等）可能含 Rich markup，
         # 用 Text 物件關閉 markup 解讀，防終端輸出偽造。
         line.append(str(entry.get("target", "?")), style="bold")
@@ -742,7 +743,7 @@ def _review_nlp_impl(
     show_low: bool = False,
     force: bool = False,
 ) -> None:
-    """範圍內用 LLM 審校 POS/NER 標注（**只寫 corrections.json，不碰 sidecar、不碰 chapters**）。"""
+    """範圍內用 LLM 審校 POS 標注（只寫 corrections.json，不碰 sidecar、chapters）。"""
     from .pipeline.orchestrator import Orchestrator
 
     try:
@@ -754,7 +755,8 @@ def _review_nlp_impl(
         _apply_store_languages(config, store)
         threshold = confidence if confidence is not None else config.nlp.confidence_upper
         if show_low:
-            _print_low_confidence(store, threshold)
+            with store.lock():
+                _print_low_confidence(store, threshold)
             return
         try:
             scopes = _resolve_review_scope(
@@ -779,7 +781,7 @@ def _review_nlp_impl(
                     store,
                     orch.client,
                     config,
-                    kinds=["pos", "ner"],
+                    kinds=["pos"],
                     threshold=threshold,
                     source="review-nlp",
                     scopes=scopes,
@@ -792,7 +794,7 @@ def _review_nlp_impl(
 
     console.print(
         f"[bold green]NLP 審校完成[/]：处理 {len(summary['processed'])} 章，"
-        f"套用 {len(summary['applied'])} 条修正（POS/NER），"
+        f"套用 {len(summary['applied'])} 条 POS 修正，"
         f"低 confidence {len(summary['low_conf'])} 条留 corrections.json。"
     )
     for entry in summary["applied"]:
@@ -800,7 +802,8 @@ def _review_nlp_impl(
         ref = f"ch{occ.get('chapter')}:text{occ.get('text_index')}:seg{occ.get('segment_index')}"
         comment = f"；{entry['comment']}" if entry.get("comment") else ""
         line = Text()
-        line.append(f"  [{entry.get('kind', '?')}] ", style="bold")
+        # REDESIGN（T05 結構 B）：apply_fixes 只寫 POS——pos 條目無 kind
+        line.append("  [pos] ", style="bold")
         # P2-9：動態值（target/comment 等）可能含 Rich markup，
         # 用 Text 物件關閉 markup 解讀，防終端輸出偽造。
         line.append(str(entry.get("target", "?")), style="bold")

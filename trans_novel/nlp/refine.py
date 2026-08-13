@@ -1,18 +1,18 @@
-"""LLM 修正 POS/NER 標注核心（v12 閉環）。
+"""LLM 修正 POS/NER 標注核心（REDESIGN 閉環）。
 
 - ``PosNerRefiner``：逐章把源文 + HanLP 標注送 LLM，取得修正建議
   （必帶 occurrence 四元定位：chapter/text_index/segment_index/token）。
 - ``apply_fixes``：把建議寫入 corrections.json（**只寫 corrections，不動
   sidecar**）；confidence ≥ 門檻由消費端套用，低於門檻留檔帶 key 不套用
   （``--show-low`` 掃描）；from-match 驗證防錯位。
-- ``apply_pos_ner_overlay``：**消費端即時純函數**——輸入 sidecar raw +
+- ``apply_pos_overlay``：**消費端即時純函數**——輸入 sidecar raw +
   corrections，回傳套用後的 sidecar 形狀 dict（**不寫檔、不寫 sidecar**）。
 
-v12 硬改（2026-08-12，主上定案 A）：sidecar = 只讀 raw baseline（HanLP
-runner 唯一寫入者）；修正只在 corrections.json（POS+NER 合一，entries 帶
-``kind``）；overlay 不落盤。與 glossary.db 零耦合（corrections 是獨立
-SSOT，見 ``ledger.py``）；Agent 契約：``_ask_json`` 失敗回退不中斷、stage
-自動（類名）。
+REDESIGN（2026-08-13）：sidecar = 只讀 raw baseline（HanLP runner 唯一
+寫入者）；POS 修正只寫 ``corrections["pos"]`` 並由 overlay 消費；NER 修正
+走 HanLP ``dict_tags`` 通道，不由 overlay 覆寫。與 glossary.db 零耦合
+（corrections 是獨立 SSOT，見 ``ledger.py``）；Agent 契約：``_ask_json``
+失敗回退不中斷、stage 自動（類名）。
 """
 
 from __future__ import annotations
@@ -285,9 +285,10 @@ def apply_fixes(
         ``annotate_text_indices`` 注入）。不在範圍內的 segment 之修正
         不會被套用（scope 防護）。
     fixes: ``PosNerRefiner.refine_chapter`` 驗證後的建議。
-    corrections: 被就地更新的 corrections dict（單檔、POS+NER 合一）。
+    corrections: 被就地更新的 corrections dict（POS 修正 SSOT）。
     chapter: 本章編號。
-    kinds: 本次允許的類型（prepare-nlp = ["pos"]；review-nlp = ["pos","ner"]）。
+    kinds: 本次允許的類型；本輪只接受 ``["pos"]``。NER proposal 屬 T08 的
+        ``ner_dict_tags`` workflow，不會由本函式持久化。
     confidence_upper: 套用門檻；``confidence >= 門檻`` 回傳列入 applied。
     source: provenance（"prepare-nlp" | "review-nlp"）。
     mark_refined: 是否記錄本章 refine provenance。全章 pass（prepare-nlp
@@ -317,7 +318,17 @@ def apply_fixes(
         )
         if entry is None:
             continue
-        status = ledger.upsert_entry(corrections, entry)
+        # REDESIGN：NER proposal 屬 T08 ``ner_dict_tags`` workflow；本函式只收 POS。
+        if entry.get("kind") != "pos":
+            continue
+        status = ledger.upsert_pos(
+            corrections,
+            {
+                key: value
+                for key, value in entry.items()
+                if key != "kind"
+            },
+        )
         if status == "written":
             if entry.get("confidence", 0.0) >= confidence_upper:
                 applied.append(entry)
@@ -447,17 +458,17 @@ def _from_matches(seg: dict, kind: str, target: str, from_tag: str, token_i: int
     )
 
 
-def _corrections_fixes_for_chapter(corrections: dict, chapter: int, kind: str) -> dict:
-    """把 corrections 中高 confidence 條目依 ``segment_index`` 展開為可套用修正。
+def _pos_fixes_for_chapter(corrections: dict, chapter: int) -> dict:
+    """把 corrections 中高 confidence POS 條目依 ``segment_index`` 展開為可套用修正。
 
-    ``kind`` 為 "pos" / "ner"（corrections 條目帶 ``kind`` 欄位，v12 合一）；
+    REDESIGN（契約 3/4/5）：overlay 只讀 ``corrections["pos"]``（POS 通道，
+    頂層 key 取代 kind）；**NER 不走 overlay**——NER 修正全走 HanLP
+    ``dict_tags`` 注入 sidecar（契約 3），消費端不再覆寫 ner 欄位。
     低 confidence（``confidence < threshold`` 由呼叫方過濾）與缺 to 欄位的
     條目不套用。
     """
     fixes_by_segment: dict = {}
-    for entry in corrections.get("entries", []):
-        if entry.get("kind") != kind:
-            continue
+    for entry in corrections.get("pos", []):
         tag = entry.get("to")
         if not isinstance(tag, str) or not tag:
             continue
@@ -490,20 +501,24 @@ def _corrections_fixes_for_chapter(corrections: dict, chapter: int, kind: str) -
     return fixes_by_segment
 
 
-def apply_pos_ner_overlay(
+def apply_pos_overlay(
     sidecar: dict,
     corrections: dict,
     *,
     threshold: float = 0.9,
     text_segment_indices: Sequence[int],
 ) -> dict:
-    """消費端即時純函數：依 corrections 覆寫 sidecar segments 的 pos/ner 欄位。
+    """消費端即時純函數：依 corrections 覆寫 sidecar segments 的 pos 欄位。
+
+    REDESIGN（契約 3/4/5）：overlay 只消費 ``corrections["pos"]``（POS
+    通道）——**NER 不走 overlay**（NER 修正全走 HanLP ``dict_tags`` 注入
+    sidecar，契約 3；消費端不再覆寫 ner 欄位）。
 
     - **不寫檔、不寫 sidecar**（v12 硬改）；輸入 sidecar 不被 mutate；
     - 只套用 ``confidence >= threshold`` 的條目（低 confidence 不套用，
       與 ``--show-low`` 掃描同一門檻語意）；
     - 每個 occurrence 需 from-match（現標注 == entry.from 才改，防錯位；
-      **P1-1：POS/NER from 皆必填**，from:null 不套用）；
+      **P1-1：POS from 必填**，from:null 不套用）；
     - occurrence 雙 key 驗證：``text_index`` 以 ``text_segment_indices``
       （章內非空段 index 值序列，與 ``annotate_text_indices`` 同序）查
       segment 的過濾後位置——**T05：禁用 sidecar 數組位置**（全量 sidecar
@@ -525,27 +540,19 @@ def apply_pos_ner_overlay(
     if isinstance(chapter, int):
         applied_entries = [
             entry
-            for entry in corrections.get("entries", [])
+            for entry in corrections.get("pos", [])
             if entry.get("confidence", 0.0) >= threshold
         ]
-        pos_fixes = _corrections_fixes_for_chapter(
-            {"entries": applied_entries}, chapter, "pos"
-        )
-        ner_fixes = _corrections_fixes_for_chapter(
-            {"entries": applied_entries}, chapter, "ner"
+        pos_fixes = _pos_fixes_for_chapter(
+            {"pos": applied_entries}, chapter
         )
     else:
-        pos_fixes, ner_fixes = {}, {}
+        pos_fixes = {}
     for seg in segments:
         seg_index = seg.get("index")
         text_index = order.get(seg_index) if isinstance(seg_index, int) else None
         pos_list = list(seg.get("pos") or [])
         tok_list = list(seg.get("tok") or [])
-        ner_list = [
-            list(span)
-            for span in (seg.get("ner") or [])
-            if isinstance(span, (list, tuple))
-        ]
         for fix in pos_fixes.get(seg_index, []):
             if (
                 fix["from"] is not None
@@ -557,20 +564,7 @@ def apply_pos_ner_overlay(
                 and pos_list[fix["token"]] == fix["from"]
             ):
                 pos_list[fix["token"]] = fix["to"]
-        for fix in ner_fixes.get(seg_index, []):
-            if (
-                fix["from"] is None  # P1-1：from:null 不套用（無法 from-match）
-                or text_index is None
-                or fix["text_index"] != text_index
-                or fix["token"] >= len(tok_list)
-                or tok_list[fix["token"]] != fix["target"]
-            ):
-                continue
-            for span in ner_list:
-                if len(span) >= 2 and span[0] == fix["target"] and span[1] == fix["from"]:
-                    span[1] = fix["to"]
         seg["pos"] = pos_list
-        seg["ner"] = ner_list
     rebuilt["segments"] = segments
     rebuilt["lexical_evidence"] = aggregate_chapter(segments)
     return rebuilt
@@ -581,5 +575,5 @@ __all__ = [
     "RefineOutputError",
     "annotate_text_indices",
     "apply_fixes",
-    "apply_pos_ner_overlay",
+    "apply_pos_overlay",
 ]

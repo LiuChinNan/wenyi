@@ -1,57 +1,60 @@
-"""修正載體（corrections.json，NLP 標注修正 SSOT）。
+"""corrections.json 資料層（REDESIGN 契約，T05 2026-08-13）。
 
-v12 設計（見 ``.trellis/tasks/08-10-T03-glossary-llm-loop/``，主上定案 A）：
-LLM 對 HanLP 標注（POS/NER）的修正以 **corrections.json** 為唯一 SSOT
-（``state/<book>/nlp/corrections.json``，POS+NER 合一、entries 帶
-``kind``），取代 v10 的 pos.json/ner.json 雙檔。sidecar
-（``nlp/ch{N}.nlp.json``）是 **只讀 raw baseline**（HanLP runner 唯一
-寫入者），任何修正路徑不得寫 sidecar；overlay 是消費端（translate）
-即時純函數（``refine.apply_pos_ner_overlay``），不落盤。
-
-與 glossary.db 完全解耦：corrections 不 import glossary store、不寫入；
-glossary 仍只由 extractor/refiner/manual 寫入。
-
-corrections 結構：
+on-disk JSON SSOT（``state/<book>/nlp/corrections.json``）：
 
 .. code-block:: json
 
-   {"schema_version": 1, "revision": 7,
-    "refined": {"3": {"kinds": ["pos"], "revision": 7, "updated_at": "..."}},
-    "entries": [
-      {"kind": "pos", "target": "ペニス", "to": "NR", "from": "NN",
-       "occurrences": [{"chapter": 3, "text_index": 15,
-                        "segment_index": 17, "token": 5}],
-       "scope": "global", "confidence": 0.97,
-       "comment": "專名（器官），pos 應為 NR",
-       "source": "prepare-nlp", "updated_at": "..."}]}
+   {"revision": 7,
+    "refined": {"3": {"kinds": ["pos", "ner"], "revision": 7,
+                      "source_digest": "...", "updated_at": "..."}},
+    "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
+             "occurrences": [{"chapter": 3, "text_index": 15,
+                              "segment_index": 17, "token": 5}],
+             "scope": "global", "confidence": 0.97, "comment": "..."}],
+    "ner_dict_tags": [{"tokens": ["前詞1", "前詞2", "秀一くん"],
+                       "tags": ["O", "O", "S-PERSON"]}]}
 
-- ``occurrences`` 為 v10 雙 key：``text_index``（text_segments 過濾後序）
-  與 ``segment_index``（chapter JSON 內原始 ``segment.index``），與
-  ``SegmentRef.ref = ch{N}:text{M}:seg{K}`` 同構。
-- **無 ``applied`` 欄位（v12 移除 v10 偏差）**：套用與否由消費端依
-  ``confidence`` 與門檻即時判斷（overlay 只套用 ``confidence >= threshold``；
-  ``--show-low`` 列 ``confidence < threshold``）。主上手改 corrections.json
-  提升 confidence 即生效——這是「主上續修（100 分）」的核心通道。
-- ``from``：現標注（from-match 防錯位）；POS 與 NER **皆必填**（P1-1：
-  NER 修正只能改既有 span 型別，不能新增/刪除 span，故無「不限現型別」
-  語意）。``to``：修正後標注。``kind`` ∈ {pos, ner}。
-- ``refined``：per-chapter refine provenance（該章已跑到哪個 revision、
-  已涵蓋哪些 kinds、**對應哪個 sidecar source_digest**——P1-2：digest
-  不符（源文變更 → sidecar 重建）視為未 refined，LLM refine 自然重跑；
-  缺 digest 的舊 record 亦視為未 refined）。
+- **頂層 key 取代 kind（主上裁示 B，2026-08-13）**：無 ``kind`` 欄位、
+  無 ``schema_version``——``pos``（POS 修正條目，overlay 消費）與
+  ``ner_dict_tags``（NER dict_tags 映射，T06 注入端消費）各自語意自明，
+  kind 是 v12 單檔合一的殘留，已移除。
+- **兩層 API（P1-1）**：``load_corrections`` 只回 on-disk JSON shape；
+  ``ner_dict_tags_for_hanlp`` 是純函數，把 list-of-objects 轉為 HanLP
+  API 層的 tuple dict；``write_corrections`` 只接受 on-disk shape。
+- **revision 語意（P1-2/P1-5）**：每個有效 domain mutation 恰 +1；
+  ``write_corrections`` 僅原子序列化、不 +1；``mark_refined`` 為 metadata
+  記錄、不遞增（alignment 判定靠 ``refined[chapter].revision`` 自帶值）。
+- **身份正規化（P2-3）**：``pos`` 條目 ``target`` 保留 raw token；conflict
+  lookup 用私有 normalized identity（NFKC + casefold）；from-match 仍比
+  raw token。
+- **``.run.lock`` 所有權（P2-2）**：**caller owns ``RunStore.lock()``**；
+  ledger 不自行猜 lock path——寫入前由 caller 取得 lock，ledger 只做原子
+  序列化（``write_json_atomic`` 的原子 replace 不保證 read-modify-write
+  不遺失更新，lock 是 caller 的職責）。
+- **Legacy migration（P0-2，主上 2026-08-13 裁示）**：舊 v12 檔（帶
+  ``entries`` 欄位）load 時 **fail-fast**——``ValueError
+  ("invalid_corrections:legacy_entries_requires_manual_migration")``，
+  不自動猜 N-gram；同時把舊 entries 落成可遷移清單
+  ``state/<book>/nlp/legacy_ner_migration.json``（每條含
+  chapter/text_index/segment_index/token 出處 + target/to），由 T06 讀
+  清單 + sidecar 重建 N-gram。
+
+與 glossary.db 完全解耦：本模組不 import glossary store、不寫入。
 """
 
 from __future__ import annotations
 
 import json
 import os
+import unicodedata
 from datetime import datetime
 from typing import Any
 
 from ..pipeline.runstore import write_json_atomic
 
-#: corrections.json 的 schema 版本。
-LEDGER_SCHEMA_VERSION = 1
+#: legacy NER 遷移清單檔名（load_corrections 遇舊 ``entries`` 時落盤）。
+LEGACY_NER_MIGRATION_FILE = "legacy_ner_migration.json"
+_CORRECTIONS_KEYS = frozenset({"revision", "refined", "pos", "ner_dict_tags"})
 
 
 def _now() -> str:
@@ -60,47 +63,8 @@ def _now() -> str:
 
 
 def empty_corrections() -> dict:
-    """返回空 corrections（檔案缺失時的起點）。"""
-    return {
-        "schema_version": LEDGER_SCHEMA_VERSION,
-        "revision": 0,
-        "refined": {},
-        "entries": [],
-    }
-
-
-def load_corrections(path: str) -> dict:
-    """讀取 corrections；檔案缺失時返回空 corrections。
-
-    檔案存在但內容損壞時拋出錯誤，避免靜默丟失修正 SSOT——缺檔才代表
-    「還沒有修正」。**P1-5：對已存在檔一次嚴格校驗**——schema_version /
-    revision / refined / entries 型別任一不符立即
-    ``ValueError("invalid_corrections:<reason>")``，**不做 setdefault 寬容
-    補值**（此檔是主上人工續修入口，隱性型別漂移會延遲到 overlay 才炸）。
-    """
-    if not os.path.isfile(path):
-        return empty_corrections()
-    with open(path, "r", encoding="utf-8") as f:
-        data = json.load(f)
-    if not isinstance(data, dict):
-        raise ValueError("invalid_corrections:not_object")
-    if data.get("schema_version") != LEDGER_SCHEMA_VERSION:
-        raise ValueError("invalid_corrections:schema_version")
-    revision = data.get("revision")
-    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
-        raise ValueError("invalid_corrections:revision")
-    refined = data.get("refined")
-    if not isinstance(refined, dict):
-        raise ValueError("invalid_corrections:refined")
-    entries = data.get("entries")
-    if not isinstance(entries, list) or any(not isinstance(item, dict) for item in entries):
-        raise ValueError("invalid_corrections:entries")
-    return data
-
-
-def write_corrections(path: str, corrections: dict) -> None:
-    """原子寫入 corrections（``write_json_atomic`` 慣例）。"""
-    write_json_atomic(path, corrections)
+    """返回空 corrections（檔案缺失時的起點；revision 0，無 kind/schema_version）。"""
+    return {"revision": 0, "refined": {}, "pos": [], "ner_dict_tags": []}
 
 
 def _occurrence_key(occ: dict) -> tuple[int, int, int, int]:
@@ -142,6 +106,15 @@ def normalize_occurrences(occurrences: list[Any]) -> list[dict]:
     return out
 
 
+def _normalize_identity(token: str) -> str:
+    """私有 normalized identity（NFKC + casefold，與 glossary matcher 同源）。
+
+    P2-3：conflict lookup 用正規化後的 target；raw token 仍保留於條目，
+    from-match 比 raw token。
+    """
+    return unicodedata.normalize("NFKC", token).casefold()
+
+
 def _append_comment(comment: str, note: str) -> str:
     """把衝突裁定注記附加到既有 comment 之後。"""
     if not comment:
@@ -149,29 +122,177 @@ def _append_comment(comment: str, note: str) -> str:
     return f"{comment}；{note}"
 
 
-def _entry_identity(entry: dict) -> tuple[str | None, str | None]:
-    """返回條目的衝突 identity ``(target, kind)``（同 target+kind 才互斥）。"""
-    target = entry.get("target")
-    kind = entry.get("kind")
-    if not isinstance(target, str) or not isinstance(kind, str):
-        return None, None
-    return target, kind
+def _validate_ner_tag_item(item: Any) -> tuple[list[str], list[str]]:
+    """校驗單條 ner_dict_tags 條目（tokens/tags 等長、非空 token）。
+
+    任一不符拋 ``ValueError("invalid_ner_dict_tags:<reason>")``——這是
+    主上人工續修入口，隱性型別漂移延遲到 HanLP 注入才炸最糟。
+    """
+    if not isinstance(item, dict):
+        raise ValueError("invalid_ner_dict_tags:not_object")
+    tokens = item.get("tokens")
+    tags = item.get("tags")
+    if not isinstance(tokens, list) or any(not isinstance(t, str) or not t for t in tokens):
+        raise ValueError("invalid_ner_dict_tags:tokens")
+    if not isinstance(tags, list) or any(not isinstance(t, str) or not t for t in tags):
+        raise ValueError("invalid_ner_dict_tags:tags")
+    if not tokens:
+        raise ValueError("invalid_ner_dict_tags:empty_tokens")
+    if len(tokens) != len(tags):
+        raise ValueError("invalid_ner_dict_tags:length_mismatch")
+    return tokens, tags
 
 
-def upsert_entry(corrections: dict, entry: dict) -> str:
-    """把一條修正寫入 corrections（revision+1、同 target+kind+occurrence 衝突裁定）。
+def _validate_corrections(data: Any) -> dict:
+    """嚴格校驗 on-disk corrections shape，回傳已驗證物件。"""
+    if not isinstance(data, dict):
+        raise ValueError("invalid_corrections:not_object")
+    if set(data) != _CORRECTIONS_KEYS:
+        raise ValueError("invalid_corrections:keys")
+    revision = data.get("revision")
+    if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
+        raise ValueError("invalid_corrections:revision")
+    refined = data.get("refined")
+    if not isinstance(refined, dict):
+        raise ValueError("invalid_corrections:refined")
+    for record in refined.values():
+        if not isinstance(record, dict):
+            raise ValueError("invalid_corrections:refined_record")
+        kinds = record.get("kinds")
+        if not isinstance(kinds, list) or any(not isinstance(kind, str) for kind in kinds):
+            raise ValueError("invalid_corrections:refined_kinds")
+        record_revision = record.get("revision")
+        if isinstance(record_revision, bool) or not isinstance(record_revision, int):
+            raise ValueError("invalid_corrections:refined_revision")
+        if not isinstance(record.get("source_digest"), str):
+            raise ValueError("invalid_corrections:refined_source_digest")
+        if not isinstance(record.get("updated_at"), str):
+            raise ValueError("invalid_corrections:refined_updated_at")
+    pos = data.get("pos")
+    if not isinstance(pos, list):
+        raise ValueError("invalid_corrections:pos")
+    for entry in pos:
+        _validate_pos_entry(entry)
+    ner_dict_tags = data.get("ner_dict_tags")
+    if not isinstance(ner_dict_tags, list):
+        raise ValueError("invalid_corrections:ner_dict_tags")
+    for item in ner_dict_tags:
+        _validate_ner_tag_item(item)
+    return data
 
-    衝突規則（同 store.py upsert_term 模式）：同 ``target`` 且同 ``kind``
-    且 occurrence 重疊的既有條目，confidence 高者勝——勝者保留重疊
-    occurrence，敗者移除重疊 occurrence（若清空則整條移除），並在敗者
-    comment 記注記。
 
-    Parameters
-    ----------
-    corrections: 被就地更新的 corrections dict（單檔、POS+NER 合一）。
-    entry: 新修正條目（含 kind/target/to/from/occurrences/scope/
-        confidence/comment/source/updated_at）。``from`` 為現標注
-        （**P1-1：pos 與 ner 皆必填**——NER 只能改既有 span 型別）。
+def _validate_pos_entry(entry: Any) -> None:
+    """校驗持久化 POS 條目，避免 overlay 讀取時才因型別錯誤失敗。"""
+    if not isinstance(entry, dict):
+        raise ValueError("invalid_corrections:pos_entry")
+    for field in ("target", "to", "from"):
+        if not isinstance(entry.get(field), str) or not entry[field]:
+            raise ValueError(f"invalid_corrections:pos_{field}")
+    if entry.get("scope") not in ("global", "local"):
+        raise ValueError("invalid_corrections:pos_scope")
+    confidence = entry.get("confidence")
+    if (
+        isinstance(confidence, bool)
+        or not isinstance(confidence, (int, float))
+        or not 0 <= confidence <= 1
+    ):
+        raise ValueError("invalid_corrections:pos_confidence")
+    occurrences = entry.get("occurrences")
+    if not isinstance(occurrences, list):
+        raise ValueError("invalid_corrections:pos_occurrences")
+    try:
+        for occurrence in occurrences:
+            _occurrence_key(occurrence)
+    except TypeError as error:
+        raise ValueError("invalid_corrections:pos_occurrence") from error
+
+
+def load_corrections(path: str) -> dict:
+    """讀取 corrections；檔案缺失時返回空 corrections。
+
+    檔案存在但內容損壞時拋出錯誤，避免靜默丟失修正 SSOT——缺檔才代表
+    「還沒有修正」。**P1-5：對已存在檔一次嚴格校驗**——``revision /
+    refined / pos / ner_dict_tags`` 型別任一不符立即
+    ``ValueError("invalid_corrections:<reason>")``，**不做 setdefault 寬容
+    補值**（此檔是主上人工續修入口，隱性型別漂移會延遲到 overlay 才炸）。
+
+    **Legacy migration（P0-2）**：偵測到舊 v12 ``entries`` 欄位 →
+    fail-fast 報 ``invalid_corrections:legacy_entries_requires_manual_migration``
+    + 落 ``legacy_ner_migration.json`` 遷移清單（**不自動猜 N-gram**，
+    T06 負責 sidecar 重建）。舊 NER entry 只存 target/from/to/occurrence，
+    缺 N-gram context 無法安全轉換。此路徑會寫入遷移清單，呼叫方**必須**持有
+    ``RunStore.lock()``；ledger 不自行猜測 lock path。
+    """
+    if not os.path.isfile(path):
+        return empty_corrections()
+    with open(path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+    if not isinstance(data, dict):
+        raise ValueError("invalid_corrections:not_object")
+    if "entries" in data:
+        _write_legacy_migration(path, data)
+        raise ValueError(
+            "invalid_corrections:legacy_entries_requires_manual_migration"
+        )
+    return _validate_corrections(data)
+
+
+def _write_legacy_migration(path: str, data: dict) -> None:
+    """把舊 v12 ``entries`` 落成遷移清單（fail-fast 的伴隨產物）。
+
+    清單檔與 corrections 同目錄（``state/<book>/nlp/legacy_ner_migration.json``），
+    每條保留完整舊條目（含 chapter/text_index/segment_index/token 出處 +
+    target/from/to），供 T06 讀清單 + sidecar 重建 N-gram。原子寫、可重跑。
+    """
+    migration_path = os.path.join(os.path.dirname(path), LEGACY_NER_MIGRATION_FILE)
+    write_json_atomic(
+        migration_path,
+        {"entries": list(data.get("entries") or [])},
+    )
+
+
+def write_corrections(path: str, corrections: dict) -> None:
+    """原子寫入 corrections（``write_json_atomic`` 慣例）。
+
+    **不遞增 revision**（revision 語意：mutation 才 +1，write 僅原子序列化）。
+    """
+    write_json_atomic(path, _validate_corrections(corrections))
+
+
+def ner_dict_tags_for_hanlp(corrections: dict) -> dict[tuple[str, ...], tuple[str, ...]]:
+    """純函數：把 on-disk list-of-objects 轉為 HanLP API 層 tuple dict。
+
+    ``[{"tokens": [...], "tags": [...]}]`` →
+    ``{(前詞1, 前詞2, 秀一くん): (O, O, S-PERSON)}``——key/value 皆等長
+    tuple，供 T06 注入 ``pipe.tasks["ner/..."].dict_tags``。
+
+    **逐條驗證 tokens/tags（共用 ``_validate_ner_tag_item``：非空、等長、字串，
+    違規拋 ``invalid_ner_dict_tags:*``）、不落盤**（兩層 API：load 已嚴格校驗
+    on-disk shape；此函式只做形狀轉換 + 逐條驗證）。
+    """
+    out: dict[tuple[str, ...], tuple[str, ...]] = {}
+    for item in corrections.get("ner_dict_tags", []) or []:
+        tokens, tags = _validate_ner_tag_item(item)
+        out[tuple(tokens)] = tuple(tags)
+    return out
+
+
+def upsert_pos(
+    corrections: dict,
+    entry: dict,
+) -> str:
+    """把一條 POS 修正寫入 ``corrections["pos"]``（revision+1、衝突裁定）。
+
+    ``entry`` 為 on-disk pos 條目形狀（**無 kind**）：``{target, to, from,
+    occurrences, scope, confidence, comment, source?, updated_at?}``。
+
+    衝突規則（同 store.py upsert_term 模式）：identity = ``(target, scope,
+    occurrence)``（kind 已移除，頂層 ``pos`` 陣列即 POS 通道）——同
+    normalized target（NFKC + casefold，P2-3）且同 scope 且 occurrence
+    重疊的既有條目，confidence 高者勝——勝者保留重疊 occurrence，敗者
+    移除重疊 occurrence（若清空則整條移除），並在敗者 comment 記注記。
+    不同 occurrence 各自保留；global 與 local 同 target 各自保留（overlay
+    消費端以 local 優先的語意屬 T03/T09）。
 
     Returns
     -------
@@ -179,18 +300,45 @@ def upsert_entry(corrections: dict, entry: dict) -> str:
         ``"written"``（已寫入）／``"dropped"``（occurrence 全數被更高
         confidence 條目壓制，未寫入）。
     """
-    entries = corrections.setdefault("entries", [])
+    if not isinstance(entry, dict):
+        raise ValueError("invalid_pos_entry:not_object")
+    target = entry.get("target")
+    to_tag = entry.get("to")
+    from_tag = entry.get("from")
+    scope = entry.get("scope")
+    if not isinstance(target, str) or not target:
+        raise ValueError("invalid_pos_entry:target")
+    if not isinstance(to_tag, str) or not to_tag:
+        raise ValueError("invalid_pos_entry:to")
+    if not isinstance(from_tag, str) or not from_tag:
+        raise ValueError("invalid_pos_entry:from")  # P1-1：pos from 必填
+    if scope not in ("global", "local"):
+        raise ValueError("invalid_pos_entry:scope")
     occurrences = normalize_occurrences(entry.get("occurrences") or [])
     if not occurrences:
         return "dropped"
-    entry = dict(entry, occurrences=occurrences)
 
-    target, kind = _entry_identity(entry)
+    confidence = float(entry.get("confidence", 0.0))
+    if not 0 <= confidence <= 1:
+        raise ValueError("invalid_pos_entry:confidence")
+    entry = dict(
+        entry,
+        occurrences=occurrences,
+        confidence=confidence,
+        comment=str(entry.get("comment") or ""),
+        source=str(entry.get("source") or ""),
+        updated_at=str(entry.get("updated_at") or _now()),
+    )
+
+    target_identity = _normalize_identity(target)
+    pos = corrections.setdefault("pos", [])
     new_keys = {_occurrence_key(occ) for occ in occurrences}
     candidates = [
         candidate
-        for candidate in entries
-        if candidate.get("target") == target and candidate.get("kind") == kind
+        for candidate in pos
+        if isinstance(candidate, dict)
+        and _normalize_identity(str(candidate.get("target") or "")) == target_identity
+        and candidate.get("scope") == scope
     ]
     remaining: list[dict] = list(occurrences)
     mutated = False
@@ -200,9 +348,13 @@ def upsert_entry(corrections: dict, entry: dict) -> str:
         overlap = new_keys & cand_keys
         if not overlap:
             continue
-        if entry.get("confidence", 0.0) >= candidate.get("confidence", 0.0):
+        if confidence >= float(candidate.get("confidence", 0.0)):
             # 新條目勝：從候選移除重疊 occurrence
-            survived = [occ for occ in cand_occurrences if _occurrence_key(occ) not in overlap]
+            survived = [
+                occ
+                for occ in cand_occurrences
+                if _occurrence_key(occ) not in overlap
+            ]
             if survived:
                 candidate["occurrences"] = survived
                 candidate["comment"] = _append_comment(
@@ -211,7 +363,7 @@ def upsert_entry(corrections: dict, entry: dict) -> str:
                 )
             else:
                 # 候選整條被取代 → 在勝者 comment 記審計注記（低者已移除）
-                entries.remove(candidate)
+                pos.remove(candidate)
                 entry["comment"] = _append_comment(
                     entry.get("comment", ""),
                     f"取代 confidence {candidate.get('confidence')} 的舊修正（{_now()}）",
@@ -225,7 +377,40 @@ def upsert_entry(corrections: dict, entry: dict) -> str:
         if mutated:
             corrections["revision"] = int(corrections.get("revision", 0)) + 1
         return "dropped"
-    entries.append(dict(entry, occurrences=remaining))
+    pos.append(dict(entry, occurrences=remaining))
+    corrections["revision"] = int(corrections.get("revision", 0)) + 1
+    return "written"
+
+
+def upsert_ner_dict_tag(
+    corrections: dict,
+    tokens: list[str],
+    tags: list[str],
+) -> str:
+    """把一條 NER dict_tags 寫入 ``corrections["ner_dict_tags"]``。
+
+    identity = ``tuple(tokens)``（N-gram key，與 HanLP ``dict_tags`` 同形狀）：
+
+    - 同 tokens + 同 tags → ``"unchanged"``（不 mutation、revision 不 +1）；
+    - 同 tokens + 不同 tags → **保留既有**、回傳 ``"conflict"``（revision
+      不 +1——dict_tags 純覆寫，衝突由人工續修入口決定）；
+    - 成功寫入（新增）→ ``"written"``、revision +1。
+
+    on-disk 固定 ``{"tokens": [...], "tags": [...]}``，不帶
+    confidence/provenance/kind。空 token / 長度不符 → 明確錯誤。
+    """
+    tokens, tags = _validate_ner_tag_item({"tokens": tokens, "tags": tags})
+    key = tuple(tokens)
+    value = tuple(tags)
+    ner_dict_tags = corrections.setdefault("ner_dict_tags", [])
+    for item in ner_dict_tags:
+        if not isinstance(item, dict):
+            continue
+        if tuple(item.get("tokens") or []) == key:
+            if tuple(item.get("tags") or []) == value:
+                return "unchanged"
+            return "conflict"
+    ner_dict_tags.append({"tokens": list(tokens), "tags": list(tags)})
     corrections["revision"] = int(corrections.get("revision", 0)) + 1
     return "written"
 
@@ -240,11 +425,14 @@ def mark_refined(
 ) -> None:
     """記錄一章的 refine provenance（kinds 合併；revision 為當前 corrections revision）。
 
-    ``refined[chapter]`` 是「該章已跑到哪個 revision、涵蓋哪些 kinds、
-    對應哪個 sidecar digest」的 SSOT，refine 層冪等判斷（prepare-nlp
-    全書 pass）使用。**P1-2**：``source_digest`` 為本次 refine 所依的
-    sidecar raw digest——源文變更（HanLP 重跑 sidecar、digest 變）後，
-    舊 record 不匹配 → 視為未 refined → LLM refine 重跑。
+    ``refined[chapter]`` 固定 shape ``{"kinds": [...], "revision": N,
+    "source_digest": "...", "updated_at": "..."}``（**KEEP kinds**，既有
+    consumer 依賴；P2-1 定案）。**P1-2**：``source_digest`` 為本次 refine
+    所依的 sidecar raw digest——源文變更（HanLP 重跑 sidecar、digest 變）
+    後，舊 record 不匹配 → 視為未 refined → LLM refine 重跑。
+
+    **不遞增 revision**（metadata 記錄；alignment 判定靠
+    ``refined[chapter].revision`` 自帶值）。
     """
     kinds = sorted(set(kinds))
     if not kinds:
@@ -289,56 +477,25 @@ def is_refined(
 def list_low_confidence(corrections: dict, threshold: float) -> list[dict]:
     """返回待人工檢視的低 confidence 條目（``review-nlp --show-low`` 用）。
 
-    v12：無 ``applied`` 欄位，以 ``confidence < threshold`` 判定——門檻
-    調整後漏列/多列都自然跟著 threshold 走。
+    **只掃 ``pos``**（REDESIGN：NER 走 dict_tags 無 confidence 語意——
+    ``ner_dict_tags`` 是等長 tuple 映射，全注入、無門檻過濾）。以
+    ``confidence < threshold`` 判定——門檻調整後漏列/多列自然跟著走。
     """
     return [
         entry
-        for entry in corrections.get("entries", [])
+        for entry in corrections.get("pos", [])
         if entry.get("confidence", 0.0) < threshold
     ]
-
-
-def to_dict_tags_projection(
-    corrections: dict,
-    *,
-    threshold: float = 0.9,
-) -> dict[str, str]:
-    """從 corrections 生成 HanLP ``dict_tags`` 投影（T06 注入通道的基底映射）。
-
-    只取 ``scope=global`` 且 ``confidence >= threshold`` 的條目（低
-    confidence 不套用的語意與 overlay 一致）；同 target 多條時保留首見
-    （corrections 順序穩定、確定性）。local 條目不入投影。
-
-    **投影形狀（主上 2026-08-12 定案，見 flow-diagrams.md 圖 2「T06
-    dict_tags 投影契約」）**：本函式回傳的 ``word→tag`` 純映射是 POS 通道
-    的直接形狀（value = pos tag）；**NER 通道須在此基底上再轉 BMESO +
-    N-gram key**——key 為 ``tuple``（2 prefix + target 或 target + 2
-    suffix）、value 為等長 BMESO tag tuple（如 ``{('前1','前2','實體詞'):
-    ('O','O','S-TYPE')}``），由 T06 依 scope=global 的 ner 條目組裝。
-    """
-    projection: dict[str, str] = {}
-    for entry in corrections.get("entries", []):
-        if entry.get("scope") != "global":
-            continue
-        if entry.get("confidence", 0.0) < threshold:
-            continue
-        target = entry.get("target")
-        tag = entry.get("to")
-        if isinstance(target, str) and target and isinstance(tag, str) and tag:
-            projection.setdefault(target, tag)
-    return projection
-
-
 __all__ = [
-    "LEDGER_SCHEMA_VERSION",
+    "LEGACY_NER_MIGRATION_FILE",
     "empty_corrections",
     "is_refined",
     "list_low_confidence",
     "load_corrections",
     "mark_refined",
+    "ner_dict_tags_for_hanlp",
     "normalize_occurrences",
-    "to_dict_tags_projection",
-    "upsert_entry",
+    "upsert_ner_dict_tag",
+    "upsert_pos",
     "write_corrections",
 ]

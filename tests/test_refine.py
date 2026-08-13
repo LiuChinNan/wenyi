@@ -156,8 +156,8 @@ class TestRefineChapter(unittest.TestCase):
         fixes = refiner.refine_chapter(_chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos"], 0.9)
         self.assertEqual(fixes, [])
 
-    def test_ner_from_null_rejected(self):
-        """P1-1：ner 的 from 必填——修正只能改既有 span 型別，from:null 直接 RefineOutputError。"""
+    def test_ner_proposal_rejected_before_persistence(self):
+        """NER proposal 屬 T08 workflow；POS-only refiner 明確拒絕整批。"""
         payload = json.dumps(
             {
                 "fixes": [
@@ -179,7 +179,7 @@ class TestRefineChapter(unittest.TestCase):
         )
         refiner = PosNerRefiner(FakeClient(handler=lambda m, t, j: payload), _cfg())
         fixes = refiner.refine_chapter(
-            _chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos", "ner"], 0.9
+            _chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos"], 0.9
         )
         self.assertEqual(fixes, [])
 
@@ -288,9 +288,9 @@ class TestApplyFixes(unittest.TestCase):
         )
         self.assertEqual(len(applied), 1)
         self.assertEqual(low_conf, [])
-        self.assertEqual(len(corrections["entries"]), 1)
-        entry = corrections["entries"][0]
-        self.assertEqual(entry["kind"], "pos")
+        self.assertEqual(len(corrections["pos"]), 1)
+        entry = corrections["pos"][0]
+        self.assertNotIn("kind", entry)  # REDESIGN：pos 條目無 kind
         self.assertEqual(entry["to"], "NR")
         self.assertEqual(entry["source"], "prepare-nlp")
         self.assertNotIn("applied", entry)  # v12：無 applied 欄位
@@ -322,7 +322,7 @@ class TestApplyFixes(unittest.TestCase):
         )
         self.assertEqual(applied, [])
         self.assertEqual(len(low_conf), 1)
-        self.assertEqual(corrections["entries"][0]["confidence"], 0.7)
+        self.assertEqual(corrections["pos"][0]["confidence"], 0.7)
 
     def test_from_mismatch_skips(self):
         corrections = _corrections()
@@ -350,7 +350,7 @@ class TestApplyFixes(unittest.TestCase):
         )
         self.assertEqual(applied, [])
         self.assertEqual(low_conf, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
 
     def test_target_mismatch_skips(self):
         """POS fix 的 target 必須匹配 occurrence token，防止錯詞覆寫。"""
@@ -379,7 +379,7 @@ class TestApplyFixes(unittest.TestCase):
         )
         self.assertEqual(applied, [])
         self.assertEqual(low_conf, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
 
     def test_negative_token_skips(self):
         """負 token index 不得利用 Python 負索引改寫段尾標注。"""
@@ -402,7 +402,7 @@ class TestApplyFixes(unittest.TestCase):
             source_digest="abc",
         )
         self.assertEqual(applied, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
 
     def test_to_equals_from_skips(self):
         corrections = _corrections()
@@ -429,7 +429,7 @@ class TestApplyFixes(unittest.TestCase):
             source_digest="abc",
         )
         self.assertEqual(applied, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
 
     def test_kinds_filter(self):
         """kinds=["pos"] 時 ner fix 被忽略（apply 層防禦）。"""
@@ -457,7 +457,7 @@ class TestApplyFixes(unittest.TestCase):
             source_digest="abc",
         )
         self.assertEqual(applied, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
 
     def test_text_index_mismatch_skips(self):
         corrections = _corrections()
@@ -521,13 +521,13 @@ class TestApplyFixes(unittest.TestCase):
             fixes,
             corrections,
             chapter=3,
-            kinds=["pos", "ner"],
+            kinds=["pos"],
             confidence_upper=0.9,
             source="review-nlp",
             mark_refined=False,
             source_digest="abc",
         )
-        self.assertFalse(ledger.is_refined(corrections, 3, ["pos", "ner"], source_digest="abc"))
+        self.assertFalse(ledger.is_refined(corrections, 3, ["pos"], source_digest="abc"))
 
     def test_empty_fixes_still_marks_refined_full_pass(self):
         corrections = _corrections()
@@ -543,12 +543,8 @@ class TestApplyFixes(unittest.TestCase):
         )
         self.assertTrue(ledger.is_refined(corrections, 3, ["pos"], source_digest="abc"))
 
-    def test_ner_fix_writes_single_corrections(self):
-        """v12：pos 與 ner 修正寫同一 corrections 檔（kind 區分）。
-
-        P1-1 語意：NER 只能改既有 span 型別——from 必須等於現 span 型別
-        （此處 架空公司 被誤標為 LOCATION → 改為 ORGANIZATION）。
-        """
+    def test_ner_proposal_is_explicitly_skipped_by_pos_only_apply(self):
+        """NER proposal 屬 T08；POS-only apply 不持久化它。"""
         corrections = _corrections()
         segments = annotate_text_indices(
             [
@@ -578,56 +574,14 @@ class TestApplyFixes(unittest.TestCase):
             fixes,
             corrections,
             chapter=3,
-            kinds=["pos", "ner"],
-            confidence_upper=0.9,
-            source="review-nlp",
-            source_digest="abc",
-        )
-        self.assertEqual(len(applied), 1)
-        self.assertEqual(len(corrections["entries"]), 1)
-        entry = corrections["entries"][0]
-        self.assertEqual(entry["kind"], "ner")
-        self.assertEqual(entry["to"], "ORGANIZATION")
-
-    def test_ner_fix_from_mismatch_not_written(self):
-        """P1-1：ner from 不等於現 span 型別 → from-match 失敗 → 不寫。"""
-        corrections = _corrections()
-        segments = annotate_text_indices(
-            [
-                {
-                    "index": 17,
-                    "tok": ["架空公司", "は"],
-                    "pos": ["NR", "P"],
-                    "ner": [["架空公司", "ORGANIZATION", 0, 4]],
-                }
-            ],
-            [17, 18],
-        )
-        fixes = [
-            {
-                "kind": "ner",
-                "target": "架空公司",
-                "from": "LOCATION",  # 現標注是 ORGANIZATION → 不匹配
-                "to": "PERSON",
-                "occurrences": [{"chapter": 3, "text_index": 0, "segment_index": 17, "token": 0}],
-                "scope": "local",
-                "confidence": 0.95,
-                "comment": "",
-            }
-        ]
-        applied, low_conf = apply_fixes(
-            segments,
-            fixes,
-            corrections,
-            chapter=3,
-            kinds=["pos", "ner"],
+            kinds=["pos"],
             confidence_upper=0.9,
             source="review-nlp",
             source_digest="abc",
         )
         self.assertEqual(applied, [])
-        self.assertEqual(low_conf, [])
-        self.assertEqual(corrections["entries"], [])
+        self.assertEqual(corrections["pos"], [])
+
 
 
 if __name__ == "__main__":

@@ -142,7 +142,7 @@ def aggregate_chapter(segments: list[dict]) -> dict:
     只依「名詞類標籤前綴」與「NER 實體存在與否」判斷，不硬編碼標籤名。
     輸出欄位：nouns[].surface/occurrence_count, entities[].surface/label/occurrence_count。
 
-    module-level 供 overlay（``refine.apply_pos_ner_overlay``）在修正後
+    module-level 供 overlay（``refine.apply_pos_overlay``）在修正後
     重聚 lexical_evidence 使用（sidecar 投影一致性）；HanLPRunner 方法委託。
     """
     nouns: Counter[str] = Counter()

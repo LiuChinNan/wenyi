@@ -64,7 +64,7 @@ from ..nlp import (
     HanLPRunner,
     UnsupportedLanguageError,
     analyzer_id_for,
-    apply_pos_ner_overlay,
+    apply_pos_overlay,
     load_corrections,
     nlp_digest_for,
 )
@@ -414,7 +414,7 @@ class Orchestrator:
         （既有 config，默认 6）。窗口含自己 + 前 N 段标注——标注第 k 段变
         → digest[k..k+N] 变、digest[k-1] 不变（只 +N 语意，主上裁示）。
 
-        overlay 输入使用 ``apply_pos_ner_overlay`` 的 POS 子集（refine.py 的
+        overlay 输入使用 ``apply_pos_overlay``（refine.py 的
         既有纯函数）：POS corrections 变 → overlay 变 → digest 变 → 重译窗口。
         NER 不走 overlay；其修正已由 T06 的 HanLP ``dict_tags`` 重跑写入 raw
         sidecar，进而通过 sidecar 的 ``ner`` 数据参与戳记计算。
@@ -434,15 +434,12 @@ class Orchestrator:
             return None
         text_segs = chapter.text_segments
         corrections = load_corrections(store.nlp_corrections_path)
-        # REDESIGN 契约：overlay 只消费 POS。NER 修正属于 HanLP dict_tags 通道，
-        # 已在 prepare-nlp 重跑时写入 raw sidecar；不得在消费端再次覆盖。
-        pos_corrections = dict(corrections)
-        pos_corrections["entries"] = [
-            entry for entry in corrections.get("entries", []) if entry.get("kind") == "pos"
-        ]
-        overlay = apply_pos_ner_overlay(
+        # REDESIGN 契约：overlay 只消费 POS（`corrections["pos"]`，T05 结构 B）。
+        # NER 修正属于 HanLP dict_tags 通道，已在 prepare-nlp 重跑时写入 raw
+        # sidecar；不得在消费端再次覆盖（契约 3，无 NER overlay）。
+        overlay = apply_pos_overlay(
             sidecar,
-            pos_corrections,
+            corrections,
             threshold=self.config.nlp.confidence_upper,
             text_segment_indices=[s.index for s in text_segs],
         )

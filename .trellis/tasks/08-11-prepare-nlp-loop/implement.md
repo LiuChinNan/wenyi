@@ -59,6 +59,12 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
 > corrections 單檔、POS overlay、refined 綁 digest）沿用不重列。
 
 ### RD-1 corrections 資料層結構（契約 5，T05）
+
+> **主上原話（master-quotes §5，一字不改）**：「2. why kind 欄位? keep pos / ner
+> key as hint?」「1. OK, keep only one from or like state/**/ch*.json keep only
+> digest」→ 頂層 key 取代 kind、只 POS 保留 from。
+> 決策表連結：prd.md 契約 5（原話全文 + 演進）+ flow-diagrams.md 契約 5 段。
+
 - [ ] corrections 結構改**頂層 `pos` 陣列 + `ner_dict_tags` 對映**，取代
   `entries 帶 kind`（契約 5）；`kind` 欄位移除（頂層 key 當 hint）
   `[DEPRECATED by REDESIGN（2026-08-13）]`：v12 Phase 1「corrections.json 單檔
@@ -70,10 +76,38 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   array-as-key 亦無效 JSON，舊「`{"["前詞1"...]": [...]}`」提案作廢。）
 - [ ] `pos` 條目保留 `{target, from, to, occurrences, scope, confidence, comment,
   source, updated_at}`（去 kind）；from 保留（契約 4）。
+- [ ] **POS-only overlay 收斂（P1-6）**：資料 API 收斂為
+  `apply_pos_overlay(sidecar, corrections, *, threshold, text_segment_indices)`；
+  **函式內只讀 `corrections["pos"]`**；caller **禁止自行篩 `entries`**
+  （orchestrator.py:439-442 現行手動 `filter kind==pos` 應被取代）；`text_segment_indices`
+  列為**必要參數**（見 RD-4）。
+- [ ] **legacy migration（P1-7 + 主上 2026-08-13 定案：禁止「或捨棄」，T05 職責）**：
+  load 偵測 legacy `entries`（含 `kind`）→ **fail-fast** 報錯
+  `invalid_corrections:legacy_entries_requires_manual_migration`（**不自動猜
+  N-gram**）+ **落遷移清單** `state/<book>/nlp/legacy_ner_migration.json`
+  （每條含出處欄位：`occurrence`/`target`/`from`/`to`/原 `occurrences`）；
+  **原子備份**（時間戳副本）+ **可重跑**（冪等，重跑不重複）+ **測試 fixtures**
+  （legacy entries 與遷移後結構皆有用例）。候選重建與人工 review 寫入屬 T06（RD-2）。
 - [ ] 驗證：`tests/test_corrections.py` 全綠 + 新增頂層 pos/ner_dict_tags 結構
-  用例；舊 `entries 帶 kind` 檔遷移用例。
+  用例；舊 `entries 帶 kind` 檔 → fail-fast 報錯 + 落清單（非靜默轉換）用例。
 
 ### RD-2 NER dict_tags 注入端（契約 3，T06）
+
+> **主上原話（master-quotes §4/§6，一字不改）**：「FUCK, can you reference HanLP
+> usage, don't guess and adding suck keys usless. ... It's only `ner.dict_tags =
+> {('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`」「dict_tags is N-gram to target
+> NER. better **2 prefix + target NER** 或 **target NER + 2 suffix**」。
+> 決策表連結：prd.md 契約 3 + flow-diagrams.md 契約 3 段。
+
+- [ ] **A 案演進鏈（主上 2026-08-13，出處 HANDOFF_0813_1808:54-61,164-171）**：
+  dict identity（手動白名單 + corrections `ner_dict_tags` 的 revision/hash）併入
+  `analyzer_id_for` 複合身分——**復活 v9 被丟掉的「失效鏈」**：dict 變 →
+  analyzer_id 變 → sidecar 重標註 → NER 變 → nlp_digest 變 → 只重譯失效窗口。
+  v12 曾因「refined digest 只判 LLM 是否重跑 refine」而讓 dict 變動不觸發重譯，
+  A 案把「NLP 標注變 → 該句失效」重新接回 translator（主上引爆點：
+  「改了斷句，不重譯，如何 apply new NER & new zh_TW OUTPUT?」）。
+  實測出處：tests/test_nlp_digest.py:407-427（`digest_map is None` 重現三 consumer
+  斷鏈）；runner.py:97-136,174-237（`analyzer_id_for` 已接受 dict_identity 參數）。
 - [ ] T06 實作 NER dict_tags 注入：手動白名單 + corrections `ner_dict_tags` 合流
   → 注入 MTL pipe ner task（`pipe.tasks["ner/..."].dict_tags = {...}`）。
 - [ ] key = N-gram tuple（2 prefix + target 或 target + 2 suffix）；value = 等長
@@ -83,21 +117,61 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   仍僅 HanLP runner**（sidecar 只讀 raw 契約不破）。**無 NER overlay**。
 - [ ] `_PIPE_CACHE` key 納入 dict 身份（REDESIGN 後 NER dict_tags 全走，此為
   硬需求，防跨書污染）。
+- [ ] **dict identity 端到端契約（P0-3，T06，必閉合）**：定唯一
+  `resolve_ner_dict_state(store) -> (dict_tags, dict_identity)`；**同一
+  `dict_identity` 傳入三 consumer**：① `HanLPRunner(..., dict_identity=...)`
+  （orchestrator.py:694-697 現未傳）；② `_load_lexical_evidence`
+  （:403-405）；③ `_nlp_digest_map`（:427-431）。**實測缺口**：
+  tests/test_nlp_digest.py:407-427 重現 `digest_map is None`（19 passed 但仍斷言
+  None）。**接受準則**：改 dict → sidecar 重跑 → 三 consumer 皆以同一 identity
+  判有效 → digest 變 → 僅 `k..k+N` 重譯（非 None）。
+- [ ] **手動 NER 白名單（P2-4，T06）**：path =
+  `state/<book>/nlp/ner_dict_tags.manual.json`（同 dict_tags 形狀，on-disk
+  list-of-objects）。**merge rule**：manual-over-generated（同 key manual 勝）/
+  conflict error（manual 內重複 key → 報錯）/ **canonical sort**（合流後 canonical
+  bytes 排序）。**identity hash 涵蓋 canonical bytes**（manual + generated 合流後
+  canonical 序列之 hash，供 analyzer_id dict 段共用）。
 - [ ] 驗證：改 dict_tags → 重跑 prepare-nlp → sidecar NER 標注變 + source_digest
-  不變（源文未變，僅標注變）。
+  不變（源文未變，僅標注變）；`resolve_ner_dict_state` 回傳 identity 與三 consumer
+  實測一致（非 None）。
 
 ### RD-3 review-nlp 產出分流（契約 3/5，T08）
-- [ ] 修 **POS** → `pos` 條目（overlay 消費，保留 from，契約 4）。
+
+> **主上原話（master-quotes §10，一字不改）**：「Use `review-nlp` command to
+> review/refine POS /NER by chapter or by stance with arg to override confidence
+> level upper.」
+> **狀態**：**目標 = NER output**（修 NER → 產 `ner_dict_tags`）；**現碼 = POS-only**
+> （T08 當前 `kinds=["pos"]`，NER pipeline 未落地）；**解除條件 = NER
+> parser/validator/test 完成**——在此之前，下列 NER 步驟皆為 target 契約，勿視為
+> 現有。決策表連結：prd.md 契約 3/5 + flow-diagrams.md 契約 3/5 段。
+
+- [ ] 修 **POS** → `pos` 條目（overlay 消費，保留 from，契約 4）。`[CURRENT：POS
+  已落地]`
 - [ ] 修 **NER** → 產 **`ner_dict_tags`**（dict_tags 形式，契約 3），不再產
   `kind=ner` 的 corrections 條目 `[DEPRECATED by REDESIGN（2026-08-13）]`。
+  `[TARGET：NER parser/validator/test 完成後才落地]`
 - [ ] 修 NER 後提示/觸發 prepare-nlp 重跑（dict_tags 注入 sidecar 才有生效）。
 - [ ] 驗證：`review-nlp` 修 NER → corrections 產 `ner_dict_tags`；重跑
   prepare-nlp → sidecar NER 變。
 
 ### RD-4 translator 接線 + nlp_digest（契約 2/6，T09）
+
+> **主上原話（master-quotes §3/§8，一字不改）**：「TOK / POS / NER 的 per santance
+> output 要跟 source santance 一起餵給 LLM translator，以增進翻譯正確率」
+> 「3. Fix and make sure nlp_digest 是「翻譯輸入戳記」 in upcoming tasks」。
+> 決策表連結：prd.md 契約 2/6 + flow-diagrams.md 契約 6 段（owner/status/驗收矩陣）。
+
 - [ ] T09 吃 sidecar（**NER 已 dict 修正後標注**）+ **POS overlay 即時純函數**
-  （`apply_pos_ner_overlay(sidecar, corrections, threshold=config.nlp.confidence_upper)`）
-  → `$nlp_annotations` 區塊；無 sidecar → None 原路退化。
+  （`apply_pos_overlay(sidecar, corrections, *, threshold=config.nlp.confidence_upper,
+  text_segment_indices=[...])`，P1-6）→ `$nlp_annotations` 區塊；無 sidecar → None
+  原路退化。
+- [ ] **batch-scope 對齊（P0-4，T09，防「改後段污染前段」）**：T09 依**目前 batch
+  的 `Segment.index`** 取 sidecar rows，**只 render 該 batch** 的標注——**禁止
+  chapter 級全載**（08-12-translator-nlp-consume/implement.md:50-65 現規劃 chapter
+  級 `_load_overlay_annotations`，與此衝突，改 batch 級）。**digest 與 prompt 以
+  相同 stance 序列為 SSOT**（digest.py:50-81 涵蓋 `[i-N..i]`）——prompt 注入的
+  stance 序須與 digest 計算的 stance 序一致。**測試**：改後段 annotation 不得改
+  前段 batch prompt/digest。
 - [ ] **nlp_digest per stance 接線（契約 6）**：`nlp_digest[i] = sha256(analyzer_id +
   overlay後標注[i-N..i])`，N = **`pipeline.rolling_context_segments`**（預設 6，
   不新增 key，主上裁示 2026-08-13）。
@@ -106,7 +180,8 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
 - [ ] （不新增 `nlp.retranslate_context_sentences` config key；沿用既有
   `pipeline.rolling_context_segments`）
 - [ ] 驗證：改 NER dict → 重跑 prepare-nlp → sidecar NER 變 → digest 變 →
-  只重譯失效窗口（其餘原譯保留）；改 POS corrections → overlay 變 → 同 window。
+  只重譯失效窗口（其餘原譯保留）；改 POS corrections → overlay 變 → 同 window；
+  **改後段 annotation → 前段 batch prompt/digest byte 不變（batch-scope 對齊）**。
 
 **RD-4 決策 Why（為何 N = `pipeline.rolling_context_segments`，勿當隨手設的常數）**：
 - N 是三階段演進的最終裁示（master-quotes §7）：初議 -N..+N → 改議只 +N →
@@ -120,6 +195,13 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
 - 所有權：**計算/寫入屬 T04，T09 只對接**（P1 統一，見 prd REDESIGN 影響面表）。
 
 ### RD-5 EOS 降級 + 語義擴散不可得（契約 7，T04）
+
+> **主上原話（master-quotes §9，一字不改）**：「『\u3000 是排版字符（小段落分隔 ≈
+> 重排 <br/>），無關翻譯語義……排版線索要保留（重排資產），不是丟棄』」——EOS 降級
+> 的目標是**保留排版線索**，不是純句界優化；語義擴散（SDP/coref/SRL/AMR/STS）依
+> 主上「空想 error 不參與決策」僅限實測可行的做法（見下方 Why）。
+> 決策表連結：prd.md 契約 7 + flow-diagrams.md 附錄（EOS/排版線索）。
+
 - [ ] EOS 降為「長段細分」可選優化（非核心，不綁首版）；`--sentence` 用
   segment_ref（不改）。
 - [ ] 語義擴散（SDP/coref/SRL/AMR/STS）：HanLP 2.1.3 無 ja 模型（實測 introspect）
@@ -134,6 +216,23 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   修正——這是「避免全書重翻」（主上核心約束）下的權衡，非疏漏。
 
 ### RD-6 收斂與回歸
+
+> **主上原話（master-quotes §1，一字不改）**：「NLP 初稿一點都不重要。LLM REVIEW
+> 修過才 80 分，我還能續修才重要，才 100 分。」——收斂判準服務「主上續修」，不
+> 是服務一次跑完。
+>
+> **RD-6 狀態拆解（防未來 AI 重做 ledger）**：
+> - **T05 已完成（ledger.py schema-B APIs + tests 落地）**：`load_corrections` /
+>   `upsert_pos` / `upsert_ner_dict_tag` / `ner_dict_tags_for_hanlp` + legacy/NER/
+>   roundtrip tests（見 T05 AC 已勾項）——**不要再重做 corrections 資料層**。
+> - **T06 / T08 / T09 未完成**：dict resolver 注入（RD-2）、NER 產出（RD-3）、
+>   translator 接線 + nlp_digest（RD-4）皆為 target；其接縫與驗證是 RD-6 剩餘工作，
+>   非 ledger 重寫。
+
+- [ ] **P1-4 integration acceptance**：頂層 `pos` 完成後，`rg "entries"` /
+  `grep "kind"` 於 overlay / nlp_digest / CLI `--show-low` 三路徑**無殘留讀取**
+  （overlay/digest 只讀 `corrections["pos"]`；CLI low-confidence 只掃 `pos`）；
+  legacy `kind=ner` entry 不得由 overlay 消費。
 - [ ] 全書 smoke（真 HanLP + 真 provider）：改 NER dict → 重跑 → 只重譯失效
   窗口 → 主上檢視譯文改善。
 - [ ] 收斂測試：一輪 review-nlp 後 corrections revision 無變化 → 停。

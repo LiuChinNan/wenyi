@@ -190,7 +190,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             PosNerRefiner,
             annotate_text_indices,
             apply_fixes,
-            apply_pos_ner_overlay,
+            apply_pos_overlay,
         )
         from trans_novel.pipeline.runstore import RunStore
 
@@ -239,7 +239,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             self.assertEqual(applied, [])
             self.assertEqual(low_conf, [])
 
-            rebuilt = apply_pos_ner_overlay(
+            rebuilt = apply_pos_overlay(
                 sidecar,
                 corrections,
                 text_segment_indices=[s.index for s in doc.chapters[0].text_segments],
@@ -250,7 +250,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
             self.assertEqual(rebuilt["source_digest"], sidecar["source_digest"])
             self.assertEqual(rebuilt["analyzer_id"], sidecar["analyzer_id"])
             self.assertEqual(
-                apply_pos_ner_overlay(
+                apply_pos_overlay(
                     sidecar,
                     corrections,
                     text_segment_indices=[s.index for s in doc.chapters[0].text_segments],

@@ -342,8 +342,11 @@ def validate_term_claim(
 > - **不得跳過空段**——跳過即破壞同構（runner.py:362 全量遍歷是契約）。
 > - **不得改 `source_chapter_digest` payload**——改 = 全書重標註（違反
 >   Rerun 不影響）。
-> - **`corrections.json`（ledger）的 `schema_version`（LEDGER_SCHEMA_VERSION）
->   不動**——T05 只移除 sidecar 的，勿混淆（§6.3 load_corrections 嚴格校驗仍查）。
+> - **`corrections.json`（ledger）結構 B 無 `schema_version`**（REDESIGN 2026-08-13，
+>   主上裁示 B；v12 舊主張「ledger `schema_version` 不動、§6.3 仍查」
+>   `[DEPRECATED by REDESIGN（2026-08-13）]` = historical v12）——現行校驗 =
+>   `revision / refined / pos / ner_dict_tags` 四項型別（`_validate_corrections`，
+>   ledger.py:146-195）；勿因 sidecar 曾移除 schema_version 而混淆。
 
 **駁回：完整 `SourceAnalysisRecord` 正式 record class（schema_version / source_digest / language / analyzer_id / segments / lexical_evidence / 單一 evidence renderer）**：
 
@@ -423,6 +426,10 @@ def validate_term_claim(
 
 ### 6.1 為什麼需要（第一性）
 
+> 本節是 low-entropy 摘要段。主上 2026-08-13 全域元指令要求 high-entropy——
+> 主上原話 verbatim（一字不改，含錯拼）+ 決策鏈 + 代價（master-quotes.md SSOT）。
+> 摘要只保留為導覽，**因果與動機以原話為準**，勿把下述 blockquote 壓回單行結論。
+
 - 源文 POS/NER 標注錯（HanLP 對 R-18 語料不可信）→ 譯文錯。主上不懂 JA、只看
   最終 ZH 譯文（C3）→ 需要「譯文錯誤 → 源文標注修正 → 重譯」回饋迴路。
 - 主上 6 步規格（原話，意圖原典 §0.3）：`prepare-nlp`（HanLP 標注 + LLM 修正 POS）
@@ -434,6 +441,34 @@ def validate_term_claim(
   HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的是 LLM（cloud）**；
   設計核心 = 讓主上續修順暢（`--show-low` 列低信心項 → 主上手改
   corrections.json，同 glossary resolve 精神）。
+
+**主上原話 verbatim（SSOT = `master-quotes.md`）**：
+
+> **§1 價值排序（所有設計的地基）**［master-quotes §1，HANDOFF_0812_1738 §1.1-1.2, §1.7］
+> 「HanLP 跑一次很貴（模型推斷）=> no true。LLM 跑才貴。為什麼我要引入 nlp，就是他
+> 很快，還比較好。fuck you」
+> 「nlp，就是很快，還比較好，但又沒有那麼好 60 分而已。重新設計一次。以 nlp 為主，
+> LLM auto fix 為輔。NLP 初稿一點都不重要。LLM REVIEW 修過才 80 分，我還能續修才
+> 重要，才 100 分。」
+> 「我高估了機器的品質」
+
+> **§2 引爆點：斷句不重譯 = 假閉環（T04 REDESIGN 起因）**［master-quotes §2，HANDOFF_0813_1708 §1.1］
+> 「等等，我不懂 ja，所以我只能看譯出來的 zh_TW 對照上下文，猜測是不是譯錯了。
+> 所以回來修正 ner，來重跑整個 PIPELINE。當然要重譯。改了斷句，不重譯，如何
+> apply new NER & new zh_TW OUTPUT?」
+> 「當然，要避免全書重翻，但是要確保修正 ner 後有改斷句的 chapter 要重譯吧」
+
+> **§10 EOS 延後 / --sentence 定位（6 步規格 + 定案 1A+1B）**［master-quotes §10，T04 prd 主上原話段 / meta prd 定案］
+> 「Use `review-nlp` command to review/refine POS /NER by chapter or by stance with
+> arg to override confidence level upper.」
+> 「by stance = by sentence + by paragraph 都要」
+
+**「譯文錯 → 標注修正 → 重譯」引爆鏈（因果，勿斷）**：
+主上不懂 JA（C3，只看 zh_TW 對照上下文）→ 譯錯只能猜測源文標注錯 → 修正標注
+（review-nlp refine POS/NER）→ **必須重譯改到的 chapter**（§2：改了斷句不重譯，
+「如何 apply new NER & new zh_TW OUTPUT?」）→ 但**避免全書重翻**（只重譯失效
+窗口，REDESIGN 契約 6 `nlp_digest`）。**設計決策由此而生**：raw 不是資產 →
+修正後標注要能持久（corrections SSOT）、修正後要能觸發重譯（digest 失效鏈）。
 
 ### 6.2 corrections.json（修正 SSOT，[定]）
 
@@ -477,6 +512,62 @@ def validate_term_claim(
   NER label space = sidecar 現有 msra **span 標籤**（PERSON / LOCATION /
   ORGANIZATION / DATE / TIME / GPE，實測 HanLP 輸出），**不是 BIO token
   標籤**（B-ORG/I-ORG 不得使用）。
+
+### 6.2.1 Legacy NER migration policy（[REDESIGN 2026-08-13 主上裁示]）
+
+> ⚠ **共享 migration decision record（高熵契約）**：本段與 `flow-diagrams.md`
+> 「契約 5.1」、`T05 prd.md`、`T06 prd.md`、`meta design.md` **共用同一份
+> migration 決策表**——主上原話 + P0-2 審查 → 否決自動猜 → T05/T06 分工 →
+> 資料不丟代價。**不得各自壓縮成單行結論**（主上 2026-08-13 元指令：低熵壓縮 =
+> 壞）。任何一檔改 migration policy，四檔同步。
+
+> **來源**：審查報告 P0-2 / P1-7（`08-11-T05-nlp-lexicon/research/
+> review-2026-08-13-prd-design.md`）+ 主上 2026-08-13 定案。**舊 `entries`
+> 帶 `kind=ner`（v12 schema）無法由 T05 獨立轉成新 `ner_dict_tags`**：舊 entry
+> 只存 `target/from/to/occurrence`，缺 N-gram 上下文；新 dict_tags 需
+> `2 prefix + target`（或 `target + 2 suffix`）N-gram（結構 B，§6.2）。
+> 此為 REDESIGN migration 契約，取代「轉為或捨棄」類未定規則。
+
+**主上反空想裁示原話（本 migration「會壞」聲稱的實證基準，SSOT = master-quotes §9）**：
+
+> 「空想的 error 沒資格參與決策。找出實際 ja -> zh_TW 會錯的例子出來，無論是你掰
+> 出來的，或是現在我拆的書中有的。這不是 coding，我不該相信你們的空想。找出來，
+> 我才決定。」
+> （2026-08-13 13:36，msg_ff99ee038；本 task 所有「會壞」聲稱的實證基準——324 段
+> join-fail、C' 5/5 實測皆由此裁示而生）
+
+**決策鏈（選了什麼 / 否決了什麼 / 為什麼，勿精減）**：
+1. **P0-2 審查**：發現舊 `entries`（`kind=ner`）缺 N-gram 上下文，無法安全轉
+   新 `ner_dict_tags`（後者需 `2 prefix + target` N-gram）。
+2. **否決「自動猜 N-gram」**：缺 sidecar 出處時猜 = 空想，違反主上「不該相信
+   你們的空想」——**否決**。代價：fail-fast 報錯 `invalid_corrections:
+   legacy_entries_requires_manual_migration`，不靜默轉換。
+3. **否決「或捨棄」舊 NER 修正**：資料不丟（先落遷移清單）——**否決捨棄**。
+   代價：migration 需要 T06 sidecar-assisted 人工 review，非全自動。
+4. **T05/T06 分工**：T05 = 資料層（load fail-fast + 落清單，migration 不在此）；
+   T06 = 命令層（讀清單 + sidecar 重建 N-gram + 人工 review + 寫入）。執行權在
+   T06，不在 T05——T05 無 sidecar 讀取能力，不能重建 N-gram。
+
+**定案 policy（主上 2026-08-13，最高優先）**：
+
+- **T05（資料層，load 層級）**：`load_corrections` 遇舊 `entries`（`kind=ner`）
+  → **fail-fast 報錯**，錯誤碼 `invalid_corrections:
+  legacy_entries_requires_manual_migration`；**不自動猜 N-gram**。同時把舊
+  `entries` 落成**遷移清單** `state/<book>/nlp/legacy_ner_migration.json`，
+  每條含 `chapter / text_index / segment_index / token` 出處（雙 key 與
+  `SegmentRef` 同構，與 §6.2 occurrences 定位一致），**資料不丟**。
+- **T06（命令層，能讀 sidecar）**：讀遷移清單 + sidecar，在 occurrences 位置
+  重建 `2 prefix + target` N-gram，產候選 `ner_dict_tags` → **人工 review 後
+  寫入**（進 corrections `ner_dict_tags`，結構 B）。migration 執行權在 T06，
+  不在 T05。
+- **禁止**：① 任何**無 sidecar 出處**的自動 N-gram 轉換；② **「或捨棄」舊
+  NER 修正**——資料不丟，先落遷移清單，migration 由 T06 sidecar-assisted 進行。
+
+**與結構 B 的關係**：遷移清單是舊 `entries`→新 `ner_dict_tags` 的中介產物；
+`ner_dict_tags` 形狀（list-of-objects `[{tokens, tags}]`，load 轉 tuple dict）
+見 §6.2 與 `flow-diagrams.md` REDESIGN·契約 5。load 層唯一識別舊 schema 的
+訊號 = `entries` 帶 `kind`（v12）；結構 B 頂層 `pos` + `ner_dict_tags` 不含
+`entries`/`kind`（§6.3 load_corrections 嚴格校驗語）。
 
 ### 6.3 套用規則（prepare-nlp 與 review-nlp 共用，全自動 C5）
 
@@ -569,7 +660,14 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
   - **sidecar 契約 [定] = `source_digest` + `analyzer_id` 兩欄位 + 校驗 SSOT**：`nlp_chapter_is_valid`（runstore.py:311-348）只查 `source_digest` / `analyzer_id` 兩項（runstore.py:344-347），任一不符視為缺失重跑。這是「校驗」與「過度設計」的界線——簡化校驗 = 回歸 oracle 駁回前的無防禦狀態。
   - **T05（2026-08-13，已落地 [定]）**：`schema_version` 與 `source_lang` 已依主上裁示移除（主上原話「不要 json schema version」；零讀者欄位）——**勿重新引入**；`source_digest` / `analyzer_id` 兩項與校驗 SSOT 不得移除。
   - **index 同構契約 [定]**：sidecar `segments[].index` 值 == chapter JSON `segments[].index` 值（runner.py:362 全量遍歷含空段）；消費端以 **index 值**配對、**禁用數組位置**（過濾空段後位置偏移）。完整契約見 `flow-diagrams.md`「T05 index 同構契約」。
-  - **勿混淆**：T05 移除只針對 **sidecar**；`corrections.json`（ledger）的 `schema_version`（LEDGER_SCHEMA_VERSION）**不動**（§6.3 `load_corrections` 嚴格校驗仍查）。
+  - **勿混淆（schema_version 已全線移除）**：`corrections.json`（ledger）**結構 B
+    不含 `schema_version`**（REDESIGN 2026-08-13，主上裁示 B；v12 舊主張
+    「ledger `schema_version` 不動、§6.3 仍查」`[DEPRECATED by REDESIGN（2026-08-13）]`
+    = historical v12）——現行校驗 = `revision / refined / pos / ner_dict_tags` 四項
+    型別（`_validate_corrections`，ledger.py:146-195，`_CORRECTIONS_KEYS` 定死
+    此四 key）；**無 `schema_version` 欄位、無讀者查它**。勿因 sidecar 曾移除
+    schema_version 而誤以為 corrections 仍有此欄；也勿反過來「為保險加回」——
+    `_CORRECTIONS_KEYS` 會拒絕多餘 key。
 - **假設 `validate_term_input` 驗證 target 出現性**：`target_text` 參數目前未使用；target 出現性由 extractor.py:151-154 的 deterministic gate 負責。
 - **把 extractor 的 invalid term 當成 abort**：extractor 呼叫點是 `continue` 跳過（自動化批次不中斷）；refiner 呼叫點才讓 `ValueError` 上拋（互動命令明確失敗）。
 - **動 prompts.py:165/:430 的 `$candidates_json`**：那是 glossary_history 模板，與已刪除的 `RefineSuggestion.candidates` 無關。

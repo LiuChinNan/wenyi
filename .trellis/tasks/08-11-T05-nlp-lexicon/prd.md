@@ -2,7 +2,13 @@
 
 > 父任務：`08-11-prepare-nlp-loop`（meta）。
 >
-> **版本狀態（2026-08-12）：v12 CURRENT / v9 RE-SCOPE, v3 DEPRECATED**。
+> **版本狀態（2026-08-13）：REDESIGN CURRENT（唯一可執行，見下方「REDESIGN
+> Requirements / Acceptance」段）/ v12 historical（標 `[DEPRECATED by REDESIGN]`
+> 保留軌跡）/ v9 RE-SCOPE, v3 DEPRECATED**。
+> 2026-08-13 主上 REDESIGN 裁示後，corrections 結構改頂層 `pos` / `ner_dict_tags`
+> 取代 v12 `entries/kind`（契約 5）。下方 v12 段為 historical snapshot，**不作實作
+> 依據**；現行契約以「REDESIGN Requirements / Acceptance」段為唯一可執行 SSOT。
+> 歷史版本標記（2026-08-12）：v12 CURRENT / v9 RE-SCOPE, v3 DEPRECATED——
 > 原 v3 職責「source-lexicon.tsv 讀寫模組 + upsert_term 空 target 填充契約
 > 小改」已作廢（v3 方向整條被 v9 取代）；v9 把本任務 re-scope 為 correction
 > ledger 資料層（pos.json/ner.json 雙檔）；**v12 再改為 corrections.json 單檔
@@ -67,13 +73,16 @@
    承擔。POS 條目**保留 from**（from-match 防錯位，Oracle #3——見契約 4）。
 
 ```json
-{"revision": 7, "refined": {"3": {"revision": 7, "source_digest": "...", "updated_at": "..."}},
+{"revision": 7, "refined": {"3": {"kinds": ["pos","ner"], "revision": 7, "source_digest": "...", "updated_at": "..."}},
  "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
           "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
           "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
  "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
 ```
 
+> **`refined[chapter]` 固定 shape（KEEP kinds，P2-1 定案；缺 kinds 會被
+> `load_corrections` 拒絕，ledger.py:161-170 `invalid_corrections:refined_kinds`）**：
+> `{"kinds":["pos","ner"],"revision":N,"source_digest":"...","updated_at":"..."}`。
 > **`refined[chapter].source_digest`（不可省略）**：refined 記錄綁 sidecar identity
 > （Oracle P1-2——源文變更後 LLM refine 被跳過；kinds + source_digest 全匹配才視為
 > 已 refined）。完整欄位見 flow-diagrams.md:112-129。
@@ -115,6 +124,224 @@
 - **[DEPRECATED by REDESIGN（2026-08-13）]** `to_dict_tags_projection` 之
   「NER 不入 POS 基底」語意保留，但 NER 來源改為 `ner_dict_tags`（T05 產形狀
   資料、T06 注入）；POS 基底不變（`pos` 條目 → word→tag 純映射）。
+
+---
+
+## REDESIGN Requirements / Acceptance（2026-08-13，唯一可執行）
+
+> **本段為現行契約（唯一可執行）**。下方 §1-§6（v12）已標 `[DEPRECATED by
+> REDESIGN（2026-08-13）]`，僅保留決策軌跡，不作為實作依據。SSOT：
+> `08-11-prepare-nlp-loop/design.md` §1.5（90-168）與 §3 資料契約（332-414）
+> + meta prd.md「REDESIGN 定稿」段。
+
+### 主上原話（REDESIGN corrections 結構定案，verbatim 一字不改含錯拼）
+
+> 「1. 全走 HanLP dict_tags, （手動白名單 + corrections 自動生成 dict_tags 形式）
+> => yes, kind, from 移除 => yes
+>  2. POS 修正：保持 corrections（LLM 自動，POS 無 dict_tags 手動通道） => yes
+>  3. dict_tags 注入時機：prepare-nlp 重跑時注入（sidecar 直接落修正後標注） => yes」
+> 「1. OK, keep only one from or like state/**/ch*.json keep only digest」
+> 「2. why kind 欄位? keep pos / ner key as hint?」
+
+[出處：`master-quotes.md §5`（HANDOFF_0813_1708 §1.7/§1.8）——三點裁示 + kind 質疑]
+
+**因果拆解（勿精減為「移除 kind」結論）**：
+
+1. **三點裁示一次到位**：主上同時定 NER 全走 dict_tags（kind/from 移除）、
+   POS 保持 corrections、注入時機 = prepare-nlp 重跑。kind 與 from 的移除
+   是「NER 走 dict_tags」的**連帶後果**，不是獨立美化動作。
+2. **載體極簡**：「keep only one from or like state/**/ch*.json keep only
+   digest」——修正載體要**少欄位、少檔案**（呼應 master-quotes.md §11
+   「Why must splited to so many json?」的單檔精神），欄位越少、人工續修越
+   容易。
+3. **kind 質疑**：「why kind 欄位? keep pos / ner key as hint?」——既然頂層
+   已經有 `pos` 跟 `ner_dict_tags` 兩個 key，各自語意自明，**不需要再用
+   `kind` 欄位區分通道**——頂層 key 本身就是 hint。
+
+**kind 演進代價表**：
+
+| 面向 | v12：kind 存在 | REDESIGN：頂層 key 取代 | 代價 / 理由 |
+|---|---|---|---|
+| kind 為何存在 | v12 單檔合一（pos+ner 同檔），需 `kind ∈ {pos, ner}` 區分通道 | 頂層 `pos` / `ner_dict_tags` 兩 key 各自語意自明，kind 多餘 | kind 是「單檔合一殘留」，REDESIGN 頂層拆分使其變多餘（主上原話 §5）|
+| upsert identity | `(kind, target, scope, occurrence)` | `(target, scope, occurrence)`（kind 移除）| 衝突消解少一維度：同 target 的 POS 與 NER 不再可能混淆（通道已分流到不同頂層 key）|
+| NER 載體 | corrections 條目（kind=ner，含 confidence/occurrence/from）| `ner_dict_tags` 等長 tuple 映射（無 confidence/provenance/kind）| NER 無 confidence 門檻語意（全注入）；dict_tags 純覆寫不需 from |
+
+---
+
+### 資料契約（on-disk JSON SSOT）
+
+### 資料契約（on-disk JSON SSOT）
+
+`state/<book>/nlp/corrections.json` 頂層固定為 `{revision, refined, pos,
+ner_dict_tags}`：
+
+- **無 `kind` 欄位、無 `schema_version`**（頂層 key 當 hint）。
+- `pos` = POS 修正條目陣列（overlay 消費）；`ner_dict_tags` =
+  list-of-objects `[{"tokens":[...],"tags":[...]}]`（on-disk SSOT，JSON key
+  不能是 tuple）。
+- 每條 `ner_dict_tags` 固定欄位 `tokens` / `tags`，**不帶 confidence /
+  provenance / kind**。
+
+```json
+{"revision": 7,
+ "refined": {"3": {"kinds": ["pos","ner"], "revision": 7, "source_digest": "...", "updated_at": "..."}},
+ "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
+          "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
+          "scope": "global", "confidence": 0.97, "comment": "..."}],
+ "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
+```
+
+`refined[chapter]` 固定 shape：`{"kinds":["pos","ner"],"revision":N,
+"source_digest":"...","updated_at":"..."}`（**KEEP kinds**——既有 consumer
+依賴；P2-1 定案）。
+
+### Requirements（REDESIGN）
+
+1. **兩層 API（禁止 load 回傳型別切換）**：
+   - `load_corrections()`：只回 on-disk JSON shape（`{revision, refined,
+     pos, ner_dict_tags}`），含嚴格校驗。缺檔 → `empty_corrections()`
+     （revision 0）；已存在檔一次嚴驗 `revision / refined / pos /
+     ner_dict_tags` 型別，任一不符立即 `ValueError("invalid_corrections:<reason>")`；
+     **不做 setdefault 寬容補值**（主上人工續修入口，隱性型別漂移延遲到
+     overlay 才炸最糟）。
+   - `ner_dict_tags_for_hanlp(corrections)`：純函數，把
+     `list[{tokens,tags}] → dict[tuple[str,...],tuple[str,...]]` 轉換（HanLP
+     API 層）；**轉換前逐條驗證 tokens/tags**（等長、非空、字串，共用
+     `_validate_ner_tag_item`——ledger.py:272-274 實錘；違規拋
+     `invalid_ner_dict_tags:*`）；不落盤。
+   - `write_corrections()`：只接受 on-disk shape；原子序列化
+     （`write_json_atomic`），**不遞增 revision**。
+2. **POS mutation**：`upsert_pos(entry)`：identity = `(target, scope,
+   occurrence)`（無 kind）；同 identity → 高 confidence 勝、低者記 comment；
+   成功 mutation 才 revision +1。
+3. **NER dict tags mutation**：`upsert_ner_dict_tag(tokens, tags)`：
+   - identity = `tuple(tokens)`；
+   - 同 tokens + 同 tags → `"unchanged"`（不 mutation、revision 不 +1）；
+   - 同 tokens + 不同 tags → **保留既有**、回傳 `"conflict"`（revision
+     不 +1）——**唯一語意**，無 `"dropped"` 雙回傳（現碼實作
+     `ledger.py:341-413`）；
+   - 成功寫入（新增）→ `"written"`、revision +1；
+   - on-disk 固定 `{"tokens":[],"tags":[]}`，不帶 confidence/provenance/kind。
+   出處：`ledger.py:341-413 upsert_ner_dict_tag`——同 tokens 同 tags →
+   unchanged；同 tokens 不同 tags → 保留既有 + `"conflict"` + revision 不變
+   （dict_tags 純覆寫，衝突由人工續修入口決定）。
+4. **refine provenance**：`mark_refined(chapter, kinds, revision,
+   source_digest, updated_at)` / `is_refined(chapter, *, kinds,
+   source_digest)`：kinds + source_digest 全匹配才視為已 refined；缺 digest
+   舊 record → 未 refined → LLM refine 重跑。
+5. **revision 語意（P1-2 定案）**：**每個有效 domain mutation 恰 +1**；
+   `write_corrections` 僅原子序列化、不 +1。mutation 判定：
+   - `upsert_pos` 實際變更資料 → +1；
+   - `upsert_ner_dict_tag` 成功**新增**（`"written"`）→ +1；`unchanged` /
+      `conflict` 保留 → 不 +1；
+   - `mark_refined` 為 metadata 記錄，**不遞增 revision**（alignment 判定靠
+     `refined[chapter].revision` 自帶值）。
+6. **`.run.lock` 所有權（P2-2 定案）**：**caller owns `RunStore.lock()`**；
+   ledger 不自行猜 lock path。寫入前由 caller 取得 lock，ledger 只做原子
+   序列化（原子 replace 不保證 read-modify-write 不遺失更新）。
+7. **identity 正規化邊界（P2-3 定案）**：`pos` entry 的 `target` 保留 raw
+   token；另以私有 normalized identity（NFKC + casefold）做 conflict
+   lookup；from-match 仍比 raw token。
+8. **模組邊界**：不寫 sidecar（overlay 屬 T09）、不寫 glossary.db（零耦合）、
+   不產 CLI、不注入 HanLP（注入屬 T06）。
+9. **owner 聲明（分歧 1 定案）**：**T05 持有並修改 `trans_novel/nlp/ledger.py`**
+   （REDESIGN schema migration + 行為收斂）；T03 既有實作視為遷移基底，
+   非平行 owner。
+
+### Legacy NER migration policy（P0-2，主上 2026-08-13 裁示）
+
+**主上原話（反空想定案，verbatim）**：
+
+> 「空想的 error 沒資格參與決策。找出實際 ja -> zh_TW 會錯的例子出來，無論是你
+> 掰出來的，或是現在我拆的書中有的。這不是 coding，我不該相信你們的空想。找出
+> 來，我才決定。」
+
+[出處：`master-quotes.md §9.1`（2026-08-13 13:36，msg_ff99ee038）——本 task 所有
+「會壞」聲稱的實證基準。AGENTS.md「空想錯誤不參與決策」主上定案同源]
+
+**P0-2 決策鏈（勿只留結論）**：
+
+1. **審查發現**：舊 NER entry 只存 `target/from/to/occurrence`（缺 N-gram
+   context）；新 `ner_dict_tags` 需 `2 prefix + target` 或 `target + 2 suffix`
+   N-gram——舊檔無上下文無法安全轉換（出處：`review-2026-08-13-prd-design.md:34-40`；
+   `prd.md` v12 §2.2 舊 entry shape `target/from/to/occurrences`）。
+2. **否決「自動猜 N-gram」**：現無真實 corrections 語料（state/ 未見
+   corrections.json），兼容 loader 只能猜——重新引入錯誤資料模型。
+   「禁止『或捨棄』」：不得靜默丟棄既有 NER 修正（P1-7）。
+3. **分工定案**：**T05 fail-fast + 落清單**（`load_corrections` 遇舊 `entries`
+   欄位 → `ValueError("invalid_corrections:legacy_entries_requires_manual_migration")`
+   + 落 `state/<book>/nlp/legacy_ner_migration.json`）；**T06 讀清單 + sidecar
+   重建 N-gram**（能讀 sidecar token context 的是 T06，不是 T05）。
+4. **代價**：資料不丟（清單保留完整舊條目含出處）但需**人工 review** 才能遷移；
+   自動猜測被否決換來「不引入假資料」。
+
+現碼落地：`ledger.py:210-251`——`load_corrections` 偵測 `entries` 欄位 →
+`_write_legacy_migration` 落清單（含 chapter/text_index/segment_index/token
+出處 + target/to）+ 拋錯；呼叫方必須持有 `RunStore.lock()`（清單寫入路徑）。
+
+### Acceptance Criteria（REDESIGN，可觀測）
+
+> 狀態標記：`[x]` = 已實作並測試落地（現碼 `ledger.py` + `tests/test_corrections.py`）；
+> `[ ]` = 未完成接縫（跨 T06/T08 或待整合驗證）。
+
+- [x] roundtrip：`write_corrections()` → `load_corrections()` 內容等價
+      （revision / refined / pos / ner_dict_tags 完整保留）
+      （test：`test_write_load_roundtrip` / `test_write_does_not_bump_revision`）
+- [x] `ner_dict_tags_for_hanlp`：list→dict 轉換正確；`len(tokens)==len(tags)`
+      不符 → 明確錯誤
+      （test：`TestNerDictTagsForHanlp` 三例）
+- [x] 空 token 規則：空 token / 空 tags 的處理確定性（拒絕，測試鎖定）
+      （test：`test_empty_tokens_rejected` / `test_load_rejects_ner_tag_empty_tokens`）
+- [x] 重複 token-key：`upsert_ner_dict_tag` 同 tokens 不同 tags → 保留既有、
+      回傳 conflict；同 tokens 同 tags → unchanged；deterministic
+      （test：`test_same_tokens_same_tags_unchanged` /
+      `test_same_tokens_diff_tags_conflict_keeps_existing`）
+- [x] `load_corrections` 嚴格校驗：`revision/refined/pos/ner_dict_tags` 任一
+      型別不符 → `ValueError("invalid_corrections:<reason>")`；缺檔 → empty
+      （revision 0）
+      （test：`TestLoadCorrections` 系列，含 no-setdefault `test_load_rejects_missing_fields_no_setdefault`）
+- [x] 舊 `entries` 檔 →
+      `ValueError("invalid_corrections:legacy_entries_requires_manual_migration")`
+      + 落 `legacy_ner_migration.json`（含 chapter/text_index/segment_index/
+      token 出處）
+      （test：`test_legacy_entries_fail_fast` / `test_legacy_entries_writes_migration_list`）
+- [x] revision 語意：操作序列 → 預期 revision（mutation +1、write 不 +1、
+      mark_refined 不 +1）
+      （test：`test_operation_sequence_revision` / `test_write_does_not_bump_revision` /
+      `test_mark_refined_does_not_bump_revision`）
+- [x] `.run.lock`：兩個 writer 經同一 lock 串行化，無 lost update
+      （test：`TestRunLockCallerOwned.test_two_writers_same_lock_no_lost_update`）
+- [x] glossary.db 零耦合：模組不 import / 不寫 store 層
+      （test：`TestGlossaryZeroCoupling.test_module_does_not_import_glossary_store`）
+- [x] 單元測試（`tests/test_corrections.py`）覆蓋上述；全套件測試綠
+      （`test_corrections.py` 52 個 test_ 方法；`test_ledger.py` 不存在——測試收在
+      `test_corrections.py`）
+
+### 實作完成摘要（2026-08-13）
+
+**實作檔案**：`trans_novel/nlp/ledger.py`（REDESIGN schema-B 資料層）——
+`load_corrections` / `write_corrections` / `empty_corrections` /
+`ner_dict_tags_for_hanlp` / `upsert_pos` / `upsert_ner_dict_tag` /
+`mark_refined` / `is_refined` / `list_low_confidence` / `normalize_occurrences`
++ 私有 `_write_legacy_migration` / `_validate_corrections` /
+`_validate_ner_tag_item` / `_normalize_identity`。
+
+**測試**：`tests/test_corrections.py`（52 個 test_ 方法，覆蓋 roundtrip /
+strict 校驗 / legacy fail-fast+遷移清單 / upsert 衝突 / NER dict tags mutation /
+tuple 轉換 / revision 語意 / refined / low-confidence / lock caller-owned /
+glossary 零耦合）。
+
+**驗證**：`uv run ruff check trans_novel` passed；`uv run pytest
+tests/test_corrections.py -q` 全綠（審查實測 NLP/corrections/overlay suites
+118 passed + digest 19 passed，見 `review-2026-08-13-prd-design.md:96`）。
+
+**未完成接縫（跨任務，非 T05 缺陷）**：
+- T06 注入端：`ner_dict_tags_for_hanlp` 產出的 tuple dict → MTL ner task
+  `pipe.tasks["ner/..."].dict_tags` + dict identity 併入 `analyzer_id`（P0-3）。
+- T08 產出端：review-nlp 產 `ner_dict_tags`（dict_tags 形式）的
+  prompt/parser/derivation/integration tests。
+- `.run.lock`：契約定案 + 單元測試落地（caller-owned）；完整 CLI 流程整合鎖
+  驗證待 T06/T08 整合。
 
 ---
 
@@ -181,6 +408,13 @@ corrections.json**。
   POS word→tag 基底（見 §4）。
 
 ---
+
+> **`[DEPRECATED by REDESIGN（2026-08-13）]`——下列 §1-§6（v12 Goal/Background/
+> Requirements/技術決策/T06 投影契約/Acceptance）已作廢，僅保留決策軌跡，**
+> **不作為實作依據。** 唯一可執行的現行契約見上方「REDESIGN Requirements /
+> Acceptance」段（頂層 `{revision, refined, pos, ner_dict_tags}`、無 `kind`、
+> 無 `schema_version`）。實作者不得從 v12 與 REDESIGN 兩份契約中任選——一律以
+> REDESIGN 段為準。
 
 ## 1. Goal（v12）
 

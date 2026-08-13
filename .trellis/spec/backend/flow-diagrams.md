@@ -65,6 +65,26 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
   `{('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`。
 - **無 kind、無 from**（dict_tags 純覆寫，longest-prefix-matching，
   tagger.py:185-191；setter 正規化 tagger.py:205-231）。
+
+> **方法論原話 verbatim（Why from / -2 / don't guess——本契約「無 kind、無 from、
+> 不猜 key」的直接出處，SSOT = master-quotes §4，HANDOFF_0813_1708 §1.3/§1.6）**：
+> 「Why from? I don't need `from`」
+> 「Why `["O","O","O","O","S-PERSON","O","O","O","O","O","O","O","O"]`?
+>    Maybe -2, target or target +2」
+> 「FUCK, can you reference HanLP usage, don't guess and adding suck keys usless.
+> `https://github.com/hankcs/HanLP/blob/doc-zh/plugins/hanlp_demo/hanlp_demo/zh/ner_stl.ipynb`
+> It's only `ner.dict_tags = {('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}`」
+>
+> **決策由原話推導**：主上要求「reference HanLP usage，don't guess」→ key/value
+> 形狀以官方 ner_stl.ipynb 實錘為準（等長 N-gram tuple → BMESO tuple）；「Why
+> from」→ dict_tags 純覆寫無 from-match（tagger.py:185-191 decode
+> longest-prefix-matching）；「Maybe -2, target or target +2」→ 2 prefix + target
+> 或 target + 2 suffix（前後文避免同詞異義誤覆寫）。
+>
+> **官方 API 實錘（tagger.py:185-191, 205-225）**：`Tagger.dict_tags` decode =
+> longest-prefix-matching 覆寫（:185-191），setter 正規化 key（str 或 tuple）/
+> value（str 或等長 tuple）（:205-225）。**勿猜**——key/value 若不等長或 key 非
+> 連續相鄰 N-gram，注入靜默失效（trie 匹配，dictionary.py `TupleTrieDict.parse_longest`）。
 - **失效觸發（主上裁示 A 案，2026-08-13）**：dict identity = hash(手動白名單 +
   corrections `ner_dict_tags` revision/內容)，由 T06 注入端計算，**併入
   `analyzer_id` 複合身分**（`"<mtl>|eos:<eos>|dict:<dict_identity>"`，空 dict →
@@ -99,6 +119,25 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
 - `pos` = POS 修正條目（overlay 消費）；`ner_dict_tags` = LLM 自動生成的 NER
   dict_tags（prepare-nlp 注入）；手動白名單另存（同 dict_tags 形狀）。
 - **`kind` 欄位移除**（頂層 key 當 hint）。
+
+> **主上原話 verbatim（why kind 欄位 / keep only one——結構 B 直接出處，SSOT =
+> master-quotes §5，HANDOFF_0813_1708 §1.7/§1.8）**：
+> 「1. OK, keep only one from or like state/**/ch*.json keep only digest」
+> 「2. why kind 欄位? keep pos / ner key as hint?」
+
+**kind 欄位演進表（v12 曾解決單檔合一 → REDESIGN 使其多餘 → 移除代價）**：
+
+| 階段 | kind 的意義 | 為何存在 / 為何移除 |
+|---|---|---|
+| v9（雙檔） | 無 kind（pos.json / ner.json 分檔） | POS/NER 各一檔，無需區分 |
+| v12（單檔合一） | `kind: pos \| ner` 區分同檔內 POS/NER 條目 | 主上定案 A「corrections.json 單檔合一」→ 需 kind 標明條目通道 |
+| REDESIGN（結構 B） | **移除**，改頂層 `pos` + `ner_dict_tags` key | 主上「why kind 欄位? keep pos / ner key as hint?」——頂層 key 即通道 hint，kind 變冗餘 |
+
+- **移除代價**：結構 B 引入，任何舊 v12 檔（帶 `kind`/`entries`）需 migration
+  （契約 5.1：fail-fast + 落清單 + T06 重建）；`pos`/`ner_dict_tags` 各自語意
+  自明（POS 走 overlay、NER 走 dict_tags），不再需要 kind 當切換鍵。
+- **勿重新引入 `kind`**：加回 = v12 語復辟，且 `_CORRECTIONS_KEYS`（ledger.py）
+  會拒絕多餘 key。
 
 ### 圖 2R：corrections.json 現行契約（結構 B，REDESIGN 2026-08-13）[CURRENT]
 
@@ -142,6 +181,71 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
   **結構 B 不含 `schema_version`**——v12 的 `schema_version / entries` 校驗語
   DEPRECATED（見圖 2）。
 
+### 契約 5.1：Legacy NER migration flow（[REDESIGN 2026-08-13 主上裁示]）
+
+> ⚠ **共享 migration decision record（高熵契約）**：本段與 `glossary-guidelines.md`
+> §6.2.1、`T05 prd.md`、`T06 prd.md`、`meta design.md` **共用同一份 migration
+> 決策表**——主上原話 + P0-2 審查 → 否決自動猜 → T05/T06 分工 → 資料不丟代價。
+> **不得各自壓縮成單行結論**（主上 2026-08-13 元指令）。任何一檔改 migration
+> policy，四檔同步。
+
+> **來源**：審查報告 P0-2 / P1-7（`08-11-T05-nlp-lexicon/research/
+> review-2026-08-13-prd-design.md`）+ 主上 2026-08-13 定案。舊 `entries`
+> 帶 `kind=ner`（v12）缺 N-gram context，T05 無法安全轉成新 `ner_dict_tags`
+> ——需 `2 prefix + target` N-gram（契約 3）。**此流程取代「轉為或捨棄」類
+> 未定規則**。
+
+**主上反空想裁示原話（SSOT = master-quotes §9，msg_ff99ee038，2026-08-13 13:36）**：
+
+> 「空想的 error 沒資格參與決策。找出實際 ja -> zh_TW 會錯的例子出來，無論是你掰
+> 出來的，或是現在我拆的書中有的。這不是 coding，我不該相信你們的空想。找出來，
+> 我才決定。」
+
+**決策鏈（P0-2 審查 → 否決自動猜 → 分工 → 代價）**：
+1. **P0-2 審查**：舊 `entries`（`kind=ner`）缺 N-gram 上下文，無法安全轉新
+   `ner_dict_tags`（需 `2 prefix + target` N-gram）。
+2. **否決自動猜 N-gram**：缺 sidecar 出處時猜 = 空想，違反「不該相信你們的空想」
+   ——否決。代價：fail-fast 報錯 `invalid_corrections:
+   legacy_entries_requires_manual_migration`。
+3. **否決「或捨棄」**：資料不丟——否決捨棄。代價：migration 需 T06
+   sidecar-assisted 人工 review，非全自動。
+4. **T05/T06 分工**：T05 = 資料層（fail-fast + 落清單，無 sidecar 讀取能力，不能
+   重建 N-gram）；T06 = 命令層（讀清單 + sidecar 重建 + 人工 review + 寫入）。
+
+**資料不丟的理由**：舊 NER 修正代表主上/LLM 已投入的校正（revision/provenance），
+捨棄 = 主上續修成果遺失（違反 §1 價值排序「主上續修 100 分」）；故先落遷移清單
+`state/<book>/nlp/legacy_ner_migration.json`，T06 再以 sidecar 重建，任何時刻
+資料可追溯。
+
+```
+T05 load：遇舊 corrections.json（`entries` 帶 `kind=ner`）
+  │
+  ├─ 判據：結構 B 無 `entries`/`kind`（契約 5）；舊 v12 檔含 `entries` 帶 `kind`
+  │
+  ├─ 1. fail-fast 報錯：invalid_corrections:legacy_entries_requires_manual_migration
+  │     └─ 不自動猜 N-gram（舊 entry 缺 N-gram 上下文，無法安全轉換）
+  │
+  ├─ 2. 舊 `entries` 落成遷移清單 state/<book>/nlp/legacy_ner_migration.json
+  │     └─ 每條含 chapter / text_index / segment_index / token 出處（雙 key 與
+  │        SegmentRef 同構）——資料不丟、不「或捨棄」
+  │
+  ▼
+T06（命令層，能讀 sidecar）：讀遷移清單 + sidecar
+  │
+  ├─ 1. 在 occurrences 位置重建 2 prefix + target N-gram
+  │     └─ 出處 = sidecar raw token 序（契約 3 帶前後文避免同詞異義誤覆寫）
+  │
+  ├─ 2. 產候選 ner_dict_tags → 人工 review
+  │
+  └─ 3. review 通過 → 寫入 corrections `ner_dict_tags`（結構 B，契約 5）
+```
+
+- **禁止**：任何**無 sidecar 出處**的自動 N-gram 轉換；「或捨棄」舊 NER 修正
+  （資料不丟，先落遷移清單）。
+- **職責分層**：T05 = 資料層（fail-fast + 落清單，migration 不在此）；T06 =
+  命令層（讀清單 + sidecar 重建 N-gram + 人工 review + 寫入）。migration 執行
+  權在 T06，不在 T05。
+
 
 ## 契約 6：失效機制 = nlp_digest per stance（翻譯輸入戳記，N = 前文譯文窗口）[REDESIGN]
 
@@ -172,6 +276,18 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
 - **避免全書重翻**（主上核心約束）：只重譯失效窗口，其餘原樣。
 - `content_digest`（runstore.py:52-76 review/polish 新鮮度）**不受影響**（欄位
   在 meta，payload 不變）。
+
+**owner / status / 驗收矩陣（防未來 AI 誤判「誰做完了」，勿當整包 DONE）**：
+
+| 元件 | owner | status | 驗收 |
+|---|---|---|---|
+| `nlp_digest` 機制（digest 計算 + 失效語意 + N = rolling_context_segments） | T04 | **DONE**（SSOT = T04 prd「REDESIGN 定稿」段） | digest = 翻譯輸入戳記；窗口 = `pipeline.rolling_context_segments`（既有 config，不新增 key） |
+| `dict identity` seam（hash 手動白名單 + corrections `ner_dict_tags` → 併入 `analyzer_id` 複合身分） | T06 | **TODO**（注入端未實作；orchestrator 三 consumer——`_load_lexical_evidence` / skip 判定 / digest 重算——**尚未接 dict 段**，空 dict 時 analyzer_id 仍與現況 byte 相同） | 注入 `pipe.tasks["ner/..."].dict_tags`；dict 變 → analyzer_id 變 → sidecar 重標註 → digest 變 → 重譯窗口 |
+| `nlp_digest` 對接（skip 判定擴展 orchestrator:1452 + translator 吃 sidecar/POS overlay） | T09 | **TODO** | `target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口 k..k+N |
+
+- **N 三階段演進保留（勿只留最新版）**：① 初議 -N..+N → ② 改議只 +N → ③ 定案用
+  既有 `rolling_context_segments`（見上 blockquote，master-quotes §7/§8）。讀者
+  不得把 ③ 當唯一真相而抹掉 ①② 決策軌跡。
 
 ## 契約 7：EOS 降級 + 語義擴散不可得
 - 段已≈句 → EOS 降為「長段細分」可選優化（非核心，不綁首版）。

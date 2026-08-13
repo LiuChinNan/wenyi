@@ -289,9 +289,8 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             # 改第 1 段（k=1）的 POS：tok0 現標注 "N" → "X"（from-match 成立）
             target_seg = stances[1]
             corrections = ledger.empty_corrections()
-            corrections["entries"].append(
+            corrections["pos"].append(
                 {
-                    "kind": "pos",
                     "target": f"tok{target_seg.index}",
                     "to": "X",
                     "from": "N",
@@ -378,24 +377,10 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             chapter = store.load_chapter(0)
             segment = chapter.text_segments[1]
             corrections = ledger.empty_corrections()
-            corrections["entries"].append(
+            corrections["ner_dict_tags"].append(
                 {
-                    "kind": "ner",
-                    "target": f"tok{segment.index}",
-                    "to": "PERSON",
-                    "from": "O",
-                    "occurrences": [
-                        {
-                            "chapter": 0,
-                            "text_index": 1,
-                            "segment_index": segment.index,
-                            "token": 0,
-                        }
-                    ],
-                    "scope": "global",
-                    "confidence": 0.99,
-                    "comment": "legacy NER correction",
-                    "source": "test",
+                    "tokens": [f"tok{segment.index}"],
+                    "tags": ["S-PERSON"],
                 }
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)

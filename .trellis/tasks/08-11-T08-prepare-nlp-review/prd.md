@@ -1,17 +1,24 @@
-# PRD — review-nlp 命令 v12：範圍 refine POS/NER + confidence 覆蓋 + --show-low（CURRENT）
+# PRD — review-nlp 命令：範圍 refine POS/NER + confidence 覆蓋 + --show-low（CURRENT implementation: POS-only）
 
 > 父任務：`08-11-prepare-nlp-loop`（meta）。
 >
-> **版本狀態（2026-08-12）：v12 CURRENT / v9, v3 DEPRECATED**。
+> **版本狀態（2026-08-13）— 雙層**：
+> - **CURRENT implementation：POS-only**（cli.py:784 `kinds=["pos"]`，2026-08-13
+>   審查收斂，防 NER fix 資料黑洞）。
+> - **TARGET：POS + NER dict_tags（T08 交付後）**——現行 review-nlp **只審 POS**；
+>   NER dict_tags 產出 pipeline（LLM response parser / prompt N-gram 選取 /
+>   sidecar token 序 derivation / integration tests）**未落地**。
+> - 歷史：v12 CURRENT（2026-08-12）已收斂為 POS-only；v9, v3 DEPRECATED（見下）。
 > - v3（prepare-nlp-review：LLM 候選 → source-lexicon.tsv pending）已作廢
 >   （v3 方向整條被 v9 取代），全文保留於 **Appendix A（DEPRECATED）**。
 > - v9（review-nlp 以 correction ledger 雙檔 + overlay 覆寫 sidecar）已作廢
 >   （**v12 主上定案 A + Oracle P0**），全文保留於 **Appendix B（DEPRECATED）**。
-> - 本任務現行為 **v12 review-nlp 命令**：範圍（chapter/sentence/paragraph）
->   內 LLM refine POS+NER → 套用規則**只寫 corrections.json**（不碰 sidecar、
->   不碰 chapters）→ 印 diff；`--confidence` 覆蓋門檻、`--show-low` 掃低
->   confidence。**overlay 是消費端（translate）即時純函數，本命令不 overlay
->   寫回、不落盤**。
+> - 現行（CURRENT implementation）為 **POS-only review-nlp 命令**：範圍
+>   （chapter/sentence/paragraph）內 LLM refine POS → 套用規則**只寫
+>   corrections.json**（不碰 sidecar、不碰 chapters）→ 印 diff；
+>   `--confidence` 覆蓋門檻、`--show-low` 掃低 confidence。**overlay 是消費端
+>   （translate）即時純函數，本命令不 overlay 寫回、不落盤**。NER 部分為
+>   **TARGET**（T08 交付後），現行不處理 NER fix。
 >
 > 設計依據：`08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md`
 > （意圖原典 §8 v12 + §3.3 命令面）+ `flow-diagrams.md` 圖 4（review-nlp 內部，
@@ -110,6 +117,65 @@ key 本身就是 hint**，`kind` 欄位因此多餘被移除（v12 單檔合一�
   投影」之 NER 部分 → `ner_dict_tags` 直接是投影來源（映射本身），不經
   corrections ner entry + confidence 門檻。
 
+### NER LLM 輸出契約（REDESIGN 定稿，P1-5 凍結）`[TARGET，非現行 code]`
+
+> **本段是 T08 NER 修正通道唯一 target contract（T08 交付目標，非現行可執行
+> code）**。NER 修正 = 產可序列化、可注入的 HanLP N-gram → BMESO 映射
+> （dict_tags），**不是** corrections ner entry（無 kind/from/occurrence/scope/
+> confidence）。下方 v12 NER 語（`kind=ner`、NER `from` 必填、msra span label、
+> 只能改既有 span 型別）均作廢，見上方衝突舊語標記。
+>
+> **落地缺口（未完成前 review-nlp 不收 NER fix）**：
+> - **NER response parser**：`_ask_json` 的 `ner_dict_tags` 分支未實作（現行
+>   `_refine_nlp_flow` 只收 POS fixes）；
+> - **prompt N-gram 選取**：prompt 未指示 LLM 只給 target + 正確 tags、由 T08
+>   依 sidecar 補 N-gram 前後文（見下「N-gram 上下文取法」）；
+> - **sidecar token 序 derivation**：依 target 錨點從 sidecar `tok` 取
+>   2 prefix/target 或 target/2 suffix 的邏輯未落地；
+> - **integration tests**：NER dict_tags 產出 → T06 注入 → 重跑 prepare-nlp
+>   落 sidecar 的端到端驗證未建立。
+> 以上缺口補齊（T08 交付）前，`kinds=["pos"]` 維持，review-nlp **不收 NER fix**。
+
+**LLM response 格式（與 POS 分流，勿混）**：
+
+```json
+{"ner_dict_tags":[{"tokens":["前詞1","前詞2","秀一くん"],"tags":["O","O","S-PERSON"],"comment":"人名，漏標"}]}
+```
+
+- **NER**：頂層 `ner_dict_tags` 陣列（`[{tokens, tags, comment?}]`）；
+  `tokens` = N-gram 序列（**2 prefix + target** 或 **target + 2 suffix**，
+  從 sidecar 該段 token 序連續相鄰取），`tags` = 與 `tokens` 等長 BMESO tuple。
+- **POS 獨立**：`{"pos_fixes":[...]}`（維持 corrections `pos` 條目語意，帶
+  occurrence/from/to/scope/confidence/comment）。兩通道同次 refine 各自回傳，
+  由 T08 分流套用（NER → `ner_dict_tags`；POS → `pos` 條目）。
+- `_ask_json` parse 失敗 → 回退預設值（Agent 契約，不中斷管線）。
+
+**驗證最小規則（任一違反 → 整批捨棄，回退空清單）**：
+- `tokens` / `tags` 均為非空字串陣列；
+- `len(tokens) == len(tags)`（等長，與 key/value 等長 tuple 一致）；
+- 每個 tag ∈ `O | [BMES]-TYPE`（合法 BMESO；TYPE 為實體型別，如
+  `S-PERSON` / `B-PERSON` / `I-PERSON` / `E-PERSON`），至少一個 tag 非 `O`。
+
+**N-gram 上下文取法**：以 target 為錨，從 sidecar 該段 `tok` token 序取
+`2 prefix + target`（target 前有 ≥2 token）或 `target + 2 suffix`（target
+為段首 / 前文不足）。prefix/suffix 由 sidecar token 序（只讀 raw）供應，**不
+由 LLM 自造**——LLM 只給 target + 正確 tags，T08 依 sidecar 補 N-gram 前後文。
+
+**重複 token-key 衝突規則**：同 `tuple(tokens)` 不同 `tags` → **保留既有**、
+回傳 conflict（不覆寫，不靜默併入）；同 tokens 同 tags → 冪等視為無變更。
+衝突處理沿 T05 `upsert_ner_dict_tag`（identity = `tuple(tokens)`）語意
+（T05 prd.md:170-183）。
+
+**移除 NER 的 occurrence/from/confidence/scope**：NER dict_tags 全注入無門檻
+（映射本身），不帶 confidence、不走 `--show-low`；`--show-low` **只讀 POS**
+（confidence 語意僅存於 POS 條目）。NER 續修 = 編輯 `ner_dict_tags` + 重跑
+prepare-nlp（T06 注入）。
+
+**T08 不得沿用 `PosNerRefiner._validate_fixes()` 的 NER 分支**：refine.py
+`_validate_fixes`（refine.py:190-252）只處理舊 `kind=ner` 形狀（target/from/to/
+occurrences，MSRA span），**不得作為 NER dict_tags 的驗證/parse 基底**；NER
+驗證走本段最小規則，獨立實作。
+
 ---
 
 ## 重排願景關聯（2026-08-13 主上裁示）[2026-08-13 補]
@@ -120,15 +186,32 @@ key 本身就是 hint**，`kind` 欄位因此多餘被移除（v12 單檔合一�
 > NLP 產物是**全書重排資產**：tok/pos/ner（L5）在重排時作語義輔助。契約 SSOT：
 > `.trellis/spec/backend/layout-clues-reflow.md`（排版線索分層 L0-L5）。
 
-**對本 task 的意義**：LLM 修正/回寫 POS/NER 的評審迴路。主上原話（6 步規格第 5 步）：
-「Use `review-nlp` command to review/refine POS /NER by chapter or by stance with
-arg to override confidence level upper.」——這是 data-cleaning loop（prepare → review
+**對本 task 的意義**：LLM 修正/回寫 POS/NER 的評審迴路。主上 6 步規格第 5 步 + 定案
+1A+1B（by stance = sentence + paragraph 都要）原話全文（master-quotes §10，一字不改）：
+
+> 「Use `review-nlp` command to review/refine POS /NER by chapter or by stance with
+> arg to override confidence level upper.」
+> 「by stance = by sentence + by paragraph 都要」
+
+[出處：master-quotes.md §10（T04 prd 主上原話段 / meta prd 定案，144-151 行）]
+
+**by stance 連接**：`--sentence S`（segment 級，`ch{N}:text{M}:seg{K}`）+ `--paragraph
+P`（章內連續塊）——**sentence 與 paragraph 都要**，見下方 Requirements 範圍解析。
+
+——這是 data-cleaning loop（prepare → review
 → set → 再 review）的關鍵環節，也是 L5 標注品質保證（LLM auto-fix 80 分）。修正走
 corrections.json，**不得寫 sidecar**（sidecar = 只讀 raw baseline，寫入者僅 HanLP
 runner）。決策方法論：主上原話「空想的 error 沒資格參與決策」——所有修正建議需先有
 實測/真實語料案例，缺出處的錯誤論述不參與決策。
 
-## Goal（v12）
+## Goal（v12）`[DEPRECATED by REDESIGN（2026-08-13）]`
+
+> **本段與下方 Requirements / Acceptance Criteria（v12）為舊契約**，因仍要求
+> `kinds=["pos","ner"]`、NER `from`、`kind` entries 而作廢；現行契約見上方
+> **REDESIGN 影響（2026-08-13）**段（含「NER LLM 輸出契約」）。保留軌跡不刪。
+> v12 中**未作廢的基底**（sidecar 只讀、POS overlay、`--show-low` COMMENT
+> 機制、範圍解析、`--confidence` 覆蓋、P1-5 嚴格校驗）沿用，見 REDESIGN 段
+> 「不衝突的 v12 基底」（meta design.md:165-168）。
 
 提供 `trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`：
 範圍（可組合，缺省 = 全書）內 LLM refine 源文 **POS + NER** 標注（主上規格
@@ -243,7 +326,11 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
   from-match 驗證（現標注 == from 才套用，防錯位，Oracle #3）。
 - **P2-9 diff 輸出**：用 `Text()` 物件（cli.py:798，Rich markup 防偽造 + 限長）。
 
-## Requirements（v12）
+## Requirements（v12）`[DEPRECATED by REDESIGN（2026-08-13）]`
+
+> **作廢**（見 Goal 段說明）：本段仍要求 `kinds=["pos","ner"]`、NER `from`
+> 必填、`kind` entries——與 REDESIGN「NER 全走 dict_tags / 頂層 pos+ner_dict_tags」
+> 衝突。現行契約見 REDESIGN 影響段（含 NER LLM 輸出契約）。
 
 1. CLI：`trans-novel review-nlp <book> [--chapter N] [--sentence S] [--paragraph P] [--confidence X] [--show-low]`
 2. **範圍解析**（可組合，缺省全書）：
@@ -252,9 +339,13 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
      review_evidence.py:40-57 SegmentRef.ref / :140 segment_ref）
    - `--paragraph P` 段落（章內 text_segments 連續塊，沿 _pack_contiguous
      L2929 包裝；CLI 顯示段落序）
-3. **LLM refine**（**kinds=["pos","ner"]**——Oracle #4）：範圍內 chapters +
-   sidecar（只讀）→ fixes[]（entries 帶 kind，必帶 occurrence/from/to/scope/
-   confidence/comment；**ner from 必填**）
+3. **LLM refine**（**kinds=["pos"]**——現行實作 POS-only，2026-08-13 審查收斂；
+   NER dict_tags pipeline 未落地前 review-nlp 不收 NER fix，防資料黑洞；T08 落地
+   `ner_dict_tags` 產出後恢復 POS+NER）：
+   範圍內 chapters + sidecar（只讀）→ fixes[]（entries 帶 kind，必帶
+   occurrence/from/to/scope/confidence/comment；**ner from 必填**）
+   `[DEPRECATED by REDESIGN（2026-08-13，契約 3）]`：NER 修正改走 dict_tags
+   （無 kind/from/occurrence）；`kind=ner` fixes 語僅屬舊 v12，現行實作只收 POS。
 4. **套用規則**（同 prepare-nlp，flow-diagrams 圖 2）：conf ≥ 門檻寫
    corrections（T05 模組 upsert，revision+1；同 target+kind+occurrence 衝突 →
    高 confidence 勝，低者記 comment）；< 門檻留 corrections 帶 key 不套用；
@@ -271,7 +362,11 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
    changes/patch）
 10. 並行寫入安全：寫 corrections 用原子寫 + `.run.lock`（與 T06 共用）
 
-## Acceptance Criteria（v12）
+## Acceptance Criteria（v12）`[DEPRECATED by REDESIGN（2026-08-13）]`
+
+> **作廢**（見 Goal 段說明）：NER 部分（kinds 兩者皆修、ner from 必填）已由
+> REDESIGN「NER 全走 dict_tags」取代；現行 AC 見 REDESIGN 影響段（含 NER LLM
+> 輸出契約的驗證最小規則）。
 
 - [ ] 範圍組合生效：`--chapter N` / `--sentence S`（segment_ref
       `ch{N}:text{M}:seg{K}`）/ `--paragraph P`（連續塊）單獨與組合皆只處理
@@ -298,14 +393,38 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
 - [ ] 新增測試（fake LLM / 契約 parse 失敗 / 範圍解析 / ner from-match 負面
       測試）；全套件測試綠
 
-## 依賴 / 關係（v12）
+## 依賴 / 關係（v12 + REDESIGN 對齊）
 
 - **必等**：T05（corrections 資料層模組，load_corrections/upsert_entry/
-  mark_refined/is_refined）；T01（sidecar 契約，讀取 nlp json 輸入格式）
+  mark_refined/is_refined + `upsert_ner_dict_tag`）；T01（sidecar 契約，讀取
+  nlp json 輸入格式，供應 N-gram prefix/suffix 上下文）
 - 實務輸入：T06 產出（或現行 `prepare --nlp` 產出）的 sidecar + T03
   corrections.json
+- **[REDESIGN] 被 T06 消費**：T08 產 `ner_dict_tags`（list-of-objects 形狀資料，
+  契約 3）→ T06 合流手動白名單（`state/<book>/nlp/ner_dict_tags.manual.json`）
+  後注入 MTL pipe 的 ner task（`pipe.tasks["ner/..."].dict_tags`），重跑
+  prepare-nlp 落 sidecar；NER dict_tags 不經 overlay、無 NER overlay。
+- **[REDESIGN] T05 寫入 API**：T08 寫 `ner_dict_tags` 用 T05
+  `upsert_ner_dict_tag(tokens, tags)`（identity = `tuple(tokens)`；同 tokens
+  不同 tags → 保留既有、回傳 conflict，見 REDESIGN「NER LLM 輸出契約」）。
 - 與 T06 共用 corrections 資料層與 lock 協定
 - 可延後：T04（EOS 句界，`--sentence` 用現有 segment_ref）
+
+## 執行狀態（2026-08-13）
+
+- **現行 POS-only 已落地**：cli.py:784 `_refine_nlp_flow(..., kinds=["pos"], ...)`
+  ——review-nlp 實作只收 POS fixes；`--sentence`/`--paragraph`/`--confidence`/
+  `--show-low` 範圍與 confidence 覆蓋已可用。NER 為 TARGET，現行不處理。
+- **NER target 待 T08**：NER dict_tags 產出 pipeline（response parser / prompt
+  N-gram 選取 / sidecar token 序 derivation / integration tests）未落地，見
+  「NER LLM 輸出契約」段的落地缺口。
+- **跨任務接縫**：
+  - **T05 寫入 API 已就緒**：`upsert_ner_dict_tag(tokens, tags)`（ledger.py，
+    identity = `tuple(tokens)`；同 tokens 不同 tags → 保留既有、回傳 conflict、
+    revision 不變）——T08 寫 `ner_dict_tags` 直接調用，無需另建資料層。
+  - **T06 注入端待落地**：`ner_dict_tags`（list-of-objects）→ 合流手動白名單 →
+    注入 MTL pipe ner task `dict_tags` → 重跑 prepare-nlp 落 sidecar，此消費端
+    尚未實作，T08 交付 NER 產出後需 T06 對接。
 
 ## 代價與風險
 
@@ -315,8 +434,6 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
   scope=global 才升 T06 dict_tags 投影。
 - **corrections 手改延遲崩潰** → `load_corrections` 嚴格校驗（P1-5），手改
   錯誤立即 `ValueError`，不延遲到 overlay。
-- **NER from:null 假支援** → from 必填 + RefineOutputError 拒絕（P1-1），
-  不聲稱可修 false negative。
 
 ## 警示（給未來 AI）
 
@@ -325,8 +442,6 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
   「overlay 覆寫 sidecar」都是 v9/v10 復辟。
 - **不拆回 pos.json/ner.json 雙檔**：corrections.json 單檔合一，POS+NER 靠
   kind 區分（主上「why so many json」）。
-- **NER 不用 BIO token tag**：corrections 用 msra span label；dict_tags 注入
-  才轉 BMESO（S-TYPE），兩層別混。
 - **`--sentence` 用 `ch{N}:text{M}:seg{K}`**（SegmentRef 同構），不是
   `ch{N}-text{M}`。
 - **diff 用 `Text()` 物件**（cli.py:798，Rich markup 防偽造 + 限長）。
@@ -334,6 +449,19 @@ HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的�
   refine.py；glossary conflicts/resolve loop 是人工裁決介面的參考範本。
 - **主上續修（100 分）是核心**：`--show-low` 列低信心項 → 主上手改
   corrections.json。
+
+### 警示（historical，NER v12 語）`[DEPRECATED by REDESIGN（2026-08-13）]`
+
+> **以下 NER 專屬警示屬舊 v12 語（from 必填 / kind / MSRA span label），已被
+> REDESIGN「NER 全走 dict_tags」取代。保留決策軌跡，不得以現行警示語氣解讀。**
+> 現行 review-nlp 只審 POS（`kinds=["pos"]`，cli.py:784），以下不適用現行。
+
+- **NER from:null 假支援** → from 必填 + RefineOutputError 拒絕（P1-1），
+  不聲稱可修 false negative。`[DEPRECATED]`：NER dict_tags 無 from、無
+  occurrence，此 v12 防護已不適用。
+- **NER 不用 BIO token tag**：corrections 用 msra span label；dict_tags 注入
+  才轉 BMESO（S-TYPE），兩層別混。`[DEPRECATED]`：現行/target 皆走 dict_tags
+  BMESO 映射，無「corrections 存 msra span label」這一層。
 
 ---
 

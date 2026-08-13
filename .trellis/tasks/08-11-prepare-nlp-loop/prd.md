@@ -42,8 +42,11 @@
 > 「我再重申一次，TOK / POS / NER 的 per santance output 要跟 source santance 一起餵給 LLM translator，以增進翻譯正確率」
 
 **領悟（state 實錘）**：現有 segment 已是 stance 級翻譯單位（ch10 實測 218 段、
-source 中位 31 字元、max 97 = 日文輕小說句長）→ 不需重構 Document。缺的是：①
-per-stance 標注進 translator（T09）；② 標注變更的失效重譯機制（nlp_digest）。
+source 中位 31 字元、max 97 = 日文輕小說句長）`[INFERRED]`——2026-08-13 重跑
+`state/` 130 章：中位 42 字元、max 355、ch10 總段 1410（含空段），**與 218/31/97
+不符，此組數字無可定位 file:line**，僅為早期樣本印象，不作為設計決策依據；惟
+「segment 已≈句、可作 stance 級翻譯單位」結論不變 → 不需重構 Document。缺的是：
+① per-stance 標注進 translator（T09）；② 標注變更的失效重譯機制（nlp_digest）。
 
 ### 契約 1：翻譯單位 = 現有 chapter segments（= stance）
 - 不動 Document、不動 segmenter、不動 translator 對齊（等長數組）、不動 manifest。
@@ -74,13 +77,32 @@ per-stance 標注進 translator（T09）；② 標注變更的失效重譯機制
   才套用，防同詞異義誤改）。
 
 ### 契約 5：corrections 結構（主上裁示 B）——頂層 key 取代 kind
+
+> **主上原話（master-quotes §5，一字不改）**：
+> 「1. 全走 HanLP dict_tags, （手動白名單 + corrections 自動生成 dict_tags 形式）=> yes,
+> kind, from 移除 => yes
+>  2. POS 修正：保持 corrections（LLM 自動，POS 無 dict_tags 手動通道） => yes
+>  3. dict_tags 注入時機：prepare-nlp 重跑時注入（sidecar 直接落修正後標注） => yes」
+> 「1. OK, keep only one from or like state/**/ch*.json keep only digest」
+> 「2. why kind 欄位? keep pos / ner key as hint?」
+>
+> 決策鏈：kind 欄位 → 主上質疑「why kind 欄位? keep pos / ner key as hint?」→ 用頂層
+> key 取代 kind；from → 主上「keep only one from」→ 只有 POS 保留 from（契約 4）、NER
+> 無 from（契約 3）。[出處：HANDOFF_0813_1708 §1.7/§1.8]
+
 ```json
-{"revision": 7, "refined": {"3": {"revision": 7, "updated_at": "..."}},
+{"revision": 7, "refined": {"3": {"kinds": ["pos", "ner_dict_tags"], "revision": 7,
+          "source_digest": "<sha256>", "updated_at": "..."}},
  "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
           "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
           "scope": "global", "confidence": 0.97, "comment": "專名（器官）"}],
  "ner_dict_tags": [{"tokens": ["前詞1","前詞2","秀一くん"], "tags": ["O","O","S-PERSON"]}]}
 ```
+- **`refined[chapter]` 必帶 `kinds` 欄位**（現行必需，不可省略）——`mark_refined`
+  記錄本章 refine 產出過哪些類別（`kinds` + `source_digest` 全匹配才視為已 refined，
+  P1-2），shape 與 T05 `mark_refined`/`is_refined`（ledger.py）同構，回指 T05
+  corrections 資料層契約。**缺 `kinds` 的舊 record → 視為未 refined → LLM refine
+  重跑**（refined 綁 source_digest 硬契約）。
 - **載體（on-disk JSON）**：`ner_dict_tags` 用 list-of-objects（`[{tokens, tags}]`），
   load 時轉 `dict[tuple[str,...], tuple[str,...]]` 供 HanLP 注入（T06 職責）。API 層
   tuple dict 表示（HanLP `dict_tags`）見契約 3——`{('前詞1','前詞2','秀一くん'):
@@ -90,6 +112,24 @@ per-stance 標注進 translator（T09）；② 標注變更的失效重譯機制
 - **kind 欄位移除**（頂層 key 當 hint）。`[DEPRECATED by REDESIGN（2026-08-13）]`：
   v12 corrections 條目帶 `kind ∈ {pos, ner}` 的語意被「頂層 `pos` / `ner_dict_tags`
   兩個 key」取代；kind 欄位不再存在。
+
+### 契約 5.1：Legacy migration（2026-08-13 主上裁示定案，摘要）
+
+> **本段為全書共享 migration 決策的高熵摘要**；**完整共享決策表（P0-2 migration
+> decision record，含主上反空想原話、否決自動猜、T05/T06 分工、代價）見
+> `.trellis/spec/backend/flow-diagrams.md:145-180`**——T05/T06/meta design/本段
+> 引用同一份，勿各自壓縮改寫（診斷報告「跨檔一致性錯誤 #3」）。
+
+- **T05（fail-fast，禁止丟資料）**：load 舊 `entries`（含 `kind`）→ 報錯
+  `invalid_corrections:legacy_entries_requires_manual_migration`，**不自動猜
+  N-gram**（舊 NER entry 只存 target/from/to/occurrence，缺 N-gram context 無法
+  安全轉換）+ **落遷移清單** `state/<book>/nlp/legacy_ner_migration.json`
+  （每條含出處欄位：`occurrence`/`target`/`from`/`to`/原 `occurrences`）。
+- **T06（sidecar-assisted）**：讀清單 → 依 sidecar token context 重建 N-gram 產
+  候選 `ner_dict_tags` → **人工 review 後寫入**（不自動落盤）。
+- **原子備份 + 可重跑 + 測試 fixtures**（migration 冪等，重跑不重複）。
+- **禁止「或捨棄」**：舊 NER 修正不得被靜默丟棄（主上 2026-08-13 裁示；出處見
+  flow-diagrams.md 共享表）。
 
 ### 契約 6：失效機制 = nlp_digest per stance（翻譯輸入戳記，N = 前文譯文窗口）[2026-08-13 主上裁示更新]
 
@@ -422,10 +462,18 @@ corrections, threshold=...)`，結果只在記憶體、不落盤。三份可寫�
 - 產物：`state/<book>/nlp/ch{N}.nlp.json`——**sidecar 契約已定型 [定]（r18-resume-nlp 落地；T05 2026-08-13 簡化）**：`{chapter, analyzer_id, source_digest, segments:[{index, tok[], pos[], ner[]}], lexical_evidence}`——**T05 移除 schema_version/source_lang**（零讀者，主上裁示「不要 json schema version」；校驗 = source_digest + analyzer_id 兩項，含舊欄位檔仍判有效不重跑）；**segments 與 chapter JSON 同構**（全量含空段、index 值一一對應，消費端以 index 值配對）。**v12：sidecar = 只讀 raw baseline，寫入者僅 HanLP runner，V1 schema 不遷移**（見 flow-diagrams.md 附錄）
 - 句子切分目前是 regex（`ingest/segmenter.py:25`）+ 字數上限 max_chars_per_segment（1200），非 HanLP EOS；v12 的 `--sentence` 定位用 segment_ref（`ch{N}:text{M}:seg{K}`），**不綁 EOS**
 
-### 真實資料考古（state/ 實檔，2026-08-11）
-- state/ 現存 4 本真實書；**4 本全部無 nlp/ 目錄**（只有 sample_ja 有）——補跑需求（T01）實錘
-- 真實 nlp json（sample_ja/nlp/ch0.nlp.json）是舊 key `aggregate`，非新 `lexical_evidence` → 格式漂移實錘；該檔缺 source_digest/analyzer_id 校驗項 → 視為缺失重跑（T05 後 schema_version 已非校驗項，不再以欄位缺失判定；不靜默注入、不主動刪）
-- 已知 bug（規劃期確認，T01 已收）：舊檔 key `aggregate` vs code 讀 `lexical_evidence`；已初始化書重跑 `prepare --nlp` 直接 return
+### 真實資料考古（state/ 實檔，2026-08-11 初版；2026-08-13 實測修正）
+- **實測（2026-08-13）**：`rtk ls state/` = **7 書目錄**（含 `.bad1` / `.old`
+  備份）；`rtk find state -maxdepth 2 -name nlp -type d` = **空**；**無
+  `sample_ja/`**——先前「sample_ja/nlp/ch0.nlp.json 是真實 state 檔」**主張漂移，
+  刪除**；補跑需求（T01）由「4 本真實書皆無 nlp/」改為「**7 本皆無 nlp/**」實錘。
+- 舊 key `aggregate`（vs code 讀 `lexical_evidence`）的「真實 nlp json 樣本」**無
+  state/ 實檔可定位**；改以 tests fixtures 定位（`tests/test_nlp_real.py` 構造
+  aggregate dict、`tests/test_nlp.py` 序列化含 `aggregate` key）`[INFERRED]`。
+  此類舊檔（若存在）缺 source_digest/analyzer_id 校驗項 → 視為缺失重跑（T05 後
+  schema_version 已非校驗項，不再以欄位缺失判定；不靜默注入、不主動刪）。
+- 已知 bug（規劃期確認，T01 已收）：舊檔 key `aggregate` vs code 讀
+  `lexical_evidence`；已初始化書重跑 `prepare --nlp` 直接 return
 
 ### glossary.db 真實範圍（**per-book，主上已確認 + 考古實錘**）
 - `glossary.db` 位於書根 `state/<book>/glossary.db`（runstore.py:150-191）——**每書一本，非全域**
@@ -598,6 +646,13 @@ T09 08-12-translator-nlp-consume ★ NEW：translator 直接吃 overlay 後 nlp 
       refined[chapter]（kinds+digest 全匹配）判斷；`--force` 強制重跑 refine；
       overlay 純函數同標注同輸出
 - [ ] glossary.db 零變動（corrections 不觸 store；extractor/refine/seed 行為不變）
+- [ ] **P1-4 integration acceptance（頂層 `pos` 完成後，legacy `entries/kind` 依賴
+      徹底移除）**：POS 路徑完成頂層 `pos` 結構後——① overlay 只讀 `corrections["pos"]`
+      （`apply_pos_overlay` 內建篩選，caller 不得自行篩 `entries`）；② nlp_digest
+      計算的 overlay 輸入只用 `pos`（不篩 `kind`）；③ CLI `--show-low` 只掃 `pos`
+      條目。**三者皆不得再讀 `entries/kind`**；**NER entry（legacy `kind=ner`）不得
+      再由 overlay 消費**（NER 全走 dict_tags，契約 3）。驗證：`rg "entries"` /
+      `grep "kind"` 於 overlay/digest/CLI low-confidence 路徑無殘留讀取。
 - [ ] 真 HanLP + 真 provider smoke（Oracle #6）：真實單章、單一 span POS 修正 →
       overlay → 捕獲 prompt → live smoke
 - [ ] T06 dict_tags 投影：NER 用 BMESO + N-gram key（2 prefix + target 或

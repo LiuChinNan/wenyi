@@ -3,7 +3,7 @@
   "name": "nlp-lexicon",
   "title": "source-lexicon 詞典模組 + upsert_term filled 規則",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

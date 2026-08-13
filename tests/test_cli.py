@@ -894,12 +894,12 @@ class TestNlpCliCommands(unittest.TestCase):
 
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("ペニス NN→NR", result.output)
-            # 修正寫 corrections.json（單檔、kind 區分）
+            # 修正寫 corrections.json（REDESIGN 結構 B：頂層 pos，無 kind）
             self.assertTrue(os.path.isfile(store.nlp_corrections_path))
             corrections = ledger.load_corrections(store.nlp_corrections_path)
-            self.assertEqual(len(corrections["entries"]), 1)
-            entry = corrections["entries"][0]
-            self.assertEqual(entry["kind"], "pos")
+            self.assertEqual(len(corrections["pos"]), 1)
+            entry = corrections["pos"][0]
+            self.assertNotIn("kind", entry)
             self.assertEqual(entry["to"], "NR")
             self.assertNotIn("applied", entry)
             # v12 硬改：review-nlp 不碰 sidecar、不碰 chapters
@@ -984,10 +984,9 @@ class TestNlpCliCommands(unittest.TestCase):
             src = _write_txt(d)
             store = _make_nlp_store(d)
             corrections = ledger.empty_corrections()
-            ledger.upsert_entry(
+            ledger.upsert_pos(
                 corrections,
                 {
-                    "kind": "pos",
                     "target": "橋",
                     "to": "NR",
                     "from": "NN",
@@ -998,7 +997,7 @@ class TestNlpCliCommands(unittest.TestCase):
                     "confidence": 0.5,
                     "comment": "人名（不確定）",
                     "source": "prepare-nlp",
-                    "updated_at": "2026-08-12T10:00:00+08:00",
+                    "updated_at": "2026-08-13T10:00:00+08:00",
                 },
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)
