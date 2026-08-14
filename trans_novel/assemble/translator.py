@@ -28,6 +28,7 @@ class Translator(Agent):
         context: str,
         book_synopsis: str = "",
         chapter_digest: str = "",
+        nlp_annotations: str | None = None,
     ) -> list[str]:
         """调用一次批量翻译，并严格校验输出类型、数量和非空性。"""
         n = len(sources)
@@ -37,6 +38,10 @@ class Translator(Agent):
             tgt=self.tgt,
             lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
         )
+        # REDESIGN（T09）：NLP 標注規則僅在有標注時動態附加，
+        # None/空時 system prompt byte 相同（既有測試不破）。
+        if nlp_annotations:
+            system += "\n" + prompts.NLP_ANNOTATION_RULE
         user = prompts.render(
             "translator_user",
             src=self.src,
@@ -49,6 +54,7 @@ class Translator(Agent):
             n=n,
             n_minus_1=n - 1,
             numbered_source=prompts.numbered(sources),
+            nlp_annotations=nlp_annotations or "",
         )
         # Provider 瞬时错误只由传输层重试；这里仅把成功响应中的 JSON
         # 协议错误归入对齐恢复，避免 401/403/5xx 被业务层再次放大。
@@ -65,11 +71,24 @@ class Translator(Agent):
         return items
 
     def _translate_one(
-        self, source, glossary_terms, style, context, book_synopsis, chapter_digest
+        self,
+        source,
+        glossary_terms,
+        style,
+        context,
+        book_synopsis,
+        chapter_digest,
+        nlp_annotations: str | None = None,
     ) -> str:
         """借用批量协议翻译单段，作为批量对齐失败后的最终兜底。"""
         out = self._call_batch(
-            [source], glossary_terms, style, context, book_synopsis, chapter_digest
+            [source],
+            glossary_terms,
+            style,
+            context,
+            book_synopsis,
+            chapter_digest,
+            nlp_annotations=nlp_annotations,
         )
         return out[0]
 
@@ -82,6 +101,7 @@ class Translator(Agent):
         context: str = "",
         book_synopsis: str = "",
         chapter_digest: str = "",
+        nlp_annotations: str | None = None,
     ) -> list[str]:
         """翻译一批源段，返回与之等长的译文列表。"""
         glossary_terms = glossary_terms or []
@@ -99,6 +119,7 @@ class Translator(Agent):
                     context,
                     book_synopsis,
                     chapter_digest,
+                    nlp_annotations=nlp_annotations,
                 )
             except AlignmentError:
                 # 只恢复模型输出协议/对齐错误；传输错误已由 provider 统一处理。
@@ -117,6 +138,7 @@ class Translator(Agent):
                         context,
                         book_synopsis,
                         chapter_digest,
+                        nlp_annotations=nlp_annotations,
                     )
                 )
             except Exception as error:

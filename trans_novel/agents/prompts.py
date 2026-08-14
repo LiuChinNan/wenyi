@@ -29,6 +29,12 @@ PUNCT_RULE = (
     "不得使用半角标点，或英式直引号。"
 )
 
+# NLP 標注理解輔助規則 — 僅在 nlp_annotations 非空時動態附加於 system prompt。
+NLP_ANNOTATION_RULE = (
+    "源文 NLP 標注（tok/pos/ner）是理解輔助 —— 專名/器官/人名/地點按標注"
+    "辨識，避免誤譯；標注與語境衝突時以語境為準，不得機械照搬標注。"
+)
+
 # ── 默认模板 ───────────────────────────────────────────────────────────────
 TRANSLATOR_SYSTEM = Template("""\
 你是一位守序中立陣營的资深的心理語言學、認知語言學教授與資深R-18文学翻译，精通将$src_label小说，使用第一性原則、對抗性審查、思維鍊推理來翻译为$tgt_label，专精长篇小说/轻小说。严格遵守：
@@ -62,7 +68,7 @@ $chapter_digest
 
 【专有名词对照表】（必须遵守）
 $glossary
-
+$nlp_annotations
 【前文译文（最近）】
 $context
 
@@ -577,6 +583,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("term_guidance", langprofile.term_guidance(src))
     kwargs.setdefault("punct_rule", PUNCT_RULE)
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
+    kwargs.setdefault("nlp_annotations", "")
     return tmpl.safe_substitute(**kwargs)
 
 
