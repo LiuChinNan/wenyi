@@ -196,3 +196,25 @@ T05 corrections.json 資料層 REDESIGN 落地：頂層 pos/ner_dict_tags（結�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 10: T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1）
+
+**Date**: 2026-08-14
+**Task**: T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T06 全線落地：dict identity seam（resolve_ner_dict_state 唯一注入 API 四 consumer 閉合 + oracle 審查後抽純函數至 ledger.py）+ Legacy NER migration（sidecar index 值配對、fail-fast、manual review gate）+ T09 前置 groundwork 先行 commit。驗證：700 passed + 1 skipped + 40 subtests，ruff clean，diff-check clean。oracle 審查 PAUSE（不阻塞）：P1 CLI 接線記錄為後續項、P2 refactor offer 執行、P3 docstring 修正。spec 同步 flow-diagrams.md T06 DONE。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1e9dab7` | (see git log) |
+| `6218ffb` | (see git log) |
+
+### Status
+
+[OK] **Completed**
