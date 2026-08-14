@@ -17,6 +17,7 @@ HanLP ``dict_tags`` 通道（T06 注入），POS 修正走 corrections overlay�
 
 from __future__ import annotations
 
+from .annotations import render_source_annotations
 from .digest import nlp_digest_for
 from .errors import UnsupportedLanguageError
 from .ledger import (
@@ -27,6 +28,7 @@ from .ledger import (
     mark_refined,
     ner_dict_tags_for_hanlp,
     normalize_occurrences,
+    resolve_ner_dict_state,
     upsert_ner_dict_tag,
     upsert_pos,
     write_corrections,
@@ -49,6 +51,7 @@ __all__ = [
     "annotate_text_indices",
     "apply_fixes",
     "apply_pos_overlay",
+    "render_source_annotations",
     "empty_corrections",
     "is_refined",
     "list_low_confidence",
@@ -57,6 +60,7 @@ __all__ = [
     "ner_dict_tags_for_hanlp",
     "nlp_digest_for",
     "normalize_occurrences",
+    "resolve_ner_dict_state",
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",

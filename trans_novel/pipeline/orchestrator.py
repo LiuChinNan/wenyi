@@ -67,6 +67,8 @@ from ..nlp import (
     apply_pos_overlay,
     load_corrections,
     nlp_digest_for,
+    render_source_annotations,
+    resolve_ner_dict_state,
 )
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
@@ -388,6 +390,34 @@ class Orchestrator:
         target = (self.config.target_lang or "").lower().replace("_", "-")
         return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
 
+    def _resolve_ner_dict_state(
+        self, store: RunStore
+    ) -> tuple[dict[tuple[str, ...], tuple[str, ...]], str]:
+        """T06 唯一注入 API：解析 NER dict_tags + dict_identity（端到端契約）。
+
+        1. **載入 corrections ``ner_dict_tags``**（on-disk list-of-objects
+           ``[{tokens, tags}]``）→ HanLP API 層 tuple dict
+           ``{(前詞1, 前詞2, 秀一くん): (O, O, S-PERSON)}``（ledger 純函數）。
+        2. **合併手動白名單** ``state/<book>/nlp/ner_dict_tags.manual.json``
+           （同形狀 list-of-objects）——相同 token tuple 衝突規則 =
+           **manual-over-generated**（人工白名單為最高權威）。
+        3. **canonical sort 後 hash 產 dict identity**（identity 涵蓋
+           canonical bytes）；**空 dict → ``({}, "")``**（不附 dict 段，
+           與現況 byte 相同、向後相容，既有 sidecar 不失效）。
+
+        回傳 ``(dict_tags, dict_identity)``：dict_tags 供 runner 注入
+        ``pipe.tasks["ner/..."].dict_tags``；dict_identity 供 analyzer_id
+        複合身分（runner + ``_load_lexical_evidence`` + ``_nlp_digest_map``
+        三 consumer 共用同一 identity）。
+
+        **merge/identity 邏輯由 ledger 純函數 ``resolve_ner_dict_state`` 所有**
+        （見 :func:`trans_novel.nlp.ledger.resolve_ner_dict_state`）；本方法
+        是 store 介面的唯一注入入口（載入 corrections + 手動白名單路徑後委託）。
+        """
+        corrections = load_corrections(store.nlp_corrections_path)
+        manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+        return resolve_ner_dict_state(corrections, manual_path)
+
     def _load_lexical_evidence(
         self,
         store: RunStore,
@@ -399,8 +429,12 @@ class Orchestrator:
 
         委託 ``RunStore.nlp_chapter_is_valid`` 進行 sidecar 校驗（單一 SSOT）；
         校驗通過時回傳 ``lexical_evidence``，否則返回 None 使 extractor 退化為不注入。
+
+        T06：analyzer_id 併入 dict identity（同一 identity 貫穿 runner 與
+        三 consumer）——dict 變 → aid 變 → sidecar 判無效重標註。
         """
-        aid = analyzer_id_for(self.config.source_lang, self.config.nlp)
+        _, dict_identity = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
             return None
         nlp_data = store.load_nlp_chapter(chapter)
@@ -424,7 +458,8 @@ class Orchestrator:
         修正档损坏（SSOT 破坏）→ 抛出 ValueError（沿 ledger 严格校验契约，
         不静默降级为无 digest——静默会保留忽略 corrections 的旧译文）。
         """
-        aid = analyzer_id_for(self.config.source_lang, self.config.nlp)
+        _, dict_identity = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if aid is None:
             return None
         if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
@@ -459,6 +494,42 @@ class Orchestrator:
             if digest is not None:
                 digest_map[seg.index] = digest
         return digest_map
+
+    def _load_overlay_annotations(
+        self,
+        store: RunStore,
+        ci: int,
+        *,
+        chapter_obj: Chapter | None = None,
+    ) -> list[dict] | None:
+        """載入 overlay 後 sidecar segments（僅 POS，NER 已 dict 修正落 sidecar）。
+
+        沿 ``_load_lexical_evidence`` 模式：``nlp_chapter_is_valid`` 校驗 →
+        ``load_nlp_chapter`` → ``apply_pos_overlay``（REDESIGN：只套 POS）→
+        回傳 overlay 後 segments 列表。無 sidecar / 無效 / 不支援語言 → None。
+
+        回傳 ``list[dict]``（未 render），供 per-batch ``render_source_annotations``
+        過濾使用——標注僅含批次段落，避免 prompt 過長或段落對應混淆。
+        """
+        _, dict_identity = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
+        if aid is None:
+            return None
+        if not store.nlp_chapter_is_valid(ci, analyzer_id=aid, chapter_obj=chapter_obj):
+            return None
+        sidecar = store.load_nlp_chapter(ci)
+        if not isinstance(sidecar, dict):
+            return None
+        chapter = chapter_obj or store.load_chapter(ci)
+        text_segs = chapter.text_segments
+        corrections = load_corrections(store.nlp_corrections_path)
+        overlay = apply_pos_overlay(
+            sidecar,
+            corrections,
+            threshold=self.config.nlp.confidence_upper,
+            text_segment_indices=[s.index for s in text_segs],
+        )
+        return overlay.get("segments") or []
 
     def _flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""
@@ -693,7 +764,13 @@ class Orchestrator:
         """
         source_lang = getattr(doc, "source_lang", None) or self.config.source_lang
         try:
-            runner = HanLPRunner(source_lang, nlp_config=self.config.nlp)
+            dict_tags, dict_identity = self._resolve_ner_dict_state(store)
+            runner = HanLPRunner(
+                source_lang,
+                nlp_config=self.config.nlp,
+                dict_identity=dict_identity,
+                dict_tags=dict_tags,
+            )
             stats = runner.run_document(doc, store, progress=progress)
         except UnsupportedLanguageError:
             store.log_event(
@@ -1514,6 +1591,10 @@ class Orchestrator:
         # 沿用 target 续跑既有行为。
         digest_map = self._nlp_digest_map(store, chapter)
 
+        # T09：載入 overlay 後 sidecar segments（per-stance 標注），供 per-batch render。
+        # overlay 只套 POS（REDESIGN）；NER 已 dict 修正落 sidecar。
+        overlay_segments = self._load_overlay_annotations(store, ci, chapter_obj=chapter)
+
         def retainable(segment: Segment) -> bool:
             """该段可否原样保留：target 非空，且（无戳记机制 → 沿用既有行为；
             有戳记 → 存储戳记 == 重算值）。"""
@@ -1601,8 +1682,20 @@ class Orchestrator:
                 continue
 
             ctx_text = context.render(self.config.pipeline.rolling_context_segments)
+            # T09：per-batch NLP 標注 — 只渲染本批段落的標注，避免 prompt 過長。
+            nlp_ann = ""
+            if overlay_segments is not None:
+                batch_indices = {s.index for s in b}
+                batch_segs = [seg for seg in overlay_segments if seg.get("index") in batch_indices]
+                nlp_ann = render_source_annotations(batch_segs)
             res = self._process_batch(
-                b, term_snapshot, ctx_text, style, book_synopsis, chapter_digest
+                b,
+                term_snapshot,
+                ctx_text,
+                style,
+                book_synopsis,
+                chapter_digest,
+                nlp_annotations=nlp_ann,
             )
             for s, t in zip(b, res.targets):
                 s.target = t
@@ -3052,6 +3145,7 @@ class Orchestrator:
         style: str,
         book_synopsis: str = "",
         chapter_digest: str = "",
+        nlp_annotations: str = "",
     ) -> _BatchResult:
         """单个批次：整批翻译。
 
@@ -3069,6 +3163,7 @@ class Orchestrator:
             context=ctx_text,
             book_synopsis=book_synopsis,
             chapter_digest=chapter_digest,
+            nlp_annotations=nlp_annotations,
         )
         if self.config.pipeline.polish:
             # 严格等长契约：结构化错误由 rewrite 上抛，不静默原样返回当成功。

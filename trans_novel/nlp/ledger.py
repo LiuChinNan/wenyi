@@ -44,6 +44,7 @@ on-disk JSON SSOT（``state/<book>/nlp/corrections.json``）：
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import unicodedata
@@ -277,6 +278,48 @@ def ner_dict_tags_for_hanlp(corrections: dict) -> dict[tuple[str, ...], tuple[st
     return out
 
 
+def resolve_ner_dict_state(
+    corrections: dict,
+    manual_path: str | None = None,
+) -> tuple[dict[tuple[str, ...], tuple[str, ...]], str]:
+    """純函數（無 store 依賴）：合流 corrections ``ner_dict_tags`` + 手動白名單。
+
+    T06 唯一注入 API 的 merge/identity 邏輯（orchestrator 委託此函）：
+    corrections ``ner_dict_tags`` 先經 ``ner_dict_tags_for_hanlp`` 轉 HanLP
+    API 層 tuple dict，再視 ``manual_path``（手動白名單
+    ``state/<book>/nlp/ner_dict_tags.manual.json``，同形狀 list-of-objects）
+    是否存在而合併——**manual-over-generated**（人工白名單為最高權威）。
+
+    回傳 ``(dict_tags, dict_identity)``：
+
+    - 空 dict → ``({}, "")``——不附 dict 段，與現況 byte 相同、向後相容，
+      既有 sidecar 不失效。
+    - identity = canonical sort（``sorted(merged.items())``）後 sha256——
+      涵蓋 canonical bytes，純確定性（同輸入同 identity）。
+
+    手動檔載入失敗（OSError/ValueError）→
+    ``ValueError("invalid_ner_dict_tags_manual:malformed_json")``；載入後
+    非 list → ``ValueError("invalid_ner_dict_tags_manual:not_list")``。
+    """
+    merged = dict(ner_dict_tags_for_hanlp(corrections))
+    if manual_path is not None and os.path.exists(manual_path):
+        try:
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+        except (OSError, ValueError) as error:
+            raise ValueError("invalid_ner_dict_tags_manual:malformed_json") from error
+        if not isinstance(manual, list):
+            raise ValueError("invalid_ner_dict_tags_manual:not_list")
+        # manual-over-generated：後者覆寫前者
+        merged.update(ner_dict_tags_for_hanlp({"ner_dict_tags": manual}))
+    if not merged:
+        return {}, ""
+    canonical = sorted(merged.items())
+    payload = json.dumps(canonical, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    identity = hashlib.sha256(payload).hexdigest()
+    return merged, identity
+
+
 def upsert_pos(
     corrections: dict,
     entry: dict,
@@ -495,6 +538,7 @@ __all__ = [
     "mark_refined",
     "ner_dict_tags_for_hanlp",
     "normalize_occurrences",
+    "resolve_ner_dict_state",
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",

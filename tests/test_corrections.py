@@ -602,6 +602,79 @@ class TestRunLockCallerOwned(unittest.TestCase):
             self.assertEqual(loaded["revision"], 2)  # 兩次 mutation 都 +1
 
 
+class TestResolveNerDictState(unittest.TestCase):
+    """T06 純函數 resolve_ner_dict_state（merge + identity）測試。
+
+    用 tempfile.TemporaryDirectory 建 on-disk 手動白名單檔（與本檔其他
+    測試同風格）；corrections 直接傳入 dict（純函數無 store 依賴）。
+    """
+
+    @staticmethod
+    def _write_manual(d, payload):
+        """在臨時目錄寫入手動白名單檔，回傳路徑。"""
+        path = os.path.join(d, "ner_dict_tags.manual.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False)
+        return path
+
+    def _corrections(self, items):
+        """構造 on-disk shape corrections dict（僅 ner_dict_tags 相關欄位）。"""
+        return {"revision": 0, "refined": {}, "pos": [], "ner_dict_tags": items}
+
+    def test_empty_corrections_no_manual_returns_empty(self):
+        """空 corrections + 無手動檔 → ({}, "")（byte 相同、向後相容）。"""
+        with tempfile.TemporaryDirectory() as d:
+            tags, identity = ledger.resolve_ner_dict_state(
+                self._corrections([]), os.path.join(d, "ner_dict_tags.manual.json")
+            )
+        self.assertEqual(tags, {})
+        self.assertEqual(identity, "")
+
+    def test_manual_over_generated_conflict_manual_wins(self):
+        """同 token tuple 在 corrections 與手動檔皆有 → 手動值勝出。"""
+        with tempfile.TemporaryDirectory() as d:
+            corrections = self._corrections([{"tokens": ["秀一くん"], "tags": ["S-PERSON"]}])
+            manual_path = self._write_manual(d, [{"tokens": ["秀一くん"], "tags": ["S-LOCATION"]}])
+            tags, _ = ledger.resolve_ner_dict_state(corrections, manual_path)
+        self.assertEqual(tags, {("秀一くん",): ("S-LOCATION",)})
+
+    def test_identity_stable_same_input_same_identity(self):
+        """同輸入 → 同 identity（canonical sort + sha256，確定性）。"""
+        corrections = self._corrections(
+            [{"tokens": ["前詞1", "前詞2", "秀一くん"], "tags": ["O", "O", "S-PERSON"]}]
+        )
+        first = ledger.resolve_ner_dict_state(corrections)
+        second = ledger.resolve_ner_dict_state(corrections)
+        self.assertEqual(first[0], second[0])
+        self.assertEqual(first[1], second[1])
+        self.assertNotEqual(first[1], "")
+
+    def test_malformed_manual_json_raises(self):
+        """手動檔 malformed JSON → ValueError invalid_ner_dict_tags_manual:malformed_json。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ner_dict_tags.manual.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("not json {")
+            with self.assertRaises(ValueError) as ctx:
+                ledger.resolve_ner_dict_state(self._corrections([]), path)
+            self.assertIn("invalid_ner_dict_tags_manual:malformed_json", str(ctx.exception))
+
+    def test_manual_not_list_raises(self):
+        """手動檔載入後非 list → ValueError invalid_ner_dict_tags_manual:not_list。"""
+        with tempfile.TemporaryDirectory() as d:
+            manual_path = self._write_manual(d, {"tokens": ["秀一くん"]})
+            with self.assertRaises(ValueError) as ctx:
+                ledger.resolve_ner_dict_state(self._corrections([]), manual_path)
+            self.assertIn("invalid_ner_dict_tags_manual:not_list", str(ctx.exception))
+
+    def test_manual_path_none_skips_manual(self):
+        """manual_path=None（缺省）→ 不讀手動檔，僅 corrections。"""
+        corrections = self._corrections([{"tokens": ["秀一くん"], "tags": ["S-PERSON"]}])
+        tags, identity = ledger.resolve_ner_dict_state(corrections)
+        self.assertEqual(tags, {("秀一くん",): ("S-PERSON",)})
+        self.assertNotEqual(identity, "")
+
+
 class TestGlossaryZeroCoupling(unittest.TestCase):
     def test_module_does_not_import_glossary_store(self):
         import inspect

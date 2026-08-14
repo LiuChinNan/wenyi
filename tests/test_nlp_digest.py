@@ -237,6 +237,117 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
             "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc",
         )
 
+    def test_runner_pipe_cache_key_includes_dict(self):
+        """T06 契約 3 第 4 項：cache key 含 dict 段；空 dict → byte 相同。"""
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_identity="abc123")
+        self.assertEqual(
+            runner._pipe_cache_key(),
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc123",
+        )
+        plain = HanLPRunner("ja", nlp_config=NlpConfig())
+        self.assertEqual(
+            plain._pipe_cache_key(),
+            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+        )
+
+    def test_runner_injects_dict_tags_to_ner_task(self):
+        """T06 契約 3 第 3 項：dict_tags 注入 MTL ner task（ja 裸 ner / zh ner/...）；
+        空 dict_tags 不注入；無 ner task → fail-fast ValueError（Oracle P0）。"""
+
+        class _FakeNerTask:
+            def __init__(self):
+                self.dict_tags = None
+
+        class _FakePipe:
+            def __init__(self, tasks):
+                self.tasks = tasks
+
+        dict_tags = {("前詞", "秀一くん"): ("O", "S-PERSON")}
+        # ja MTL：裸 "ner" task 名（runner.py 讀 raw.get("ner")）
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_tags=dict_tags)
+        ja_ner = _FakeNerTask()
+        pipe = _FakePipe({"tok/fine": object(), "ner": ja_ner})
+        runner._inject_dict_tags(pipe)
+        self.assertEqual(ja_ner.dict_tags, dict_tags)
+        # zh MTL："ner/msra" task 名
+        zh_ner = _FakeNerTask()
+        pipe_zh = _FakePipe({"tok/fine": object(), "ner/msra": zh_ner})
+        runner._inject_dict_tags(pipe_zh)
+        self.assertEqual(zh_ner.dict_tags, dict_tags)
+        # 空 dict_tags → 不注入（與現況 byte 相同）
+        plain = HanLPRunner("ja", nlp_config=NlpConfig())
+        ja_ner2 = _FakeNerTask()
+        plain._inject_dict_tags(_FakePipe({"ner": ja_ner2}))
+        self.assertIsNone(ja_ner2.dict_tags)
+
+    def test_runner_injects_dict_tags_fails_fast_without_ner_task(self):
+        """Oracle P0：無 ner task 的 pipe → 注入必須 fail-fast（不可靜默跳過——
+        analyzer_id 已含 dict 段，跳過 = sidecar 重跑但 NER 修正無效）。"""
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_tags={("秀一くん",): ("S-PERSON",)})
+        with self.assertRaisesRegex(ValueError, "invalid_ner_dict_tags:no_ner_task"):
+            runner._inject_dict_tags(_FakePipeNoTasks())
+
+
+class _FakePipeNoTasks:
+    """無 ner task 的 pipe（模擬 MTL 缺 NER 組件）。"""
+
+    tasks = {"tok/fine": object()}
+
+
+class TestResolveNerDictState(unittest.TestCase):
+    """T06 唯一注入 API：resolve_ner_dict_state（manual 覆寫 / 確定性 / 空 dict）。"""
+
+    def _orch_store(self, d: str):
+        txt = os.path.join(d, "novel.txt")
+        write_sample_txt(txt)
+        cfg = _cfg(os.path.join(d, "state"))
+        orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+        store = orch.prepare(txt)
+        return orch, store, cfg
+
+    def test_empty_dict_state(self):
+        """無 dict 修正 → 空 dict_tags + 空 identity（不附 dict 段、byte 相同）。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
+            self.assertEqual(dict_tags, {})
+            self.assertEqual(dict_identity, "")
+
+    def test_manual_overrides_generated(self):
+        """manual-over-generated：相同 token tuple 衝突 → 人工白名單勝。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            corrections = ledger.empty_corrections()
+            corrections["ner_dict_tags"].append(
+                {"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-PERSON"]}
+            )
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    [{"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-LOCATION"]}],
+                    f,
+                    ensure_ascii=False,
+                )
+            dict_tags, _ = orch._resolve_ner_dict_state(store)
+            self.assertEqual(dict_tags[("前詞", "秀一くん")], ("O", "S-LOCATION"))
+
+    def test_identity_deterministic_and_merges_both_sources(self):
+        """identity 確定性：同內容同 identity；generated + manual 都併入。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            corrections = ledger.empty_corrections()
+            corrections["ner_dict_tags"].append({"tokens": ["tokA"], "tags": ["S-PERSON"]})
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump([{"tokens": ["tokB"], "tags": ["S-LOCATION"]}], f, ensure_ascii=False)
+            dt1, id1 = orch._resolve_ner_dict_state(store)
+            dt2, id2 = orch._resolve_ner_dict_state(store)
+            self.assertEqual(id1, id2)
+            self.assertIn(("tokA",), dt1)
+            self.assertIn(("tokB",), dt1)
+
 
 class TestNlpDigestOrchestrator(unittest.TestCase):
     """orchestrator 整合：skip 判定 / 重譯窗口 / 退化路徑。"""
@@ -389,27 +500,49 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             Orchestrator(cfg, client=client).run(txt, only_chapter=0)
             self.assertEqual(_translated_para_count(client.calls), 0)
 
-    def test_dict_augmented_sidecar_requires_t06_consumer_wiring(self):
-        """接縫（T06 邊界）：sidecar analyzer_id 含 dict 段而 config 未感知
-        → 該 sidecar 不消費（digest 機制關閉，沿用 target 續跑）。
+    def test_dict_augmented_sidecar_consumed_after_t06_wiring(self):
+        """T06 接線閉合：dict 修正 → 同一 dict_identity 貫穿 runner 與
+        consumer → dict 變後 sidecar 有效、digest 機制啟動（非 None）。
 
-        這是「T06 提供起點、T04 收尾」的明確接縫：T06 注入端把 dict
-        identity 併入 consumer 側 aid 後，整條失效鏈才閉合。
+        接縫（T06 邊界）閉合驗證：T06 注入端把 dict identity 併入
+        consumer 側 aid 後，整條失效鏈閉合——dict 變 → sidecar 重標註
+        （新 analyzer_id 含 dict 段）→ consumer 判有效 → digest 非 None。
         """
         with tempfile.TemporaryDirectory() as d:
             txt, cfg, store = self._prepare_with_sidecar(d)
             store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
                 txt, only_chapter=0
             )
+            # 寫入 NER dict 修正（corrections ner_dict_tags + 手動白名單）
+            corrections = ledger.empty_corrections()
+            corrections["ner_dict_tags"].append(
+                {"tokens": ["tok0", "tok1"], "tags": ["O", "S-PERSON"]}
+            )
+            ledger.write_corrections(store.nlp_corrections_path, corrections)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    [{"tokens": ["tok2"], "tags": ["S-LOCATION"]}],
+                    f,
+                    ensure_ascii=False,
+                )
+
+            orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R2")))
+            dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
+            self.assertTrue(dict_tags)
+            self.assertTrue(dict_identity)
             # dict 修正變 → sidecar 重標註（新 analyzer_id 含 dict 段）
-            new_aid = analyzer_id_for("ja", cfg.nlp, dict_identity="changed")
+            new_aid = analyzer_id_for("ja", cfg.nlp, dict_identity=dict_identity)
             _write_sidecar(store, store.load_chapter(0), cfg, analyzer_id=new_aid)
 
-            # config 未感知 dict 身分 → nlp_chapter_is_valid 判無效 → 機制關閉
-            digest_map = Orchestrator(
-                cfg, client=FakeClient(handler=_tr_handler("R2"))
-            )._nlp_digest_map(store, store.load_chapter(0))
-            self.assertIsNone(digest_map)
+            # consumer 已感知 dict 身分 → sidecar 有效 → digest 機制啟動
+            digest_map = orch._nlp_digest_map(store, store.load_chapter(0))
+            self.assertIsNotNone(digest_map)
+            self.assertNotEqual(digest_map, {})
+            # T09 的標注 consumer 也必須用同一 identity，否則會靜默漏餵標注。
+            self.assertIsNotNone(
+                orch._load_overlay_annotations(store, 0, chapter_obj=store.load_chapter(0))
+            )
 
     def test_no_sidecar_keeps_target_resume(self):
         """無 sidecar → 無 digest 機制，沿用 target 續跑（只補譯缺譯段）。"""

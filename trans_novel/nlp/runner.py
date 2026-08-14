@@ -179,6 +179,7 @@ class HanLPRunner:
         source_lang: str,
         nlp_config: NlpConfig | None = None,
         dict_identity: str | None = None,
+        dict_tags: dict[tuple[str, ...], tuple[str, ...]] | None = None,
     ):
         """绑定语言；不支持的語言直接抛错（prepare 捕获后警告跳过）。
 
@@ -189,12 +190,16 @@ class HanLPRunner:
         身份，并入 analyzer_id 复合身份——dict 变 → analyzer_id 变 →
         sidecar 判无效重标注 → NER 变 → nlp_digest 变 → 重译窗口。
         空值/None → 不附 dict 段（与现状 byte 相同）。
+        ``dict_tags``（T06 契约 3 注入端提供）：NER dict_tags（N-gram
+        tuple key → 等长 BMESO tuple value），建 pipe 时注入 MTL 的 ner
+        task（``pipe.tasks["ner/..."].dict_tags``）；空/None → 不注入。
         """
         normalized_lang = _model_language(source_lang)
         self.source_lang = normalized_lang
         self._nlp_config = nlp_config
         self._mtl_disabled = nlp_config is not None and nlp_config.token_mtl == "no"
         self._dict_identity = dict_identity or None
+        self._dict_tags = dict_tags or None
 
         if self._mtl_disabled:
             self._model_name: str | None = None
@@ -314,6 +319,51 @@ class HanLPRunner:
             return {}
         return {"sentences": sentences}
 
+    def _pipe_cache_key(self) -> str:
+        """回傳 MTL pipe 的 cache key（含 dict 段，防跨書/跨 dict 污染）。
+
+        T06 契約 3 第 4 項：NER dict 修正身分併入 cache key——不同
+        dict_identity → 不同 pipe 實例（各自注入各自的 dict_tags），
+        防跨書污染。**空 dict（無修正）→ 不附加，與現況 byte 相同**
+        （既有 pipe 快取不因此失效）。
+        """
+        key = self._model_name
+        if key is None:
+            raise RuntimeError("MTL 模型未設定")
+        if self._dict_identity:
+            key = f"{key}|dict:{self._dict_identity}"
+        return key
+
+    def _inject_dict_tags(self, pipe: Any) -> None:
+        """把 NER dict_tags 注入 MTL pipe 的 ner task（T06 契約 3 第 3 項）。
+
+        ``pipe.tasks["ner/..."].dict_tags = {...}``——dict_tags 為
+        N-gram tuple key → 等長 BMESO tuple value（官方 ner_stl.ipynb
+        形狀）。task 名匹配 **裸 ``ner``（ja MTL，runner.py 讀
+        ``raw.get("ner")``）或 ``ner/...``（zh MTL ``ner/msra``）**。
+        **注入失敗 → raise ValueError（fail-fast，Oracle P0）**：
+        analyzer_id 已含 dict 段，若 pipe 未注入則 sidecar 重跑但 NER
+        修正無效（主契約失效）——靜默 = 最壞結果，不允許 warning-only
+        fallback。空 dict_tags → 不注入（與現況 byte 相同）。
+        """
+        if not self._dict_tags:
+            return
+        tasks = getattr(pipe, "tasks", None)
+        if not isinstance(tasks, dict):
+            raise ValueError("invalid_ner_dict_tags:no_ner_task")
+        injected = False
+        for name, task in tasks.items():
+            if isinstance(name, str) and (name == "ner" or name.startswith("ner/")):
+                try:
+                    task.dict_tags = self._dict_tags
+                except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+                    raise ValueError(
+                        f"invalid_ner_dict_tags:ner_task_inject_failed:{name}"
+                    ) from error
+                injected = True
+        if not injected:
+            raise ValueError("invalid_ner_dict_tags:no_ner_task")
+
     def _ensure_pipe(self) -> Any:
         """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
         if self._mtl_disabled:
@@ -322,7 +372,8 @@ class HanLPRunner:
         if model_name is None:
             raise RuntimeError("MTL 模型未設定")
         if self._pipe is None:
-            if model_name not in _PIPE_CACHE:
+            cache_key = self._pipe_cache_key()
+            if cache_key not in _PIPE_CACHE:
                 try:
                     import hanlp
                 except ImportError as error:
@@ -330,8 +381,12 @@ class HanLPRunner:
                         "未安裝 hanlp/torch：prepare --nlp 需要 hanlp 2.1.x + torch"
                         "（模型已緩存在 ~/.hanlp）"
                     ) from error
-                _PIPE_CACHE[model_name] = hanlp.load(model_name)
-            self._pipe = _PIPE_CACHE[model_name]
+                pipe = hanlp.load(model_name)
+                # T06 契約 3：載入後立即注入 NER dict_tags（cache key 含
+                # dict 段 → 同 dict 的後續呼叫直接命中已注入的 pipe）。
+                self._inject_dict_tags(pipe)
+                _PIPE_CACHE[cache_key] = pipe
+            self._pipe = _PIPE_CACHE[cache_key]
         return self._pipe
 
     def parse_segment(self, source: str) -> dict[str, list]:
