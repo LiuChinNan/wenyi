@@ -59,6 +59,7 @@ _configure_windows_console()
 _CONFIG: dict[str, Any] = {"path": "config.yaml", "skip_api_check": False}
 _API_CHECK_EXEMPT_COMMANDS = {
     "assemble",
+    "fix-nlp",
     "glossary",
     "report",
     "status",
@@ -1255,7 +1256,7 @@ def fix_nlp(
         None,
         "--token-index",
         min=0,
-        help="錨段 tok 中 term 的出現序號（同段多次時必填；0 起）",
+        help="錨段 tok 中 term 的 token 位置（同段多次時必填；0 起）",
     ),
 ) -> None:
     """人工 NER 修正：以錨段為消歧基準，全書共享語境擴散，寫 ner_dict_tags.manual.json。"""
