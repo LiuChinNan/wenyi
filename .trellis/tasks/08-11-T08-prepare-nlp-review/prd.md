@@ -139,27 +139,134 @@ key 本身就是 hint**，`kind` 欄位因此多餘被移除（v12 單檔合一�
 **LLM response 格式（與 POS 分流，勿混）**：
 
 ```json
-{"ner_dict_tags":[{"tokens":["前詞1","前詞2","秀一くん"],"tags":["O","O","S-PERSON"],"comment":"人名，漏標"}]}
+{"ner_dict_tags":[{"target":"アヌス","tags":["O","O","S-PERSON"],"comment":"人名，漏標（可省略）"}]}
 ```
 
-- **NER**：頂層 `ner_dict_tags` 陣列（`[{tokens, tags, comment?}]`）；
-  `tokens` = N-gram 序列（**2 prefix + target** 或 **target + 2 suffix**，
-  從 sidecar 該段 token 序連續相鄰取），`tags` = 與 `tokens` 等長 BMESO tuple。
+- **NER**：頂層 `ner_dict_tags` 陣列（`[{target, tags, comment?}]`）；**LLM 給的是
+  target + tags，不是 tokens 陣列**——N-gram 前後文由 T08 依 sidecar 補齊（見
+  「N-gram 上下文取法」）。`comment` 可省略、**不落盤**（ora-1 A-2 定案：prompt
+  標可選、不強制驗證/傳遞；on-disk 只存 `{tokens, tags}`，見
+  `derive_ner_dict_tag_entries`）。
 - **POS 獨立**：`{"pos_fixes":[...]}`（維持 corrections `pos` 條目語意，帶
   occurrence/from/to/scope/confidence/comment）。兩通道同次 refine 各自回傳，
   由 T08 分流套用（NER → `ner_dict_tags`；POS → `pos` 條目）。
 - `_ask_json` parse 失敗 → 回退預設值（Agent 契約，不中斷管線）。
 
-**驗證最小規則（任一違反 → 整批捨棄，回退空清單）**：
-- `tokens` / `tags` 均為非空字串陣列；
-- `len(tokens) == len(tags)`（等長，與 key/value 等長 tuple 一致）；
-- 每個 tag ∈ `O | [BMES]-TYPE`（合法 BMESO；TYPE 為實體型別，如
+**驗證分兩層（LLM payload 與 on-disk entry 形狀不同，勿混；任一違反 → 整批捨棄，回退空清單）**：
+
+**① LLM payload 驗證（`validate_ner_dict_tag_items`）**——LLM 給 `{target, tags,
+comment?}`，**此時無 tokens 可驗**（N-gram 尚未由 sidecar 補齊；target-slot
+檢查不在此層）：
+- `target` 非空字串（該段 tok 陣列中實際存在的 token，實體命中由 derive 驗）；
+- `tags` 非空字串陣列；
+- 每個 tag ∈ `O | [BMESI]-TYPE`（合法 BMESO/IOBES；TYPE 為實體型別，如
   `S-PERSON` / `B-PERSON` / `I-PERSON` / `E-PERSON`），至少一個 tag 非 `O`。
+
+**② derive 後 on-disk entry 驗證（`derive_ner_dict_tag_entries`）**——sidecar
+補齊 N-gram 後才可比對：
+- `len(tokens) == len(tags)`（等長，與 key/value 等長 tuple 一致；LLM payload
+  層不查等長，因 target 單 token vs tags 多元素本就不同長）；
+- **非 O tag 必須落在 target token slot**（2026-08-15 ora-1 二輪 P1-a；slot 需
+  依 derive 的 prefix/suffix 語境側才知，故在此層）：prefix 形（2 prefix +
+  target）= 末位、suffix 形（target + 2 suffix）= 首位；該 slot tag `== "O"` →
+  `RefineOutputError("ner_target_tag_missing")` 整批捨棄——LLM tags 錯位在頭/尾、
+  target 本身標 O 時不得寫入 dict_tags（實錘：窗口 `["前","詞","目標"]` +
+  `tags=["S-PERSON","O","O"]` 錯位在頭，實測產出錯位 entry）；
+- 產出 `{tokens, tags}` on-disk 形狀（不帶 comment）。
+
+**target slot 的原話與否決鏈（為何「任一 tag 非 O」不夠）**：
+
+> **主上原話（master-quotes §6，一字不改）**：「I want NER's dict_tags with
+> BMESO 標注集……dict_tags is N-gram to target NER. better **2 prefix + target
+> NER** or **target NER + 2 suffix**」
+
+[出處：master-quotes.md §6（HANDOFF_0812_2351 §5）——dict_tags 是「N-gram → target
+NER」映射，**非 O tag 語義上必指 target**]
+
+**否決鏈**：曾考慮「任一 tag 非 O 即接受」（validate 層 `ner_tags_all_o` 只查至少
+一個非 O）——被否決：錯位 payload 會把實體標記寫到**非 target 的語境 token**上
+（HanLP longest-prefix-matching 覆寫），全書誤標。**代價**：整批捨棄（Agent 契約：
+呼叫方捕獲後只棄該批 NER、POS 不受影響），避免錯誤標注落入 dict_tags。
+**測試**：`test_prefix_form_tag_on_wrong_slot_rejected` /
+`test_suffix_form_tag_on_wrong_slot_rejected`（test_nlp_ner_dict_tags.py）。
 
 **N-gram 上下文取法**：以 target 為錨，從 sidecar 該段 `tok` token 序取
 `2 prefix + target`（target 前有 ≥2 token）或 `target + 2 suffix`（target
 為段首 / 前文不足）。prefix/suffix 由 sidecar token 序（只讀 raw）供應，**不
 由 LLM 自造**——LLM 只給 target + 正確 tags，T08 依 sidecar 補 N-gram 前後文。
+
+**錨定消歧（2026-08-15 P1-2 落地；high-entropy，含主上決策脈絡）**：
+
+**主上三點確認（2026-08-15 本 session，依 HANDOFF_0815_0041.md §2 轉錄；HANDOFF 為 session 轉錄檔，非逐字原話語料庫）**：
+
+> 1. **命令名 `fix-nlp`**，人工修正命令，屬 T06 手動白名單通道
+>    （`state/<book>/nlp/ner_dict_tags.manual.json`）的 CLI 入口。
+> 2. **`--type` 用 IOBES**（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；或依 HanLP
+>    white_dict 設計（主上：看 HanLP 實際設計再定）。
+> 3. **LLM 自動通道（review-nlp）也應同機制**（全書共享語境擴散，非取首個）。
+
+**第 2 點落地決策（為何採 IOBES、否決 white_dict）**：主上原話留「或依 HanLP
+white_dict 設計（看實際設計再定）」——落地時查證 HanLP 實際設計後**採 IOBES**：
+主上 §6 原話「I want NER's dict_tags with BMESO 標注集」（master-quotes §6，
+HANDOFF_0812_2351 §5）+ 官方 ner_stl.ipynb 實錘 `{('名字','叫','金华'):
+('O','O','S-PERSON')}`（S-PERSON = IOBES S 型）+ `Tagger.dict_tags` setter
+接受 BMESO tuple（tagger.py:205-231）——IOBES/BMESO 等價（HanLP 內部稱 IOBES），
+官方 demo 即此型。white_dict 為另一注入通道（dictionary 檔），主上要的 dict_tags
+用 N-gram tuple → BMESO tuple，兩者語意不同——**採 IOBES 非 white_dict**
+（實作 `[BMESI]` 含 I 相容 IOBES；S-2 曾標 `[BMES]` 為 prd 文字錯、實作 `[BMESI]`
+正確，已收斂）。
+
+**設計關鍵（主上原話脈絡）**：segment index 是**消歧錨**，不可省略——混淆詞案例
+人名「未來」vs 語義「未來（將來）」：**無錨點 = 全書掃描全部出現都標 = 混淆詞必誤標**；
+**有錨點 = 只標與錨共享相同 N-gram 語境的出現**。P1-2 再升一維：錨 = `segment_index +
+token_index + term`——同段重複 token（實錘 ZH《那些年》ch4 seg3「杨辰」同段 2 次）
+需 `--token-index` 精確定位；未指定 → 明確錯誤（Exit 2），**不靜默取首個**（避免
+混淆詞全書誤標）。
+
+**真書實錘（JA《美人課長》ch4，主上要求亂猜不參與決策）**：「美佳」全章 13 次、
+13 種 N-gram 全 unique（助詞多樣：は/が/の/を/に…）；錨 seg1「美佳は服」→ 共享
+「美佳は」→ **5 處標**（は服/は彼女/は幸せ/は病ん/は、）、**8 處不標**（が生理/の爪/
+を眺め/に話しかけ…）→ **LCS 語境匹配正確消歧**；「クリトリス」2 次、「アヌス」2 次
+語境各異。[出處：HANDOFF_0815_0041.md §2]
+
+**LLM 通道（`derive_ner_dict_tag_entries`）同語意**：target 在批內（全部 tok 序）
+出現 >1 次 → 拋 `RefineOutputError("ner_target_ambiguous")` 整批 NER 捨棄
+（Agent 契約：呼叫方捕獲後只棄該批 NER，POS 不受影響）——LLM 未給 token 序號
+無法消歧，**拒絕而非猜首個**（ora-1 SP-1 抓出：`_first_ngram_for_target` 取首個
+已被主上推翻——LLM 給 target 無法表達段位，兩段同 token 時 N-gram 錨錯）。prompt
+（`NER_REFINE_INSTRUCTION`）指示 LLM 勿對批內多次出現的 target 提建議；人工精確
+消歧用 `fix-nlp --token-index`（同段多次未指定 → 明確錯誤）。共用掃描函式
+`scan_shared_context_ngrams(sidecars, anchor_segment, term, *,
+anchor_token_index=None)`：提供 → 只用該位置（越界/不符 → 拋錯）；未提供且
+單次 → 用該次；未提供且多次 → 拋錯。**門檻不可降到 1-token**（共享「美佳は」5
+處若門檻 1 → 「美佳が/の/を/に」全誤標；門檻要共享 N-gram 全長等長才安全）。
+契約細節見 `.trellis/spec/backend/flow-diagrams.md` 契約 3「fix-nlp 命令 +
+錨定消歧契約」。
+
+**manual 白名單 JSON 收斂（2026-08-15 ora-1 二輪 P1-b）**：手動檔
+（`ner_dict_tags.manual.json`）read/write 收斂至 ledger：
+`load_manual_ner_dict_tags(path) -> list[dict]`（缺檔 → `[]`；逐條
+`_validate_ner_tag_item` 驗證）+ `write_manual_ner_dict_tags(path, entries)`
+（寫入前逐條驗證 + `write_json_atomic`）。CLI `_fix_nlp_impl` 在 `store.lock()`
+內呼叫此兩函式。
+
+**因果鏈（原 CLI 缺陷 → 收斂）**：原 `_fix_nlp_impl` 只驗證 manual 檔頂層是 list
+（cli.py:954），`existing = loaded` 原樣保留——`[{}]` 等畸形 item 通過頂層檢查後
+被**原子寫回**（by_key 的 `isinstance(item, dict) and isinstance(item.get("tokens"),
+list)` 過濾只影響衝突查詢、不影響寫回），`fix-nlp` 回報成功；直到 T06 注入端
+`_validate_ner_tag_item`（ledger.py）才炸 `invalid_ner_dict_tags:tokens`——錯誤延遲、
+命令卻已說成功。
+
+**否決的替代方案**：① 靜默過濾畸形 item → 否決（沿用 legacy migration 的「資料
+不靜默丟失」政策 [INFERRED]——出處：P0-2 共享表 flow-diagrams.md:145-180「禁止
+『或捨棄』」為審查定案 + 主上反空想裁示脈絡，非 master-quotes 中某句 verbatim
+原話；資料不得無聲丟棄）；② 保留到注入端再炸 → 否決（延遲失敗 + fix-nlp 假成功，
+主上續修入口須當下可知）。採 **fail-fast 當下驗證**：畸形檔在 fix-nlp 當下
+ValueError 中文訊息 + Exit(1)（不再成功回報）。**測試**：`test_fix_nlp_malformed_manual_rejected`
+（test_cli.py）+ `TestManualNerDictTags`（test_corrections.py，含 ora-1 `[{}]`
+案例 `test_load_empty_object_item_raises`）。
+[出處：ora-1 二輪高階審查發現（2026-08-15），**非主上裁示**——agent 發現不得偽裝
+成主上原話；修補已由 tre-1 落地並測試鎖定]
 
 **重複 token-key 衝突規則**：同 `tuple(tokens)` 不同 `tags` → **保留既有**、
 回傳 conflict（不覆寫，不靜默併入）；同 tokens 同 tags → 冪等視為無變更。

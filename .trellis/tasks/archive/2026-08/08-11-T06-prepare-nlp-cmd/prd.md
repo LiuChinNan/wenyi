@@ -178,6 +178,32 @@
    `ner_dict_tags` 形狀 list-of-objects）併入 generated。**相同 token tuple
    衝突規則 = manual-over-generated**（人工白名單為最高權威）；canonical sort
    後產 dict identity（identity hash 涵蓋 canonical bytes，P2-4）。
+   > **merge rule 來源標記 [INFERRED]**：manual-over-generated / conflict error
+   > （manual 內重複 key → 報錯，不靜默覆寫）/ canonical sort 為設計收斂結論，
+   > **非主上原話 verbatim**（review-2026-08-13-prd-design.md:61 只證明舊規格缺
+   > owner，不證明「manual 勝」是主上明示）。推導與否決軌跡：**被否決
+   > generated-over-manual**——LLM 新建議（80 分草稿）覆寫主上手動白名單（100 分
+   > 續修入口），人工判定被機器遮蔽且無法確定性撤銷；manual 勝代價 = 人工舊判定
+   > 可遮蔽新生成結果（須人工改 manual 才撤銷），但 100 分 > 80 分價值排序
+   > （master-quotes §1）可接受。**被否決同 key 一律 fail**——阻塞主上續修入口
+   > （新判定無法寫入）；改保留既有 + conflict 回報（沿 upsert_ner_dict_tag 語意）。
+   > 若未來有主上原話反證，以此標記為準更正。
+   **manual 檔 read/write 收斂至 ledger（2026-08-15 ora-1 二輪 P1-b）**：
+   `load_manual_ner_dict_tags(path)` / `write_manual_ner_dict_tags(path, entries)`
+   （ledger.py，逐條 `_validate_ner_tag_item` 驗證 + `write_json_atomic`）。
+   **因果鏈**：原 CLI（`fix-nlp`）只驗證 manual 檔頂層是 list、`existing = loaded`
+   原樣保留——`[{}]` 等畸形 item 通過頂層檢查後被原子寫回，`fix-nlp` 回報成功；
+   直到本注入端 `_validate_ner_tag_item` 才炸 `invalid_ner_dict_tags:tokens`
+   （錯誤延遲、命令卻已說成功）。**否決的替代方案**：① 靜默過濾畸形 item → 否決
+   （沿用 legacy migration「資料不靜默丟失」政策 [INFERRED]，出處 P0-2 共享表
+   flow-diagrams.md:145-180——資料不得無聲丟棄）；② 保留到注入端再炸 → 否決（延遲
+   失敗 + fix-nlp 假成功，主上續修入口須當下可知）。採 **fail-fast 當下驗證**：
+   畸形檔在 fix-nlp 當下 ValueError 中文訊息 + Exit(1)；T06 合流前仍先經 load
+   驗證（缺檔 → 空清單）。
+   [出處：ora-1 二輪高階審查發現（2026-08-15），**非主上裁示**——agent 發現不得
+   偽裝成主上原話；修補已由 tre-1 落地並測試鎖定。人工白名單的 CLI 入口 =
+   `fix-nlp` 命令（T08 落地；錨定消歧 + 全書共享語境擴散，契約見
+   flow-diagrams.md 契約 3「fix-nlp 命令 + 錨定消歧契約」）。]
 3. **NER task setter 注入**：`pipe.tasks["ner/..."].dict_tags = {...}`（MTL
    tasks dict 實錘 `multi_task_learning.py:111`、`tag_ner.py:110`、
    `tagger.py:185-231`）。

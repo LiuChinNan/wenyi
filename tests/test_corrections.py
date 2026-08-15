@@ -675,6 +675,77 @@ class TestResolveNerDictState(unittest.TestCase):
         self.assertNotEqual(identity, "")
 
 
+class TestManualNerDictTags(unittest.TestCase):
+    """``load_manual_ner_dict_tags`` / ``write_manual_ner_dict_tags``（ora-1 二輪 P1-b）。
+
+    fix-nlp 寫入手動白名單前即時驗證——畸形條目（``[{}]``）立即明確錯誤，
+    不延遲到 T06 注入（``resolve_ner_dict_state``）才炸。
+    """
+
+    @staticmethod
+    def _path(d):
+        return os.path.join(d, "ner_dict_tags.manual.json")
+
+    def test_load_missing_returns_empty(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(ledger.load_manual_ner_dict_tags(self._path(d)), [])
+
+    def test_load_valid_items_normalized(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(
+                    [{"tokens": ["美佳", "は"], "tags": ["S-PERSON", "O"], "extra": "x"}],
+                    f,
+                    ensure_ascii=False,
+                )
+            out = ledger.load_manual_ner_dict_tags(path)
+        self.assertEqual(out, [{"tokens": ["美佳", "は"], "tags": ["S-PERSON", "O"]}])
+
+    def test_load_malformed_json_raises(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("not json {")
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_ner_dict_tags(path)
+            self.assertIn("手動白名單無法解析", str(ctx.exception))
+
+    def test_load_not_list_raises(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"tokens": ["美佳"]}, f)
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_ner_dict_tags(path)
+            self.assertIn("手動白名單需為 list", str(ctx.exception))
+
+    def test_load_empty_object_item_raises(self):
+        """ora-1 案例：manual 檔含 ``[{}]`` → 明確錯誤（非靜默寫回）。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump([{}], f)
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_ner_dict_tags(path)
+            self.assertIn("手動白名單條目無效", str(ctx.exception))
+
+    def test_write_then_load_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            entries = [{"tokens": ["美佳", "は"], "tags": ["S-PERSON", "O"]}]
+            ledger.write_manual_ner_dict_tags(path, entries)
+            self.assertEqual(ledger.load_manual_ner_dict_tags(path), entries)
+
+    def test_write_invalid_item_raises(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._path(d)
+            with self.assertRaises(ValueError) as ctx:
+                ledger.write_manual_ner_dict_tags(path, [{}])
+            self.assertIn("invalid_ner_dict_tags", str(ctx.exception))
+            self.assertFalse(os.path.isfile(path))
+
+
 class TestGlossaryZeroCoupling(unittest.TestCase):
     def test_module_does_not_import_glossary_store(self):
         import inspect

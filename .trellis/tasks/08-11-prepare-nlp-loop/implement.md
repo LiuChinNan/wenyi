@@ -131,6 +131,33 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   conflict error（manual 內重複 key → 報錯）/ **canonical sort**（合流後 canonical
   bytes 排序）。**identity hash 涵蓋 canonical bytes**（manual + generated 合流後
   canonical 序列之 hash，供 analyzer_id dict 段共用）。
+  > **merge rule 來源標記 [INFERRED]**：manual-over-generated / conflict error /
+  > canonical sort 為設計收斂結論，非主上原話 verbatim（review-2026-08-13-prd-design.md:61
+  > 只證明舊規格缺 owner）；推導與否決軌跡：**被否決 generated-over-manual**——
+  > LLM 新建議（80 分草稿）覆寫主上手動白名單（100 分續修入口），人工判定被機器
+  > 遮蔽且無法確定性撤銷；manual 勝代價 = 人工舊判定可遮蔽新生成結果（須人工改
+  > manual 才撤銷），但 100 分 > 80 分價值排序可接受。**被否決同 key 一律 fail**——
+  > 阻塞主上續修入口；改保留既有 + conflict 回報（沿 upsert_ner_dict_tag 語意）。
+  - **人工白名單 CLI 入口 = `fix-nlp` 命令（2026-08-15 主上定案，T08 已落地）**：
+    主上三點確認 verbatim（HANDOFF_0815_0041.md §2）：① 命令名 `fix-nlp`；
+    ② `--type` 用 IOBES（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；**或依 HanLP
+    white_dict 設計（主上：看 HanLP 實際設計再定）**——落地查證後採 IOBES
+    （官方 ner_stl.ipynb 實錘 `S-PERSON` + tagger.py:205-231 setter 接受 BMESO
+    tuple；white_dict 為另一注入通道語意不同，未採）；③ LLM 自動通道同機制
+    （全書共享語境擴散，非取首個）。`fix-nlp <book> --chapter N --stance M
+    --term X --type TAG [--token-index I]` → 錨段定位 → 全書共享語境掃描 → 寫
+    manual 檔。錨 = segment + token index（同段重複 token 需 `--token-index`；
+    未指定 → 明確錯誤，不靜默取首個）；門檻 = 共享 N-gram 全長（不可降 1-token，
+    真書實錘「美佳は」5 標 8 不標）。完整契約見 flow-diagrams.md 契約 3「fix-nlp
+    命令 + 錨定消歧契約」。
+  - **manual JSON read/write 收斂 ledger（ora-1 二輪 P1-b）**：
+    `load_manual_ner_dict_tags` / `write_manual_ner_dict_tags`（ledger.py）——
+    逐條 `_validate_ner_tag_item` 驗證 + `write_json_atomic`；畸形檔（如 `[{}]`）
+    fix-nlp 當下報錯（Exit 1），**不延遲到 T06 注入**（因果：原 CLI 只驗頂層
+    list、`existing = loaded` 原樣寫回畸形 item → T06 注入端才炸；否決「靜默過濾」
+    （沿用 legacy migration「資料不靜默丟失」政策 [INFERRED]，出處 P0-2 共享表
+    flow-diagrams.md:145-180）與「保留到注入端」（延遲失敗 + 假成功））。[出處：
+    ora-1 二輪發現，非主上裁示]
 - [ ] 驗證：改 dict_tags → 重跑 prepare-nlp → sidecar NER 標注變 + source_digest
   不變（源文未變，僅標注變）；`resolve_ner_dict_state` 回傳 identity 與三 consumer
   實測一致（非 None）。

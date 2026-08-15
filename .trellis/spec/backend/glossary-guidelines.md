@@ -435,7 +435,8 @@ def validate_term_claim(
 - 主上 6 步規格（原話，意圖原典 §0.3）：`prepare-nlp`（HanLP 標注 + LLM 修正 POS）
   → `translate`（直接吃標注）→ 主上 review 譯文 → `review-nlp`（範圍 refine
   POS/NER + confidence 覆蓋）→ `translate` 重譯。
-- **底層約束 C1-C6**（意圖原典 §0.2）：不信任本地 LLM / 不信任 HanLP 標注 /
+- **底層約束 C1-C6**（意圖原典 §0.2）：不信任 LLM or NLP（2026-08-14 主上修正，
+  原「不信任本地 LLM」為語病——信任綁機制不綁 provider）/ 不信任 HanLP 標注 /
   主上只看譯文 / LLM 不審譯文 / fixer 全自動 / 低 confidence 走 COMMENT 機制。
 - **價值排序（主上原話）**：NLP(60) < LLM auto-fix(80) < **主上續修(100)**。
   HanLP 快、便宜、本地、可隨時重跑——**raw 不是資產，貴的是 LLM（cloud）**；

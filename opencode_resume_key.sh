@@ -22,7 +22,7 @@ export OPENAI_TARGET_API_URL=https://opencode.ai/zen/go/v1
 export ANTHROPIC_TARGET_API_URL=https://opencode.ai/zen/go/v1
 headroom proxy --port 8785 --memory --learn --code-graph > /tmp/headroom-debug-zen-go.log 2>&1 &
 #/Users/cnliu/.opencode/bin/opencode -s ses_260a48f4effeJXasjkA6VIDqYx
-/Users/cnliu/.opencode/bin/opencode --auto
+/Users/cnliu/.opencode/bin/opencode
 
 DATEFMT=`date +"%Y%m%d_%H%M"`
 JSON_BAK=~/.local/share/opencode/auth.google.${AUTH_TYPE}.${DATEFMT}.json

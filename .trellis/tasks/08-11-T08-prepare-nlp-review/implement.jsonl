@@ -1,7 +1,7 @@
 {"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
 {"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層——_ask_json 失敗回退預設值（Agent 契約）不中斷管線"}
 {"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規（write_json_atomic、原子寫、lock）——corrections.json 寫入 + 並行安全依循"}
-{"file": ".trellis/tasks/08-11-T05-nlp-lexicon/prd.md", "reason": "T05 corrections 資料層 REDESIGN 契約：頂層 pos + ner_dict_tags（on-disk list-of-objects）、upsert_ner_dict_tag（identity=tuple(tokens)、重複 key 衝突規則）、寫入 API"}
+{"file": ".trellis/tasks/archive/2026-08/08-11-T05-nlp-lexicon/prd.md", "reason": "T05 corrections 資料層 REDESIGN 契約：頂層 pos + ner_dict_tags（on-disk list-of-objects）、upsert_ner_dict_tag（identity=tuple(tokens)、重複 key 衝突規則）、寫入 API"}
 {"file": ".trellis/tasks/08-11-prepare-nlp-loop/prd.md", "reason": "meta REDESIGN 定稿契約（SSOT，契約 1-7）：NER 全走 dict_tags、corrections 結構、被 T06 消費介面"}
 {"file": ".trellis/tasks/08-11-prepare-nlp-loop/design.md", "reason": "meta REDESIGN 落地點（design.md:90-168）與 child tasks 介面（design.md:448-488）"}
 {"file": "trans_novel/agents/prompts.py", "reason": "現行 NER_POS_REFINE_SYSTEM（prompts.py:456-477）——需改寫 NER 輸出為 ner_dict_tags 契約，不得沿用 kind=ner/from 形狀"}

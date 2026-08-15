@@ -3,7 +3,7 @@
   "name": "prepare-nlp-review",
   "title": "prepare-nlp review 命令：LLM 候選 → pending",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

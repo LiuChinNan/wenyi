@@ -210,7 +210,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
                 }
             )
             refiner = PosNerRefiner(
-                FakeClient(handler=lambda m, t, j: '{"fixes": []}'), cfg
+                FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}'), cfg
             )
             fixes = refiner.refine_chapter(
                 doc.chapters[0],

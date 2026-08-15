@@ -91,7 +91,7 @@ source 中位 31 字元、max 97 = 日文輕小說句長）`[INFERRED]`——202
 > 無 from（契約 3）。[出處：HANDOFF_0813_1708 §1.7/§1.8]
 
 ```json
-{"revision": 7, "refined": {"3": {"kinds": ["pos", "ner_dict_tags"], "revision": 7,
+{"revision": 7, "refined": {"3": {"kinds": ["pos", "ner"], "revision": 7,
           "source_digest": "<sha256>", "updated_at": "..."}},
  "pos": [{"target": "ペニス", "to": "NR", "from": "NN",
           "occurrences": [{"chapter": 3, "text_index": 15, "segment_index": 17, "token": 5}],
@@ -441,8 +441,8 @@ corrections, threshold=...)`，結果只在記憶體、不落盤。三份可寫�
 
 | # | 約束 | 原文/來源 | 設計含義 |
 |---|---|---|---|
-| C1 | 不信任本地 LLM | 「不信任本地 LLM」 | 必須用 cloud LLM（config tier）|
-| C1′ | tier ≠ provider（Oracle 2026-08-12）| `refine_tier: strong` 是品質等級 | cloud 保證 = 操作前提：`llm.provider` 須為 cloud（deepseek/openai/openrouter/gemini），非 ollama/vllm/fake；smoke 實跑真 provider 驗證 |
+| C1 | 不信任 LLM or NLP | 「我不信任 LLM or NLP」（主上 2026-08-14 修正，原「不信任本地 LLM」為語病）| 信任不綁 provider，綁機制：LLM/NLP 產出皆為草稿，須經 confidence 門檻 + 低 confidence 轉人工 + 主上續修閉環（100 分）把關 |
+| C1′ | tier ≠ provider（Oracle 2026-08-12）| `refine_tier: strong` 是品質等級 | [DEPRECATED by 2026-08-14 主上定案 A] cloud allowlist 原為 C1 保證之操作前提；主上連 cloud 亦不信任 → **不 gate、不警告**，任何 provider 皆可跑 refine；信任綁機制（confidence 門檻 + 主上續修閉環）|
 | C2 | 不信任 HanLP 的 POS/NER 標注 | 「不信任 HanLP」 | HanLP 標注只是「初始值」，必須被 LLM 覆核 |
 | C3 | 主上不懂 JA，只能看最終 ZH 譯文 | 「不懂 JA，只能看最終 ZH 譯文」 | 主上的審核介面 = ZH 譯文；唯一人工回饋通道 |
 | C4 | 不要 LLM 審 ZH 譯文 | 「你錯了。不需要 LLM agent 去審 ZH 譯文。我會自己看 ZH 譯文來判斷 POS / NER 標注對不對。」 | LLM 只修源文標注（POS/NER），不審譯文 |

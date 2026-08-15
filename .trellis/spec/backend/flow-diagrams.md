@@ -99,6 +99,132 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
 > 雙通道裁示——見 master-quotes.md §5/§6/§8（HANDOFF_0813_1708 §1.7/§1.8 +
 > 0813_1808 §1 裁示 1）；BMESO N-gram 形式主上原話 §6（0812_2351 §5）。
 
+### fix-nlp 命令 + 錨定消歧契約（2026-08-15 P1-2 落地，T08；high-entropy）
+
+**為什麼有這個命令（主上三點確認，2026-08-15 本 session，依 HANDOFF_0815_0041.md §2 轉錄；HANDOFF 為 session 轉錄檔，非逐字原話語料庫）**：
+
+> 1. **命令名 `fix-nlp`**，人工修正命令，屬 T06 手動白名單通道
+>    （`state/<book>/nlp/ner_dict_tags.manual.json`）的 CLI 入口。
+> 2. **`--type` 用 IOBES**（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；或依 HanLP
+>    white_dict 設計（主上：看 HanLP 實際設計再定）。
+> 3. **LLM 自動通道（review-nlp）也應同機制**（全書共享語境擴散，非取首個）。
+
+[出處：HANDOFF_0815_0041.md §2 —— 2026-08-15 主上連三輪修正後定案]
+
+**fix-nlp 精確語意（主上連三輪修正後定案）**：
+
+```
+fix-nlp <book> --chapter N --stance M --term 未來 --type S-PERSON [--token-index I]
+1. 讀該段 sidecar，定位 term 出現
+2. 從錨取 N-gram（2 prefix + target 或 target + 2 suffix）
+3. 全書掃描：找「與錨共享相同 N-gram 語境」的所有出現（LCS 前綴/後綴匹配）
+4. 全部寫入 ner_dict_tags.manual.json
+5. 重跑 prepare-nlp 注入
+```
+
+**設計關鍵：segment index 是消歧錨，不可省略（主上原話脈絡）**：混淆詞案例——
+人名「未來」vs 語義「未來（將來）」。**無錨點 = 全書掃描全部出現都標 = 混淆詞必誤標**；
+**有錨點 = 只標與錨共享相同 N-gram 語境的出現**。P1-2 再升一維：錨 = `segment_index +
+token_index + term`——同段重複 token（實錘 ZH《那些年》ch4 seg3「杨辰」同段 2 次）需
+`--token-index` 精確定位；未指定 → 明確錯誤（Exit 2），**不靜默取首個**。
+
+**真書實錘（JA《美人課長》ch4，主上要求亂猜不參與決策；HANDOFF_0815_0041.md §2）**：
+- 「美佳」全章 13 次，before/after N-gram **13 種全 unique**（助詞多樣：は/が/の/を/に…）
+  → 固定 K-gram 擴散命中率 ≈ 0；
+- 錨 seg1「美佳は服」→ 共享「美佳は」→ **5 處標**（は服/は彼女/は幸せ/は病ん/は、）、
+  **8 處不標**（が生理/の爪/を眺め/に話しかけ…）→ **LCS 語境匹配正確消歧**；
+- 「クリトリス」2 次（指で/舌で）、「アヌス」2 次（ので、/彼の）→ 語境各異；
+- 主上原話：「`美佳は` => (NN, B, B)」是主上自認的**猜測例子**，不可當決策——純 IOBES 定案。
+
+**關鍵陷阱（前 session 教訓，寫死在契約裡防再犯）**：
+- **不要 LCS 降門檻到 1-token**：共享「美佳は」5 處若門檻 1 → 「美佳が/の/を/に」全誤標。
+  門檻要共享 N-gram 全長（2 prefix 或 2 suffix 等長）才安全。
+- **不要取首個**（現行 `_first_ngram_for_target` 策略已被主上推翻）：ora-1 SP-1 抓出錨定
+  錯位——LLM 給 target 無法表達段位，兩段同 token 時 N-gram 錨錯。
+
+**命令**：`fix-nlp <book> --chapter N --stance S --term T --type TAG [--token-index I]`
+（手動白名單入口，寫 `state/<book>/nlp/ner_dict_tags.manual.json`；sidecar 只讀；
+`-c` 被 root config 占用、`-s` 被 `--stance` 占用 → `--token-index` 無短選項）。
+[出處：HANDOFF_0815_0441.md:21（CLI 短選項衝突）]
+
+**`scan_shared_context_ngrams(sidecars, anchor_segment, term, *,
+anchor_token_index=None)` 錨定位規則**（人工 + LLM 共用，refine.py）：
+- `anchor_token_index` 提供 → **只用該位置**（越界 → `ner_anchor_index_out_of_range`；
+  該位 token != term → `ner_anchor_index_mismatch`；均拋 `RefineOutputError`）；
+- 未提供且錨段只出現一次 → 用該次；
+- 未提供且同段多次 → 拋 `RefineOutputError("ner_anchor_ambiguous")`。
+
+**LLM 通道（`derive_ner_dict_tag_entries`）同語意**：target 在批內（segments 全部
+tok 序）出現 >1 次 → 拋 `RefineOutputError("ner_target_ambiguous")` 整批 NER 捨棄
+（Agent 契約：呼叫方捕獲後只棄該批 NER，POS 不受影響）——LLM 未給 token 序號無法
+消歧，拒絕而非猜首個。prompt（`NER_REFINE_INSTRUCTION`）指示 LLM 勿對批內多次
+出現的 target 提建議（人工定位用 `fix-nlp --token-index`）。
+
+**target tag slot 驗證（2026-08-15 ora-1 二輪 P1）**：`derive_ner_dict_tag_entries`
+依語境側算 target slot——**prefix 形（2 prefix + target）= 末位、suffix 形
+（target + 2 suffix）= 首位**——該 slot tag `== "O"` → 拋
+`RefineOutputError("ner_target_tag_missing")` 整批捨棄。
+
+**主上原話（master-quotes §6，一字不改）**：
+
+> 「I want NER's dict_tags with BMESO 標注集……dict_tags is N-gram to target NER.
+> better **2 prefix + target NER** or **target NER + 2 suffix**」
+
+[出處：master-quotes.md §6（HANDOFF_0812_2351 §5）——dict_tags 是「N-gram → target
+NER」映射，**非 O tag 語義上必指 target**；LLM 給 tags 錯位在頭/尾、或 target 本身
+標 O → 與此語義矛盾，不得寫入]
+
+**否決鏈**：曾考慮「任一 tag 非 O 即接受」（validate 層 `ner_tags_all_o` 只查至少
+一個非 O）——被否決：錯位 payload 會把實體標記寫到**非 target 的語境 token**上
+（HanLP longest-prefix-matching 覆寫），全書誤標。**實測**：窗口 `["前","詞","目標"]`
+（prefix 形，target 在末位 index 2）+ `tags=["S-PERSON","O","O"]`（非 O 在頭位）
+→ 舊邏輯產出錯位 entry（ora-1 二輪實測）。**代價**：整批捨棄（Agent 契約：呼叫方
+捕獲後只棄該批 NER、POS 不受影響），避免錯誤標注落入 dict_tags。
+**測試**：`test_prefix_form_tag_on_wrong_slot_rejected` /
+`test_suffix_form_tag_on_wrong_slot_rejected`（test_nlp_ner_dict_tags.py）。
+
+**manual 白名單 JSON 驗證收斂（2026-08-15 ora-1 二輪 P1）**：手動檔
+（`ner_dict_tags.manual.json`）read/write 收斂至 ledger：
+`load_manual_ner_dict_tags(path) -> list[dict]`（缺檔 → `[]`；逐條
+`_validate_ner_tag_item` 驗證）+ `write_manual_ner_dict_tags(path, entries)`
+（寫入前逐條驗證 + `write_json_atomic`）。CLI `_fix_nlp_impl` 在 `store.lock()`
+內呼叫此兩函式。
+
+**因果鏈（原 CLI 缺陷 → 收斂）**：原 `_fix_nlp_impl` 只驗證 manual 檔頂層是 list
+（cli.py:954），`existing = loaded` 原樣保留——`[{}]` 等畸形 item 通過頂層檢查後
+被**原子寫回**（by_key 的 `isinstance(item, dict) and isinstance(item.get("tokens"),
+list)` 過濾只影響衝突查詢、不影響寫回），`fix-nlp` 回報成功；直到 T06 注入端
+`_validate_ner_tag_item`（ledger.py）才炸 `invalid_ner_dict_tags:tokens`——錯誤延遲、
+命令卻已說成功。
+
+**否決的替代方案**：① 靜默過濾畸形 item → 否決（沿用 legacy migration 的「資料
+不靜默丟失」政策 [INFERRED]——出處：P0-2 共享表 flow-diagrams.md:145-180「禁止
+『或捨棄』」為審查定案 + 主上反空想裁示脈絡，非 master-quotes 中某句 verbatim
+原話；資料不得無聲丟棄）；② 保留到注入端再炸 → 否決（延遲失敗 + fix-nlp 假成功，
+主上續修入口須當下可知）。採 **fail-fast 當下驗證**：畸形檔在 fix-nlp 當下
+ValueError 中文訊息 + Exit(1)（不再成功回報）。**測試**：`test_fix_nlp_malformed_manual_rejected`
+（test_cli.py）+ `TestManualNerDictTags`（test_corrections.py，含 ora-1 `[{}]`
+案例 `test_load_empty_object_item_raises`）。
+[出處：ora-1 二輪高階審查發現（2026-08-15），非主上裁示——agent 發現不得偽裝成
+主上原話；修補已由 tre-1 落地並測試鎖定]
+
+**書目路徑 containment（P2-1，cli.py）**：book 名拒絕 `""`/`.`/`..` 與路徑分隔符；
+`os.path.realpath(os.path.join(state_dir, book_name))` 必須在
+`os.path.realpath(state_dir)` 內（`commonpath` 比對），否則 ValueError → Exit 2。
+實錘：`book=".."` 可逃出 `state_dir`（`/tmp/t08-state/..` resolve 到 `/private/tmp`）。
+[出處：HANDOFF_0815_0441.md:15（ora-1 發現 + 實測）]
+
+**動態值輸出防 Rich markup（P2-2）**：error / term / manual_path 等含 user 輸入的
+動態值一律用 `Text()` 物件輸出（refine.py 同；cli.py:908-912,932-940,950-953,985-988），
+不得裸字串插值。實錘：`[bold green]INJECTED[/]` 產生 span（HANDOFF_0815_0441.md:16）。
+
+**公開 tag 驗證邊界（P2-3）**：`refine.is_valid_ner_tag(tag) -> bool`（封裝
+`_BMESO_TAG_RE` + 非 O 檢查）；CLI 不得碰私有 `refine._BMESO_TAG_RE`。
+`derive_ner_dict_tag_entries` 產出 on-disk `{tokens, tags}`，**不帶 comment**
+（`upsert_ner_dict_tag` 只存 tokens/tags，ledger.py——comment 假欄位 ora-1 A-2
+定案：prompt 標可選、不強制驗證/傳遞、不落盤）。`_first_ngram_for_target`
+薄包裝已刪（grep 全 repo 零呼叫者，僅文件提及）。
+
 ## 契約 4：POS 修正通道 = corrections（保持 v12）
 - LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
 - POS **保留 from**（from-match 防錯位，Oracle #3——LLM 全書自動修正需現標注

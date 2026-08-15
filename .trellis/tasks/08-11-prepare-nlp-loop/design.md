@@ -213,6 +213,45 @@ v12 三硬改同時解兩者 → REDESIGN 契約 3 再收斂（NER 走 dict_tags
   sort**（合流後依 canonical bytes 排序）。**identity hash 涵蓋 canonical
   bytes**（manual + generated 合流後 canonical 序列之 hash，供 `analyzer_id`
   dict 段與三 consumer 共用）。
+  > **merge rule 來源標記 [INFERRED]**：manual-over-generated / conflict error /
+  > canonical sort 為設計收斂結論，**非主上原話 verbatim**（review-2026-08-13-prd-design.md:61
+  > 只證明舊規格缺 owner，不證明「manual 勝」是主上明示）。推導與否決軌跡：
+  > - **被否決：generated-over-manual**——若生成勝，LLM 新建議（80 分草稿）會覆寫
+  >   主上手動白名單（100 分續修入口），主上逐條人工判定被機器草稿遮蔽；代價 =
+  >   人工工作白費 + 無法確定性撤銷。manual 勝的代價是人工舊判定可遮蔽新生成結果
+  >   （須人工改 manual 檔才能撤銷）——但主上續修（100 分）優先於 LLM 草稿（80 分）
+  >   是價值排序（§1），代價可接受。
+  > - **被否決：同 key 一律 fail-fast**——manual 內重複 key 才報錯（conflict error）；
+  >   同 key 不同 tags 若一律拒絕會阻塞主上續修入口（新判定無法寫入），代價 = 續修
+  >   卡死；保留既有 + conflict 回報（沿 upsert_ner_dict_tag 語意）讓主上看到衝突
+  >   但不靜默覆寫。
+  > 若未來有主上原話反證，以此標記為準更正。
+  - **人工白名單的 CLI 入口 = `fix-nlp` 命令（2026-08-15 主上定案，T08 落地）**：
+    主上三點確認 verbatim（HANDOFF_0815_0041.md §2）——① 命令名 `fix-nlp`，
+    人工修正命令，屬 T06 手動白名單通道的 CLI 入口；② `--type` 用 IOBES
+    （`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；**或依 HanLP white_dict 設計（主上：
+    看 HanLP 實際設計再定）**——落地查證後採 IOBES（官方 ner_stl.ipynb 實錘
+    `S-PERSON` + tagger.py:205-231 setter 接受 BMESO tuple；white_dict 為另一
+    注入通道語意不同，未採）；③ **LLM 自動通道（review-nlp）也應同機制**
+    （全書共享語境擴散，非取首個）。精確語意：`fix-nlp <book> --chapter N
+    --stance M --term X --type TAG [--token-index I]` → 錨段定位 → 全書掃描
+    「與錨共享相同 N-gram 語境」的出現 → 全部寫入 manual 檔 → 重跑 prepare-nlp
+    注入。**segment index 是消歧錨不可省略**（混淆詞案例：人名「未來」vs 語義
+    「未來」——無錨點 = 全書全部出現都標 = 混淆詞必誤標）；P1-2 再升一維
+    token index（同段重複 token 需 `--token-index`）。**門檻不可降到 1-token**
+    （真書實錘「美佳は」5 標 8 不標；門檻 1 → 「美佳が/の/を/に」全誤標）。
+    完整契約（含主上原話 verbatim、真書實錘、錨定位規則、error codes）見
+    `.trellis/spec/backend/flow-diagrams.md` 契約 3「fix-nlp 命令 + 錨定消歧
+    契約」。
+  - **manual JSON read/write 收斂至 ledger（2026-08-15 ora-1 二輪 P1-b）**：
+    `load_manual_ner_dict_tags(path)` / `write_manual_ner_dict_tags(path, entries)`
+    （ledger.py）——逐條 `_validate_ner_tag_item` 驗證 + `write_json_atomic`；
+    `[{}]` 等畸形檔在 fix-nlp 當下報錯（Exit 1），**不延遲到 T06 注入才炸**。
+    因果：原 CLI 只驗頂層 list（cli.py:954）、`existing = loaded` 原樣寫回畸形
+    item → T06 注入端才炸（ledger.py `_validate_ner_tag_item`）；否決「靜默過濾」
+    （沿用 legacy migration 的「資料不靜默丟失」政策 [INFERRED]，出處 P0-2 共享
+    表 flow-diagrams.md:145-180）與「保留到注入端」（延遲失敗 + fix-nlp 假成功），
+    採當下 fail-fast。[出處：ora-1 二輪發現，非主上裁示]
 
 **REDESIGN 對 v12 設計的取代對照**：
 

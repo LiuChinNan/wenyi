@@ -715,7 +715,7 @@ class TestNlpCliCommands(unittest.TestCase):
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
-        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -749,7 +749,7 @@ class TestNlpCliCommands(unittest.TestCase):
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
-        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -773,17 +773,40 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("跳过", result.output)
 
-    def test_prepare_nlp_requires_cloud_provider(self):
-        """C1′：fake（非 cloud）provider 跑 refine 必須 --force，否則拒絕。"""
+    def test_prepare_nlp_no_cloud_gate(self):
+        """C1′（2026-08-14 主上定案 A）：任何 provider 皆可跑 refine，不 gate 不警告。
+
+        主上「我不信任 LLM or NLP」——信任綁機制（confidence 門檻 + 主上續修
+        閉環），不綁 provider；fake/本地 provider 無需 --force、無 cloud 警告。
+        S-3（2026-08-15）：fake provider 成功路徑——不 gate 之餘命令仍完整跑完
+        refine（成功完成訊息出現），非被拒/空跑。
+        """
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
-            with patch("trans_novel.cli._load_config", return_value=cfg):
+            store = _make_nlp_store(d)
+
+            class FakeOrchestrator:
+                def __init__(self, config):
+                    self.config = config
+                    self.client = client
+
+                def prepare_for_translation(self, input_path, **kwargs):
+                    return store
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            ):
                 result = CliRunner().invoke(app, ["prepare-nlp", src])
-            self.assertEqual(result.exit_code, 1, result.output)
-            self.assertIn("cloud LLM provider", result.output)
+
+            self.assertEqual(result.exit_code, 0, result.output)
+            # 無 cloud gate 警告輸出；fake provider 成功跑完 refine
+            self.assertNotIn("cloud", result.output.lower())
+            self.assertIn("NLP 標注修正完成", result.output)
 
     def test_prepare_nlp_force_reruns_refined_chapter(self):
         """P1-3：--force 名實相符——同時強制重跑 refine（忽略 refined 冪等）。"""
@@ -794,7 +817,7 @@ class TestNlpCliCommands(unittest.TestCase):
 
         def handler(messages, tier, json_mode):
             calls["n"] += 1
-            return '{"fixes": []}'
+            return '{"pos_fixes": []}'
 
         client = FakeClient(handler=handler)
         with tempfile.TemporaryDirectory() as d:
@@ -838,7 +861,7 @@ class TestNlpCliCommands(unittest.TestCase):
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
-        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -861,7 +884,7 @@ class TestNlpCliCommands(unittest.TestCase):
         def handler(messages, tier, json_mode):
             return json.dumps(
                 {
-                    "fixes": [
+                    "pos_fixes": [
                         {
                             "kind": "pos",
                             "target": "ペニス",
@@ -910,7 +933,7 @@ class TestNlpCliCommands(unittest.TestCase):
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
-        client = FakeClient(handler=lambda m, t, j: '{"fixes": []}')
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -1026,6 +1049,307 @@ class TestNlpCliCommands(unittest.TestCase):
                 result = CliRunner().invoke(app, ["review-nlp", src])
             self.assertEqual(result.exit_code, 1, result.output)
             self.assertIn("尚無進度", result.output)
+
+
+def _make_fix_nlp_store(d: str, book: str = "book"):
+    """建立含一章（sidecar 含可擴散 term + 裸錨段）的 RunStore（fix-nlp 測試用）。"""
+    from trans_novel.ingest.models import Chapter, Segment
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", book))
+    store.save_chapter(
+        Chapter(
+            index=0,
+            title="第一章",
+            segments=[
+                Segment(index=0, source="美佳は服を着る。"),
+                Segment(index=1, source="美佳は彼女を見る。"),
+                Segment(index=2, source="美佳が生理になる。"),
+                Segment(index=3, source="美佳"),
+            ],
+        )
+    )
+    store.save_manifest(
+        {
+            "title": "測試",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [{"index": 0, "title": "第一章", "status": "done"}],
+        }
+    )
+    store.save_nlp_chapter(
+        0,
+        {
+            "chapter": 0,
+            "source_lang": "ja",
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {"index": 0, "tok": ["美佳", "は", "服"], "pos": ["NPR", "P", "N"], "ner": []},
+                {"index": 1, "tok": ["美佳", "は", "彼女"], "pos": ["NPR", "P", "N"], "ner": []},
+                {"index": 2, "tok": ["美佳", "が", "生理"], "pos": ["NPR", "P", "N"], "ner": []},
+                {"index": 3, "tok": ["美佳"], "pos": ["NPR"], "ner": []},
+            ],
+            "lexical_evidence": {"nouns": [], "entities": []},
+        }
+    )
+    return store
+
+
+def _make_fix_nlp_store_ambiguous(d: str):
+    """fix-nlp --token-index 測試用：錨段 tok 含同 term 多次出現。"""
+    from trans_novel.ingest.models import Chapter, Segment
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", "book"))
+    store.save_chapter(
+        Chapter(
+            index=0,
+            title="第一章",
+            segments=[
+                Segment(index=0, source="美佳は服を着る。"),
+                Segment(index=4, source="美佳は美佳を見る。"),
+            ],
+        )
+    )
+    store.save_manifest(
+        {
+            "title": "測試",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [{"index": 0, "title": "第一章", "status": "done"}],
+        }
+    )
+    store.save_nlp_chapter(
+        0,
+        {
+            "chapter": 0,
+            "source_lang": "ja",
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {"index": 0, "tok": ["美佳", "は", "服"], "pos": ["NPR", "P", "N"], "ner": []},
+                {
+                    "index": 4,
+                    "tok": ["美佳", "は", "美佳", "を"],
+                    "pos": ["NPR", "P", "NPR", "P"],
+                    "ner": [],
+                },
+            ],
+            "lexical_evidence": {"nouns": [], "entities": []},
+        }
+    )
+    return store
+
+
+class TestFixNlpCommand(unittest.TestCase):
+    """fix-nlp 人工 NER 修正命令（主上定案 2026-08-15）。
+
+    消歧語意：錨段（--chapter/--stance）指定 → 全書共享 N-gram 語境擴散 →
+    寫 ``ner_dict_tags.manual.json``；sidecar 只讀（本命令不碰 sidecar）。
+    """
+
+    def _invoke(self, d: str, *args: str, book: str = "book"):
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+            }
+        )
+        with patch("trans_novel.cli._load_config", return_value=cfg):
+            return CliRunner().invoke(app, ["fix-nlp", book, *args])
+
+    def test_fix_nlp_writes_manual_whitelist(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            sidecar_path = store.nlp_path(0)
+            with open(sidecar_path, "rb") as f:
+                raw_sidecar = f.read()
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            self.assertTrue(os.path.isfile(manual_path))
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            keys = {tuple(item["tokens"]): item["tags"] for item in manual}
+            # 錨 + 共享「美佳は」語境 → 2 條；「美佳が」不標（真書實錘消歧語意）
+            self.assertEqual(
+                keys,
+                {
+                    ("美佳", "は", "服"): ["S-PERSON", "O", "O"],
+                    ("美佳", "は", "彼女"): ["S-PERSON", "O", "O"],
+                },
+            )
+            self.assertIn("fix-nlp 完成", result.output)
+            self.assertIn("重跑 prepare-nlp", result.output)
+            # 本命令只寫手動白名單；不產 corrections（sidecar 亦不變）
+            self.assertFalse(os.path.isfile(store.nlp_corrections_path))
+            with open(sidecar_path, "rb") as f:
+                self.assertEqual(f.read(), raw_sidecar)
+
+    def test_fix_nlp_merge_conflict_keeps_existing(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            from trans_novel.pipeline.runstore import write_json_atomic
+
+            # 預置衝突：同一 key 既有不同 tags → 保留既有（manual-over-generated）
+            write_json_atomic(
+                manual_path,
+                [{"tokens": ["美佳", "は", "服"], "tags": ["O", "O", "S-LOCATION"]}],
+            )
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            by_key = {tuple(item["tokens"]): item["tags"] for item in manual}
+            # 衝突保留既有 S-LOCATION；新共享語境條目寫入
+            self.assertEqual(by_key[("美佳", "は", "服")], ["O", "O", "S-LOCATION"])
+            self.assertEqual(by_key[("美佳", "は", "彼女")], ["S-PERSON", "O", "O"])
+
+    def test_fix_nlp_bare_anchor_does_not_write(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            # seg3 tok 只有「美佳」（無前後文）→ 錨無語境，拒絕安全擴散、不寫檔
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "3", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("未找到可安全擴散的共享語境", result.output)
+            self.assertFalse(
+                os.path.isfile(os.path.join(store.nlp_dir, "ner_dict_tags.manual.json"))
+            )
+
+    def test_fix_nlp_term_not_in_anchor_segment(self):
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "不存在", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("找不到", result.output)
+
+    def test_fix_nlp_invalid_type(self):
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "WRONG"
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("IOBES", result.output)
+
+    def test_fix_nlp_no_sidecar(self):
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            os.remove(store.nlp_path(0))
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("無 nlp sidecar", result.output)
+
+    def test_fix_nlp_ambiguous_requires_token_index(self):
+        """同段多次出現且未指定 --token-index → 明確錯誤（P1-2，非靜默取首個）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store_ambiguous(d)
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "4", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("--token-index", result.output)
+
+    def test_fix_nlp_token_index_disambiguates(self):
+        """--token-index 定位錨：index 0（suffix）→ 共享「美佳 は」語境擴散。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store_ambiguous(d)
+            result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "4", "--term", "美佳", "--type", "S-PERSON",
+                "--token-index", "0",
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            keys = {tuple(item["tokens"]): item["tags"] for item in manual}
+            # 錨自身窗口（美佳は美佳）+ seg0 共享「美佳 は」語境
+            self.assertEqual(
+                keys,
+                {
+                    ("美佳", "は", "美佳"): ["S-PERSON", "O", "O"],
+                    ("美佳", "は", "服"): ["S-PERSON", "O", "O"],
+                },
+            )
+
+    def test_fix_nlp_token_index_mismatch(self):
+        """--token-index 指向非 term 位置 → 明確錯誤。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store_ambiguous(d)
+            result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "4", "--term", "美佳", "--type", "S-PERSON",
+                "--token-index", "1",
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("--token-index", result.output)
+
+    def test_fix_nlp_dot_dot_rejected(self):
+        """P2-1：``..`` 逃逸 state 目錄 → 拒絕（原 basename 檢查只擋分隔符）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON",
+                book="..",
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("書目名稱", result.output)
+
+    def test_fix_nlp_markup_term_not_interpreted(self):
+        """P2-2：term 含 Rich markup → 原樣輸出（Text() 關閉解讀，不當樣式渲染）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "0", "--term", "[bold]INJECTED[/]",
+                "--type", "S-PERSON",
+            )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("[bold]INJECTED[/]", result.output)
+
+    def test_fix_nlp_markup_path_not_interpreted(self):
+        """P2-2：book 名含 Rich markup → manual_path 輸出原樣（不解析樣式）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d, book="book[bold]INJECTED")
+            result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON",
+                book="book[bold]INJECTED",
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("手動白名單", result.output)
+            self.assertIn("book[bold]INJECTED", result.output)
+            self.assertTrue(os.path.isfile(store.nlp_path(0)))
+
+    def test_fix_nlp_malformed_manual_rejected(self):
+        """P1-b：manual 檔含畸形 item（[{}]）→ fix-nlp 明確報錯 Exit(1)，不靜默寫回。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            from trans_novel.pipeline.runstore import write_json_atomic
+
+            write_json_atomic(manual_path, [{}])
+            result = self._invoke(
+                d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
+            )
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("手動白名單", result.output)
 
 
 if __name__ == "__main__":

@@ -466,26 +466,9 @@ def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
 # v12：sidecar 只讀 raw；修正只寫 corrections.json（POS+NER 合一）；overlay 為消費端純函數。
 _SENTENCE_REF_RE = re.compile(r"^ch(\d+):text(\d+):seg(\d+)$")
 
-#: C1′ cloud allowlist：refine 使用的 provider 須為 cloud（不信任本地 LLM
-#: 當生產修正源）；ollama/vllm/fake 等非 cloud provider 跑 refine 須 --force。
-_CLOUD_PROVIDERS = {"deepseek", "openai", "openrouter", "gemini"}
-
-
-def _require_cloud_provider(config: Config, *, force: bool, command: str) -> None:
-    """C1′ cloud allowlist：refine 執行前校驗 llm.provider 為 cloud provider。
-
-    ``--force`` 允許非 cloud provider（本地 LLM）跑 refine；``--show-low``
-    等唯讀路徑不在此限。
-    """
-    provider = (config.llm.provider or "").lower()
-    if provider in _CLOUD_PROVIDERS or force:
-        return
-    console.print(
-        f"[yellow]{command} 需要 cloud LLM provider（C1：不信任本地 LLM 當"
-        f"生產修正源）——當前 provider 為 {provider}；若確知要跑，加 "
-        f"--force 覆蓋。[/]"
-    )
-    raise typer.Exit(1)
+#: C1′（2026-08-14 主上定案 A）：不 gate、不警告。主上「我不信任 LLM or NLP」——
+#: 信任綁機制（confidence 門檻 + 主上續修閉環），不綁 provider；任何 provider
+#: 皆可跑 refine，LLM 產出僅草稿。`--force` 保留 P1-3 語意（強制重跑 refine）。
 
 
 def _pack_chapter_paragraphs(store: RunStore, ci: int, budget: int) -> list[list]:
@@ -577,10 +560,18 @@ def _refine_nlp_flow(
 
     refiner = refine.PosNerRefiner(client, config)
     corrections = ledger.load_corrections(store.nlp_corrections_path)
+    # NER dict_tags 的語境擴散要掃全書；錨仍由本次 LLM batch 決定。POS 不使用此資料。
+    context_sidecars = [
+        sidecar
+        for item in store.load_manifest().get("chapters", [])
+        if (sidecar := store.load_nlp_chapter(int(item["index"]))) is not None
+    ]
     processed: list[int] = []
     skipped: list[int] = []
     applied_entries: list[dict] = []
     low_conf_entries: list[dict] = []
+    ner_written = 0
+    ner_conflict = 0
     total = len(scopes)
     for index, (ci, allowed) in enumerate(scopes):
         if progress:
@@ -612,15 +603,20 @@ def _refine_nlp_flow(
         if skip_refined and ledger.is_refined(corrections, ci, kinds, source_digest=digest):
             skipped.append(ci)
             continue
-        fixes = refiner.refine_chapter(
+        # REDESIGN（契約 3/4）：refine 同時回 POS fixes 與 NER dict_tags，
+        # 由本函式分流套用——POS 走既有 apply_fixes/upsert_pos；NER 走
+        # upsert_ner_dict_tag（identity=tuple(tokens)；written/unchanged/
+        # conflict 三態）。
+        pos_fixes, ner_entries = refiner.refine_chapter_with_ner(
             chapter,
             {"chapter": ci, "segments": segments},
             kinds,
             threshold,
+            context_sidecars=context_sidecars,
         )
         applied, low_conf = refine.apply_fixes(
             segments,
-            fixes,
+            pos_fixes,
             corrections,
             chapter=ci,
             kinds=kinds,
@@ -631,6 +627,14 @@ def _refine_nlp_flow(
         )
         applied_entries.extend(applied)
         low_conf_entries.extend(low_conf)
+        for entry in ner_entries:
+            status = ledger.upsert_ner_dict_tag(
+                corrections, entry["tokens"], entry["tags"]
+            )
+            if status == "written":
+                ner_written += 1
+            elif status == "conflict":
+                ner_conflict += 1
         processed.append(ci)
     if processed:
         ledger.write_corrections(store.nlp_corrections_path, corrections)
@@ -639,6 +643,8 @@ def _refine_nlp_flow(
         "skipped": skipped,
         "applied": applied_entries,
         "low_conf": low_conf_entries,
+        "ner_written": ner_written,
+        "ner_conflict": ner_conflict,
     }
 
 
@@ -679,7 +685,6 @@ def _prepare_nlp_impl(
     try:
         _require_input_file(input_path)
         config = _load_config()
-        _require_cloud_provider(config, force=force, command="prepare-nlp")
         orch = Orchestrator(config)
         with Progress(
             SpinnerColumn(),
@@ -765,7 +770,6 @@ def _review_nlp_impl(
         except ValueError as error:
             console.print(f"[red]错误：{error}[/]")
             raise typer.Exit(2) from None
-        _require_cloud_provider(config, force=force, command="review-nlp")
         orch = Orchestrator(config)
         with Progress(
             SpinnerColumn(),
@@ -781,7 +785,9 @@ def _review_nlp_impl(
                     store,
                     orch.client,
                     config,
-                    kinds=["pos"],
+                    # Oracle #4：review-nlp 修 pos+ner（T08 交付後恢復 NER）；
+                    # prepare-nlp 維持 ["pos"]（只修 POS）。
+                    kinds=["pos", "ner"],
                     threshold=threshold,
                     source="review-nlp",
                     scopes=scopes,
@@ -797,6 +803,14 @@ def _review_nlp_impl(
         f"套用 {len(summary['applied'])} 条 POS 修正，"
         f"低 confidence {len(summary['low_conf'])} 条留 corrections.json。"
     )
+    if summary.get("ner_written") or summary.get("ner_conflict"):
+        # REDESIGN：NER dict_tags 全注入無門檻（無 confidence/occurrence 語意），
+        # 只印 count（不印 POS diff 格式）。
+        console.print(
+            f"NER dict_tags：寫入 {summary['ner_written']} 條，"
+            f"衝突 {summary['ner_conflict']} 條"
+            f"（重跑 prepare-nlp 注入 sidecar 生效）。"
+        )
     for entry in summary["applied"]:
         occ = entry["occurrences"][0] if entry.get("occurrences") else {}
         ref = f"ch{occ.get('chapter')}:text{occ.get('text_index')}:seg{occ.get('segment_index')}"
@@ -815,6 +829,163 @@ def _review_nlp_impl(
         console.print(line)
     if summary["skipped"]:
         console.print(f"跳过（无 tok / 无 sidecar）：{len(summary['skipped'])} 章")
+
+
+def _fix_nlp_impl(
+    book: str,
+    *,
+    chapter: int,
+    stance: int,
+    term: str,
+    tag_type: str,
+    token_index: int | None = None,
+) -> None:
+    """人工 NER 修正：以錨段為消歧基準，全書共享語境擴散，寫 ner_dict_tags.manual.json。
+
+    屬 T06 手動白名單通道的 CLI 入口（``state/<book>/nlp/ner_dict_tags.manual.json``，
+    同 dict_tags 形狀 list-of-objects）。sidecar 只讀（寫入者仍僅 HanLP runner）——
+    本命令只寫手動白名單，不碰 sidecar；寫入後需重跑 prepare-nlp 注入 sidecar 生效。
+
+    消歧語意（主上定案 2026-08-15）：錨段 = ``--chapter/--stance`` 指定的
+    segment（source segment index），``--term`` 在錨段 tok 中的出現是消歧錨；
+    同段多次出現時以 ``--token-index``（0 起）定位錨（未指定 → 明確錯誤）；
+    ``scan_shared_context_ngrams`` 全書掃描與錨共享相同 N-gram 語境的出現，
+    全部寫入手動白名單——有錨點才不會把混淆詞（如人名「未來」vs 語義「未來」）
+    全書誤標。
+    """
+    from .nlp import ledger, refine
+
+    try:
+        config = _load_config()
+        book_name = book.strip()
+        if not book_name:
+            raise ValueError("書目名稱不可為空")
+        if book_name in (".", ".."):
+            raise ValueError("書目名稱不可為 . 或 ..（路徑逃逸）")
+        if os.path.basename(book_name) != book_name:
+            raise ValueError("書目名稱不可含路徑分隔符")
+        state_root = os.path.realpath(config.state_dir)
+        book_dir = os.path.realpath(os.path.join(config.state_dir, book_name))
+        if os.path.commonpath([book_dir, state_root]) != state_root:
+            raise ValueError("書目目錄必須位於 state 目錄內")
+        if not term.strip():
+            raise ValueError("--term 不能為空")
+        tag = tag_type.strip()
+        if not refine.is_valid_ner_tag(tag):
+            raise ValueError(f"--type 須為實體 IOBES 標注（如 S-PERSON / B-PERSON），收到：{tag}")
+        store = RunStore(book_dir, create=False)
+        if not store.exists():
+            console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
+            raise typer.Exit(1)
+        anchor_sidecar = store.load_nlp_chapter(chapter)
+        if anchor_sidecar is None:
+            raise ValueError(f"第 {chapter} 章無 nlp sidecar；先跑 prepare-nlp 產生標注")
+        anchor_segment = next(
+            (s for s in anchor_sidecar.get("segments") or [] if s.get("index") == stance),
+            None,
+        )
+        if anchor_segment is None:
+            raise ValueError(f"第 {chapter} 章無 segment index {stance}")
+        anchor_toks = anchor_segment.get("tok") or []
+        occurrences = [i for i, token in enumerate(anchor_toks) if token == term]
+        if not occurrences:
+            raise ValueError(f"錨段（第 {chapter} 章 seg{stance}）tok 中找不到「{term}」")
+        if len(occurrences) > 1 and token_index is None:
+            raise ValueError(
+                f"錨段 tok 中「{term}」出現 {len(occurrences)} 次，"
+                "須指定 --token-index 定位（0 起）"
+            )
+        if token_index is not None and (
+            token_index < 0
+            or token_index >= len(anchor_toks)
+            or anchor_toks[token_index] != term
+        ):
+            raise ValueError(
+                f"--token-index {token_index} 不是「{term}」在錨段 tok 中的出現位置"
+            )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        # P2-2：動態值（error 內含 user 輸入的 term/tag）可能含 Rich markup，
+        # 用 Text() 關閉解讀，防終端輸出偽造。
+        console.print(Text(f"错误：{error}", style="red"))
+        raise typer.Exit(2) from None
+
+    # 全書 sidecar（缺檔章跳過）
+    manifest = store.load_manifest()
+    sidecars: list[dict] = []
+    for item in manifest.get("chapters", []):
+        sidecar = store.load_nlp_chapter(int(item["index"]))
+        if sidecar is not None:
+            sidecars.append(sidecar)
+    if not sidecars:
+        console.print("[red]错误：本書無任何 nlp sidecar；先跑 prepare-nlp 產生標注。[/]")
+        raise typer.Exit(1)
+
+    windows = refine.scan_shared_context_ngrams(
+        sidecars, anchor_segment, term, anchor_token_index=token_index
+    )
+    if not windows:
+        # 錨 N-gram 只有 term（無前後文）→ 寫入單 token dict 會覆蓋全書所有
+        # 出現（混淆詞必誤標），拒絕安全擴散（主上「空想錯誤不參與決策」實證導向）。
+        console.print("[yellow]未找到可安全擴散的共享語境。[/]")
+        line = Text()
+        line.append("可能原因：錨段「")
+        # P2-2：動態值（term）可能含 Rich markup，用 Text 物件關閉解讀
+        line.append(term, style="bold")
+        line.append(
+            "」無前後文（N-gram 只有 1 token）——寫入會覆蓋全書所有出現，"
+            "請改選有前後文的錨段（--chapter/--stance）。"
+        )
+        console.print(line)
+        return
+
+    manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+    with store.lock():
+        # P1-b（ora-1 二輪）：manual 檔 read/write 收斂至 ledger——逐條驗證
+        # tokens/tags（畸形 [{}] 立即明確錯誤 Exit(1)，不延遲到 T06 注入才炸）。
+        try:
+            existing = ledger.load_manual_ner_dict_tags(manual_path)
+        except ValueError as error:
+            console.print(Text(f"错误：{error}", style="red"))
+            raise typer.Exit(1) from None
+        by_key = {tuple(item["tokens"]): item for item in existing}
+        written: list[tuple[list[str], list[str]]] = []
+        unchanged = 0
+        conflicts = 0
+        for window in windows:
+            if window[0] == term:
+                tags = [tag] + ["O"] * (len(window) - 1)  # suffix 形：term 在前
+            else:
+                tags = ["O"] * (len(window) - 1) + [tag]  # prefix 形：term 在後
+            key = tuple(window)
+            prior = by_key.get(key)
+            if prior is not None:
+                if tuple(prior.get("tags") or []) == tuple(tags):
+                    unchanged += 1
+                else:
+                    conflicts += 1  # manual-over-generated：保留既有（人工白名單為最高權威）
+                continue
+            existing.append({"tokens": window, "tags": tags})
+            by_key[key] = existing[-1]
+            written.append((window, tags))
+        ledger.write_manual_ner_dict_tags(manual_path, existing)
+
+    for window, tags in written:
+        line = Text()
+        line.append("  [ner] ", style="bold")
+        # P2-9：動態值（token 序列）可能含 Rich markup，用 Text 物件關閉解讀
+        line.append(" / ".join(window))
+        line.append(" → " + " ".join(tags))
+        console.print(line)
+    console.print(
+        f"[bold green]fix-nlp 完成[/]：寫入 {len(written)} 條共享語境 N-gram"
+        f"（unchanged {unchanged}、conflict 保留 {conflicts}）。"
+    )
+    line = Text()
+    line.append("手動白名單：")
+    # P2-2：動態值（manual_path 含 book 名）可能含 Rich markup，用 Text 物件關閉解讀
+    line.append(manual_path, style="bold")
+    console.print(line)
+    console.print("重跑 prepare-nlp 注入 sidecar 生效。")
 
 
 def _print_usage(report: dict) -> None:
@@ -946,7 +1117,7 @@ def prepare_nlp(
     force: bool = typer.Option(
         False,
         "--force",
-        help="允许非 cloud LLM provider（ollama/vllm/fake）跑 refine（C1 覆盖），并强制重跑 refine（忽略 refined 幂等）",
+        help="强制重跑 refine（忽略 refined 幂等，P1-3）",
     ),
 ) -> None:
     """HanLP 标注源文后，用 LLM 全书修正 POS 标注（写 corrections.json；sidecar 只读，不覆写）。"""
@@ -1038,7 +1209,7 @@ def review_nlp(
     force: bool = typer.Option(
         False,
         "--force",
-        help="允许非 cloud LLM provider（ollama/vllm/fake）跑 refine（C1 覆盖）",
+        help="强制重跑 refine（忽略 refined 幂等）",
     ),
     ) -> None:
     """范围内用 LLM 审校 POS/NER 标注（只写 corrections.json，不碰 sidecar/chapters），或列出低 confidence 修正。"""
@@ -1050,6 +1221,51 @@ def review_nlp(
         confidence=confidence,
         show_low=show_low,
         force=force,
+    )
+
+
+@app.command(rich_help_panel="NLP 標注")
+def fix_nlp(
+    book: str = typer.Argument(..., help="書目名稱（state/<book> 目錄名）"),
+    chapter: int = typer.Option(
+        ...,
+        "--chapter",
+        min=0,
+        help="錨所在章節（從 0 起）",
+    ),
+    stance: int = typer.Option(
+        ...,
+        "--stance",
+        "-s",
+        min=0,
+        help="錨所在段（source segment index，章內原始 index）",
+    ),
+    term: str = typer.Option(
+        ...,
+        "--term",
+        "-t",
+        help="要修正的源文 token（錨段 tok 中實際存在）",
+    ),
+    tag_type: str = typer.Option(
+        ...,
+        "--type",
+        help="目標 IOBES 標注（如 S-PERSON / B-PERSON）",
+    ),
+    token_index: int | None = typer.Option(
+        None,
+        "--token-index",
+        min=0,
+        help="錨段 tok 中 term 的出現序號（同段多次時必填；0 起）",
+    ),
+) -> None:
+    """人工 NER 修正：以錨段為消歧基準，全書共享語境擴散，寫 ner_dict_tags.manual.json。"""
+    _fix_nlp_impl(
+        book,
+        chapter=chapter,
+        stance=stance,
+        term=term,
+        tag_type=tag_type,
+        token_index=token_index,
     )
 
 

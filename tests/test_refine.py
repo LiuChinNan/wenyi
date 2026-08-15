@@ -65,7 +65,7 @@ def _sidecar_segments() -> list[dict]:
 def _fixes_payload() -> str:
     return json.dumps(
         {
-            "fixes": [
+            "pos_fixes": [
                 {
                     "kind": "pos",
                     "target": "ペニス",
@@ -111,7 +111,7 @@ class TestRefineChapter(unittest.TestCase):
     def test_malformed_structure_falls_back_empty(self):
         payload = json.dumps(
             {
-                "fixes": [
+                "pos_fixes": [
                     {
                         "kind": "pos",
                         "target": "ペニス",
@@ -127,15 +127,44 @@ class TestRefineChapter(unittest.TestCase):
         self.assertEqual(fixes, [])
 
     def test_fixes_not_list_falls_back_empty(self):
-        refiner = PosNerRefiner(FakeClient(handler=lambda m, t, j: '{"fixes": "oops"}'), _cfg())
+        refiner = PosNerRefiner(FakeClient(handler=lambda m, t, j: '{"pos_fixes": "oops"}'), _cfg())
         fixes = refiner.refine_chapter(_chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos"], 0.9)
         self.assertEqual(fixes, [])
+
+    def test_legacy_fixes_key_is_ignored(self):
+        """S-1：只接受 pos_fixes；舊 fixes 不得讓 kind=ner 偷渡。"""
+        payload = json.dumps(
+            {
+                "fixes": [
+                    {
+                        "kind": "ner",
+                        "target": "架空公司",
+                        "from": "LOCATION",
+                        "to": "ORGANIZATION",
+                        "occurrences": [
+                            {"chapter": 3, "text_index": 0, "segment_index": 17, "token": 0}
+                        ],
+                        "scope": "local",
+                        "confidence": 0.95,
+                        "comment": "舊 wire format",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        )
+        refiner = PosNerRefiner(FakeClient(handler=lambda m, t, j: payload), _cfg())
+        self.assertEqual(
+            refiner.refine_chapter(
+                _chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos"], 0.9
+            ),
+            [],
+        )
 
     def test_kind_outside_allowed_falls_back_empty(self):
         """kinds=["pos"] 時回傳 ner fix → 整批無效回退空清單。"""
         payload = json.dumps(
             {
-                "fixes": [
+                "pos_fixes": [
                     {
                         "kind": "ner",
                         "target": "架空公司",
@@ -156,11 +185,65 @@ class TestRefineChapter(unittest.TestCase):
         fixes = refiner.refine_chapter(_chapter(), {"chapter": 3, "segments": _sidecar_segments()}, ["pos"], 0.9)
         self.assertEqual(fixes, [])
 
+    def test_ner_in_pos_fixes_rejected_when_kinds_include_ner(self):
+        """P1-1：review-nlp（kinds=["pos","ner"]）時 pos_fixes 內 kind=ner 仍整批捨棄。
+
+        ora-1：`_validate_fixes` 以 ``kind not in kinds`` 判斷，kinds 含 ner 時
+        kind=ner 可穿過驗證，之後 apply_fixes 靜默丟棄——違反 one format /
+        no fallback。POS 通道硬限制 kind=pos，不得偷渡。
+        """
+        payload = json.dumps(
+            {
+                "pos_fixes": [
+                    {
+                        "kind": "ner",
+                        "target": "架空公司",
+                        "from": "LOCATION",
+                        "to": "ORGANIZATION",
+                        "occurrences": [
+                            {"chapter": 3, "text_index": 0, "segment_index": 17, "token": 0}
+                        ],
+                        "scope": "local",
+                        "confidence": 0.95,
+                        "comment": "公司名",
+                    }
+                ]
+            },
+            ensure_ascii=False,
+        )
+        refiner = PosNerRefiner(FakeClient(handler=lambda m, t, j: payload), _cfg())
+        fixes, ner_entries = refiner.refine_chapter_with_ner(
+            _chapter(),
+            {"chapter": 3, "segments": _sidecar_segments()},
+            ["pos", "ner"],
+            0.9,
+        )
+        self.assertEqual(fixes, [])
+        self.assertEqual(ner_entries, [])
+
+    def test_validate_fixes_hard_limits_pos_kind(self):
+        """P1-1：``_validate_fixes`` 只收 kind=pos；kinds 含 ner 也拒絕。"""
+        item = {
+            "kind": "ner",
+            "target": "架空公司",
+            "from": "LOCATION",
+            "to": "ORGANIZATION",
+            "occurrences": [
+                {"chapter": 3, "text_index": 0, "segment_index": 17, "token": 0}
+            ],
+            "scope": "local",
+            "confidence": 0.95,
+            "comment": "公司名",
+        }
+        with self.assertRaises(RefineOutputError) as ctx:
+            PosNerRefiner._validate_fixes([item])
+        self.assertEqual(ctx.exception.reason, "invalid_fix_kind")
+
     def test_ner_proposal_rejected_before_persistence(self):
         """NER proposal 屬 T08 workflow；POS-only refiner 明確拒絕整批。"""
         payload = json.dumps(
             {
-                "fixes": [
+                "pos_fixes": [
                     {
                         "kind": "ner",
                         "target": "架空公司",
@@ -187,7 +270,7 @@ class TestRefineChapter(unittest.TestCase):
         """pos 的 from 必填（每 token 都有現 pos 標注可對）。"""
         payload = json.dumps(
             {
-                "fixes": [
+                "pos_fixes": [
                     {
                         "kind": "pos",
                         "target": "ペニス",
@@ -213,7 +296,7 @@ class TestRefineChapter(unittest.TestCase):
 
         def handler(messages, tier, json_mode):
             calls.append(messages)
-            return '{"fixes": []}'
+            return '{"pos_fixes": []}'
 
         cfg = _cfg()
         cfg.nlp.refine_batch_size = 1
@@ -226,7 +309,7 @@ class TestRefineChapter(unittest.TestCase):
 
         def handler(messages, tier, json_mode):
             calls.append(messages)
-            return '{"fixes": []}'
+            return '{"pos_fixes": []}'
 
         refiner = PosNerRefiner(FakeClient(handler=handler), _cfg())
         refiner.refine_chapter(
@@ -239,7 +322,7 @@ class TestRefineChapter(unittest.TestCase):
 
     def test_refine_output_error_code(self):
         with self.assertRaises(RefineOutputError) as ctx:
-            PosNerRefiner._validate_fixes([{"kind": "pos"}], ["pos"])
+            PosNerRefiner._validate_fixes([{"kind": "pos"}])
         self.assertEqual(ctx.exception.reason, "invalid_fix_target")
 
 

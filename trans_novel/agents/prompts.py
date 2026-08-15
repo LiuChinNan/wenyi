@@ -459,22 +459,54 @@ $existing
 請深度研究該術語並輸出上述 JSON。\
 """)
 
+# NER dict_tags 修正指令（REDESIGN，契約 3）——僅在 kinds 含 "ner" 時附加於
+# NER_POS_REFINE_SYSTEM 的 $ner_instruction 佔位；LLM 只給 target + 正確
+# BMESO tags，N-gram 前後文由 T08 依 sidecar token 序補齊（不由 LLM 自造）。
+NER_REFINE_INSTRUCTION = (
+    "- NER（實體型別）錯誤：把實體型別標錯或漏標的 token 改為正確實體標注，"
+    "寫入 ner_dict_tags。\n"
+    "  每條 {\"target\":\"源文 token\",\"tags\":[\"BMESO\",...],\"comment\":\"理由（可省略）\"}：\n"
+    "  - target 必須是該段 tok 陣列中實際存在的 token；\n"
+    "  - tags 是與「最終 N-gram」等長的 BMESO 標注（target 前有 ≥2 個 token 時\n"
+    "    為 2 前綴 + target，否則為 target + 2 後綴；通常 3 個）；至少一個 tag 非 O；\n"
+    "  - **非 O tag 必須落在 target token 位置**：2 前綴 + target 形 → target\n"
+    "    在窗口最後（tags 末位非 O）；target + 2 後綴形 → target 在窗口最前\n"
+    "    （tags 首位非 O）；錯位（如頭位標實體、target 在尾部）會被整批拒絕；\n"
+    "  - BMESO 標注集：O（非實體）| B-TYPE / I-TYPE / E-TYPE / S-TYPE\n"
+    "    （TYPE ∈ PERSON / LOCATION / ORGANIZATION / DATE / TIME / GPE 等）；\n"
+    "  - **不要自造 N-gram 前後文**：系統以該段 target 的出現為錨（token\n"
+    "    序號定位），從該段 tok 序列自動補齊前後文，你只需給 target + 正確\n"
+    "    tags；\n"
+    "  - **同段多次出現**：系統無法自動消歧，該條建議會被整批拒絕——同一段\n"
+    "    內多次出現的 target 不要提修正（改選批內唯一出現者；人工定位可用\n"
+    "    fix-nlp --token-index）；\n"
+    "  - comment 可省略（僅供紀錄修正理由，不影響注入）；\n"
+    "  - 不要拿髒 token（如 HTML 實體殘留 '&#8211'）當 target。\n"
+    "  例：日文「アヌス」被錯標成 PERSON（身體詞）→ target=アヌス、\n"
+    "  tags=[\"O\",\"O\",\"S-PERSON\"]；中文「杨辰」同段多次出現 → 不可消歧，\n"
+    "  勿對其提建議（改選批內唯一出現的 target）。"
+)
+
+# POS-only 收斂（prepare-nlp，Oracle #4）——kinds 不含 "ner" 時的佔位內容。
+NER_REFINE_DISABLED = "本輪不審 NER 修正；ner_dict_tags 輸出空陣列 []。"
+
 NER_POS_REFINE_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的$src_label語料 POS 標注審校員。使用第一性原則、對抗性審查、思維鍊推理來審校給定的源文 tok/pos 標注。
+你是精通$src_label與$tgt_label的守序中立陣營的$src_label語料 POS/NER 標注審校員。使用第一性原則、對抗性審查、思維鍊推理來審校給定的源文 tok/pos/ner 標注。
 $src_label原文語域可能包含直白的性描寫；標注審校只看語言事實（詞性/實體類型），不因內容敏感而改判。
 標注是機器（HanLP）自動產出、不可全信；你的任務是確認或修正：
 - POS（詞性）錯誤：把詞性標錯的 token 改為正確標籤（見 tagset 白名單提示）；
-NER 修正走 HanLP ``dict_tags`` 通道，由後續命令處理；本輪不得提出 NER 修正。
+$ner_instruction
 只修確鑿的標注錯誤；拿不準就不改，不要為無把握的判斷提出修改。
-每條修正必須帶精確的 occurrence 定位（chapter/text_index/segment_index/token 四元；token 為該段 tok 陣列中的序號）。系統只會套用「現標注與 from 相符」的修正，避免錯位覆寫。
+POS 每條修正必須帶精確的 occurrence 定位（chapter/text_index/segment_index/token 四元；token 為該段 tok 陣列中的序號）。系統只會套用「現標注與 from 相符」的修正，避免錯位覆寫。
 from 為現 POS 標注，必須填寫。
 範圍統一（全書一致的修正）用 scope=global；僅該處適用用 scope=local。
 confidence 為 0~1 的小數：你對這條修正的確信度；低於門檻的修正只記錄供人工檢視，不會自動套用。
 僅輸出 JSON：
-{"fixes":[{"kind":"pos","target":"源文詞","from":"現 POS 標注","to":"修正後 POS 標注",
+{"pos_fixes":[{"kind":"pos","target":"源文詞","from":"現 POS 標注","to":"修正後 POS 標注",
   "occurrences":[{"chapter":整數,"text_index":整數,"segment_index":整數,"token":整數}],
-  "scope":"global|local","confidence":0~1,"comment":"修正理由"}]}
-沒有修正時輸出 {"fixes":[]}。\
+  "scope":"global|local","confidence":0~1,"comment":"修正理由"}],
+ "ner_dict_tags":[{"target":"源文 token","tags":["O","O","S-PERSON"],"comment":"修正理由"}]}
+沒有修正時輸出 {"pos_fixes":[],"ner_dict_tags":[]}。\
 """)
 
 NER_POS_REFINE_USER = Template("""\
@@ -484,7 +516,7 @@ $tagset_hint
 【待審標注】（章 $chapter，共 $n 段）
 $segments
 
-請審校全部標注並輸出 JSON：{"fixes":[...]}。\
+請審校全部標注並輸出 JSON：{"pos_fixes":[...],"ner_dict_tags":[...]}。\
 """)
 
 BACKTRANSLATE_SYSTEM = Template("""\
@@ -584,6 +616,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("punct_rule", PUNCT_RULE)
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
     kwargs.setdefault("nlp_annotations", "")
+    kwargs.setdefault("ner_instruction", NER_REFINE_DISABLED)
     return tmpl.safe_substitute(**kwargs)
 
 

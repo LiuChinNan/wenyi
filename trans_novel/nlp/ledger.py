@@ -320,6 +320,45 @@ def resolve_ner_dict_state(
     return merged, identity
 
 
+def load_manual_ner_dict_tags(path: str) -> list[dict]:
+    """讀取手動 NER 白名單並逐條驗證（fix-nlp 寫入路徑的即時防護）。
+
+    手動白名單（``state/<book>/nlp/ner_dict_tags.manual.json``）是主上可
+    手改的入口——**逐條用 ``_validate_ner_tag_item`` 驗證**（tokens/tags
+    非空字串陣列、等長），畸形（如 ``[{}]``）立即明確錯誤（中文訊息），
+    不延遲到 T06 注入（``resolve_ner_dict_state``）才炸（ora-1 二輪 P1-b）。
+    缺檔 → ``[]``；回傳正規化 ``{"tokens", "tags"}`` 條目（不帶其他欄位）。
+    """
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"手動白名單無法解析（需為合法 JSON）：{error}") from error
+    if not isinstance(data, list):
+        raise ValueError("手動白名單需為 list（同 dict_tags 形狀）")
+    validated: list[dict] = []
+    for item in data:
+        try:
+            tokens, tags = _validate_ner_tag_item(item)
+        except ValueError as error:
+            raise ValueError(f"手動白名單條目無效（{error}）") from error
+        validated.append({"tokens": tokens, "tags": tags})
+    return validated
+
+
+def write_manual_ner_dict_tags(path: str, entries: list[dict]) -> None:
+    """原子寫入手動 NER 白名單（``write_json_atomic`` 慣例）。
+
+    寫入前逐條驗證（同 ``load_manual_ner_dict_tags``），確保 fix-nlp 不會
+    把畸形條目落盤（ora-1 二輪 P1-b）。
+    """
+    for item in entries:
+        _validate_ner_tag_item(item)
+    write_json_atomic(path, entries)
+
+
 def upsert_pos(
     corrections: dict,
     entry: dict,
@@ -535,6 +574,7 @@ __all__ = [
     "is_refined",
     "list_low_confidence",
     "load_corrections",
+    "load_manual_ner_dict_tags",
     "mark_refined",
     "ner_dict_tags_for_hanlp",
     "normalize_occurrences",
@@ -542,4 +582,5 @@ __all__ = [
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",
+    "write_manual_ner_dict_tags",
 ]
