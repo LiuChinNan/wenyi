@@ -117,50 +117,62 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   仍僅 HanLP runner**（sidecar 只讀 raw 契約不破）。**無 NER overlay**。
 - [ ] `_PIPE_CACHE` key 納入 dict 身份（REDESIGN 後 NER dict_tags 全走，此為
   硬需求，防跨書污染）。
-- [ ] **dict identity 端到端契約（P0-3，T06，必閉合）**：定唯一
-  `resolve_ner_dict_state(store) -> (dict_tags, dict_identity)`；**同一
-  `dict_identity` 傳入三 consumer**：① `HanLPRunner(..., dict_identity=...)`
-  （orchestrator.py:694-697 現未傳）；② `_load_lexical_evidence`
-  （:403-405）；③ `_nlp_digest_map`（:427-431）。**實測缺口**：
-  tests/test_nlp_digest.py:407-427 重現 `digest_map is None`（19 passed 但仍斷言
-  None）。**接受準則**：改 dict → sidecar 重跑 → 三 consumer 皆以同一 identity
-  判有效 → digest 變 → 僅 `k..k+N` 重譯（非 None）。
-- [ ] **手動 NER 白名單（P2-4，T06）**：path =
-  `state/<book>/nlp/ner_dict_tags.manual.json`（同 dict_tags 形狀，on-disk
-  list-of-objects）。**merge rule**：manual-over-generated（同 key manual 勝）/
-  conflict error（manual 內重複 key → 報錯）/ **canonical sort**（合流後 canonical
-  bytes 排序）。**identity hash 涵蓋 canonical bytes**（manual + generated 合流後
-  canonical 序列之 hash，供 analyzer_id dict 段共用）。
-  > **merge rule 來源標記 [INFERRED]**：manual-over-generated / conflict error /
-  > canonical sort 為設計收斂結論，非主上原話 verbatim（review-2026-08-13-prd-design.md:61
-  > 只證明舊規格缺 owner）；推導與否決軌跡：**被否決 generated-over-manual**——
-  > LLM 新建議（80 分草稿）覆寫主上手動白名單（100 分續修入口），人工判定被機器
-  > 遮蔽且無法確定性撤銷；manual 勝代價 = 人工舊判定可遮蔽新生成結果（須人工改
-  > manual 才撤銷），但 100 分 > 80 分價值排序可接受。**被否決同 key 一律 fail**——
-  > 阻塞主上續修入口；改保留既有 + conflict 回報（沿 upsert_ner_dict_tag 語意）。
-  - **人工白名單 CLI 入口 = `fix-nlp` 命令（2026-08-15 主上定案，T08 已落地）**：
-    主上三點確認 verbatim（HANDOFF_0815_0041.md §2）：① 命令名 `fix-nlp`；
-    ② `--type` 用 IOBES（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；**或依 HanLP
-    white_dict 設計（主上：看 HanLP 實際設計再定）**——落地查證後採 IOBES
-    （官方 ner_stl.ipynb 實錘 `S-PERSON` + tagger.py:205-231 setter 接受 BMESO
-    tuple；white_dict 為另一注入通道語意不同，未採）；③ LLM 自動通道同機制
-    （全書共享語境擴散，非取首個）。`fix-nlp <book> --chapter N --stance M
-    --term X --type TAG [--token-index I]` → 錨段定位 → 全書共享語境掃描 → 寫
-    manual 檔。錨 = segment + token index（同段重複 token 需 `--token-index`；
-    未指定 → 明確錯誤，不靜默取首個）；門檻 = 共享 N-gram 全長（不可降 1-token，
-    真書實錘「美佳は」5 標 8 不標）。完整契約見 flow-diagrams.md 契約 3「fix-nlp
-    命令 + 錨定消歧契約」。
-  - **manual JSON read/write 收斂 ledger（ora-1 二輪 P1-b）**：
-    `load_manual_ner_dict_tags` / `write_manual_ner_dict_tags`（ledger.py）——
-    逐條 `_validate_ner_tag_item` 驗證 + `write_json_atomic`；畸形檔（如 `[{}]`）
-    fix-nlp 當下報錯（Exit 1），**不延遲到 T06 注入**（因果：原 CLI 只驗頂層
-    list、`existing = loaded` 原樣寫回畸形 item → T06 注入端才炸；否決「靜默過濾」
-    （沿用 legacy migration「資料不靜默丟失」政策 [INFERRED]，出處 P0-2 共享表
-    flow-diagrams.md:145-180）與「保留到注入端」（延遲失敗 + 假成功））。[出處：
-    ora-1 二輪發現，非主上裁示]
-- [ ] 驗證：改 dict_tags → 重跑 prepare-nlp → sidecar NER 標注變 + source_digest
-  不變（源文未變，僅標注變）；`resolve_ner_dict_state` 回傳 identity 與三 consumer
-  實測一致（非 None）。
+> **Q7-B/Q9 更新（2026-08-15/16，主上裁示；下方 P0-3/P2-4 為舊設計語，已落地但
+> API/檔名變更，不得照舊實作）**：
+> - **CURRENT**：`resolve_dict_state(corrections_path, nlp_dir)` 回 **4-tuple**
+>   `(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity)`（orchestrator
+>   `_resolve_ner_dict_state` 委託）；**僅讀 `nlp_dict.manual.json` 的
+>   `ner/tok/pos` 三通道**；舊 `ner_dict_tags.manual.json` **不讀、不遷移**
+>   （Q9 直接刪，主上原話：「我沒有要 併讀/遷移 呀? 我不是叫你直接刪嗎?」）。
+> - 下方舊語中 `resolve_ner_dict_state` → 現行 `resolve_dict_state`；
+>   `ner_dict_tags.manual.json` → `nlp_dict.manual.json`。
+> - [x] **dict identity 端到端契約（P0-3，T06，已閉合 2026-08-14 + Q7-B 更新）**：
+>   **同一 `dict_identity` 傳入四 consumer**：① `_run_nlp_annotate` 建 runner
+>   （`HanLPRunner(..., dict_identity=, dict_tags=, tok_dict=, pos_dict_tags=)`）
+>   ② `_load_lexical_evidence` ③ `_nlp_digest_map` ④ `_load_overlay_annotations`
+>   （T09 標注通道）；runner `_ensure_pipe` cache key 含 `|dict:<identity>` 段 +
+>   `_inject_dict_tags` 注入 ner + pos task。**接受準則已達**：改 dict → sidecar
+>   重跑 → consumer 皆以同一 identity 判有效 → digest 變 → 僅 `k..k+N` 重譯
+>   （seam test `test_dict_augmented_sidecar_consumed_after_t06_wiring` 閉合）。
+> - [x] **三通道白名單（P2-4 更新，Q7-B/Q9 定案）**：單檔
+>   `state/<book>/nlp/nlp_dict.manual.json` 頂層三 key `{"ner": [], "tok": [],
+>   "pos": []}`（tok 條目 = 錯切 N-gram → 期望切分；pos/ner 沿 dict_tags 語意
+>   等長 tuple）。**merge rule**：manual-over-generated（同 key manual 勝）/
+>   canonical sort（合流後 canonical bytes 排序）；**identity hash 涵蓋三通道
+>   canonical bytes**。**Q9：舊 `ner_dict_tags.manual.json` 不讀不遷移直接刪**
+>   （真書舊檔已刪；測試 `test_legacy_manual_ner_file_ignored` 鎖定）。
+>   > **merge rule 來源標記 [INFERRED]**：manual-over-generated / canonical sort
+>   > 為設計收斂結論，非主上原話 verbatim；推導與否決軌跡：**被否決
+>   > generated-over-manual**——LLM 新建議（80 分草稿）覆寫主上手動白名單
+>   > （100 分續修入口），人工判定被機器遮蔽且無法確定性撤銷；manual 勝代價 =
+>   > 人工舊判定可遮蔽新生成結果（須人工改 manual 才撤銷），但 100 分 > 80 分
+>   > 價值排序可接受。
+> - **人工白名單 CLI 入口 = `fix-nlp` 命令（2026-08-15 主上定案，T08 已落地）**：
+>   主上三點確認 verbatim（HANDOFF_0815_0041.md §2）：① 命令名 `fix-nlp`；
+>   ② `--type` 用 IOBES（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；**或依 HanLP
+>   white_dict 設計（主上：看 HanLP 實際設計再定）**——落地查證後採 IOBES
+>   （官方 ner_stl.ipynb 實錘 `S-PERSON` + tagger.py:205-231 setter 接受 BMESO
+>   tuple；white_dict 為另一注入通道語意不同，未採）；③ LLM 自動通道同機制
+>   （全書共享語境擴散，非取首個）。`fix-nlp <book> --chapter N --stance M
+>   --term X --type TAG [--token-index I]` → 錨段定位 → 全書共享語境掃描 → 寫
+>   manual 檔。**Q5 A+B 三通道擴展（2026-08-15）**：`--tok X --split Y` /
+>   `--pos X --tag T` 直寫對應通道；`--ner` 自動推導 tok/pos 段（Q1-A）。
+>   錨 = segment + token index（同段重複 token 需 `--token-index`；未指定 →
+>   明確錯誤，不靜默取首個）；門檻 = 共享 N-gram 全長（不可降 1-token，
+>   真書實錘「美佳は」5 標 8 不標）。完整契約見 flow-diagrams.md 契約 3「fix-nlp
+>   命令 + 錨定消歧契約」。
+> - [x] **manual JSON read/write 收斂 ledger（ora-1 二輪 P1-b，Q7-B 更新）**：
+>   `load_manual_dicts` / `write_manual_dicts`（ledger.py）——寫入前整檔
+>   `_validate_manual_dicts_shape` 驗證（未知 key / 畸形條目拒絕）+
+>   `write_json_atomic`；畸形檔（如 `{"ner": [{}], ...}`）fix-nlp 當下報錯
+>   （Exit 1），**不延遲到 T06 注入**（因果：原 CLI 只驗頂層 list、
+>   `existing = loaded` 原樣寫回畸形 item → T06 注入端才炸；否決「靜默過濾」
+>   （沿用 legacy migration「資料不靜默丟失」政策 [INFERRED]，出處 P0-2 共享表
+>   flow-diagrams.md:145-180）與「保留到注入端」（延遲失敗 + 假成功））。[出處：
+>   ora-1 二輪發現，非主上裁示]
+- [ ] 驗證：改三通道 dict → 重跑 prepare-nlp → sidecar 標注變而 source_digest
+  不變（源文未變，僅標注變）；`resolve_dict_state(corrections_path, nlp_dir)`
+  回 4-tuple，四 consumer 使用同一 `dict_identity`（非 None）。
 
 ### RD-3 review-nlp 產出分流（契約 3/5，T08）
 
@@ -285,6 +297,40 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   `.trellis/spec/backend/flow-diagrams.md`；本輪新增「2026-08-15 真書實錘」
   段（prepare-nlp 失敗語意 + refine_enabled 開關，含主上原話/根因鏈/代價）+
   prd 契約 8 + design 2.1 step 6/7。
+
+### RD-7 架構 C：每 phase 不同模型 + 三通道白名單 + glossary set（2026-08-15，現行）
+
+> **主上 2026-08-15 裁示**：每 phase 用不同模型 + 各自 dict，一個接一個呼叫
+> （pipeline 串接）。設計契約 = design.md §1.6（模型層）+ §1.7（三通道白名單 +
+> glossary set）。**此段取代 RD-2/RD-3 的「單一 MTL 整包」前提**（模型選擇層），
+> 修正通道契約（NER=dict_tags、POS=corrections overlay、nlp_digest 失效）不變。
+
+- [ ] **config `nlp.models`（設計 §1.6）**：per-language per-phase 模型清單
+  （ja 全 null = MTL fallback；zh/en 單任務）。讀 `config.yaml nlp.models[source_lang]`；
+  缺省 = 京都 MTL 整包（向後相容）。
+- [ ] **runner 模型選擇層**：tok 有單任務 → 用其 `dict_force`（執行時有效實錘）；
+  pos/ner 有單任務 → 吃已分詞 token 列表 + `dict_tags`；全 null → 京都 MTL 整包
+  （現況）。ja 的 tok 修正 = runner 後處理（MTL dict_force 無效實錘，tag_tok.py
+  `transform_batch` no-op）。
+- [ ] **三通道白名單單檔（設計 §1.7 Q7-B）**：`state/<book>/nlp/nlp_dict.manual.json`
+  頂層 `{"ner": [], "tok": [], "pos": []}`（on-disk list-of-objects，load 轉 HanLP
+  API 層 tuple dict）。`fix-nlp` 擴展 `--tok` / `--pos` / `--ner` 各自寫入；
+  `--ner` 自動推導 tok/pos 段（Q1-A）。
+- [x] **Q9 舊檔直接刪（非遷移；設計 §1.7 Q9，2026-08-16 主上裁示定案）**：
+  `ner_dict_tags.manual.json` **直接刪、不遷移不併讀**——主上原話 verbatim：
+  「`舊 ner_dict_tags.manual.json 併讀已實作`?? 我沒有要 併讀/遷移 呀? 我不是叫
+  你直接刪嗎?」（master-quotes §14）。**已落地**：移除 `resolve_dict_state` 併讀
+  邏輯（舊檔殘留亦被忽略，僅 `nlp_dict.manual.json` 生效）+ 刪真書舊檔
+  （`state/那些年_属于我的校园女神_改写/nlp/ner_dict_tags.manual.json`，含
+  「小熙/的/白领男 → S-PERSON」一筆隨刪除丟失）+ 測試鎖定
+  `test_legacy_manual_ner_file_ignored`。
+- [ ] **glossary set（設計 §1.7 Q6）**：`glossary set TERM --field value`（gender
+  值域 男/女/未知）；顯式覆寫（upsert_term 現 COALESCE 不覆寫，store.py:416 需
+  新路徑）；set 後提示手動重跑受影響章節（glossary 不在 nlp_digest → 不自動
+  觸發重譯，主上接受）。
+- [ ] 驗證：zh 假書單任務 pipeline 串接（tok→pos→ner，NER 吃已分詞 token）；
+  ja 真書 MTL fallback 不變；fix-nlp 三通道寫入 + prepare-nlp 重跑注入生效；
+  glossary set gender 覆寫 + 下游 prompt 注入。
 
 ## 執行 Checklist（v12）
 

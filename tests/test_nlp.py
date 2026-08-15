@@ -225,7 +225,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None):
+            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
                 self.source_lang = source_lang
 
             @property
@@ -286,7 +286,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None):
+            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
                 self.source_lang = source_lang
 
             @property
@@ -345,7 +345,7 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None):
+            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
                 self.source_lang = source_lang
 
             @property
@@ -403,7 +403,7 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None):
+            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
                 self.source_lang = source_lang
 
             @property
@@ -485,7 +485,7 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None):
+            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
                 raise UnsupportedLanguageError(source_lang)
 
         with tempfile.TemporaryDirectory() as d:

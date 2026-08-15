@@ -401,6 +401,200 @@ class TestCliConfig(unittest.TestCase):
         self.assertIn("list", result.output)
         self.assertIn("conflicts", result.output)
         self.assertIn("resolve", result.output)
+        self.assertIn("set", result.output)
+
+    def test_glossary_set_overrides_field(self):
+        """Q6（2026-08-15）：glossary set 端到端——覆寫 gender 並提示重跑。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+        from trans_novel.pipeline.runstore import RunStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config.from_dict(
+                {
+                    "paths": {"state_dir": os.path.join(d, "state")},
+                    "llm": {"provider": "fake"},
+                }
+            )
+            store = RunStore(os.path.join(d, "state", "book"), create=False)
+            store.save_manifest(
+                {
+                    "title": "測試",
+                    "fmt": "txt",
+                    "source_lang": "ja",
+                    "target_lang": "zh",
+                    "chapters": [],
+                }
+            )
+            glossary = GlossaryStore(store.glossary_path)
+            glossary.upsert_term(
+                GlossaryTerm(source="綾小路", target="绫小路", gender="男"), chapter=0
+            )
+            glossary.close()
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app,
+                    [
+                        "glossary",
+                        "set",
+                        os.path.join(d, "novel.txt"),
+                        "綾小路",
+                        "--field",
+                        "gender",
+                        "--value",
+                        "女",
+                    ],
+                )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("已覆写 綾小路 的 gender → 女", result.output)
+            self.assertIn("手动重跑", result.output)
+            glossary = GlossaryStore(store.glossary_path)
+            term = glossary.get_term("綾小路")
+            assert term is not None
+            self.assertEqual(term.gender, "女")
+
+    def test_glossary_set_gender_flag(self):
+        """主上裁示：--female 快捷 flag = --field gender --value 女。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+        from trans_novel.pipeline.runstore import RunStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config.from_dict(
+                {"paths": {"state_dir": os.path.join(d, "state")}, "llm": {"provider": "fake"}}
+            )
+            store = RunStore(os.path.join(d, "state", "book"), create=False)
+            store.save_manifest(
+                {
+                    "title": "測試",
+                    "fmt": "txt",
+                    "source_lang": "ja",
+                    "target_lang": "zh",
+                    "chapters": [],
+                }
+            )
+            glossary = GlossaryStore(store.glossary_path)
+            glossary.upsert_term(
+                GlossaryTerm(source="綾小路", target="绫小路", gender="男"), chapter=0
+            )
+            glossary.close()
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["glossary", "set", os.path.join(d, "novel.txt"), "綾小路", "--female"]
+                )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("已覆写 綾小路 的 gender → 女", result.output)
+            glossary = GlossaryStore(store.glossary_path)
+            term = glossary.get_term("綾小路")
+            assert term is not None
+            self.assertEqual(term.gender, "女")
+
+    def test_glossary_set_gender_flags_conflict(self):
+        """--female 與 --field 并存 / 多 flag 并存 → Exit(2)。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+        from trans_novel.pipeline.runstore import RunStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config.from_dict(
+                {"paths": {"state_dir": os.path.join(d, "state")}, "llm": {"provider": "fake"}}
+            )
+            store = RunStore(os.path.join(d, "state", "book"), create=False)
+            store.save_manifest(
+                {
+                    "title": "測試",
+                    "fmt": "txt",
+                    "source_lang": "ja",
+                    "target_lang": "zh",
+                    "chapters": [],
+                }
+            )
+            glossary = GlossaryStore(store.glossary_path)
+            glossary.upsert_term(
+                GlossaryTerm(source="綾小路", target="绫小路", gender="男"), chapter=0
+            )
+            glossary.close()
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                # --female + --field → 衝突
+                result = CliRunner().invoke(
+                    app,
+                    [
+                        "glossary",
+                        "set",
+                        os.path.join(d, "novel.txt"),
+                        "綾小路",
+                        "--female",
+                        "--field",
+                        "note",
+                        "--value",
+                        "x",
+                    ],
+                )
+                self.assertEqual(result.exit_code, 2, result.output)
+                self.assertIn("并存", result.output)
+                # --female + --male → 互斥
+                result = CliRunner().invoke(
+                    app,
+                    [
+                        "glossary",
+                        "set",
+                        os.path.join(d, "novel.txt"),
+                        "綾小路",
+                        "--female",
+                        "--male",
+                    ],
+                )
+                self.assertEqual(result.exit_code, 2, result.output)
+                self.assertIn("互斥", result.output)
+                # 缺 field/value 且無 flag → 錯誤
+                result = CliRunner().invoke(
+                    app, ["glossary", "set", os.path.join(d, "novel.txt"), "綾小路"]
+                )
+                self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_glossary_set_invalid_gender(self):
+        """gender 值域外 → Exit(2)。"""
+        from trans_novel.pipeline.runstore import RunStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = Config.from_dict(
+                {"paths": {"state_dir": os.path.join(d, "state")}, "llm": {"provider": "fake"}}
+            )
+            store = RunStore(os.path.join(d, "state", "book"), create=False)
+            store.save_manifest(
+                {
+                    "title": "測試",
+                    "fmt": "txt",
+                    "source_lang": "ja",
+                    "target_lang": "zh",
+                    "chapters": [],
+                }
+            )
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app,
+                    [
+                        "glossary",
+                        "set",
+                        os.path.join(d, "novel.txt"),
+                        "綾小路",
+                        "--field",
+                        "gender",
+                        "--value",
+                        "其他",
+                    ],
+                )
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("invalid_gender", result.output)
 
     def test_api_preflight_covers_model_commands(self):
         for command in (
@@ -1241,10 +1435,11 @@ def _make_fix_nlp_store_ambiguous(d: str):
 
 
 class TestFixNlpCommand(unittest.TestCase):
-    """fix-nlp 人工 NER 修正命令（主上定案 2026-08-15）。
+    """fix-nlp 人工 NER/tok/pos 修正命令（Q5 A+B，2026-08-15）。
 
     消歧語意：錨段（--chapter/--stance）指定 → 全書共享 N-gram 語境擴散 →
-    寫 ``ner_dict_tags.manual.json``；sidecar 只讀（本命令不碰 sidecar）。
+    寫 ``nlp_dict.manual.json``（三通道 ner/tok/pos）；sidecar 只讀（本命令
+    不碰 sidecar）。tok/pos 通道直寫白名單（不需錨段）。
     """
 
     def _invoke(self, d: str, *args: str, book: str = "book"):
@@ -1257,6 +1452,13 @@ class TestFixNlpCommand(unittest.TestCase):
         with patch("trans_novel.cli._load_config", return_value=cfg):
             return CliRunner().invoke(app, ["fix-nlp", book, *args])
 
+    def _manual_dict(self, store):
+        """讀三通道 manual 檔並回傳 ner 通道的 by-key。"""
+        manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+        with open(manual_path, encoding="utf-8") as f:
+            manual = json.load(f)
+        return {tuple(item["tokens"]): item["tags"] for item in manual["ner"]}
+
     def test_fix_nlp_writes_manual_whitelist(self):
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
@@ -1267,11 +1469,9 @@ class TestFixNlpCommand(unittest.TestCase):
                 d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
             )
             self.assertEqual(result.exit_code, 0, result.output)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
             self.assertTrue(os.path.isfile(manual_path))
-            with open(manual_path, encoding="utf-8") as f:
-                manual = json.load(f)
-            keys = {tuple(item["tokens"]): item["tags"] for item in manual}
+            keys = self._manual_dict(store)
             # 錨 + 共享「美佳は」語境 → 2 條；「美佳が」不標（真書實錘消歧語意）
             self.assertEqual(
                 keys,
@@ -1280,6 +1480,10 @@ class TestFixNlpCommand(unittest.TestCase):
                     ("美佳", "は", "彼女"): ["S-PERSON", "O", "O"],
                 },
             )
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            self.assertEqual(manual["tok"], [{"tokens": ["美佳"], "split": ["美佳"]}])
+            self.assertEqual(manual["pos"], [{"tokens": ["美佳"], "tags": ["NN"]}])
             self.assertIn("fix-nlp 完成", result.output)
             self.assertIn("重跑 prepare-nlp", result.output)
             # 本命令只寫手動白名單；不產 corrections（sidecar 亦不變）
@@ -1290,21 +1494,23 @@ class TestFixNlpCommand(unittest.TestCase):
     def test_fix_nlp_merge_conflict_keeps_existing(self):
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             # 預置衝突：同一 key 既有不同 tags → 保留既有（manual-over-generated）
             write_json_atomic(
                 manual_path,
-                [{"tokens": ["美佳", "は", "服"], "tags": ["O", "O", "S-LOCATION"]}],
+                {
+                    "ner": [{"tokens": ["美佳", "は", "服"], "tags": ["O", "O", "S-LOCATION"]}],
+                    "tok": [],
+                    "pos": [],
+                },
             )
             result = self._invoke(
                 d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
             )
             self.assertEqual(result.exit_code, 0, result.output)
-            with open(manual_path, encoding="utf-8") as f:
-                manual = json.load(f)
-            by_key = {tuple(item["tokens"]): item["tags"] for item in manual}
+            by_key = self._manual_dict(store)
             # 衝突保留既有 S-LOCATION；新共享語境條目寫入
             self.assertEqual(by_key[("美佳", "は", "服")], ["O", "O", "S-LOCATION"])
             self.assertEqual(by_key[("美佳", "は", "彼女")], ["S-PERSON", "O", "O"])
@@ -1319,7 +1525,7 @@ class TestFixNlpCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("未找到可安全擴散的共享語境", result.output)
             self.assertFalse(
-                os.path.isfile(os.path.join(store.nlp_dir, "ner_dict_tags.manual.json"))
+                os.path.isfile(os.path.join(store.nlp_dir, "nlp_dict.manual.json"))
             )
 
     def test_fix_nlp_term_not_in_anchor_segment(self):
@@ -1370,10 +1576,10 @@ class TestFixNlpCommand(unittest.TestCase):
                 "--token-index", "0",
             )
             self.assertEqual(result.exit_code, 0, result.output)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
             with open(manual_path, encoding="utf-8") as f:
                 manual = json.load(f)
-            keys = {tuple(item["tokens"]): item["tags"] for item in manual}
+            keys = {tuple(item["tokens"]): item["tags"] for item in manual["ner"]}
             # 錨自身窗口（美佳は美佳）+ seg0 共享「美佳 は」語境
             self.assertEqual(
                 keys,
@@ -1433,19 +1639,40 @@ class TestFixNlpCommand(unittest.TestCase):
             self.assertIn("book[bold]INJECTED", result.output)
             self.assertTrue(os.path.isfile(store.nlp_path(0)))
 
+    def test_fix_nlp_tok_and_pos_channels_use_documented_options(self):
+        """架構 C：``--tok/--split`` 與 ``--pos/--tag`` 可直接寫各自白名單。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            tok_result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "0",
+                "--tok", "羽根田ゼミ", "--split", "羽根田,ゼミ",
+            )
+            self.assertEqual(tok_result.exit_code, 0, tok_result.output)
+            pos_result = self._invoke(
+                d,
+                "--chapter", "0", "--stance", "0",
+                "--pos", "美佳", "--tag", "NPR",
+            )
+            self.assertEqual(pos_result.exit_code, 0, pos_result.output)
+            with open(os.path.join(store.nlp_dir, "nlp_dict.manual.json"), encoding="utf-8") as f:
+                manual = json.load(f)
+            self.assertEqual(manual["tok"], [{"tokens": ["羽根田ゼミ"], "split": ["羽根田", "ゼミ"]}])
+            self.assertEqual(manual["pos"], [{"tokens": ["美佳"], "tags": ["NPR"]}])
+
     def test_fix_nlp_malformed_manual_rejected(self):
         """P1-b：manual 檔含畸形 item（[{}]）→ fix-nlp 明確報錯 Exit(1)，不靜默寫回。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
-            write_json_atomic(manual_path, [{}])
+            write_json_atomic(manual_path, {"ner": [{}], "tok": [], "pos": []})
             result = self._invoke(
                 d, "--chapter", "0", "--stance", "0", "--term", "美佳", "--type", "S-PERSON"
             )
             self.assertEqual(result.exit_code, 1, result.output)
-            self.assertIn("手動白名單", result.output)
+            self.assertIn("错误", result.output)
 
 
 if __name__ == "__main__":

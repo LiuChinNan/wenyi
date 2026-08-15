@@ -265,6 +265,118 @@ source 中位 31 字元、max 97 = 日文輕小說句長）`[INFERRED]`——202
   （refine_enabled: false，跳過 LLM 修正）」、**無 corrections.json**、exit 0。
 - `uv run pytest -q` = 761 passed；`ruff check trans_novel/ tests/` 全綠。
 
+### 契約 9：架構 C 模型層（2026-08-15 主上裁示）— 每 phase 不同模型 + 各自 dict 串接
+
+> **主上原話 verbatim（2026-08-15，一字不改，唯一依據）**：
+>
+> 「Differ phase use differ model and dict and one calling one after:
+> ```
+> tok.dict_force = {'和服', '服务行业'} # Force '和服' and '服务行业' by longest-prefix-matching
+> tok("商品和服务行业")
+>     ['商品', '和服', '务行业']
+> tok.dict_force = {'和服务': ['和', '服务']} # Force '和服务' to be tokenized as ['和', '服务']
+> tok("商品和服务行业")
+>     ['商品', '和', '服务', '行业']
+> ...
+> er.dict_tags = {('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}
+> ner(['他', '在', '浙江', '金华', '出生', '，', '他', '的', '名字', '叫', '金华', '。'])
+> ```
+> （zh 官方 API 範例——tok 用 `dict_force`、ner 用 `dict_tags`，輸入為已分詞
+> token 列表：ner_stl.ipynb「命名实体识别任务的输入为已分词的句子」）」
+>
+> （2026-08-15 補充指示）：「You should call tok()/pos()/ner(), not pipeline」
+
+**SSOT**：完整決策軌跡（模型可用性實錘表 + 被否決選項 + 落地規則 + analyzer_id
+per-phase 格式）見 `.trellis/spec/backend/flow-diagrams.md`「架構 C 模型層」段 +
+`research/master-quotes.md` §12（本段摘要，勿各自壓縮改寫）。
+
+**契約承諾**：
+
+1. **config `nlp.models` 兩形狀**（`NlpConfig.models: dict[str, str |
+   dict[str, str | None]]`）：legacy 字串值 = MTL 整包覆寫（現況 byte 相容）；
+   per-phase dict 值 = 架構 C 串接（`PhaseModels` tok/pos/ner 各 `str | None`，
+   `extra="forbid"`）；**全 null dict = MTL 整包 fallback**（analyzer_id 與
+   legacy 相同，byte 相容）。
+2. **模型可用性實錘（2026-08-15 下載實測 + docs 官方）**：ja 只有 tok 單任務
+   （UD_TOK_MMINILMV2L6），pos/ner 無官方 ja 模型 → **ja 全 null = 京都 MTL
+   整包**（唯一對齊方案——京都 MTL 吃外部 token 列表內部重切、喂入 tok 被忽略，
+   對齊死結實錘）；zh/en 全單任務（zh：COARSE_ELECTRA_SMALL_ZH F1 98.36% /
+   CTB9_POS_ELECTRA_SMALL / MSRA_NER_ELECTRA_SMALL_ZH；en：UD_TOK_MMINILMV2L6 /
+   PTB_POS_RNN_FASTTEXT_EN / CONLL03_NER_BERT_BASE_CASED_EN）。
+3. **落地規則**：tok 單任務 → `dict_force`（執行時有效 ✅；MTL dict_force 推理
+   無效實錘）；pos/ner 單任務 → 吃已分詞 token 列表 + `dict_tags`；ja MTL tok
+   修正 = runner 後處理（`_apply_tok_dict`）；模型選擇讀
+   `config.yaml nlp.models[source_lang]`，缺省 = 京都 MTL 整包（向後相容）。
+4. **analyzer_id per-phase**：`phase:<tok>|<pos>|<ner>[|eos:][|dict:]`（缺省
+   phase 以 `-` 表示）；全 null → 維持 MTL 格式。白名單三檔
+   `_KNOWN_TOK/POS/NER_MODELS` + fail-fast `ValueError`。
+
+**被否決選項（實錘依據，勿復辟）**：
+
+| 選項 | 否決原因 |
+|---|---|
+| ja 全單任務 pipeline | pos/ner 無官方 ja 模型（實錘清單：C863/CTB5/CTB9/PKU 全 zh、PTB en；CONLL03 en、MSRA 三款 zh） |
+| ja tok=UD + pos/ner=京都（餵 token 列表） | MTL 內部重切，喂入 tok 被忽略 → 對齊死結（實錘：pos/kyoto 22 個 vs UD tok 21 個） |
+| ja 全 UD MTL 家族 | 品質實錘劣於京都（羽根田女史錯切「羽根/田/女史」、ner 用 GPE/LOC 體系、羽根田あやめ ner 錯標） |
+| zh 選「最大」模型 | BERT base F1 94.86 < ELECTRA small 98.36（docs 官方——大 ≠ 準） |
+
+**REDESIGN 修正通道契約（契約 3/4/6）不變**——本契約只改模型選擇層（模型層 vs
+修正層並存，不衝突）。代價邊界：ja tok 修正通道是 runner 後處理（自研），非
+HanLP dict_force；zh/en 用原生 dict_force（更省）。
+
+### 契約 10：三通道白名單 + glossary set（2026-08-15/16 主上 Q1-Q9 裁示）
+
+> **主上原話 verbatim（Q6/Q9，一字不改；Q1-Q5/Q7/Q8 為 2026-08-15 設計問答
+> 收斂結論，非逐字原話——標記來源，不捏造）**：
+>
+> **Q6（glossary set，2026-08-16 增快捷 flag）**：
+> 「Hey Hey, glossary --set term give it an gender aliases, like `--female` as
+> `--gender 女` and other genders ?」
+> （注意錯拼「an gender」不可修正——主上原話 verbatim；master-quotes §13）
+>
+> **Q9（舊檔直接刪，2026-08-16 裁示定案）**：
+> 「`舊 ner_dict_tags.manual.json 併讀已實作`?? 我沒有要 併讀/遷移 呀? 我不是叫
+> 你直接刪嗎?」
+> （**前半句是主上對 AI 自作主張的反駁**——AI 曾建議格式遷移併讀，被主上駁回；
+> master-quotes §14）
+>
+> [出處：2026-08-16 本 session 主上原話；Q1-Q5/Q7 收斂結論見 design.md §1.7]
+
+**契約承諾**：
+
+1. **Q1-A（fix-nlp 修 NER 自動推導 tok/pos）**：一手動修正三通道連動。
+   [決策收斂，非逐字原話——2026-08-15 設計問答定案]
+2. **Q2-B（dict identity 失效窗口重標注）**：白名單變 → analyzer_id dict 段變
+   → sidecar 重標註 → nlp_digest 變 → 只重譯失效窗口 k..k+N（契約 6 沿用）。
+   [決策收斂]
+3. **Q3-A（reuse sidecar keep latest）**：prepare-nlp 重跑注入覆寫 sidecar，
+   只留最新產出。 [決策收斂]
+4. **Q4-B（獨立 tok 白名單）**：tok 修正不只來自 NER 推導——`fix-nlp --tok`
+   直接寫 tok 白名單（如「羽根田ゼミ」tok 錯切但 NER 未標）。 [決策收斂]
+5. **Q5 A+B（CLI 單一入口 + 獨立白名單）**：`fix-nlp` 單一命令，`--tok`/`--pos`/
+   `--ner` 各自白名單。 [決策收斂]
+6. **Q6（glossary set）**：`glossary set TERM --field value`；gender 值域
+   男/女/未知；**2026-08-16 主上增快捷 flag**（原話見上）：`--female`/`--male`/
+   `--unknown`（= `--field gender --value 女/男/未知`，三者互斥不可與
+   --field/--value 并存）。set 後手動重跑受影響章節（glossary 不在 nlp_digest
+   內，不自動觸發重譯，主上接受手動）。
+7. **Q7-B（單檔 `nlp_dict.manual.json`）**：頂層三 key
+   `{"ner": [...], "tok": [...], "pos": [...]}`（tok 條目 = 錯切 N-gram →
+   期望切分；pos/ner 沿 dict_tags 語意等長 tuple）。注入端
+   `resolve_dict_state(corrections_path, nlp_dir)` 回 4-tuple
+   （ner_dict_tags, tok_dict, pos_dict_tags, dict_identity；identity = 三通道
+   canonical sort sha256，全空 → `""`）。
+8. **Q9（直接刪，2026-08-16 主上裁示定案）**：舊 `ner_dict_tags.manual.json`
+   不讀不遷移，直接刪（真書舊檔已刪；測試鎖定 `test_legacy_manual_ner_file_ignored`）。
+   **否決軌跡**：AI 曾建議「格式遷移併讀」（實錘：代碼 4 處引用 +
+   真書 140B 檔存在）→ **主上駁回**（原話見上：「我沒有要 併讀/遷移 呀? 我不是
+   叫你直接刪嗎?」）——**主上說刪就是刪，AI 不得自作主張把「刪」改成「遷移」**。
+   **代價**：真書舊檔含「小熙/的/白领男 → S-PERSON」一筆，隨刪除丟失（如需保留
+   可手動寫入新檔 ner 段）；舊檔殘留必忽略（僅 `nlp_dict.manual.json` 生效）。
+
+**驗收**：627 passed（排除環境缺件）+ ruff 全綠；真模型驗證（zh per-phase 串接
+對齊、ja MTL + tok_dict 後處理、dict_force/dict_tags 執行時有效）。
+
 ## Goal（v12，2026-08-12 定稿）
 
 為無 NLP 背景的主上建立「**源文 NLP 標注修正閉環**」：`prepare-nlp`（HanLP

@@ -1,5 +1,5 @@
 language:
-  source: ja
+  source: zh
   target: zh_TW
 llm:
   provider: openai-compatible

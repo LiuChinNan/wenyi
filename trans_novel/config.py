@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
@@ -87,8 +87,11 @@ nlp:
   refine_tier: strong        # LLM 修正/審校用的模型檔位
   refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
   refine_enabled: true       # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
-  # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
+  # models:          # 可選：覆寫語言預設模型（兩種形狀，架構 C 2026-08-15）
+  #                   # 字串 = 覆寫該語言 MTL 整包（現況語意）：
   #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
+  #                   # per-phase dict = 每 phase 獨立單任務模型（None = MTL fallback）：
+  #   zh: {tok: COARSE_ELECTRA_SMALL_ZH, pos: CTB9_POS_ELECTRA_SMALL, ner: MSRA_NER_ELECTRA_SMALL_ZH}
 
 # ── 路径 ─────────────────────────────────────────────────────────────────
 paths:
@@ -173,6 +176,22 @@ class OutputConfig(BaseModel):
     about_page: bool = True  # 在书末附加项目说明页
 
 
+class PhaseModels(BaseModel):
+    """架構 C（2026-08-15）：每 phase 獨立模型選擇（tok/pos/ner）。
+
+    ``None``（缺省）= 該 phase 用 MTL 整包 fallback（ja 現況）；非 None =
+    單任務模型名（zh/en 用，pipeline 串接：tok → pos(input tok) →
+    ner(input tok)，各自 dict 修正——tok 用 dict_force、pos/ner 用
+    dict_tags，主上 2026-08-15 裁示）。模型名必須在 runner 白名單內。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tok: str | None = None
+    pos: str | None = None
+    ner: str | None = None
+
+
 class NlpConfig(BaseModel):
     """NLP 標註開關與模型選擇（prepare --nlp 用）。
 
@@ -186,13 +205,20 @@ class NlpConfig(BaseModel):
     ``refine_tier``：LLM 修正/審校用的 model tier。
     ``refine_batch_size``：每章 LLM refine 的單批段數上限（控制 prompt
     長度）。
+
+    ``models``（架構 C，2026-08-15）：每語言兩種形狀——
+    - legacy 字串值：``{lang: "MTL_MODEL"}`` = 覆寫該語言 MTL 整包（現況
+      語意，向後相容 byte 不變）。
+    - per-phase dict 值：``{lang: {tok: ..., pos: ..., ner: ...}}`` =
+      每 phase 獨立單任務模型（None = MTL fallback）；一次 dict 值即切
+      換架構 C 串接模式。
     """
 
     model_config = ConfigDict(extra="forbid")
 
     token_mtl: Literal["auto", "yes", "no"] = "auto"
     token_eos: Literal["auto", "yes", "no"] = "auto"
-    models: dict[str, str] = Field(default_factory=dict)
+    models: dict[str, str | dict[str, str | None]] = Field(default_factory=dict)
     confidence_upper: float = Field(default=0.9, ge=0.0, le=1.0)
     refine_tier: Literal["strong", "cheap", "fast"] = "strong"
     refine_batch_size: int = Field(default=20, ge=1)
@@ -200,6 +226,25 @@ class NlpConfig(BaseModel):
     # （產 sidecar），跳過 LLM 全書修正（省 provider 用量）；review-nlp
     # 不受影響（其語義就是 LLM 審校）。
     refine_enabled: bool = True
+
+    @field_validator("models")
+    @classmethod
+    def _validate_models(cls, value: dict[str, str | dict[str, str | None]]) -> dict:
+        """正規化 models：per-phase dict 值經 PhaseModels 嚴格校驗（extra=forbid）。"""
+        for lang, entry in value.items():
+            if isinstance(entry, dict):
+                PhaseModels.model_validate(entry)
+        return value
+
+    def phase_models(self, lang: str) -> PhaseModels | None:
+        """回傳某語言的 per-phase 模型選擇；無 dict 值（legacy/缺省）→ None。
+
+        None = 該語言走 MTL 整包（架構 C fallback 語意）。
+        """
+        entry = self.models.get(lang)
+        if isinstance(entry, dict):
+            return PhaseModels.model_validate(entry)
+        return None
 
 
 class Config(BaseModel):

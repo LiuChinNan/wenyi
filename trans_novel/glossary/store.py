@@ -457,6 +457,30 @@ class GlossaryStore:
         self.conn.commit()
         return cur.rowcount > 0
 
+    def set_term_field(self, source: str, field: str, value: str) -> bool:
+        """人工显式覆写术语字段（Q6 2026-08-15：glossary set 命令）。
+
+        与 ``upsert_term`` 的 COALESCE 语意不同：set 是**显式覆写**
+        （不合并、不冲突、不 COALESCE）——主上裁示 ``glossary set TERM
+        --gender 女`` 直接改字段。gender 值域 ``男/女/未知``（Q6 定案）。
+        返回术语是否存在（False = 无此术语，未写入）。
+        """
+        if field == "gender" and value not in ("男", "女", "未知"):
+            raise ValueError(f"invalid_gender:{value}")
+        if field not in ("target", "reading", "type", "gender", "note"):
+            raise ValueError(f"invalid_field:{field}")
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            cur = self.conn.execute(
+                f"UPDATE glossary SET {field}=?, updated_at=? WHERE source=?",
+                (value, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
     def all_terms(self) -> list[GlossaryTerm]:
         """按术语类型和原文排序返回全部术语。"""
         rows = self.conn.execute("SELECT * FROM glossary ORDER BY type, source").fetchall()

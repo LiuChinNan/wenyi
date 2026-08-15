@@ -359,6 +359,170 @@ def write_manual_ner_dict_tags(path: str, entries: list[dict]) -> None:
     write_json_atomic(path, entries)
 
 
+#: 三通道手動白名單檔名（架構 C，Q7-B 2026-08-15 主上裁示單檔）。
+MANUAL_DICT_FILE = "nlp_dict.manual.json"
+
+
+def _validate_tok_dict_item(item: Any) -> tuple[list[str], list[str]]:
+    """校驗單條 tok 白名單條目（tokens/split 非空、字串、split 非空）。
+
+    語意沿 UD dict_force（實錘）：``tokens`` = 錯切 N-gram token 序列
+    （拼接 = 原文子串，如 ``["羽根","田","ゼミ"]``）、``split`` = 期望切分
+    （如 ``["羽根田","ゼミ"]``）。任一不符拋
+    ``ValueError("invalid_tok_dict:<reason>")``（主上人工續修入口，
+    隱性型別漂移延遲到 runner 注入才炸最糟）。
+    """
+    if not isinstance(item, dict):
+        raise ValueError("invalid_tok_dict:not_object")
+    tokens = item.get("tokens")
+    split = item.get("split")
+    if not isinstance(tokens, list) or any(not isinstance(t, str) or not t for t in tokens):
+        raise ValueError("invalid_tok_dict:tokens")
+    if not isinstance(split, list) or any(not isinstance(s, str) or not s for s in split):
+        raise ValueError("invalid_tok_dict:split")
+    if not tokens or not split:
+        raise ValueError("invalid_tok_dict:empty")
+    return tokens, split
+
+
+def _validate_manual_dicts_shape(data: Any) -> None:
+    """校驗 ``nlp_dict.manual.json`` 頂層三 key（ner/tok/pos）形狀。
+
+    任一 key 缺失視為空；多餘 key → 明確錯誤（extra=forbid 精神）。
+    逐條驗證：ner/pos 用 ``_validate_ner_tag_item``（tokens/tags 等長），
+    tok 用 ``_validate_tok_dict_item``（tokens/split）。
+    """
+    if not isinstance(data, dict):
+        raise ValueError("invalid_manual_dicts:not_object")
+    unknown = set(data) - {"ner", "tok", "pos"}
+    if unknown:
+        raise ValueError(f"invalid_manual_dicts:unknown_keys:{','.join(sorted(unknown))}")
+    for item in data.get("ner") or []:
+        tokens, tags = _validate_ner_tag_item(item)
+        if len(tokens) != len(tags):
+            raise ValueError("invalid_ner_dict_tags:length_mismatch")
+    for item in data.get("tok") or []:
+        _validate_tok_dict_item(item)
+    for item in data.get("pos") or []:
+        _validate_ner_tag_item(item)
+
+
+def load_manual_dicts(path: str) -> dict:
+    """讀取三通道手動白名單（``nlp_dict.manual.json``）並逐條驗證。
+
+    缺檔 → ``{"ner": [], "tok": [], "pos": []}``；畸形 → 明確
+    ``ValueError("invalid_manual_dicts:<reason>")``（主上人工續修入口，
+    不延遲到 T06 注入才炸）。
+    """
+    if not os.path.isfile(path):
+        return {"ner": [], "tok": [], "pos": []}
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as error:
+        raise ValueError(f"手動白名單無法解析（需為合法 JSON）：{error}") from error
+    _validate_manual_dicts_shape(data)
+    return {
+        "ner": data.get("ner") or [],
+        "tok": data.get("tok") or [],
+        "pos": data.get("pos") or [],
+    }
+
+
+def write_manual_dicts(path: str, data: dict) -> None:
+    """原子寫入三通道手動白名單（``write_json_atomic`` 慣例，Q7-B 單檔）。
+
+    寫入前整檔驗證（``_validate_manual_dicts_shape``），確保 fix-nlp 不會
+    把畸形條目落盤。缺 key 視為空補齊。
+    """
+    _validate_manual_dicts_shape(data)
+    normalized = {
+        "ner": data.get("ner") or [],
+        "tok": data.get("tok") or [],
+        "pos": data.get("pos") or [],
+    }
+    write_json_atomic(path, normalized)
+
+
+def resolve_dict_state(
+    corrections_path: str,
+    nlp_dir: str,
+) -> tuple[
+    dict[tuple[str, ...], tuple[str, ...]],
+    dict[tuple[str, ...], list[str]],
+    dict[tuple[str, ...], tuple[str, ...]],
+    str,
+]:
+    """架構 C（2026-08-15）唯一注入 API：三通道白名單合流 + 複合 identity。
+
+    讀取：
+    - ``corrections_path``（``corrections.json``）：``ner_dict_tags`` +
+      ``pos``（POS 走 corrections overlay——T05 契約；不在此注入 dict_tags，
+      避免雙通道重複修正）。
+    - ``nlp_dir/nlp_dict.manual.json``（Q7-B 單檔）：``ner`` / ``tok`` /
+      ``pos`` 三通道人工白名單。
+
+    回傳 ``(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity)``：
+
+    - ner：corrections ``ner_dict_tags`` + manual ``ner``（manual 最高權威）
+    - tok：manual ``tok``（``{tuple(錯切Ngram): split}``）
+    - pos：manual ``pos``（``{tuple(tokens): tags}``）
+    - identity：三通道 canonical sort 後 sha256（任一通道變 → identity 變 →
+      analyzer_id 變 → sidecar 重標註；**全空 → ``""``** 與現況 byte 相同）。
+    """
+    corrections = load_corrections(corrections_path)
+    manual = load_manual_dicts(os.path.join(nlp_dir, MANUAL_DICT_FILE))
+
+    # ner：corrections + manual 合流
+    ner_merged = dict(ner_dict_tags_for_hanlp(corrections))
+    ner_manual = ner_dict_tags_for_hanlp({"ner_dict_tags": manual["ner"]})
+    ner_merged.update(ner_manual)  # manual 最高權威
+
+    # tok：manual tok（錯切 N-gram tuple → 期望切分 list）
+    tok_dict: dict[tuple[str, ...], list[str]] = {}
+    for item in manual["tok"]:
+        tokens, split = _validate_tok_dict_item(item)
+        tok_dict[tuple(tokens)] = split
+
+    # pos：manual pos（tokens tuple → tags tuple）
+    pos_dict_tags: dict[tuple[str, ...], tuple[str, ...]] = {}
+    for item in manual["pos"]:
+        tokens, tags = _validate_ner_tag_item(item)
+        pos_dict_tags[tuple(tokens)] = tuple(tags)
+
+    if not ner_merged and not tok_dict and not pos_dict_tags:
+        return {}, {}, {}, ""
+    canonical = sorted(
+        [
+            ("ner", _tupledict_to_jsonable(ner_merged)),
+            ("tok", _tupledict_to_jsonable(tok_dict, value_as_list=True)),
+            ("pos", _tupledict_to_jsonable(pos_dict_tags)),
+        ],
+        key=lambda entry: entry[0],
+    )
+    payload = json.dumps(canonical, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    identity = hashlib.sha256(payload).hexdigest()
+    return ner_merged, tok_dict, pos_dict_tags, identity
+
+
+def _tupledict_to_jsonable(
+    mapping: dict[tuple[str, ...], Any],
+    value_as_list: bool = False,
+) -> list[list]:
+    """tuple key dict → jsonable list（identity 計算用，canonical sort）。
+
+    ``{(a, b): (x, y)}`` → ``[[["a", "b"], ["x", "y"]]]``；tok 通道 value
+    為 list（期望切分），``value_as_list=True`` 時 value 原樣保留。
+    """
+    out = []
+    for key, value in sorted(mapping.items()):
+        if value_as_list:
+            out.append([list(key), list(value)])  # type: ignore[arg-type]
+        else:
+            out.append([list(key), list(value)])
+    return out
+
+
 def upsert_pos(
     corrections: dict,
     entry: dict,

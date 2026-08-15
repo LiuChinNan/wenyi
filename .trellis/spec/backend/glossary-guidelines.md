@@ -254,6 +254,62 @@ def validate_term_claim(
 
 ---
 
+## 1.9 `set_term_field` 契約（Q6，2026-08-15 主上裁示 + 2026-08-16 快捷 flag 定案）
+
+> **主上原話 verbatim（2026-08-16，一字不改）**：
+>
+> 「Hey Hey, glossary --set term give it an gender aliases, like `--female` as
+> `--gender 女` and other genders ?」
+>
+> （glossary set 的 gender 快捷 flag 需求直接出處——主上不要每次打
+> `--field gender --value 女`，要 `--female` 這類語義化 flag；master-quotes §13）
+>
+> **Q6 原裁示（2026-08-15）**：`glossary set TERM --field value`（如
+> `--gender 女`）；gender 值域 `男/女/未知`（存既有 `GlossaryTerm.gender`，
+> store.py:46/74，不新增欄位）。
+
+### 1.9.1 Scope / Trigger
+
+- **範圍**：`glossary set` CLI 命令的人工顯式覆寫路徑（store.py `set_term_field`）。
+- **語意**：與 `upsert_term` 的 **COALESCE 合併**（store.py:416 不覆寫既有值）
+  不同——set 是**顯式覆寫**：直接 UPDATE 欄位（不合併、不記 conflict、
+  不 COALESCE）。主上裁示「glossary set TERM --gender 女 直接改字段」——
+  人工覆寫是 100 分續修入口，不得被 upsert 的「補全不覆寫」語意吞掉
+  （價值排序：主上續修 100 > LLM 草稿 80，master-quotes §1）。
+- **簽名**：`set_term_field(source: str, field: str, value: str) -> bool`——
+  回傳 `True` = 已覆寫；`False` = source 不存在（不寫入）。
+- **CLI**：`glossary set <input> <term> --field <f> --value <v>` 或
+  gender 快捷 flag：`--female`（= `--field gender --value 女`）/
+  `--male`（= 男）/ `--unknown`（= 未知）——**三者互斥，且不可與
+  `--field/--value` 并存**（Exit 2）；無快捷時 `--field + --value` 必填。
+
+### 1.9.2 Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `field == "gender"` 且 value 非 `男/女/未知` | `ValueError("invalid_gender:<value>")` → CLI Exit 2 |
+| `field` 非 `target/reading/type/gender/note` | `ValueError("invalid_field:<field>")` → CLI Exit 2 |
+| source 不存在 | 回 `False` → CLI Exit 1「术语不存在」 |
+| gender 快捷 flag 多個 / 與 `--field/--value` 并存 | CLI 層 Exit 2（互斥檢查） |
+| 無快捷且缺 `--field`/`--value` | CLI 層 Exit 2 |
+
+### 1.9.3 交易與併發
+
+- **`BEGIN IMMEDIATE` + commit/rollback**（store.py 既有事務慣例）——覆寫與
+  讀取在同一事務內，防兩個連接基於舊快照決策（trellis-check 2026-08-16 修：
+  原實作無事務包覆，set 與 get 分離會讓併發連接看到半覆寫狀態）。
+- **gender 下游注入**：`GlossaryTerm.gender` 由既有 glossary 通道注入翻譯
+  prompt（prompts.py:631-632），set 覆寫後生效。
+
+### 1.9.4 失效語意（主上接受的手動觸發）
+
+- **glossary 不在 nlp_digest 內** → set 後**不自動觸發重譯**；CLI 提示
+  「请手动重跑受影响章节使修改生效」（主上接受手動）。不得為此新增 digest
+  掛鉤（Q6 決策：glossary 不在 nlp_digest 內 → 不自動觸發，主上接受手動；
+  設計 §1.7 Q6 原話脈絡）。
+
+---
+
 ## 2. 呼叫點與失敗語義
 
 | 呼叫點 | 傳參 | 失敗處理 | 理由 |

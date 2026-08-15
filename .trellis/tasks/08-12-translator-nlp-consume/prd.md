@@ -151,7 +151,11 @@ translator 吃標注為獨立可驗證交付單元（對齊保證契約 + 既有
 - 消費端依 `segments[].index` 值配對、**禁用數組位置**（sidecar 含空段時位置會
   偏移——空段是 L0/L1 空行邊界載體，不能跳過）；
 - EOS 句界投影 `sentences`（L3/L4）消費前需校驗 `analyzer_id` 複合身分
-  （`"<mtl>|eos:<eos_model>"`）——EOS 開關/換模型 → 舊 sidecar 判無效重跑；
+  （**五態**：`"<mtl>"` / +`eos:<eos_model>` / +`dict:<identity>` / 並存 /
+  **`phase:<tok>|<pos>|<ner>`（架構 C per-phase 模型，2026-08-15）**——缺省
+  phase 以 `-` 表示，全 null per-phase dict 維持 MTL 格式；格式 SSOT =
+  `.trellis/spec/backend/flow-diagrams.md`「架構 C 模型層」段）——EOS 開關 /
+  換模型 / per-phase 模型 / NER dict 任一變 → 舊 sidecar 判無效重跑；
 - `"".join(sentences) == source` 逐字元契約（含 `\u3000`/`…` 排版線索）是
   translator 讀取投影的合法性前提。
 

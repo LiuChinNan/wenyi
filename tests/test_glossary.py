@@ -46,6 +46,39 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(t.target, "绫小路")
         self.assertEqual(t.gender, "男")
 
+    def test_set_term_field_overrides(self):
+        """Q6（2026-08-15）：glossary set 顯式覆寫字段（不 COALESCE、不衝突）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", type=TYPE_PERSON, gender="男"),
+            chapter=0,
+        )
+        self.assertTrue(self.store.set_term_field("綾小路", "gender", "女"))
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.gender, "女")
+        # 覆寫 target 不觸發 conflict（upsert 語意不同：set 直接改）
+        self.assertTrue(self.store.set_term_field("綾小路", "target", "绫小路同学"))
+        assert (t2 := self.store.get_term("綾小路")) is not None
+        self.assertEqual(t2.target, "绫小路同学")
+        self.assertEqual(t2.status, "ok")
+
+    def test_set_term_field_validates_gender(self):
+        """gender 值域：男/女/未知；其他值 → ValueError（不寫入）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", gender="男"), chapter=0
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_gender"):
+            self.store.set_term_field("綾小路", "gender", "其他")
+        with self.assertRaisesRegex(ValueError, "invalid_field"):
+            self.store.set_term_field("綾小路", "bogus", "x")
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.gender, "男")  # 未變
+
+    def test_set_term_field_missing_term_returns_false(self):
+        """source 不存在 → False（不寫入）。"""
+        self.assertFalse(self.store.set_term_field("不存在", "gender", "女"))
+
     def test_terms_in_text_matches_alias(self):
         self.store.upsert_term(
             GlossaryTerm(source="綾小路", target="绫小路", aliases=["綾小路くん"])

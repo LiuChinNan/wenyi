@@ -250,6 +250,55 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
             "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
         )
 
+    def test_analyzer_id_for_per_phase_zh(self):
+        """架構 C（2026-08-15）：zh per-phase trio → ``phase:<tok>|<pos>|<ner>``。"""
+        cfg = Config.from_dict(
+            {
+                "nlp": {
+                    "models": {
+                        "zh": {
+                            "tok": "COARSE_ELECTRA_SMALL_ZH",
+                            "pos": "CTB9_POS_ELECTRA_SMALL",
+                            "ner": "MSRA_NER_ELECTRA_SMALL_ZH",
+                        }
+                    }
+                }
+            }
+        )
+        self.assertEqual(
+            analyzer_id_for("zh", cfg.nlp),
+            "phase:COARSE_ELECTRA_SMALL_ZH|CTB9_POS_ELECTRA_SMALL|MSRA_NER_ELECTRA_SMALL_ZH",
+        )
+
+    def test_analyzer_id_for_per_phase_null_fallback_mtl(self):
+        """全 null per-phase dict → MTL 整包 fallback（analyzer_id 與 legacy 相同）。"""
+        cfg = Config.from_dict({"nlp": {"models": {"ja": {"tok": None, "pos": None, "ner": None}}}})
+        self.assertEqual(
+            analyzer_id_for("ja", cfg.nlp),
+            analyzer_id_for("ja", NlpConfig()),
+        )
+
+    def test_analyzer_id_for_per_phase_partial_null(self):
+        """部分 phase 缺省（None）→ ``-`` 表示（該 phase 走 MTL fallback）。"""
+        cfg = Config.from_dict(
+            {"nlp": {"models": {"zh": {"tok": "COARSE_ELECTRA_SMALL_ZH", "pos": None, "ner": None}}}}
+        )
+        self.assertEqual(
+            analyzer_id_for("zh", cfg.nlp),
+            "phase:COARSE_ELECTRA_SMALL_ZH|-|-",
+        )
+
+    def test_phase_model_unknown_rejected(self):
+        """per-phase 模型名不在白名單 → ValueError（fail-fast，不留無效 sidecar 身份）。"""
+        from trans_novel.nlp.runner import _validate_phase_model_name
+
+        with self.assertRaisesRegex(ValueError, "未知 HanLP tok 單任務模型名"):
+            _validate_phase_model_name("BOGUS_MODEL", "tok")
+        with self.assertRaisesRegex(ValueError, "未知 HanLP ner 單任務模型名"):
+            _validate_phase_model_name("BOGUS_MODEL", "ner")
+        with self.assertRaisesRegex(ValueError, "未知 phase"):
+            _validate_phase_model_name("X", "srl")
+
     def test_runner_injects_dict_tags_to_ner_task(self):
         """T06 契約 3 第 3 項：dict_tags 注入 MTL ner task（ja 裸 ner / zh ner/...）；
         空 dict_tags 不注入；無 ner task → fail-fast ValueError（Oracle P0）。"""
@@ -284,7 +333,7 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         """Oracle P0：無 ner task 的 pipe → 注入必須 fail-fast（不可靜默跳過——
         analyzer_id 已含 dict 段，跳過 = sidecar 重跑但 NER 修正無效）。"""
         runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_tags={("秀一くん",): ("S-PERSON",)})
-        with self.assertRaisesRegex(ValueError, "invalid_ner_dict_tags:no_ner_task"):
+        with self.assertRaisesRegex(ValueError, "invalid_ner_dict_tags:no_task:no_ner_task"):
             runner._inject_dict_tags(_FakePipeNoTasks())
 
 
@@ -306,11 +355,13 @@ class TestResolveNerDictState(unittest.TestCase):
         return orch, store, cfg
 
     def test_empty_dict_state(self):
-        """無 dict 修正 → 空 dict_tags + 空 identity（不附 dict 段、byte 相同）。"""
+        """無 dict 修正 → 空三通道 + 空 identity（不附 dict 段、byte 相同）。"""
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
-            dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
+            dict_tags, tok_dict, pos_dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
             self.assertEqual(dict_tags, {})
+            self.assertEqual(tok_dict, {})
+            self.assertEqual(pos_dict_tags, {})
             self.assertEqual(dict_identity, "")
 
     def test_manual_overrides_generated(self):
@@ -322,14 +373,18 @@ class TestResolveNerDictState(unittest.TestCase):
                 {"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-PERSON"]}
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
-                    [{"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-LOCATION"]}],
+                    {
+                        "ner": [{"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-LOCATION"]}],
+                        "tok": [],
+                        "pos": [],
+                    },
                     f,
                     ensure_ascii=False,
                 )
-            dict_tags, _ = orch._resolve_ner_dict_state(store)
+            dict_tags, *_ = orch._resolve_ner_dict_state(store)
             self.assertEqual(dict_tags[("前詞", "秀一くん")], ("O", "S-LOCATION"))
 
     def test_identity_deterministic_and_merges_both_sources(self):
@@ -339,14 +394,82 @@ class TestResolveNerDictState(unittest.TestCase):
             corrections = ledger.empty_corrections()
             corrections["ner_dict_tags"].append({"tokens": ["tokA"], "tags": ["S-PERSON"]})
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
-                json.dump([{"tokens": ["tokB"], "tags": ["S-LOCATION"]}], f, ensure_ascii=False)
-            dt1, id1 = orch._resolve_ner_dict_state(store)
-            dt2, id2 = orch._resolve_ner_dict_state(store)
+                json.dump(
+                    {"ner": [{"tokens": ["tokB"], "tags": ["S-LOCATION"]}], "tok": [], "pos": []},
+                    f,
+                    ensure_ascii=False,
+                )
+            dt1, _, _, id1 = orch._resolve_ner_dict_state(store)
+            dt2, _, _, id2 = orch._resolve_ner_dict_state(store)
             self.assertEqual(id1, id2)
             self.assertIn(("tokA",), dt1)
             self.assertIn(("tokB",), dt1)
+
+    def test_identity_ignores_manual_entry_order(self):
+        """identity 依 canonical sort 計算；人工重排 JSON 陣列不應觸發重標註。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            os.makedirs(store.nlp_dir, exist_ok=True)
+            entries = [
+                {"tokens": ["乙"], "tags": ["S-PERSON"]},
+                {"tokens": ["甲"], "tags": ["S-LOCATION"]},
+            ]
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump({"ner": entries, "tok": [], "pos": []}, f, ensure_ascii=False)
+            first = orch._resolve_ner_dict_state(store)[3]
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump({"ner": list(reversed(entries)), "tok": [], "pos": []}, f, ensure_ascii=False)
+            self.assertEqual(first, orch._resolve_ner_dict_state(store)[3])
+
+    def test_tok_and_pos_channels_resolved(self):
+        """架構 C 三通道：tok（錯切→切分）+ pos（token→tag）都經 resolve 輸出。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            os.makedirs(store.nlp_dir, exist_ok=True)
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {
+                        "ner": [],
+                        "tok": [{"tokens": ["羽根", "田", "ゼミ"], "split": ["羽根田", "ゼミ"]}],
+                        "pos": [{"tokens": ["羽根田"], "tags": ["NPR"]}],
+                    },
+                    f,
+                    ensure_ascii=False,
+                )
+            _, tok_dict, pos_dict, identity = orch._resolve_ner_dict_state(store)
+            self.assertEqual(tok_dict[("羽根", "田", "ゼミ")], ["羽根田", "ゼミ"])
+            self.assertEqual(pos_dict[("羽根田",)], ("NPR",))
+            self.assertTrue(identity, "tok/pos 通道亦併入 dict identity（失效鏈起點）")
+
+    def test_legacy_manual_ner_file_ignored(self):
+        """Q9（2026-08-15 主上裁示）：舊 ner_dict_tags.manual.json 直接刪、
+        不併讀——舊檔存在也不影響注入（僅 nlp_dict.manual.json 生效）。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            os.makedirs(store.nlp_dir, exist_ok=True)
+            # 新檔：一條 manual ner
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {"ner": [{"tokens": ["新", "條目"], "tags": ["O", "S-PERSON"]}], "tok": [], "pos": []},
+                    f,
+                    ensure_ascii=False,
+                )
+            # 舊檔殘留（未清理）→ 忽略，不併讀
+            legacy_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            with open(legacy_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    [{"tokens": ["舊", "條目"], "tags": ["O", "S-LOCATION"]}],
+                    f,
+                    ensure_ascii=False,
+                )
+            dict_tags, _, _, _ = orch._resolve_ner_dict_state(store)
+            self.assertEqual(dict_tags[("新", "條目")], ("O", "S-PERSON"))
+            self.assertNotIn(("舊", "條目"), dict_tags)
 
 
 class TestNlpDigestOrchestrator(unittest.TestCase):
@@ -519,16 +642,20 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
                 {"tokens": ["tok0", "tok1"], "tags": ["O", "S-PERSON"]}
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
-                    [{"tokens": ["tok2"], "tags": ["S-LOCATION"]}],
+                    {
+                        "ner": [{"tokens": ["tok2"], "tags": ["S-LOCATION"]}],
+                        "tok": [],
+                        "pos": [],
+                    },
                     f,
                     ensure_ascii=False,
                 )
 
             orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R2")))
-            dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
+            dict_tags, _, _, dict_identity = orch._resolve_ner_dict_state(store)
             self.assertTrue(dict_tags)
             self.assertTrue(dict_identity)
             # dict 修正變 → sidecar 重標註（新 analyzer_id 含 dict 段）

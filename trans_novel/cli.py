@@ -889,19 +889,32 @@ def _fix_nlp_impl(
     term: str,
     tag_type: str,
     token_index: int | None = None,
+    tok: str | None = None,
+    tok_split: str | None = None,
+    pos: str | None = None,
+    pos_tag: str | None = None,
 ) -> None:
-    """人工 NER 修正：以錨段為消歧基準，全書共享語境擴散，寫 ner_dict_tags.manual.json。
+    """人工 NER/tok/pos 修正：以錨段為消歧基準，寫三通道白名單 nlp_dict.manual.json。
 
-    屬 T06 手動白名單通道的 CLI 入口（``state/<book>/nlp/ner_dict_tags.manual.json``，
-    同 dict_tags 形狀 list-of-objects）。sidecar 只讀（寫入者仍僅 HanLP runner）——
-    本命令只寫手動白名單，不碰 sidecar；寫入後需重跑 prepare-nlp 注入 sidecar 生效。
+    屬 T06 手動白名單通道的 CLI 入口（架構 C Q7-B 單檔
+    ``state/<book>/nlp/nlp_dict.manual.json``，頂層三 key
+    ``{"ner": [...], "tok": [...], "pos": [...]}``）。sidecar 只讀
+    （寫入者仍僅 HanLP runner）——本命令只寫手動白名單，不碰 sidecar；
+    寫入後需重跑 prepare-nlp 注入 sidecar 生效。
 
-    消歧語意（主上定案 2026-08-15）：錨段 = ``--chapter/--stance`` 指定的
-    segment（source segment index），``--term`` 在錨段 tok 中的出現是消歧錨；
-    同段多次出現時以 ``--token-index``（0 起）定位錨（未指定 → 明確錯誤）；
-    ``scan_shared_context_ngrams`` 全書掃描與錨共享相同 N-gram 語境的出現，
-    全部寫入手動白名單——有錨點才不會把混淆詞（如人名「未來」vs 語義「未來」）
-    全書誤標。
+    通道（Q5 A+B 主上裁示，2026-08-15）：
+    - ``--ner``（預設，T08 沿用）：錨段消歧 + 全書共享語境擴散，寫 ``ner``
+      段；**同時自動推導 tok/pos 段**（Q1-A：一手動修正三通道連動）。
+    - ``--tok X --split Y``（Q4-B 獨立 tok 通道）：錯切 N-gram → 期望切分，
+      直接寫 ``tok`` 段（如 ``--tok 羽根田ゼミ --split 羽根田,ゼミ``）。
+    - ``--pos X --tag T``（pos 通道）：實體 token → 詞性，寫 ``pos`` 段。
+
+    NER 消歧語意（主上定案 2026-08-15）：錨段 = ``--chapter/--stance``
+    指定的 segment（source segment index），``--term`` 在錨段 tok 中的出現
+    是消歧錨；同段多次出現時以 ``--token-index``（0 起）定位錨（未指定 →
+    明確錯誤）；``scan_shared_context_ngrams`` 全書掃描與錨共享相同 N-gram
+    語境的出現，全部寫入手動白名單——有錨點才不會把混淆詞（如人名「未來」
+    vs 語義「未來」）全書誤標。
     """
     from .nlp import ledger, refine
 
@@ -918,45 +931,120 @@ def _fix_nlp_impl(
         book_dir = os.path.realpath(os.path.join(config.state_dir, book_name))
         if os.path.commonpath([book_dir, state_root]) != state_root:
             raise ValueError("書目目錄必須位於 state 目錄內")
-        if not term.strip():
-            raise ValueError("--term 不能為空")
-        tag = tag_type.strip()
-        if not refine.is_valid_ner_tag(tag):
-            raise ValueError(f"--type 須為實體 IOBES 標注（如 S-PERSON / B-PERSON），收到：{tag}")
+        # 三通道互斥：NER / tok / pos 一次只走一條
+        ner_mode = tag_type.strip() != ""
+        tok_mode = tok is not None
+        pos_mode = pos is not None
+        if sum([ner_mode, tok_mode, pos_mode]) != 1:
+            raise ValueError(
+                "--type（ner）/ --tok+--split / --pos+--tag 三者擇一，不可混用"
+            )
+        if tok_mode:
+            if tok_split is None or not tok_split.strip():
+                raise ValueError("--split 不能為空（逗號分隔期望切分）")
+            if pos is not None or pos_tag is not None or tag_type.strip():
+                raise ValueError("--tok 通道不可同時指定 --type / --pos")
+        if pos_mode:
+            if pos_tag is None or not pos_tag.strip():
+                raise ValueError("--tag 不能為空")
+            if tok is not None or tok_split is not None or tag_type.strip():
+                raise ValueError("--pos 通道不可同時指定 --type")
+        if (not tok_mode and tok_split is not None) or (not pos_mode and pos_tag is not None):
+            raise ValueError("--split 僅可搭配 --tok，--tag 僅可搭配 --pos")
+        term = tok if tok_mode else pos if pos_mode else term
+        if not term or not term.strip():
+            raise ValueError("--term / --tok / --pos 不能為空")
         store = RunStore(book_dir, create=False)
         if not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)
-        anchor_sidecar = store.load_nlp_chapter(chapter)
-        if anchor_sidecar is None:
-            raise ValueError(f"第 {chapter} 章無 nlp sidecar；先跑 prepare-nlp 產生標注")
-        anchor_segment = next(
-            (s for s in anchor_sidecar.get("segments") or [] if s.get("index") == stance),
-            None,
-        )
-        if anchor_segment is None:
-            raise ValueError(f"第 {chapter} 章無 segment index {stance}")
-        anchor_toks = anchor_segment.get("tok") or []
-        occurrences = [i for i, token in enumerate(anchor_toks) if token == term]
-        if not occurrences:
-            raise ValueError(f"錨段（第 {chapter} 章 seg{stance}）tok 中找不到「{term}」")
-        if len(occurrences) > 1 and token_index is None:
-            raise ValueError(
-                f"錨段 tok 中「{term}」出現 {len(occurrences)} 次，"
-                "須指定 --token-index 定位（0 起）"
-            )
-        if token_index is not None and (
-            token_index < 0
-            or token_index >= len(anchor_toks)
-            or anchor_toks[token_index] != term
-        ):
-            raise ValueError(
-                f"--token-index {token_index} 不是「{term}」在錨段 tok 中的出現位置"
-            )
     except (IngestError, ImportError, OSError, ValueError) as error:
         # P2-2：動態值（error 內含 user 輸入的 term/tag）可能含 Rich markup，
         # 用 Text() 關閉解讀，防終端輸出偽造。
         console.print(Text(f"错误：{error}", style="red"))
+        raise typer.Exit(2) from None
+
+    # ── tok / pos 直寫通道（不需 sidecar 錨定）──────────────────────────────
+    if tok_mode or pos_mode:
+        manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+        with store.lock():
+            try:
+                manual = ledger.load_manual_dicts(manual_path)
+            except ValueError as error:
+                console.print(Text(f"错误：{error}", style="red"))
+                raise typer.Exit(1) from None
+            written_lines: list[str] = []
+            if tok_mode:
+                assert tok_split is not None
+                split = [part.strip() for part in tok_split.split(",") if part.strip()]
+                if len(split) < 2:
+                    raise ValueError("--split 須至少 2 個期望切分（逗號分隔）")
+                entry = {"tokens": [term], "split": split}
+                if entry in (manual["tok"] or []):
+                    console.print("[yellow]tok 白名單已有相同條目，未變更。[/]")
+                    return
+                manual["tok"] = list(manual["tok"] or []) + [entry]
+                written_lines.append(f"tok: {term} → {split}")
+            else:
+                entry = {"tokens": [term], "tags": [pos_tag]}
+                if entry in (manual["pos"] or []):
+                    console.print("[yellow]pos 白名單已有相同條目，未變更。[/]")
+                    return
+                manual["pos"] = list(manual["pos"] or []) + [entry]
+                written_lines.append(f"pos: {term} → {pos_tag}")
+            ledger.write_manual_dicts(manual_path, manual)
+        for line in written_lines:
+            console.print(Text(f"  {line}", style="bold"))
+        console.print(f"[bold green]fix-nlp 完成[/]：寫入 {len(written_lines)} 條。")
+        line = Text()
+        line.append("手動白名單：")
+        # P2-2：動態值（manual_path 含 book 名）可能含 Rich markup
+        line.append(manual_path, style="bold")
+        console.print(line)
+        console.print("重跑 prepare-nlp 注入 sidecar 生效。")
+        return
+
+    # ── NER 通道（T08 沿用：錨段消歧 + 全書語境擴散）────────────────────────
+    tag = tag_type.strip()
+    if not refine.is_valid_ner_tag(tag):
+        console.print(Text(f"错误：--type 須為實體 IOBES 標注（如 S-PERSON / B-PERSON），收到：{tag}", style="red"))
+        raise typer.Exit(2) from None
+    anchor_sidecar = store.load_nlp_chapter(chapter)
+    if anchor_sidecar is None:
+        console.print(Text(f"错误：第 {chapter} 章無 nlp sidecar；先跑 prepare-nlp 產生標注", style="red"))
+        raise typer.Exit(2) from None
+    anchor_segment = next(
+        (s for s in anchor_sidecar.get("segments") or [] if s.get("index") == stance),
+        None,
+    )
+    if anchor_segment is None:
+        console.print(Text(f"错误：第 {chapter} 章無 segment index {stance}", style="red"))
+        raise typer.Exit(1) from None
+    anchor_toks = anchor_segment.get("tok") or []
+    occurrences = [i for i, token in enumerate(anchor_toks) if token == term]
+    if not occurrences:
+        console.print(Text(f"错误：錨段（第 {chapter} 章 seg{stance}）tok 中找不到「{term}」", style="red"))
+        raise typer.Exit(2) from None
+    if len(occurrences) > 1 and token_index is None:
+        console.print(
+            Text(
+                f"错误：錨段 tok 中「{term}」出現 {len(occurrences)} 次，"
+                "須指定 --token-index 定位（0 起）",
+                style="red",
+            )
+        )
+        raise typer.Exit(2) from None
+    if token_index is not None and (
+        token_index < 0
+        or token_index >= len(anchor_toks)
+        or anchor_toks[token_index] != term
+    ):
+        console.print(
+            Text(
+                f"错误：--token-index {token_index} 不是「{term}」在錨段 tok 中的出現位置",
+                style="red",
+            )
+        )
         raise typer.Exit(2) from None
 
     # 全書 sidecar（缺檔章跳過）
@@ -988,16 +1076,16 @@ def _fix_nlp_impl(
         console.print(line)
         return
 
-    manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
+    manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
     with store.lock():
         # P1-b（ora-1 二輪）：manual 檔 read/write 收斂至 ledger——逐條驗證
         # tokens/tags（畸形 [{}] 立即明確錯誤 Exit(1)，不延遲到 T06 注入才炸）。
         try:
-            existing = ledger.load_manual_ner_dict_tags(manual_path)
+            existing = ledger.load_manual_dicts(manual_path)
         except ValueError as error:
             console.print(Text(f"错误：{error}", style="red"))
             raise typer.Exit(1) from None
-        by_key = {tuple(item["tokens"]): item for item in existing}
+        by_key = {tuple(item["tokens"]): item for item in (existing["ner"] or [])}
         written: list[tuple[list[str], list[str]]] = []
         unchanged = 0
         conflicts = 0
@@ -1014,10 +1102,24 @@ def _fix_nlp_impl(
                 else:
                     conflicts += 1  # manual-over-generated：保留既有（人工白名單為最高權威）
                 continue
-            existing.append({"tokens": window, "tags": tags})
-            by_key[key] = existing[-1]
+            existing["ner"] = list(existing["ner"] or []) + [{"tokens": window, "tags": tags}]
+            by_key[key] = existing["ner"][-1]
             written.append((window, tags))
-        ledger.write_manual_ner_dict_tags(manual_path, existing)
+        # Q1-A：NER 修正自動推導 tok/pos。tok 的 ``term → [term]`` dict_force
+        # 規則讓單任務模型與 ja MTL 後處理都把該原文子串視為單一 token；pos
+        # 以名詞類 NN 作實體的預設詞性。既有人工條目仍勝，不覆寫。
+        tok_derived: list[tuple[list[str], list[str]]] = []
+        pos_derived: list[tuple[list[str], list[str]]] = []
+        if written:
+            tok_entry = {"tokens": [term], "split": [term]}
+            if tok_entry not in existing["tok"]:
+                existing["tok"] = list(existing["tok"]) + [tok_entry]
+                tok_derived.append(([term], [term]))
+            pos_entry = {"tokens": [term], "tags": ["NN"]}
+            if pos_entry not in existing["pos"]:
+                existing["pos"] = list(existing["pos"]) + [pos_entry]
+                pos_derived.append(([term], ["NN"]))
+        ledger.write_manual_dicts(manual_path, existing)
 
     for window, tags in written:
         line = Text()
@@ -1026,6 +1128,10 @@ def _fix_nlp_impl(
         line.append(" / ".join(window))
         line.append(" → " + " ".join(tags))
         console.print(line)
+    if tok_derived:
+        console.print(f"  [tok 推導] {len(tok_derived)} 條（錯切 N-gram → 期望切分）")
+    if pos_derived:
+        console.print(f"  [pos 推導] {len(pos_derived)} 條（實體 → 詞性）")
     console.print(
         f"[bold green]fix-nlp 完成[/]：寫入 {len(written)} 條共享語境 N-gram"
         f"（unchanged {unchanged}、conflict 保留 {conflicts}）。"
@@ -1291,15 +1397,15 @@ def fix_nlp(
         help="錨所在段（source segment index，章內原始 index）",
     ),
     term: str = typer.Option(
-        ...,
+        "",
         "--term",
         "-t",
-        help="要修正的源文 token（錨段 tok 中實際存在）",
+        help="要修正的源文 token（錨段 tok 中實際存在；tok 通道可為錯切 N-gram）",
     ),
     tag_type: str = typer.Option(
-        ...,
+        "",
         "--type",
-        help="目標 IOBES 標注（如 S-PERSON / B-PERSON）",
+        help="NER 目標 IOBES 標注（如 S-PERSON / B-PERSON）；tok/pos 通道留空",
     ),
     token_index: int | None = typer.Option(
         None,
@@ -1307,8 +1413,28 @@ def fix_nlp(
         min=0,
         help="錨段 tok 中 term 的 token 位置（同段多次時必填；0 起）",
     ),
+    tok: str | None = typer.Option(
+        None,
+        "--tok",
+        help="tok 通道：錯切 N-gram（搭配 --split，如 --tok 羽根田ゼミ --split 羽根田,ゼミ）",
+    ),
+    tok_split: str | None = typer.Option(
+        None,
+        "--split",
+        help="tok 通道：期望切分（逗號分隔，如 --split 羽根田,ゼミ；Q4-B 獨立 tok 白名單）",
+    ),
+    pos: str | None = typer.Option(
+        None,
+        "--pos",
+        help="pos 通道：要標注詞性的 token（搭配 --tag）",
+    ),
+    pos_tag: str | None = typer.Option(
+        None,
+        "--tag",
+        help="pos 通道：目標詞性標注（如 --tag NN；Q5 pos 白名單）",
+    ),
 ) -> None:
-    """人工 NER 修正：以錨段為消歧基準，全書共享語境擴散，寫 ner_dict_tags.manual.json。"""
+    """人工 NER/tok/pos 修正：寫三通道白名單 nlp_dict.manual.json（Q5 A+B；NER 修正自動推導 tok/pos）。"""
     _fix_nlp_impl(
         book,
         chapter=chapter,
@@ -1316,6 +1442,10 @@ def fix_nlp(
         term=term,
         tag_type=tag_type,
         token_index=token_index,
+        tok=tok,
+        tok_split=tok_split,
+        pos=pos,
+        pos_tag=pos_tag,
     )
 
 
@@ -1483,6 +1613,79 @@ def glossary_resolve(
             console.print(f"[red]术语不存在：{source}[/]")
             raise typer.Exit(1)
         console.print(f"已裁定 {source} → {target}")
+    finally:
+        glossary.close()
+
+
+@glossary_app.command("set")
+def glossary_set(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    term: str = typer.Argument(..., help="要修改的原文术语（必须已存在）"),
+    field: str | None = typer.Option(
+        None,
+        "--field",
+        help="要覆写的字段：target / reading / type / gender / note",
+    ),
+    value: str | None = typer.Option(
+        None,
+        "--value",
+        help="新值（gender 值域：男/女/未知）",
+    ),
+    female: bool = typer.Option(
+        False,
+        "--female",
+        help="gender 快捷：设定为「女」（等于 --field gender --value 女）",
+    ),
+    male: bool = typer.Option(
+        False,
+        "--male",
+        help="gender 快捷：设定为「男」（等于 --field gender --value 男）",
+    ),
+    unknown: bool = typer.Option(
+        False,
+        "--unknown",
+        help="gender 快捷：设定为「未知」（等于 --field gender --value 未知）",
+    ),
+) -> None:
+    """人工显式覆写术语字段（Q6 2026-08-15：glossary set 命令）。
+
+    与 upsert 的 COALESCE 合并语意不同：set 直接覆写字段（不合并、不冲突）。
+    gender 可用 --female / --male / --unknown 快捷 flag（三者互斥，且不可
+    与 --field/--value 并存）；无快捷时须给 --field + --value。
+    修改后需手动重跑受影响章节（glossary 不在 nlp_digest 内，不自动触发
+    重译；主上接受手动）。
+    """
+    from .glossary.store import GlossaryStore
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
+        raise typer.Exit(1)
+    flags = [flag for flag, _name in ((female, "--female"), (male, "--male"), (unknown, "--unknown")) if flag]
+    if len(flags) > 1:
+        console.print(Text("错误：--female / --male / --unknown 三者互斥，不可同时使用", style="red"))
+        raise typer.Exit(2)
+    if flags:
+        if field is not None or value is not None:
+            console.print(Text("错误：gender 快捷 flag 不可与 --field / --value 并存", style="red"))
+            raise typer.Exit(2)
+        field, value = "gender", ("女" if female else "男" if male else "未知")
+    elif field is None or value is None:
+        console.print(Text("错误：须给 --field + --value，或 gender 快捷 flag（--female/--male/--unknown）", style="red"))
+        raise typer.Exit(2)
+    glossary = GlossaryStore(store.glossary_path)
+    try:
+        try:
+            updated = glossary.set_term_field(term, field, value)
+        except ValueError as error:
+            console.print(Text(f"错误：{error}", style="red"))
+            raise typer.Exit(2) from None
+        if not updated:
+            console.print(Text(f"术语不存在：{term}", style="red"))
+            raise typer.Exit(1)
+        console.print(Text(f"已覆写 {term} 的 {field} → {value}"))
+        console.print("glossary 不在 nlp_digest 内——请手动重跑受影响章节使修改生效。")
     finally:
         glossary.close()
 

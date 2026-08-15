@@ -68,7 +68,7 @@ from ..nlp import (
     load_corrections,
     nlp_digest_for,
     render_source_annotations,
-    resolve_ner_dict_state,
+    resolve_dict_state,
 )
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
@@ -392,31 +392,36 @@ class Orchestrator:
 
     def _resolve_ner_dict_state(
         self, store: RunStore
-    ) -> tuple[dict[tuple[str, ...], tuple[str, ...]], str]:
-        """T06 唯一注入 API：解析 NER dict_tags + dict_identity（端到端契約）。
+    ) -> tuple[
+        dict[tuple[str, ...], tuple[str, ...]],
+        dict[tuple[str, ...], list[str]],
+        dict[tuple[str, ...], tuple[str, ...]],
+        str,
+    ]:
+        """T06 唯一注入 API：三通道白名單合流 + 複合 identity（端到端契約）。
 
-        1. **載入 corrections ``ner_dict_tags``**（on-disk list-of-objects
-           ``[{tokens, tags}]``）→ HanLP API 層 tuple dict
-           ``{(前詞1, 前詞2, 秀一くん): (O, O, S-PERSON)}``（ledger 純函數）。
-        2. **合併手動白名單** ``state/<book>/nlp/ner_dict_tags.manual.json``
-           （同形狀 list-of-objects）——相同 token tuple 衝突規則 =
-           **manual-over-generated**（人工白名單為最高權威）。
-        3. **canonical sort 後 hash 產 dict identity**（identity 涵蓋
-           canonical bytes）；**空 dict → ``({}, "")``**（不附 dict 段，
+        1. **載入 corrections**（``ner_dict_tags`` + ``pos``）→ HanLP API 層
+           tuple dict（ledger 純函數）。
+        2. **合併手動白名單** ``state/<book>/nlp/nlp_dict.manual.json``
+           （Q7-B 單檔，三通道 ner/tok/pos）——衝突規則 =
+           **manual-over-generated**（人工白名單為最高權威）；Q9 已裁示舊
+           ``ner_dict_tags.manual.json`` 不併讀。
+        3. **canonical sort 後 hash 產 dict identity**（identity 涵蓋三通道
+           canonical bytes）；**全空 → ``("", ...)``**（不附 dict 段，
            與現況 byte 相同、向後相容，既有 sidecar 不失效）。
 
-        回傳 ``(dict_tags, dict_identity)``：dict_tags 供 runner 注入
-        ``pipe.tasks["ner/..."].dict_tags``；dict_identity 供 analyzer_id
-        複合身分（runner + ``_load_lexical_evidence`` + ``_nlp_digest_map``
-        三 consumer 共用同一 identity）。
+        回傳 ``(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity)``：
+        ner_dict_tags 供 runner 注入 ``pipe.tasks["ner/..."].dict_tags``；
+        tok_dict 供 runner（per-phase ``dict_force`` / ja MTL 後處理）；
+        pos_dict_tags 供 runner 注入 ``pipe.tasks["pos/..."].dict_tags``；
+        dict_identity 供 analyzer_id 複合身分（runner +
+        ``_load_lexical_evidence`` + ``_nlp_digest_map`` 四 consumer 共用）。
 
-        **merge/identity 邏輯由 ledger 純函數 ``resolve_ner_dict_state`` 所有**
-        （見 :func:`trans_novel.nlp.ledger.resolve_ner_dict_state`）；本方法
-        是 store 介面的唯一注入入口（載入 corrections + 手動白名單路徑後委託）。
+        **merge/identity 邏輯由 ledger 純函數 ``resolve_dict_state`` 所有**
+        （見 :func:`trans_novel.nlp.ledger.resolve_dict_state`）；本方法
+        是 store 介面的唯一注入入口（委託 store 路徑）。
         """
-        corrections = load_corrections(store.nlp_corrections_path)
-        manual_path = os.path.join(store.nlp_dir, "ner_dict_tags.manual.json")
-        return resolve_ner_dict_state(corrections, manual_path)
+        return resolve_dict_state(store.nlp_corrections_path, store.nlp_dir)
 
     def _load_lexical_evidence(
         self,
@@ -433,7 +438,7 @@ class Orchestrator:
         T06：analyzer_id 併入 dict identity（同一 identity 貫穿 runner 與
         三 consumer）——dict 變 → aid 變 → sidecar 判無效重標註。
         """
-        _, dict_identity = self._resolve_ner_dict_state(store)
+        _, _, _, dict_identity = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
             return None
@@ -458,7 +463,7 @@ class Orchestrator:
         修正档损坏（SSOT 破坏）→ 抛出 ValueError（沿 ledger 严格校验契约，
         不静默降级为无 digest——静默会保留忽略 corrections 的旧译文）。
         """
-        _, dict_identity = self._resolve_ner_dict_state(store)
+        _, _, _, dict_identity = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if aid is None:
             return None
@@ -511,7 +516,7 @@ class Orchestrator:
         回傳 ``list[dict]``（未 render），供 per-batch ``render_source_annotations``
         過濾使用——標注僅含批次段落，避免 prompt 過長或段落對應混淆。
         """
-        _, dict_identity = self._resolve_ner_dict_state(store)
+        _, _, _, dict_identity = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if aid is None:
             return None
@@ -764,12 +769,16 @@ class Orchestrator:
         """
         source_lang = getattr(doc, "source_lang", None) or self.config.source_lang
         try:
-            dict_tags, dict_identity = self._resolve_ner_dict_state(store)
+            ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = (
+                self._resolve_ner_dict_state(store)
+            )
             runner = HanLPRunner(
                 source_lang,
                 nlp_config=self.config.nlp,
                 dict_identity=dict_identity,
-                dict_tags=dict_tags,
+                dict_tags=ner_dict_tags,
+                tok_dict=tok_dict,
+                pos_dict_tags=pos_dict_tags,
             )
             stats = runner.run_document(doc, store, progress=progress)
         except UnsupportedLanguageError:

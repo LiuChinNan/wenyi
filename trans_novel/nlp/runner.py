@@ -36,6 +36,32 @@ _KNOWN_MODELS = {
     "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
 }
 
+#: 單任務 tok 模型白名單（架構 C，2026-08-15；zh/en 用，dict_force 執行時有效）。
+_KNOWN_TOK_MODELS = {
+    "UD_TOK_MMINILMV2L6",
+    "UD_TOK_MMINILMV2L12",
+    "COARSE_ELECTRA_SMALL_ZH",
+    "MSR_TOK_ELECTRA_BASE_CRF",
+    "SIGHAN2005_PKU_BERT_BASE_ZH",
+}
+
+#: 單任務 pos 模型白名單（架構 C；zh/en 用，吃已分詞 token 列表 + dict_tags）。
+_KNOWN_POS_MODELS = {
+    "CTB9_POS_ELECTRA_SMALL",
+    "CTB5_POS_RNN_FASTTEXT_ZH",
+    "C863_POS_RNN_FASTTEXT_ZH",
+    "PKU_POS_RNN_FASTTEXT_ZH",
+    "PTB_POS_RNN_FASTTEXT_EN",
+}
+
+#: 單任務 ner 模型白名單（架構 C；zh/en 用，吃已分詞 token 列表 + dict_tags）。
+_KNOWN_NER_MODELS = {
+    "MSRA_NER_ELECTRA_SMALL_ZH",
+    "MSRA_NER_BERT_BASE_ZH",
+    "MSRA_NER_ALBERT_BASE_ZH",
+    "CONLL03_NER_BERT_BASE_CASED_EN",
+}
+
 #: 依 source_lang 選擇的 EOS 句分割模型（zh/ja 共用多語模型，lazy load）。
 _EOS_MODELS = {
     "zh": "UD_CTB_EOS_MUL",
@@ -54,6 +80,30 @@ def _validate_model_name(name: str) -> None:
         raise ValueError(
             f"未知 HanLP MTL 模型名：{name}\n可用模型：{', '.join(sorted(_KNOWN_MODELS))}"
         )
+
+
+def _validate_phase_model_name(name: str, phase: str) -> None:
+    """驗證單任務模型名是否在對應 phase 白名單內（架構 C）。"""
+    known = {
+        "tok": _KNOWN_TOK_MODELS,
+        "pos": _KNOWN_POS_MODELS,
+        "ner": _KNOWN_NER_MODELS,
+    }.get(phase)
+    if known is None:
+        raise ValueError(f"未知 phase：{phase}")
+    if name not in known:
+        raise ValueError(
+            f"未知 HanLP {phase} 單任務模型名：{name}\n可用模型：{', '.join(sorted(known))}"
+        )
+
+
+def _phase_models_id(phase: Any) -> str:
+    """per-phase 模型的 canonical 身份（analyzer_id 用）：``tok|pos|ner``。
+
+    任一 phase 缺省（None）以 ``-`` 表示（該 phase 走 MTL fallback）。
+    """
+    names = [phase.tok or "-", phase.pos or "-", phase.ner or "-"]
+    return "|".join(names)
 
 
 def _eos_model_name_for(lang: str, nlp_config: NlpConfig | None) -> str | None:
@@ -117,7 +167,33 @@ def analyzer_id_for(
     if nlp_config is not None and nlp_config.token_mtl == "no":
         return None
     if nlp_config is not None:
-        override = nlp_config.models.get(lang)
+        # 架構 C（2026-08-15）：models[lang] 為 dict 值（per-phase）時，
+        # analyzer_id 以 phase 標記開頭（不含 MTL 名）——MTL 段不參與
+        # per-phase 身份；legacy 字串值維持 MTL 覆寫語意。
+        entry = nlp_config.models.get(lang)
+        if isinstance(entry, dict) and nlp_config is not None:
+            phase = nlp_config.phase_models(lang)
+            assert phase is not None
+            # 全 null = MTL 整包 fallback（與 HanLPRunner.__init__ 一致）
+            if phase.tok is None and phase.pos is None and phase.ner is None:
+                mtl_id = _MODELS.get(lang)
+                if mtl_id is None:
+                    return None
+                parts = [mtl_id]
+                eos_name = _eos_model_name_for(lang, nlp_config)
+                if eos_name is not None:
+                    parts.append(f"eos:{eos_name}")
+                if dict_identity:
+                    parts.append(f"dict:{dict_identity}")
+                return "|".join(parts)
+            parts = [f"phase:{_phase_models_id(phase)}"]
+            eos_name = _eos_model_name_for(lang, nlp_config)
+            if eos_name is not None:
+                parts.append(f"eos:{eos_name}")
+            if dict_identity:
+                parts.append(f"dict:{dict_identity}")
+            return "|".join(parts)
+        override = entry if isinstance(entry, str) else None
         if override is not None:
             _validate_model_name(override)
             mtl_id = override
@@ -180,6 +256,8 @@ class HanLPRunner:
         nlp_config: NlpConfig | None = None,
         dict_identity: str | None = None,
         dict_tags: dict[tuple[str, ...], tuple[str, ...]] | None = None,
+        tok_dict: dict[tuple[str, ...], list[str]] | None = None,
+        pos_dict_tags: dict[tuple[str, ...], tuple[str, ...]] | None = None,
     ):
         """绑定语言；不支持的語言直接抛错（prepare 捕获后警告跳过）。
 
@@ -193,6 +271,15 @@ class HanLPRunner:
         ``dict_tags``（T06 契约 3 注入端提供）：NER dict_tags（N-gram
         tuple key → 等长 BMESO tuple value），建 pipe 时注入 MTL 的 ner
         task（``pipe.tasks["ner/..."].dict_tags``）；空/None → 不注入。
+        ``tok_dict``（架构 C 三通道白名单，Q4-B）：tok 修正——错切
+        N-gram token tuple → 期望切分 list（``("羽根","田","ゼミ") →
+        ["羽根田","ゼミ"]``）。per-phase tok pipe → ``dict_force``
+        （``{"".join(tokens): split}``，执行时有效）；ja MTL → runner
+        后处理重切（tok/fine 序列匹配替换，pos 同步取首 tag）。空 → 不修正。
+        ``pos_dict_tags``（架构 C 三通道白名单，Q7）：pos 修正——N-gram
+        tuple key → 等长 tag tuple。per-phase pos pipe / MTL pos task
+        ``dict_tags``（实锤：京都 MTL pos/npcmj task 有 dict_tags）。
+        空 → 不注入。
         """
         normalized_lang = _model_language(source_lang)
         self.source_lang = normalized_lang
@@ -200,18 +287,43 @@ class HanLPRunner:
         self._mtl_disabled = nlp_config is not None and nlp_config.token_mtl == "no"
         self._dict_identity = dict_identity or None
         self._dict_tags = dict_tags or None
+        self._tok_dict = tok_dict or None
+        self._pos_dict_tags = pos_dict_tags or None
+        self._phase: Any | None = None
 
         if self._mtl_disabled:
             self._model_name: str | None = None
         else:
             if normalized_lang not in _MODELS:
                 raise UnsupportedLanguageError(source_lang or "?")
-            override = nlp_config.models.get(normalized_lang) if nlp_config else None
-            if override is not None:
-                _validate_model_name(override)
-                self._model_name = override
+            entry = nlp_config.models.get(normalized_lang) if nlp_config else None
+            if isinstance(entry, dict) and nlp_config is not None:
+                # 架構 C（2026-08-15）：per-phase 模式——MTL 段不載入，
+                # tok/pos/ner 各自單任務模型（缺省 phase → MTL fallback）。
+                phase_models = nlp_config.phase_models(normalized_lang)
+                assert phase_models is not None
+                # 全 null = MTL 整包 fallback（ja 現況語意）——等同未設定
+                if phase_models.tok is None and phase_models.pos is None and phase_models.ner is None:
+                    self._phase = None
+                    self._model_name = _MODELS[normalized_lang]
+                else:
+                    self._phase = phase_models
+                    for phase_name, model_name in (
+                        ("tok", self._phase.tok),
+                        ("pos", self._phase.pos),
+                        ("ner", self._phase.ner),
+                    ):
+                        if model_name is not None:
+                            _validate_phase_model_name(model_name, phase_name)
+                    self._model_name: str | None = None
             else:
-                self._model_name = _MODELS[normalized_lang]
+                self._phase = None
+                override = entry if isinstance(entry, str) else None
+                if override is not None:
+                    _validate_model_name(override)
+                    self._model_name = override
+                else:
+                    self._model_name = _MODELS[normalized_lang]
         self._pipe: Any | None = None
         self._eos_pipe: Any | None = None
         self._eos_ready = False
@@ -229,8 +341,20 @@ class HanLPRunner:
         失败 → 仅 ``"<mtl>"``（与 v1 之前 byte 相同，既有 sidecar 不因此
         失效）。dict_identity 非空 → 附 ``|dict:<dict_identity>``（T04
         REDESIGN A 案：NER 修正身份并入，空 dict 不附段）。MTL 停用时为 None。
+
+        架构 C（2026-08-15）：per-phase 模式 → ``phase:<tok>|<pos>|<ner>``
+        前缀（缺省 phase 以 ``-`` 表示）——与 ``analyzer_id_for`` 同构。
         """
         if self._model_name is None:
+            if self._phase is not None:
+                parts = [f"phase:{_phase_models_id(self._phase)}"]
+                if self.eos_enabled and self._eos_ready:
+                    eos_name = self.eos_model_name
+                    if eos_name is not None:
+                        parts.append(f"eos:{eos_name}")
+                if self._dict_identity:
+                    parts.append(f"dict:{self._dict_identity}")
+                return "|".join(parts)
             return None
         parts = [self._model_name]
         if self.eos_enabled and self._eos_ready:
@@ -327,7 +451,7 @@ class HanLPRunner:
         防跨書污染。**空 dict（無修正）→ 不附加，與現況 byte 相同**
         （既有 pipe 快取不因此失效）。
         """
-        key = self._model_name
+        key = self._model_name or _MODELS.get(self.source_lang)
         if key is None:
             raise RuntimeError("MTL 模型未設定")
         if self._dict_identity:
@@ -335,40 +459,51 @@ class HanLPRunner:
         return key
 
     def _inject_dict_tags(self, pipe: Any) -> None:
-        """把 NER dict_tags 注入 MTL pipe 的 ner task（T06 契約 3 第 3 項）。
+        """把 NER/pos dict_tags 注入 MTL pipe 的對應 task（T06 契約 3 第 3 項）。
 
         ``pipe.tasks["ner/..."].dict_tags = {...}``——dict_tags 為
         N-gram tuple key → 等長 BMESO tuple value（官方 ner_stl.ipynb
         形狀）。task 名匹配 **裸 ``ner``（ja MTL，runner.py 讀
-        ``raw.get("ner")``）或 ``ner/...``（zh MTL ``ner/msra``）**。
+        ``raw.get("ner")``）或 ``ner/...``（zh MTL ``ner/msra``）**；
+        pos 修正注入 **``pos/npcmj``（ja MTL，實錘有 dict_tags）或
+        ``pos/ctb``（zh MTL）**。
         **注入失敗 → raise ValueError（fail-fast，Oracle P0）**：
         analyzer_id 已含 dict 段，若 pipe 未注入則 sidecar 重跑但 NER
         修正無效（主契約失效）——靜默 = 最壞結果，不允許 warning-only
         fallback。空 dict_tags → 不注入（與現況 byte 相同）。
         """
-        if not self._dict_tags:
-            return
-        tasks = getattr(pipe, "tasks", None)
-        if not isinstance(tasks, dict):
-            raise ValueError("invalid_ner_dict_tags:no_ner_task")
-        injected = False
-        for name, task in tasks.items():
-            if isinstance(name, str) and (name == "ner" or name.startswith("ner/")):
-                try:
-                    task.dict_tags = self._dict_tags
-                except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
-                    raise ValueError(
-                        f"invalid_ner_dict_tags:ner_task_inject_failed:{name}"
-                    ) from error
-                injected = True
-        if not injected:
-            raise ValueError("invalid_ner_dict_tags:no_ner_task")
+        injections: list[tuple[str, dict | None]] = [
+            ("ner", self._dict_tags),
+            ("pos", self._pos_dict_tags),
+        ]
+        for prefix, payload in injections:
+            if not payload:
+                continue
+            tasks = getattr(pipe, "tasks", None)
+            if not isinstance(tasks, dict):
+                raise ValueError(f"invalid_{prefix}_dict_tags:no_task")
+            injected = False
+            for name, task in tasks.items():
+                if isinstance(name, str) and (
+                    name == prefix or name.startswith(f"{prefix}/")
+                ):
+                    try:
+                        task.dict_tags = payload
+                    except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+                        raise ValueError(
+                            f"invalid_{prefix}_dict_tags:task_inject_failed:{name}"
+                        ) from error
+                    injected = True
+            if not injected:
+                raise ValueError(f"invalid_{prefix}_dict_tags:no_task:no_{prefix}_task")
 
     def _ensure_pipe(self) -> Any:
         """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
         if self._mtl_disabled:
             raise RuntimeError("MTL 標註已停用（token_mtl: no），不載入模型")
-        model_name = self._model_name
+        # per-phase dict 可只覆寫部分 phase；缺省 phase 必須回退同語言 MTL
+        # 整包，而非靜默產生空 tok/pos/ner。
+        model_name = self._model_name or _MODELS.get(self.source_lang)
         if model_name is None:
             raise RuntimeError("MTL 模型未設定")
         if self._pipe is None:
@@ -382,22 +517,154 @@ class HanLPRunner:
                         "（模型已緩存在 ~/.hanlp）"
                     ) from error
                 pipe = hanlp.load(model_name)
-                # T06 契約 3：載入後立即注入 NER dict_tags（cache key 含
+                # T06 契約 3：載入後立即注入 NER/pos dict_tags（cache key 含
                 # dict 段 → 同 dict 的後續呼叫直接命中已注入的 pipe）。
                 self._inject_dict_tags(pipe)
                 _PIPE_CACHE[cache_key] = pipe
             self._pipe = _PIPE_CACHE[cache_key]
         return self._pipe
 
+    def _phase_pipe(self, phase: str) -> Any:
+        """lazy load 並快取 per-phase 單任務模型管線（架構 C）。
+
+        ``phase`` 為 ``tok`` / ``pos`` / ``ner``；對應模型名取自
+        ``self._phase``（缺省 → None，表示該 phase 走 MTL fallback）。
+        cache key 含模型名 + dict 段（防跨書/跨 dict 污染）：
+        - tok pipe：注入 ``dict_force``（``{"".join(tokens): split}``，
+          錯切 N-gram → 期望切分，執行時有效——實錘）。
+        - pos/ner pipe：注入 ``dict_tags``（N-gram tuple → tag tuple）。
+        """
+        if self._phase is None:
+            raise RuntimeError("per-phase 模型未設定")
+        model_name = {
+            "tok": self._phase.tok,
+            "pos": self._phase.pos,
+            "ner": self._phase.ner,
+        }.get(phase)
+        if model_name is None:
+            raise RuntimeError(f"{phase} phase 未設定（應走 MTL fallback）")
+        if self._dict_identity:
+            cache_key = f"phase:{phase}:{model_name}|dict:{self._dict_identity}"
+        else:
+            cache_key = f"phase:{phase}:{model_name}"
+        if cache_key not in _PIPE_CACHE:
+            try:
+                import hanlp
+            except ImportError as error:
+                raise RuntimeError(
+                    "未安裝 hanlp/torch：prepare --nlp 需要 hanlp 2.1.x + torch"
+                    "（模型已緩存在 ~/.hanlp）"
+                ) from error
+            pipe = hanlp.load(model_name)
+            if phase == "tok":
+                if self._tok_dict:
+                    # dict_force 語意：key = 錯切 N-gram 原文子串，value = 期望切分
+                    dict_force = {"".join(keys): splits for keys, splits in self._tok_dict.items()}
+                    try:
+                        pipe.dict_force = dict_force
+                    except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+                        raise ValueError("invalid_tok_dict:dict_force_inject_failed") from error
+            else:
+                payload = self._dict_tags if phase == "ner" else self._pos_dict_tags
+                if payload:
+                    try:
+                        pipe.dict_tags = payload
+                    except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+                        raise ValueError(
+                            f"invalid_{phase}_dict_tags:inject_failed"
+                        ) from error
+            _PIPE_CACHE[cache_key] = pipe
+        return _PIPE_CACHE[cache_key]
+
+    def _apply_tok_dict(self, tok: list[str], pos: list[str]) -> tuple[list[str], list[str]]:
+        """ja MTL 的 tok 修正：runner 後處理重切（自研字元層規則，架構 C Q4-B）。
+
+        ``self._tok_dict``：錯切 N-gram token tuple → 期望切分 list
+        （``("羽根","田","ゼミ") → ["羽根田","ゼミ"]``）。對 MTL tok/fine
+        輸出做**序列匹配**：連續 token 拼接 == 錯切 N-gram 原文子串
+        （``"".join(keys)``）→ 替換為期望切分；pos 同步取被替換段的首個
+        tag（錯切段通常同詞性，實錘 羽根/田/ゼミ 全為名詞類）。無命中 →
+        原樣返回（與現況 byte 相同）。
+        """
+        if not self._tok_dict or not tok:
+            return tok, pos
+        # 錯切 N-gram 原文子串 → 期望切分。手動 NER 推導的 ``[term]``
+        # 規則也必須能合併 MTL 已拆成多個 token 的同一原文子串，故不可依
+        # key 的 token 數限定掃描長度。
+        rules: list[tuple[str, list[str]]] = []
+        for keys, splits in self._tok_dict.items():
+            joined = "".join(keys)
+            rules.append((joined, splits))
+        out_tok: list[str] = []
+        out_pos: list[str] = []
+        i = 0
+        n = len(tok)
+        while i < n:
+            matched = False
+            for joined, splits in rules:
+                candidate = ""
+                for end in range(i, n):
+                    candidate += tok[end]
+                    if candidate == joined:
+                        out_tok.extend(splits)
+                        out_pos.extend([pos[i]] * len(splits))
+                        i = end + 1
+                        matched = True
+                        break
+                    if not joined.startswith(candidate):
+                        break
+                if matched:
+                    break
+            if not matched:
+                out_tok.append(tok[i])
+                out_pos.append(pos[i] if i < len(pos) else "")
+                i += 1
+        return out_tok, out_pos
+
     def parse_segment(self, source: str) -> dict[str, list]:
         """解析單段源文，回傳正規化後的 ``{tok, pos, ner}``（與 tok 對齊）。
 
         空段直接回空清單，不呼叫模型。MTL 停用時亦回空清單。
+
+        架構 C（2026-08-15）：per-phase 模式（``models[lang]`` 為 dict
+        值）→ ``tok(source) → pos(tokens) → ner(tokens)`` 串接呼叫
+        （tok()/pos()/ner() 分開呼叫，非 MTL pipeline——ner_stl.ipynb
+        契約「輸入為已分詞句子」）。MTL 模式 → 現況 + tok_dict 後處理
+        重切（ja）。
         """
         if self._mtl_disabled:
             return {"tok": [], "pos": [], "ner": []}
         if not source or not source.strip():
             return {"tok": [], "pos": [], "ner": []}
+        if self._phase is not None:
+            # 架構 C：per-phase 串接（缺省 phase → MTL fallback）
+            fallback_tok: list[str] = []
+            fallback_pos: list[str] = []
+            fallback_ner: list = []
+            if (
+                self._phase.tok is None
+                or self._phase.pos is None
+                or self._phase.ner is None
+            ):
+                raw = self._ensure_pipe()(source)
+                if self.source_lang == "zh":
+                    fallback_tok = list(raw.get("tok/fine") or [])
+                    fallback_pos = list(raw.get("pos/ctb") or [])
+                    fallback_ner = list(raw.get("ner/msra") or [])
+                else:
+                    fallback_tok = list(raw.get("tok/fine") or [])
+                    fallback_pos = list(raw.get("pos/npcmj") or [])
+                    fallback_ner = list(raw.get("ner") or [])
+            tok = fallback_tok
+            pos = fallback_pos
+            ner = fallback_ner
+            if self._phase.tok is not None:
+                tok = list(self._phase_pipe("tok")(source) or [])
+            if self._phase.pos is not None:
+                pos = list(self._phase_pipe("pos")(tok) or [])
+            if self._phase.ner is not None:
+                ner = list(self._phase_pipe("ner")(tok) or [])
+            return {"tok": tok, "pos": pos, "ner": ner}
         raw = self._ensure_pipe()(source)
         if self.source_lang == "zh":
             tok = raw.get("tok/fine") or []
@@ -407,6 +674,9 @@ class HanLPRunner:
             tok = raw.get("tok/fine") or []
             pos = raw.get("pos/npcmj") or []
             ner = raw.get("ner") or []
+        # ja MTL：tok_dict 後處理重切（tok/pos 同步）；無命中 → 原樣
+        if self._tok_dict:
+            tok, pos = self._apply_tok_dict(list(tok), list(pos))
         return {"tok": list(tok), "pos": list(pos), "ner": list(ner)}
 
     def aggregate_chapter(self, segments: list[dict]) -> dict:

@@ -21,17 +21,21 @@ from .annotations import render_source_annotations
 from .digest import nlp_digest_for
 from .errors import UnsupportedLanguageError
 from .ledger import (
+    MANUAL_DICT_FILE,
     empty_corrections,
     is_refined,
     list_low_confidence,
     load_corrections,
+    load_manual_dicts,
     mark_refined,
     ner_dict_tags_for_hanlp,
     normalize_occurrences,
+    resolve_dict_state,
     resolve_ner_dict_state,
     upsert_ner_dict_tag,
     upsert_pos,
     write_corrections,
+    write_manual_dicts,
 )
 from .refine import (
     PosNerRefiner,
@@ -44,6 +48,7 @@ from .runner import HanLPRunner, analyzer_id_for
 
 __all__ = [
     "HanLPRunner",
+    "MANUAL_DICT_FILE",
     "PosNerRefiner",
     "RefineOutputError",
     "UnsupportedLanguageError",
@@ -56,12 +61,15 @@ __all__ = [
     "is_refined",
     "list_low_confidence",
     "load_corrections",
+    "load_manual_dicts",
     "mark_refined",
     "ner_dict_tags_for_hanlp",
     "nlp_digest_for",
     "normalize_occurrences",
+    "resolve_dict_state",
     "resolve_ner_dict_state",
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",
+    "write_manual_dicts",
 ]

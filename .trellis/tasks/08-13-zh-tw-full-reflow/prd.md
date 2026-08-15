@@ -261,16 +261,25 @@ gap**（重排承諾全書 `<p>` 前需另立 task 實測）。
 
 ### R10. L5 投影失效語意（analyzer_id 複合身分）
 
-**意圖鏈**：重排消費端讀 `sentences`（L3/L4）時要知道它還能不能用。EOS 開關/換
-EOS 模型 → `analyzer_id` 複合身分（`"<mtl>|eos:<eos_model>"`）變 → 舊 sidecar
-判無效重跑——**失效語意完全靠 analyzer_id，不靠 schema_version**（版本欄位已
-移除）。重排器必須先校驗 analyzer_id 再消費投影。
+**意圖鏈**：重排消費端讀 `sentences`（L3/L4）時要知道它還能不能用。`analyzer_id`
+複合身分變 → 舊 sidecar 判無效重跑——**失效語意完全靠 analyzer_id，不靠
+schema_version**（版本欄位已移除）。重排器必須先校驗 analyzer_id 再消費投影。
 
-**證據（verbatim）**：`flow-diagrams.md:325`——「EOS 開/關/換 EOS 模型 →
-`analyzer_id` 複合身分變 → 舊 sidecar 判無效重跑——`source_digest` 不涵蓋 EOS
-設定，失效語意完全靠 analyzer_id」。
+**變因（五態，2026-08-15 架構 C 擴充）**：`analyzer_id` 五態——
+① `"<mtl>"`（EOS 停用、dict 空、MTL 整包）② +`eos:<eos_model>`（EOS 開/關/換
+模型）③ +`dict:<dict_identity>`（NER dict 修正）④ 並存 ⑤
+**`phase:<tok>|<pos>|<ner>`（架構 C per-phase 模型——換任一 per-phase 模型 →
+phase 段變 → 舊 sidecar 判無效重跑；缺省 phase 以 `-` 表示，全 null dict 維持
+MTL 格式）**。格式 SSOT = `.trellis/spec/backend/flow-diagrams.md`「架構 C
+模型層」段。
 
-**to-do**：重排消費端契約含 analyzer_id 校驗步驟。
+**證據（verbatim）**：`flow-diagrams.md`「2026-08-15 真書實錘」EOS 段——「EOS
+開/關/換 EOS 模型 → `analyzer_id` 複合身分變 → 舊 sidecar 判無效重跑——
+`source_digest` 不涵蓋 EOS 設定，失效語意完全靠 analyzer_id」（原 file:line
+`:325` 已隨架構 C 段插入漂移，改以段落錨定位）；`flow-diagrams.md`「架構 C
+模型層」段（2026-08-15：per-phase 模型變更同為失效變因）。
+
+**to-do**：重排消費端契約含 analyzer_id 校驗步驟（五態皆須校驗）。
 
 ### R11. sidecar 只讀 + 相容 raw 投影欄位（先例）
 

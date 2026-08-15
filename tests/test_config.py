@@ -165,6 +165,53 @@ class TestNlpConfig(unittest.TestCase):
             self.assertIn("token_mtl: auto", generated)
             self.assertIn("token_eos: auto", generated)
 
+    def test_phase_models_per_language_dict(self):
+        """架構 C：models[lang] 的 dict 值 → 各 phase 模型（str | None）。"""
+        cfg = Config.from_dict(
+            {
+                "nlp": {
+                    "models": {
+                        "zh": {
+                            "tok": "COARSE_ELECTRA_SMALL_ZH",
+                            "pos": "CTB9_POS_ELECTRA_SMALL",
+                            "ner": "MSRA_NER_ELECTRA_SMALL_ZH",
+                        }
+                    }
+                }
+            }
+        )
+        phases = cfg.nlp.phase_models("zh")
+        self.assertEqual(phases.tok, "COARSE_ELECTRA_SMALL_ZH")
+        self.assertEqual(phases.pos, "CTB9_POS_ELECTRA_SMALL")
+        self.assertEqual(phases.ner, "MSRA_NER_ELECTRA_SMALL_ZH")
+        # 全 null dict → MTL 整包 fallback（與 legacy 字串語意相同）
+        cfg2 = Config.from_dict(
+            {"nlp": {"models": {"ja": {"tok": None, "pos": None, "ner": None}}}}
+        )
+        self.assertIsNone(cfg2.nlp.phase_models("ja").tok)
+        # 未設定語言 → None（MTL 整包 fallback 語意）
+        self.assertIsNone(cfg.nlp.phase_models("ja"))
+
+    def test_phase_models_unknown_key_rejected(self):
+        """per-phase dict 不允許未知 phase key（如 "srl"）。"""
+        with self.assertRaises(Exception):
+            Config.from_dict(
+                {
+                    "nlp": {
+                        "models": {
+                            "zh": {"tok": "COARSE_ELECTRA_SMALL_ZH", "srl": "X"}
+                        }
+                    }
+                }
+            )
+
+    def test_phase_models_str_value_returns_none(self):
+        """legacy 字串值（MTL 整包）→ phase_models 全 None（覆寫語意）。"""
+        cfg = Config.from_dict(
+            {"nlp": {"models": {"zh": "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"}}}
+        )
+        self.assertIsNone(cfg.nlp.phase_models("zh"))
+
 
 if __name__ == "__main__":
     unittest.main()

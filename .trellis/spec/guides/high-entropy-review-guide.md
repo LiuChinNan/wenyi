@@ -80,13 +80,16 @@
 
 - sidecar 現行欄位 = `source_digest` + `analyzer_id`（+ segments/lexical_evidence），
   **無 schema_version / source_lang**（T05 移除，勿復辟）。
-- corrections 現行 = v12 `entries/kind`（ledger.py）；**結構 B
-  （`pos`/`ner_dict_tags`）是 T03/T05 設計目標未落地**——T04 消費 `entries/kind`
-  不是 bug（ora-1 P1 降級裁定）。
+- corrections 現行 = **結構 B**：頂層 `pos` + `ner_dict_tags`（REDESIGN 2026-08-13
+  已落地，`entries/kind` 為 v12 歷史，勿復辟）。
 - overlay 僅 POS；NER 全走 HanLP dict_tags（T06 注入端）。
 - nlp_digest 窗口 N = `pipeline.rolling_context_segments`（既有 key，預設 6，
   不新增 `retranslate_context_sentences`）；只 +N 不 -N。
-- analyzer_id 四態：`"<mtl>"` / +`eos:` / +`dict:` / 並存；空 dict byte 相同。
+- analyzer_id **五態（2026-08-15 架構 C）**：① `"<mtl>"`（EOS 停用、dict 空、
+  MTL 整包）② +`eos:` ③ +`dict:` ④ 並存 ⑤ **`phase:<tok>|<pos>|<ner>`**
+  （per-phase 模型，缺省 phase 以 `-` 表示；全 null per-phase dict → 維持 MTL
+  格式與 legacy byte 相同）；空 dict byte 相同。四態為 T04 歷史基底
+  （DEPRECATED by 架構 C）。
 - `\u3000` 是排版線索（≈`<br/>`），非垃圾（zh-tw-full-reflow 契約）。
 
 ---

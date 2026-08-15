@@ -157,3 +157,93 @@
 > 「不用實證，還沒寫的 code。所以你寫不出來不會蓋掉 source key 的 code 是不是?」
 
 [出處：HANDOFF_0812_1738 §1.3/§1.5/§1.6、HANDOFF_0812_2151 §1.1]
+
+## 12. 架構 C：每 phase 不同模型 + 各自 dict 串接（2026-08-15 主上裁示，RD-7 地基）
+
+> 「Differ phase use differ model and dict and one calling one after:
+> ```
+> tok.dict_force = {'和服', '服务行业'} # Force '和服' and '服务行业' by longest-prefix-matching
+> tok("商品和服务行业")
+>     ['商品', '和服', '务行业']
+> tok.dict_force = {'和服务': ['和', '服务']} # Force '和服务' to be tokenized as ['和', '服务']
+> tok("商品和服务行业")
+>     ['商品', '和', '服务', '行业']
+> ...
+> er.dict_tags = {('名字', '叫', '金华'): ('O', 'O', 'S-PERSON')}
+> ner(['他', '在', '浙江', '金华', '出生', '，', '他', '的', '名字', '叫', '金华', '。'])
+> ```
+> （zh 官方 API 範例——tok 用 `dict_force`、ner 用 `dict_tags`，輸入為已分詞
+> token 列表：ner_stl.ipynb「命名实体识别任务的输入为已分词的句子」）」
+
+**推導（2026-08-15 下載實測 + docs 官方數字，勿只留結論）**：
+- 單任務 tok 執行時 `dict_force` **有效** ✅（UD 模型錯切「羽根/田/ゼミ」→ 強制
+  重切「羽根田/ゼミ」）；對比 **MTL 的 dict_force 推理無效**（tag_tok.py
+  `transform_batch` no-op 實錘）→ tok 修正通道 = 單任務 dict_force（zh/en 用）；
+  **ja 走 runner 後處理**（`_apply_tok_dict`）。
+- 單任務 NER 吃**已分詞 token 列表** ✅（ner_stl.ipynb 官方 pipeline 範例
+  `tok → pos(input_key='tok') → ner(input_key='tok')`）→ pipeline 串接可行。
+- **京都 MTL 吃外部 token 列表 → 內部重切，喂入 tok 被忽略** ❌（實錘：
+  pos/kyoto 22 個 vs UD tok 21 個）→ **ja 無法「UD tok 修正後餵京都 pos/ner」**
+  （對齊死結）→ **ja 全 null = 京都 MTL 整包**是唯一對齊方案（三欄位同一 tok 序列）。
+- zh 選模型依 **docs 官方 F1**：COARSE_ELECTRA_SMALL_ZH 98.36%（docs 標
+  「much higher than MTL」）、MSR_TOK_ELECTRA_BASE_CRF 98.68%、SIGHAN2005_PKU_
+  BERT_BASE_ZH **94.86%（base 反而低）**——**大 ≠ 準**，選 ELECTRA small 系列。
+- **被否決選項**（實錘依據，勿復辟）：ja 全單任務 pipeline（pos/ner 無官方 ja
+  模型）/ ja tok=UD + pos/ner=京都 餵 token 列表（MTL 內部重切 → 對齊死結）/
+  ja 全 UD MTL 家族（品質實錘劣於京都：羽根田女史錯切「羽根/田/女史」、ner 用
+  GPE/LOC 體系、羽根田あやめ ner 錯標）/ zh 選「最大」模型（BERT base 94.86 <
+  ELECTRA small 98.36）。
+
+**落地（2026-08-15 主上 via Langs 願景）**：`config.yaml nlp.models[source_lang]`
+per-phase dict；缺省 = 京都 MTL 整包（向後相容）。主上另指示（本 session）：
+「You should call tok()/pos()/ner(), not pipeline」——單任務模型分開呼叫
+（tok(source) → pos(tokens) → ner(tokens)）。
+
+[出處：2026-08-15 主上原話（RD-7 session）+ 2026-08-15 下載實測 + hanlp docs 官方數字]
+
+## 13. glossary set + gender 快捷 flag（2026-08-16 主上裁示，Q6 落地）
+
+> 「Hey Hey, glossary --set term give it an gender aliases, like `--female` as
+> `--gender 女` and other genders ?」
+
+**推導**：主上要 `glossary set` 有 gender 快捷 flag（`--female` = `--field gender
+--value 女`、`--male` = 男、`--unknown` = 未知）——不是每次都要打 `--field
+gender --value 女`。**落地**：cli.py `glossary_set` 加 `--female/--male/--unknown`
+三 flag（互斥，不可與 `--field/--value` 并存）；store.py `set_term_field` 顯式
+覆寫（不 COALESCE、gender 值域 男/女/未知、BEGIN IMMEDIATE + rollback）。
+set 後提示手動重跑受影響章節（glossary 不在 nlp_digest 內，不自動觸發重譯，
+主上接受手動）。
+
+[出處：2026-08-16 主上原話（本 session）]
+
+## 14. Q9：舊 ner_dict_tags.manual.json 直接刪（2026-08-16 主上裁示定案）
+
+> 「`舊 ner_dict_tags.manual.json 併讀已實作`?? 我沒有要 併讀/遷移 呀? 我不是叫
+> 你直接刪嗎?」
+
+**決策鏈**：主上原裁示「drop `ner_dict_tags.manual.json` right now」→ AI 反駁
+（實錘：代碼 4 處引用 + 真書 140B 檔存在）建議格式遷移併讀 → **被主上駁回
+（直接刪）**——AI 不得自作主張把「刪」改成「併讀遷移」；主上說刪就是刪。
+**落地**：移除 `resolve_dict_state` 併讀邏輯 + 刪真書舊檔
+（`state/那些年_属于我的校园女神_改写/nlp/ner_dict_tags.manual.json`，含
+「小熙/的/白领男 → S-PERSON」一筆隨刪除丟失）+ 測試鎖定
+`test_legacy_manual_ner_file_ignored`（舊檔殘留亦被忽略，僅
+`nlp_dict.manual.json` 生效）。
+
+[出處：2026-08-16 主上原話（本 session）]
+
+## 15. 高熵寫作契約（2026-08-16 主上再次強調，全 task 通用）
+
+> 「You'r previous update are useless and let other AI session always misleaded.
+> you bad always. And make sure update diff 通過語言認知學的團隊成員 review,
+> 沒有把我在 context 對話中的意圖，太過精減，變成 low entropy text. 你應該改寫
+> 並擴展我的 context，變成 high entropy context. You always summary my context
+> into low entropy text. you bad always.」
+
+**推導**：spec/prd/design 更新不得把主上原話精減成「一句結論 + 引用設計文檔」式
+low entropy 摘要（誤導後續 AI session）——**必須內嵌 verbatim 原話全文 + 推理鏈
++ 被否決選項 + 代價**，並通過語言認知學 review。本 session 教訓：先前 flow-diagrams
+架構 C 段寫成「主上原話見 design.md §1.6」的引用式，被主上判 useless——spec 必須
+自足（verbatim 內嵌，不指涉別檔）。
+
+[出處：2026-08-16 主上原話（本 session）]
