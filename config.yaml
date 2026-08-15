@@ -1,5 +1,5 @@
 language:
-  source: zh
+  source: ja
   target: zh_TW
 llm:
   provider: openai-compatible
@@ -59,6 +59,7 @@ nlp:
   confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
   refine_tier: strong        # LLM 修正/審校用的模型檔位
   refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
+  refine_enabled: false      # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
   # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
   #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
   #   ja: NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA

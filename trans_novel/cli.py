@@ -674,6 +674,43 @@ def _print_low_confidence(store: RunStore, threshold: float) -> None:
         console.print(line)
 
 
+def _raise_if_no_nlp_sidecar(store, config) -> None:
+    """prepare-nlp 專用前置檢查：零 sidecar 產出 → 依 events 判因並明確報錯。
+
+    背景（2026-08-15 主上真書實錘）：``_run_nlp_annotate`` 對 hanlp 缺失 /
+    語言不支援是「記錄事件並跳過」（translate 語境容忍降級），但
+    prepare-nlp 是**顯式 NLP 命令**——零 sidecar = 標注層完全沒做事，
+    若靜默進入 refine 就是「处理 0 章」假成功。此處讀 events 尾端
+    ``nlp_parse_skipped`` 的 error_type 給出可執行的錯誤訊息。
+    """
+    import glob as _glob
+
+    sidecars = _glob.glob(os.path.join(store.nlp_dir, "ch*.nlp.json"))
+    if sidecars:
+        return
+    # 零 sidecar：查最後一筆 nlp_parse_skipped 事件判因
+    reason = "HanLP 標注未產出任何 sidecar"
+    try:
+        with open(os.path.join(store.run_dir, "events.jsonl"), encoding="utf-8") as f:
+            for line in f:
+                if '"nlp_parse_skipped"' not in line:
+                    continue
+                import json as _json
+
+                ev = _json.loads(line)
+                err_type = ev.get("error_type")
+                if err_type == "RuntimeError":
+                    reason = (
+                        "未安裝 hanlp/torch：先執行 `uv sync --extra nlp`"
+                        "（或改用已安裝 hanlp 的 conda 環境）再重跑"
+                    )
+                elif err_type == "UnsupportedLanguageError":
+                    reason = f"源語言不支援 HanLP 標注：{ev.get('source_lang', '?')}"
+    except OSError:
+        pass
+    raise RuntimeError(f"prepare-nlp 無法執行：{reason}")
+
+
 def _prepare_nlp_impl(
     input_path: str,
     confidence: float | None = None,
@@ -707,6 +744,18 @@ def _prepare_nlp_impl(
                 task = prog.add_task(label, total=None)
 
             store = orch.prepare_for_translation(input_path, nlp=True, progress=cb)
+            # prepare-nlp 是顯式 NLP 命令：零 sidecar 產出 = 標注層失敗
+            # （hanlp 缺失 / 語言不支援），必須明確報錯而非「处理 0 章」假成功。
+            _raise_if_no_nlp_sidecar(store, config)
+            if not config.nlp.refine_enabled:
+                # 只標注、不跑 LLM 修正（refine_enabled: false）——省 provider 用量。
+                console.print(
+                    "[bold green]NLP 標注完成[/]（refine_enabled: false，跳過 LLM 修正）："
+                    "标注重写 0 章"
+                )
+                console.print(f"状态目录：[bold]{store.run_dir}[/]")
+                _print_usage({"usage": store.load_usage() or {}})
+                return
             threshold = confidence if confidence is not None else config.nlp.confidence_upper
             manifest = store.load_manifest()
             scopes = [(int(item["index"]), None) for item in manifest.get("chapters", [])]
@@ -723,7 +772,7 @@ def _prepare_nlp_impl(
                     skip_refined=not force,
                     progress=cb,
                 )
-    except (IngestError, ImportError, OSError, ValueError) as error:
+    except (IngestError, ImportError, OSError, ValueError, RuntimeError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
 

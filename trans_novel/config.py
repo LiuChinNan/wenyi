@@ -86,6 +86,7 @@ nlp:
   confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
   refine_tier: strong        # LLM 修正/審校用的模型檔位
   refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
+  refine_enabled: true       # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
   # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
   #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
 
@@ -195,6 +196,10 @@ class NlpConfig(BaseModel):
     confidence_upper: float = Field(default=0.9, ge=0.0, le=1.0)
     refine_tier: Literal["strong", "cheap", "fast"] = "strong"
     refine_batch_size: int = Field(default=20, ge=1)
+    # LLM 修正 pass 開關（prepare-nlp 專用）：False → 只做 HanLP 標注
+    # （產 sidecar），跳過 LLM 全書修正（省 provider 用量）；review-nlp
+    # 不受影響（其語義就是 LLM 審校）。
+    refine_enabled: bool = True
 
 
 class Config(BaseModel):

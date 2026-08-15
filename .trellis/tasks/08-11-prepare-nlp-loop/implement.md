@@ -260,12 +260,31 @@ Gate G: 08-12-translator-nlp-consume（T09：overlay 即時套用接線 + thresh
   `grep "kind"` 於 overlay / nlp_digest / CLI `--show-low` 三路徑**無殘留讀取**
   （overlay/digest 只讀 `corrections["pos"]`；CLI low-confidence 只掃 `pos`）；
   legacy `kind=ner` entry 不得由 overlay 消費。
+- [x] **真書實錘（2026-08-15，契約 8——prepare-nlp 假成功修復）**：主上跑
+  `prepare-nlp *ID119844961*.epub` 得「处理 0 章，套用 0 条，跳过 13 章」
+  no output（exit 0 假成功）。根因：`nlp` 是 optional extra（pyproject.toml:
+  32-36）→ `uv sync`(.venv) 不裝 hanlp → `_ensure_pipe` RuntimeError
+  （runner.py:380）→ `_run_nlp_annotate` 靜默吞（orchestrator.py:782-788）
+  → refine 全 skip → exit 0。**修復已落地**：`_raise_if_no_nlp_sidecar`
+  （cli.py）零 sidecar 硬報錯 + RuntimeError 進 except 清單（exit 1）+
+  `nlp.refine_enabled` 開關（config.py）。**驗證實錘**：.venv 跑 →
+  「prepare-nlp 無法執行：未安裝 hanlp/torch」+ exit 1；conda（有 hanlp
+  2.1.3）跑同書 → 13 sidecar 產出 + 「標注完成（refine_enabled: false，
+  跳過 LLM 修正）」+ 無 corrections.json + exit 0。**SSOT 詳細脈絡見
+  flow-diagrams.md「2026-08-15 真書實錘」段 + prd 契約 8**。
 - [ ] 全書 smoke（真 HanLP + 真 provider）：改 NER dict → 重跑 → 只重譯失效
   窗口 → 主上檢視譯文改善。
-- [ ] 收斂測試：一輪 review-nlp 後 corrections revision 無變化 → 停。
-- [ ] ruff + pytest 全綠；既有翻譯回歸（無 sidecar 書、glossary extractor 不變）。
-- [ ] Phase 3.3 spec update：corrections 頂層 pos/ner_dict_tags 結構 + NER
-  dict_tags 注入 + nlp_digest 失效機制寫入 `.trellis/spec/backend/`。
+- [x] 收斂測試（**2026-08-15 落地**）：`test_review_nlp_converges_revision_unchanged`
+  （test_cli.py）——二輪 `review-nlp --force`：第一輪 fake 回 1 條修正 →
+  revision=1；第二輪 fake 回空 → revision 不變 → 停。9 個 review_nlp 測試通過。
+- [x] ruff + pytest 全綠（**2026-08-15**：761 passed、1 skipped、54 subtests；
+  ruff trans_novel/ tests/ 全綠）；既有翻譯回歸（無 sidecar 書、glossary
+  extractor 不變）。
+- [x] Phase 3.3 spec update（**2026-08-15 高熵補齊**）：corrections 頂層
+  pos/ner_dict_tags 結構 + NER dict_tags 注入 + nlp_digest 失效機制已寫入
+  `.trellis/spec/backend/flow-diagrams.md`；本輪新增「2026-08-15 真書實錘」
+  段（prepare-nlp 失敗語意 + refine_enabled 開關，含主上原話/根因鏈/代價）+
+  prd 契約 8 + design 2.1 step 6/7。
 
 ## 執行 Checklist（v12）
 

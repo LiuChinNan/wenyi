@@ -746,6 +746,12 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertEqual(self._sidecar_digest(store), sidecar_before)
 
     def test_prepare_nlp_skips_chapters_without_sidecar(self):
+        """零 sidecar = 標注層沒做事 → 明確報錯（防「处理 0 章」假成功）。
+
+        2026-08-15 主上真書實錘：hanlp 缺失時 ``_run_nlp_annotate`` 靜默
+        skip，prepare-nlp 卻 exit 0「处理 0 章」。此測試鎖定新行為——
+        prepare-nlp 是顯式 NLP 命令，零 sidecar 產出即失敗。
+        """
         cfg = Config.from_dict(
             {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
         )
@@ -753,7 +759,7 @@ class TestNlpCliCommands(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
-            # 移除 sidecar → 該章跳過（不寫 refined）
+            # 移除 sidecar → 標注層零產出 → 命令必須報錯
             os.remove(store.nlp_path(0))
 
             class FakeOrchestrator:
@@ -770,8 +776,43 @@ class TestNlpCliCommands(unittest.TestCase):
             ):
                 result = CliRunner().invoke(app, ["prepare-nlp", src, "--force"])
 
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("prepare-nlp 無法執行", result.output)
+
+    def test_prepare_nlp_refine_disabled_skips_llm(self):
+        """refine_enabled: false → prepare-nlp 只標注，跳過 LLM 修正。
+
+        2026-08-15 主上需求：省 provider 用量時可只產 sidecar。
+        """
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+                "nlp": {"refine_enabled": False},
+            }
+        )
+        client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+
+            class FakeOrchestrator:
+                def __init__(self, config):
+                    self.config = config
+                    self.client = client
+
+                def prepare_for_translation(self, input_path, **kwargs):
+                    return store
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            ):
+                result = CliRunner().invoke(app, ["prepare-nlp", src, "--force"])
+
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("跳过", result.output)
+            self.assertIn("跳過 LLM 修正", result.output)
+            # 只標注：不跑 refine → 不寫 corrections
+            self.assertFalse(os.path.isfile(store.nlp_corrections_path))
 
     def test_prepare_nlp_no_cloud_gate(self):
         """C1′（2026-08-14 主上定案 A）：任何 provider 皆可跑 refine，不 gate 不警告。
@@ -1049,6 +1090,61 @@ class TestNlpCliCommands(unittest.TestCase):
                 result = CliRunner().invoke(app, ["review-nlp", src])
             self.assertEqual(result.exit_code, 1, result.output)
             self.assertIn("尚無進度", result.output)
+
+    def test_review_nlp_converges_revision_unchanged(self):
+        """收斂（RD-6）：第一輪套用修正（revision+1）；第二輪無新修正 →
+        revision 不變 → 停止（no-progress 語意的 revision 層面）。"""
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        calls = {"n": 0}
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return json.dumps(
+                    {
+                        "pos_fixes": [
+                            {
+                                "kind": "pos",
+                                "target": "ペニス",
+                                "from": "NN",
+                                "to": "NR",
+                                "occurrences": [
+                                    {
+                                        "chapter": 0,
+                                        "text_index": 1,
+                                        "segment_index": 1,
+                                        "token": 0,
+                                    }
+                                ],
+                                "scope": "global",
+                                "confidence": 0.97,
+                                "comment": "器官專名",
+                            }
+                        ]
+                    },
+                    ensure_ascii=False,
+                )
+            return '{"pos_fixes": []}'
+
+        client = FakeClient(handler=handler)
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch("trans_novel.pipeline.orchestrator.build_client", return_value=client),
+            ):
+                result1 = CliRunner().invoke(app, ["review-nlp", src, "--force"])
+                result2 = CliRunner().invoke(app, ["review-nlp", src, "--force"])
+
+            self.assertEqual(result1.exit_code, 0, result1.output)
+            self.assertEqual(result2.exit_code, 0, result2.output)
+            corrections = ledger.load_corrections(store.nlp_corrections_path)
+            # 第一輪 1 條有效修正 → revision 1；第二輪空修正 → 不遞增
+            self.assertEqual(corrections["revision"], 1)
 
 
 def _make_fix_nlp_store(d: str, book: str = "book"):

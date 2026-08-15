@@ -230,6 +230,41 @@ source 中位 31 字元、max 97 = 日文輕小說句長）`[INFERRED]`——202
   （`pipeline.rolling_context_segments`）取代**（主上接受）。代價：修正只影響
   失效窗口，同句型其他處需逐處修正——這是「避免全書重翻」的權衡（主上核心約束）。
 
+### 契約 8：prepare-nlp 失敗語意 + refine_enabled 開關（2026-08-15 真書實錘）
+
+> **SSOT = `.trellis/spec/backend/flow-diagrams.md`「2026-08-15 真書實錘」段**
+> （完整根因鏈 + 主上原話 + 修復 + 代價）。本段是 meta 視角的契約摘要，
+> 引用同一份，勿各自壓縮改寫。
+
+**引爆點（主上真書實錘，2026-08-15）**：`prepare-nlp *ID119844961*.epub` →
+「处理 0 章，套用 0 条，跳过 13 章」= **no output at all**，exit 0 假成功。
+
+**主上原話（一字不改）**：
+
+> 「It's doing `NLP 修正：` and cost run time. Can skip `NLP 修正` via config?」
+
+**契約承諾**：
+
+1. **prepare-nlp 是顯式 NLP 命令 → 零 sidecar 產出 = 標注層失敗，必須明確
+   報錯（exit 1）**，不得「处理 0 章」假成功。實錘根因：`nlp` 是 optional
+   extra（pyproject.toml:32-36）→ `uv sync` 不裝 hanlp → `_ensure_pipe`
+   RuntimeError（runner.py:380）→ `_run_nlp_annotate` 靜默吞
+   （orchestrator.py:782-788）→ refine 全 skip → exit 0。
+2. **`nlp.refine_enabled: bool = True`（config.py）**：`false` → prepare-nlp
+   只做 HanLP 標注（產 sidecar），跳過全書 LLM 修正（省 provider 用量）。
+   **僅影響 prepare-nlp**；review-nlp 語義就是 LLM 審校，不受影響。
+3. **語言錯值防護**：manifest `source_lang` 與 config 不一致時，prepare-nlp
+   續跑分支（orchestrator.py:690）用 manifest 覆寫 config——主上真書實錘
+   `source_lang: zh`（錯值，2026-08-13 寫入）vs config `ja`（作業區未 commit）
+   vs `.old/` manifest `ja`（正確）。**書源語言以主上確認 + 源文實錘為準**。
+
+**驗收（2026-08-15 已實測）**：
+- `.venv`（無 hanlp）跑 prepare-nlp → 「错误：prepare-nlp 無法執行：未安裝
+  hanlp/torch：先執行 `uv sync --extra nlp`」+ **exit 1**（修復前 exit 0）。
+- conda（有 hanlp 2.1.3）跑同書 → 13 章 sidecar 產出、「標注完成
+  （refine_enabled: false，跳過 LLM 修正）」、**無 corrections.json**、exit 0。
+- `uv run pytest -q` = 761 passed；`ruff check trans_novel/ tests/` 全綠。
+
 ## Goal（v12，2026-08-12 定稿）
 
 為無 NLP 背景的主上建立「**源文 NLP 標注修正閉環**」：`prepare-nlp`（HanLP

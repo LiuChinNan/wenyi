@@ -115,6 +115,14 @@ class TestNlpConfig(unittest.TestCase):
         self.assertEqual(cfg.nlp.token_mtl, "auto")
         self.assertEqual(cfg.nlp.token_eos, "auto")
         self.assertEqual(cfg.nlp.models, {})
+        self.assertTrue(cfg.nlp.refine_enabled)
+
+    def test_refine_enabled_toggle(self):
+        """refine_enabled: false → prepare-nlp 跳過 LLM 修正（只標注）。"""
+        cfg = Config.from_dict({"nlp": {"refine_enabled": False}})
+        self.assertFalse(cfg.nlp.refine_enabled)
+        with self.assertRaises(Exception):
+            Config.from_dict({"nlp": {"refine_enabled": "maybe"}})
 
     def test_no_nlp_section_is_backward_compatible(self):
         """無 nlp: 時行為等同現狀。"""

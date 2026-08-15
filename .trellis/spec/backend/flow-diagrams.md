@@ -725,6 +725,68 @@ sidecar 與 corrections 的因果：corrections 變 → translate 時 overlay �
 | `confidence_upper` | 0.9（T03 v12 落地 [定]） | 修正回寫門檻（default）；review-nlp `--confidence` 覆蓋 |
 | `refine_tier` | `strong`（T03 v12 落地 [定]） | LLM refine 用 tier |
 | `refine_batch_size` | 20（T03 v12 落地 [定]） | per chapter 建議批 |
+| `refine_enabled` | `true`（2026-08-15 主上需求落地 [定]） | prepare-nlp 的 LLM 修正 pass 開關；`false` = 只做 HanLP 標注（產 sidecar）、跳過全書 LLM 修正（省 provider 用量）。**僅影響 prepare-nlp**；review-nlp 語義就是 LLM 審校，不受影響。**完整高熵脈絡（主上原話 + 根因鏈 + 代價）見下方「2026-08-15 真書實錘」段**，勿只讀此行 |
+
+### 2026-08-15 真書實錘：prepare-nlp 假成功 → 零 sidecar 硬報錯 + refine_enabled 開關
+
+> **本段為 prepare-nlp 失敗語意契約的高熵 SSOT**。起因是主上跑真書
+> `prepare-nlp *ID119844961*.epub` 得到「处理 0 章，套用 0 条，跳过 13 章」——
+> **no output at all**（主上原話），命令 exit 0 假成功。這是「顯式 NLP 命令」
+> 語意缺陷的實錘，不是理論推演。
+
+**主上原話（2026-08-15，一字不改）**：
+
+> 「It's doing `NLP 修正：` and cost run time. Can skip `NLP 修正` via config?」
+
+（refine_enabled 開關的直接來源——主上要「只標注不修正」的省錢模式）
+
+**根因鏈（實錘，非推測）**：
+
+1. `nlp` 是 pyproject.toml:32-36 的 **optional extra**（`hanlp>=2.1,<3` /
+   `transformers>=4.27,<5` / `torch>=2.0`）→ `uv sync`（.venv）**不裝 hanlp**；
+   主上機的 conda（`/usr/local/miniconda3/bin/python`）有 hanlp 2.1.3 + torch 2.6.0。
+2. `uv run trans-novel prepare-nlp` 走 .venv → `import hanlp` 失敗 →
+   `_ensure_pipe` 拋 `RuntimeError`（runner.py:380「未安裝 hanlp/torch：prepare
+   --nlp 需要 hanlp 2.1.x + torch」）。
+3. `_run_nlp_annotate`（orchestrator.py:782-788）捕獲
+   `(ImportError, OSError, RuntimeError)` 後**靜默返回**——這是假成功的元兇：
+   標注層失敗被吞，命令繼續走 refine。
+4. refine 層看到零 sidecar → 全章「无 sidecar」skip → 印「处理 0 章，套用
+   0 条，跳过 13 章」→ **exit 0**。events.jsonl 尾部 4 次
+   `nlp_parse_skipped | zh | RuntimeError` 留下唯一線索。
+
+**語言錯值（同 bug 的伴生問題）**：manifest `source_lang: zh`（2026-08-13
+config=zh 時寫入的錯值）vs config.yaml 作業區已改 `ja`（未 commit）vs
+`.old/` manifest = `ja`（正確）——三處不一致。`_prepare_locked` 續跑分支
+（orchestrator.py:690）用 manifest 語言覆寫 config，config 的 ja 被 clobber
+回 zh。主上實錘書語言 = ja（源文全日文）。
+
+**修復（2026-08-15 落地）**：
+
+- **零 sidecar 硬報錯**：`_raise_if_no_nlp_sidecar(store, config)`（cli.py）——
+  glob `nlp_dir` 下 `ch*.nlp.json`，零 sidecar 時讀 events.jsonl 尾端
+  `nlp_parse_skipped` 判因：`RuntimeError` → 「未安裝 hanlp/torch：先執行
+  `uv sync --extra nlp`（或改用已安裝 hanlp 的 conda 環境）」；
+  `UnsupportedLanguageError` → 語言不支援。**prepare-nlp 是顯式 NLP 命令，
+  零 sidecar 產出 = 標注層失敗，必須明確報錯而非「处理 0 章」假成功**。
+- **RuntimeError 進 except 清單**：`_prepare_nlp_impl` 的
+  `except (IngestError, ImportError, OSError, ValueError, RuntimeError)` →
+  `typer.Exit(1)`（修復前 RuntimeError 不在清單 → raw traceback + exit 0）。
+- **refine_enabled 開關**：`NlpConfig.refine_enabled: bool = True`（config.py）
+  ——`false` → `_prepare_nlp_impl` 標注完成後直接 return（印「標注完成
+  （refine_enabled: false，跳過 LLM 修正）」），**不寫 corrections.json、
+  不呼叫 `_refine_nlp_flow`**。review-nlp 不受影響（其語義就是 LLM 審校）。
+- **測試語意更新**：`test_prepare_nlp_skips_chapters_without_sidecar` 從
+  「跳过 → exit 0」改為「零 sidecar → exit 1 + prepare-nlp 無法執行」——
+  鎖定新失敗語意（此測試原本就是假成功行為的見證）。
+
+**代價與邊界**：
+- refine_enabled=false 時 corrections.json 不產出 → 後續 translate 吃不到
+  POS 修正（overlay 無資料 = 原樣標注）。這是主上明確接受的「先標注、後
+  review-nlp 補修正」工作流。
+- 硬報錯只擋「零 sidecar」；部分章節 sidecar 缺損仍走 refine 層 skip
+  （既有行為，非本輪範圍）。
+- 環境修復是主上操作（`uv sync --extra nlp` 或 conda），非 code 職責。
 
 ### 設計意圖（為什麼長這樣，2026-08-12 主上裁決軌跡）
 

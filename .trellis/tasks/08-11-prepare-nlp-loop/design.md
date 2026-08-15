@@ -351,6 +351,24 @@ C1′ cloud allowlist、`--show-low` COMMENT 機制。
        LLM pass；源文變更 → HanLP 重跑 sidecar → digest 變 → 舊 record 不匹配
        → LLM refine 重跑；缺 digest 的舊 record 亦視為未 refined；`--force`
        強制重跑 refine（P1-3，cli.py:712 `skip_refined=not force`）
+  6. **零 sidecar 硬報錯（2026-08-15 真書實錘，契約 8）**：標注完成後、refine
+     前，`_raise_if_no_nlp_sidecar(store, config)`（cli.py）glob `nlp_dir` 下
+     `ch*.nlp.json`——**零 sidecar = 標注層失敗**（hanlp 缺失 / 語言不支援），
+     讀 events.jsonl 尾端 `nlp_parse_skipped` 判因，raise RuntimeError →
+     `typer.Exit(1)`。**prepare-nlp 是顯式 NLP 命令，不得「处理 0 章」假成功**
+     （修復前：`_run_nlp_annotate` 靜默吞 RuntimeError → refine 全 skip →
+     exit 0，主上真書實錘）。RuntimeError 必須在 except 清單
+     `(IngestError, ImportError, OSError, ValueError, RuntimeError)` 內
+     （修復前不在 → raw traceback + exit 0 雙缺陷）。
+  7. **refine_enabled 開關（2026-08-15 主上需求，契約 8）**：
+     `config.nlp.refine_enabled: bool = True`（config.py）——`false` → step 2-5
+     （LLM 修正 pass）整段跳過：標注完成後直接印「標注完成（refine_enabled:
+     false，跳過 LLM 修正）」return，**不寫 corrections.json、不呼叫
+     `_refine_nlp_flow`**。主上原話（一字不改）：「It's doing `NLP 修正：`
+     and cost run time. Can skip `NLP 修正` via config?」——省 provider 用量。
+     **僅影響 prepare-nlp**；review-nlp 語義就是 LLM 審校，不受影響。
+     代價：後續 translate 吃不到 POS 修正（overlay 無資料 = 原樣標注），
+     採「先標注、後 review-nlp 補修正」工作流（主上接受）。
 - **安全守則**：
   - **C1′ cloud allowlist（Oracle P1）**：refine 執行前校驗 `llm.provider` 為
     cloud provider（deepseek/openai/openrouter/gemini）；ollama/vllm/fake 跑
