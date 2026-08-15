@@ -218,3 +218,24 @@ T06 全線落地：dict identity seam（resolve_ner_dict_state 唯一注入 API 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 11: T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫）
+
+**Date**: 2026-08-15
+**Task**: T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T08 prepare-nlp-review 完成並 archive。內容：① fix-nlp 人工白名單命令（錨定消歧 segment+token index + 全書共享語境擴散，真書實錘美佳は 5 標 8 不標/杨辰同段 2 次）；② ora-1 高階審查修補輪（P1-1 _validate_fixes POS-only 硬限制 kind==pos、P1-2 anchor_token_index + --token-index + prompts 錨語、P2-1 book containment、P2-2 Text() markup 防護、P2-3 刪 _first_ngram_for_target + derive 不帶 comment + is_valid_ner_tag 公開、二輪 P1-a target slot 驗證、二輪 P1-b manual JSON 收斂至 ledger）；③ Phase 3.3 high-entropy spec 重寫（flow-diagrams 契約 3、T08 prd、meta design/implement、T06 prd）——主上原話 verbatim + 決策鏈 + 否決軌跡 + 代價 + 實錘出處，ora-1 語言認知學審查多輪通過；④ commit message 依語言認知學準則撰寫（git_commit_msg_1/2）。驗證：758 passed + 54 subtests、ruff clean、diff-check clean。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f1e0b51` | (see git log) |
+
+### Status
+
+[OK] **Completed**
