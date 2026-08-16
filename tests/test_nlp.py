@@ -653,7 +653,7 @@ class TestNlpConfigRunner(unittest.TestCase):
 
         class FakeHanLP:
             @staticmethod
-            def load(model_name):
+            def load(model_name, **kwargs):
                 loaded.append(model_name)
                 return _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
 
@@ -935,7 +935,7 @@ class TestEosSentenceProjection(unittest.TestCase):
             loaded: list[str] = []
 
             @staticmethod
-            def load(model_name):
+            def load(model_name, **kwargs):
                 FakeHanLP.loaded.append(model_name)
                 if model_name not in pipes:
                     raise RuntimeError(f"no fake model: {model_name}")
@@ -1149,7 +1149,7 @@ class TestEosSentenceProjection(unittest.TestCase):
 
         class FailingHanLP:
             @staticmethod
-            def load(model_name):
+            def load(model_name, **kwargs):
                 raise OSError("network down")
 
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})

@@ -788,7 +788,7 @@ def _raise_if_no_nlp_sidecar(store, config) -> None:
                 err_type = ev.get("error_type")
                 if err_type == "RuntimeError":
                     reason = (
-                        "未安裝 hanlp/torch：先執行 `uv sync --extra nlp`"
+                        "未安裝 hanlp/torch：先執行 `uv sync`"
                         "（或改用已安裝 hanlp 的 conda 環境）再重跑"
                     )
                 elif err_type == "UnsupportedLanguageError":

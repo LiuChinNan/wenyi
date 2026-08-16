@@ -18,6 +18,12 @@ dependencies = [
     "json-repair>=0.61,<1", # 仅用于 Reviewer 畸形 JSON 的本地修复
     "pypdf>=6.14.2",
     "google-genai>=2.13.0",
+    # prepare --nlp 的本機標註依賴（hanlp 2.1.x + torch）。2026-08-16 主上裁示：
+    # hanlp 移入主依賴（uv sync 直接裝，不再 --extra nlp）。
+    # transformers 必須 <5：5.x 移除 encode_plus，hanlp 2.1 的中文模型會 AttributeError（實測）。
+    "hanlp>=2.1,<3",
+    "transformers>=4.27,<5",
+    "torch>=2.0",
 ]
 
 [project.optional-dependencies]
@@ -26,13 +32,6 @@ pdf-output = [
 ]
 pdf-output-lite = [
     "fpdf2>=2.8.5",
-]
-# prepare --nlp 的本機標註依賴（hanlp 2.1.x + torch）。
-# transformers 必須 <5：5.x 移除 encode_plus，hanlp 2.1 的中文模型會 AttributeError（實測）。
-nlp = [
-    "hanlp>=2.1,<3",
-    "transformers>=4.27,<5",
-    "torch>=2.0",
 ]
 
 [dependency-groups]

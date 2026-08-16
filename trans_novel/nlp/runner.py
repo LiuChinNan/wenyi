@@ -30,6 +30,42 @@ _MODELS = {
     "ja": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
 }
 
+
+_HANLP_DEVICE_UNSET = object()
+#: device 偵測結果快取（防 torch 2.6.0 macOS 二次 import 崩潰，見 _hanlp_device）。
+_HANLP_DEVICE_CACHE: Any = _HANLP_DEVICE_UNSET
+
+
+def _hanlp_device() -> Any:
+    """回傳 HanLP 模型載入目標 device；MPS 可用時用 Apple GPU，否則 CPU。
+
+    2026-08-16 主上裁示：hanlp 要用 GPU。實錘：``hanlp.load`` 預設
+    ``devices=None`` 走 CPU（即使 MPS 可用）；傳字串 ``'mps'`` 被
+    ``TorchComponent.to`` 拒（``Unrecognized devices``）——須傳
+    ``torch.device('mps:0')`` 實例（``to()`` 的 ``isinstance(devices,
+    torch.device)`` 分支直接 ``self.model.to(devices)``，實測 device 變
+    ``mps:0`` 且推理正常）。MPS 不可用（無 Apple Silicon / torch 無
+    MPS build）→ 回 None（CPU fallback，HanLP 預設行為）。
+
+    實錘陷阱（2026-08-16）：torch 2.6.0 macOS 上，``mps.is_available()``
+    之後再次 ``import torch`` 會拋 ``function '_has_torch_function' already
+    has a docstring``（``torch.overrides._add_docstr`` 二次設定）——所以
+    device 偵測結果**模組級快取**，且偵測只做一次，避免二次 import。
+    """
+    global _HANLP_DEVICE_CACHE
+    if _HANLP_DEVICE_CACHE is not _HANLP_DEVICE_UNSET:
+        return _HANLP_DEVICE_CACHE
+    device = None
+    try:
+        import torch
+
+        if torch.backends.mps.is_available():
+            device = torch.device("mps:0")
+    except Exception:  # noqa: BLE001 — device 偵測失敗一律 CPU fallback，不炸管線
+        device = None
+    _HANLP_DEVICE_CACHE = device
+    return device
+
 #: 已知可用 MTL 模型白名單（覆寫驗證用）。
 _KNOWN_MODELS = {
     "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH",
@@ -406,7 +442,7 @@ class HanLPRunner:
                 self._eos_ready = False
                 return None
             try:
-                _PIPE_CACHE[cache_key] = hanlp.load(model_name)
+                _PIPE_CACHE[cache_key] = hanlp.load(model_name, devices=_hanlp_device())
             except Exception as error:  # noqa: BLE001 — 降級不中斷，單點失敗不影響 MTL
                 _LOGGER.warning("EOS 句分割模型載入失敗（%s）：%s", model_name, error)
                 self._eos_ready = False
@@ -517,7 +553,7 @@ class HanLPRunner:
                         "未安裝 hanlp/torch：prepare --nlp 需要 hanlp 2.1.x + torch"
                         "（模型已緩存在 ~/.hanlp）"
                     ) from error
-                pipe = hanlp.load(model_name)
+                pipe = hanlp.load(model_name, devices=_hanlp_device())
                 # T06 契約 3：載入後立即注入 NER/pos dict_tags（cache key 含
                 # dict 段 → 同 dict 的後續呼叫直接命中已注入的 pipe）。
                 self._inject_dict_tags(pipe)
@@ -556,7 +592,7 @@ class HanLPRunner:
                     "未安裝 hanlp/torch：prepare --nlp 需要 hanlp 2.1.x + torch"
                     "（模型已緩存在 ~/.hanlp）"
                 ) from error
-            pipe = hanlp.load(model_name)
+            pipe = hanlp.load(model_name, devices=_hanlp_device())
             if phase == "tok":
                 if self._tok_dict:
                     # dict_force 語意：key = 錯切 N-gram 原文子串，value = 期望切分
