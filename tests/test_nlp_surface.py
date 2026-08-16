@@ -5,11 +5,17 @@
 replace 渲染（D1/D3/D5）、``_BMESO_TAG_RE`` 自由 label 放寬（PERSON:FEMALE /
 BODY 實錘）。
 
-真書 fixtures（實驗書 ch4 型態 1-4 + ch10 seg56 三 NER）：
+**partial token 錨定（2026-08-16）**：segment_surface_spans 保真守則放寬
+（座標保守契約）——join(tok) != source 的錯切段（エピローグ標題缺結尾
+``】``）也能錨定；span 帶 ``surface_offset``（surface 在窗口 join 內的起始
+偏移）；render-only entry 直接對 source 找 occurrence。
+
+真書 fixtures（實驗書 ch4 型態 1-4 + ch10 seg56 三 NER + ch1 エピローグ標題）：
 - seg199 型態 1：``羽根/田``（surface 羽根田 拆成 2 token）
 - seg335 型態 1（同窗）：``羽根/田``
 - seg342 型態 3：``……羽根田``（單 token 內嵌 surface）＋ 型態 2：``羽根/田先生……``
 - seg379 型態 4：``羽根/田先生、す``
+- ch1 seg7 エピローグ標題（join != source，缺結尾 ``】``）：``\u3000与/野莉々/子ルー``
 """
 
 from __future__ import annotations
@@ -20,28 +26,124 @@ from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.nlp import refine
 
 # 真書 ch4 型態 1-4（join(tok) == source 實錘，45/29/26/40 逐字元成立）
-SEG199_SOURCE = "……俺は今までの学生生活で、羽根田先生のことを恋愛対象として見たことは一度としてなかった。"
+SEG199_SOURCE = (
+    "……俺は今までの学生生活で、羽根田先生のことを恋愛対象として見たことは一度としてなかった。"
+)
 SEG199_TOK = [
-    "…", "…", "俺", "は", "今", "ま", "で", "の", "学", "生生", "活", "で、",
-    "羽根", "田", "先", "生のこ", "とを", "恋", "愛対", "象", "とし", "て見",
-    "た", "こと", "は一", "度と", "し", "て", "な", "か", "った", "。", "",
+    "…",
+    "…",
+    "俺",
+    "は",
+    "今",
+    "ま",
+    "で",
+    "の",
+    "学",
+    "生生",
+    "活",
+    "で、",
+    "羽根",
+    "田",
+    "先",
+    "生のこ",
+    "とを",
+    "恋",
+    "愛対",
+    "象",
+    "とし",
+    "て見",
+    "た",
+    "こと",
+    "は一",
+    "度と",
+    "し",
+    "て",
+    "な",
+    "か",
+    "った",
+    "。",
+    "",
 ]
 SEG335_SOURCE = "「ああっ、気持ちいい……気持ちいいですっ、羽根田先生……」"
 SEG335_TOK = [
-    "「", "ああ", "っ", "、", "気持ち", "いい", "……", "気", "持", "ち", "い",
-    "いです", "っ、", "羽根", "田", "先", "生……", "」", "", "", "", "",
+    "「",
+    "ああ",
+    "っ",
+    "、",
+    "気持ち",
+    "いい",
+    "……",
+    "気",
+    "持",
+    "ち",
+    "い",
+    "いです",
+    "っ、",
+    "羽根",
+    "田",
+    "先",
+    "生……",
+    "」",
+    "",
+    "",
+    "",
+    "",
 ]
 SEG342_SOURCE = "「はあ、はあ、はあ……羽根田先生……羽根田先生……」"
 SEG342_TOK = [
-    "「", "はあ", "、", "はあ", "、", "はあ", "……羽根田", "先", "生……",
-    "羽根", "田先生……", "」", "", "", "", "", "",
+    "「",
+    "はあ",
+    "、",
+    "はあ",
+    "、",
+    "はあ",
+    "……羽根田",
+    "先",
+    "生……",
+    "羽根",
+    "田先生……",
+    "」",
+    "",
+    "",
+    "",
+    "",
+    "",
 ]
 SEG379_SOURCE = "「はあ、はあ、はあ、はあ……ああ……羽根田先生、すげえ気持ちよかった、です……」"
 SEG379_TOK = [
-    "「", "はあ", "、", "はあ", "、", "はあ", "、", "はあ", "……ああ…", "…",
-    "羽根", "田先生、す", "げ", "え気持", "ちよ", "か", "った、", "です…", "…」",
-    "", "", "", "", "",
+    "「",
+    "はあ",
+    "、",
+    "はあ",
+    "、",
+    "はあ",
+    "、",
+    "はあ",
+    "……ああ…",
+    "…",
+    "羽根",
+    "田先生、す",
+    "げ",
+    "え気持",
+    "ちよ",
+    "か",
+    "った、",
+    "です…",
+    "…」",
+    "",
+    "",
+    "",
+    "",
+    "",
 ]
+
+# エピローグ標題（ch1 seg7，join != source——HanLP 錯切缺結尾 ``】``、``ルート``
+# 切碎）：surface ``与野莉々子`` 的 minimal covering window =
+# ``['\u3000与', '野莉々', '子ルー']``，surface_offset = 1（``与`` 落在
+# ``\u3000与`` 的 partial 位置、``子`` 落在 ``子ルー`` 的 partial 位置）。
+EPILOGUE_SOURCE = "【エピローグ\u3000与野莉々子ルート】"
+EPILOGUE_TOK = ["【", "エピローグ", "\u3000与", "野莉々", "子ルー", "ト"]
+EPILOGUE_SURFACE = "与野莉々子"
 
 
 def _seg(index: int, source: str, tok: list[str]) -> tuple[Segment, dict]:
@@ -98,6 +200,7 @@ class TestSegmentSurfaceSpans(unittest.TestCase):
         self.assertEqual(spans[0]["start_tok"], 12)
         self.assertEqual(spans[0]["end_tok"], 13)
         self.assertEqual(spans[0]["offset"], 14)  # ……俺は今までの学生生活で、= 14 字元
+        self.assertEqual(spans[0]["surface_offset"], 0)  # 完整 token 型態（窗口首 token 開頭）
 
     def test_variant3_single_token_embedded(self):
         spans = refine.segment_surface_spans(SEG342_TOK, SEG342_SOURCE, "羽根田")
@@ -107,17 +210,72 @@ class TestSegmentSurfaceSpans(unittest.TestCase):
         self.assertEqual(spans[1]["window"], ["羽根", "田先生……"])
         self.assertEqual(spans[0]["offset"], 11)
         self.assertEqual(spans[1]["offset"], 18)
+        # 型態 3：surface 羽根田 在窗口 join（……羽根田）內偏移 2
+        self.assertEqual(spans[0]["surface_offset"], 2)
+        # 型態 2：surface 從窗口首 token 開頭
+        self.assertEqual(spans[1]["surface_offset"], 0)
 
     def test_variant4_two_tokens(self):
         spans = refine.segment_surface_spans(SEG379_TOK, SEG379_SOURCE, "羽根田")
         self.assertEqual(len(spans), 1)
         self.assertEqual(spans[0]["window"], ["羽根", "田先生、す"])
+        self.assertEqual(spans[0]["surface_offset"], 0)
 
-    def test_join_mismatch_returns_empty(self):
+    def test_alignable_mismatch_returns_span(self):
+        """可對齊 mismatch（缺的是 surface 後方）→ 成功回傳 span（partial 放寬）。
+
+        ``join(tok) == "羽根田"`` != source ``"羽根田先生"``，但 surface 結尾前
+        source/join 逐字元相等（缺的是 surface 後方 ``先生``）→ 接受。
+        """
+        spans = refine.segment_surface_spans(["羽根", "田"], "羽根田先生", "羽根田")
+        self.assertEqual(len(spans), 1)
+        self.assertEqual(spans[0]["window"], ["羽根", "田"])
+        self.assertEqual(spans[0]["surface_offset"], 0)
+
+    def test_non_alignable_mismatch_returns_empty(self):
+        """不可對齊 mismatch（surface 前方缺字）→ 安全回 []（座標保守契約）。
+
+        oracle 最小構造：source ``"XfooY"`` / tok ``["foo", "Y"]``——surface
+        ``foo`` 在 source 的 offset 1、在 join 的 offset 0，前方缺字 → 跳過。
+        """
         self.assertEqual(
-            refine.segment_surface_spans(["羽根", "田"], "羽根田先生", "羽根田"),
+            refine.segment_surface_spans(["foo", "Y"], "XfooY", "foo"),
             [],
         )
+
+    def test_epilogue_title_partial_span(self):
+        """エピローグ標題（join != source，缺結尾 ``】``）：partial 錨定成功。
+
+        surface ``与野莉々子`` 的 minimal covering window =
+        ``['\u3000与', '野莉々', '子ルー']``；surface_offset = 1（``与`` 落在
+        ``\u3000与`` 的 partial 位置、``子`` 落在 ``子ルー`` 的 partial 位置）。
+        """
+        spans = refine.segment_surface_spans(EPILOGUE_TOK, EPILOGUE_SOURCE, EPILOGUE_SURFACE)
+        self.assertEqual(len(spans), 1)
+        span = spans[0]
+        self.assertEqual(span["window"], ["\u3000与", "野莉々", "子ルー"])
+        self.assertEqual(span["start_tok"], 2)
+        self.assertEqual(span["end_tok"], 4)
+        self.assertEqual(span["offset"], 7)  # 【エピローグ　= 7 字元
+        self.assertEqual(span["surface_offset"], 1)
+        # 驗證：窗口 join 依 surface_offset 切片 == surface
+        joined = "".join(span["window"])
+        self.assertEqual(
+            joined[span["surface_offset"] : span["surface_offset"] + len(EPILOGUE_SURFACE)],
+            EPILOGUE_SURFACE,
+        )
+
+    def test_same_window_double_occurrence_keeps_offsets(self):
+        """同窗口雙 occurrence：單 token 含兩次 surface → 各自 span 保留 offset。"""
+        source = "与野莉々子与野莉々子"
+        spans = refine.segment_surface_spans(["与野莉々子与野莉々子"], source, "与野莉々子")
+        self.assertEqual(len(spans), 2)
+        self.assertEqual(spans[0]["offset"], 0)
+        self.assertEqual(spans[1]["offset"], 5)
+        # 兩次出現同窗口同 surface_offset（find 語義：surface 在窗口 join 內的位置）
+        self.assertEqual(spans[0]["surface_offset"], 0)
+        self.assertEqual(spans[1]["surface_offset"], 0)
+        self.assertEqual(spans[0]["window"], ["与野莉々子与野莉々子"])
 
     def test_empty_surface_returns_empty(self):
         self.assertEqual(refine.segment_surface_spans(SEG199_TOK, SEG199_SOURCE, ""), [])
@@ -172,7 +330,9 @@ class TestCollectSurfaceVariants(unittest.TestCase):
         )
 
     def test_skip_chapter_without_sidecar(self):
-        chapter = Chapter(index=0, segments=[_seg(0, "羽根田先生。", ["羽根", "田", "先生", "。"])[0]])
+        chapter = Chapter(
+            index=0, segments=[_seg(0, "羽根田先生。", ["羽根", "田", "先生", "。"])[0]]
+        )
         variants = refine.collect_surface_variants([chapter], [], "羽根田")
         self.assertEqual(variants, [])
 
@@ -180,6 +340,79 @@ class TestCollectSurfaceVariants(unittest.TestCase):
         chapter = Chapter(index=0, segments=[_seg(0, SEG199_SOURCE, SEG199_TOK)[0]])
         sidecars = [{"chapter": 0, "segments": [_seg(0, SEG199_SOURCE, SEG199_TOK)[1]]}]
         self.assertEqual(refine.collect_surface_variants([chapter], sidecars, "不存在"), [])
+
+    def test_partial_variant_keeps_surface_offset(self):
+        """エピローグ標題（join != source）：variant 帶 surface_offset = 1。"""
+        chapter = Chapter(index=1, segments=[_seg(7, EPILOGUE_SOURCE, EPILOGUE_TOK)[0]])
+        sidecars = [{"chapter": 1, "segments": [_seg(7, EPILOGUE_SOURCE, EPILOGUE_TOK)[1]]}]
+        variants = refine.collect_surface_variants([chapter], sidecars, EPILOGUE_SURFACE)
+        self.assertEqual(len(variants), 1)
+        self.assertEqual(variants[0]["tokens"], ["\u3000与", "野莉々", "子ルー"])
+        self.assertEqual(variants[0]["surface_offset"], 1)
+        self.assertTrue(variants[0]["is_partial"])  # 段級 join != source → render-only
+        self.assertEqual(
+            variants[0]["occurrences"],
+            [{"chapter": 1, "segment": 7, "occurrence": 1}],
+        )
+
+    def test_join_equal_variant_not_partial(self):
+        """join==source 型態（型態 1/3）is_partial=False——維持 dict_tags 既有
+        行為（判準是段級 join 錯切、非 surface_offset > 0，regression 防護）。"""
+        chapter = Chapter(
+            index=4,
+            segments=[
+                _seg(199, SEG199_SOURCE, SEG199_TOK)[0],
+                _seg(342, SEG342_SOURCE, SEG342_TOK)[0],
+            ],
+        )
+        sidecars = [
+            {
+                "chapter": 4,
+                "segments": [
+                    _seg(199, SEG199_SOURCE, SEG199_TOK)[1],
+                    _seg(342, SEG342_SOURCE, SEG342_TOK)[1],
+                ],
+            }
+        ]
+        variants = refine.collect_surface_variants([chapter], sidecars, "羽根田")
+        by_window = {tuple(v["tokens"]): v for v in variants}
+        # 型態 1：offset 0；型態 3：offset 2——皆 join==source → 非 partial
+        self.assertFalse(by_window[("羽根", "田")]["is_partial"])
+        self.assertFalse(by_window[("……羽根田",)]["is_partial"])
+
+    def test_offset_zero_partial_variant(self):
+        """錯切段 surface 恰從窗口首 token 開頭（offset=0）→ is_partial=True。
+
+        oracle 構造：source ``"foobarX"`` / tok ``["foo", "bar"]``——段 join
+        ``"foobar"`` != source（缺 surface 後方 ``X``），但 surface ``foobar``
+        從窗口首 token 開頭、surface_offset=0。offset=0 不該被當「完整 token
+        型態」——render-only 判準是段級 join 錯切。
+        """
+        chapter = Chapter(index=0, segments=[_seg(0, "foobarX", ["foo", "bar"])[0]])
+        sidecars = [{"chapter": 0, "segments": [_seg(0, "foobarX", ["foo", "bar"])[1]]}]
+        variants = refine.collect_surface_variants([chapter], sidecars, "foobar")
+        self.assertEqual(len(variants), 1)
+        self.assertEqual(variants[0]["tokens"], ["foo", "bar"])
+        self.assertEqual(variants[0]["surface_offset"], 0)
+        self.assertTrue(variants[0]["is_partial"])
+
+    def test_same_window_double_occurrence_single_variant(self):
+        """同窗口雙 occurrence：單 token 含兩次 surface → 同型態（同 tokens +
+        同 surface_offset）合併為一個 variant，occurrence 各自保留。"""
+        source = "与野莉々子与野莉々子"
+        chapter = Chapter(index=3, segments=[_seg(0, source, ["与野莉々子与野莉々子"])[0]])
+        sidecars = [{"chapter": 3, "segments": [_seg(0, source, ["与野莉々子与野莉々子"])[1]]}]
+        variants = refine.collect_surface_variants([chapter], sidecars, "与野莉々子")
+        self.assertEqual(len(variants), 1)
+        self.assertEqual(variants[0]["tokens"], ["与野莉々子与野莉々子"])
+        self.assertEqual(variants[0]["surface_offset"], 0)
+        self.assertEqual(
+            variants[0]["occurrences"],
+            [
+                {"chapter": 3, "segment": 0, "occurrence": 1},
+                {"chapter": 3, "segment": 0, "occurrence": 2},
+            ],
+        )
 
 
 class TestLocateSurfaceOccurrence(unittest.TestCase):
@@ -192,9 +425,7 @@ class TestLocateSurfaceOccurrence(unittest.TestCase):
         self.assertEqual(SEG199_SOURCE[off : off + 3], "羽根田")
 
     def test_variant3_single_token_embedded(self):
-        off = refine.locate_surface_occurrence(
-            SEG342_TOK, SEG342_SOURCE, ["……羽根田"], "羽根田", 1
-        )
+        off = refine.locate_surface_occurrence(SEG342_TOK, SEG342_SOURCE, ["……羽根田"], "羽根田", 1)
         self.assertEqual(off, 11)
 
     def test_occurrence_ordinal_disambiguates_same_segment(self):
@@ -216,20 +447,79 @@ class TestLocateSurfaceOccurrence(unittest.TestCase):
     def test_form_mismatch_returns_none(self):
         # 該次出現的窗口 != tokens（型態不符）→ None
         self.assertIsNone(
-            refine.locate_surface_occurrence(
-                SEG342_TOK, SEG342_SOURCE, ["羽根", "田"], "羽根田", 2
-            )
+            refine.locate_surface_occurrence(SEG342_TOK, SEG342_SOURCE, ["羽根", "田"], "羽根田", 2)
         )
 
     def test_join_mismatch_returns_none(self):
         self.assertIsNone(
-            refine.locate_surface_occurrence(["羽根", "田"], "羽根田先生", ["羽根", "田"], "羽根田", 1)
+            refine.locate_surface_occurrence(
+                ["羽根", "田"], "羽根田先生", ["羽根", "田"], "羽根田", 1
+            )
         )
 
     def test_surface_not_inside_tokens_returns_none(self):
         self.assertIsNone(
             refine.locate_surface_occurrence(
                 SEG199_TOK, SEG199_SOURCE, ["先", "生のこ"], "羽根田", 1
+            )
+        )
+
+    def test_partial_render_only_finds_by_source(self):
+        """partial/render-only（surface_offset 非 None）：直接對 source 找第
+        occurrence 次出現，不依賴 sidecar tokenization（join != source 也成功）。"""
+        off = refine.locate_surface_occurrence(
+            EPILOGUE_TOK,
+            EPILOGUE_SOURCE,
+            ["\u3000与", "野莉々", "子ルー"],
+            EPILOGUE_SURFACE,
+            1,
+            surface_offset=1,
+        )
+        self.assertEqual(off, 7)
+        self.assertEqual(EPILOGUE_SOURCE[off : off + len(EPILOGUE_SURFACE)], EPILOGUE_SURFACE)
+
+    def test_partial_render_only_occurrence_shortage_returns_none(self):
+        self.assertIsNone(
+            refine.locate_surface_occurrence(
+                EPILOGUE_TOK,
+                EPILOGUE_SOURCE,
+                ["\u3000与", "野莉々", "子ルー"],
+                EPILOGUE_SURFACE,
+                2,
+                surface_offset=1,
+            )
+        )
+
+    def test_partial_render_only_zero_occurrence_returns_none(self):
+        self.assertIsNone(
+            refine.locate_surface_occurrence(
+                EPILOGUE_TOK,
+                EPILOGUE_SOURCE,
+                ["\u3000与", "野莉々", "子ルー"],
+                EPILOGUE_SURFACE,
+                0,
+                surface_offset=1,
+            )
+        )
+
+    def test_partial_render_only_surface_missing_returns_none(self):
+        self.assertIsNone(
+            refine.locate_surface_occurrence(
+                EPILOGUE_TOK,
+                EPILOGUE_SOURCE,
+                ["\u3000与", "野莉々", "子ルー"],
+                "不存在",
+                1,
+                surface_offset=1,
+            )
+        )
+
+    def test_full_token_entry_ignores_surface_offset_none(self):
+        """surface_offset=None（完整 token entry）維持既有 tokens-form 行為：
+        join != source → None（即使 source 含 surface）。"""
+        self.assertIsNone(
+            refine.locate_surface_occurrence(
+                ["羽根", "田"], "羽根田先生", ["羽根", "田"], "羽根田", 1
             )
         )
 
@@ -266,11 +556,7 @@ class TestRenderSourceAnnotated(unittest.TestCase):
         )
         self.assertEqual(
             rendered,
-            "「はあ、はあ、はあ……"
-            f"{tagged1}"
-            "先生……"
-            f"{tagged2}"
-            "先生……」",
+            f"「はあ、はあ、はあ……{tagged1}先生……{tagged2}先生……」",
         )
 
     def test_reverse_assembly_no_offset_shift(self):
@@ -305,6 +591,24 @@ class TestRenderSourceAnnotated(unittest.TestCase):
 
     def test_empty_replacements_returns_source(self):
         self.assertEqual(refine.render_source_annotated("原文", []), "原文")
+
+    def test_epilogue_title_partial_render(self):
+        """エピローグ標題（partial）：渲染只包 surface ``与野莉々子``，不包
+        窗口其他字元（``\u3000`` / ``ルー``）；source 原樣保留。"""
+        off = refine.locate_surface_occurrence(
+            EPILOGUE_TOK,
+            EPILOGUE_SOURCE,
+            ["\u3000与", "野莉々", "子ルー"],
+            EPILOGUE_SURFACE,
+            1,
+            surface_offset=1,
+        )
+        assert off is not None
+        tagged = "<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>"
+        rendered = refine.render_source_annotated(
+            EPILOGUE_SOURCE, [(off, off + len(EPILOGUE_SURFACE), tagged)]
+        )
+        self.assertEqual(rendered, f"【エピローグ\u3000{tagged}ルート】")
 
 
 if __name__ == "__main__":

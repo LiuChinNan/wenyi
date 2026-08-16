@@ -232,9 +232,7 @@ def load_corrections(path: str) -> dict:
         raise ValueError("invalid_corrections:not_object")
     if "entries" in data:
         _write_legacy_migration(path, data)
-        raise ValueError(
-            "invalid_corrections:legacy_entries_requires_manual_migration"
-        )
+        raise ValueError("invalid_corrections:legacy_entries_requires_manual_migration")
     return _validate_corrections(data)
 
 
@@ -267,12 +265,21 @@ def ner_dict_tags_for_hanlp(corrections: dict) -> dict[tuple[str, ...], tuple[st
     ``{(前詞1, 前詞2, 秀一くん): (O, O, S-PERSON)}``——key/value 皆等長
     tuple，供 T06 注入 ``pipe.tasks["ner/..."].dict_tags``。
 
+    **render-only 過濾（2026-08-16 partial 錨定）**：帶 ``surface_offset``
+    的條目（partial entry，apply-nlp 渲染專用）**不進入 HanLP dict_tags**
+    ——dict_tags key 是完整 token 序列，注入後 HanLP 標的是整段錯切 token
+    （如 ``　与野莉々子ルー``），非精確 surface ``与野莉々子``，語意損失
+    （oracle P0）。corrections ``ner_dict_tags`` 恆無 surface_offset，
+    過濾只影響 manual dict ner 段（``resolve_dict_state`` 合流）。
+
     **逐條驗證 tokens/tags（共用 ``_validate_ner_tag_item``：非空、等長、字串，
     違規拋 ``invalid_ner_dict_tags:*``）、不落盤**（兩層 API：load 已嚴格校驗
     on-disk shape；此函式只做形狀轉換 + 逐條驗證）。
     """
     out: dict[tuple[str, ...], tuple[str, ...]] = {}
     for item in corrections.get("ner_dict_tags", []) or []:
+        if isinstance(item, dict) and item.get("surface_offset") is not None:
+            continue  # render-only（partial）：不進 HanLP dict_tags
         tokens, tags = _validate_ner_tag_item(item)
         out[tuple(tokens)] = tuple(tags)
     return out
@@ -397,8 +404,18 @@ def _validate_manual_ner_item(
       ``BODY``）——存在時須為非空字串；
     - ``occurrences``：全書錯切出現清單（主上裁示 B）——存在時須為
       ``[{chapter, segment, occurrence}]``；``occurrence`` 1 起（段內第 k
-      次 surface 出現）、去重。任一不符拋
-      ``ValueError("invalid_manual_dicts:ner_<reason>")``。
+      次 surface 出現）、去重；
+    - ``surface_offset``（2026-08-16 partial 錨定）：surface 在
+      ``"".join(tokens)`` 內的起始字元偏移——存在時須為非 bool 非負整數，
+      且 ``"".join(tokens)[off:off+len(surface)] == surface``（**唯一規則**，
+      取代 v1 begin/end 數學條件——v1 反例 ``tokens=["abcd"], surface="bc",
+      {begin:3,end:1}`` 可通過錯誤條件但切片倒置）；**有 surface_offset =
+      render-only entry**（不進 HanLP dict_tags，apply-nlp 直接對 source
+      找 occurrence 渲染）。
+
+    A2 fields（surface/label/occurrences）全有或全無；surface_offset 可選
+    （存在時須連同 surface/label/occurrences 齊全）。任一不符拋
+    ``ValueError("invalid_manual_dicts:ner_<reason>")``。
     """
     if not isinstance(item, dict):
         raise ValueError("invalid_manual_dicts:ner_not_object")
@@ -406,10 +423,23 @@ def _validate_manual_ner_item(
     surface = item.get("surface")
     label = item.get("label")
     occurrences = item.get("occurrences")
+    surface_offset = item.get("surface_offset")
     if surface is not None and (not isinstance(surface, str) or not surface):
         raise ValueError("invalid_manual_dicts:ner_surface")
     if label is not None and (not isinstance(label, str) or not label):
         raise ValueError("invalid_manual_dicts:ner_label")
+    if surface_offset is not None:
+        if (
+            isinstance(surface_offset, bool)
+            or not isinstance(surface_offset, int)
+            or surface_offset < 0
+        ):
+            raise ValueError("invalid_manual_dicts:ner_surface_offset")
+        if surface is None:
+            raise ValueError("invalid_manual_dicts:ner_a2_fields_incomplete")
+        joined = "".join(tokens)
+        if joined[surface_offset : surface_offset + len(surface)] != surface:
+            raise ValueError("invalid_manual_dicts:ner_surface_offset_mismatch")
     if occurrences is not None:
         if not isinstance(occurrences, list) or not occurrences:
             raise ValueError("invalid_manual_dicts:ner_occurrences")
@@ -515,6 +545,7 @@ def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
         if isinstance(surface, str) and surface and isinstance(occurrences, list) and occurrences:
             surfaces.add(surface)
     return surfaces
+
 
 def split_lexical_evidence(
     lexical_evidence: dict,
@@ -702,11 +733,7 @@ def upsert_pos(
             continue
         if confidence >= float(candidate.get("confidence", 0.0)):
             # 新條目勝：從候選移除重疊 occurrence
-            survived = [
-                occ
-                for occ in cand_occurrences
-                if _occurrence_key(occ) not in overlap
-            ]
+            survived = [occ for occ in cand_occurrences if _occurrence_key(occ) not in overlap]
             if survived:
                 candidate["occurrences"] = survived
                 candidate["comment"] = _append_comment(
@@ -834,10 +861,10 @@ def list_low_confidence(corrections: dict, threshold: float) -> list[dict]:
     ``confidence < threshold`` 判定——門檻調整後漏列/多列自然跟著走。
     """
     return [
-        entry
-        for entry in corrections.get("pos", [])
-        if entry.get("confidence", 0.0) < threshold
+        entry for entry in corrections.get("pos", []) if entry.get("confidence", 0.0) < threshold
     ]
+
+
 __all__ = [
     "LEGACY_NER_MIGRATION_FILE",
     "empty_corrections",

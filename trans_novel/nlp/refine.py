@@ -109,9 +109,7 @@ def _render_segment_lines(segments: list[dict]) -> str:
     return "\n\n".join(lines)
 
 
-def annotate_text_indices(
-    segments: list[dict], text_segment_indices: Sequence[int]
-) -> list[dict]:
+def annotate_text_indices(segments: list[dict], text_segment_indices: Sequence[int]) -> list[dict]:
     """為 sidecar segments 注入 ``text_index``（text_segments 過濾後序）。
 
     ``text_segment_indices`` 為章內非空段（``chapter.text_segments``）的
@@ -153,9 +151,7 @@ class PosNerRefiner(Agent):
         本方法維持既有簽名與回傳（``list[dict]`` = POS fixes），既有呼叫方
         （test_refine / test_nlp_real / 外部 API）不破。
         """
-        pos_fixes, _ = self.refine_chapter_with_ner(
-            chapter, sidecar, kinds, confidence_upper
-        )
+        pos_fixes, _ = self.refine_chapter_with_ner(chapter, sidecar, kinds, confidence_upper)
         return pos_fixes
 
     def refine_chapter_with_ner(
@@ -247,13 +243,9 @@ class PosNerRefiner(Agent):
                 continue  # 該批結構無效 → 捨棄整批（含 NER），不中斷
             if want_ner:
                 try:
-                    ner_items = validate_ner_dict_tag_items(
-                        data.get("ner_dict_tags", [])
-                    )
+                    ner_items = validate_ner_dict_tag_items(data.get("ner_dict_tags", []))
                     ner_entries.extend(
-                        derive_ner_dict_tag_entries(
-                            batch, ner_items, sidecars=context_sidecars
-                        )
+                        derive_ner_dict_tag_entries(batch, ner_items, sidecars=context_sidecars)
                     )
                 except RefineOutputError:
                     pass  # 該批 NER 結構無效 → 捨棄該批 NER，不中斷
@@ -390,9 +382,7 @@ def _ngram_window(tok: Sequence[str], i: int) -> tuple[list[str], str]:
     return [tok[i]] + list(tok[i + 1 : i + 3]), "suffix"
 
 
-def _first_occurrence(
-    segments: Sequence[dict], target: str
-) -> tuple[dict | None, int | None]:
+def _first_occurrence(segments: Sequence[dict], target: str) -> tuple[dict | None, int | None]:
     """在 segments 的 tok 序中找 target 首個出現，回傳 ``(segment, index)``。"""
     for seg in segments:
         tok = seg.get("tok") or []
@@ -523,18 +513,32 @@ def segment_surface_spans(
     source: str,
     surface: str,
 ) -> list[dict]:
-    """段內 surface 每次出現（A2，tokens-join 定位基礎）。
+    """段內 surface 每次出現（A2，tokens-join 定位基礎；partial 錨定 v2）。
 
-    **保真守則**：``"".join(tok) == source`` 才計算（逐字元成立）；不符 →
-    ``[]``（不靜默錯標）。每筆回傳
-    ``{"offset", "start_tok", "end_tok", "window"}``——window = **minimal
-    covering token 窗口**（``tok[start_tok:end_tok+1]``，surface 字元涵蓋
-    的連續 token；型態 3 的單 token 內嵌 surface（``……羽根田``）亦正確涵蓋，
-    型態 2/4（``田先生……`` / ``田先生、す``）則與型態 1（``田``）各成不同窗口
-    ——真書 ch4 型態 1-4 實錘）。
+    **保真守則（2026-08-16 partial 放寬）**：不再要求 ``"".join(tok) ==
+    source`` 嚴格相等才計算；改為**座標保守契約**——surface 每個出現要求
+    ``source[:surface_end] == "".join(tok)[:surface_end]``（surface 結尾前
+    source/join 逐字元相等）才接受。缺的是 surface 後方（エピローグ標題錯切
+    缺結尾 ``】``）可接受；surface 前方缺字/插字/替換 → 安全跳過該出現
+    （不靜默錯標）。每筆回傳
+    ``{"offset", "start_tok", "end_tok", "window", "surface_offset"}``：
+
+    - ``offset``：surface 在 source 的起始字元偏移；
+    - ``start_tok``/``end_tok``：minimal covering token 窗口
+      （``tok[start_tok:end_tok+1]``，surface 字元涵蓋的連續 token；型態 3
+      的單 token 內嵌 surface（``……羽根田``）亦正確涵蓋，型態 2/4
+      （``田先生……`` / ``田先生、す``）則與型態 1（``田``）各成不同窗口）；
+    - ``window``：實際錯切 token 序列；
+    - ``surface_offset``：surface 在 ``"".join(window)`` 內的起始字元偏移
+      （0 = 從窗口首 token 開頭；型態 1 ``羽根/田`` → 0、型態 3 ``……羽根田``
+      → 2、エピローグ ``\u3000与/野莉々/子ルー`` + surface ``与野莉々子`` → 1）。
+
+    真書 ch4 型態 1-4（join==source）與エピローグ標題（join != source，
+    缺結尾 ``】``）皆實錘。
     """
-    if not surface or "".join(tok) != source:
+    if not surface:
         return []
+    joined = "".join(tok)
     offsets: list[int] = []
     acc = 0
     for token in tok:
@@ -544,15 +548,22 @@ def segment_surface_spans(
     pos = source.find(surface)
     while pos != -1:
         end = pos + len(surface)
+        # 座標保守契約：surface 結尾前 source/join 逐字元相等（缺的是 surface
+        # 後方；前方缺字/插字/替換 → 跳過該出現，不靜默錯標）。
+        if source[:end] != joined[:end]:
+            pos = source.find(surface, end)
+            continue
         start_tok = _token_index_at(offsets, tok, pos)
         end_tok = _token_index_at(offsets, tok, end - 1)
         if start_tok is not None and end_tok is not None and start_tok <= end_tok:
+            window = list(tok[start_tok : end_tok + 1])
             spans.append(
                 {
                     "offset": pos,
                     "start_tok": start_tok,
                     "end_tok": end_tok,
-                    "window": list(tok[start_tok : end_tok + 1]),
+                    "window": window,
+                    "surface_offset": "".join(window).find(surface),
                 }
             )
         pos = source.find(surface, end)
@@ -567,23 +578,33 @@ def collect_surface_variants(
     """掃全書 surface 出現 → 逐型態彙總（fix-nlp ``--to`` 通道，主上裁示 B）。
 
     每型態 = 一個 minimal covering token 窗口（``tok[start_tok:end_tok+1]``，
-    **實際錯切 token 序列**）。回傳 ``[{tokens, occurrences}]``：
+    **實際錯切 token 序列**）+ partial 偏移。回傳 ``[{tokens, surface_offset,
+    is_partial, occurrences}]``：
 
     - ``tokens``：錯切窗口（dict_tags key 用實際錯切 token）；
+    - ``surface_offset``：surface 在 ``"".join(tokens)`` 內的起始字元偏移
+      （**型態分組 key 的一部分**——同 token 序列但不同 partial 偏移 →
+      不同型態，避免 ``\u3000与`` 的 partial ``与`` 與其他型態混淆）；
+    - ``is_partial``：該型態**任一出現所在段 ``"".join(tok) != source``**
+      （錯切段，如エピローグ標題缺結尾 ``】``）→ True。**render-only 判準
+      是段級 join 錯切、不是 surface_offset > 0**——型態 3 ``……羽根田``
+      （join==source 但 offset=2）is_partial=False，維持 dict_tags 既有
+      行為（flow-diagrams D2）；
     - ``occurrences``：該型態出現清單 ``[{chapter, segment, occurrence}]``
       ——``occurrence`` = 段內第 k 次 **surface 出現**（1 起，全 surface
       出現計序、非型態內計序；apply-nlp 以段內 surface 序號消歧，與
       fix-nlp 收集同一語意）。
 
-    保真：join(tok)==source 的段才列入；無 sidecar 章跳過；全書無出現
-    → ``[]``。回傳順序依 chapter → segment → 出現序，確定性。
+    保真：**座標保守契約**（surface 結尾前 source/join 逐字元相等）的段才
+    列入；無 sidecar 章跳過；全書無出現 → ``[]``。回傳順序依 chapter →
+    segment → 出現序，確定性。
     """
     sidecars_by_chapter = {
         sidecar.get("chapter"): sidecar
         for sidecar in sidecars
         if isinstance(sidecar, dict) and isinstance(sidecar.get("chapter"), int)
     }
-    groups: dict[tuple[str, ...], dict] = {}
+    groups: dict[tuple[tuple[str, ...], int], dict] = {}
     for chapter in chapters:
         sidecar = sidecars_by_chapter.get(chapter.index)
         if sidecar is None:
@@ -593,12 +614,23 @@ def collect_surface_variants(
             sidecar_seg = segs_by_index.get(seg.index)
             if sidecar_seg is None:
                 continue
-            spans = segment_surface_spans(
-                list(sidecar_seg.get("tok") or []), seg.source or "", surface
-            )
+            tok = list(sidecar_seg.get("tok") or [])
+            source = seg.source or ""
+            spans = segment_surface_spans(tok, source, surface)
+            is_partial = "".join(tok) != source
             for occurrence, span in enumerate(spans, start=1):
-                key = tuple(span["window"])
-                group = groups.setdefault(key, {"tokens": list(key), "occurrences": []})
+                key = (tuple(span["window"]), span["surface_offset"])
+                group = groups.setdefault(
+                    key,
+                    {
+                        "tokens": list(key[0]),
+                        "surface_offset": key[1],
+                        "is_partial": False,
+                        "occurrences": [],
+                    },
+                )
+                if is_partial:
+                    group["is_partial"] = True
                 group["occurrences"].append(
                     {
                         "chapter": chapter.index,
@@ -615,9 +647,19 @@ def locate_surface_occurrence(
     tokens: Sequence[str],
     surface: str,
     occurrence: int,
+    *,
+    surface_offset: int | None = None,
 ) -> int | None:
     """tokens-join length 定位（D2，apply-nlp 用）：回傳 abs_off 或 None。
 
+    **partial 渲染（2026-08-16，``surface_offset`` 非 None）**：render-only
+    entry 不依賴 sidecar tokenization（oracle P2：retokenization 後窗口
+    不匹配即跳過，即使 HanLP NER 已正確）——直接對 ``source`` 找第
+    ``occurrence`` 次 surface 出現（``source.find`` 序），``abs_off`` = 該次
+    出現位置，最後驗證 ``source[abs_off:abs_off+len(surface)] == surface``
+    （最終防線，保留）。
+
+    **完整 token entry（``surface_offset`` None）**：維持既有行為——
     1. 前置：``"".join(tok) == source``（保真守則，不符 → None）；
     2. 段內 surface 第 ``occurrence`` 次出現（1 起）；不足 → None
        （同段不足 occurrence 序號跳過，不靜默錯標）；
@@ -626,10 +668,21 @@ def locate_surface_occurrence(
        "".join(tokens).find(surface)``（tokens-join length，D2）；
     5. 驗證 ``src[abs_off:abs_off+len(surface)] == surface``，不符 → None。
     """
-    if not surface or "".join(tok) != source:
+    if not surface or occurrence < 1:
+        return None
+    if surface_offset is not None:
+        pos = -1
+        for _ in range(occurrence):
+            pos = source.find(surface, pos + 1)
+            if pos == -1:
+                return None
+        if source[pos : pos + len(surface)] != surface:
+            return None
+        return pos
+    if "".join(tok) != source:
         return None
     spans = segment_surface_spans(tok, source, surface)
-    if occurrence < 1 or occurrence > len(spans):
+    if occurrence > len(spans):
         return None
     span = spans[occurrence - 1]
     if list(span["window"]) != list(tokens):
@@ -716,10 +769,7 @@ def derive_ner_dict_tag_entries(
             continue  # target 不在該批任何段 tok → 跳過
         assert anchor_idx is not None  # 與 anchor_seg 同源回傳，非 None
         occurrence_count = sum(
-            1
-            for seg in segments
-            for token in (seg.get("tok") or [])
-            if token == target
+            1 for seg in segments for token in (seg.get("tok") or []) if token == target
         )
         if occurrence_count > 1:
             raise RefineOutputError("ner_target_ambiguous")
@@ -814,11 +864,7 @@ def apply_fixes(
             continue
         status = ledger.upsert_pos(
             corrections,
-            {
-                key: value
-                for key, value in entry.items()
-                if key != "kind"
-            },
+            {key: value for key, value in entry.items() if key != "kind"},
         )
         if status == "written":
             if entry.get("confidence", 0.0) >= confidence_upper:
@@ -826,9 +872,7 @@ def apply_fixes(
             else:
                 low_conf.append(entry)
     if mark_refined:
-        ledger.mark_refined(
-            corrections, chapter, kinds, source_digest=source_digest
-        )
+        ledger.mark_refined(corrections, chapter, kinds, source_digest=source_digest)
     return applied, low_conf
 
 
@@ -1034,9 +1078,7 @@ def apply_pos_overlay(
             for entry in corrections.get("pos", [])
             if entry.get("confidence", 0.0) >= threshold
         ]
-        pos_fixes = _pos_fixes_for_chapter(
-            {"pos": applied_entries}, chapter
-        )
+        pos_fixes = _pos_fixes_for_chapter({"pos": applied_entries}, chapter)
     else:
         pos_fixes = {}
     for seg in segments:

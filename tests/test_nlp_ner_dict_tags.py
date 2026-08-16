@@ -16,6 +16,8 @@ written/unchanged/conflict 三態、kinds 分流（review pos+ner / prepare pos�
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 
 from trans_novel.config import Config
@@ -113,9 +115,7 @@ class TestValidateNerDictTagItems(unittest.TestCase):
 
     def test_invalid_bmeso_tag_raises(self):
         with self.assertRaises(RefineOutputError) as ctx:
-            validate_ner_dict_tag_items(
-                [{"target": "秀一くん", "tags": ["O", "O", "WRONG"]}]
-            )
+            validate_ner_dict_tag_items([{"target": "秀一くん", "tags": ["O", "O", "WRONG"]}])
         self.assertEqual(ctx.exception.reason, "invalid_ner_tag")
 
     def test_all_o_raises(self):
@@ -386,9 +386,7 @@ class TestRefineChapterWithNer(unittest.TestCase):
             "conflict",
         )
         self.assertEqual(corrections["revision"], rev_after_write)
-        self.assertEqual(
-            corrections["ner_dict_tags"][0]["tags"], ["O", "O", "S-PERSON"]
-        )
+        self.assertEqual(corrections["ner_dict_tags"][0]["tags"], ["O", "O", "S-PERSON"])
         # 同 tokens 同 tags → unchanged（冪等，revision 不變）
         self.assertEqual(
             ledger.upsert_ner_dict_tag(corrections, tokens, ["O", "O", "S-PERSON"]),
@@ -398,9 +396,7 @@ class TestRefineChapterWithNer(unittest.TestCase):
 
     def test_annotate_text_indices_contract_kept(self):
         """T05 index 同構：sidecar 全量 segments 注入 text_index 後仍可用於 derivation。"""
-        annotated = annotate_text_indices(
-            _sidecar_segments(), [17, 18]
-        )
+        annotated = annotate_text_indices(_sidecar_segments(), [17, 18])
         self.assertEqual(annotated[0]["text_index"], 0)
         self.assertEqual(annotated[1]["text_index"], 1)
 
@@ -411,13 +407,9 @@ class TestNerZeroOverlay(unittest.TestCase):
         from trans_novel.nlp.refine import apply_pos_overlay
 
         corrections = ledger.empty_corrections()
-        ledger.upsert_ner_dict_tag(
-            corrections, ["の", "言葉", "秀一くん"], ["O", "O", "S-PERSON"]
-        )
+        ledger.upsert_ner_dict_tag(corrections, ["の", "言葉", "秀一くん"], ["O", "O", "S-PERSON"])
         sidecar = {"chapter": 3, "segments": _sidecar_segments()}
-        rebuilt = apply_pos_overlay(
-            sidecar, corrections, text_segment_indices=[17, 18]
-        )
+        rebuilt = apply_pos_overlay(sidecar, corrections, text_segment_indices=[17, 18])
         # overlay 不改 ner 欄位（無 NER overlay）；此處 raw sidecar ner 為空
         for seg in rebuilt["segments"]:
             self.assertEqual(seg.get("ner") or [], [])
@@ -435,9 +427,7 @@ class TestScanSharedContextNgrams(unittest.TestCase):
         return [
             {
                 "chapter": 0,
-                "segments": [
-                    {"index": i, "tok": list(tok)} for i, tok in enumerate(segments)
-                ],
+                "segments": [{"index": i, "tok": list(tok)} for i, tok in enumerate(segments)],
             }
         ]
 
@@ -496,17 +486,13 @@ class TestScanSharedContextNgrams(unittest.TestCase):
             ]
         )
         # 語義錨 → 只標語義兩處
-        semantic = scan_shared_context_ngrams(
-            sidecars, sidecars[0]["segments"][0], "未來"
-        )
+        semantic = scan_shared_context_ngrams(sidecars, sidecars[0]["segments"][0], "未來")
         self.assertEqual(
             [tuple(w) for w in semantic],
             [("明日", "は", "未來"), ("今年", "は", "未來")],
         )
         # 人名錨 → 只標人名兩處
-        person = scan_shared_context_ngrams(
-            sidecars, sidecars[0]["segments"][2], "未來"
-        )
+        person = scan_shared_context_ngrams(sidecars, sidecars[0]["segments"][2], "未來")
         self.assertEqual(
             [tuple(w) for w in person],
             [("僕", "の", "未來"), ("君", "の", "未來")],
@@ -641,6 +627,166 @@ class TestDeriveDiffusion(unittest.TestCase):
             [entry["tokens"] for entry in out],
             [["美佳", "は", "服"], ["美佳", "は", "彼女"]],
         )
+
+
+class TestManualDictPartialSurfaceOffset(unittest.TestCase):
+    """partial 錨定（2026-08-16）：surface_offset 驗證 + render-only 不進 dict_tags。
+
+    - 帶 surface_offset 的 manual ner 條目（partial entry）被
+      ``ner_dict_tags_for_hanlp`` / ``resolve_dict_state`` 過濾——不進 HanLP
+      dict_tags（oracle P0：dict_tags key 是完整錯切 token，注入後 HanLP 標的
+      是整段（如 ``　与野莉々子ルー``），非精確 surface（``与野莉々子``））；
+    - 無 surface_offset 的既有條目（含 A2 surface/label/occurrences）行為不變；
+    - schema：bool offset / 負值 / 越界 / slice 不等於 surface 均拒絕；舊 JSON
+      無 offset 正常載入。
+    """
+
+    @staticmethod
+    def _write_manual(d: str, data: dict) -> str:
+        path = os.path.join(d, "nlp_dict.manual.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return path
+
+    def _partial_entry(self, **overrides) -> dict:
+        entry = {
+            "tokens": ["\u3000与", "野莉々", "子ルー"],
+            "tags": ["B-PERSON:FEMALE", "M-PERSON:FEMALE", "E-PERSON:FEMALE"],
+            "surface": "与野莉々子",
+            "label": "PERSON:FEMALE",
+            "occurrences": [{"chapter": 1, "segment": 7, "occurrence": 1}],
+            "surface_offset": 1,
+        }
+        entry.update(overrides)
+        return entry
+
+    def test_partial_entry_filtered_from_dict_tags(self):
+        """帶 surface_offset 的 manual ner 條目不進入 dict_tags（render-only）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._write_manual(d, {"ner": [self._partial_entry()], "tok": [], "pos": []})
+            ner_dict_tags, tok_dict, pos_dict, identity = ledger.resolve_dict_state(
+                os.path.join(d, "corrections.json"), d
+            )
+        self.assertEqual(ner_dict_tags, {})
+        self.assertEqual(tok_dict, {})
+        self.assertEqual(pos_dict, {})
+        self.assertEqual(identity, "")  # 全空 → byte 相同（不失效既有 sidecar）
+
+    def test_full_entry_without_offset_still_in_dict_tags(self):
+        """無 surface_offset 的既有 A2 條目（join==source 型態）維持 dict_tags。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根", "田"],
+                            "tags": ["B-PERSON:FEMALE", "E-PERSON:FEMALE"],
+                            "surface": "羽根田",
+                            "label": "PERSON:FEMALE",
+                            "occurrences": [{"chapter": 4, "segment": 199, "occurrence": 1}],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            ner_dict_tags, _, _, _ = ledger.resolve_dict_state(
+                os.path.join(d, "corrections.json"), d
+            )
+        self.assertEqual(ner_dict_tags, {("羽根", "田"): ("B-PERSON:FEMALE", "E-PERSON:FEMALE")})
+
+    def test_ner_dict_tags_for_hanlp_filters_surface_offset(self):
+        """純函數層過濾：帶 surface_offset 條目跳過、無 offset 條目保留。"""
+        out = ledger.ner_dict_tags_for_hanlp(
+            {
+                "ner_dict_tags": [
+                    self._partial_entry(),
+                    {"tokens": ["秀一くん"], "tags": ["S-PERSON"]},
+                ]
+            }
+        )
+        self.assertEqual(out, {("秀一くん",): ("S-PERSON",)})
+
+    def test_old_json_without_offset_loads_fine(self):
+        """舊 JSON（無 surface_offset）正常載入（向後相容）。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根", "田"],
+                            "tags": ["B-PERSON", "E-PERSON"],
+                            "surface": "羽根田",
+                            "label": "PERSON",
+                            "occurrences": [{"chapter": 4, "segment": 199, "occurrence": 1}],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            manual = ledger.load_manual_dicts(path)
+        self.assertEqual(len(manual["ner"]), 1)
+        self.assertNotIn("surface_offset", manual["ner"][0])
+
+    def test_valid_partial_entry_roundtrip(self):
+        """合法 partial entry（surface_offset 切片 == surface）載入/寫入正常。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(d, {"ner": [self._partial_entry()], "tok": [], "pos": []})
+            manual = ledger.load_manual_dicts(path)
+            ledger.write_manual_dicts(path, manual)
+            manual2 = ledger.load_manual_dicts(path)
+        self.assertEqual(manual2["ner"][0]["surface_offset"], 1)
+
+    def test_bool_offset_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d, {"ner": [self._partial_entry(surface_offset=True)], "tok": [], "pos": []}
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_surface_offset", str(ctx.exception))
+
+    def test_negative_offset_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d, {"ner": [self._partial_entry(surface_offset=-1)], "tok": [], "pos": []}
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_surface_offset", str(ctx.exception))
+
+    def test_out_of_range_offset_rejected(self):
+        """越界（offset 超出窗口 join 長度）→ slice 不等於 surface → 拒絕。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d, {"ner": [self._partial_entry(surface_offset=99)], "tok": [], "pos": []}
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_surface_offset_mismatch", str(ctx.exception))
+
+    def test_slice_mismatch_rejected(self):
+        """slice 不等於 surface（offset 指向窗口內其他字元）→ 拒絕。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d, {"ner": [self._partial_entry(surface_offset=2)], "tok": [], "pos": []}
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_surface_offset_mismatch", str(ctx.exception))
+
+    def test_offset_without_surface_rejected(self):
+        """surface_offset 存在但缺 surface → A2 fields 不完整 → 拒絕。"""
+        with tempfile.TemporaryDirectory() as d:
+            entry = self._partial_entry()
+            del entry["surface"]
+            path = self._write_manual(d, {"ner": [entry], "tok": [], "pos": []})
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_a2_fields_incomplete", str(ctx.exception))
 
 
 if __name__ == "__main__":

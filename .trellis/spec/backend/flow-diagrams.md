@@ -538,6 +538,114 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
   → unchanged 並合併新 occurrences（apply-nlp 全標）；同 tokens 不同 tags →
   conflict 保留既有（manual-over-generated）。
 
+**partial 錨定（2026-08-16，task 08-16-fix-nlp-partial-token）**：
+
+join(tok) != source 的錯切段（エピローグ標題缺結尾 ``】`` 實錘）也能錨定
+與渲染。新增可選欄位：
+
+```json
+{"tokens": ["\u3000与", "野莉々", "子ルー"], "tags": ["B-PERSON:FEMALE", "M-PERSON:FEMALE", "E-PERSON:FEMALE"],
+ "surface": "与野莉々子", "label": "PERSON:FEMALE",
+ "occurrences": [{"chapter": 1, "segment": 7, "occurrence": 1}],
+ "surface_offset": 1}
+```
+
+- ``surface_offset``（int ≥ 0，可選）：surface 在 ``"".join(tokens)`` 內的
+  起始字元偏移（end = offset + len(surface) 推導，取代 v1 ``{begin,end}``）。
+  驗證器唯一規則：``"".join(tokens)[off:off+len(surface)] == surface``；
+  bool/負值/越界/切片不等 → ``invalid_manual_dicts:ner_surface_offset*``。
+  舊 JSON 無 offset 正常載入（向後相容）。
+- **有 surface_offset = render-only entry**：不進 HanLP dict_tags
+  （``ner_dict_tags_for_hanlp`` / ``resolve_dict_state`` 過濾，oracle P0——
+  dict_tags key 是完整錯切 token，注入後 HanLP 標整段非精確 surface）。
+  apply-nlp 渲染直接對 source 找第 occurrence 次 surface（``source.find``
+  序，不依賴 sidecar tokenization——retokenization 後窗口不匹配仍渲染）。
+- **render-only 判準 = 段級 ``"".join(tok) != source``（``is_partial`` 旗標，
+  非 surface_offset > 0）**：型態 3 ``……羽根田``（join==source 但 offset=2）
+  is_partial=False → 維持 dict_tags 既有行為（D2）；offset=0 的真 partial
+  （錯切段 surface 恰從窗口首 token 開頭）is_partial=True → 正確 render-only。
+- **entry identity = ``(tuple(tokens), surface_offset)``**（無 offset 視 0）：
+  collect 分組、CLI by_key、manual entry 共用。碰撞防護：既有無 offset 完整項
+  遇 offset=0 partial 同鍵 → 升級補 surface_offset（否則 partial 進 dict_tags
+  且渲染 join!=source 跳過）。
+- ``segment_surface_spans`` 保真放寬：**座標保守契約**——surface 每個出現要求
+  ``source[:surface_end] == "".join(tok)[:surface_end]``（surface 結尾前
+  source/join 逐字元相等）才接受；前方缺字/插字/替換 → 跳過該出現（不靜默
+  錯標）。span 帶 ``surface_offset``（窗口 join find 語義）。
+
+**partial 錨定 code-spec（7 段式，2026-08-16）**：
+
+1. **Scope / Trigger**：fix-nlp ``--to`` 掃描遇 join(tok) != source 錯切段
+   （エピローグ標題缺結尾 ``】``）原全書錨定失敗；需 partial 錨定 + render-only
+   渲染。改動層：refine（spans/variants/locate）、ledger（驗證器/dict_tags
+   過濾）、cli（fix-nlp 寫入端 / apply-nlp 渲染端）。
+
+2. **Signatures**：
+   - ``refine.segment_surface_spans(tok, source, surface) -> list[dict]``：
+     span 增 ``surface_offset``（窗口 join find 語義）
+   - ``refine.collect_surface_variants(chapters, sidecars, surface) ->
+     list[dict]``：variant 增 ``surface_offset`` + ``is_partial``（段級
+     ``"".join(tok) != source``）；分組 key = ``(tuple(window),
+     surface_offset)``
+   - ``refine.locate_surface_occurrence(tok, source, tokens, surface,
+     occurrence, *, surface_offset: int | None = None) -> int | None``：
+     offset 非 None → 直接對 source 找第 occurrence 次 surface（不依賴
+     sidecar tokenization），最終驗證 ``source[abs_off:...] == surface``
+   - ``ledger._validate_manual_ner_item(item)``：surface_offset 校驗
+   - ``ledger.ner_dict_tags_for_hanlp(corrections)``：帶 surface_offset
+     條目過濾（render-only 不進 dict_tags）
+   - ``cli._fix_nlp_ner``：by_key = ``(tuple(tokens), surface_offset)``；
+     ``variant["is_partial"]`` → entry 帶 surface_offset
+   - ``cli._apply_nlp_impl``：渲染端傳 ``surface_offset=entry.get(...)``
+
+3. **Contracts**：見上 JSON shape——``surface_offset``（int ≥ 0，可選）=
+   surface 在 ``"".join(tokens)`` 內起始偏移；有 offset = render-only（不進
+   dict_tags、渲染走 source.find）；無 offset = 既有 dict_tags 行為。
+   entry identity = ``(tuple(tokens), surface_offset)``（無 offset 視 0）。
+
+4. **Validation & Error Matrix**：
+   - ``surface_offset`` 非 int（含 bool）→ ``invalid_manual_dicts:ner_surface_offset``
+   - ``surface_offset < 0`` → 同上
+   - 有 offset 但缺 surface → ``invalid_manual_dicts:ner_a2_fields_incomplete``
+   - ``"".join(tokens)[off:off+len(surface)] != surface`` →
+     ``invalid_manual_dicts:ner_surface_offset_mismatch``
+   - 無 offset（舊 JSON）→ 正常載入（向後相容）
+   - ``segment_surface_spans``：前方缺字/插字/替換（座標保守契約不成立）→
+     跳過該出現（不靜默錯標）
+
+5. **Good/Base/Bad Cases**：
+   - Good：エピローグ ``【エピローグ　与野莉々子ルート】``（tok 錯切缺 ``】``）
+     → span ``["\u3000与","野莉々","子ルー"]`` offset=1 → entry 帶
+     surface_offset=1 → apply-nlp 渲染 ``<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>``
+   - Base：型態 3 ``……羽根田``（join==source，offset=2）→ is_partial=False
+     → 不帶 surface_offset → 維持 dict_tags（flow-diagrams D2）
+   - Bad：錯切段 surface 恰從窗口首 token 開頭（offset=0，如 ``foobarX`` /
+     ``["foo","bar"]``）→ 若以 offset>0 判 render-only 會漏判 → 進 dict_tags
+     且渲染 join!=source 跳過；正確判準 = is_partial（段級 join 錯切）
+
+6. **Tests Required**：
+   - ``test_nlp_surface.py``：partial span（window/start_tok/end_tok/offset/
+     surface_offset）、可對齊 mismatch 成功、不可對齊 mismatch 回 []、
+     同窗口雙 occurrence、is_partial 判準（join==source False / offset=0
+     partial True）
+   - ``test_nlp_ner_dict_tags.py``：partial entry 被 ``resolve_dict_state`` /
+     ``ner_dict_tags_for_hanlp`` 過濾；無 offset 既有條目維持 dict_tags；
+     舊 JSON 無 offset 正常載入
+   - ``test_cli.py``：fix-nlp partial 寫入（entry 帶 surface_offset +
+     occurrences）、型態 3 不帶 surface_offset（regression 防護）、
+     offset=0 partial 端到端渲染、碰撞升級（既有無 offset 完整項遇 offset=0
+     partial 同鍵 → 補 surface_offset）、apply-nlp source 不覆寫
+
+7. **Wrong vs Correct**：
+   - Wrong：``if variant.get("surface_offset", 0) > 0: entry["surface_offset"]
+     = ...``——offset 值充當 render-only 旗標；型態 3（offset=2）被誤判
+     partial → 濾出 dict_tags（regression）；offset=0 真 partial 漏判 →
+     進 dict_tags 且渲染跳過
+   - Correct：``if variant.get("is_partial"): entry["surface_offset"] =
+     variant["surface_offset"]``——判準 = 段級 ``"".join(tok) != source``
+     （collect_surface_variants 產 is_partial 旗標）；型態 3 保留 dict_tags、
+     offset=0 partial 正確 render-only；碰撞時升級補 surface_offset
+
 **reviewed 判定 A 案（主上裁示 2026-08-16）**：
 
 - **nlp.json 形狀不改**（真書實錘：ner 條目 100% list 形狀

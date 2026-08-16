@@ -878,7 +878,7 @@ def _make_nlp_store(d: str):
                 {"index": 1, "tok": ["ペニス", "が"], "pos": ["NN", "P"], "ner": []},
             ],
             "lexical_evidence": {"nouns": [], "entities": []},
-        }
+        },
     )
     return store
 
@@ -906,9 +906,7 @@ class TestNlpCliCommands(unittest.TestCase):
             return hashlib.sha256(f.read()).hexdigest()
 
     def test_prepare_nlp_command_runs_refine_flow(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
@@ -946,9 +944,7 @@ class TestNlpCliCommands(unittest.TestCase):
         skip，prepare-nlp 卻 exit 0「处理 0 章」。此測試鎖定新行為——
         prepare-nlp 是顯式 NLP 命令，零 sidecar 產出即失敗。
         """
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
@@ -1016,9 +1012,7 @@ class TestNlpCliCommands(unittest.TestCase):
         S-3（2026-08-15）：fake provider 成功路徑——不 gate 之餘命令仍完整跑完
         refine（成功完成訊息出現），非被拒/空跑。
         """
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
@@ -1079,9 +1073,7 @@ class TestNlpCliCommands(unittest.TestCase):
                 first_calls = calls["n"]
                 self.assertGreaterEqual(first_calls, 1)
                 corrections = ledger.load_corrections(store.nlp_corrections_path)
-                self.assertTrue(
-                    ledger.is_refined(corrections, 0, ["pos"], source_digest="abc")
-                )
+                self.assertTrue(ledger.is_refined(corrections, 0, ["pos"], source_digest="abc"))
                 # 第二次：無 --force → refined 命中 → 跳過 LLM
                 result2 = CliRunner().invoke(app, ["prepare-nlp", src])
                 self.assertEqual(result2.exit_code, 0, result2.output)
@@ -1093,9 +1085,7 @@ class TestNlpCliCommands(unittest.TestCase):
                 self.assertGreater(calls["n"], first_calls)
 
     def test_review_nlp_full_book_flow(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
@@ -1112,9 +1102,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("处理 1 章", result.output)
 
     def test_review_nlp_applies_fixes_and_keeps_sidecar_readonly(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
 
         def handler(messages, tier, json_mode):
             return json.dumps(
@@ -1165,9 +1153,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertEqual(self._chapter_digest(store), chapter_before)
 
     def test_review_nlp_sentence_scope(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         client = FakeClient(handler=lambda m, t, j: '{"pos_fixes": []}')
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
@@ -1184,9 +1170,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("处理 1 章", result.output)
 
     def test_review_nlp_invalid_sentence_format(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -1201,9 +1185,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("格式須為", result.output)
 
     def test_review_nlp_sentence_chapter_conflict(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -1218,9 +1200,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("衝突", result.output)
 
     def test_review_nlp_sentence_paragraph_conflict(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -1235,9 +1215,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("不能同時", result.output)
 
     def test_review_nlp_show_low(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
@@ -1269,9 +1247,7 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertIn("confidence 0.5", result.output)
 
     def test_review_nlp_no_progress(self):
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             from trans_novel.pipeline.runstore import RunStore
@@ -1288,9 +1264,7 @@ class TestNlpCliCommands(unittest.TestCase):
     def test_review_nlp_converges_revision_unchanged(self):
         """收斂（RD-6）：第一輪套用修正（revision+1）；第二輪無新修正 →
         revision 不變 → 停止（no-progress 語意的 revision 層面）。"""
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         calls = {"n": 0}
 
         def handler(messages, tier, json_mode):
@@ -1362,7 +1336,10 @@ def _make_fix_nlp_store(d: str, book: str = "book"):
                 ),
                 Segment(index=335, source="「ああっ、気持ちいい……気持ちいいですっ、羽根田先生……」"),
                 Segment(index=342, source="「はあ、はあ、はあ……羽根田先生……羽根田先生……」"),
-                Segment(index=379, source="「はあ、はあ、はあ、はあ……ああ……羽根田先生、すげえ気持ちよかった、です……」"),
+                Segment(
+                    index=379,
+                    source="「はあ、はあ、はあ、はあ……ああ……羽根田先生、すげえ気持ちよかった、です……」",
+                ),
                 Segment(index=400, source="秀一が来た。"),
             ],
         )
@@ -1387,36 +1364,126 @@ def _make_fix_nlp_store(d: str, book: str = "book"):
                 {
                     "index": 199,
                     "tok": [
-                        "…", "…", "俺", "は", "今", "ま", "で", "の", "学", "生生", "活", "で、",
-                        "羽根", "田", "先", "生のこ", "とを", "恋", "愛対", "象", "とし", "て見",
-                        "た", "こと", "は一", "度と", "し", "て", "な", "か", "った", "。", "",
+                        "…",
+                        "…",
+                        "俺",
+                        "は",
+                        "今",
+                        "ま",
+                        "で",
+                        "の",
+                        "学",
+                        "生生",
+                        "活",
+                        "で、",
+                        "羽根",
+                        "田",
+                        "先",
+                        "生のこ",
+                        "とを",
+                        "恋",
+                        "愛対",
+                        "象",
+                        "とし",
+                        "て見",
+                        "た",
+                        "こと",
+                        "は一",
+                        "度と",
+                        "し",
+                        "て",
+                        "な",
+                        "か",
+                        "った",
+                        "。",
+                        "",
                     ],
-                    "pos": [], "ner": [["生のこ", "PERSON", 15, 16]],
+                    "pos": [],
+                    "ner": [["生のこ", "PERSON", 15, 16]],
                 },
                 {
                     "index": 335,
                     "tok": [
-                        "「", "ああ", "っ", "、", "気持ち", "いい", "……", "気", "持", "ち", "い",
-                        "いです", "っ、", "羽根", "田", "先", "生……", "」", "", "", "", "",
+                        "「",
+                        "ああ",
+                        "っ",
+                        "、",
+                        "気持ち",
+                        "いい",
+                        "……",
+                        "気",
+                        "持",
+                        "ち",
+                        "い",
+                        "いです",
+                        "っ、",
+                        "羽根",
+                        "田",
+                        "先",
+                        "生……",
+                        "」",
+                        "",
+                        "",
+                        "",
+                        "",
                     ],
-                    "pos": [], "ner": [],
+                    "pos": [],
+                    "ner": [],
                 },
                 {
                     "index": 342,
                     "tok": [
-                        "「", "はあ", "、", "はあ", "、", "はあ", "……羽根田", "先", "生……",
-                        "羽根", "田先生……", "」", "", "", "", "", "",
+                        "「",
+                        "はあ",
+                        "、",
+                        "はあ",
+                        "、",
+                        "はあ",
+                        "……羽根田",
+                        "先",
+                        "生……",
+                        "羽根",
+                        "田先生……",
+                        "」",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
                     ],
-                    "pos": [], "ner": [],
+                    "pos": [],
+                    "ner": [],
                 },
                 {
                     "index": 379,
                     "tok": [
-                        "「", "はあ", "、", "はあ", "、", "はあ", "、", "はあ", "……ああ…", "…",
-                        "羽根", "田先生、す", "げ", "え気持", "ちよ", "か", "った、", "です…", "…」",
-                        "", "", "", "", "",
+                        "「",
+                        "はあ",
+                        "、",
+                        "はあ",
+                        "、",
+                        "はあ",
+                        "、",
+                        "はあ",
+                        "……ああ…",
+                        "…",
+                        "羽根",
+                        "田先生、す",
+                        "げ",
+                        "え気持",
+                        "ちよ",
+                        "か",
+                        "った、",
+                        "です…",
+                        "…」",
+                        "",
+                        "",
+                        "",
+                        "",
+                        "",
                     ],
-                    "pos": [], "ner": [],
+                    "pos": [],
+                    "ner": [],
                 },
                 {"index": 400, "tok": ["秀一", "が", "来た", "。"], "pos": [], "ner": []},
             ],
@@ -1424,7 +1491,7 @@ def _make_fix_nlp_store(d: str, book: str = "book"):
                 "entities": [{"surface": "羽根田", "label": "PERSON", "occurrence_count": 4}],
                 "nouns": [{"surface": "羽根田", "occurrence_count": 4}],
             },
-        }
+        },
     )
     return store
 
@@ -1460,6 +1527,124 @@ def _make_fix_nlp_zh_store(d: str, book: str = "zhbook"):
             "source_digest": "abc",
             "segments": [{"index": 0, "tok": ["商品", "和服", "务行业"], "pos": [], "ner": []}],
             "lexical_evidence": {"nouns": [], "entities": []},
+        },
+    )
+    return store
+
+
+def _make_fix_nlp_partial_store(d: str, book: str = "partialbook"):
+    """partial 錨定測試用：エピローグ標題（join != source，缺結尾 ``】``）。
+
+    ch1 seg6/seg7 為エピローグ標題段——HanLP tok 錯切（``ルート`` 切碎、缺
+    ``】`` token），``"".join(tok) != source``；surface ``与野莉々子`` /
+    ``柊木静音`` 的 minimal covering window 帶 partial 偏移（surface_offset=1）。
+    """
+    from trans_novel.ingest.models import Chapter, Segment
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", book))
+    store.save_chapter(
+        Chapter(
+            index=1,
+            title="エピローグ",
+            segments=[
+                Segment(index=6, source="【エピローグ\u3000柊木静音ルート】"),
+                Segment(index=7, source="【エピローグ\u3000与野莉々子ルート】"),
+                Segment(index=8, source="与野莉々子は微笑んだ。"),
+            ],
+        )
+    )
+    store.save_manifest(
+        {
+            "title": "partial 測試",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [{"index": 1, "title": "エピローグ", "status": "done"}],
+        }
+    )
+    store.save_nlp_chapter(
+        1,
+        {
+            "chapter": 1,
+            "source_lang": "ja",
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {
+                    "index": 6,
+                    "tok": ["【", "エピローグ", "\u3000柊", "木静", "音ルー", "ト"],
+                    "pos": [],
+                    "ner": [],
+                },
+                {
+                    "index": 7,
+                    "tok": ["【", "エピローグ", "\u3000与", "野莉々", "子ルー", "ト"],
+                    "pos": [],
+                    "ner": [],
+                },
+                {
+                    "index": 8,
+                    "tok": ["与野莉々", "子", "は", "微笑", "んだ", "。"],
+                    "pos": [],
+                    "ner": [],
+                },
+            ],
+            "lexical_evidence": {
+                "entities": [{"surface": "与野莉々子", "label": "PERSON", "occurrence_count": 2}],
+                "nouns": [{"surface": "与野莉々子", "occurrence_count": 2}],
+            },
+        },
+    )
+    return store
+
+
+def _make_fix_nlp_offset0_partial_store(d: str, book: str = "offset0book"):
+    """offset=0 partial 案例：錯切段 surface 恰從窗口首 token 開頭。
+
+    ch2 seg0：source ``"foobarX"`` / tok ``["foo", "bar"]``——段 join
+    ``"foobar"`` != source（缺 surface 後方 ``X``），但 surface ``foobar``
+    從窗口首 token 開頭、surface_offset=0。render-only 判準是段級 join
+    錯切（is_partial=True）、非 offset>0（2026-08-16 修正）。
+
+    ch2 seg1：source ``"foobar"`` / tok ``["foo", "bar"]``——join==source
+    完整段（同窗口同 offset=0）——與 seg0 構成「既有無 offset 完整項 vs
+    offset=0 partial 同鍵碰撞」案例（復審 2026-08-16）。
+    """
+    from trans_novel.ingest.models import Chapter, Segment
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", book))
+    store.save_chapter(
+        Chapter(
+            index=2,
+            title="測試",
+            segments=[
+                Segment(index=0, source="foobarX"),
+                Segment(index=1, source="foobar"),
+            ],
+        )
+    )
+    store.save_manifest(
+        {
+            "title": "offset0 測試",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [{"index": 2, "title": "測試", "status": "done"}],
+        }
+    )
+    store.save_nlp_chapter(
+        2,
+        {
+            "chapter": 2,
+            "source_lang": "ja",
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {"index": 0, "tok": ["foo", "bar"], "pos": [], "ner": []},
+                {"index": 1, "tok": ["foo", "bar"], "pos": [], "ner": []},
+            ],
         },
     )
     return store
@@ -1521,6 +1706,11 @@ class TestFixNlpCommand(unittest.TestCase):
             )
             # 型態 3（……羽根田）S tag
             self.assertEqual(by_key[("……羽根田",)]["tags"], ["S-PERSON:FEMALE"])
+            # 型態 3（join==source，surface_offset=2）不帶 surface_offset——
+            # 維持既有 dict_tags 行為（flow-diagrams D2；判準是段級 join
+            # 錯切、非 offset>0，regression 防護 2026-08-16）
+            self.assertNotIn("surface_offset", by_key[("……羽根田",)])
+            self.assertNotIn("surface_offset", by_key[("羽根", "田")])
             # csv 全書錯切出現（5 個出現：199/335/342×2/379）
             csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
             self.assertTrue(os.path.isfile(csv_path))
@@ -1539,22 +1729,85 @@ class TestFixNlpCommand(unittest.TestCase):
         """自由 label（BODY）寫入生效（_BMESO_TAG_RE 放寬）。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/342/6", "--to", "羽根田", "--tag", "BODY"
-            )
+            result = self._invoke(d, "--idx", "0/342/6", "--to", "羽根田", "--tag", "BODY")
             self.assertEqual(result.exit_code, 0, result.output)
             manual = self._manual(store)
             by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
             self.assertEqual(by_key[("……羽根田",)]["tags"], ["S-BODY"])
             self.assertEqual(by_key[("……羽根田",)]["label"], "BODY")
 
+    def test_fix_nlp_partial_epilogue_title_write(self):
+        """エピローグ標題（join != source）：partial 錨定成功，entry 帶 surface_offset。
+
+        ``--idx 1/7/2`` 錨 token ``\u3000与``（落在 ``与野莉々子`` 的 minimal
+        covering window 內）；型態帶 surface_offset=1（render-only entry）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_partial_store(d)
+            result = self._invoke(
+                d,
+                "--idx",
+                "1/7/2",
+                "--to",
+                "与野莉々子",
+                "--tag",
+                "PERSON:FEMALE",
+                book="partialbook",
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            manual = self._manual(store)
+            by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
+            self.assertEqual(
+                set(by_key),
+                {
+                    ("\u3000与", "野莉々", "子ルー"),
+                    ("与野莉々", "子"),
+                },
+            )
+            entry = by_key[("\u3000与", "野莉々", "子ルー")]
+            self.assertEqual(
+                entry["tags"], ["B-PERSON:FEMALE", "M-PERSON:FEMALE", "E-PERSON:FEMALE"]
+            )
+            self.assertEqual(entry["surface"], "与野莉々子")
+            self.assertEqual(entry["surface_offset"], 1)
+            self.assertEqual(
+                entry["occurrences"],
+                [{"chapter": 1, "segment": 7, "occurrence": 1}],
+            )
+            # join==source 型態（与野莉々/子）不帶 surface_offset（既有 dict_tags 行為）
+            full = by_key[("与野莉々", "子")]
+            self.assertNotIn("surface_offset", full)
+            self.assertEqual(
+                full["occurrences"],
+                [{"chapter": 1, "segment": 8, "occurrence": 1}],
+            )
+
+    def test_fix_nlp_partial_epilogue_other_name(self):
+        """柊木静音 同理可錨定（--idx 1/6/2 或等效）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_partial_store(d)
+            result = self._invoke(
+                d,
+                "--idx",
+                "1/6/2",
+                "--to",
+                "柊木静音",
+                "--tag",
+                "PERSON:FEMALE",
+                book="partialbook",
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            manual = self._manual(store)
+            by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
+            entry = by_key[("\u3000柊", "木静", "音ルー")]
+            self.assertEqual(entry["surface"], "柊木静音")
+            self.assertEqual(entry["surface_offset"], 1)
+
     def test_fix_nlp_idx_format_error(self):
         """--idx 格式非法 → Exit 2。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/199", "--to", "羽根田", "--tag", "PERSON"
-            )
+            result = self._invoke(d, "--idx", "0/199", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("--idx", result.output)
 
@@ -1562,9 +1815,7 @@ class TestFixNlpCommand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
             os.remove(store.nlp_path(0))
-            result = self._invoke(
-                d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON"
-            )
+            result = self._invoke(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("無 nlp sidecar", result.output)
 
@@ -1572,18 +1823,14 @@ class TestFixNlpCommand(unittest.TestCase):
         """錨 token 不在 surface 的錯切窗口內 → Exit 2（錨未命中）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/199/2", "--to", "羽根田", "--tag", "PERSON"
-            )
+            result = self._invoke(d, "--idx", "0/199/2", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("錯切窗口", result.output)
 
     def test_fix_nlp_surface_not_in_anchor_segment(self):
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/400/0", "--to", "羽根田", "--tag", "PERSON"
-            )
+            result = self._invoke(d, "--idx", "0/400/0", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("錯切窗口", result.output)
 
@@ -1591,9 +1838,7 @@ class TestFixNlpCommand(unittest.TestCase):
         """--tag 含空格（非 [A-Za-z0-9_:]）→ Exit 2（label 非法）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "BAD TAG"
-            )
+            result = self._invoke(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "BAD TAG")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("label", result.output)
 
@@ -1665,9 +1910,7 @@ class TestFixNlpCommand(unittest.TestCase):
             )
             self.assertEqual(result.exit_code, 0, result.output)
             manual = self._manual(store)
-            entry = next(
-                item for item in manual["ner"] if tuple(item["tokens"]) == ("羽根", "田")
-            )
+            entry = next(item for item in manual["ner"] if tuple(item["tokens"]) == ("羽根", "田"))
             self.assertEqual(
                 entry["occurrences"],
                 [
@@ -1689,9 +1932,7 @@ class TestFixNlpCommand(unittest.TestCase):
     def test_fix_nlp_ja_pos_channel_removed(self):
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(
-                d, "--idx", "0/199/12", "--pos", "羽根田", "--tag", "NN"
-            )
+            result = self._invoke(d, "--idx", "0/199/12", "--pos", "羽根田", "--tag", "NN")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("已移除", result.output)
 
@@ -1701,7 +1942,12 @@ class TestFixNlpCommand(unittest.TestCase):
             store = _make_fix_nlp_zh_store(d)
             result = self._invoke(
                 d,
-                "--idx", "0/0/0", "--tok", "和服", "--split", "和,服",
+                "--idx",
+                "0/0/0",
+                "--tok",
+                "和服",
+                "--split",
+                "和,服",
                 book="zhbook",
             )
             self.assertEqual(result.exit_code, 0, result.output)
@@ -1713,7 +1959,12 @@ class TestFixNlpCommand(unittest.TestCase):
             store = _make_fix_nlp_zh_store(d)
             result = self._invoke(
                 d,
-                "--idx", "0/0/0", "--pos", "商品", "--tag", "NN",
+                "--idx",
+                "0/0/0",
+                "--pos",
+                "商品",
+                "--tag",
+                "NN",
                 book="zhbook",
             )
             self.assertEqual(result.exit_code, 0, result.output)
@@ -1762,7 +2013,12 @@ class TestFixNlpCommand(unittest.TestCase):
             _make_fix_nlp_store(d)
             result = self._invoke(
                 d,
-                "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON",
+                "--idx",
+                "0/199/12",
+                "--to",
+                "羽根田",
+                "--tag",
+                "PERSON",
                 book="..",
             )
             self.assertEqual(result.exit_code, 2, result.output)
@@ -1786,9 +2042,7 @@ class TestFixNlpCommand(unittest.TestCase):
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(manual_path, {"ner": [{}], "tok": [], "pos": []})
-            result = self._invoke(
-                d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON"
-            )
+            result = self._invoke(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 1, result.output)
             self.assertIn("错误", result.output)
 
@@ -1851,7 +2105,135 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg400 = next(s for s in chapter.segments if s.index == 400)
             self.assertIsNone(seg400.source_annotated)
             # source 不被覆寫
-            self.assertEqual(seg199.source, "……俺は今までの学生生活で、羽根田先生のことを恋愛対象として見たことは一度としてなかった。")
+            self.assertEqual(
+                seg199.source,
+                "……俺は今までの学生生活で、羽根田先生のことを恋愛対象として見たことは一度としてなかった。",
+            )
+
+    def test_apply_nlp_partial_epilogue_render(self):
+        """fix-nlp partial → apply-nlp：エピローグ標題 source_annotated 精確渲染。
+
+        ``source_annotated`` 含 ``<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>``
+        （只包 surface，不包 ``\u3000`` / ``ルー``）；``source`` 未被覆寫。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_partial_store(d)
+            fix = self._fix(
+                d,
+                "--idx",
+                "1/7/2",
+                "--to",
+                "与野莉々子",
+                "--tag",
+                "PERSON:FEMALE",
+                book="partialbook",
+            )
+            self.assertEqual(fix.exit_code, 0, fix.output)
+            result = self._invoke(d, book="partialbook")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("apply-nlp 完成", result.output)
+            chapter = store.load_chapter(1)
+            seg7 = next(s for s in chapter.segments if s.index == 7)
+            self.assertEqual(
+                seg7.source_annotated,
+                "【エピローグ\u3000<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>ルート】",
+            )
+            # source 未被覆寫（原樣保留錯切前的完整標題）
+            self.assertEqual(seg7.source, "【エピローグ\u3000与野莉々子ルート】")
+            # join==source 型態（seg8 与野莉々/子）也渲染
+            seg8 = next(s for s in chapter.segments if s.index == 8)
+            self.assertEqual(
+                seg8.source_annotated,
+                "<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>は微笑んだ。",
+            )
+
+    def test_apply_nlp_offset0_partial_render(self):
+        """offset=0 真 partial（錯切段 surface 從窗口首 token 開頭）→ render-only。
+
+        fix-nlp 寫 surface_offset=0（is_partial=True 判準，非 offset>0）→
+        apply-nlp 直接對 source 找 occurrence 渲染 ``<PERSON>foobar</PERSON>``。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_offset0_partial_store(d)
+            fix = self._fix(
+                d,
+                "--idx",
+                "2/0/0",
+                "--to",
+                "foobar",
+                "--tag",
+                "PERSON",
+                book="offset0book",
+            )
+            self.assertEqual(fix.exit_code, 0, fix.output)
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
+            entry = by_key[("foo", "bar")]
+            self.assertEqual(entry["surface_offset"], 0)
+            result = self._invoke(d, book="offset0book")
+            self.assertEqual(result.exit_code, 0, result.output)
+            chapter = store.load_chapter(2)
+            seg0 = next(s for s in chapter.segments if s.index == 0)
+            self.assertEqual(seg0.source_annotated, "<PERSON>foobar</PERSON>X")
+            self.assertEqual(seg0.source, "foobarX")
+
+    def test_apply_nlp_offset0_partial_collision_upgrade(self):
+        """既有無 offset 完整項遇 offset=0 partial 同鍵碰撞 → 升級補 surface_offset。
+
+        模擬歷史遺留：manual dict 已有無 offset 完整項（join==source 段寫入、
+        錯切段尚未存在）。後續錯切段出現 → fix-nlp 掃全書 → 同 (tokens,
+        offset=0) key 碰撞。碰撞時須升級 prior 補 surface_offset=0
+        （render-only），partial 才正確渲染；不升級則 partial 進 dict_tags
+        且渲染 join!=source 跳過（復審 2026-08-16）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_offset0_partial_store(d)
+            # 預寫歷史遺留：無 surface_offset 完整項（occurrences 只含 seg1）
+            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            ledger.write_manual_dicts(
+                manual_path,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["foo", "bar"],
+                            "tags": ["B-PERSON", "E-PERSON"],
+                            "surface": "foobar",
+                            "label": "PERSON",
+                            "occurrences": [{"chapter": 2, "segment": 1, "occurrence": 1}],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            # fix 錯切段（seg0 join != source）→ 同鍵碰撞 → 升級補 surface_offset=0
+            fix = self._fix(
+                d, "--idx", "2/0/0", "--to", "foobar", "--tag", "PERSON", book="offset0book"
+            )
+            self.assertEqual(fix.exit_code, 0, fix.output)
+            with open(manual_path, encoding="utf-8") as f:
+                manual = json.load(f)
+            by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
+            entry = by_key[("foo", "bar")]
+            self.assertEqual(entry["surface_offset"], 0)
+            # occurrences 合併（seg0 partial + seg1 完整）
+            self.assertEqual(
+                entry["occurrences"],
+                [
+                    {"chapter": 2, "segment": 0, "occurrence": 1},
+                    {"chapter": 2, "segment": 1, "occurrence": 1},
+                ],
+            )
+            # apply-nlp：兩段都渲染（partial 走 source.find、完整段照常）
+            result = self._invoke(d, book="offset0book")
+            self.assertEqual(result.exit_code, 0, result.output)
+            chapter = store.load_chapter(2)
+            seg0 = next(s for s in chapter.segments if s.index == 0)
+            self.assertEqual(seg0.source_annotated, "<PERSON>foobar</PERSON>X")
+            seg1 = next(s for s in chapter.segments if s.index == 1)
+            self.assertEqual(seg1.source_annotated, "<PERSON>foobar</PERSON>")
 
     def test_apply_nlp_chapter_scope(self):
         with tempfile.TemporaryDirectory() as d:
@@ -1897,9 +2279,7 @@ class TestApplyNlpCommand(unittest.TestCase):
                             "surface": "羽根田",
                             "label": "PERSON",
                             # seg199 只有 1 次出現；occurrence=5 不足 → 跳過
-                            "occurrences": [
-                                {"chapter": 0, "segment": 199, "occurrence": 5}
-                            ],
+                            "occurrences": [{"chapter": 0, "segment": 199, "occurrence": 5}],
                         }
                     ],
                     "tok": [],
@@ -1943,18 +2323,14 @@ class TestApplyNlpCommand(unittest.TestCase):
                             "tags": ["S-PERSON:FEMALE"],
                             "surface": "羽根田",
                             "label": "PERSON:FEMALE",
-                            "occurrences": [
-                                {"chapter": 0, "segment": 342, "occurrence": 1}
-                            ],
+                            "occurrences": [{"chapter": 0, "segment": 342, "occurrence": 1}],
                         },
                         {
                             "tokens": ["羽根", "田先生……"],
                             "tags": ["B-BODY", "E-BODY"],
                             "surface": "羽根田",
                             "label": "BODY",
-                            "occurrences": [
-                                {"chapter": 0, "segment": 342, "occurrence": 2}
-                            ],
+                            "occurrences": [{"chapter": 0, "segment": 342, "occurrence": 2}],
                         },
                     ],
                     "tok": [],
@@ -1987,9 +2363,7 @@ class TestApplyNlpCommand(unittest.TestCase):
                             "tags": ["B-PERSON", "E-PERSON"],
                             "surface": "羽根田",
                             "label": "PERSON",
-                            "occurrences": [
-                                {"chapter": 0, "segment": 199, "occurrence": 1}
-                            ],
+                            "occurrences": [{"chapter": 0, "segment": 199, "occurrence": 1}],
                         }
                     ],
                     "tok": [],
@@ -2002,12 +2376,9 @@ class TestApplyNlpCommand(unittest.TestCase):
             chapter = store.load_chapter(0)
             self.assertTrue(all(s.source_annotated is None for s in chapter.segments))
 
-
     def test_prepare_nlp_apply_incremental_only_affected(self):
         """A2 --apply：surface 未命中 → orchestrator 回傳空 affected → 不重標（CLI 印未命中）。"""
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         calls = {"count": 0}
 
         class FakeOrchestrator:
@@ -2057,9 +2428,7 @@ class TestApplyNlpCommand(unittest.TestCase):
 
     def test_prepare_nlp_apply_hits_affected_chapter(self):
         """A2 --apply：surface 命中章 → orchestrator 回傳 affected → CLI 印命中 N 章。"""
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         calls = {"count": 0}
 
         class FakeOrchestrator:
@@ -2108,9 +2477,7 @@ class TestApplyNlpCommand(unittest.TestCase):
 
     def test_prepare_nlp_apply_no_manual_dict(self):
         """A2 --apply：manual dict 無 ner 條目 → orchestrator 回傳空 surfaces → 無需 apply。"""
-        cfg = Config.from_dict(
-            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
-        )
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
         called = {"n": 0}
 
         class FakeOrchestrator:

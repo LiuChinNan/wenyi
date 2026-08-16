@@ -301,9 +301,7 @@ def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
             writer.writerow({key: row.get(key, "") for key in fieldnames})
 
 
-def _merge_occurrence_lists(
-    existing: list[dict], incoming: list[dict]
-) -> list[dict]:
+def _merge_occurrence_lists(existing: list[dict], incoming: list[dict]) -> list[dict]:
     """合併 occurrence 清單（去重，依 chapter/segment/occurrence 排序）。
 
     條目已由 ledger ``_validate_manual_ner_item`` 驗證為非負整數（occurrence
@@ -614,7 +612,9 @@ def _resolve_review_scope(
                 raise ValueError(f"章节编号 {ci} 不存在")
             blocks = _pack_chapter_paragraphs(store, ci, budget)
             if not 0 <= paragraph < len(blocks):
-                raise ValueError(f"第 {ci} 章段落塊數 {len(blocks)}，--paragraph 須在 0..{len(blocks) - 1}")
+                raise ValueError(
+                    f"第 {ci} 章段落塊數 {len(blocks)}，--paragraph 須在 0..{len(blocks) - 1}"
+                )
             scopes.append((ci, {seg.index for seg in blocks[paragraph]}))
         return scopes
     targets = [chapter] if chapter is not None else indices
@@ -716,9 +716,7 @@ def _refine_nlp_flow(
         applied_entries.extend(applied)
         low_conf_entries.extend(low_conf)
         for entry in ner_entries:
-            status = ledger.upsert_ner_dict_tag(
-                corrections, entry["tokens"], entry["tags"]
-            )
+            status = ledger.upsert_ner_dict_tag(corrections, entry["tokens"], entry["tags"])
             if status == "written":
                 ner_written += 1
             elif status == "conflict":
@@ -740,9 +738,7 @@ def _print_low_confidence(store: RunStore, threshold: float) -> None:
     """列出 corrections.json 中低 confidence 修正（--show-low，COMMENT 機制）。"""
     from .nlp import ledger
 
-    low = ledger.list_low_confidence(
-        ledger.load_corrections(store.nlp_corrections_path), threshold
-    )
+    low = ledger.list_low_confidence(ledger.load_corrections(store.nlp_corrections_path), threshold)
     if not low:
         console.print("没有低 confidence 的 corrections 条目标注。")
         return
@@ -1057,9 +1053,7 @@ def _fix_nlp_impl(
             _fix_nlp_list_new_impl(store)
             return
         if sum([ner_mode, tok_mode, pos_mode]) != 1:
-            raise ValueError(
-                "--to（ner）/ --tok+--split / --pos+--tag 三者擇一，不可混用"
-            )
+            raise ValueError("--to（ner）/ --tok+--split / --pos+--tag 三者擇一，不可混用")
         if idx is None or not idx.strip():
             raise ValueError("--idx 必填（<章>/<段>/<token>，0 起）")
         ch, stance, tok_n = _parse_idx(idx)
@@ -1093,8 +1087,7 @@ def _fix_nlp_impl(
         lang = source_lang.lower().replace("_", "-").split("-", 1)[0]
         if lang == "ja" and (tok_mode or pos_mode):
             raise ValueError(
-                "ja 的 tok/pos 通道已移除（A2-4）——ja NER 修正全走 "
-                "--idx/--to/--tag dict_tags 直通"
+                "ja 的 tok/pos 通道已移除（A2-4）——ja NER 修正全走 --idx/--to/--tag dict_tags 直通"
             )
     except (IngestError, ImportError, OSError, ValueError) as error:
         # P2-2：動態值（error 內含 user 輸入的 term/tag）可能含 Rich markup，
@@ -1104,7 +1097,9 @@ def _fix_nlp_impl(
 
     # ── tok / pos 直寫通道（不需 sidecar 錨定；--idx 語法統一但不用錨）──────
     if tok_mode or pos_mode:
-        _fix_nlp_tok_pos(store, tok_mode=tok_mode, term=term, split=split, tag=tag, pos_mode=pos_mode)
+        _fix_nlp_tok_pos(
+            store, tok_mode=tok_mode, term=term, split=split, tag=tag, pos_mode=pos_mode
+        )
         return
     _fix_nlp_ner(
         store,
@@ -1252,24 +1247,35 @@ def _fix_nlp_ner(
         except ValueError as error:
             console.print(Text(f"错误：{error}", style="red"))
             raise typer.Exit(1) from None
-        by_key = {tuple(item["tokens"]): item for item in (manual["ner"] or [])}
+        by_key = {
+            (tuple(item["tokens"]), item.get("surface_offset", 0)): item
+            for item in (manual["ner"] or [])
+        }
         written: list[dict] = []
         unchanged = 0
         conflicts = 0
         for variant in variants:
             tokens = variant["tokens"]
             tags = refine.bmeso_tags_for_surface(label, len(tokens))
-            key = tuple(tokens)
+            key = (tuple(tokens), variant.get("surface_offset", 0))
             prior = by_key.get(key)
             if prior is not None:
                 if tuple(prior.get("tags") or []) == tuple(tags):
-                    # 同條目（同 tokens + 同 tags）：合併 occurrences（reviewed
-                    # SSOT 不變；新文字出現的錯切位置補進清單，apply-nlp 全標）。
+                    # 同條目（同 tokens + 同 surface_offset + 同 tags）：合併
+                    # occurrences（reviewed SSOT 不變；新文字出現的錯切位置補進
+                    # 清單，apply-nlp 全標）。
                     merged = _merge_occurrence_lists(
                         prior.get("occurrences") or [], variant["occurrences"]
                     )
                     if merged != (prior.get("occurrences") or []):
                         prior["occurrences"] = merged
+                    # 既有無 offset 完整項（join==source）遇 offset=0 partial
+                    # 同鍵碰撞（錯切段 surface 恰從窗口首 token 開頭）→ 升級補
+                    # surface_offset，partial 才正確 render-only（不進 dict_tags、
+                    # 渲染走 source.find）。不升級則 partial 進 dict_tags 且渲染
+                    # join!=source 跳過（2026-08-16 復審發現）。
+                    if variant.get("is_partial") and "surface_offset" not in prior:
+                        prior["surface_offset"] = variant["surface_offset"]
                     unchanged += 1
                 else:
                     conflicts += 1  # manual-over-generated：保留既有（人工白名單為最高權威）
@@ -1281,6 +1287,15 @@ def _fix_nlp_ner(
                 "label": label,
                 "occurrences": variant["occurrences"],
             }
+            # partial 型態（段級 join != source 錯切段，如エピローグ標題缺
+            # 結尾 【】）→ 帶 surface_offset = render-only entry（不進 HanLP
+            # dict_tags，apply-nlp 直接對 source 找 occurrence 渲染）。
+            # 判準是段級 join 錯切（variant["is_partial"]）、不是 surface_offset
+            # > 0——型態 3「……羽根田」（join==source 但 offset=2）不帶 →
+            # 既有 dict_tags 行為（flow-diagrams D2）；offset=0 的真 partial
+            # （錯切段 surface 恰從窗口首 token 開頭）也帶 → 正確 render-only。
+            if variant.get("is_partial"):
+                entry["surface_offset"] = variant["surface_offset"]
             manual["ner"] = list(manual["ner"] or []) + [entry]
             by_key[key] = entry
             written.append(entry)
@@ -1314,9 +1329,7 @@ def _fix_nlp_ner(
     line.append("手動白名單：")
     line.append(manual_path, style="bold")
     console.print(line)
-    console.print(
-        "重跑 prepare-nlp --apply 注入 sidecar，再跑 apply-nlp 渲染 source_annotated。"
-    )
+    console.print("重跑 prepare-nlp --apply 注入 sidecar，再跑 apply-nlp 渲染 source_annotated。")
 
 
 def _fix_nlp_list_new_impl(store: RunStore) -> None:
@@ -1640,7 +1653,7 @@ def review_nlp(
         "--force",
         help="强制重跑 refine（忽略 refined 幂等）",
     ),
-    ) -> None:
+) -> None:
     """范围内用 LLM 审校 POS/NER 标注（只写 corrections.json，不碰 sidecar/chapters），或列出低 confidence 修正。"""
     _review_nlp_impl(
         input,
@@ -1796,6 +1809,7 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
                         entry.get("tokens") or [],
                         entry.get("surface") or "",
                         occurrence,
+                        surface_offset=entry.get("surface_offset"),
                     )
                     if abs_off is None:
                         continue  # 保真守則：join/offset 驗證任一失敗 → 跳過該 occurrence
@@ -2034,9 +2048,15 @@ def glossary_set(
     if not store.exists():
         console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
         raise typer.Exit(1)
-    flags = [flag for flag, _name in ((female, "--female"), (male, "--male"), (unknown, "--unknown")) if flag]
+    flags = [
+        flag
+        for flag, _name in ((female, "--female"), (male, "--male"), (unknown, "--unknown"))
+        if flag
+    ]
     if len(flags) > 1:
-        console.print(Text("错误：--female / --male / --unknown 三者互斥，不可同时使用", style="red"))
+        console.print(
+            Text("错误：--female / --male / --unknown 三者互斥，不可同时使用", style="red")
+        )
         raise typer.Exit(2)
     if flags:
         if field is not None or value is not None:
@@ -2044,7 +2064,12 @@ def glossary_set(
             raise typer.Exit(2)
         field, value = "gender", ("女" if female else "男" if male else "未知")
     elif field is None or value is None:
-        console.print(Text("错误：须给 --field + --value，或 gender 快捷 flag（--female/--male/--unknown）", style="red"))
+        console.print(
+            Text(
+                "错误：须给 --field + --value，或 gender 快捷 flag（--female/--male/--unknown）",
+                style="red",
+            )
+        )
         raise typer.Exit(2)
     glossary = GlossaryStore(store.glossary_path)
     try:
