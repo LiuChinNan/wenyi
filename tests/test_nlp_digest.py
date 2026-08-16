@@ -336,6 +336,110 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid_ner_dict_tags:no_task:no_ner_task"):
             runner._inject_dict_tags(_FakePipeNoTasks())
 
+    def test_runner_injects_ner_blacklist(self):
+        """S3：dict_blacklist 注入 MTL ner task（ja 裸 ner / zh ner/...）。"""
+
+        class _FakeNerTask:
+            def __init__(self):
+                self.dict_blacklist = None
+
+        class _FakePipe:
+            def __init__(self, tasks):
+                self.tasks = tasks
+
+        blacklist = {"金华", "ＯＬ"}
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), ner_blacklist=blacklist)
+        # ja MTL：裸 "ner" task 名
+        ja_ner = _FakeNerTask()
+        pipe = _FakePipe({"tok/fine": object(), "ner": ja_ner})
+        runner._inject_ner_blacklist(pipe)
+        self.assertEqual(ja_ner.dict_blacklist, blacklist)
+        # zh MTL："ner/msra" task 名
+        zh_ner = _FakeNerTask()
+        pipe_zh = _FakePipe({"tok/fine": object(), "ner/msra": zh_ner})
+        runner._inject_ner_blacklist(pipe_zh)
+        self.assertEqual(zh_ner.dict_blacklist, blacklist)
+
+    def test_runner_ner_blacklist_empty_no_inject(self):
+        """空 blacklist → 不注入（與現況 byte 相同）。"""
+
+        class _FakeNerTask:
+            def __init__(self):
+                self.dict_blacklist = None
+
+        class _FakePipe:
+            def __init__(self, tasks):
+                self.tasks = tasks
+
+        runner = HanLPRunner("ja", nlp_config=NlpConfig())
+        ja_ner = _FakeNerTask()
+        runner._inject_ner_blacklist(_FakePipe({"ner": ja_ner}))
+        self.assertIsNone(ja_ner.dict_blacklist)
+
+    def test_runner_injects_ner_blacklist_single_task_pipe(self):
+        """per-phase 單任務 ner pipe（無 .tasks，pipe 本身即 ner 組件）→ 直接注入。"""
+
+        class _FakeNerPipe:
+            def __init__(self):
+                self.dict_blacklist = None
+
+        blacklist = {"金华"}
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), ner_blacklist=blacklist)
+        pipe = _FakeNerPipe()
+        runner._inject_ner_blacklist(pipe)
+        self.assertEqual(pipe.dict_blacklist, blacklist)
+
+    def test_runner_ner_blacklist_fails_fast_without_ner_task(self):
+        """無 ner task 的 MTL pipe → fail-fast ValueError（不可靜默跳過）。"""
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), ner_blacklist={"金华"})
+        with self.assertRaisesRegex(ValueError, "invalid_ner_blacklist:no_task:no_ner_task"):
+            runner._inject_ner_blacklist(_FakePipeNoTasks())
+
+    def test_runner_ner_blacklist_fails_fast_ja_no_attribute(self):
+        """ja MTL ner task 無 dict_blacklist 屬性 → fail-fast（hasattr 檢查，勿假設 ja 一定有）。"""
+
+        class _FakeNoBlacklistTask:
+            pass
+
+        class _FakePipe:
+            def __init__(self, tasks):
+                self.tasks = tasks
+
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), ner_blacklist={"金华"})
+        pipe = _FakePipe({"ner": _FakeNoBlacklistTask()})
+        with self.assertRaisesRegex(ValueError, "invalid_ner_blacklist:task_inject_failed:ner"):
+            runner._inject_ner_blacklist(pipe)
+
+    def test_runner_blacklist_derives_dict_identity(self):
+        """直接建構（無 dict_identity）+ blacklist → 自動併入 ``blk:{sha256}`` 段。
+
+        cache key 與 analyzer_id 都含 blk → 防跨書 / 跨 blacklist 的
+        ``_PIPE_CACHE`` 污染（有 blacklist 與無 blacklist 的 runner
+        不得共用同一 pipe）。
+        """
+        from trans_novel.nlp.ledger import ner_blacklist_identity
+
+        runner = HanLPRunner("ja", nlp_config=NlpConfig(), ner_blacklist={"金华"})
+        blk = f"blk:{ner_blacklist_identity({'金华'})}"
+        self.assertEqual(runner._dict_identity, blk)
+        self.assertEqual(
+            runner._pipe_cache_key(),
+            f"NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:{blk}",
+        )
+        assert runner.analyzer_id is not None
+        self.assertIn(f"|dict:{blk}", runner.analyzer_id)
+        # 無 blacklist 的 plain runner → 不同 cache key（不共用 pipe）
+        plain = HanLPRunner("ja", nlp_config=NlpConfig())
+        self.assertNotEqual(runner._pipe_cache_key(), plain._pipe_cache_key())
+        # 已提供 dict_identity（orchestrator 路徑）→ 不重複併入
+        supplied = HanLPRunner(
+            "ja",
+            nlp_config=NlpConfig(),
+            dict_identity="abc123",
+            ner_blacklist={"金华"},
+        )
+        self.assertEqual(supplied._dict_identity, "abc123")
+
 
 class _FakePipeNoTasks:
     """無 ner task 的 pipe（模擬 MTL 缺 NER 組件）。"""
@@ -358,7 +462,9 @@ class TestResolveNerDictState(unittest.TestCase):
         """無 dict 修正 → 空三通道 + 空 identity（不附 dict 段、byte 相同）。"""
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
-            dict_tags, tok_dict, pos_dict_tags, dict_identity = orch._resolve_ner_dict_state(store)
+            dict_tags, tok_dict, pos_dict_tags, dict_identity, _ = orch._resolve_ner_dict_state(
+                store
+            )
             self.assertEqual(dict_tags, {})
             self.assertEqual(tok_dict, {})
             self.assertEqual(pos_dict_tags, {})
@@ -401,8 +507,8 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            dt1, _, _, id1 = orch._resolve_ner_dict_state(store)
-            dt2, _, _, id2 = orch._resolve_ner_dict_state(store)
+            dt1, _, _, id1, _ = orch._resolve_ner_dict_state(store)
+            dt2, _, _, id2, _ = orch._resolve_ner_dict_state(store)
             self.assertEqual(id1, id2)
             self.assertIn(("tokA",), dt1)
             self.assertIn(("tokB",), dt1)
@@ -440,7 +546,7 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            _, tok_dict, pos_dict, identity = orch._resolve_ner_dict_state(store)
+            _, tok_dict, pos_dict, identity, _ = orch._resolve_ner_dict_state(store)
             self.assertEqual(tok_dict[("羽根", "田", "ゼミ")], ["羽根田", "ゼミ"])
             self.assertEqual(pos_dict[("羽根田",)], ("NPR",))
             self.assertTrue(identity, "tok/pos 通道亦併入 dict identity（失效鏈起點）")
@@ -467,9 +573,74 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            dict_tags, _, _, _ = orch._resolve_ner_dict_state(store)
+            dict_tags, _, _, _, _ = orch._resolve_ner_dict_state(store)
             self.assertEqual(dict_tags[("新", "條目")], ("O", "S-PERSON"))
             self.assertNotIn(("舊", "條目"), dict_tags)
+
+    def test_blacklist_empty_identity_unchanged(self):
+        """無 blacklist CSV → dict_identity 不變（byte 相同）、第 5 元素為空 set。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            dt, _, _, identity, blacklist = orch._resolve_ner_dict_state(store)
+            self.assertEqual(dt, {})
+            self.assertEqual(identity, "")
+            self.assertEqual(blacklist, set())
+
+    def test_blacklist_merges_into_identity(self):
+        """dict 修正 + blacklist 非空 → dict_identity 附加 ``|blk:{sha256}`` 段、回傳 set。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            os.makedirs(store.nlp_dir, exist_ok=True)
+            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            with open(manual_path, "w", encoding="utf-8") as f:
+                json.dump(
+                    {"ner": [{"tokens": ["tokA"], "tags": ["S-PERSON"]}], "tok": [], "pos": []},
+                    f,
+                    ensure_ascii=False,
+                )
+            csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\n金华,地名\nＯＬ,俚語\n")
+            dt, _, _, identity, blacklist = orch._resolve_ner_dict_state(store)
+            self.assertEqual(blacklist, {"金华", "ＯＬ"})
+            self.assertTrue(dt, "dict 修正存在 → dict 段非空")
+            self.assertIn(f"|blk:{ledger.ner_blacklist_identity({'金华', 'ＯＬ'})}", identity)
+
+    def test_blacklist_only_identity_without_leading_pipe(self):
+        """無 dict 修正 + blacklist 非空 → identity 為 ``blk:{sha256}``（無前導 pipe）。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\n金华,地名\n")
+            _, _, _, identity, _ = orch._resolve_ner_dict_state(store)
+            self.assertEqual(identity, f"blk:{ledger.ner_blacklist_identity({'金华'})}")
+
+    def test_blacklist_change_changes_identity(self):
+        """blacklist 內容變 → identity 變（sidecar 失效重標註，冪等）。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\n金华,地名\n")
+            first = orch._resolve_ner_dict_state(store)[3]
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\n浙江,地名\n")
+            second = orch._resolve_ner_dict_state(store)[3]
+            self.assertNotEqual(first, second)
+
+    def test_blacklist_deterministic_identity(self):
+        """同 blacklist 內容（順序不同）→ 同 identity（canonical sort）。"""
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, _ = self._orch_store(d)
+            csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\n金华,a\nＯＬ,b\n")
+            first = orch._resolve_ner_dict_state(store)[3]
+            with open(csv_path, "w", encoding="utf-8", newline="") as f:
+                f.write("surface,note\nＯＬ,b\n金华,a\n")
+            second = orch._resolve_ner_dict_state(store)[3]
+            self.assertEqual(first, second)
 
 
 class TestNlpDigestOrchestrator(unittest.TestCase):
@@ -655,7 +826,7 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
                 )
 
             orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R2")))
-            dict_tags, _, _, dict_identity = orch._resolve_ner_dict_state(store)
+            dict_tags, _, _, dict_identity, _ = orch._resolve_ner_dict_state(store)
             self.assertTrue(dict_tags)
             self.assertTrue(dict_identity)
             # dict 修正變 → sidecar 重標註（新 analyzer_id 含 dict 段）

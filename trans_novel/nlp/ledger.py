@@ -44,6 +44,7 @@ on-disk JSON SSOT（``state/<book>/nlp/corrections.json``）：
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -56,6 +57,10 @@ from ..pipeline.runstore import write_json_atomic
 #: legacy NER 遷移清單檔名（load_corrections 遇舊 ``entries`` 時落盤）。
 LEGACY_NER_MIGRATION_FILE = "legacy_ner_migration.json"
 _CORRECTIONS_KEYS = frozenset({"revision", "refined", "pos", "ner_dict_tags"})
+
+#: NER 黑名單 CSV 檔名（``state/<book>/ner_blacklist.csv``，run_dir 根，
+#: 與 ner_candidates.csv 同層；主上裁示選項 B，2026-08-16）。
+NER_BLACKLIST_FILE = "ner_blacklist.csv"
 
 
 def _now() -> str:
@@ -660,6 +665,84 @@ def _tupledict_to_jsonable(
     return out
 
 
+def load_ner_blacklist(csv_path: str) -> set[str]:
+    """讀取 NER 黑名單 CSV（``surface,note``）→ set[str]（去重、canonical sort）。
+
+    **黑名單語意（HanLP 2.1.3 原生，實測 2026-08-16）**：``dict_blacklist``
+    命中 surface 的實體在 decode 後被 prune 移除（transformer_ner.py:93-100）
+    ——黑名單中的詞**絕對不會**被當做命名實體。
+
+    載入契約（主上裁示選項 A/B，2026-08-16）：
+    - 檔案不存在 / 空 → 空 set（行為退化為現況，不報錯）。
+    - DictReader 讀 ``surface,note``；``surface`` strip 後非空必填。
+    - **header 校驗（Spec P1）**：首列欄位需恰為 ``surface`` 與 ``note``
+      （缺任一或多餘欄位 → ``ValueError("invalid_ner_blacklist:bad_header")``
+      中文訊息——主上人工續修入口，缺 note 欄 / 多餘欄位都是檔形漂移，
+      延遲到 HanLP 注入才炸最糟）。
+    - 空行（整列無內容）與重複 surface 忽略；載入後去重 + sort（canonical
+      穩定，identity 計算確定性）。
+    - 有內容但缺 ``surface`` / ``surface`` 空白 → ``ValueError
+      ("invalid_ner_blacklist:missing_surface")``（fail-fast——主上人工
+      續修入口，隱性型別漂移延遲到 HanLP 注入才炸最糟）。
+    """
+    if not os.path.isfile(csv_path):
+        return set()
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        reader = csv.DictReader(f)
+        fieldnames = reader.fieldnames
+        if fieldnames is None:
+            return set()  # 空檔（無 header 列）→ 空 set，不報錯
+        if (
+            "surface" not in fieldnames
+            or "note" not in fieldnames
+            or set(fieldnames) - {"surface", "note"}
+        ):
+            raise ValueError(
+                f"invalid_ner_blacklist:bad_header：CSV 首列需含 surface 與 note 欄"
+                f"（實際欄位：{', '.join(fieldnames) or '（空）'}）"
+            )
+        surfaces: set[str] = set()
+        for row in reader:
+            if row is None:
+                continue
+            surface = (row.get("surface") or "").strip()
+            if not surface:
+                # 空行（整列無內容）→ 忽略；有內容但缺 surface → 錯誤
+                if all(not (value or "").strip() for value in row.values()):
+                    continue
+                raise ValueError("invalid_ner_blacklist:missing_surface")
+            surfaces.add(surface)
+    return set(sorted(surfaces))
+
+
+def ner_blacklist_identity(surfaces: set[str] | None) -> str:
+    """sorted surfaces 的 sha256（canonical 穩定）；空 → ``""``。
+
+    併入 ``_resolve_ner_dict_state`` 回傳的 dict_identity（``|blk:{sha256}``
+    段）——blacklist 變 → identity 變 → analyzer_id 變 → sidecar 判無效
+    重標註（冪等）。空 blacklist → ``""``（不附段，與現況 byte 相同）。
+    """
+    if not surfaces:
+        return ""
+    payload = json.dumps(sorted(surfaces), ensure_ascii=False, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def ner_blacklist_identity_suffix(surfaces: set[str] | None) -> str:
+    """blacklist 身分段（``|blk:{sha256}``）；空 → ``""``。
+
+    **blk: 段組裝的單一 owner（F2，Standards）**：orchestrator
+    （``_resolve_ner_dict_state``）與 runner（直接建構時自動併入
+    dict_identity）都呼叫本 helper，不各自組裝——段格式只有 ledger 一個
+    地方定義。呼叫方在 dict_identity 為空時去掉前導 ``|``（與現況
+    ``blk:{sha256}`` byte 相同）。
+    """
+    identity = ner_blacklist_identity(surfaces)
+    if not identity:
+        return ""
+    return f"|blk:{identity}"
+
+
 def upsert_pos(
     corrections: dict,
     entry: dict,
@@ -867,19 +950,27 @@ def list_low_confidence(corrections: dict, threshold: float) -> list[dict]:
 
 __all__ = [
     "LEGACY_NER_MIGRATION_FILE",
+    "MANUAL_DICT_FILE",
+    "NER_BLACKLIST_FILE",
     "empty_corrections",
     "is_refined",
     "list_low_confidence",
     "load_corrections",
+    "load_manual_dicts",
     "load_manual_ner_dict_tags",
+    "load_ner_blacklist",
     "mark_refined",
+    "ner_blacklist_identity",
+    "ner_blacklist_identity_suffix",
     "ner_dict_tags_for_hanlp",
     "normalize_occurrences",
+    "resolve_dict_state",
     "resolve_ner_dict_state",
     "reviewed_surfaces",
     "split_lexical_evidence",
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",
+    "write_manual_dicts",
     "write_manual_ner_dict_tags",
 ]

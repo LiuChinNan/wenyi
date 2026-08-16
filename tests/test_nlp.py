@@ -225,7 +225,16 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+                ner_blacklist=None,
+            ):
                 self.source_lang = source_lang
 
             @property
@@ -285,7 +294,16 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+                ner_blacklist=None,
+            ):
                 self.source_lang = source_lang
 
             @property
@@ -343,7 +361,16 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+                ner_blacklist=None,
+            ):
                 self.source_lang = source_lang
 
             @property
@@ -400,7 +427,16 @@ class TestPrepareNlp(unittest.TestCase):
         reannotate_count = {"chapters": 0}
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+                ner_blacklist=None,
+            ):
                 self.source_lang = source_lang
 
             @property
@@ -481,7 +517,16 @@ class TestPrepareNlp(unittest.TestCase):
         from tests.sample_data import write_sample_txt
 
         class StubRunner:
-            def __init__(self, source_lang, nlp_config=None, dict_identity=None, dict_tags=None, tok_dict=None, pos_dict_tags=None):
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+                ner_blacklist=None,
+            ):
                 raise UnsupportedLanguageError(source_lang)
 
         with tempfile.TemporaryDirectory() as d:
@@ -568,12 +613,8 @@ class TestExtractorNlpInjection(unittest.TestCase):
                 "entities_noreview": [
                     {"surface": "秀一", "label": "PERSON", "occurrence_count": 3}
                 ],
-                "nouns_reviewed": [
-                    {"surface": "羽根田", "occurrence_count": 4}
-                ],
-                "nouns_noreview": [
-                    {"surface": "おっぱい", "occurrence_count": 2}
-                ],
+                "nouns_reviewed": [{"surface": "羽根田", "occurrence_count": 4}],
+                "nouns_noreview": [{"surface": "おっぱい", "occurrence_count": 2}],
             }
         )
         self.assertIn("羽根田/PERSON(4)", section)
@@ -684,9 +725,7 @@ class TestNlpConfigRunner(unittest.TestCase):
         store = RunStore("unused")
 
         with self.assertRaisesRegex(ValueError, "UNKNOWN_MODEL"):
-            Orchestrator(cfg, client=FakeClient())._run_nlp_annotate(
-                store, [], "zh", None
-            )
+            Orchestrator(cfg, client=FakeClient())._run_nlp_annotate(store, [], "zh", None)
 
 
 class TestApplyNlpAnnotate(unittest.TestCase):
@@ -708,10 +747,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
             Chapter(
                 index=ci,
                 title=f"第{ci}章",
-                segments=[
-                    Segment(index=si, source=src)
-                    for si, src in enumerate(sources)
-                ],
+                segments=[Segment(index=si, source=src) for si, src in enumerate(sources)],
             )
             for ci, sources in enumerate(sources_by_chapter)
         ]
@@ -755,6 +791,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                 dict_tags=None,
                 tok_dict=None,
                 pos_dict_tags=None,
+                ner_blacklist=None,
             ):
                 pass
 
@@ -785,6 +822,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                 dict_tags=None,
                 tok_dict=None,
                 pos_dict_tags=None,
+                ner_blacklist=None,
             ):
                 pass
 
@@ -802,9 +840,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                         "tags": ["B-PERSON", "E-PERSON"],
                         "surface": "羽根田",
                         "label": "PERSON",
-                        "occurrences": [
-                            {"chapter": 0, "segment": 0, "occurrence": 1}
-                        ],
+                        "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 1}],
                     }
                 ],
             )
@@ -829,6 +865,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                 dict_tags=None,
                 tok_dict=None,
                 pos_dict_tags=None,
+                ner_blacklist=None,
             ):
                 pass
 
@@ -847,9 +884,7 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                         "tags": ["S-BODY"],
                         "surface": "ペニス",
                         "label": "BODY",
-                        "occurrences": [
-                            {"chapter": 0, "segment": 0, "occurrence": 1}
-                        ],
+                        "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 1}],
                     }
                 ],
             )
@@ -960,12 +995,8 @@ class TestEosSentenceProjection(unittest.TestCase):
 
     def test_analyzer_id_for_eos_enabled_composite(self):
         cfg = NlpConfig(token_eos="yes")
-        self.assertEqual(
-            analyzer_id_for("zh", cfg), f"{self.ZHU_MTL}|eos:{self.EOS}"
-        )
-        self.assertEqual(
-            analyzer_id_for("ja", cfg), f"{self.JA_MTL}|eos:{self.EOS}"
-        )
+        self.assertEqual(analyzer_id_for("zh", cfg), f"{self.ZHU_MTL}|eos:{self.EOS}")
+        self.assertEqual(analyzer_id_for("ja", cfg), f"{self.JA_MTL}|eos:{self.EOS}")
 
     def test_analyzer_id_for_eos_disabled_byte_same(self):
         cfg = NlpConfig(token_eos="auto")
@@ -1021,9 +1052,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": ["第", "1"], "pos/ctb": ["NN", "CD"], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1036,9 +1065,7 @@ class TestEosSentenceProjection(unittest.TestCase):
     def test_run_document_eos_disabled_no_sentences_field(self):
         """EOS 停用 → 無 sentences 欄位、analyzer_id 與現況 byte 相同（零退化）。"""
         mtl_pipe = _fake_pipe({"tok/fine": ["第", "1"], "pos/ctb": ["NN", "CD"], "ner/msra": []})
-        with patch.dict(
-            "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-        ):
+        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="auto"))
             with tempfile.TemporaryDirectory() as d:
                 store = RunStore(os.path.join(d, "state", "book"))
@@ -1054,9 +1081,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1071,9 +1096,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1091,9 +1114,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1112,9 +1133,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1133,9 +1152,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": fake_hanlp}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1155,9 +1172,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         mtl_pipe = _fake_pipe({"tok/fine": [], "pos/ctb": [], "ner/msra": []})
         with (
             patch.dict("sys.modules", {"hanlp": FailingHanLP}),
-            patch.dict(
-                "trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True
-            ),
+            patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.ZHU_MTL: mtl_pipe}, clear=True),
         ):
             runner = HanLPRunner("zh", nlp_config=NlpConfig(token_eos="yes"))
             with tempfile.TemporaryDirectory() as d:
@@ -1196,13 +1211,9 @@ class TestSidecarContractT05(unittest.TestCase):
         )
 
     def _run_with_fake_mtl(self, doc):
-        mtl_pipe = _fake_pipe(
-            {"tok/fine": ["第", "1"], "pos/npcmj": ["NN", "CD"], "ner": []}
-        )
+        mtl_pipe = _fake_pipe({"tok/fine": ["第", "1"], "pos/npcmj": ["NN", "CD"], "ner": []})
         runner = HanLPRunner("ja")
-        with patch.dict(
-            "trans_novel.nlp.runner._PIPE_CACHE", {self.JA_MTL: mtl_pipe}, clear=True
-        ):
+        with patch.dict("trans_novel.nlp.runner._PIPE_CACHE", {self.JA_MTL: mtl_pipe}, clear=True):
             with tempfile.TemporaryDirectory() as d:
                 store = RunStore(os.path.join(d, "state", "book"))
                 runner.run_document(doc.chapters, store)

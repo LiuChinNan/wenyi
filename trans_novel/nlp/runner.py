@@ -20,6 +20,7 @@ from ..config import NlpConfig
 from ..ingest.models import Chapter
 from ..pipeline.runstore import source_chapter_digest
 from .errors import UnsupportedLanguageError
+from .ledger import ner_blacklist_identity_suffix
 
 #: 模組 logger（內部除錯用；EOS 載入/預測失敗記 warning，不配置 logging）。
 _LOGGER = logging.getLogger(__name__)
@@ -295,6 +296,7 @@ class HanLPRunner:
         dict_tags: dict[tuple[str, ...], tuple[str, ...]] | None = None,
         tok_dict: dict[tuple[str, ...], list[str]] | None = None,
         pos_dict_tags: dict[tuple[str, ...], tuple[str, ...]] | None = None,
+        ner_blacklist: set[str] | None = None,
     ):
         """绑定语言；不支持的語言直接抛错（prepare 捕获后警告跳过）。
 
@@ -317,6 +319,12 @@ class HanLPRunner:
         tuple key → 等长 tag tuple。per-phase pos pipe / MTL pos task
         ``dict_tags``（实锤：京都 MTL pos/npcmj task 有 dict_tags）。
         空 → 不注入。
+        ``ner_blacklist``（2026-08-16）：NER 黑名单 surface 集合——命中者
+        绝对不被标为命名实体（HanLP ``dict_blacklist``，decode 后 prune）。
+        建 pipe 时注入 MTL ner task / per-phase ner pipe；空/None → 不注入
+        （与现状 byte 相同）。**未提供 ``dict_identity`` 时自动并入
+        ``blk:{sha256}`` 段**（cache key / analyzer_id 都含 blk，防跨书
+        污染；orchestrator 已并入时不再重复）。
         """
         normalized_lang = _model_language(source_lang)
         self.source_lang = normalized_lang
@@ -326,6 +334,13 @@ class HanLPRunner:
         self._dict_tags = dict_tags or None
         self._tok_dict = tok_dict or None
         self._pos_dict_tags = pos_dict_tags or None
+        self._ner_blacklist = ner_blacklist or None
+        if self._ner_blacklist and not self._dict_identity:
+            # 直接建構（無 orchestrator 提供 dict_identity）時，blacklist
+            # 身分併入 dict_identity（``blk:{sha256}``，ledger 單一 owner
+            # 組裝；無 dict 段 → 去掉前導 pipe）——cache key 與 analyzer_id
+            # 都含 blk 段，防跨書 / 跨 blacklist 的 ``_PIPE_CACHE`` 污染。
+            self._dict_identity = ner_blacklist_identity_suffix(self._ner_blacklist)[1:]
         self._phase: Any | None = None
 
         if self._mtl_disabled:
@@ -534,6 +549,52 @@ class HanLPRunner:
             if not injected:
                 raise ValueError(f"invalid_{prefix}_dict_tags:no_task:no_{prefix}_task")
 
+    def _inject_ner_blacklist(self, pipe: Any) -> None:
+        """把 NER 黑名單注入 MTL/per-phase pipe 的 ner task（``dict_blacklist``）。
+
+        ``pipe.tasks["ner/..."].dict_blacklist = set(...)``——HanLP 2.1.3
+        ``TagNamedEntityRecognizer`` 原生支援（tag_ner.py:62），decode 後對
+        每個 entity 重建 surface，命中黑名單即 prune 移除
+        （transformer_ner.py:93-100）——黑名單中的詞**絕對不會**被當做
+        命名實體。
+
+        task 名匹配 **裸 ``ner``（ja MTL）或 ``ner/...``（zh MTL
+        ``ner/msra``）**；per-phase 單任務 ner pipe（無 ``.tasks``，pipe
+        本身即 ner 組件）→ 直接 ``pipe.dict_blacklist = ...``。
+        **注入失敗 → raise ValueError（fail-fast，同 dict_tags 風格）**：
+        analyzer_id 已含 blk 段，若 pipe 未注入則 sidecar 重跑但黑名單
+        無效（主契約失效）——靜默 = 最壞結果，不允許 warning-only fallback。
+        ja MTL ner task 無 ``dict_blacklist`` 屬性 → 同錯誤碼區分
+        （hasattr 檢查，勿假設 ja 一定有）。**空 blacklist → 不注入**
+        （與現況 byte 相同）。
+        """
+        if not self._ner_blacklist:
+            return
+        tasks = getattr(pipe, "tasks", None)
+        if isinstance(tasks, dict):
+            injected = False
+            for name, task in tasks.items():
+                if isinstance(name, str) and (name == "ner" or name.startswith("ner/")):
+                    if not hasattr(task, "dict_blacklist"):
+                        raise ValueError(f"invalid_ner_blacklist:task_inject_failed:{name}")
+                    try:
+                        task.dict_blacklist = set(self._ner_blacklist)
+                    except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+                        raise ValueError(
+                            f"invalid_ner_blacklist:task_inject_failed:{name}"
+                        ) from error
+                    injected = True
+            if not injected:
+                raise ValueError("invalid_ner_blacklist:no_task:no_ner_task")
+            return
+        # per-phase 單任務 ner pipe：pipe 本身即 ner 組件（無 .tasks）
+        if not hasattr(pipe, "dict_blacklist"):
+            raise ValueError("invalid_ner_blacklist:no_task:no_ner_task")
+        try:
+            pipe.dict_blacklist = set(self._ner_blacklist)
+        except Exception as error:  # noqa: BLE001 — 包成契約錯誤碼
+            raise ValueError("invalid_ner_blacklist:task_inject_failed:ner") from error
+
     def _ensure_pipe(self) -> Any:
         """lazy load 並快取模型管線；hanlp 未安裝時拋出可讀錯誤。"""
         if self._mtl_disabled:
@@ -557,6 +618,9 @@ class HanLPRunner:
                 # T06 契約 3：載入後立即注入 NER/pos dict_tags（cache key 含
                 # dict 段 → 同 dict 的後續呼叫直接命中已注入的 pipe）。
                 self._inject_dict_tags(pipe)
+                # 2026-08-16：NER 黑名單（dict_blacklist）隨 dict 段注入；
+                # 空 blacklist → 不注入（byte 一致）。
+                self._inject_ner_blacklist(pipe)
                 _PIPE_CACHE[cache_key] = pipe
             self._pipe = _PIPE_CACHE[cache_key]
         return self._pipe
@@ -610,6 +674,9 @@ class HanLPRunner:
                         raise ValueError(
                             f"invalid_{phase}_dict_tags:inject_failed"
                         ) from error
+                if phase == "ner":
+                    # 2026-08-16：NER 黑名單（dict_blacklist）隨 ner phase 注入
+                    self._inject_ner_blacklist(pipe)
             _PIPE_CACHE[cache_key] = pipe
         return _PIPE_CACHE[cache_key]
 
