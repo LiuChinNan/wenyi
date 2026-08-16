@@ -693,6 +693,10 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 > 消費端即時純函數。**任何「拆回雙檔 / overlay 覆寫 sidecar」的設計都是
 > v9 復辟，不得重引入。**
 
+> **[DEPRECATED by v12 + A2（2026-08-16）]**：v9 雙檔（pos.json/ner.json）
+> 已由 corrections.json 單檔取代（v12），A2 再疊加人工修正通道（§6.8）——
+> 本節只描述 v9 歷史契約，非現行。
+
 - v9 位置：`state/<book>/nlp/pos.json` + `ner.json`（每書一本，沿 glossary.db
   per-book 模式）。
 - v9 結構：`{schema_version:1, revision:N, entries:[{target, pos|ner, from,
@@ -706,6 +710,59 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 - **v9 被推翻根因（Oracle P0）**：overlay 覆寫唯一 raw baseline → 無法由
   ledger 確定性重建 sidecar；from-match 失效。v12 改 sidecar 只讀 + overlay
   即時純函數解此。
+
+### 6.8 A2 人工修正通道（2026-08-16 主上裁示）：fix-nlp 重造 + reviewed A 案 + lexicon 四組
+
+> **A2 為現行契約（SSOT = `08-16-ja-ner-a2-apply-nlp/prd.md` + design.md +
+> `HANDOFF_0816_1241.md`）**。完整 CLI 語法、apply-nlp 渲染規則、否決軌跡、
+> 實錘見 `flow-diagrams.md`「JA NER 修正架構 A2」段；本節聚焦 glossary /
+> extractor 消費鏈的 A2 影響（§6.4 的 v12 圖語於 extractor 通道部分
+> `[DEPRECATED by A2]`）。
+
+- **fix-nlp CLI 三通道語法重造**：``--idx <章>/<段>/<token>``（0 起）取代
+  ``--chapter/--stance/--term/--token-index``；ner 通道
+  ``--to <surface> --tag <label>``（``--to`` = 期望實體 surface grep 錨、
+  ``--tag`` 自由 label）；tok/pos 通道（zh/en 保留；**ja 移除**，A2-4 分流報
+  「已移除」）。舊 ``--type`` IOBES 參數語意（`[BMESI]-TYPE` 含 I）已被
+  ``--tag`` 自由 label 取代（``_BMESO_TAG_RE`` 放寬 `[A-Za-z0-9_:]+`）。
+- **manual ner 條目 shape 擴充（reviewed SSOT = manual dict occurrences，
+  主上裁示 A）**：``{"tokens": [...], "tags": [...], "surface": "羽根田",
+  "label": "PERSON:FEMALE", "occurrences": [{"chapter": 4, "segment": 199,
+  "occurrence": 1}, ...]}``——``surface`` = ``--to`` 值（apply-nlp source
+  replace 的錨）、``label`` = 完整自由 label（``--tag`` 值）、``occurrences`` =
+  **全書錯切出現清單**（主上裁示 B，非只錨點）。fix-nlp 寫入 = 已 review；
+  **nlp.json 形狀不改**（真書實錘 ner 條目 100% list 形狀，全書 1533 條），
+  consumer 讀取時比對（``reviewed_surfaces`` / ``split_lexical_evidence``，
+  ledger.py），不寫回 nlp.json。
+- **lexicon 拆分（extractor 只吃 reviewed）**：``lexical_evidence`` →
+  ``entities_reviewed/entities_noreview/nouns_reviewed/nouns_noreview`` 四組
+  （``split_lexical_evidence``）——``render_nlp_annotations``（extractor.py:34-66）
+  **只吃 ``*_reviewed``**；``*_noreview`` 退待辦（``fix-nlp --list-new`` +
+  ``ner_candidates.csv`` 顯示）。舊兩組形狀（``entities`` / ``nouns``）向後
+  相容照舊渲染。
+- **與 §1.8 Evidence-Bound Lexical Claim 框架的關係**：不變——NLP 標注
+  （含 A2 修正後）= 源文 lexical-evidence 投影；extractor 只消費
+  ``*_reviewed``（主上已核准的 surface）進 prompt，``*_noreview`` 是
+  **未授信 lexical-evidence**（待主上 review 校正），不注入——與「claim 未
+  授信不得入 SSOT」精神一致。
+- **與 glossary.db 的關係**：零耦合（不變）——manual dict / corrections /
+  source_annotated 均不觸 glossary store；glossary 仍只由 extractor/refine/
+  resolve/seed 寫入。
+- **代價（主上接受）**：fix-nlp 尚未修正的 entities/nouns 不注入 extractor
+  prompt（淨短）；``prepare-nlp --apply`` 重標不丟失（manual dict 不變 →
+  reviewed 判定結果一致）。
+- **已知限制（2026-08-16 主上裁示：不修，focus JA 翻譯）**：① zh/en tok/pos
+  修正不被 ``prepare-nlp --apply`` 套用（``--apply`` 只讀 ``manual["ner"]``
+  surface；tok/pos 修正寫 ``manual["tok"]``/``["pos"]`` 後不重標 = 死資料，
+  ora-1 P0）；② manual NER entry 的 ``label``/BMESO ``tags`` 未驗證（畸形
+  markup 可手改持久化，ora-1 P1a）。詳見 flow-diagrams.md「JA NER 修正架構
+  A2」段兩條「已知限制」記錄。**不宣稱 zh/en 分流已滿足、不宣稱 manual
+  label/tags 已驗證**。
+- **出處誠實標記**：本 session 主上「不修」裁示為對話記錄（summary 形式），
+  **原話未收錄 HANDOFF/master-quotes**（trellis mem 尚無法索引 OpenCode
+  session log，provider adapter pending）——不得偽造 verbatim；裁示內容以
+  flow-diagrams.md + task 三檔轉述為準。主上本次「高熵寫作契約」原話
+  （verbatim）見 master-quotes.md §15。
 
 ---
 
@@ -751,3 +808,13 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
   設計都是 v12 語復辟（§6.2/§6.4 DEPRECATED 標記）。
 - **REDESIGN：全書重翻**：`nlp_digest` 只重譯失效窗口 k..k+N（自己 + 後 N
   句），其餘原樣；**不得因單一標注變更觸發全書重譯**（主上核心約束）。
+- **A2：把 noreview entities/nouns 注入 extractor prompt**：`render_nlp_annotations`
+  只吃 `*_reviewed`；`*_noreview` 是未授信 lexical-evidence（待主上 review
+  校正），退待辦（`fix-nlp --list-new` / `ner_candidates.csv`），**不注入**。
+- **A2：把 reviewed flag 寫回 nlp.json**：reviewed SSOT = manual dict
+  occurrences（主上裁示 A）——nlp.json 形狀不改（raw MTL list，真書實錘 1533
+  條），consumer 讀取時比對（`split_lexical_evidence` / `--list-new`），
+  **不寫回 nlp.json**（寫回會被 `prepare-nlp --apply` 重跑覆寫沖掉）。
+- **A2：重造後仍用舊 fix-nlp 語法（`--chapter/--stance/--term/--type/
+  --token-index`）**：A2 已改 `--idx <章>/<段>/<token>` + `--to/--tag/
+  --list-new`；ja tok/pos 通道已移除（A2-4）。

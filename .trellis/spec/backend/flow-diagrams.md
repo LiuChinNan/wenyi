@@ -101,6 +101,15 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
 
 ### fix-nlp 命令 + 錨定消歧契約（2026-08-15 P1-2 落地，T08；high-entropy）
 
+> **[DEPRECATED by A2（2026-08-16 主上四連裁示）]**：本段 CLI 語法
+> （`--chapter/--stance/--term/--type/--token-index`）與「錨定消歧」語意已
+> 被 A2 重造取代——現行契約見下方「JA NER 修正架構 A2」段（`--idx/--to/--tag/
+> --list-new`）。本段保留為決策軌跡（不刪）：``scan_shared_context_ngrams``
+> 的**錨定位規則**（anchor_token_index 越界/不匹配拋錯、同段多次拋
+> ner_anchor_ambiguous）仍為 LLM 通道（``derive_ner_dict_tag_entries`` /
+> review-nlp）使用，不隨 CLI 重造失效；「不要 LCS 降門檻到 1-token」「不要
+> 取首個」陷阱仍有效（A2 以「以 surface 為錨 + occurrence 全書」取代之）。
+
 **為什麼有這個命令（主上三點確認，2026-08-15 本 session，依 HANDOFF_0815_0041.md §2 轉錄；HANDOFF 為 session 轉錄檔，非逐字原話語料庫）**：
 
 > 1. **命令名 `fix-nlp`**，人工修正命令，屬 T06 手動白名單通道
@@ -213,6 +222,27 @@ ValueError 中文訊息 + Exit(1)（不再成功回報）。**測試**：`test_f
 案例 `test_load_empty_object_item_raises`）。
 [出處：ora-1 二輪高階審查發現（2026-08-15），非主上裁示——agent 發現不得偽裝成
 主上原話；修補已由 tre-1 落地並測試鎖定]
+
+**已知限制（2026-08-16 主上裁示：不修，focus JA 翻譯）——manual NER entry 的
+`label` 與 BMESO `tags` 未驗證（ora-1 審查 P1a）**：
+
+- 證據 [KNOWN][HIGH]：`ledger.py:409-442` 對 `label` 只檢查非空、`tags` 只檢查
+  字串與等長；`cli.py:1815-1818` 把 label 直接插入 `<{label}>…</{label}>`。
+- 實測：`label="PERSON><INJECTED"` → `<PERSON><INJECTED>羽根田</PERSON><INJECTED>`；
+  非法 `tags=["NOT_BMESO"]` 可通過 `_validate_manual_dicts_shape`。
+- 結果 [KNOWN][HIGH]：手改 SSOT 可持久化畸形 markup，也可把非法 tag 送往 HanLP。
+  現時 grep 未發現 `source_annotated` 被注入 prompt——**不宣稱已有 prompt injection**。
+- **主上裁示（2026-08-16 本 session）**：**不修**——現行書種 JA 的自由 label
+  （`PERSON:FEMALE` / `BODY`）本就要寬鬆 grammar；畸形 label 屬人工手改 SSOT
+  的自我傷害，非自動通道風險。不宣稱「manual label/tags 已驗證」。
+- **出處誠實標記**：本 session 主上裁示為對話記錄（summary 形式），**原話未收錄
+  HANDOFF/master-quotes**（trellis mem 尚無法索引 OpenCode session log，provider
+  adapter pending）——不得偽造 verbatim；裁示內容以本檔 + task 三檔轉述為準。
+  主上本次「高熵寫作契約」原話（verbatim）見 master-quotes.md §15。
+- 未來修法（若做）：NER tag grammar 只留一份 SSOT——BMESO tag 驗證移到
+  `ledger` 共享公開函式、`refine.is_valid_ner_tag` 委託它（避免兩套 regex）、
+  `_validate_manual_ner_item` 驗證每個 `tags` 與 `S-{label}`；測試：非法 label、
+  非法 BMESO tag 都 fail-fast。
 
 **書目路徑 containment（P2-1，cli.py）**：book 名拒絕 `""`/`.`/`..` 與路徑分隔符；
 `os.path.realpath(os.path.join(state_dir, book_name))` 必須在
@@ -402,6 +432,258 @@ REDESIGN 修正通道契約（契約 3/4/6）並存（模型層 vs 修正層）�
   掛鉤）。gender 下游注入翻譯 prompt（prompts.py:631-632）set 覆寫後生效。
 - **完整契約**（scope/signature/error matrix/交易/測試）見
   `glossary-guidelines.md` §1.9。
+
+### JA NER 修正架構 A2（2026-08-16 主上四連裁示定案）：fix-nlp 重造 + apply-nlp + reviewed A 案 [CURRENT]
+
+> **版本狀態**：本段為 A2 現行契約（SSOT = `08-16-ja-ner-a2-apply-nlp/prd.md` +
+> `design.md` + `HANDOFF_0816_1241.md`）。取代上方「fix-nlp 命令 + 錨定消歧契約」
+> （2026-08-15 T08）的 CLI 語法與錨定消歧語意——舊段標
+> `[DEPRECATED by A2（2026-08-16）]`，決策軌跡保留不刪。與 REDESIGN 契約 3
+> （NER 全走 dict_tags 直通）相容；本段是**人工修正通道**（主上續修 100 分）
+> 的現行落地，LLM 自動通道（review-nlp → ``derive_ner_dict_tag_entries``）
+> 語意不變。
+
+**為什麼重造（實錘導向，非推演）**：ja 無單任務 NER 模型（`hanlp.pretrained.ner`
+僅 zh MSRA 3 款 + en CONLL03）＋ MTL tok dict_force 搞壞輸出（實錘「波多江」→
+「江波多江」）＋ ``_apply_tok_dict``（runner.py:677-680）只改 tok/pos 不影響 NER
+→ **tok/pos 不再作為 ja NER 修正通道**；NER 修正全走 HanLP ``dict_tags`` 直通
+（REDESIGN 契約 3）。主上理想迴圈（prd Goal）：``prepare-nlp`` → ``fix-nlp``
+term1/term2（--idx 定位 --to 期望實體 --tag label）→ ``prepare-nlp --apply``
+（增量重標 + 套用 dict）→ ``fix-nlp --list-new``（待辦）→ ... → ``apply-nlp``
+（REVIEWED NER → source_annotated）→ ``prepare`` → ``translate``。
+
+**主上原話 verbatim（2026-08-16 本 session，一字不改；出處 = HANDOFF_0816_1241.md，
+SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話語料庫）**：
+
+> 「start task `08-16-ja-ner-a2-apply-nlp` ... Read handoff instruction from
+> `HANDOFF_0816_*.md` to use 第一性原則、對抗性審查，以及 `geju`, `goudi`,
+> `implement`, `code-review` skill ... to do plan review over PRD / DESIGN of this task」
+>
+> 「你這些都是猜測的錯誤。從我給的書找出實證來」
+>
+> 「你找的東西，跟我想要做到的東西有什麼相關。你要用思維鍊(COT)推理證明你無法
+> 寫程式做到我想要的東西 或是某個流程會壞，再來跟我說」
+>
+> 「ok, help me desgin rederning rule for emitting: - 型態 3：('羽根','田先生……')
+> → (B,E) → 產出 羽根田先生……/PERSON ❌ 把「先生……」（敬稱+省略號）包進實體。
+> - 型態 4：('羽根','田先生、す') → (B,E) → 產出 羽根田先生、す/PERSON ❌ 把
+> 「、す」... Make it clean <PERSON>羽根田</PERSON>先生 to annaotated stance
+> without fixing NER tagging clear. Like add regex annotataion for token splitting
+> to rendering?」
+>
+> 「Dont force on rendering source_annotated from NER tokens. Can we
+> source_annotated from source? with string replace from splited NER TOKENS?
+> Use COT to try can we cover this」
+>
+> 「Maybe we still can reference joined NER TOKEN length to hit str_replace start
+> from bytes? Use COT to try can we cover this」
+>
+> 「A. 完整 free label / B. occurrence 記錄範圍 = 全書錯切出現 to make me review also」
+>
+> 「Notice that, one stance may have more than one NER; fix one NER will cause
+> secord NER's place to swifted」
+>
+> 「OK, a」
+
+**A2 七決策（D1-D7，主上四連裁示定案）**：
+
+| # | 決策 | 定案 | 出處 |
+|---|---|---|---|
+| D1 | apply-nlp 渲染來源 | **source 直接 string replace**（非 TOK context replace、非 NER span 渲染）——source 字元序永遠正確（原書正文），錯切只在 MTL token 層，surface 天然是 source 子字串，型態 1-4 差異在 source 層全部抹平 | 「Can we source_annotated from source? with string replace from splited NER TOKENS?」 |
+| D2 | 定位演算法 | **tokens-join length**：manual dict ``tokens`` N-gram 在 sidecar tok 匹配（occurrence 序號消歧）→ ``abs_off = sum(len(t) for t in tok[:start_tok]) + "".join(tokens).find(surface)`` → 驗證 ``src[abs_off:abs_off+len(surface)] == surface`` 才 replace | 「joined NER TOKEN length to hit str_replace start from bytes?」 |
+| D3 | inline label | **完整 free label**：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（非主 label） | 裁示 A「完整 free label」 |
+| D4 | occurrence 範圍 | **全書錯切出現**（非只錨點）——apply-nlp 全標、csv/list-new 全列供主上 review 校正 | 裁示 B「occurrence 記錄範圍 = 全書錯切出現 to make me review also」 |
+| D5 | 組裝順序 | **abs_off 降序（由後往前 replace）**——同段多 NER 前面插入不偏移後續 offset；多條目子串衝突長 surface 優先 | 「one stance may have more than one NER; fix one NER will cause secord NER's place to swifted」 |
+| D6 | reviewed 判定 | **A 案**：nlp.json 形狀不改（raw MTL list），reviewed SSOT = manual dict occurrences，consumer 讀取時比對判定，**不寫回 nlp.json** | 「OK, a」 |
+| D7 | csv 欄位 | ``chapter,segment,occurrence,surface,label,reviewed``（每行 = 一個錯切出現） | 裁示 B（review 校正用） |
+
+**fix-nlp CLI 重造（--idx/--to/--tag/--list-new）**：
+
+- **語法**：``fix-nlp <book> --idx <章>/<段>/<token>``（0 起）取代
+  ``--chapter/--stance/--term/--token-index``——**三通道共用**（ja/zh/en）。
+- **ner 通道**（ja/zh/en）：``--idx 3/5/7 --to <surface> --tag <label>``——
+  ``--to`` = 期望實體 surface（**grep 錨**）→ 掃全書所有錯切型態（羽根/田、
+  羽根/田先生……、……羽根田、羽根/田先生、す）→ **逐型態產 dict_tags key**
+  （key = minimal covering token 窗口，**實際錯切 token 序列**）→ manual dict
+  ner 段（``tokens/tags/surface/label/occurrences``）→ csv（reviewed=true）。
+  ``--tag`` 自由 label（``PERSON:FEMALE`` / ``BODY`` 實錘可行；``_BMESO_TAG_RE``
+  放寬 ``[A-Za-z0-9_:]+``）。
+- **tok 通道**（zh/en；**ja 移除**，A2-4 + K2 分流）：``--idx 3/5/7 --tok <錯切NG>
+  --split a,b``；**pos 通道**（zh/en；ja 移除）：``--idx 3/5/7 --pos <token>
+  --tag <POS>``——ja 走此通道報「已移除」明確錯誤（Exit 2）。
+- **移除 NER 自動推導 tok/pos 段**（舊 Q1-A：一手動修正三通道連動）——A2 定案
+  tok/pos 不再作為 NER 修正通道，推導規則隨之移除（implement.md Step 2）。
+- **``--list-new``**：列 entities/nouns noreview 待辦（console + csv）。
+
+**manual dict ner 條目 shape 擴充（主上裁示 A/B）**：
+
+```json
+{"tokens": ["羽根", "田"], "tags": ["B-PERSON:FEMALE", "E-PERSON:FEMALE"],
+ "surface": "羽根田", "label": "PERSON:FEMALE",
+ "occurrences": [{"chapter": 4, "segment": 199, "occurrence": 1},
+                 {"chapter": 4, "segment": 335, "occurrence": 1}]}
+```
+
+- ``tokens/tags``：dict_tags key（**實際錯切 token 序列**，等長 BMESO label；
+  tags 經 ``bmeso_tags_for_surface`` 產出：單 token ``S-<label>``、雙 token
+  ``B/E``、多 token ``B/M.../E``）——既有 shape 保留（``resolve_dict_state``
+  注入仍只讀 tokens/tags）。
+- ``surface``：期望實體字串（``--to`` 值）——apply-nlp source replace 的錨。
+- ``label``：完整自由 label（``--tag`` 值，如 ``PERSON:FEMALE`` / ``BODY``）——
+  apply-nlp inline 用完整值（裁示 A）。
+- ``occurrences``：**全書該 surface 的錯切出現清單**（主上裁示 B）——``--to``
+  掃描收集（``collect_surface_variants``），非只錨點；``occurrence`` = 段內第
+  k 次 **surface 出現**（1 起，全 surface 出現計序、非型態內計序——apply-nlp
+  以段內 surface 序號消歧，與 fix-nlp 收集同一語意）。同 tokens 同 tags 重跑
+  → unchanged 並合併新 occurrences（apply-nlp 全標）；同 tokens 不同 tags →
+  conflict 保留既有（manual-over-generated）。
+
+**reviewed 判定 A 案（主上裁示 2026-08-16）**：
+
+- **nlp.json 形狀不改**（真書實錘：ner 條目 100% list 形狀
+  ``['生のこ','PERSON',15,16]``，全書 1533 條）——保持 raw MTL 輸出，**不新增
+  reviewed 欄位**。
+- **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目（含
+  ``surface``）即 reviewed；不存在獨立的 reviewed flag 檔。consumer（lexicon
+  拆分 ``split_lexical_evidence`` / ``--list-new``）讀取時比對 manual dict
+  ``surface`` 集合 → 標 reviewed/noreview，**不寫回 nlp.json**。
+- **``prepare-nlp --apply`` 重標不丟失**（manual dict 不變 → reviewed 判定
+  結果一致）。
+
+**apply-nlp 新命令（source replace 渲染，主上裁示 2026-08-16）**：
+
+```
+apply-nlp <book> [--chapter N]   # default all
+```
+
+- **渲染來源 = source 直接 string replace**（D1，非 TOK context replace、非
+  NER span 渲染）。
+- **定位 = tokens-join length**（D2，design.md §3.3，真書 ch4 型態 1-4 實錘
+  4/4 全過）：
+  1. 前置：段級 ``"".join(tok) == source`` 驗證（保真守則，失敗段跳過）；
+  2. manual dict 條目的 ``tokens`` N-gram 在 sidecar tok 匹配，occurrence 序號
+     消歧（同段同 tokens 多出現 → 第 k 次匹配）；
+  3. ``abs_off = sum(len(t) for t in tok[:start_tok]) +
+     "".join(tokens).find(surface)`` → 驗證
+     ``src[abs_off:abs_off+len(surface)] == surface`` → 命中才 replace；
+  4. 包完整 free label：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（D3）。
+- **為何不用純 str.find**：同段同 surface 多出現（seg342 實錘 2 處羽根田）或
+  前綴連體 token（``……羽根田`` 單 token）會錯標；tokens 匹配定位只標「tok 層
+  確認錯切且已 fix」的出現——與 reviewed = manual dict 語意一致。
+- **組裝順序 = abs_off 降序（由後往前 replace）**（D5）——同段多 NER 前面插入
+  不偏移後續 offset（ch10 seg56 三 NER 實錘）；多條目子串衝突（``羽根田`` vs
+  ``羽根田先生`` 同位置）→ 長 surface 優先，短 surface 落在已標區間 → 跳過。
+- **同段不足 occurrence 序號 → 跳過該 occurrence**（不靜默錯標）。
+- **保真守則**：join 驗證 + offset 驗證雙保險，任一失敗 → 該段/該 occurrence
+  跳過不標註。
+- 寫入 chapter.json：Segment 層級 ``source_annotated: str | None = None``
+  （**不覆寫 source**；``ingest/models.py`` 加欄位 + round-trip 測試鎖定——
+  save→to_dict→from_dict 保留）。
+
+**prepare-nlp --apply 增量（主上 2026-08-16 補充）**：
+
+- 語意：增量重標 + 套用 dict_tags（不跑 LLM refine）。
+- **增量判定**：「**by grep term over orig text**」——以 manual dict ner 條目
+  的 ``surface`` 在**原始正文**（``chapters/*.json`` source）grep，**命中的章
+  才重標**；未命中章跳過（沒命中就不需要）。
+- 既有 ``nlp_chapter_is_valid``（analyzer_id/source_digest 未變跳過）仍生效，
+  雙重保險；dict_tags 注入沿用 ``_resolve_ner_dict_state``（manual dict 變 →
+  dict_identity 變 → analyzer_id 變 → sidecar 判無效重標註）。
+- 命令不需要 provider API key（不跑 LLM refine）→ root callback 豁免憑證檢查。
+
+**已知限制（2026-08-16 主上裁示：不修，focus JA 翻譯）——zh/en tok/pos 修正
+不被 `prepare-nlp --apply` 套用（ora-1 審查 P0）**：
+
+- 證據 [KNOWN][HIGH]：`cli.py:910` 只從 `manual["ner"]` 取 `reviewed_surfaces`；
+  `cli.py:915-928` 只用 NER surface 決定重標章節；tok/pos 通道（`cli.py:1158-1171`）
+  只寫 `manual["tok"]` / `manual["pos"]`；`cli.py:1179` 卻指示使用者跑
+  `prepare-nlp --apply`。
+- 結果 [COMPUTED][HIGH]：只做 zh/en tok 或 pos 修正時 `surfaces == set()`，
+  `--apply` 成功返回但不重標——修正是**死資料**（不進 HanLP）。
+- **主上裁示（2026-08-16 本 session）**：**不修**——JA tok/pos 通道已移除
+  （A2-4），現行書種只有 JA；zh/en 通道保留但修正不套用為已知限制，待有
+  zh/en 書需求再處理。不宣稱「zh/en 分流已滿足」。
+- **出處誠實標記**：本 session 主上裁示為對話記錄（summary 形式），**原話未收錄
+  HANDOFF/master-quotes**（trellis mem 尚無法索引 OpenCode session log，provider
+  adapter pending）——不得偽造 verbatim；裁示內容以本檔 + task 三檔轉述為準。
+  主上本次「高熵寫作契約」原話（verbatim）見 master-quotes.md §15。
+- 未來修法（若做）：manual dict → 受影響章收斂為單一 workflow——NER 以
+  `surface` 掃原文、tok 以 `"".join(tokens)` 掃原文、pos 以 `"".join(tokens)`
+  掃原文；任一通道命中即交同一次 runner 呼叫，不得只看 NER。測試：zh tok、
+  zh pos 各寫一條 manual rule，fake runner 必須收到該章與對應 dict。
+
+**fix-nlp --list-new + ner_candidates.csv（D7）**：
+
+- ``fix-nlp <book> --list-new``：讀 nlp.json（``lexical_evidence``）+ manual
+  dict → ``split_lexical_evidence`` 拆四組 → 列 ``entities_noreview`` +
+  ``nouns_noreview``（console）+ 寫 ``state/<book>/ner_candidates.csv``。
+- csv 欄位：``chapter,segment,occurrence,surface,label,reviewed``——**每行 =
+  一個錯切出現**（主上裁示 B：全書錯切出現清單，非只錨點，供主上 review 校正）；
+  ``occurrence`` = 該段 source 中第 k 次出現序號（1 起）；``reviewed``：
+  true = 已寫入 manual dict（fix-nlp 完成）、false = --list-new 掃出尚未修。
+- 由 fix-nlp（寫入時，reviewed=true）+ --list-new（輸出時，reviewed=false）
+  共用同一檔。
+
+**lexicon 拆分（extractor 只吃 reviewed）**：
+
+- ``lexical_evidence`` → 四組：``entities_reviewed/entities_noreview/
+  nouns_reviewed/nouns_noreview``（``split_lexical_evidence``，ledger.py）——
+  reviewed 判定 = surface ∈ manual dict ner 條目的 ``surface`` 集合（aggregate
+  層比對；consumer 讀取時執行，不寫回 nlp.json）。
+- extractor prompt（``render_nlp_annotations``）**只吃 ``*_reviewed``**；
+  ``*_noreview`` 退待辦（``--list-new`` 顯示）。舊兩組形狀（``entities`` /
+  ``nouns``）向後相容照舊渲染。
+- **代價**：fix-nlp 尚未修正的 entities/nouns 不注入 extractor prompt（淨短，
+  主上接受「先 review 後 translate」工作流）。
+
+**否決軌跡（防未來 AI 重蹈，勿復辟）**：
+
+- **否決「TOK context replace + join 保真」渲染**：型態 3/4（token 內二次錯切
+  ``田先生……``/``田先生、す``）無法以 NER dict_tags 乾淨修正（ja 無 tok 通道 +
+  MTL 內部重切 + dict_tags 不能拆 token = 結構性死結）→ source replace 直接
+  繞過（D1）。
+- **否決「純 str.find 第 k 次」定位**：同段同 surface 多出現（seg342 實錘 2 處
+  羽根田）或前綴連體 token（``……羽根田`` 單 token）會錯標 → tokens 匹配定位
+  只標「tok 層確認錯切且已 fix」的出現（D2）。
+- **否決「順向 replace」**：同段多 NER 前面插入 tag 使後續 offset 偏移（主上
+  指正「secord NER's place to swifted」）→ 逆向組裝（abs_off 降序，D5）。
+- **否決「nlp.json 加 reviewed 欄位」（B 案）**：真書 ner 條目 100% list 形狀，
+  破壞既有 sidecar 形狀需 migration → A 案不寫回（D6）。
+- **否決「第一輪 plan review 5 個推演 P0」**（主上駁回「你這些都是猜測的錯誤。
+  從我給的書找出實證來」）：ch2 垃圾 tag 量化把真名誤算（柊木/与野/波多江是
+  正確實體）、--apply 增量失效是 [INFERRED] 推論非必然——空想不參與決策。
+
+**實錘（真書，實驗書 ``state/全人類が全裸で日常生活を送ることになった結果_
+女友達と３人でハーレム乱交三昧の日々が始まりました_下/``）**：
+
+- **ner 條目 100% list 形狀**：``['生のこ', 'PERSON', 15, 16]``（全書 1533 條）；
+  span ``[start,end)`` = 半開 token index 區間。
+- **羽根田 4 種錯切型態**（ch4，source 層全同 surface、tok 層型態各異）：
+  seg199 ``['羽根','田','先','生のこ']``（純跨 token）/ seg335 ``['羽根','田',
+  '先','生……']`` / seg342 ``['羽根','田先生……']``（token 內二次錯切）/
+  seg379 ``['羽根','田先生、す',...]``（token 內含標點/殘渣）——minimal
+  covering window 各成不同 dict key。
+- **seg342 同段 2 處羽根田**：source「……羽根田先生……羽根田先生……」→ tok
+  ``['……羽根田','先','生……','羽根','田先生……']``——前綴連體 token
+  ``……羽根田``（單 token，S label）+ 型態 2（``羽根/田先生……``，B/E）；
+  occurrence 1/2 消歧正確。
+- **同段多 NER 逆向組裝**（ch10 seg56）：``[['静音','PERSON',0,1],
+  ['莉々子','PERSON',3,4],['羽根田','PERSON',5,6]]``，join==source True；
+  順向 +13 chars 偏移 ❌、逆向（abs_off 降序）全命中 ✅ →
+  ``<PERSON>静音</PERSON>さんや<PERSON>莉々子</PERSON>、<PERSON>羽根田</PERSON>先生…``。
+- **label 分佈**（京都 MTL 自帶）：PERSON 1263 / LOCATION 102 / DATE 60 /
+  **OPTIONAL 42** / ARTIFACT 27 / ORGANIZATION 23 / TIME 12 / PERCENT 4 →
+  consumer 本來就在吃未知 label（自由 label 容忍有實錘）。
+- **join 保真**：ch4 seg199 45==45 ✅、ch10 seg56 ✅；空 token 段 986/3642
+  （27%）——tokens N-gram 匹配容忍空 token（join 保真不受影響）。
+- **analyzer_id（ja）**：``NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA``
+  （純 MTL）——A2 **不變**（zh/en 五態亦不動）；「orig stance + NER」語意由
+  dict_tags 落 sidecar 承擔。
+
+**owner / status**：A2 已由 `08-16-ja-ner-a2-apply-nlp` 落地（fix-nlp 重造 /
+apply-nlp / prepare-nlp --apply / lexicon 四組 / reviewed A 案）**DONE**。
+範圍外：``prepare --update``（analyzer 吃 REVIEWED NER source_annotated +
+seed_glossary 重跑）= 新 task。
 
 ## 契約 4：POS 修正通道 = corrections（保持 v12）
 - LLM 自動 → overlay 消費端即時純函數（refine.py:493）。

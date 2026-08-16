@@ -16,11 +16,11 @@ This directory contains guidelines for backend development. Each file documents 
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
 | [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
-| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**） | Ready |
+| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**）、**A2 人工修正通道**（**2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + reviewed A 案 + lexicon 四組，extractor 只吃 `*_reviewed`**） | Ready |
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
-| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
 | [Layout Clues & Full Reflow](./layout-clues-reflow.md) | **排版線索分層 L0-L5 + zh-TW 全書重排契約**（2026-08-13 主上裁示；`\u3000`=`<br/>`、`…`=語氣單位；不變契約/消費端契約/主上原話出處索引） | Ready |
 
 ---
@@ -49,6 +49,12 @@ This directory contains guidelines for backend development. Each file documents 
    `retranslate_context_sentences`），只重譯窗口 k..k+N，避免全書重翻）。
    **契約 2**：per-stance 標注（tok/pos/ner）要跟 source 一起喂 LLM translator
    （增進正確率，T09 `$nlp_annotations`）——標注是拿來消費的，不是存檔。
+   **A2（2026-08-16）標注消費通道**：人工修正入口 = `fix-nlp --idx/--to/--tag/
+   --list-new`（ja tok/pos 通道移除）；extractor 只吃 lexical_evidence 四組的
+   `*_reviewed`（`entities_reviewed/nouns_reviewed`，reviewed SSOT = manual
+   dict occurrences，`source_annotated` 由 `apply-nlp` 渲染不覆寫 source）；
+   `*_noreview` 退待辦（`--list-new` + `ner_candidates.csv`）。詳見
+   `flow-diagrams.md`「JA NER 修正架構 A2」段。
    **analyzer_id 複合身分**：**五態**——① `"<mtl>"`（EOS 停用、dict 空、MTL
    整包）② +`eos:` ③ +`dict:` ④ 並存；**⑤ `phase:<tok>|<pos>|<ner>`（架構 C
    per-phase 模型，2026-08-15）**——缺省 phase 以 `-` 表示；全 null per-phase
@@ -56,7 +62,9 @@ This directory contains guidelines for backend development. Each file documents 
    模型任一變 → analyzer_id 變 → sidecar 判無效重跑（失效語意軸）。
    改動前先讀 `flow-diagrams.md`「REDESIGN」段 7 契約 +「架構 C 模型層」段
    （2026-08-15：config `nlp.models` 兩形狀、三通道白名單 `nlp_dict.manual.json`、
-   Q9 舊檔直接刪、glossary set `--female/--male/--unknown`）。
+   Q9 舊檔直接刪、glossary set `--female/--male/--unknown`）+「JA NER 修正架構
+   A2」段（2026-08-16：fix-nlp `--idx/--to/--tag` 重造、`apply-nlp` source
+   replace 渲染、`prepare-nlp --apply` 增量、reviewed A 案、lexicon 四組）。
 3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
    `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。
 4. **確認錯誤處理**：`ValueError` 錯誤碼規格（`error_record` 脫敏 whitelist）、
