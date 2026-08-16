@@ -94,6 +94,44 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
   HanLP runner，sidecar 契約不破）。
 - NER 修正不需 overlay（dict_tags 已落 sidecar）。
 
+### 契約 3b：NER 黑名單通道（dict_blacklist，2026-08-16，[定]）
+
+白名單 dict_tags 的**對稱補洞**：指定 surface 絕對不被標為命名實體。HanLP 2.1.3
+原生支援（`tag_ner.py:62` dict_blacklist 參數；decode 後 prune，`transformer_ner.py:93-100`）。
+
+- **資料檔**：`state/<book>/ner_blacklist.csv`（run_dir 根，與 ner_candidates.csv
+  同層）。欄位 **`surface,note` 兩欄必填**（note 值可空）；header 校驗——
+  缺任一欄或多餘欄位 → `invalid_ner_blacklist:bad_header`（fail-fast）；空行/
+  重複 surface 忽略；載入去重 + sort（canonical 穩定）；**檔案不存在 / 空檔 →
+  空 set**（行為退化為現況，不報錯）。
+- **簽名**（ledger 唯一 owner）：
+  - `load_ner_blacklist(csv_path) -> set[str]`（ledger.py）
+  - `ner_blacklist_identity(surfaces) -> str`（sorted surfaces sha256；空 → `""`）
+  - `ner_blacklist_identity_suffix(surfaces) -> "|blk:{sha256}" | ""`（**blk: 段
+    組裝唯一處**——orchestrator 與 runner 缺省 identity 時一律呼叫此 helper，
+    禁止各自組裝，否則違反 single-owner）
+- **注入**：runner `_inject_ner_blacklist(pipe)` 遍歷 `pipe.tasks` 匹配
+  `ner`/`ner/...`，`task.dict_blacklist = set(...)`；無 ner task / 注入失敗 →
+  `invalid_ner_blacklist:no_task:no_ner_task` / `:task_inject_failed`（fail-fast，
+  同 dict_tags 風格）。**空 blacklist → 不注入**（byte 一致）。
+- **identity 併入**：blacklist canonical 併入 dict_identity 的 `|blk:{sha256}` 段
+  （orchestrator `_resolve_ner_dict_state` 回傳 5-tuple 含 blacklist set；四 consumer
+  共用同一 identity → blacklist 變更自動使 sidecar 失效重跑）。**空 blacklist →
+  不附加段，與現況 byte 相同**（既有 sidecar 不失效）。
+- **HanLP 行為實錘（zh MTL，2026-08-16 實測）**：`ner/msra` task 有 dict_blacklist
+  屬性；`delimiter_in_entity` 為空 → surface 為**連續字串直接比對**（"金华" ↔
+  "金华"，無分隔符問題）；命中實體**完全移除**（非改 O），非命中 span 原樣輸出。
+  ja MTL ner task 以 `hasattr` 檢查，無屬性 → fail-fast 錯誤碼區分（勿假設 ja 一定有）。
+- > **Warning（cache 污染 gotcha）**：runner **直接建構（無 orchestrator 提供
+  > dict_identity）且帶 blacklist** 時，cache key 若不含 blk 段會與 plain runner
+  > 相同 → `_PIPE_CACHE` 污染（blacklist 失效）。缺省 identity 時 runner 必須
+  > 自動以 `ner_blacklist_identity_suffix` 併入 blk 段（runner.py:343，與
+  > orchestrator 格式一致）。回歸測試：test_nlp_digest.py cache-key 隔離用例。
+- **CLI**：不新增命令。CSV 即維護介面（人工編輯 UTF-8）；誤標來源參考
+  `ner_candidates.csv`（fix-nlp --list-new 匯出）與 sidecar 目視。
+- **測試**：tests/test_ner_blacklist.py（header/identity/suffix/注入 mock）、
+  test_nlp_digest.py（identity 合流 + cache 隔離）。
+
 > **出處索引（high-entropy，勿精減）**：NER 全走 dict_tags（無 kind/from）、
 > corrections 結構 B、dict identity 併 analyzer_id，均為主上 2026-08-13 三點/
 > 雙通道裁示——見 master-quotes.md §5/§6/§8（HANDOFF_0813_1708 §1.7/§1.8 +
