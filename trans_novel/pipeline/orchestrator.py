@@ -61,14 +61,18 @@ from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
 from ..nlp import (
+    MANUAL_DICT_FILE,
     HanLPRunner,
     UnsupportedLanguageError,
     analyzer_id_for,
     apply_pos_overlay,
     load_corrections,
+    load_manual_dicts,
     nlp_digest_for,
     render_source_annotations,
     resolve_dict_state,
+    reviewed_surfaces,
+    split_lexical_evidence,
 )
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
@@ -437,13 +441,25 @@ class Orchestrator:
 
         T06：analyzer_id 併入 dict identity（同一 identity 貫穿 runner 與
         三 consumer）——dict 變 → aid 變 → sidecar 判無效重標註。
+
+        **A2（2026-08-16 主上裁示 A）**：回傳前拆四組
+        ``entities/nouns × reviewed/noreview``（``split_lexical_evidence``
+        ——reviewed 判定 = manual dict ner 條目的 ``surface`` 集合；consumer
+        讀取時比對，**不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；
+        ``*_noreview`` 退待辦（``fix-nlp --list-new``）。
         """
         _, _, _, dict_identity = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
         if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
             return None
         nlp_data = store.load_nlp_chapter(chapter)
-        return nlp_data.get("lexical_evidence") if nlp_data else None
+        if not isinstance(nlp_data, dict):
+            return None
+        lexical_evidence = nlp_data.get("lexical_evidence")
+        if not isinstance(lexical_evidence, dict):
+            return None
+        manual = load_manual_dicts(os.path.join(store.nlp_dir, MANUAL_DICT_FILE))
+        return split_lexical_evidence(lexical_evidence, manual.get("ner") or [])
 
     def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
         """计算一章的 per-stance 翻译输入戳记（segment.index → nlp_digest）。
@@ -650,7 +666,12 @@ class Orchestrator:
                         run_dir=store.run_dir,
                     )
                     if nlp:
-                        self._resume_nlp_annotate(store, progress)
+                        # PDF 續跑時 doc 尚未載入：從 manifest + chapters/ 重建。
+                        manifest = store.load_manifest()
+                        source_lang = manifest.get("source_lang") or self.config.source_lang
+                        self._run_nlp_annotate(
+                            store, store.load_chapters(), source_lang, progress
+                        )
                     return store
                 if progress:
                     progress(0, 0, "解析文档…")
@@ -693,7 +714,7 @@ class Orchestrator:
             if nlp:
                 # 續跑以 manifest 的已解析語言為準；config 可能仍為 auto。
                 doc.source_lang = store.load_manifest().get("source_lang") or doc.source_lang
-                self._run_nlp_annotate(doc, store, progress)
+                self._run_nlp_annotate(store, doc.chapters, doc.source_lang, progress)
             return store  # 已有进度 → 直接续跑，不重置（语言在 run() 里按 manifest 应用）
 
         # 新建：auto 时只使用模型检测主要语言；失败则要求用户显式指定。
@@ -753,21 +774,25 @@ class Orchestrator:
         finally:
             glossary.close()
         if nlp:
-            self._run_nlp_annotate(doc, store, progress)
+            self._run_nlp_annotate(store, doc.chapters, doc.source_lang, progress)
         return store
 
     def _run_nlp_annotate(
         self,
-        doc,
         store: RunStore,
+        chapters: list[Chapter],
+        source_lang: str,
         progress: ProgressFn | None,
     ) -> None:
         """用 HanLP 逐章標註源文（tok/pos/ner）並落盤 nlp/ch{N}.nlp.json。
 
         不支援語言或缺依賴時記錄事件並跳過（不失敗）：nlp 檔案缺失時，
         translate 階段的 extractor 自動退化為不注入（見 _extract_batch_glossary）。
+
+        ``chapters`` = 本次要標註的章節（呼叫方決定範圍；續跑補缺 / 增量
+        apply 只傳需要重標的章）；``run_document`` 內部再以
+        analyzer_id/source_digest 校驗雙重保險（已有效 sidecar 跳過）。
         """
-        source_lang = getattr(doc, "source_lang", None) or self.config.source_lang
         try:
             ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = (
                 self._resolve_ner_dict_state(store)
@@ -780,7 +805,7 @@ class Orchestrator:
                 tok_dict=tok_dict,
                 pos_dict_tags=pos_dict_tags,
             )
-            stats = runner.run_document(doc, store, progress=progress)
+            stats = runner.run_document(chapters, store, progress=progress)
         except UnsupportedLanguageError:
             store.log_event(
                 "nlp_parse_completed",
@@ -809,25 +834,51 @@ class Orchestrator:
             segments=stats["segments"],
         )
 
-    def _resume_nlp_annotate(
+    def apply_nlp_annotate(
         self,
         store: RunStore,
-        progress: ProgressFn | None,
-    ) -> None:
-        """續跑時缺 NLP 檔案，從 store 載入章節後補跑標註（PDF 續跑專用）。
+        *,
+        progress: ProgressFn | None = None,
+    ) -> dict:
+        """``prepare-nlp --apply``（A2）：只重標 manual dict 影響的章節。
 
-        PDF 續跑時 doc 尚未載入，只能從 manifest + chapters/ 重建章節列表。
-        run_document 內部會跳過已存在且校驗通過的章節（冪等）。
+        完整 workflow（workflow 收斂重構，行為不變）：
+        1. 載入並嚴格驗證 manual dict（``nlp_dict.manual.json``，畸形檔 →
+           當下 ValueError，不延遲到注入才炸）；
+        2. ``reviewed_surfaces`` 算 ner 條目的 surface 集合；空 → 不重標；
+        3. manifest chapters 逐章在**原始正文**（chapters/*.json source）
+           grep surface（主上定案 2026-08-16「by grep term over orig text」）
+           → 命中 = affected；未命中章跳過（沒命中就不需要）；
+        4. 無命中 → 不重標；
+        5. 有命中 → ``_run_nlp_annotate`` 只重標命中章——dict_tags 注入沿用
+           ``_resolve_ner_dict_state``（manual dict 變 → dict_identity 變 →
+           analyzer_id 變 → sidecar 判無效重標註 → NER 修正落 sidecar）。
+
+        回傳 ``{"affected": list[int], "surfaces": set[str]}`` 供 CLI 依
+        affected/surfaces 分支列印（「無 ner 條目」「未命中」「命中 N 章」）。
         """
-        from types import SimpleNamespace
-
+        manual = load_manual_dicts(os.path.join(store.nlp_dir, MANUAL_DICT_FILE))
+        surfaces = reviewed_surfaces(manual["ner"])
+        if not surfaces:
+            return {"affected": [], "surfaces": set()}
         manifest = store.load_manifest()
+        affected: list[int] = []
+        for item in manifest.get("chapters", []):
+            ci = int(item["index"])
+            try:
+                chapter = store.load_chapter(ci)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if any(
+                surface in seg.source for seg in chapter.segments for surface in surfaces
+            ):
+                affected.append(ci)
+        if not affected:
+            return {"affected": [], "surfaces": surfaces}
         source_lang = manifest.get("source_lang") or self.config.source_lang
-        doc = SimpleNamespace(
-            chapters=store.load_chapters(),
-            source_lang=source_lang,
-        )
-        self._run_nlp_annotate(doc, store, progress)
+        chapters = [store.load_chapter(ci) for ci in affected]
+        self._run_nlp_annotate(store, chapters, source_lang, progress)
+        return {"affected": affected, "surfaces": surfaces}
 
     def _detect_language_ai(self, doc) -> str:
         """用模型检测正文主要语言，返回 ISO 代码（如 ja/en/ru）。失败返回空串。"""

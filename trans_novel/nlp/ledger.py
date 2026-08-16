@@ -385,12 +385,70 @@ def _validate_tok_dict_item(item: Any) -> tuple[list[str], list[str]]:
     return tokens, split
 
 
+def _validate_manual_ner_item(
+    item: Any,
+) -> tuple[list[str], list[str], str | None, str | None, list[dict] | None]:
+    """校驗單條 manual ner 條目（A2 擴充：surface/label/occurrences 可選）。
+
+    ``tokens/tags`` 沿用 ``_validate_ner_tag_item``（非空、等長、字串）；
+    A2（2026-08-16 主上裁示 A/B）新增可選欄位：
+    - ``surface``：期望實體字串（``--to`` 值）——存在時須為非空字串；
+    - ``label``：完整自由 label（``--tag`` 值，如 ``PERSON:FEMALE`` /
+      ``BODY``）——存在時須為非空字串；
+    - ``occurrences``：全書錯切出現清單（主上裁示 B）——存在時須為
+      ``[{chapter, segment, occurrence}]``；``occurrence`` 1 起（段內第 k
+      次 surface 出現）、去重。任一不符拋
+      ``ValueError("invalid_manual_dicts:ner_<reason>")``。
+    """
+    if not isinstance(item, dict):
+        raise ValueError("invalid_manual_dicts:ner_not_object")
+    tokens, tags = _validate_ner_tag_item(item)
+    surface = item.get("surface")
+    label = item.get("label")
+    occurrences = item.get("occurrences")
+    if surface is not None and (not isinstance(surface, str) or not surface):
+        raise ValueError("invalid_manual_dicts:ner_surface")
+    if label is not None and (not isinstance(label, str) or not label):
+        raise ValueError("invalid_manual_dicts:ner_label")
+    if occurrences is not None:
+        if not isinstance(occurrences, list) or not occurrences:
+            raise ValueError("invalid_manual_dicts:ner_occurrences")
+        seen: set[tuple[int, int, int]] = set()
+        for occ in occurrences:
+            if not isinstance(occ, dict):
+                raise ValueError("invalid_manual_dicts:ner_occurrence")
+            chapter = occ.get("chapter")
+            segment = occ.get("segment")
+            occurrence = occ.get("occurrence")
+            if (
+                isinstance(chapter, bool)
+                or not isinstance(chapter, int)
+                or chapter < 0
+                or isinstance(segment, bool)
+                or not isinstance(segment, int)
+                or segment < 0
+                or isinstance(occurrence, bool)
+                or not isinstance(occurrence, int)
+                or occurrence < 1
+            ):
+                raise ValueError("invalid_manual_dicts:ner_occurrence")
+            key = (chapter, segment, occurrence)
+            if key in seen:
+                raise ValueError("invalid_manual_dicts:ner_occurrence_dup")
+            seen.add(key)
+    a2_fields = (surface, label, occurrences)
+    if any(value is not None for value in a2_fields) and any(value is None for value in a2_fields):
+        raise ValueError("invalid_manual_dicts:ner_a2_fields_incomplete")
+    return tokens, tags, surface, label, occurrences
+
+
 def _validate_manual_dicts_shape(data: Any) -> None:
     """校驗 ``nlp_dict.manual.json`` 頂層三 key（ner/tok/pos）形狀。
 
     任一 key 缺失視為空；多餘 key → 明確錯誤（extra=forbid 精神）。
-    逐條驗證：ner/pos 用 ``_validate_ner_tag_item``（tokens/tags 等長），
-    tok 用 ``_validate_tok_dict_item``（tokens/split）。
+    逐條驗證：ner 用 ``_validate_manual_ner_item``（tokens/tags 等長 +
+    A2 surface/label/occurrences），tok 用 ``_validate_tok_dict_item``
+    （tokens/split）。
     """
     if not isinstance(data, dict):
         raise ValueError("invalid_manual_dicts:not_object")
@@ -398,9 +456,7 @@ def _validate_manual_dicts_shape(data: Any) -> None:
     if unknown:
         raise ValueError(f"invalid_manual_dicts:unknown_keys:{','.join(sorted(unknown))}")
     for item in data.get("ner") or []:
-        tokens, tags = _validate_ner_tag_item(item)
-        if len(tokens) != len(tags):
-            raise ValueError("invalid_ner_dict_tags:length_mismatch")
+        _validate_manual_ner_item(item)
     for item in data.get("tok") or []:
         _validate_tok_dict_item(item)
     for item in data.get("pos") or []:
@@ -442,6 +498,56 @@ def write_manual_dicts(path: str, data: dict) -> None:
         "pos": data.get("pos") or [],
     }
     write_json_atomic(path, normalized)
+
+
+def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
+    """manual dict ner 條目的 reviewed surface 集合（A2，主上裁示 A）。
+
+    **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目
+    （含 ``surface``）即 reviewed；consumer（lexicon 拆分 / --list-new）
+    讀取時比對本集合，**不寫回 nlp.json**（nlp.json 維持 raw MTL list
+    形狀，真書實錘 1533 條）。
+    """
+    surfaces: set[str] = set()
+    for entry in manual_ner_entries:
+        surface = entry.get("surface")
+        occurrences = entry.get("occurrences")
+        if isinstance(surface, str) and surface and isinstance(occurrences, list) and occurrences:
+            surfaces.add(surface)
+    return surfaces
+
+def split_lexical_evidence(
+    lexical_evidence: dict,
+    manual_ner_entries: list[dict],
+) -> dict:
+    """lexical_evidence 拆四組（A2：entities/nouns × reviewed/noreview）。
+
+    回傳 ``{"entities_reviewed", "entities_noreview", "nouns_reviewed",
+    "nouns_noreview"}``——reviewed 判定 = surface ∈ manual dict ner 條目的
+    ``surface`` 集合（aggregate 層比對；consumer 讀取時執行，不寫回
+    nlp.json）。extractor 只吃 ``*_reviewed``；``*_noreview`` 退待辦
+    （``fix-nlp --list-new`` 顯示）。
+    """
+    reviewed = reviewed_surfaces(manual_ner_entries)
+    out = {
+        "entities_reviewed": [],
+        "entities_noreview": [],
+        "nouns_reviewed": [],
+        "nouns_noreview": [],
+    }
+    for key, reviewed_key, noreview_key in (
+        ("entities", "entities_reviewed", "entities_noreview"),
+        ("nouns", "nouns_reviewed", "nouns_noreview"),
+    ):
+        for item in lexical_evidence.get(key) or []:
+            if not isinstance(item, dict):
+                continue
+            surface = item.get("surface")
+            if surface in reviewed:
+                out[reviewed_key].append(item)
+            else:
+                out[noreview_key].append(item)
+    return out
 
 
 def resolve_dict_state(
@@ -743,6 +849,8 @@ __all__ = [
     "ner_dict_tags_for_hanlp",
     "normalize_occurrences",
     "resolve_ner_dict_state",
+    "reviewed_surfaces",
+    "split_lexical_evidence",
     "upsert_ner_dict_tag",
     "upsert_pos",
     "write_corrections",

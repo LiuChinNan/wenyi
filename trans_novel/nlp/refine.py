@@ -34,7 +34,10 @@ _OCCURRENCE_FIELDS = ("chapter", "text_index", "segment_index", "token")
 #: BMESO 標注集（REDESIGN 契約 3，NER dict_tags 用）：O（非實體）|
 #: [BMESI]-TYPE（實體；B/M/E/S + I 相容 IOBES，TYPE ∈ PERSON/LOCATION/...）。
 #: **不是** corrections 的 msra span label——兩層別混（v12 語已 DEPRECATED）。
-_BMESO_TAG_RE = re.compile(r"^(?:O|[BMESI]-[A-Za-z_]+)$")
+#: **A2（2026-08-16 主上裁示）**：TYPE 放寬自由 label——``PERSON:FEMALE``
+#: （TYPE:SUBTYPE）與純字母 label（``BODY``）實錘可行，字元集
+#: ``[A-Za-z0-9_:]+``（含冒號/底線/數字）。
+_BMESO_TAG_RE = re.compile(r"^(?:O|[BMESI]-[A-Za-z0-9_:]+)$")
 
 #: 髒 token 偵測（真實語料實錘：ZH ch4 出現 ``'&#8211'`` HTML 實體殘留被當
 #: 實體）：target 不含任何 CJK/假名/拉丁字母 → 視為髒 token，derivation 跳過
@@ -45,8 +48,9 @@ _DIRTY_TOKEN_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afa-zA-Z]")
 def is_valid_ner_tag(tag: str) -> bool:
     """BMESO 標注是否為合法實體 tag（``O | [BMESI]-TYPE`` 且非 ``O``）。
 
-    CLI（``fix-nlp --type``）與 ``validate_ner_dict_tag_items`` 共用同一
-    規則；``O`` 是合法 BMESO 標注但**不是實體修正**（fix-nlp 不接受標 O）。
+    CLI（``fix-nlp --tag`` 自由 label 經 ``S-`` 前綴套用）與
+    ``validate_ner_dict_tag_items`` 共用同一規則；``O`` 是合法 BMESO 標注
+    但**不是實體修正**（fix-nlp 不接受標 O）。
     """
     return bool(_BMESO_TAG_RE.match(tag)) and tag != "O"
 
@@ -492,6 +496,182 @@ def scan_shared_context_ngrams(
     return results
 
 
+def bmeso_tags_for_surface(label: str, width: int) -> list[str]:
+    """依錯切窗口寬度產 BMESO tags（A2，fix-nlp ``--tag`` 自由 label）。
+
+    width==1 → ``["S-<label>"]``；width==2 → ``["B-<label>", "E-<label>"]``；
+    width>=3 → ``["B-<label>", "M-<label>"..., "E-<label>"]``（BMESO 標注集，
+    M = 中間 token）。
+    """
+    if width <= 0:
+        raise ValueError("surface 錯切窗口寬度須 ≥ 1")
+    if width == 1:
+        return [f"S-{label}"]
+    return [f"B-{label}"] + [f"M-{label}"] * (width - 2) + [f"E-{label}"]
+
+
+def _token_index_at(offsets: Sequence[int], tok: Sequence[str], char_pos: int) -> int | None:
+    """回傳涵蓋 ``char_pos`` 的 token index（tokens 分割源文；空 token 不涵蓋）。"""
+    for i, off in enumerate(offsets):
+        if off <= char_pos < off + len(tok[i]):
+            return i
+    return None
+
+
+def segment_surface_spans(
+    tok: Sequence[str],
+    source: str,
+    surface: str,
+) -> list[dict]:
+    """段內 surface 每次出現（A2，tokens-join 定位基礎）。
+
+    **保真守則**：``"".join(tok) == source`` 才計算（逐字元成立）；不符 →
+    ``[]``（不靜默錯標）。每筆回傳
+    ``{"offset", "start_tok", "end_tok", "window"}``——window = **minimal
+    covering token 窗口**（``tok[start_tok:end_tok+1]``，surface 字元涵蓋
+    的連續 token；型態 3 的單 token 內嵌 surface（``……羽根田``）亦正確涵蓋，
+    型態 2/4（``田先生……`` / ``田先生、す``）則與型態 1（``田``）各成不同窗口
+    ——真書 ch4 型態 1-4 實錘）。
+    """
+    if not surface or "".join(tok) != source:
+        return []
+    offsets: list[int] = []
+    acc = 0
+    for token in tok:
+        offsets.append(acc)
+        acc += len(token)
+    spans: list[dict] = []
+    pos = source.find(surface)
+    while pos != -1:
+        end = pos + len(surface)
+        start_tok = _token_index_at(offsets, tok, pos)
+        end_tok = _token_index_at(offsets, tok, end - 1)
+        if start_tok is not None and end_tok is not None and start_tok <= end_tok:
+            spans.append(
+                {
+                    "offset": pos,
+                    "start_tok": start_tok,
+                    "end_tok": end_tok,
+                    "window": list(tok[start_tok : end_tok + 1]),
+                }
+            )
+        pos = source.find(surface, end)
+    return spans
+
+
+def collect_surface_variants(
+    chapters: Sequence[Chapter],
+    sidecars: Sequence[dict],
+    surface: str,
+) -> list[dict]:
+    """掃全書 surface 出現 → 逐型態彙總（fix-nlp ``--to`` 通道，主上裁示 B）。
+
+    每型態 = 一個 minimal covering token 窗口（``tok[start_tok:end_tok+1]``，
+    **實際錯切 token 序列**）。回傳 ``[{tokens, occurrences}]``：
+
+    - ``tokens``：錯切窗口（dict_tags key 用實際錯切 token）；
+    - ``occurrences``：該型態出現清單 ``[{chapter, segment, occurrence}]``
+      ——``occurrence`` = 段內第 k 次 **surface 出現**（1 起，全 surface
+      出現計序、非型態內計序；apply-nlp 以段內 surface 序號消歧，與
+      fix-nlp 收集同一語意）。
+
+    保真：join(tok)==source 的段才列入；無 sidecar 章跳過；全書無出現
+    → ``[]``。回傳順序依 chapter → segment → 出現序，確定性。
+    """
+    sidecars_by_chapter = {
+        sidecar.get("chapter"): sidecar
+        for sidecar in sidecars
+        if isinstance(sidecar, dict) and isinstance(sidecar.get("chapter"), int)
+    }
+    groups: dict[tuple[str, ...], dict] = {}
+    for chapter in chapters:
+        sidecar = sidecars_by_chapter.get(chapter.index)
+        if sidecar is None:
+            continue
+        segs_by_index = {s.get("index"): s for s in (sidecar.get("segments") or [])}
+        for seg in chapter.segments:
+            sidecar_seg = segs_by_index.get(seg.index)
+            if sidecar_seg is None:
+                continue
+            spans = segment_surface_spans(
+                list(sidecar_seg.get("tok") or []), seg.source or "", surface
+            )
+            for occurrence, span in enumerate(spans, start=1):
+                key = tuple(span["window"])
+                group = groups.setdefault(key, {"tokens": list(key), "occurrences": []})
+                group["occurrences"].append(
+                    {
+                        "chapter": chapter.index,
+                        "segment": seg.index,
+                        "occurrence": occurrence,
+                    }
+                )
+    return list(groups.values())
+
+
+def locate_surface_occurrence(
+    tok: Sequence[str],
+    source: str,
+    tokens: Sequence[str],
+    surface: str,
+    occurrence: int,
+) -> int | None:
+    """tokens-join length 定位（D2，apply-nlp 用）：回傳 abs_off 或 None。
+
+    1. 前置：``"".join(tok) == source``（保真守則，不符 → None）；
+    2. 段內 surface 第 ``occurrence`` 次出現（1 起）；不足 → None
+       （同段不足 occurrence 序號跳過，不靜默錯標）；
+    3. 該次出現的 minimal covering window != ``tokens`` → None（型態不符）；
+    4. ``abs_off = sum(len(t) for t in tok[:start_tok]) +
+       "".join(tokens).find(surface)``（tokens-join length，D2）；
+    5. 驗證 ``src[abs_off:abs_off+len(surface)] == surface``，不符 → None。
+    """
+    if not surface or "".join(tok) != source:
+        return None
+    spans = segment_surface_spans(tok, source, surface)
+    if occurrence < 1 or occurrence > len(spans):
+        return None
+    span = spans[occurrence - 1]
+    if list(span["window"]) != list(tokens):
+        return None
+    prefix_len = sum(len(token) for token in tok[: span["start_tok"]])
+    inner = "".join(tokens)
+    inner_off = inner.find(surface)
+    if inner_off < 0:
+        return None
+    abs_off = prefix_len + inner_off
+    if source[abs_off : abs_off + len(surface)] != surface:
+        return None
+    return abs_off
+
+
+def render_source_annotated(
+    source: str,
+    replacements: Sequence[tuple[int, int, str]],
+) -> str:
+    """source 直接 string replace 渲染（主上裁示 2026-08-16，apply-nlp 用）。
+
+    ``replacements`` = ``[(abs_off, end, tagged), ...]``——abs_off 為源文
+    字元偏移、end = abs_off + surface 長度、tagged = ``<LABEL>surface</LABEL>``
+    （完整 free label，D3）。
+
+    **組裝順序 = abs_off 降序（由後往前 replace）**（D5：同段多 NER 時
+    前面插入不偏移後續 offset——ch10 seg56 三 NER 實錘）；同 abs_off 時
+    長 surface 先（子串衝突：短 surface 落在已標區間 → 跳過，D5）。
+    """
+    items = sorted(replacements, key=lambda item: (-item[0], -(item[1] - item[0])))
+    parts: list[str] = []
+    cursor = len(source)
+    for abs_off, end, tagged in items:
+        if end > cursor:
+            continue  # 與已組裝區間重疊（含同點短 surface）→ 跳過
+        parts.append(source[end:cursor])
+        parts.append(tagged)
+        cursor = abs_off
+    parts.append(source[:cursor])
+    return "".join(reversed(parts))
+
+
 def derive_ner_dict_tag_entries(
     segments: list[dict],
     items: list[dict],
@@ -515,10 +695,10 @@ def derive_ner_dict_tag_entries(
       為 ``O`` → 拋 ``RefineOutputError("ner_target_tag_missing")``（錯位實體
       標到錯誤 token，整批捨棄）；
     - **全書共享語境擴散**（主上定案 2026-08-15，取代「取首個」）：錨窗口
-      之外，凡與錨共享相同 N-gram 語境的出現也各產一條 entry（同 tags；
-      tokens 各異）——不同 context 的出現由另給建議或手動
-      白名單（``fix-nlp --token-index`` / ``ner_dict_tags.manual.json``）
-      處理，不屬靜默丟棄（主上原則）。``sidecars`` 由 CLI 傳入全書 sidecar；
+       之外，凡與錨共享相同 N-gram 語境的出現也各產一條 entry（同 tags；
+      tokens 各異）——不同 context 的出現由另給建議或人工白名單
+      （``fix-nlp --idx ... --to <surface> --tag <label>``，A2）處理，
+      不屬靜默丟棄（主上原則）。``sidecars`` 由 CLI 傳入全書 sidecar；
       缺省時只掃 ``segments``，維持既有直接呼叫者相容；
     - 髒 token（``_DIRTY_TOKEN_RE`` 不匹配，如 HTML 實體 ``&#8211``）→
       該條跳過不崩潰；target 不在任何段 tok → 跳過；
@@ -887,8 +1067,13 @@ __all__ = [
     "annotate_text_indices",
     "apply_fixes",
     "apply_pos_overlay",
+    "bmeso_tags_for_surface",
+    "collect_surface_variants",
     "derive_ner_dict_tag_entries",
     "is_valid_ner_tag",
+    "locate_surface_occurrence",
+    "render_source_annotated",
     "scan_shared_context_ngrams",
+    "segment_surface_spans",
     "validate_ner_dict_tag_items",
 ]

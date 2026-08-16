@@ -1,5 +1,12 @@
 # Design — honorific keep_style 敬稱壓平修復
 
+> **契約前產物標記（2026-08-16 補）**：本檔建立於 2026-08-10，早於高熵寫作契約
+> （master-quotes.md §15，2026-08-13 立）——**不含主上 verbatim 原話**。原話未收錄
+> master-quotes（grep 0 matches）與 HANDOFF 系列；trellis mem 尚無法索引 OpenCode
+> session log（provider adapter pending）——**不得偽造 verbatim**。內容以現有實錘
+> （research/honorific-chain.md、HANDOFF_0810_1928.md、HANDOFF_0811_0133.md）為準；
+> 待本 task 進入實作時依契約補齊決策軌跡。
+
 ## 為什麼（Why）
 
 `honorific.strategy: keep_style` 是全域翻譯策略，語義為「保留敬稱所含的人物關係與語氣」。但實際輸出敬稱保留率僅 53%，且壓平被 glossary 凍結擴散。根因分層（見 research/honorific-chain.md）：

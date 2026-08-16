@@ -1,5 +1,12 @@
 # 修復 honorific keep_style 敬稱壓平問題
 
+> **契約前產物標記（2026-08-16 補）**：本檔建立於 2026-08-10，早於高熵寫作契約
+> （master-quotes.md §15，2026-08-13 立）——**不含主上 verbatim 原話**。原話未收錄
+> master-quotes（grep 0 matches）與 HANDOFF 系列；trellis mem 尚無法索引 OpenCode
+> session log（provider adapter pending）——**不得偽造 verbatim**。內容以現有實錘
+> （research/honorific-chain.md、HANDOFF_0810_1928.md、HANDOFF_0811_0133.md）為準；
+> 待本 task 進入實作時依契約補齊決策軌跡。
+
 ## Goal
 
 讓 `honorific.strategy: keep_style` 在整條管線真實生效：源文有敬稱（さん/くん/ちゃん/先生/先輩/様/女史 等）時，譯文必須保留對應敬稱，不再被壓平成平稱。修復範圍為 prompt 策略文字 + 敬稱指引注入覆蓋率，不動 glossary schema、不遷移既有 state。

@@ -479,7 +479,7 @@ NER_REFINE_INSTRUCTION = (
     "    tags；\n"
     "  - **同段多次出現**：系統無法自動消歧，該條建議會被整批拒絕——同一段\n"
     "    內多次出現的 target 不要提修正（改選批內唯一出現者；人工定位可用\n"
-    "    fix-nlp --token-index）；\n"
+    "    fix-nlp --idx <章>/<段>/<token> --to <surface> --tag <label>）；\n"
     "  - comment 可省略（僅供紀錄修正理由，不影響注入）；\n"
     "  - 不要拿髒 token（如 HTML 實體殘留 '&#8211'）當 target。\n"
     "  例：日文「アヌス」被錯標成 PERSON（身體詞）→ target=アヌス、\n"

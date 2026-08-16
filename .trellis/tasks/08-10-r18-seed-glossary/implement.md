@@ -1,5 +1,12 @@
 # Implement — R-18 seed+regex 詞表抽取
 
+> **契約前產物標記（2026-08-16 補）**：本檔建立於 2026-08-10，早於高熵寫作契約
+> （master-quotes.md §15，2026-08-13 立）——**不含主上 verbatim 原話**。原話未收錄
+> master-quotes（grep 0 matches）與 HANDOFF 系列；trellis mem 尚無法索引 OpenCode
+> session log（provider adapter pending）——**不得偽造 verbatim**。內容以現有實錘
+> （HANDOFF_0810_1928.md、HANDOFF_0811_0133.md、test_nlp_real.py 基線）為準；待本
+> task 進入實作時依契約補齊決策軌跡。
+
 > 依 design.md 執行。每個階段有獨立驗收；完成後跑 lint + type-check。
 
 ## Phase 1：Seed 詞表資料

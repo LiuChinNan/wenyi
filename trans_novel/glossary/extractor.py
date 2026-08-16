@@ -35,11 +35,21 @@ def render_nlp_annotations(lexical_evidence: dict | None) -> str:
     """把章級 NLP 詞彙證據序列化為注入段；無資料時回空串（byte 相同退化）。
 
     注入段含標頭與換行，由模板佔位直接拼接；空串時輸出與未開 NLP 完全一致。
+
+    **A2（2026-08-16 主上裁示）**：extractor 只吃 ``*_reviewed`` 組——
+    ``entities_reviewed`` / ``nouns_reviewed``（reviewed = manual dict ner
+    條目 surface，由 ``_load_lexical_evidence`` 拆分）；``*_noreview`` 退
+    待辦（``fix-nlp --list-new`` 顯示），**不注入 prompt**。舊兩組形狀
+    （``entities`` / ``nouns``）向後相容照舊渲染。
     """
     if not isinstance(lexical_evidence, dict):
         return ""
-    nouns = lexical_evidence.get("nouns") or []
-    entities = lexical_evidence.get("entities") or []
+    if "entities_reviewed" in lexical_evidence or "nouns_reviewed" in lexical_evidence:
+        nouns = lexical_evidence.get("nouns_reviewed") or []
+        entities = lexical_evidence.get("entities_reviewed") or []
+    else:
+        nouns = lexical_evidence.get("nouns") or []
+        entities = lexical_evidence.get("entities") or []
     lines: list[str] = []
     if nouns:
         items = "、".join(

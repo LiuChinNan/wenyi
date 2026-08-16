@@ -17,6 +17,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..config import NlpConfig
+from ..ingest.models import Chapter
 from ..pipeline.runstore import source_chapter_digest
 from .errors import UnsupportedLanguageError
 
@@ -683,10 +684,13 @@ class HanLPRunner:
         """產生章級詞彙證據（委託 module-level ``aggregate_chapter``）。"""
         return aggregate_chapter(segments)
 
-    def run_document(self, doc, store, progress: ProgressFn | None = None) -> dict:
+    def run_document(
+        self, chapters: list[Chapter] | None, store, progress: ProgressFn | None = None
+    ) -> dict:
         """逐章逐段解析源文並落盤 ``nlp/ch{N}.nlp.json``，回傳統計。
 
-        ``store`` 需提供 ``save_nlp_chapter(ci, data)``（RunStore 擴充）。
+        ``chapters`` 是本次要標註的章節；``store`` 需提供
+        ``save_nlp_chapter(ci, data)``（RunStore 擴充）。
 
         冪等：已存在且 sidecar 校驗通過（source_digest/analyzer_id 匹配）的章節
         會被跳過，不重複解析。
@@ -703,9 +707,9 @@ class HanLPRunner:
         """
         if self._mtl_disabled:
             return {"chapters": 0, "segments": 0}
+        assert chapters is not None
         # 提前載入 EOS：analyzer_id 依載入結果決定是否含 eos 段（影響冪等校驗）
         self._ensure_eos_pipe()
-        chapters = doc.chapters
         total = len(chapters)
         segment_count = 0
         for index, chapter in enumerate(chapters):

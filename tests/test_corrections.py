@@ -746,6 +746,231 @@ class TestManualNerDictTags(unittest.TestCase):
             self.assertFalse(os.path.isfile(path))
 
 
+class TestManualDictsA2NerShape(unittest.TestCase):
+    """A2（2026-08-16）：manual ner 條目擴充 surface/label/occurrences。
+
+    reviewed SSOT = manual dict occurrences（主上裁示 A）；nlp.json 形狀
+    不改（consumer 讀取時比對，不寫回）。``_validate_manual_dicts_shape``
+    對新欄位逐條驗證；畸形立即明確錯誤（不延遲到注入才炸）。
+    """
+
+    def _write_manual(self, d, data):
+        path = os.path.join(d, "nlp_dict.manual.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False)
+        return path
+
+    def test_load_with_a2_fields_roundtrip(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根", "田"],
+                            "tags": ["B-PERSON:FEMALE", "E-PERSON:FEMALE"],
+                            "surface": "羽根田",
+                            "label": "PERSON:FEMALE",
+                            "occurrences": [
+                                {"chapter": 4, "segment": 199, "occurrence": 1},
+                                {"chapter": 4, "segment": 335, "occurrence": 1},
+                            ],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            manual = ledger.load_manual_dicts(path)
+        self.assertEqual(len(manual["ner"]), 1)
+        entry = manual["ner"][0]
+        self.assertEqual(entry["surface"], "羽根田")
+        self.assertEqual(entry["label"], "PERSON:FEMALE")
+        self.assertEqual(entry["occurrences"][0], {"chapter": 4, "segment": 199, "occurrence": 1})
+
+    def test_write_keeps_a2_fields(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "nlp_dict.manual.json")
+            data = {
+                "ner": [
+                    {
+                        "tokens": ["……羽根田"],
+                        "tags": ["S-BODY"],
+                        "surface": "羽根田",
+                        "label": "BODY",
+                        "occurrences": [{"chapter": 4, "segment": 342, "occurrence": 1}],
+                    }
+                ],
+                "tok": [],
+                "pos": [],
+            }
+            ledger.write_manual_dicts(path, data)
+            loaded = ledger.load_manual_dicts(path)
+        self.assertEqual(loaded["ner"][0]["label"], "BODY")
+
+    def test_old_shape_without_a2_fields_still_valid(self):
+        """舊條目（僅 tokens/tags）仍可載入（向後相容；無 surface → 非 reviewed）。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d, {"ner": [{"tokens": ["美佳", "は"], "tags": ["S-PERSON", "O"]}], "tok": [], "pos": []}
+            )
+            manual = ledger.load_manual_dicts(path)
+        self.assertEqual(manual["ner"][0]["tokens"], ["美佳", "は"])
+
+    def test_invalid_surface_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {"ner": [{"tokens": ["羽根"], "tags": ["S-PERSON"], "surface": ""}], "tok": [], "pos": []},
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_surface", str(ctx.exception))
+
+    def test_invalid_occurrence_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根"],
+                            "tags": ["S-PERSON"],
+                            "surface": "羽根",
+                            "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 0}],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_occurrence", str(ctx.exception))
+
+    def test_partial_a2_metadata_rejected(self):
+        """A2 reviewed SSOT 需 surface/label/occurrences 同時存在。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根", "田"],
+                            "tags": ["B-PERSON", "E-PERSON"],
+                            "surface": "羽根田",
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("ner_a2_fields_incomplete", str(ctx.exception))
+
+    def test_empty_occurrences_not_reviewed(self):
+        """occurrences 是 reviewed SSOT；空清單不可形成 reviewed 條目。"""
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根", "田"],
+                            "tags": ["B-PERSON", "E-PERSON"],
+                            "surface": "羽根田",
+                            "label": "PERSON",
+                            "occurrences": [],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("invalid_manual_dicts:ner_occurrences", str(ctx.exception))
+
+    def test_duplicate_occurrence_rejected(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = self._write_manual(
+                d,
+                {
+                    "ner": [
+                        {
+                            "tokens": ["羽根"],
+                            "tags": ["S-PERSON"],
+                            "surface": "羽根",
+                            "occurrences": [
+                                {"chapter": 0, "segment": 0, "occurrence": 1},
+                                {"chapter": 0, "segment": 0, "occurrence": 1},
+                            ],
+                        }
+                    ],
+                    "tok": [],
+                    "pos": [],
+                },
+            )
+            with self.assertRaises(ValueError) as ctx:
+                ledger.load_manual_dicts(path)
+            self.assertIn("ner_occurrence_dup", str(ctx.exception))
+
+
+class TestReviewedSurfacesAndSplit(unittest.TestCase):
+    """A2 reviewed 判定工具（reviewed SSOT = manual dict occurrences）。"""
+
+    def _entries(self):
+        return [
+            {
+                "tokens": ["羽根", "田"],
+                "tags": ["B-PERSON:FEMALE", "E-PERSON:FEMALE"],
+                "surface": "羽根田",
+                "label": "PERSON:FEMALE",
+                "occurrences": [{"chapter": 4, "segment": 199, "occurrence": 1}],
+            }
+        ]
+
+    def test_reviewed_surfaces(self):
+        self.assertEqual(ledger.reviewed_surfaces(self._entries()), {"羽根田"})
+        # 無 surface 的舊條目不計入 reviewed
+        self.assertEqual(ledger.reviewed_surfaces([{"tokens": ["美佳"], "tags": ["S-PERSON"]}]), set())
+
+    def test_split_lexical_evidence_four_groups(self):
+        lexical = {
+            "entities": [
+                {"surface": "羽根田", "label": "PERSON", "occurrence_count": 140},
+                {"surface": "秀一", "label": "PERSON", "occurrence_count": 5},
+            ],
+            "nouns": [
+                {"surface": "羽根田", "occurrence_count": 140},
+                {"surface": "おっぱい", "occurrence_count": 23},
+            ],
+        }
+        out = ledger.split_lexical_evidence(lexical, self._entries())
+        self.assertEqual(
+            [e["surface"] for e in out["entities_reviewed"]],
+            ["羽根田"],
+        )
+        self.assertEqual(
+            [e["surface"] for e in out["entities_noreview"]],
+            ["秀一"],
+        )
+        self.assertEqual(
+            [n["surface"] for n in out["nouns_reviewed"]],
+            ["羽根田"],
+        )
+        self.assertEqual(
+            [n["surface"] for n in out["nouns_noreview"]],
+            ["おっぱい"],
+        )
+
+    def test_split_empty_lexical(self):
+        out = ledger.split_lexical_evidence({"nouns": [], "entities": []}, self._entries())
+        self.assertEqual(out["entities_reviewed"], [])
+        self.assertEqual(out["nouns_noreview"], [])
+
+
 class TestGlossaryZeroCoupling(unittest.TestCase):
     def test_module_does_not_import_glossary_store(self):
         import inspect

@@ -29,6 +29,7 @@ class Segment(BaseModel):
     anchor: str | None = None  # 回填定位标记（EPUB 用占位符 id）
     resource_href: str | None = None  # EPUB: Segment 所属的物理 XHTML 路径
     cont: bool = False  # 超长段被拆分后的续段：回填时并回上一段，不另起段落
+    source_annotated: str | None = None  # A2（apply-nlp 渲染）：source 直接 string replace 產物，不覆寫 source
     meta: dict[str, Any] = Field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:

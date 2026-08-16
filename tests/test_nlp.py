@@ -232,8 +232,7 @@ class TestPrepareNlp(unittest.TestCase):
             def analyzer_id(self):
                 return f"stub-{self.source_lang}"
 
-            def run_document(self, doc, store, progress=None):
-                chapters = doc.chapters
+            def run_document(self, chapters, store, progress=None):
                 total = len(chapters)
                 segment_count = 0
                 for index, chapter in enumerate(chapters):
@@ -293,8 +292,7 @@ class TestPrepareNlp(unittest.TestCase):
             def analyzer_id(self):
                 return f"stub-{self.source_lang}"
 
-            def run_document(self, doc, store, progress=None):
-                chapters = doc.chapters
+            def run_document(self, chapters, store, progress=None):
                 total = len(chapters)
                 segment_count = 0
                 for index, chapter in enumerate(chapters):
@@ -352,8 +350,7 @@ class TestPrepareNlp(unittest.TestCase):
             def analyzer_id(self):
                 return f"stub-{self.source_lang}"
 
-            def run_document(self, doc, store, progress=None):
-                chapters = doc.chapters
+            def run_document(self, chapters, store, progress=None):
                 total = len(chapters)
                 segment_count = 0
                 for index, chapter in enumerate(chapters):
@@ -410,8 +407,7 @@ class TestPrepareNlp(unittest.TestCase):
             def analyzer_id(self):
                 return f"stub-{self.source_lang}"
 
-            def run_document(self, doc, store, progress=None):
-                chapters = doc.chapters
+            def run_document(self, chapters, store, progress=None):
                 total = len(chapters)
                 segment_count = 0
                 for index, chapter in enumerate(chapters):
@@ -562,6 +558,51 @@ class TestExtractorNlpInjection(unittest.TestCase):
         self.assertIn("源文 NLP 標註", seen[0])
         self.assertIn("クリトリス(4)", seen[0])
 
+    def test_render_only_reviewed_groups(self):
+        """A2：extractor 只吃 *_reviewed（noreview 不注入 prompt）。"""
+        section = render_nlp_annotations(
+            {
+                "entities_reviewed": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 4}
+                ],
+                "entities_noreview": [
+                    {"surface": "秀一", "label": "PERSON", "occurrence_count": 3}
+                ],
+                "nouns_reviewed": [
+                    {"surface": "羽根田", "occurrence_count": 4}
+                ],
+                "nouns_noreview": [
+                    {"surface": "おっぱい", "occurrence_count": 2}
+                ],
+            }
+        )
+        self.assertIn("羽根田/PERSON(4)", section)
+        self.assertIn("羽根田(4)", section)
+        self.assertNotIn("秀一", section)
+        self.assertNotIn("おっぱい", section)
+
+    def test_render_four_group_empty_returns_empty(self):
+        section = render_nlp_annotations(
+            {
+                "entities_reviewed": [],
+                "entities_noreview": [],
+                "nouns_reviewed": [],
+                "nouns_noreview": [],
+            }
+        )
+        self.assertEqual(section, "")
+
+    def test_render_old_two_group_backward_compat(self):
+        """舊兩組形狀（entities/nouns）向後相容照舊渲染。"""
+        section = render_nlp_annotations(
+            {
+                "nouns": [{"surface": "肉棒", "occurrence_count": 3}],
+                "entities": [{"surface": "小熙", "label": "PERSON", "occurrence_count": 5}],
+            }
+        )
+        self.assertIn("肉棒(3)", section)
+        self.assertIn("小熙/PERSON(5)", section)
+
 
 class TestNlpConfigRunner(unittest.TestCase):
     """nlp_config 驅動的 HanLPRunner 行為測試。"""
@@ -644,8 +685,181 @@ class TestNlpConfigRunner(unittest.TestCase):
 
         with self.assertRaisesRegex(ValueError, "UNKNOWN_MODEL"):
             Orchestrator(cfg, client=FakeClient())._run_nlp_annotate(
-                SimpleNamespace(source_lang="zh"), store, None
+                store, [], "zh", None
             )
+
+
+class TestApplyNlpAnnotate(unittest.TestCase):
+    """A2 ``apply_nlp_annotate`` 完整 workflow（orchestrator 層）。
+
+    覆蓋三分支（workflow 收斂重構，行為不變）：manual dict 無 ner 條目 →
+    不重標；surface 未命中 → 不重標；surface 命中 → **只重標命中章**
+    （未命中章不進 runner）。判定邏輯由 orchestrator 承擔（grep orig
+    text），CLI 只依回傳 dict 分支列印。
+    """
+
+    @staticmethod
+    def _make_store(d: str, sources_by_chapter: list[list[str]]) -> RunStore:
+        """建立含多章（僅 source）與 manifest 的 RunStore。"""
+        from trans_novel.ingest.models import Chapter, Segment
+
+        store = RunStore(os.path.join(d, "state", "book"))
+        chapters = [
+            Chapter(
+                index=ci,
+                title=f"第{ci}章",
+                segments=[
+                    Segment(index=si, source=src)
+                    for si, src in enumerate(sources)
+                ],
+            )
+            for ci, sources in enumerate(sources_by_chapter)
+        ]
+        for chapter in chapters:
+            store.save_chapter(chapter)
+        store.save_manifest(
+            {
+                "title": "测试",
+                "fmt": "txt",
+                "source_lang": "ja",
+                "target_lang": "zh",
+                "chapters": [
+                    {"index": ci, "title": f"第{ci}章", "status": "done"}
+                    for ci in range(len(chapters))
+                ],
+            }
+        )
+        return store
+
+    @staticmethod
+    def _write_manual(d: str, ner_entries: list[dict]) -> None:
+        """寫入 manual dict ner 條目（nlp_dict.manual.json，三通道形狀）。"""
+        from trans_novel.pipeline.runstore import write_json_atomic
+
+        store = RunStore(os.path.join(d, "state", "book"))
+        write_json_atomic(
+            os.path.join(store.nlp_dir, "nlp_dict.manual.json"),
+            {"ner": ner_entries, "tok": [], "pos": []},
+        )
+
+    def test_apply_no_ner_entries_returns_empty(self):
+        """manual dict 無 ner 條目 → affected/surfaces 空、runner 不呼叫。"""
+        reannotated: list[int] = []
+
+        class StubRunner:
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+            ):
+                pass
+
+            def run_document(self, chapters, store, progress=None):
+                reannotated.extend(ch.index for ch in chapters)
+                return {"chapters": len(chapters), "segments": 0}
+
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_store(d, [["彼女は微笑んだ。"]])
+            cfg = _cfg(os.path.join(d, "state"), source="ja")
+            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+                orch = Orchestrator(cfg, client=FakeClient())
+                result = orch.apply_nlp_annotate(store)
+            self.assertEqual(result["affected"], [])
+            self.assertEqual(result["surfaces"], set())
+            self.assertEqual(reannotated, [])
+
+    def test_apply_no_surface_hit_returns_empty(self):
+        """manual dict 有 ner 條目但 surface 未命中任何章 source → 不重標。"""
+        reannotated: list[int] = []
+
+        class StubRunner:
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+            ):
+                pass
+
+            def run_document(self, chapters, store, progress=None):
+                reannotated.extend(ch.index for ch in chapters)
+                return {"chapters": len(chapters), "segments": 0}
+
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_store(d, [["彼女は微笑んだ。"]])
+            self._write_manual(
+                d,
+                [
+                    {
+                        "tokens": ["羽根", "田"],
+                        "tags": ["B-PERSON", "E-PERSON"],
+                        "surface": "羽根田",
+                        "label": "PERSON",
+                        "occurrences": [
+                            {"chapter": 0, "segment": 0, "occurrence": 1}
+                        ],
+                    }
+                ],
+            )
+            cfg = _cfg(os.path.join(d, "state"), source="ja")
+            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+                orch = Orchestrator(cfg, client=FakeClient())
+                result = orch.apply_nlp_annotate(store)
+            self.assertEqual(result["affected"], [])
+            self.assertEqual(result["surfaces"], {"羽根田"})
+            self.assertEqual(reannotated, [])
+
+    def test_apply_surface_hit_reannotates_only_affected(self):
+        """surface 命中章 → 只重標命中章（未命中章不進 runner）。"""
+        reannotated: list[int] = []
+
+        class StubRunner:
+            def __init__(
+                self,
+                source_lang,
+                nlp_config=None,
+                dict_identity=None,
+                dict_tags=None,
+                tok_dict=None,
+                pos_dict_tags=None,
+            ):
+                pass
+
+            def run_document(self, chapters, store, progress=None):
+                reannotated.extend(ch.index for ch in chapters)
+                return {"chapters": len(chapters), "segments": 0}
+
+        with tempfile.TemporaryDirectory() as d:
+            # ch0 含ペニス（命中）、ch1 不含（未命中）
+            store = self._make_store(d, [["ペニスが痛い。"], ["彼女は微笑んだ。"]])
+            self._write_manual(
+                d,
+                [
+                    {
+                        "tokens": ["ペニス"],
+                        "tags": ["S-BODY"],
+                        "surface": "ペニス",
+                        "label": "BODY",
+                        "occurrences": [
+                            {"chapter": 0, "segment": 0, "occurrence": 1}
+                        ],
+                    }
+                ],
+            )
+            cfg = _cfg(os.path.join(d, "state"), source="ja")
+            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+                orch = Orchestrator(cfg, client=FakeClient())
+                result = orch.apply_nlp_annotate(store)
+            self.assertEqual(result["affected"], [0])
+            self.assertEqual(result["surfaces"], {"ペニス"})
+            self.assertEqual(reannotated, [0])
 
     def test_token_eos_yes_enables_eos(self):
         """token_eos: yes → eos_enabled True，EOS 模型名可讀。"""
@@ -738,7 +952,7 @@ class TestEosSentenceProjection(unittest.TestCase):
         return SimpleNamespace(chapters=[chapter])
 
     def _run_and_load(self, runner, store, sources):
-        runner.run_document(self._chapter_doc(sources), store)
+        runner.run_document(self._chapter_doc(sources).chapters, store)
         data = store.load_nlp_chapter(0)
         self.assertIsNotNone(data)
         assert data is not None
@@ -991,7 +1205,7 @@ class TestSidecarContractT05(unittest.TestCase):
         ):
             with tempfile.TemporaryDirectory() as d:
                 store = RunStore(os.path.join(d, "state", "book"))
-                runner.run_document(doc, store)
+                runner.run_document(doc.chapters, store)
                 data = store.load_nlp_chapter(0)
                 self.assertIsNotNone(data)
                 assert data is not None

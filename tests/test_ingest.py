@@ -1045,5 +1045,62 @@ class TestEpubIngest(unittest.TestCase):
         )
 
 
+class TestSegmentSourceAnnotatedRoundTrip(unittest.TestCase):
+    """A2：Segment ``source_annotated`` 欄位 save→to_dict→from_dict round-trip。
+
+    真書實錘：apply-nlp 渲染寫入 chapter.json 後，load_chapter 必須保留
+    ``source_annotated``（不覆寫 source；source_annotated 平行欄位）。
+    """
+
+    def test_to_dict_keeps_source_annotated(self):
+        seg = Segment(
+            index=0,
+            source="羽根田先生。",
+            source_annotated="<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+        )
+        data = seg.to_dict()
+        self.assertEqual(
+            data["source_annotated"],
+            "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+        )
+        self.assertEqual(data["source"], "羽根田先生。")
+
+    def test_from_dict_restores_source_annotated(self):
+        seg = Segment.from_dict(
+            {
+                "index": 0,
+                "source": "羽根田先生。",
+                "source_annotated": "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+            }
+        )
+        self.assertEqual(seg.source_annotated, "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。")
+
+    def test_chapter_round_trip_via_runstore(self):
+        from trans_novel.pipeline.runstore import RunStore
+
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(os.path.join(d, "state", "book"))
+            chapter = Chapter(
+                index=0,
+                segments=[
+                    Segment(
+                        index=0,
+                        source="羽根田先生。",
+                        source_annotated="<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+                    ),
+                    Segment(index=1, source="普通段。"),
+                ],
+            )
+            store.save_chapter(chapter)
+            loaded = store.load_chapter(0)
+        self.assertEqual(loaded.segments[0].source, "羽根田先生。")
+        self.assertEqual(loaded.segments[0].source_annotated, "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。")
+        self.assertIsNone(loaded.segments[1].source_annotated)
+
+    def test_default_none(self):
+        seg = Segment(index=0, source="原文")
+        self.assertIsNone(seg.source_annotated)
+
+
 if __name__ == "__main__":
     unittest.main()

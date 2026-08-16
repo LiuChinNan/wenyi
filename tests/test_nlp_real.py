@@ -126,7 +126,7 @@ class TestRealHanLPRunner(unittest.TestCase):
 
             store = RunStore(os.path.join(d, "state", "book"))
             runner = HanLPRunner("zh")
-            stats = runner.run_document(doc, store)
+            stats = runner.run_document(doc.chapters, store)
             self.assertGreaterEqual(stats["chapters"], 1)
             data = store.load_nlp_chapter(0)
             self.assertIsNotNone(data)
@@ -140,7 +140,7 @@ class TestRealHanLPRunner(unittest.TestCase):
             self.assertEqual(data["analyzer_id"], runner.analyzer_id)
             self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
             # 冪等：重跑 run_document 不重新解析
-            stats2 = runner.run_document(doc, store)
+            stats2 = runner.run_document(doc.chapters, store)
             self.assertEqual(stats2["segments"], 0)
 
 
@@ -198,7 +198,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = RunStore(os.path.join(d, "state", "book"))
             runner = HanLPRunner("zh")
-            runner.run_document(doc, store)
+            runner.run_document(doc.chapters, store)
             sidecar = store.load_nlp_chapter(0)
             self.assertIsNotNone(sidecar)
             assert sidecar is not None
@@ -271,7 +271,7 @@ class TestRealNlpRefineLoop(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = RunStore(os.path.join(d, "state", "book"))
             runner = HanLPRunner("zh")
-            runner.run_document(doc, store)
+            runner.run_document(doc.chapters, store)
             sidecar = store.load_nlp_chapter(0)
             self.assertIsNotNone(sidecar)
             assert sidecar is not None

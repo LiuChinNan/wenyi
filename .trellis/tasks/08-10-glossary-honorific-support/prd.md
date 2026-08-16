@@ -1,5 +1,12 @@
 # glossary.db 敬稱支援：schema 增強與操作強化
 
+> **契約前產物標記（2026-08-16 補）**：本檔建立於 2026-08-10，早於高熵寫作契約
+> （master-quotes.md §15，2026-08-13 立）——**不含主上 verbatim 原話**。原話未收錄
+> master-quotes（grep 0 matches）與 HANDOFF 系列；trellis mem 尚無法索引 OpenCode
+> session log（provider adapter pending）——**不得偽造 verbatim**。內容以現有實錘
+> （research/honorific-chain.md、HANDOFF_0810_1928.md、HANDOFF_0811_0133.md）為準；
+> 待本 task 進入實作時依契約補齊決策軌跡。
+
 ## Goal
 
 讓 glossary.db 正確支援敬稱/稱呼語域，不再凍結壓平（如 `柊木さん→柊木`、`静音さん→静音`、`莉々子ちゃん→莉々子`），使 `keep_style` 策略在翻譯管線下游真實生效。範圍：glossary 層（schema + extractor + ops），不含 prompt 策略文字（屬 08-10-honorific-keepstyle-fix）。

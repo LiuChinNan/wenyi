@@ -1,5 +1,12 @@
 # Design — R-18 seed+regex 詞表抽取（固定 source→target SSOT）
 
+> **契約前產物標記（2026-08-16 補）**：本檔建立於 2026-08-10，早於高熵寫作契約
+> （master-quotes.md §15，2026-08-13 立）——**不含主上 verbatim 原話**。原話未收錄
+> master-quotes（grep 0 matches）與 HANDOFF 系列；trellis mem 尚無法索引 OpenCode
+> session log（provider adapter pending）——**不得偽造 verbatim**。內容以現有實錘
+> （HANDOFF_0810_1928.md、HANDOFF_0811_0133.md、test_nlp_real.py 基線）為準；待本
+> task 進入實作時依契約補齊決策軌跡。
+
 ## Why
 
 glossary 目前是「譯文衍生」的——extractor 只看譯者實際寫了什麼，軟化詞（肉棒→勃挺）被當成真譯法快照凍結（extractor.py:201-245）。本設計以**確定性機制**（seed 詞表 + regex + 詞頻門檻）直接建立 R-18 固定譯法 SSOT：source 錨定、模型無關、可驗證、可重現。NLP（HanLP POS/NER）只服務人名/實體增強，**不是** R-18 身體詞的可靠來源（spike 實測：NER 抽不到身體詞、ja NER 誤標）。
