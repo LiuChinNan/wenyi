@@ -239,3 +239,26 @@ T08 prepare-nlp-review 完成並 archive。內容：① fix-nlp 人工白名單�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 12: RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal）
+
+**Date**: 2026-08-16
+**Task**: RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+收尾兩 task：① 08-11-prepare-nlp-loop（RD-7 架構 C 每 phase 模型 + 三通道白名單 + glossary set，bae5fb1 已 commit，spec/task 高熵重寫 + ora-1 語言認知學 review PASS）；② 08-16-ja-ner-a2-apply-nlp（fix-nlp 重造 --idx/--to/--tag + apply-nlp source replace 渲染 + reviewed A 案 + lexicon 四組，4560d0a + 5703afa commit）。本 session 補 A2 兩筆 commit（code/tests + spec/task）、驗證 793 passed + ruff 綠、archive 兩 task。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4560d0a` | (see git log) |
+| `5703afa` | (see git log) |
+| `bae5fb1` | (see git log) |
+
+### Status
+
+[OK] **Completed**
