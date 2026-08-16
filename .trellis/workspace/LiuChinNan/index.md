@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 12
+- **Total Sessions**: 13
 - **Last Active**: 2026-08-16
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~264 | Active |
+| `journal-1.md` | ~285 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 13 | 2026-08-16 | fix-nlp partial 錨定（surface_offset + is_partial render-only） | `7150cc8` | `feat-v0.4.1` |
 | 12 | 2026-08-16 | RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal） | `4560d0a`, `5703afa`, `bae5fb1` | `feat-v0.4.1` |
 | 11 | 2026-08-15 | T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫） | `f1e0b51` | `feat-v0.4.1` |
 | 10 | 2026-08-14 | T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1） | `1e9dab7`, `6218ffb` | `feat-v0.4.1` |

@@ -262,3 +262,24 @@ T08 prepare-nlp-review 完成並 archive。內容：① fix-nlp 人工白名單�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 13: fix-nlp partial 錨定（surface_offset + is_partial render-only）
+
+**Date**: 2026-08-16
+**Task**: fix-nlp partial 錨定（surface_offset + is_partial render-only）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+fix-nlp/apply-nlp 支援 join(tok)!=source 錯切段 partial 錨定：surface_offset（單一偏移取代 v1 begin/end）+ is_partial 旗標（render-only 判準=段級 join 錯切，非 offset>0，修型態3 regression + offset=0 漏判）+ entry identity (tokens, surface_offset) + 碰撞升級。真書エピローグ 4 段全錨定渲染。304 tests 綠，spec flow-diagrams.md 7 段式契約。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7150cc8` | (see git log) |
+
+### Status
+
+[OK] **Completed**
