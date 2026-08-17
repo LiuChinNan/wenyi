@@ -589,6 +589,43 @@ class TestRenderSourceAnnotated(unittest.TestCase):
         )
         self.assertEqual(rendered, "X<PERSON>羽根田先生</PERSON>Y")
 
+    def test_overlap_suffix_keeps_longer(self):
+        # 子串非前綴（中段/後綴）：長 surface 仍勝，短子串（起點右移）被丟。
+        # 如 波多江秀一 含 江秀一（offset 2 起）——現行舊排序會讓短者勝，錯。
+        source = "波多江秀一"
+        rendered = refine.render_source_annotated(
+            source,
+            [
+                (0, 5, "<PERSON:MALE>波多江秀一</PERSON:MALE>"),
+                (2, 5, "<BODY>江秀一</BODY>"),
+            ],
+        )
+        self.assertEqual(rendered, "<PERSON:MALE>波多江秀一</PERSON:MALE>")
+
+    def test_overlap_cross_raises(self):
+        # 交叉重疊（互不包含）→ 衝突報錯，不靜默丟實體。
+        source = "ABCDEF"
+        with self.assertRaises(ValueError):
+            refine.render_source_annotated(
+                source,
+                [
+                    (0, 3, "<X>ABC</X>"),
+                    (2, 5, "<Y>CDE</Y>"),
+                ],
+            )
+
+    def test_overlap_equal_length_cross_raises(self):
+        # 等長交叉重疊（互不包含）→ 衝突報錯。
+        source = "ABCDEF"
+        with self.assertRaises(ValueError):
+            refine.render_source_annotated(
+                source,
+                [
+                    (0, 3, "<X>ABC</X>"),
+                    (1, 4, "<Y>BCD</Y>"),
+                ],
+            )
+
     def test_empty_replacements_returns_source(self):
         self.assertEqual(refine.render_source_annotated("原文", []), "原文")
 

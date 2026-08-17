@@ -1906,7 +1906,11 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
                 seg_obj = next((s for s in chapter_obj.segments if s.index == seg_index), None)
                 if seg_obj is None or not seg_obj.source:
                     continue
-                rendered = refine.render_source_annotated(seg_obj.source, replacements)
+                try:
+                    rendered = refine.render_source_annotated(seg_obj.source, replacements)
+                except ValueError as error:
+                    console.print(Text(f"错误：{error}", style="red"))
+                    raise typer.Exit(2) from None
                 if rendered != seg_obj.source:
                     seg_obj.source_annotated = rendered
                     total_segments += 1

@@ -698,6 +698,54 @@ def locate_surface_occurrence(
     return abs_off
 
 
+def _resolve_ner_overlaps(
+    replacements: Sequence[tuple[int, int, str]],
+) -> list[tuple[int, int, str]]:
+    """重疊解析（D5，2026-08-17 強化）：包含→長者勝；交叉/等長重疊→報錯。
+
+    同一 segment 內多 NER 可能重疊（如 ``波多江秀一`` 與其子串
+    ``波多江`` / ``江秀一``）。先解析重疊再交給 ``render_source_annotated``
+    組裝：
+
+    - **包含關係 → 長者勝**：一條區間 ``[a,b)`` 包含另一條 → 保留較長者、
+      丟棄較短者（子串實體視為長實體一部分，不雙標）；
+    - **交叉重疊或等長重疊 → 報錯**：兩條互不包含且區間相交（或等長相交）→
+      視為衝突，拋 ``ValueError``（不靜默丟失任一真實實體，交由人工
+      ``fix-nlp`` 消歧）；
+    - 完全相同區間 → 去重保留一條。
+
+    輸入先按 ``(start, -length)`` 排序：同 start 長者在前，使「長者勝」在
+    單遍掃描中確定（較長者恆先處理，較短者隨後被辨識為被包含而丟棄）。
+    """
+    items = sorted(replacements, key=lambda r: (r[0], -(r[1] - r[0])))
+    result: list[tuple[int, int, str]] = []
+    for item in items:
+        a0, a1, _ = item
+        drop = False
+        for i, kept in enumerate(result):
+            b0, b1, _ = kept
+            if a1 <= b0:
+                break  # 已按 start 排序：後續 kept 更右，必不相交
+            if b1 <= a0:
+                continue
+            # 相交
+            if a0 <= b0 and a1 >= b1:
+                result[i] = item  # 長者（同 start 已在前）取代較短者
+                drop = True
+                break
+            if b0 <= a0 and b1 >= a1:
+                drop = True  # 被既有較長者包含 → 丟棄本條
+                break
+            # 交叉重疊 / 等長重疊（互不包含）→ 衝突
+            raise ValueError(
+                f"NER 標註重疊衝突：區間 [{a0},{a1}) 與 [{b0},{b1}) 交叉或等長，"
+                "無法依長度解析；請用 fix-nlp 對該 segment 消歧。"
+            )
+        if not drop:
+            result.append(item)
+    return result
+
+
 def render_source_annotated(
     source: str,
     replacements: Sequence[tuple[int, int, str]],
@@ -708,16 +756,20 @@ def render_source_annotated(
     字元偏移、end = abs_off + surface 長度、tagged = ``<LABEL>surface</LABEL>``
     （完整 free label，D3）。
 
-    **組裝順序 = abs_off 降序（由後往前 replace）**（D5：同段多 NER 時
-    前面插入不偏移後續 offset——ch10 seg56 三 NER 實錘）；同 abs_off 時
-    長 surface 先（子串衝突：短 surface 落在已標區間 → 跳過，D5）。
+    **重疊解析（D5，2026-08-17 強化）**：先經 ``_resolve_ner_overlaps``
+    處理——包含關係長者勝、交叉/等長重疊報錯（詳見該函式）。解析後組裝
+    順序 = abs_off 降序（由後往前 replace，D5：同段多 NER 前面插入不偏移
+    後續 offset——ch10 seg56 三 NER 實錘）。
     """
-    items = sorted(replacements, key=lambda item: (-item[0], -(item[1] - item[0])))
+    items = sorted(
+        _resolve_ner_overlaps(replacements),
+        key=lambda item: (-item[0], -(item[1] - item[0])),
+    )
     parts: list[str] = []
     cursor = len(source)
     for abs_off, end, tagged in items:
         if end > cursor:
-            continue  # 與已組裝區間重疊（含同點短 surface）→ 跳過
+            continue  # 防線：解析後正常不觸發（重疊已在 _resolve 處理）
         parts.append(source[end:cursor])
         parts.append(tagged)
         cursor = abs_off
