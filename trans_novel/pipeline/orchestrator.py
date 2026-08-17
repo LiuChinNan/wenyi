@@ -410,10 +410,11 @@ class Orchestrator:
 
         1. **載入 corrections**（``ner_dict_tags`` + ``pos``）→ HanLP API 層
            tuple dict（ledger 純函數）。
-        2. **合併手動白名單** ``state/<book>/nlp/nlp_dict.manual.json``
-           （Q7-B 單檔，三通道 ner/tok/pos）——衝突規則 =
-           **manual-over-generated**（人工白名單為最高權威）；Q9 已裁示舊
-           ``ner_dict_tags.manual.json`` 不併讀。
+        2. **合併手動白名單** ``state/<book>/nlp_dict.manual.json``
+           （Q7-B 單檔，三通道 ner/tok/pos；2026-08-17 遷移到 run_dir 根——
+           ``nlp/`` 是產物目錄會被主上刪除，白名單是人工資產放根）——衝突
+           規則 = **manual-over-generated**（人工白名單為最高權威）；Q9 已
+           裁示舊 ``ner_dict_tags.manual.json`` 不併讀。
         3. **canonical sort 後 hash 產 dict identity**（identity 涵蓋三通道
            canonical bytes）；**全空 → ``("", ...)``**（不附 dict 段，
            與現況 byte 相同、向後相容，既有 sidecar 不失效）。
@@ -437,7 +438,7 @@ class Orchestrator:
         是 store 介面的唯一注入入口（委託 store 路徑）。
         """
         ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = resolve_dict_state(
-            store.nlp_corrections_path, store.nlp_dir
+            store.nlp_corrections_path, store.run_dir
         )
         blacklist = load_ner_blacklist(os.path.join(store.run_dir, NER_BLACKLIST_FILE))
         blk_suffix = ner_blacklist_identity_suffix(blacklist)
@@ -478,7 +479,7 @@ class Orchestrator:
         lexical_evidence = nlp_data.get("lexical_evidence")
         if not isinstance(lexical_evidence, dict):
             return None
-        manual = load_manual_dicts(os.path.join(store.nlp_dir, MANUAL_DICT_FILE))
+        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
         return split_lexical_evidence(lexical_evidence, manual.get("ner") or [])
 
     def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
@@ -878,7 +879,7 @@ class Orchestrator:
         回傳 ``{"affected": list[int], "surfaces": set[str]}`` 供 CLI 依
         affected/surfaces 分支列印（「無 ner 條目」「未命中」「命中 N 章」）。
         """
-        manual = load_manual_dicts(os.path.join(store.nlp_dir, MANUAL_DICT_FILE))
+        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
         surfaces = reviewed_surfaces(manual["ner"])
         if not surfaces:
             return {"affected": [], "surfaces": set()}

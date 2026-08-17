@@ -588,7 +588,7 @@ def split_lexical_evidence(
 
 def resolve_dict_state(
     corrections_path: str,
-    nlp_dir: str,
+    run_dir: str,
 ) -> tuple[
     dict[tuple[str, ...], tuple[str, ...]],
     dict[tuple[str, ...], list[str]],
@@ -601,7 +601,9 @@ def resolve_dict_state(
     - ``corrections_path``（``corrections.json``）：``ner_dict_tags`` +
       ``pos``（POS 走 corrections overlay——T05 契約；不在此注入 dict_tags，
       避免雙通道重複修正）。
-    - ``nlp_dir/nlp_dict.manual.json``（Q7-B 單檔）：``ner`` / ``tok`` /
+    - ``run_dir/nlp_dict.manual.json``（Q7-B 單檔，2026-08-17 遷移到
+      ``state/<book>/`` 根目錄——與 ner_blacklist.csv 同層；``nlp/`` 是產物
+      目錄會被主上刪除，白名單是人工資產放根）：``ner`` / ``tok`` /
       ``pos`` 三通道人工白名單。
 
     回傳 ``(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity)``：
@@ -613,7 +615,7 @@ def resolve_dict_state(
       analyzer_id 變 → sidecar 重標註；**全空 → ``""``** 與現況 byte 相同）。
     """
     corrections = load_corrections(corrections_path)
-    manual = load_manual_dicts(os.path.join(nlp_dir, MANUAL_DICT_FILE))
+    manual = load_manual_dicts(os.path.join(run_dir, MANUAL_DICT_FILE))
 
     # ner：corrections + manual 合流
     ner_merged = dict(ner_dict_tags_for_hanlp(corrections))

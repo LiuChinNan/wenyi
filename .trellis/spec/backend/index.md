@@ -20,7 +20,7 @@ This directory contains guidelines for backend development. Each file documents 
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
-| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + **nlp-util 唯讀診斷命令（2026-08-17：`nlp-util $BOOK --pul` 印 POS=PUL 的 TOK，書參數契約非資料夾）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
 | [Layout Clues & Full Reflow](./layout-clues-reflow.md) | **排版線索分層 L0-L5 + zh-TW 全書重排契約**（2026-08-13 主上裁示；`\u3000`=`<br/>`、`…`=語氣單位；不變契約/消費端契約/主上原話出處索引） | Ready |
 
 ---
@@ -61,7 +61,8 @@ This directory contains guidelines for backend development. Each file documents 
    dict → 維持 MTL 格式（與 legacy byte 相同）。EOS 開關 / NER dict / per-phase
    模型任一變 → analyzer_id 變 → sidecar 判無效重跑（失效語意軸）。
    改動前先讀 `flow-diagrams.md`「REDESIGN」段 7 契約 +「架構 C 模型層」段
-   （2026-08-15：config `nlp.models` 兩形狀、三通道白名單 `nlp_dict.manual.json`、
+   （2026-08-15：config `nlp.models` 兩形狀、三通道白名單 `nlp_dict.manual.json`
+   （書根目錄，2026-08-17 遷移出 `nlp/` 產物目錄）、
    Q9 舊檔直接刪、glossary set `--female/--male/--unknown`）+「JA NER 修正架構
    A2」段（2026-08-16：fix-nlp `--idx/--to/--tag` 重造、`apply-nlp` source
    replace 渲染、`prepare-nlp --apply` 增量、reviewed A 案、lexicon 四組）。

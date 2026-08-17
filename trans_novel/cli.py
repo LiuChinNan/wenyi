@@ -62,6 +62,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "assemble",
     "fix-nlp",
     "glossary",
+    "nlp-util",
     "report",
     "status",
 }
@@ -1123,7 +1124,7 @@ def _fix_nlp_tok_pos(
     """tok/pos 通道直寫白名單（zh/en；A2 保留，--idx 語法統一）。"""
     from .nlp import ledger
 
-    manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+    manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
     with store.lock():
         try:
             manual = ledger.load_manual_dicts(manual_path)
@@ -1240,7 +1241,7 @@ def _fix_nlp_ner(
         console.print(f"[yellow]全書未找到「{surface}」的錯切出現。[/]")
         return
 
-    manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+    manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
     with store.lock():
         try:
             manual = ledger.load_manual_dicts(manual_path)
@@ -1341,7 +1342,7 @@ def _fix_nlp_list_new_impl(store: RunStore) -> None:
     """
     from .nlp import ledger, refine
 
-    manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+    manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
     try:
         manual = ledger.load_manual_dicts(manual_path)
     except ValueError as error:
@@ -1758,7 +1759,7 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
             available = sorted(index for index in indices if isinstance(index, int))
             valid_range = f"0–{available[-1]}" if available else "無章節"
             raise ValueError(f"章节编号 {chapter} 不存在；可用範圍：{valid_range}")
-        manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+        manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
         try:
             manual = ledger.load_manual_dicts(manual_path)
         except ValueError as error:
@@ -1921,6 +1922,49 @@ def status(
     g = GlossaryStore(store.glossary_path)
     console.print("术语库：", g.stats())
     g.close()
+
+
+@app.command(rich_help_panel="NLP 標注")
+def nlp_util(
+    input: str = typer.Argument(..., help="已建立翻譯狀態的源文件"),
+    pul: bool = typer.Option(False, "--pul", help="篩選 POS=PUL（標點符號）的 token"),
+    pur: bool = typer.Option(False, "--pur", help="篩選 POS=PUR（句末標點）的 token"),
+    pu: bool = typer.Option(False, "--pu", help="篩選 POS=PU（其他標點）的 token"),
+) -> None:
+    """列印 NLP 標注中指定 POS 的 TOK 值（純唯讀，不寫任何檔案）。"""
+    import glob as _glob
+    import json as _json
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
+        raise typer.Exit(1)
+    selected: set[str] = set()
+    if pul:
+        selected.add("PUL")
+    if pur:
+        selected.add("PUR")
+    if pu:
+        selected.add("PU")
+    if not selected:
+        console.print("[yellow]未指定篩選條件；目前僅支援 --pul/--pur/--pu。[/]")
+        raise typer.Exit(1)
+    sidecars = sorted(_glob.glob(os.path.join(store.nlp_dir, "ch*.nlp.json")))
+    if not sidecars:
+        console.print("[yellow]無 NLP sidecar。先運行 prepare --nlp。[/]")
+        raise typer.Exit(1)
+    for path in sidecars:
+        ch = os.path.basename(path).partition(".nlp.json")[0]
+        with open(path, encoding="utf-8") as f:
+            data = _json.load(f)
+        for seg in data.get("segments", []):
+            pos = seg.get("pos") or []
+            tok = seg.get("tok") or []
+            for i, tag in enumerate(pos):
+                # P2-9：tok 動態值可能含 Rich markup，用 Text 關閉解讀。
+                if tag in selected and i < len(tok):
+                    console.print(Text(f"{ch}: {tok[i]}"))
 
 
 @glossary_app.command("list")

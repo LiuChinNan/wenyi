@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "後端分層與契約總覽（nlp 層定位）"}
+{"file": ".trellis/spec/backend/layout-clues-reflow.md", "reason": "\\u3000 排版線索保留契約（_sentence_projection 相關）"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "品質規範（保真契約）"}

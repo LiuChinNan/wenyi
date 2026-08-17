@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "驗證層級契約與持久化正規"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "驗證 fail-fast 契約錯誤碼對齊"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "品質檢查基準"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "測試隔離驗證"}

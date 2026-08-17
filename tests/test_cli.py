@@ -1669,7 +1669,7 @@ class TestFixNlpCommand(unittest.TestCase):
             return CliRunner().invoke(app, ["fix-nlp", book, *args])
 
     def _manual(self, store):
-        manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+        manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
         with open(manual_path, encoding="utf-8") as f:
             return json.load(f)
 
@@ -1854,7 +1854,7 @@ class TestFixNlpCommand(unittest.TestCase):
         """同 tokens 不同 tags → 保留既有（人工白名單為最高權威）。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -1886,7 +1886,7 @@ class TestFixNlpCommand(unittest.TestCase):
         """同 tokens 同 tags → unchanged 但合併新 occurrences（apply-nlp 全標）。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -2038,7 +2038,7 @@ class TestFixNlpCommand(unittest.TestCase):
         """P1-b：manual 檔含畸形 item（[{}]）→ fix-nlp 明確報錯 Exit(1)。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(manual_path, {"ner": [{}], "tok": [], "pos": []})
@@ -2166,7 +2166,7 @@ class TestApplyNlpCommand(unittest.TestCase):
                 book="offset0book",
             )
             self.assertEqual(fix.exit_code, 0, fix.output)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             with open(manual_path, encoding="utf-8") as f:
                 manual = json.load(f)
             by_key = {tuple(item["tokens"]): item for item in manual["ner"]}
@@ -2191,7 +2191,7 @@ class TestApplyNlpCommand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_offset0_partial_store(d)
             # 預寫歷史遺留：無 surface_offset 完整項（occurrences 只含 seg1）
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             ledger.write_manual_dicts(
                 manual_path,
                 {
@@ -2266,7 +2266,7 @@ class TestApplyNlpCommand(unittest.TestCase):
         """同段不足 occurrence 序號 → 跳過該 occurrence（不靜默錯標）。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -2311,7 +2311,7 @@ class TestApplyNlpCommand(unittest.TestCase):
         """同段多 NER（ch10 seg56 實錘）：兩條目同段 → 逆向組裝不偏移。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -2351,7 +2351,7 @@ class TestApplyNlpCommand(unittest.TestCase):
         """occurrence 章無 sidecar → 跳過（不渲染）。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -2394,7 +2394,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             src = _write_txt(d)
             store = _make_nlp_store(d)
             # manual dict：surface 羽根田 命中章 0（彼女は微笑んだ。…不含；改寫章含）
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
@@ -2443,7 +2443,7 @@ class TestApplyNlpCommand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             src = _write_txt(d)
             store = _make_nlp_store(d)
-            manual_path = os.path.join(store.nlp_dir, "nlp_dict.manual.json")
+            manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
             from trans_novel.pipeline.runstore import write_json_atomic
 
             write_json_atomic(
