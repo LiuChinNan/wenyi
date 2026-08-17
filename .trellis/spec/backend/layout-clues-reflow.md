@@ -15,6 +15,11 @@
 
 ## 1. Scope / Trigger
 
+> **CURRENT override（2026-08-17，08-17-nlp-util-grep-context）**：本檔關於
+> EOS 模型、regex 段內切句、`token_eos` 與 `eos:` 身分段的敘述均
+> **DEPRECATED**，保留作決策軌跡。現行投影為非空
+> `segments[].sentences = [source]`；source 仍是排版線索 SSOT。
+
 - **Trigger（主上原話，2026-08-13 14:08:57，msg_ff9bcf13a，全書重排願景的誕生句）**：
 
   > 「我要引入 nlp + tok + ner 就是要以後要做全書重新排版。

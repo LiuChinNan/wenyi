@@ -20,7 +20,7 @@ This directory contains guidelines for backend development. Each file documents 
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
-| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + **nlp-util 唯讀診斷命令（2026-08-17：`nlp-util $BOOK --pul` 印 POS=PUL 的 TOK，書參數契約非資料夾）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + **nlp-util 檢視命令（2026-08-17：`--grep` 原文子字串檢索可跨 tok 邊界 / 可重複 `--pos` case-insensitive / `--skip-reviewed` occurrence 級跳過已審核段 / EAW 對齊顯示器，取代 `--pul`）** + **段內切句移除（2026-08-17：`sentences=[source]`、EOS 整棵退役）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
 | [Layout Clues & Full Reflow](./layout-clues-reflow.md) | **排版線索分層 L0-L5 + zh-TW 全書重排契約**（2026-08-13 主上裁示；`\u3000`=`<br/>`、`…`=語氣單位；不變契約/消費端契約/主上原話出處索引） | Ready |
 
 ---
@@ -84,6 +84,9 @@ This directory contains guidelines for backend development. Each file documents 
    （見 `directory-structure.md` §Naming + `quality-guidelines.md`）。
 
 ## Quality Check
+
+> **2026-08-17 更新**：段內切句與 EOS 身分段已退役；讀取舊規格中的
+> `token_eos` / `eos:` 時，以 `08-17-nlp-util-grep-context` 現行契約覆蓋。
 
 > 程式碼寫完後，依序驗證（見 `quality-guidelines.md`）：
 

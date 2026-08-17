@@ -2,6 +2,16 @@
 
 > 供深入檢視設計。所有圖為 ASCII 流程圖/狀態機。
 >
+> **CURRENT override（2026-08-17，08-17-nlp-util-grep-context）**：本檔任何
+> `token_eos`、EOS 句界模型、`eos:` analyzer_id 段、三態切句，及
+> `nlp-util --pul/--pur/--pu` 的舊敘述，均 **DEPRECATED**，僅保留決策軌跡。
+> 現行契約：非空 `segments[].sentences = [source]`；analyzer_id 僅 MTL /
+> per-phase 加可選 `dict:`；`nlp-util` 用 `--grep`（原文子字串，可跨 tok
+> 邊界，檢索空間 = join(sentences) == source）或可重複 `--pos`（case-
+> insensitive OR）；`--skip-reviewed`（--grep 專用）：跳過 (chapter, segment)
+> ∈ manual dict ner occurrences 的段（occurrence 級，reviewed SSOT =
+> manual dict occurrences，fix-nlp 寫入即 reviewed，不寫回 nlp.json）。
+>
 > **版本狀態（2026-08-12）：v12 CURRENT / v9-v11 DEPRECATED**。v12 = v11 + 主上
 > 定案 A：v10 實作被 Oracle 裁 NO-GO、主上推翻「ledger+overlay 覆寫 sidecar」
 > 整組設計。v12 三處硬改：**sidecar = 只讀 raw** / **corrections.json 單檔合一
@@ -859,7 +869,120 @@ apply-nlp / prepare-nlp --apply / lexicon 四組 / reviewed A 案）**DONE**。
 範圍外：``prepare --update``（analyzer 吃 REVIEWED NER source_annotated +
 seed_glossary 重跑）= 新 task。
 
-### nlp-util 唯讀診斷命令（2026-08-17，task 08-16-nlp-util-pul）
+### nlp-util 唯讀診斷命令（現行契約，2026-08-17，task 08-17-nlp-util-grep-context）
+
+> 取代下方 `08-16-nlp-util-pul` 舊段（DEPRECATED，僅保留決策軌跡）。
+
+**1. Scope / Trigger**：CLI 重造 + 跨層契約變更——`nlp-util` 從單一 `--pul`
+篩選擴為「篩選條件 × 共用對齊顯示器」模型；同時移除「segment source 內再
+切句」行為（sidecar 契約變更，`segments[].sentences == [source]`）。改動層：
+cli.py（命令重寫）+ nlp/runner.py（`_sentence_projection`、EOS 整棵移除）+
+config.py（`token_eos` 欄位移除）。純唯讀命令（不寫任何檔案）。
+
+**2. Signatures**：
+
+```
+trans-novel nlp-util $BOOK [--grep SUBSTRING | --pos TAG ...] \
+    [--before N] [--after M] [--chapter N] [--skip-reviewed]
+```
+
+- ``$BOOK``（positional，必填）：書參數——`_runstore_for(config, input)`
+  契約（epub 源檔路徑，非資料夾）。
+- ``--grep SUBSTRING``：原文子字串檢索（檢索空間 = `"".join(seg["sentences"])`
+  == source 保真；匹配可跨 tok 邊界；TOK/POS 僅顯示不檢索）。
+- ``--pos TAG``：可重複（`--pos PUL --pos PUR` = OR）、case-insensitive、
+  任意 POS tag。
+- ``--before N`` / ``--after M``：int ≥ 0，缺省 2/2；token 單位、限同
+  segment 不跨段；多命中同段顯示一次，窗口 = 首命中前 N + 末命中後 M（並集）。
+- ``--chapter N``：可選，缺省全書；0 起（與 `fix-nlp --idx` 章定位對齊）。
+- ``--skip-reviewed``：--grep 專用 bool——跳過 (chapter, segment) ∈ manual
+  dict ner occurrences 的段（occurrence 級）。
+
+**3. Contracts**：
+
+- 掃描 ``store.nlp_dir/ch*.nlp.json``（glob，sorted 依檔名）。
+- **檢索空間** = `"".join(seg["sentences"])`（新 sidecar `sentences=[source]`；
+  舊切句版 join 仍 == source，兼容；缺 sentences 的舊 sidecar fallback tok
+  串接）。命中字元偏移 → tok index 偏移表；**空字串 tok 佔 0 偏移、永不命中**。
+- **輸出格式**（命中段）：
+  ```
+  [ch5.nlp.json:6]          ← 段標頭 [chN.nlp.json:<segment index>]，bold
+  (2) …  (3) …  (4) 波  (5) 多  (6) 江  (7) く  (8) ん……
+     PU     PU      PU      PU      PU      PU       NPR
+  ```
+  tok 行 `(i) tok`、pos 行垂直對齊 = **EAW 感知 padding**
+  （`rich.cells.cell_len`，日文寬字元占 2 / 英文窄字元占 1，勿用 ljust）。
+  命中 tok 標 `bold yellow`（P2-9：`Text()` 關閉 markup 解讀）。
+- **reviewed SSOT = manual dict ner occurrences**（fix-nlp 寫入即 reviewed，
+  consumer 比對，不寫回 nlp.json）：`load_manual_dicts(run_dir/
+  nlp_dict.manual.json)` → ner 條目 occurrences `[{chapter, segment,
+  occurrence}]` → `set[(chapter, segment)]`，命令級建一次；無 manual dict /
+  無 ner 條目 → 空集合 → 全部顯示；畸形 JSON → ledger fail-fast → 中文錯誤
+  + Exit 1（不靜默吞）。
+- **段內切句移除**：非空段 `sentences = [source]`、空段 `{}`（不寫）；
+  `token_eos`/EOS 模型/`eos:` analyzer_id 段/三態切句全移除（見檔首
+  CURRENT override）；`_SENT_SPLIT`（ingest/segmenter.py）勿動（ingest 層
+  另有使用）；sidecar 校驗不變（digest + analyzer_id 兩欄位，舊切句版仍
+  判有效，Rerun 不影響）。
+
+**4. Validation & Error Matrix**：
+
+| 條件 | 行為 |
+|---|---|
+| `--grep` 與 `--pos` 同時給 | Exit 2 `错误：--grep 与 --pos 互斥，不可同时指定` |
+| `--pos` 與 `--skip-reviewed` 同時給 | Exit 2 `--skip-reviewed 僅適用於 --grep` |
+| 無任何篩選條件（無 --grep 無 --pos） | Exit 1 `未指定篩選條件；使用 --grep <子字符串> 或 --pos <tag>。` |
+| `--grep ""` 空 pattern / `--pos ""` 空值 | Exit 2 |
+| `--before/--after` 負值 | Exit 2（typer min=0） |
+| store 不存在 | yellow `尚無進度` + Exit 1 |
+| 零 sidecar | yellow `無 NLP sidecar` + Exit 1 |
+| 無命中（含 skip-reviewed 全跳過） | yellow `無命中。` + Exit 0 |
+| manual dict 畸形 JSON | 中文錯誤 + Exit 1（fail-fast） |
+| `$BOOK` = 資料夾路徑 | `_require_input_file` 報 `输入文件不存在`（Exit 1），不開 isdir 特例 |
+
+**5. Good/Base/Bad Cases**：
+
+- Good：`trans-novel nlp-util <全裸書 epub> --grep 波多江 --chapter 5` →
+  7 個命中段（seg 6/12/58/63/123/408/411，2026-08-17 實錘）對齊顯示；seg 6
+  跨 tok 邊界命中（tok 4/5/6 = 波/多/江 全反白）；pty 驗證 ANSI `1;33`
+  （bold+yellow）存在。
+- Good：`--pos pul --chapter 5` → case-insensitive 命中 PUL tok。
+- Base：`--skip-reviewed`（無 manual dict）→ 全部顯示；`--skip-reviewed`
+  單獨（無 --grep）→ Exit 1 無條件報錯。
+- Bad：`--grep 波多江 --pos PUL` → Exit 2 互斥。
+
+**6. Tests Required**：`tests/test_cli.py::TestNlpUtilCommand`（21 測試）——
+--grep 跨 tok 邊界、EAW 對齊、多命中並集窗口、--pos case-insensitive、
+互斥/空值/負值 Exit、--skip-reviewed 跳過/缺檔退化/畸形 fail-fast、
+--pul 遷移 --pos；`tests/test_nlp.py::TestSentenceProjection`（sentence==
+source、u3000、空段、zh/ja 同構、舊側車兼容）。驗證命令：
+`uv run pytest tests/ -q --ignore=tests/test_nlp_real.py`（基線 935）+
+`uv run ruff check trans_novel/ tests/`。
+
+**7. Wrong vs Correct**：
+
+#### Wrong
+```python
+# 對齊用 ljust（tok 日文寬字元占 2 顯示寬度，ljust 只數 1）
+tok_line.append(f"{tok[i]:<10}")
+# 命中 tok 拼字串樣式（tok 含 [ ] 會被 Rich 當 markup 解析）
+console.print(f"[bold yellow]{tok[i]}[/]")
+```
+#### Correct
+```python
+from rich.cells import cell_len
+from rich.text import Text
+line = Text()
+for i, t in enumerate(tok):
+    line.append(t, style="bold yellow" if i in hit_toks else None)
+# 對齊：pos 行按 cell_len 累計 padding（EAW 感知）
+```
+
+### nlp-util 唯讀診斷命令（2026-08-17，task 08-16-nlp-util-pul）— DEPRECATED
+
+> **DEPRECATED by 2026-08-17（08-17-nlp-util-grep-context）**：本段 `--pul`
+> 單一篩選語法已被上方現行契約取代（`--pos` 通用化 + `--grep` + 
+> `--skip-reviewed`），僅保留決策軌跡。
 
 > 主上要求「add a `nlp-util ${BOOK} --pul` command」——全書掃描 sidecar，
 > POS=PUL 的 token 印出 TOK 值（標點符號類抽檢，品質審查用）。純唯讀診斷，
