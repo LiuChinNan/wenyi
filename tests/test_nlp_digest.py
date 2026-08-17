@@ -251,7 +251,10 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         )
 
     def test_analyzer_id_for_per_phase_zh(self):
-        """架構 C（2026-08-15）：zh per-phase trio → ``phase:<tok>|<pos>|<ner>``。"""
+        """架構 C（2026-08-15）：zh per-phase trio → ``phase:<tok>|<pos>|<ner>``。
+
+        2026-08-17 三態分流：auto + zh → EOS 模型模式 → analyzer_id 附 eos 段。
+        """
         cfg = Config.from_dict(
             {
                 "nlp": {
@@ -267,7 +270,8 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         )
         self.assertEqual(
             analyzer_id_for("zh", cfg.nlp),
-            "phase:COARSE_ELECTRA_SMALL_ZH|CTB9_POS_ELECTRA_SMALL|MSRA_NER_ELECTRA_SMALL_ZH",
+            "phase:COARSE_ELECTRA_SMALL_ZH|CTB9_POS_ELECTRA_SMALL|MSRA_NER_ELECTRA_SMALL_ZH"
+            "|eos:UD_CTB_EOS_MUL",
         )
 
     def test_analyzer_id_for_per_phase_null_fallback_mtl(self):
@@ -279,13 +283,16 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         )
 
     def test_analyzer_id_for_per_phase_partial_null(self):
-        """部分 phase 缺省（None）→ ``-`` 表示（該 phase 走 MTL fallback）。"""
+        """部分 phase 缺省（None）→ ``-`` 表示（該 phase 走 MTL fallback）。
+
+        2026-08-17 三態分流：auto + zh → EOS 模型模式 → analyzer_id 附 eos 段。
+        """
         cfg = Config.from_dict(
             {"nlp": {"models": {"zh": {"tok": "COARSE_ELECTRA_SMALL_ZH", "pos": None, "ner": None}}}}
         )
         self.assertEqual(
             analyzer_id_for("zh", cfg.nlp),
-            "phase:COARSE_ELECTRA_SMALL_ZH|-|-",
+            "phase:COARSE_ELECTRA_SMALL_ZH|-|-|eos:UD_CTB_EOS_MUL",
         )
 
     def test_phase_model_unknown_rejected(self):
@@ -479,7 +486,7 @@ class TestResolveNerDictState(unittest.TestCase):
                 {"tokens": ["前詞", "秀一くん"], "tags": ["O", "S-PERSON"]}
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {
@@ -500,7 +507,7 @@ class TestResolveNerDictState(unittest.TestCase):
             corrections = ledger.empty_corrections()
             corrections["ner_dict_tags"].append({"tokens": ["tokA"], "tags": ["S-PERSON"]})
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {"ner": [{"tokens": ["tokB"], "tags": ["S-LOCATION"]}], "tok": [], "pos": []},
@@ -517,7 +524,7 @@ class TestResolveNerDictState(unittest.TestCase):
         """identity 依 canonical sort 計算；人工重排 JSON 陣列不應觸發重標註。"""
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             os.makedirs(store.nlp_dir, exist_ok=True)
             entries = [
                 {"tokens": ["乙"], "tags": ["S-PERSON"]},
@@ -535,7 +542,7 @@ class TestResolveNerDictState(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
             os.makedirs(store.nlp_dir, exist_ok=True)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {
@@ -558,7 +565,7 @@ class TestResolveNerDictState(unittest.TestCase):
             orch, store, _ = self._orch_store(d)
             os.makedirs(store.nlp_dir, exist_ok=True)
             # 新檔：一條 manual ner
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {"ner": [{"tokens": ["新", "條目"], "tags": ["O", "S-PERSON"]}], "tok": [], "pos": []},
@@ -591,7 +598,7 @@ class TestResolveNerDictState(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
             os.makedirs(store.nlp_dir, exist_ok=True)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {"ner": [{"tokens": ["tokA"], "tags": ["S-PERSON"]}], "tok": [], "pos": []},
@@ -813,7 +820,7 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
                 {"tokens": ["tok0", "tok1"], "tags": ["O", "S-PERSON"]}
             )
             ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.nlp_dir, ledger.MANUAL_DICT_FILE)
+            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump(
                     {
