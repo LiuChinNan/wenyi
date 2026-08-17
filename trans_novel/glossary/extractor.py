@@ -39,7 +39,7 @@ def render_nlp_annotations(lexical_evidence: dict | None) -> str:
     **A2（2026-08-16 主上裁示）**：extractor 只吃 ``*_reviewed`` 組——
     ``entities_reviewed`` / ``nouns_reviewed``（reviewed = manual dict ner
     條目 surface，由 ``_load_lexical_evidence`` 拆分）；``*_noreview`` 退
-    待辦（``fix-nlp --list-new`` 顯示），**不注入 prompt**。舊兩組形狀
+    待辦（``lexicon --side new`` 顯示），**不注入 prompt**。舊兩組形狀
     （``entities`` / ``nouns``）向後相容照舊渲染。
     """
     if not isinstance(lexical_evidence, dict):

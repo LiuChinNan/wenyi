@@ -1843,12 +1843,20 @@ class TestFixNlpCommand(unittest.TestCase):
             self.assertIn("label", result.output)
 
     def test_fix_nlp_missing_idx(self):
-        """非 --list-new 時缺 --idx → Exit 2。"""
+        """缺 --idx → Exit 2。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
             result = self._invoke(d, "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("--idx", result.output)
+
+    def test_fix_nlp_list_new_removed(self):
+        """已移除的 ``--list-new`` flag 由 Click 拒絕。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--list-new")
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("No such option", result.output)
 
     def test_fix_nlp_conflict_keeps_existing(self):
         """同 tokens 不同 tags → 保留既有（人工白名單為最高權威）。"""
@@ -1971,41 +1979,66 @@ class TestFixNlpCommand(unittest.TestCase):
             manual = self._manual(store)
             self.assertEqual(manual["pos"], [{"tokens": ["商品"], "tags": ["NN"]}])
 
-    def test_fix_nlp_list_new_writes_csv(self):
-        """--list-new：entities/nouns noreview 清單 + ner_candidates.csv（reviewed=false）。"""
+    def test_fix_nlp_accepts_epub_path(self):
+        """fix-nlp 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
+
+        2026-08-17 主上第二輪實錘：``fix-nlp --to 波多江秀一 --tag PERSON:MALE
+        *ID119844961*`` 報「尚無進度」——fix-nlp 原用 ``_resolve_book_store``
+        （目錄名直查），prepare-nlp 卻用 ``_runstore_for``（epub → slugify
+        (title)）。修法 = 彈性雙契約 helper（與 lexicon 共用）。
+        """
+        from tests.sample_data import write_sample_epub
+
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d, book="サンプル小説")
+            epub = os.path.join(d, "ID119844961.epub")
+            write_sample_epub(epub)
+            result = self._invoke(
+                d,
+                "--idx",
+                "0/199/12",
+                "--to",
+                "羽根田",
+                "--tag",
+                "PERSON:FEMALE",
+                book=epub,
+            )
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertNotIn("尚無進度", result.output)
+            manual = self._manual(store)
+            self.assertTrue(any(item.get("surface") == "羽根田" for item in manual["ner"]))
+            self.assertTrue(
+                os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv"))
+            )
+
+    def test_fix_nlp_directory_name_no_regression(self):
+        """目錄名直查契約不退化：book = state 目錄名照常修正。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
-            result = self._invoke(d, "--list-new")
+            result = self._invoke(
+                d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE"
+            )
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("noreview", result.output)
-            csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
-            self.assertTrue(os.path.isfile(csv_path))
-            with open(csv_path, encoding="utf-8") as f:
-                import csv as _csv
+            self.assertNotIn("尚無進度", result.output)
+            manual = self._manual(store)
+            self.assertTrue(any(item.get("surface") == "羽根田" for item in manual["ner"]))
 
-                rows = list(_csv.DictReader(f))
-            self.assertTrue(rows)
-            self.assertTrue(all(row["reviewed"] == "False" for row in rows))
-            self.assertTrue(any(row["surface"] == "羽根田" for row in rows))
-
-    def test_fix_nlp_list_new_reviewed_excluded(self):
-        """--list-new：已 fix 的 surface 不列（reviewed = manual dict occurrences）。"""
-        with tempfile.TemporaryDirectory() as d:
-            store = _make_fix_nlp_store(d)
-            self._invoke(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
-            result = self._invoke(d, "--list-new")
-            self.assertEqual(result.exit_code, 0, result.output)
-            with open(os.path.join(store.run_dir, "ner_candidates.csv"), encoding="utf-8") as f:
-                import csv as _csv
-
-                rows = list(_csv.DictReader(f))
-            self.assertFalse(any(row["surface"] == "羽根田" for row in rows))
-
-    def test_fix_nlp_list_new_conflicts_with_channels(self):
+    def test_fix_nlp_missing_epub_still_no_progress(self):
+        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
-            result = self._invoke(d, "--list-new", "--to", "羽根田", "--tag", "PERSON")
-            self.assertEqual(result.exit_code, 2, result.output)
+            result = self._invoke(
+                d,
+                "--idx",
+                "0/199/12",
+                "--to",
+                "羽根田",
+                "--tag",
+                "PERSON",
+                book=os.path.join(d, "missing.epub"),
+            )
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("尚無進度", result.output)
 
     def test_fix_nlp_dot_dot_rejected(self):
         """P2-1：``..`` 逃逸 state 目錄 → 拒絕。"""
@@ -2045,6 +2078,187 @@ class TestFixNlpCommand(unittest.TestCase):
             result = self._invoke(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON")
             self.assertEqual(result.exit_code, 1, result.output)
             self.assertIn("错误", result.output)
+
+
+class TestLexiconCommand(unittest.TestCase):
+    """lexicon（2026-08-17 新命令）：全書 lexical_evidence 四組檢視（new/reviewed）。
+
+    承接 fix-nlp --list-new 職責（主上裁示 C）：``--side new`` 輸出 console
+    + ner_candidates.csv（reviewed=false）；``--side reviewed`` 輸出已審核側。
+    reviewed 判定 = manual dict ner surface（reviewed SSOT = manual dict
+    occurrences，consumer 讀取時比對，不寫回 nlp.json）。
+    """
+
+    def _invoke(self, d: str, *args: str, book: str = "book"):
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+            }
+        )
+        with patch("trans_novel.cli._load_config", return_value=cfg):
+            return CliRunner().invoke(app, ["lexicon", book, *args])
+
+    def _fix(self, d: str, *args: str, book: str = "book"):
+        """先跑 fix-nlp 寫入 reviewed manual dict。"""
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+            }
+        )
+        with patch("trans_novel.cli._load_config", return_value=cfg):
+            return CliRunner().invoke(app, ["fix-nlp", book, *args])
+
+    def _csv_rows(self, store):
+        import csv as _csv
+
+        with open(os.path.join(store.run_dir, "ner_candidates.csv"), encoding="utf-8") as f:
+            return list(_csv.DictReader(f))
+
+    def test_side_new_accepts_epub_path(self):
+        """lexicon 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
+
+        2026-08-17 主上實測 bug：``lexicon --side new *ID119844961*`` 報
+        「尚無進度」——lexicon 原用 ``_resolve_book_store``（目錄名直查），
+        prepare-nlp 卻用 ``_runstore_for``（epub → slugify(title)）。修法 =
+        彈性雙契約 fallback（spec：唯讀診斷命令吃源文件路徑）。
+        """
+        from tests.sample_data import write_sample_epub
+
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d, book="サンプル小説")
+            epub = os.path.join(d, "ID119844961.epub")
+            write_sample_epub(epub)
+            result = self._invoke(d, "--side", "new", book=epub)
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertNotIn("尚無進度", result.output)
+            self.assertIn("羽根田", result.output)
+            self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
+
+    def test_side_new_accepts_directory_name(self):
+        """目錄名直查契約不退化：book = state 目錄名照常輸出。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "new")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertNotIn("尚無進度", result.output)
+            self.assertIn("羽根田", result.output)
+            self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
+
+    def test_side_new_missing_epub_still_no_progress(self):
+        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "new", book=os.path.join(d, "missing.epub"))
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("尚無進度", result.output)
+
+    def test_side_new_writes_csv(self):
+        """--side new：entities/nouns new 待辦清單 + ner_candidates.csv（reviewed=false）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "new")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("new 待辦", result.output)
+            self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
+            rows = self._csv_rows(store)
+            self.assertTrue(rows)
+            self.assertTrue(all(row["reviewed"] == "False" for row in rows))
+            self.assertTrue(any(row["surface"] == "羽根田" for row in rows))
+
+    def test_side_new_reviewed_excluded(self):
+        """--side new：已 fix 的 surface 不列（reviewed = manual dict occurrences）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            self._fix(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
+            result = self._invoke(d, "--side", "new")
+            self.assertEqual(result.exit_code, 0, result.output)
+            rows = self._csv_rows(store)
+            self.assertFalse(any(row["surface"] == "羽根田" for row in rows))
+
+    def test_side_reviewed_lists_fixed(self):
+        """--side reviewed：已 fix 的 surface 列出（manual dict surface 命中）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            self._fix(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
+            result = self._invoke(d, "--side", "reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
+            self.assertIn("/ PERSON", result.output)
+
+    def test_side_required(self):
+        """--side 必填：缺省 → typer Exit 2。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d)
+            self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_side_invalid_value(self):
+        """--side 非法值 → Exit 2。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "noreview")
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("--side 須為 new 或 reviewed", result.output)
+
+    def test_kind_invalid_value(self):
+        """--kind 非法值 → Exit 2。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "new", "--kind", "bogus")
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("--kind 須為 nouns / entities / all", result.output)
+
+    def test_no_manual_dict_reviewed_empty_new_all(self):
+        """無 manual dict：reviewed 側空、new 側全列。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("沒有 reviewed surface", result.output)
+            self.assertNotIn("羽根田", result.output)
+            result = self._invoke(d, "--side", "new")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
+
+    def test_kind_filter(self):
+        """--kind nouns|entities 過濾正確。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            # 擴充 lexical_evidence：entities 秀一 + nouns おっぱい（distinct surfaces）
+            sidecar = store.load_nlp_chapter(0)
+            assert sidecar is not None
+            sidecar["lexical_evidence"] = {
+                "entities": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 4},
+                    {"surface": "秀一", "label": "PERSON", "occurrence_count": 1},
+                ],
+                "nouns": [
+                    {"surface": "羽根田", "occurrence_count": 4},
+                    {"surface": "おっぱい", "occurrence_count": 2},
+                ],
+            }
+            store.save_nlp_chapter(0, sidecar)
+            result = self._invoke(d, "--side", "new", "--kind", "entities")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
+            self.assertIn("秀一", result.output)
+            self.assertNotIn("おっぱい", result.output)
+            result = self._invoke(d, "--side", "new", "--kind", "nouns")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
+            self.assertIn("おっぱい", result.output)
+            self.assertNotIn("秀一", result.output)
+
+    def test_no_sidecar(self):
+        """無 sidecar 章：new 側無資料明確提示。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            os.remove(store.nlp_path(0))
+            result = self._invoke(d, "--side", "new")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("沒有 new 待辦", result.output)
 
 
 class TestApplyNlpCommand(unittest.TestCase):
@@ -2375,6 +2589,47 @@ class TestApplyNlpCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             chapter = store.load_chapter(0)
             self.assertTrue(all(s.source_annotated is None for s in chapter.segments))
+
+    def test_apply_nlp_accepts_epub_path(self):
+        """apply-nlp 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
+
+        2026-08-17 主上指令：全 repo 統一 book 參數契約（主上工作流必然用
+        epub 檔名）——apply-nlp 原用 ``_resolve_book_store``（目錄名直查），
+        epub 路徑會 ValueError → Exit 2 崩潰。修法 = 彈性雙契約 helper
+        （與 lexicon/fix-nlp 共用）。
+        """
+        from tests.sample_data import write_sample_epub
+
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d, book="サンプル小説")
+            epub = os.path.join(d, "ID119844961.epub")
+            write_sample_epub(epub)
+            fix = self._fix(
+                d,
+                "--idx",
+                "0/199/12",
+                "--to",
+                "羽根田",
+                "--tag",
+                "PERSON:FEMALE",
+                book=epub,
+            )
+            self.assertEqual(fix.exit_code, 0, fix.output)
+            result = self._invoke(d, book=epub)
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertNotIn("尚無進度", result.output)
+            self.assertIn("apply-nlp 完成", result.output)
+            chapter = store.load_chapter(0)
+            seg199 = next(s for s in chapter.segments if s.index == 199)
+            self.assertIn("<PERSON:FEMALE>羽根田</PERSON:FEMALE>", seg199.source_annotated)
+
+    def test_apply_nlp_missing_epub_still_no_progress(self):
+        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
+        with tempfile.TemporaryDirectory() as d:
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, book=os.path.join(d, "missing.epub"))
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("尚無進度", result.output)
 
     def test_prepare_nlp_apply_incremental_only_affected(self):
         """A2 --apply：surface 未命中 → orchestrator 回傳空 affected → 不重標（CLI 印未命中）。"""

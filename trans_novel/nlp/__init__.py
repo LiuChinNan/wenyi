@@ -23,6 +23,7 @@ from .errors import UnsupportedLanguageError
 from .ledger import (
     MANUAL_DICT_FILE,
     NER_BLACKLIST_FILE,
+    aggregate_lexical_evidence,
     empty_corrections,
     is_refined,
     list_low_confidence,
@@ -59,6 +60,7 @@ __all__ = [
     "PosNerRefiner",
     "RefineOutputError",
     "UnsupportedLanguageError",
+    "aggregate_lexical_evidence",
     "analyzer_id_for",
     "annotate_text_indices",
     "apply_fixes",

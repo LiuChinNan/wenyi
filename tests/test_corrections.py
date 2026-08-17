@@ -20,6 +20,7 @@ import json
 import os
 import tempfile
 import unittest
+from typing import Any
 
 from trans_novel.nlp import ledger
 from trans_novel.nlp.ledger import LEGACY_NER_MIGRATION_FILE
@@ -969,6 +970,73 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
         out = ledger.split_lexical_evidence({"nouns": [], "entities": []}, self._entries())
         self.assertEqual(out["entities_reviewed"], [])
         self.assertEqual(out["nouns_noreview"], [])
+
+    def test_aggregate_lexical_evidence_four_groups(self):
+        """aggregate_lexical_evidence：跨章聚合 + 同 surface 去重 + 四組拆分。"""
+        lexical_list = [
+            {
+                "entities": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 140},
+                    {"surface": "秀一", "label": "PERSON", "occurrence_count": 5},
+                ],
+                "nouns": [
+                    {"surface": "羽根田", "occurrence_count": 140},
+                    {"surface": "おっぱい", "occurrence_count": 23},
+                ],
+            },
+            {
+                "entities": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 30},
+                    {"surface": "美佳", "label": "PERSON", "occurrence_count": 2},
+                ],
+                "nouns": [
+                    {"surface": "羽根田", "occurrence_count": 30},
+                ],
+            },
+        ]
+        out = ledger.aggregate_lexical_evidence(lexical_list, self._entries())
+        # 跨章同 surface 去重（保留首見）
+        self.assertEqual(
+            [e["surface"] for e in out["entities_reviewed"]],
+            ["羽根田"],
+        )
+        self.assertEqual(
+            [e["surface"] for e in out["entities_noreview"]],
+            ["秀一", "美佳"],
+        )
+        self.assertEqual(
+            [n["surface"] for n in out["nouns_reviewed"]],
+            ["羽根田"],
+        )
+        self.assertEqual(
+            [n["surface"] for n in out["nouns_noreview"]],
+            ["おっぱい"],
+        )
+
+    def test_aggregate_lexical_evidence_old_two_group_backward_compat(self):
+        """舊兩組形狀（entities/nouns）向後相容：無 manual dict → 全列 noreview。"""
+        lexical_list = [
+            {
+                "entities": [{"surface": "羽根田", "label": "PERSON", "occurrence_count": 4}],
+                "nouns": [{"surface": "おっぱい", "occurrence_count": 2}],
+            }
+        ]
+        out = ledger.aggregate_lexical_evidence(lexical_list, [])
+        self.assertEqual([e["surface"] for e in out["entities_noreview"]], ["羽根田"])
+        self.assertEqual([n["surface"] for n in out["nouns_noreview"]], ["おっぱい"])
+        self.assertEqual(out["entities_reviewed"], [])
+        self.assertEqual(out["nouns_reviewed"], [])
+
+    def test_aggregate_lexical_evidence_skips_invalid_items(self):
+        """非 dict / 缺 surface item 跳過；非 dict lexical 章跳過。"""
+        lexical_list: list[Any] = [
+            "not-a-dict",
+            {"entities": [None, {"surface": ""}, {"surface": "秀一", "label": "PERSON"}]},
+            {"nouns": [{"surface": "おっぱい"}]},
+        ]
+        out = ledger.aggregate_lexical_evidence(lexical_list, [])
+        self.assertEqual([e["surface"] for e in out["entities_noreview"]], ["秀一"])
+        self.assertEqual([n["surface"] for n in out["nouns_noreview"]], ["おっぱい"])
 
 
 class TestGlossaryZeroCoupling(unittest.TestCase):

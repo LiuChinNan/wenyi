@@ -467,7 +467,7 @@ class Orchestrator:
         ``entities/nouns × reviewed/noreview``（``split_lexical_evidence``
         ——reviewed 判定 = manual dict ner 條目的 ``surface`` 集合；consumer
         讀取時比對，**不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；
-        ``*_noreview`` 退待辦（``fix-nlp --list-new``）。
+        ``*_noreview`` 退待辦（``lexicon --side new``，2026-08-17 主上裁示 C）。
         """
         _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)

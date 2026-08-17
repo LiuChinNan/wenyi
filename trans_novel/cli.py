@@ -62,6 +62,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "assemble",
     "fix-nlp",
     "glossary",
+    "lexicon",
     "nlp-util",
     "report",
     "status",
@@ -271,6 +272,38 @@ def _resolve_book_store(config: Config, book: str) -> RunStore:
     return RunStore(book_dir, create=False)
 
 
+def _resolve_book_store_flexible(config: Config, book: str) -> RunStore | None:
+    """彈性雙契約 store 解析（2026-08-17 主上實測 bug 修復，lexicon/fix-nlp 共用）。
+
+    先試目錄名直查（``_resolve_book_store``，無檔案檢查成本）；``exists()``
+    False 且 ``os.path.isfile(book)`` → 再試 epub 源文件路徑
+    （``_runstore_for``，與 prepare-nlp 契約一致——書參數契約非資料夾，
+    spec backend index「nlp-util …書參數契約非資料夾」）。兩契約皆不命中
+    → 回 None（呼叫方報「尚無進度」）。
+
+    ``_resolve_book_store`` 對含路徑分隔符 book 拋 ValueError（cli.py:266）、
+    ``_runstore_for`` 內部 ``_require_input_file`` 對不存在檔拋 typer.Exit(1)
+    （cli.py:207）——helper 內 try/except 包住兩者，讓 fallback 流程不被
+    中斷；先驗 ``os.path.isfile`` 再進 ``_runstore_for`` 避免 Exit 冒泡。
+    """
+    try:
+        candidate = _resolve_book_store(config, book)
+        if candidate.exists():
+            return candidate
+    except ValueError:
+        # 路徑逃逸（"" / "." / ".."）是參數安全錯誤，維持 Exit 2 明確拒絕；
+        # 僅含路徑分隔符（epub 路徑形式）才走 fallback。
+        if book.strip() in ("", ".", ".."):
+            raise
+        pass  # book 含路徑分隔符（epub 路徑形式）→ 走 fallback
+    if not os.path.isfile(book):
+        return None  # 非檔案 → 無需 _runstore_for（其內部 Exit 會打斷 fallback）
+    try:
+        return _runstore_for(config, book)
+    except (IngestError, ImportError, OSError, ValueError):
+        return None  # epub 解析失敗 → 維持「尚無進度」路徑
+
+
 def _parse_idx(idx: str) -> tuple[int, int, int]:
     """解析 ``--idx <章>/<段>/<token>``（0 起，A2 統一三通道）；非法拋 ValueError。"""
     parts = [part.strip() for part in idx.split("/")]
@@ -289,7 +322,7 @@ def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
     """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed）。
 
     每行 = 一個錯切出現（主上裁示 B）。fix-nlp（reviewed=true）與
-    ``--list-new``（reviewed=false）共用同一檔。
+    ``lexicon --side new``（reviewed=false）共用同一檔。
     """
     import csv as _csv
 
@@ -1021,7 +1054,6 @@ def _fix_nlp_impl(
     tok: str | None,
     split: str | None,
     pos: str | None,
-    list_new: bool,
 ) -> None:
     """人工 NER/tok/pos 修正（A2 重造）：``--idx`` 定位 + ``--to/--tag`` 掃描。
 
@@ -1031,8 +1063,11 @@ def _fix_nlp_impl(
       ``ner_candidates.csv``（reviewed=true）；
     - tok 通道（zh/en；ja 移除）：``--idx ... --tok <錯切NG> --split a,b``；
     - pos 通道（zh/en；ja 移除）：``--idx ... --pos <token> --tag <POS>``；
-    - ``--list-new``：列 entities/nouns noreview 待辦（console +
-      ``ner_candidates.csv``，reviewed=false）。
+    - 未審核待辦檢視改走 ``lexicon --side new``（主上裁示 C，2026-08-17）。
+
+    book 參數為彈性雙契約（2026-08-17 主上第二輪實錘）：先試 state 目錄名
+    直查；不存在再試 epub 源文件路徑（``_resolve_book_store_flexible``，
+    與 lexicon 共用 helper，同 prepare-nlp「書參數契約非資料夾」）。
 
     **reviewed SSOT = manual dict occurrences（主上裁示 A）**：fix-nlp 寫入
     ner 條目即 reviewed；nlp.json 形狀不改（consumer 讀取時比對）。sidecar
@@ -1041,18 +1076,15 @@ def _fix_nlp_impl(
     """
     try:
         config = _load_config()
-        store = _resolve_book_store(config, book)
-        if not store.exists():
+        # 彈性雙契約（2026-08-17 主上第二輪實錘）：先目錄名直查，不存在再試
+        # epub 源文件路徑（與 lexicon 共用 helper，spec「書參數契約非資料夾」）。
+        store = _resolve_book_store_flexible(config, book)
+        if store is None or not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)
         ner_mode = to.strip() != ""
         tok_mode = tok is not None
         pos_mode = pos is not None
-        if list_new:
-            if ner_mode or tok_mode or pos_mode or tag.strip():
-                raise ValueError("--list-new 不可與 --to / --tok / --pos / --tag 並用")
-            _fix_nlp_list_new_impl(store)
-            return
         if sum([ner_mode, tok_mode, pos_mode]) != 1:
             raise ValueError("--to（ner）/ --tok+--split / --pos+--tag 三者擇一，不可混用")
         if idx is None or not idx.strip():
@@ -1333,81 +1365,106 @@ def _fix_nlp_ner(
     console.print("重跑 prepare-nlp --apply 注入 sidecar，再跑 apply-nlp 渲染 source_annotated。")
 
 
-def _fix_nlp_list_new_impl(store: RunStore) -> None:
-    """列 entities/nouns noreview 待辦（console + ner_candidates.csv，D7）。
+def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
+    """lexicon 命令實作：聚合全書 lexical_evidence 四組，輸出指定側（純唯讀）。
 
     reviewed 判定 = manual dict ner 條目的 ``surface`` 集合（主上裁示 A：
     reviewed SSOT = manual dict occurrences；consumer 讀取時比對，不寫回
-    nlp.json）。csv 每行 = 一個錯切出現（reviewed=false 供主上 review 校正）。
+    nlp.json）。``--side new`` 另寫 ``ner_candidates.csv``（reviewed=false
+    行，D7 欄位）供主上 review 校正（承接 fix-nlp ``--list-new`` 職責，
+    主上裁示 C，2026-08-17）。
+
+    book 參數為彈性雙契約（2026-08-17 主上實測 bug 修復）：先試 state 目錄
+    名直查；不存在再試 epub 源文件路徑（``_runstore_for`` → slugify(title)，
+    與 prepare-nlp 契約一致——唯讀診斷命令吃源文件）。
     """
     from .nlp import ledger, refine
 
-    manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
+    side_norm = side.strip().lower()
+    kind_norm = kind.strip().lower()
     try:
-        manual = ledger.load_manual_dicts(manual_path)
-    except ValueError as error:
-        console.print(Text(f"错误：{error}", style="red"))
-        raise typer.Exit(1) from None
-    reviewed = ledger.reviewed_surfaces(manual["ner"])
-    manifest = store.load_manifest()
-    entity_items: dict[str, dict] = {}
-    noun_items: dict[str, dict] = {}
-    chapters: list = []
-    sidecars: list[dict] = []
-    noreview_surfaces: set[str] = set()
-    for item in manifest.get("chapters", []):
-        ci = int(item["index"])
+        if side_norm not in ("new", "reviewed"):
+            raise ValueError("--side 須為 new 或 reviewed")
+        if kind_norm not in ("nouns", "entities", "all"):
+            raise ValueError("--kind 須為 nouns / entities / all")
+        config = _load_config()
+        # 彈性雙契約（2026-08-17 主上實測 bug 修復）：先目錄名直查，不存在再試
+        # epub 源文件路徑（與 fix-nlp 共用 ``_resolve_book_store_flexible``）。
+        store = _resolve_book_store_flexible(config, book)
+        if store is None or not store.exists():
+            console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
+            raise typer.Exit(1)
+        manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
         try:
-            chapters.append(store.load_chapter(ci))
-        except (OSError, ValueError, KeyError, TypeError):
-            continue
-        sidecar = store.load_nlp_chapter(ci)
-        if sidecar is None:
-            continue
-        sidecars.append(sidecar)
-        lexical = sidecar.get("lexical_evidence") or {}
-        for ent in lexical.get("entities") or []:
-            if not isinstance(ent, dict) or not ent.get("surface"):
+            manual = ledger.load_manual_dicts(manual_path)
+        except ValueError as error:
+            console.print(Text(f"错误：{error}", style="red"))
+            raise typer.Exit(1) from None
+        manifest = store.load_manifest()
+        chapters: list = []
+        sidecars: list[dict] = []
+        lexical_list: list[dict] = []
+        for item in manifest.get("chapters", []):
+            ci = int(item["index"])
+            try:
+                chapters.append(store.load_chapter(ci))
+            except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if ent["surface"] in reviewed:
+            sidecar = store.load_nlp_chapter(ci)
+            if sidecar is None:
                 continue
-            entity_items.setdefault(ent["surface"], ent)
-            noreview_surfaces.add(ent["surface"])
-        for noun in lexical.get("nouns") or []:
-            if not isinstance(noun, dict) or not noun.get("surface"):
-                continue
-            if noun["surface"] in reviewed:
-                continue
-            noun_items.setdefault(noun["surface"], noun)
-            noreview_surfaces.add(noun["surface"])
+            sidecars.append(sidecar)
+            lexical_list.append(sidecar.get("lexical_evidence") or {})
+        groups = ledger.aggregate_lexical_evidence(lexical_list, manual["ner"])
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        # P2-2：動態值（error 內含 user 輸入的 side/kind）可能含 Rich markup，
+        # 用 Text() 關閉解讀，防終端輸出偽造。
+        console.print(Text(f"错误：{error}", style="red"))
+        raise typer.Exit(2) from None
+
+    side_key = "reviewed" if side_norm == "reviewed" else "noreview"
+    entity_items = {e["surface"]: e for e in groups[f"entities_{side_key}"]}
+    noun_items = {n["surface"]: n for n in groups[f"nouns_{side_key}"]}
+    if kind_norm == "entities":
+        noun_items = {}
+    elif kind_norm == "nouns":
+        entity_items = {}
+    surfaces = sorted(set(entity_items) | set(noun_items))
 
     rows: list[dict] = []
-    for surface in sorted(noreview_surfaces):
-        label = ""
-        ent = entity_items.get(surface)
-        if ent is not None and isinstance(ent.get("label"), str):
-            label = ent["label"]
-        for variant in refine.collect_surface_variants(chapters, sidecars, surface):
-            for occ in variant["occurrences"]:
-                rows.append(
-                    {
-                        "chapter": occ["chapter"],
-                        "segment": occ["segment"],
-                        "occurrence": occ["occurrence"],
-                        "surface": surface,
-                        "label": label,
-                        "reviewed": False,
-                    }
-                )
-    _write_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv"), rows)
-    if not rows:
-        console.print("[bold green]沒有 noreview 待辦（entities/nouns 皆已 review 或無標注）。[/]")
+    if side_norm == "new":
+        for surface in surfaces:
+            label = ""
+            ent = entity_items.get(surface)
+            if ent is not None and isinstance(ent.get("label"), str):
+                label = ent["label"]
+            for variant in refine.collect_surface_variants(chapters, sidecars, surface):
+                for occ in variant["occurrences"]:
+                    rows.append(
+                        {
+                            "chapter": occ["chapter"],
+                            "segment": occ["segment"],
+                            "occurrence": occ["occurrence"],
+                            "surface": surface,
+                            "label": label,
+                            "reviewed": False,
+                        }
+                    )
+        _write_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv"), rows)
+
+    if side_norm == "new":
+        if not rows:
+            console.print("[bold green]沒有 new 待辦（entities/nouns 皆已 review 或無標注）。[/]")
+            return
+    elif not surfaces:
+        console.print("[bold yellow]沒有 reviewed surface（manual dict ner 無條目或無命中）。[/]")
         return
-    console.print(
-        f"[bold]entities/nouns noreview 待辦：{len(noreview_surfaces)} 個 surface，"
-        f"{len(rows)} 個錯切出現[/]"
-    )
-    for surface in sorted(noreview_surfaces):
+    header = "new 待辦" if side_norm == "new" else "reviewed"
+    summary = f"[bold]entities/nouns {header}：{len(surfaces)} 個 surface"
+    if side_norm == "new":
+        summary += f"，{len(rows)} 個錯切出現"
+    console.print(summary + "[/]")
+    for surface in surfaces:
         line = Text()
         line.append("  [entity] " if surface in entity_items else "  [noun] ", style="bold")
         line.append(surface)
@@ -1415,11 +1472,12 @@ def _fix_nlp_list_new_impl(store: RunStore) -> None:
         if label:
             line.append(f" / {label}")
         console.print(line)
-    line = Text()
-    line.append("待辦清單：")
-    line.append(os.path.join(store.run_dir, "ner_candidates.csv"), style="bold")
-    console.print(line)
-    console.print("用 fix-nlp --idx ... --to <surface> --tag <label> 修正後重跑 --list-new 驗證。")
+    if side_norm == "new":
+        line = Text()
+        line.append("待辦清單：")
+        line.append(os.path.join(store.run_dir, "ner_candidates.csv"), style="bold")
+        console.print(line)
+        console.print("用 fix-nlp --idx ... --to <surface> --tag <label> 修正後重跑 lexicon --side new 驗證。")
 
 
 def _print_usage(report: dict) -> None:
@@ -1673,7 +1731,7 @@ def fix_nlp(
     idx: str | None = typer.Option(
         None,
         "--idx",
-        help="錨定位：<章>/<段>/<token>（0 起，三通道共用，如 4/199/12；--list-new 不需要）",
+        help="錨定位：<章>/<段>/<token>（0 起，三通道共用，如 4/199/12）",
     ),
     to: str = typer.Option(
         "",
@@ -1700,16 +1758,12 @@ def fix_nlp(
         "--pos",
         help="pos 通道（zh/en；ja 已移除）：要標注詞性的 token（搭配 --tag）",
     ),
-    list_new: bool = typer.Option(
-        False,
-        "--list-new",
-        help="列 entities/nouns noreview 待辦清單（console + ner_candidates.csv）",
-    ),
 ) -> None:
     """人工 NER/tok/pos 修正：--idx 定位 + --to/--tag 掃描，寫三通道白名單 nlp_dict.manual.json（A2 重造）。
 
     ner 通道寫入即 reviewed（reviewed SSOT = manual dict occurrences）；
     寫入後重跑 prepare-nlp --apply 注入 sidecar，再跑 apply-nlp 渲染 source_annotated。
+    未審核待辦檢視改走 lexicon --side new（主上裁示 C，2026-08-17）。
     """
     _fix_nlp_impl(
         book,
@@ -1719,8 +1773,31 @@ def fix_nlp(
         tok=tok,
         split=split,
         pos=pos,
-        list_new=list_new,
     )
+
+
+@app.command(rich_help_panel="NLP 標注")
+def lexicon(
+    book: str = typer.Argument(..., help="書目名稱（state/<book> 目錄名）"),
+    side: str = typer.Option(
+        ...,
+        "--side",
+        help="輸出側：new（未審核待辦）/ reviewed（已審核；manual dict surface 命中）",
+    ),
+    kind: str = typer.Option(
+        "all",
+        "--kind",
+        help="詞彙種類：nouns / entities / all（缺省 all）",
+    ),
+) -> None:
+    """列全書 lexical_evidence 四組（entities/nouns × new/reviewed），純唯讀。
+
+    reviewed 判定 = manual dict ner 條目的 surface 集合（reviewed SSOT =
+    manual dict occurrences，consumer 讀取時比對，不寫回 nlp.json）。
+    ``--side new`` 另寫 ner_candidates.csv（reviewed=false 行，D7 欄位）
+    承接 fix-nlp --list-new 職責（主上裁示 C，2026-08-17）。
+    """
+    _lexicon_impl(book, side=side, kind=kind)
 
 
 @app.command(rich_help_panel="NLP 標注")
@@ -1744,13 +1821,18 @@ def apply_nlp(
 
 
 def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
-    """source string replace 渲染（主上裁示 2026-08-16；D1/D2/D3/D5）。"""
+    """source string replace 渲染（主上裁示 2026-08-16；D1/D2/D3/D5）。
+
+    book 參數為彈性雙契約（2026-08-17 主上指令：全 repo 統一 book 參數契約
+    ——主上工作流必然用 epub 檔名）：先目錄名直查，不存在再試 epub 源文件
+    路徑（``_resolve_book_store_flexible``，與 lexicon/fix-nlp 共用）。
+    """
     from .nlp import ledger, refine
 
     try:
         config = _load_config()
-        store = _resolve_book_store(config, book)
-        if not store.exists():
+        store = _resolve_book_store_flexible(config, book)
+        if store is None or not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)
         manifest = store.load_manifest()

@@ -298,9 +298,10 @@ def resolve_ner_dict_state(
 
     T06 唯一注入 API 的 merge/identity 邏輯（orchestrator 委託此函）：
     corrections ``ner_dict_tags`` 先經 ``ner_dict_tags_for_hanlp`` 轉 HanLP
-    API 層 tuple dict，再視 ``manual_path``（手動白名單
-    ``state/<book>/nlp/ner_dict_tags.manual.json``，同形狀 list-of-objects）
-    是否存在而合併——**manual-over-generated**（人工白名單為最高權威）。
+    API 層 tuple dict，再視 ``manual_path``（呼叫端明確提供的 legacy
+    list-of-objects 白名單）是否存在而合併——**manual-over-generated**
+    （人工白名單為最高權威）。現行 consumer 一律使用 run_dir 根目錄的
+    ``nlp_dict.manual.json``，不呼叫此 legacy helper。
 
     回傳 ``(dict_tags, dict_identity)``：
 
@@ -335,11 +336,12 @@ def resolve_ner_dict_state(
 def load_manual_ner_dict_tags(path: str) -> list[dict]:
     """讀取手動 NER 白名單並逐條驗證（fix-nlp 寫入路徑的即時防護）。
 
-    手動白名單（``state/<book>/nlp/ner_dict_tags.manual.json``）是主上可
-    手改的入口——**逐條用 ``_validate_ner_tag_item`` 驗證**（tokens/tags
-    非空字串陣列、等長），畸形（如 ``[{}]``）立即明確錯誤（中文訊息），
-    不延遲到 T06 注入（``resolve_ner_dict_state``）才炸（ora-1 二輪 P1-b）。
-    缺檔 → ``[]``；回傳正規化 ``{"tokens", "tags"}`` 條目（不帶其他欄位）。
+    此 legacy helper 僅處理呼叫端明確提供的 list-of-objects 白名單；現行
+    consumer 一律使用 run_dir 根目錄的 ``nlp_dict.manual.json``。逐條用
+    ``_validate_ner_tag_item`` 驗證（tokens/tags 非空字串陣列、等長），畸形
+    （如 ``[{}]``）立即明確錯誤（中文訊息），不延遲到 T06 注入
+    （``resolve_ner_dict_state``）才炸（ora-1 二輪 P1-b）。缺檔 → ``[]``；
+    回傳正規化 ``{"tokens", "tags"}`` 條目（不帶其他欄位）。
     """
     if not os.path.isfile(path):
         return []
@@ -539,9 +541,9 @@ def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
     """manual dict ner 條目的 reviewed surface 集合（A2，主上裁示 A）。
 
     **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目
-    （含 ``surface``）即 reviewed；consumer（lexicon 拆分 / --list-new）
-    讀取時比對本集合，**不寫回 nlp.json**（nlp.json 維持 raw MTL list
-    形狀，真書實錘 1533 條）。
+    （含 ``surface``）即 reviewed；consumer（lexicon 拆分）讀取時比對本
+    集合，**不寫回 nlp.json**（nlp.json 維持 raw MTL list 形狀，真書實錘
+    1533 條）。
     """
     surfaces: set[str] = set()
     for entry in manual_ner_entries:
@@ -562,7 +564,7 @@ def split_lexical_evidence(
     "nouns_noreview"}``——reviewed 判定 = surface ∈ manual dict ner 條目的
     ``surface`` 集合（aggregate 層比對；consumer 讀取時執行，不寫回
     nlp.json）。extractor 只吃 ``*_reviewed``；``*_noreview`` 退待辦
-    （``fix-nlp --list-new`` 顯示）。
+    （``lexicon --side new`` 顯示）。
     """
     reviewed = reviewed_surfaces(manual_ner_entries)
     out = {
@@ -584,6 +586,38 @@ def split_lexical_evidence(
             else:
                 out[noreview_key].append(item)
     return out
+
+
+def aggregate_lexical_evidence(
+    lexical_evidence_list: list[dict],
+    manual_ner_entries: list[dict],
+) -> dict:
+    """聚合全書 lexical_evidence 拆四組（A2：entities/nouns × reviewed/noreview）。
+
+    輸入 = 各章 sidecar ``lexical_evidence`` dict 清單（缺省空 dict）；
+    reviewed 判定 = surface ∈ manual dict ner 條目的 ``surface`` 集合
+    （consumer 讀取時執行，不寫回 nlp.json）。同 surface 跨章去重（保留
+    首見），回傳 ``{"entities_reviewed", "entities_noreview",
+    "nouns_reviewed", "nouns_noreview"}`` 四組 list（與
+    ``split_lexical_evidence`` 同形）。lexicon 命令共用核心。
+    """
+    merged: dict[str, list[dict]] = {"entities": [], "nouns": []}
+    seen: dict[str, set[str]] = {"entities": set(), "nouns": set()}
+    for lexical in lexical_evidence_list:
+        if not isinstance(lexical, dict):
+            continue
+        for key in ("entities", "nouns"):
+            for item in lexical.get(key) or []:
+                if not isinstance(item, dict):
+                    continue
+                surface = item.get("surface")
+                if not isinstance(surface, str) or not surface:
+                    continue
+                if surface in seen[key]:
+                    continue
+                seen[key].add(surface)
+                merged[key].append(item)
+    return split_lexical_evidence(merged, manual_ner_entries)
 
 
 def resolve_dict_state(
@@ -954,6 +988,7 @@ __all__ = [
     "LEGACY_NER_MIGRATION_FILE",
     "MANUAL_DICT_FILE",
     "NER_BLACKLIST_FILE",
+    "aggregate_lexical_evidence",
     "empty_corrections",
     "is_refined",
     "list_low_confidence",
