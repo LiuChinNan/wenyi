@@ -734,6 +734,11 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
   **nlp.json 形狀不改**（真書實錘 ner 條目 100% list 形狀，全書 1533 條），
   consumer 讀取時比對（``reviewed_surfaces`` / ``split_lexical_evidence``，
   ledger.py），不寫回 nlp.json。
+- **apply-nlp 渲染重疊規則（D5，2026-08-17 強化）**：同段多 NER 重疊經
+  ``refine._resolve_ner_overlaps`` 解析——**包含關係→長 surface 勝**（prefix/
+  suffix/中段子串，不限同起點）；**交叉/等長重疊→``ValueError`` 報錯**（NER
+  語意衝突，交人工 ``fix-nlp`` 消歧）；CLI 捕獲→``Exit(2)``。完整契約、實例、
+  測試點見 ``flow-diagrams.md``「JA NER 修正架構 A2」apply-nlp 段（D5 列）。
 - **lexicon 拆分（extractor 只吃 reviewed）**：``lexical_evidence`` →
   ``entities_reviewed/entities_noreview/nouns_reviewed/nouns_noreview`` 四組
   （``split_lexical_evidence``）——``render_nlp_annotations``（extractor.py:34-66）

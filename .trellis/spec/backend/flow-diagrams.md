@@ -556,7 +556,7 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
 | D2 | 定位演算法 | **tokens-join length**：manual dict ``tokens`` N-gram 在 sidecar tok 匹配（occurrence 序號消歧）→ ``abs_off = sum(len(t) for t in tok[:start_tok]) + "".join(tokens).find(surface)`` → 驗證 ``src[abs_off:abs_off+len(surface)] == surface`` 才 replace | 「joined NER TOKEN length to hit str_replace start from bytes?」 |
 | D3 | inline label | **完整 free label**：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（非主 label） | 裁示 A「完整 free label」 |
 | D4 | occurrence 範圍 | **全書錯切出現**（非只錨點）——apply-nlp 全標、csv/list-new 全列供主上 review 校正 | 裁示 B「occurrence 記錄範圍 = 全書錯切出現 to make me review also」 |
-| D5 | 組裝順序 | **abs_off 降序（由後往前 replace）**——同段多 NER 前面插入不偏移後續 offset；多條目子串衝突長 surface 優先 | 「one stance may have more than one NER; fix one NER will cause secord NER's place to swifted」 |
+| D5 | 重疊解析 + 組裝順序 | **重疊解析（2026-08-17 強化）：包含關係→長 surface 勝；交叉/等長重疊→報錯**；解析後 **abs_off 降序（由後往前 replace）** 組裝——同段多 NER 前面插入不偏移後續 offset（詳見 apply-nlp 段） | 「one stance may have more than one NER; fix one NER will cause secord NER's place to swifted」 |
 | D6 | reviewed 判定 | **A 案**：nlp.json 形狀不改（raw MTL list），reviewed SSOT = manual dict occurrences，consumer 讀取時比對判定，**不寫回 nlp.json** | 「OK, a」 |
 | D7 | csv 欄位 | ``chapter,segment,occurrence,surface,label,reviewed``（每行 = 一個錯切出現） | 裁示 B（review 校正用） |
 
@@ -742,9 +742,27 @@ apply-nlp <book> [--chapter N]   # default all
 - **為何不用純 str.find**：同段同 surface 多出現（seg342 實錘 2 處羽根田）或
   前綴連體 token（``……羽根田`` 單 token）會錯標；tokens 匹配定位只標「tok 層
   確認錯切且已 fix」的出現——與 reviewed = manual dict 語意一致。
-- **組裝順序 = abs_off 降序（由後往前 replace）**（D5）——同段多 NER 前面插入
-  不偏移後續 offset（ch10 seg56 三 NER 實錘）；多條目子串衝突（``羽根田`` vs
-  ``羽根田先生`` 同位置）→ 長 surface 優先，短 surface 落在已標區間 → 跳過。
+- **重疊解析（D5，2026-08-17 強化）**——先經 ``refine._resolve_ner_overlaps``
+  處理同段多 NER 重疊，再 ``abs_off`` 降序組裝（D5 原則：前面插入不偏移後續
+  offset，ch10 seg56 三 NER 實錘）：
+  - **包含關係 → 長 surface 勝**：一條區間 ``[a,b)`` **完整包含**另一條 → 保留較長
+    者、丟棄較短者。適用 prefix（``波多江`` 在 ``波多江秀一`` 前綴）、suffix/
+    中段（``江秀一`` 在 ``波多江秀一`` 內、起點右移）等**所有包含形態——不限同
+    起點**（舊版只處理同 abs_off，suffix 子串會誤讓短者勝，已修）。
+  - **交叉重疊 / 等長重疊 → 報錯**：兩條**互不包含**且區間相交（或等長相交）→
+    拋 ``ValueError``（NER 語意衝突，不靜默丟失任一真實實體，交由人工
+    ``fix-nlp`` 消歧）。例：``def`` 與 ``cde`` / ``efg`` 部分重疊 → 報錯；
+    ``def`` 完整包含 ``ef``（``ef`` 是 ``def`` 子串）→ 長者（def）勝、不報錯。
+  - **完全相同區間 → 去重**保留一條。
+  - **CLI 防線**：``apply-nlp``（``cli.py``）包住渲染呼叫，捕獲 ``ValueError`` →
+    印清晰錯誤 + ``Exit(2)``（不 traceback）。
+  - **Gotcha（實作陷阱）**：``_resolve_ner_overlaps`` 回傳**起點升序**，
+    組裝前**必須重新 ``abs_off`` 降序排序**；若直接拿升序結果組裝，會因
+    ``end > cursor`` 誤判跳過非重疊條目（實測多筆 NER 只剩最小 abs_off 一筆）。
+  - **測試點**（``tests/test_nlp_surface.py``）：``test_overlap_skip_shorter_surface``
+    （同起點長者勝）、``test_overlap_suffix_keeps_longer``（suffix 長者勝）、
+    ``test_overlap_cross_raises`` / ``test_overlap_equal_length_cross_raises``
+    （交叉/等長報錯）。
 - **同段不足 occurrence 序號 → 跳過該 occurrence**（不靜默錯標）。
 - **保真守則**：join 驗證 + offset 驗證雙保險，任一失敗 → 該段/該 occurrence
   跳過不標註。
