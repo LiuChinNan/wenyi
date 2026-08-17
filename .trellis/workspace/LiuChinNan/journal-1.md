@@ -283,3 +283,26 @@ fix-nlp/apply-nlp 支援 join(tok)!=source 錯切段 partial 錨定：surface_of
 ### Status
 
 [OK] **Completed**
+
+
+## Session 14: token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS
+
+**Date**: 2026-08-17
+**Task**: token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+分析 nlp/*.json vs chapters/*.json 對齊品質：3642 段中 4.9% 前綴截斷（100% 段尾缺字，集中在 』!】☆ 等閉合標點與名詞尾字）；實錘根因 = HanLP MTL tok/fine 對段尾字元系統性吞字（7/9 案例，tok/pos/ner 一致缺尾、span 不越界、非管線 bug）；EOS 句分割模型 14/14 保真無此缺陷。主上裁示三態分流：token_eos auto=ja→repo _SENT_SPLIT regex、zh/en→HanLP EOS；yes=全語言 EOS；no=全語言 regex。實作：_uses_eos_model SSOT、_sentence_projection 雙路徑、D4 補查（regex 模式 sidecar 缺 sentences→重標補，analyzer_id byte 相容不重譯）。真書 regex 保真 3642/3642 100%（含 \u3000 247 段、… 935 段）。測試 124+914 passed、ruff 乾淨。spec 更新 flow-diagrams + layout-clues-reflow（三態分流契約 + MTL 吞字缺陷實錘）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `77b6782` | (see git log) |
+| `72200d1` | (see git log) |
+| `78a3bcf` | (see git log) |
+
+### Status
+
+[OK] **Completed**
