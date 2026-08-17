@@ -82,7 +82,6 @@ punctuation:
 # 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
 nlp:
   token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
-  token_eos: auto   # auto | yes | no —— 句子切分三態分流（2026-08-17）：auto=ja 用 repo regex、zh/en 用 EOS 模型；yes=全語言 EOS 模型；no=全語言 repo regex
   confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
   refine_tier: strong        # LLM 修正/審校用的模型檔位
   refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
@@ -213,20 +212,15 @@ class NlpConfig(BaseModel):
       每 phase 獨立單任務模型（None = MTL fallback）；一次 dict 值即切
       換架構 C 串接模式。
 
-    ``token_eos``（2026-08-17 三態分流）：句子切分器分流——
-    - ``auto``（預設）：ja → repo ``_SENT_SPLIT``（regex，join == source
-      天然成立）；zh/en → HanLP EOS 模型（UD_CTB_EOS_MUL）。
-    - ``yes``：全語言 HanLP EOS 模型（zh/en 測試用）。
-    - ``no``：全語言 repo regex。
-    任一模式非空段都產 ``segments[].sentences`` 句界投影（regex 永不失敗；
-    EOS 模型載入/預測失敗降級不產）。analyzer_id 的 eos 段只在 EOS 模型
-    模式出現（auto 的 ja 無 eos 段 → byte 相容 → nlp_digest 不變不重譯）。
+    ``token_eos`` 已隨 2026-08-17 主上裁示移除段內切句而整棵退役（不再
+    有句子切分器分流；``segments[].sentences = [source]`` 由
+    ``HanLPRunner._sentence_projection`` 統一投影）。使用者 YAML 若仍含
+    ``nlp.token_eos`` 將因 ``extra="forbid"`` 校驗失敗——需手動移除。
     """
 
     model_config = ConfigDict(extra="forbid")
 
     token_mtl: Literal["auto", "yes", "no"] = "auto"
-    token_eos: Literal["auto", "yes", "no"] = "auto"
     models: dict[str, str | dict[str, str | None]] = Field(default_factory=dict)
     confidence_upper: float = Field(default=0.9, ge=0.0, le=1.0)
     refine_tier: Literal["strong", "cheap", "fast"] = "strong"

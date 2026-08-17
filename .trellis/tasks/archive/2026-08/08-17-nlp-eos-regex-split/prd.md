@@ -1,5 +1,13 @@
 # PRD — 句子切分器：EOS 模型與 repo SENT_SPLIT 分流
 
+> **[DEPRECATED by 2026-08-17 主上裁示：移除段內切句]** ——
+> 本任務的「句子切分器三態分流」設計（token_eos + EOS 模型 / repo
+> `_SENT_SPLIT`）已整棵退役：新契約改為「每段一個 sentence = 整段原文
+> （``segments[].sentences = [source]``，由 ``HanLPRunner._sentence_projection``
+> 統一投影）」；`token_eos` 欄位移除、EOS 模型不再載入。完整裁示與遷移
+> 見 `.trellis/tasks/08-17-nlp-util-grep-context/prd.md`。本檔案僅保留
+> 決策軌跡（保真實測 14/14、`_SENT_SPLIT` 語意），不作為現行契約。
+
 ## 背景
 
 - 實測（2026-08-17）：HanLP MTL tok/fine 對段尾字元有系統性吞字缺陷（7/9 案例）。

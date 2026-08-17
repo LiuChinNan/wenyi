@@ -1,5 +1,10 @@
 # Design — 句子切分器：EOS 模型與 repo SENT_SPLIT 分流
 
+> **[DEPRECATED by 2026-08-17 主上裁示：移除段內切句]** —— 本設計全部
+> 決策（D1 三態分流、D2 保真、D3 EOS 降級語意）已退役：`token_eos` 移除、
+> EOS 模型整棵退役、`segments[].sentences = [source]`。見
+> `.trellis/tasks/08-17-nlp-util-grep-context/prd.md`。僅保留決策軌跡。
+
 ## 決策紀錄
 
 ### D1: 三態分流表（主上裁示，SSOT）

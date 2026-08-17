@@ -113,7 +113,6 @@ class TestNlpConfig(unittest.TestCase):
         cfg = Config.from_dict({})
 
         self.assertEqual(cfg.nlp.token_mtl, "auto")
-        self.assertEqual(cfg.nlp.token_eos, "auto")
         self.assertEqual(cfg.nlp.models, {})
         self.assertTrue(cfg.nlp.refine_enabled)
 
@@ -129,7 +128,6 @@ class TestNlpConfig(unittest.TestCase):
         cfg = Config.from_dict({"language": {"source": "zh", "target": "zh"}})
 
         self.assertEqual(cfg.nlp.token_mtl, "auto")
-        self.assertEqual(cfg.nlp.token_eos, "auto")
         self.assertEqual(cfg.nlp.models, {})
 
     def test_nlp_section_loaded_from_dict(self):
@@ -137,14 +135,12 @@ class TestNlpConfig(unittest.TestCase):
             {
                 "nlp": {
                     "token_mtl": "no",
-                    "token_eos": "yes",
                     "models": {"zh": "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH"},
                 }
             }
         )
 
         self.assertEqual(cfg.nlp.token_mtl, "no")
-        self.assertEqual(cfg.nlp.token_eos, "yes")
         self.assertEqual(
             cfg.nlp.models["zh"],
             "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH",
@@ -155,6 +151,11 @@ class TestNlpConfig(unittest.TestCase):
         with self.assertRaises(Exception):
             NlpConfig.model_validate({"token_mtl": "yes", "unknown_field": True})
 
+    def test_removed_token_eos_is_rejected(self):
+        """段內切句退役後，舊 token_eos 配置不可再被靜默接受。"""
+        with self.assertRaises(Exception):
+            NlpConfig.model_validate({"token_eos": "auto"})
+
     def test_default_yaml_contains_nlp_section(self):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "config.yaml"
@@ -163,7 +164,7 @@ class TestNlpConfig(unittest.TestCase):
 
             self.assertIn("nlp:", generated)
             self.assertIn("token_mtl: auto", generated)
-            self.assertIn("token_eos: auto", generated)
+            self.assertNotIn("token_eos", generated)
 
     def test_phase_models_per_language_dict(self):
         """架構 C：models[lang] 的 dict 值 → 各 phase 模型（str | None）。"""

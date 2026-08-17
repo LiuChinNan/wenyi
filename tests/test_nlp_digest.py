@@ -195,14 +195,6 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
             "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc123",
         )
 
-    def test_analyzer_id_for_eos_and_dict(self):
-        """EOS + dict 並存 → ``"<mtl>|eos:<model>|dict:<identity>"``。"""
-        cfg = NlpConfig(token_eos="yes")
-        self.assertEqual(
-            analyzer_id_for("ja", cfg, dict_identity="abc123"),
-            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|eos:UD_CTB_EOS_MUL|dict:abc123",
-        )
-
     def test_analyzer_id_for_empty_dict_backward_compatible(self):
         """空 dict（無修正）→ 與現況 byte 相同（既有 sidecar 不失效）。"""
         cfg = NlpConfig()
@@ -228,15 +220,6 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         assert plain.analyzer_id is not None
         self.assertEqual(plain.analyzer_id, runner.analyzer_id.split("|dict:")[0])
 
-    def test_runner_dict_identity_with_eos(self):
-        """EOS + dict 並存時 runner analyzer_id 反映兩段。"""
-        runner = HanLPRunner("ja", nlp_config=NlpConfig(token_eos="yes"), dict_identity="abc")
-        # EOS pipe 未載入（_eos_ready=False）→ 不附 eos 段（既有語意），dict 段照附
-        self.assertEqual(
-            runner.analyzer_id,
-            "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:abc",
-        )
-
     def test_runner_pipe_cache_key_includes_dict(self):
         """T06 契約 3 第 4 項：cache key 含 dict 段；空 dict → byte 相同。"""
         runner = HanLPRunner("ja", nlp_config=NlpConfig(), dict_identity="abc123")
@@ -253,7 +236,7 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
     def test_analyzer_id_for_per_phase_zh(self):
         """架構 C（2026-08-15）：zh per-phase trio → ``phase:<tok>|<pos>|<ner>``。
 
-        2026-08-17 三態分流：auto + zh → EOS 模型模式 → analyzer_id 附 eos 段。
+        2026-08-17：移除段內切句 → analyzer_id 不再附 eos 段。
         """
         cfg = Config.from_dict(
             {
@@ -270,8 +253,7 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
         )
         self.assertEqual(
             analyzer_id_for("zh", cfg.nlp),
-            "phase:COARSE_ELECTRA_SMALL_ZH|CTB9_POS_ELECTRA_SMALL|MSRA_NER_ELECTRA_SMALL_ZH"
-            "|eos:UD_CTB_EOS_MUL",
+            "phase:COARSE_ELECTRA_SMALL_ZH|CTB9_POS_ELECTRA_SMALL|MSRA_NER_ELECTRA_SMALL_ZH",
         )
 
     def test_analyzer_id_for_per_phase_null_fallback_mtl(self):
@@ -285,14 +267,14 @@ class TestAnalyzerIdDictIdentity(unittest.TestCase):
     def test_analyzer_id_for_per_phase_partial_null(self):
         """部分 phase 缺省（None）→ ``-`` 表示（該 phase 走 MTL fallback）。
 
-        2026-08-17 三態分流：auto + zh → EOS 模型模式 → analyzer_id 附 eos 段。
+        2026-08-17：移除段內切句 → analyzer_id 不再附 eos 段。
         """
         cfg = Config.from_dict(
             {"nlp": {"models": {"zh": {"tok": "COARSE_ELECTRA_SMALL_ZH", "pos": None, "ner": None}}}}
         )
         self.assertEqual(
             analyzer_id_for("zh", cfg.nlp),
-            "phase:COARSE_ELECTRA_SMALL_ZH|-|-|eos:UD_CTB_EOS_MUL",
+            "phase:COARSE_ELECTRA_SMALL_ZH|-|-",
         )
 
     def test_phase_model_unknown_rejected(self):

@@ -57,7 +57,7 @@ def nlp_digest_for(
 
     Parameters
     ----------
-    analyzer_id: 分析器複合身分（MTL + 可選 eos/dict 段；sidecar 校驗用
+    analyzer_id: 分析器複合身分（MTL + 可選 dict 段；sidecar 校驗用
         的同一身分）。None 或空 → 回傳 None（無戳記語意）。
     segments: overlay 後標注序列（與 translator 消費的 text stances
         同序；每項含 ``tok``/``pos``/``ner``）。

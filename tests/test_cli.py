@@ -890,6 +890,89 @@ def _write_txt(d: str) -> str:
     return src
 
 
+def _make_nlp_util_store(d: str, book: str = "book"):
+    """nlp-util 測試用 RunStore：ch0 含新格式（sentences==source）與舊格式
+    （無 sentences，tok 串接 fallback）段；ch1 供 --chapter 篩選。
+
+    - seg0（新格式）：羽根/田 跨 tok 邊界；sentences == source；含 PU
+    - seg1（舊格式，無 sentences）：tok 串接 fallback；羽根/田 跨邊界
+    - seg2（空段）：source 空白
+    - seg3（新格式）：PUL/PUR 多命中（case-insensitive / OR 測試）
+    - seg4（新格式）：多命中並集視窗（PUR 命中 tok 3/8）
+    """
+    from trans_novel.pipeline.runstore import RunStore
+
+    store = RunStore(os.path.join(d, "state", book))
+    store.save_manifest(
+        {
+            "title": "測試",
+            "fmt": "txt",
+            "source_lang": "ja",
+            "target_lang": "zh",
+            "chapters": [
+                {"index": 0, "title": "第一章", "status": "done"},
+                {"index": 1, "title": "第二章", "status": "done"},
+            ],
+        }
+    )
+    store.save_nlp_chapter(
+        0,
+        {
+            "chapter": 0,
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {
+                    "index": 0,
+                    "tok": ["羽根", "田", "ゼミ", "の", "皆", "さん", "こんにちは", "！"],
+                    "pos": ["NN", "NN", "NN", "P", "N", "N", "N", "PU"],
+                    "ner": [],
+                    "sentences": ["羽根田ゼミの皆さんこんにちは！"],
+                },
+                {
+                    "index": 1,
+                    "tok": ["…", "…", "ああ", "っ", "、", "気持ち", "いい", "……", "羽根", "田", "先生", "……"],
+                    "pos": ["PU", "PU", "N", "N", "PU", "N", "N", "PU", "NN", "NN", "NN", "PU"],
+                    "ner": [],
+                },
+                {"index": 2, "tok": [], "pos": [], "ner": []},
+                {
+                    "index": 3,
+                    "tok": ["「", "こんにちは", "！」", "「", "おはよう", "。」"],
+                    "pos": ["PUL", "N", "PUR", "PUL", "N", "PUR"],
+                    "ner": [],
+                    "sentences": ["「こんにちは！」「おはよう。」"],
+                },
+                {
+                    "index": 4,
+                    "tok": ["あ", "い", "う", "え", "お", "か", "き", "く", "け", "こ", "さ"],
+                    "pos": ["X", "X", "X", "PUR", "X", "X", "X", "X", "PUR", "X", "X"],
+                    "ner": [],
+                    "sentences": ["あいうえおかきくけこさ"],
+                },
+            ],
+        },
+    )
+    store.save_nlp_chapter(
+        1,
+        {
+            "chapter": 1,
+            "analyzer_id": "stub-ja",
+            "source_digest": "abc",
+            "segments": [
+                {
+                    "index": 0,
+                    "tok": ["羽根田ゼミ"],
+                    "pos": ["NN"],
+                    "ner": [],
+                    "sentences": ["羽根田ゼミ"],
+                },
+            ],
+        },
+    )
+    return store
+
+
 class TestNlpCliCommands(unittest.TestCase):
     """prepare-nlp / review-nlp 命令（v12 閉環）路徑測試。
 
@@ -2757,6 +2840,285 @@ class TestApplyNlpCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertEqual(called["n"], 1)
             self.assertIn("無需 apply", result.output)
+
+
+class TestNlpUtilCommand(unittest.TestCase):
+    """nlp-util（2026-08-17 重造）：--grep 全文檢索 + --pos 通用篩選 + 對齊輸出。
+
+    主上定案：--grep 檢索原文子字串（可跨 tok 邊界）；--pos 可重複（OR）、
+    case-insensitive、任意 tag；--grep/--pos 互斥；上下文 token 單位限同段；
+    缺省 --before 2 --after 2；對齊 = EAW 感知。
+    """
+
+    def _make_store(self, d: str):
+        return _make_nlp_util_store(d)
+
+    def _invoke(self, d: str, *args: str):
+        from types import SimpleNamespace
+
+        book = os.path.join(d, "book.epub")
+        with open(book, "w", encoding="utf-8") as f:
+            f.write("")
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+            }
+        )
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli.load_document", return_value=SimpleNamespace(title="book")),
+        ):
+            return CliRunner().invoke(app, ["nlp-util", book, *args])
+
+    def test_grep_cross_token_boundary_with_context(self):
+        """--grep 羽根田 跨 tok 邊界（羽根/田）→ 段標頭 + 兩命中 tok 都顯示。
+
+        新格式段（sentences==source）與舊格式段（無 sentences → tok 串接
+        fallback）都命中；缺省 --before 2 --after 2 帶上下文。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("[ch0.nlp.json:1]", result.output)
+            # 跨 tok 邊界：兩個命中 tok 都顯示（seg0 的 0/1、seg1 的 8/9）
+            self.assertIn("(0) 羽根", result.output)
+            self.assertIn("(1) 田", result.output)
+            self.assertIn("(8) 羽根", result.output)
+            self.assertIn("(9) 田", result.output)
+            # 缺省上下文 2/2：seg0 命中 0/1 → 視窗含 (2) ゼミ（後 2）
+            self.assertIn("(2) ゼミ", result.output)
+
+    def test_grep_window_zero_shows_hit_only(self):
+        """--before 0 --after 0 → 只顯示命中 tok（窗口並集收斂）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田", "--before", "0", "--after", "0")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("(0) 羽根", result.output)
+            self.assertIn("(1) 田", result.output)
+            self.assertNotIn("(2) ゼミ", result.output)
+            # seg1 命中 8/9 → (7) …… 不顯示
+            self.assertNotIn("(7) ……", result.output)
+
+    def test_grep_default_window_two(self):
+        """缺省 --before 2 --after 2：命中 tok 6 → 視窗 [4,7]。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "こんにちは")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("(4) 皆", result.output)
+            self.assertIn("(7) ！", result.output)
+            self.assertNotIn("(3) の", result.output)
+
+    def test_grep_no_match_yellow_hint(self):
+        """無命中 → 黃字提示（exit 0）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "不存在の言葉")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("無命中", result.output)
+
+    def test_pos_case_insensitive(self):
+        """--pos pul（小寫）→ 命中 PUL（case-insensitive）；窗口 0/0。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--pos", "pul", "--before", "0", "--after", "0")
+            self.assertEqual(result.exit_code, 0, result.output)
+            # seg3：PUL 命中 tok 0/3 → 視窗 [0,3]；(4) おはよう 不顯示
+            self.assertIn("[ch0.nlp.json:3]", result.output)
+            self.assertIn("(0) 「", result.output)
+            self.assertIn("(3) 「", result.output)
+            self.assertNotIn("(4) おはよう", result.output)
+
+    def test_pos_repeatable_or(self):
+        """--pos 可重複（OR）：pul + pur → 兩類都命中。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--pos", "pul", "--pos", "pur", "--before", "0", "--after", "0")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("(2) ！」", result.output)
+            self.assertIn("(5) 。」", result.output)
+
+    def test_pos_multi_hit_union_window(self):
+        """多命中同段顯示一次：窗口 = 首命中前 N + 末命中後 M（並集）。
+
+        seg4 命中 tok 3/8、--before 2 --after 1 → 視窗 [1,9]（不含 0/10）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--pos", "pur", "--before", "2", "--after", "1")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("(1) い", result.output)
+            self.assertIn("(9) こ", result.output)
+            self.assertNotIn("(0) あ", result.output)
+            self.assertNotIn("(10) さ", result.output)
+
+    def test_alignment_eaw_aware(self):
+        """對齊 = EAW 感知：pos 行右對齊到欄寬（tok 日文寬字元占 2）。
+
+        單欄：`(6) こんにちは`（寬 4+10=14）→ pos `N` 前 13 空格。
+        雙欄：`(5) さん`（寬 8）+ `(6) こんにちは`（寬 14）→ pos 行
+        `       N               N`（7sp N 2sp 13sp N）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "こんにちは", "--before", "0", "--after", "0")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("(6) こんにちは", result.output)
+            self.assertIn("             N", result.output)
+            result2 = self._invoke(d, "--grep", "こんにちは", "--before", "1", "--after", "0")
+            self.assertEqual(result2.exit_code, 0, result2.output)
+            self.assertIn("(5) さん  (6) こんにちは", result2.output)
+            self.assertIn("       N               N", result2.output)
+
+    def test_chapter_filter(self):
+        """--chapter 1 → 只掃 ch1（與 fix-nlp --idx 章定位同 0 起）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田", "--chapter", "1")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch1.nlp.json:0]", result.output)
+            self.assertNotIn("[ch0.nlp.json:0]", result.output)
+
+    def test_grep_and_pos_mutually_exclusive_exit2(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "あ", "--pos", "PU")
+            self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_no_condition_exit1(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d)
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("未指定篩選條件", result.output)
+
+    def test_empty_grep_exit2(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "")
+            self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_empty_pos_exit2(self):
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--pos", "")
+            self.assertEqual(result.exit_code, 2, result.output)
+
+    # ── --skip-reviewed（2026-08-17 主上定案 A：grep↔fix-nlp 閉環）───────────
+
+    def _write_manual_dict(self, d: str, ner_entries: list[dict]) -> None:
+        """寫 fake manual dict（reviewed SSOT = ner 條目 occurrences）。"""
+        path = os.path.join(d, "state", "book", "nlp_dict.manual.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump({"ner": ner_entries, "tok": [], "pos": []}, f, ensure_ascii=False)
+
+    def test_skip_reviewed_skips_reviewed_segment(self):
+        """命中段 (chapter, segment) ∈ manual dict ner occurrences → 跳過。
+
+        ch0 seg0（羽根田 命中）已審核 → 隱藏；ch1 seg0（未審核）仍顯示。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            self._write_manual_dict(d, [
+                {
+                    "tokens": ["羽根", "田"],
+                    "tags": ["NN", "NN"],
+                    "surface": "羽根田",
+                    "label": "PERSON",
+                    "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 1}],
+                }
+            ])
+            result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertNotIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("[ch1.nlp.json:0]", result.output)
+
+    def test_skip_reviewed_shows_unreviewed_segments(self):
+        """只跳過 occurrence 標記的段；同章其他命中段（未審核）仍顯示。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            # 審核 ch0 seg3（こんにちは 命中段之一）→ 只隱藏 seg3，seg0 仍顯示
+            self._write_manual_dict(d, [
+                {
+                    "tokens": ["こんにちは"],
+                    "tags": ["N"],
+                    "surface": "こんにちは",
+                    "label": "WORD",
+                    "occurrences": [{"chapter": 0, "segment": 3, "occurrence": 1}],
+                }
+            ])
+            result = self._invoke(d, "--grep", "こんにちは", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertNotIn("[ch0.nlp.json:3]", result.output)
+
+    def test_skip_reviewed_no_manual_dict_shows_all(self):
+        """無 manual dict 檔案 → reviewed 集合空 → 全部顯示（不報錯不提示）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("[ch1.nlp.json:0]", result.output)
+
+    def test_skip_reviewed_malformed_manual_dict_exit1(self):
+        """畸形 manual dict 必須 fail-fast，且 CLI 顯示中文錯誤而非 traceback。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            path = os.path.join(d, "state", "book", "nlp_dict.manual.json")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write("{")
+            result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("無法讀取手動白名單", result.output)
+
+    def test_skip_reviewed_no_occurrence_entries_shows_all(self):
+        """ner 條目存在但無 occurrences（tags-only，A2 前舊條目）→ 不構成
+        reviewed → 全部顯示。occurrences 存在時 ledger 校驗強制非空
+        （ledger.py:451），空 occurrences 條目不可能落盤。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            self._write_manual_dict(d, [
+                {"tokens": ["羽根", "田"], "tags": ["NN", "NN"]},
+            ])
+            result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+
+    def test_pos_with_skip_reviewed_exit2(self):
+        """--pos 與 --skip-reviewed 並用 → Exit 2（skip-reviewed 僅適用 --grep）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--pos", "PU", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("僅適用於 --grep", result.output)
+
+    def test_skip_reviewed_does_not_break_mutex(self):
+        """--grep + --pos + --skip-reviewed → 仍 Exit 2（互斥優先，不受影響）。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田", "--pos", "PU", "--skip-reviewed")
+            self.assertEqual(result.exit_code, 2, result.output)
+
+    def test_skip_reviewed_alone_no_condition_exit1(self):
+        """--skip-reviewed 單獨給（無 grep/pos）→ 仍 Exit 1 未指定篩選條件。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--skip-reviewed")
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("未指定篩選條件", result.output)
+
+    def test_negative_context_window_exit2(self):
+        """上下文是 token 數量，負值無效且不可反轉窗口。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田", "--before", "-1")
+            self.assertEqual(result.exit_code, 2, result.output)
 
 
 if __name__ == "__main__":

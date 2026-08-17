@@ -15,6 +15,7 @@ from importlib.metadata import version as package_version
 from typing import Any, Protocol
 
 import typer
+from rich.cells import cell_len
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -2006,14 +2007,155 @@ def status(
     g.close()
 
 
+# ── nlp-util 共用（2026-08-17：--grep / --pos 通用顯示器）─────────────────────
+
+
+def _nlp_pad_display(text: str, width: int) -> str:
+    """以顯示寬度補齊空白（EAW 感知；``str.ljust`` 對日文寬字元會錯位）。
+
+    tok 日文寬字元占 2 格、pos 英文窄字元占 1 格（unicodedata
+    east_asian_width，經 rich ``cell_len``）。
+    """
+    return text + " " * max(width - cell_len(text), 0)
+
+
+def _nlp_segment_search_text(seg: dict) -> str | None:
+    """回傳段級檢索空間：``"".join(seg["sentences"])``（sentence == source 保真）。
+
+    缺 sentences 的舊 sidecar（EOS 從未啟用 / 舊切句版）→ 回退 tok 串接
+    （真書實錘 join(tok) == join(sentences) == source）；兩者皆無 → None（跳過）。
+    """
+    sentences = seg.get("sentences")
+    if isinstance(sentences, list):
+        return "".join(str(s) for s in sentences)
+    tok = seg.get("tok")
+    if isinstance(tok, list):
+        return "".join(str(t) for t in tok)
+    return None
+
+
+def _nlp_tok_offsets(tok: list[str]) -> list[tuple[int, int]]:
+    """tok 串接偏移表：tok[i] 佔 ``[start, end)``；空字串 tok 佔 0 偏移 ``[k, k)``。"""
+    offsets: list[tuple[int, int]] = []
+    pos = 0
+    for t in tok:
+        offsets.append((pos, pos + len(t)))
+        pos += len(t)
+    return offsets
+
+
+def _nlp_find_ranges(text: str, pattern: str) -> list[tuple[int, int]]:
+    """找 pattern 在 text 中的所有（重疊）出現範圍 ``[start, end)``。"""
+    ranges: list[tuple[int, int]] = []
+    start = 0
+    while True:
+        idx = text.find(pattern, start)
+        if idx < 0:
+            break
+        ranges.append((idx, idx + len(pattern)))
+        start = idx + 1  # 重疊偵測（空 pattern 已於命令層拒絕）
+    return ranges
+
+
+def _nlp_ranges_to_tok_indices(
+    ranges: list[tuple[int, int]], offsets: list[tuple[int, int]]
+) -> set[int]:
+    """命中字元範圍 → 覆蓋的 tok index 集合（跨 tok 邊界命中 → 每個命中 tok 都算）。
+
+    空字串 tok（``[k, k)``）不與非空命中範圍交疊 → 永不命中（佔 0 偏移，
+    真書 ch5 seg 6 實錘有 16 個空 tok）。
+    """
+    hits: set[int] = set()
+    walk = 0
+    for rstart, rend in ranges:
+        while walk < len(offsets) and offsets[walk][1] <= rstart:
+            walk += 1
+        j = walk
+        while j < len(offsets) and offsets[j][0] < rend:
+            hits.add(j)
+            j += 1
+    return hits
+
+
+def _nlp_print_hit_segment(
+    ch: str, seg: dict, hit_toks: set[int], before: int, after: int
+) -> bool:
+    """對齊顯示一個命中段（段標頭 + tok 行 + pos 行）；回傳是否印出。
+
+    窗口 = 首命中前 ``before`` + 末命中後 ``after``（token 單位、限同段、
+    clamp 到段邊界）；多命中同段顯示一次（窗口 = 並集）。命中 tok Rich
+    反白（bold + yellow，P2-9 ``Text()`` 關閉 markup 解讀）；對齊 = EAW
+    感知 padding（pos 行右對齊欄寬）。tok 空 → 不印（回 False）。
+    """
+    tok = [str(t) for t in (seg.get("tok") or [])]
+    if not tok or not hit_toks:
+        return False
+    pos = seg.get("pos") or []
+    first = min(hit_toks)
+    last = max(hit_toks)
+    lo = max(0, first - before)
+    hi = min(len(tok) - 1, last + after)
+    console.print(Text(f"[{ch}.nlp.json:{seg.get('index', '?')}]", style="bold"))
+    tok_line = Text()
+    pos_line = Text()
+    for i in range(lo, hi + 1):
+        col_width = cell_len(f"({i}) {tok[i]}")
+        label = f"({i}) "
+        tok_line.append(label)
+        tok_line.append(tok[i], style="bold yellow" if i in hit_toks else None)
+        tok_line.append(_nlp_pad_display("", col_width - cell_len(label) - cell_len(tok[i])))
+        tok_line.append("  ")
+        pos_value = str(pos[i]) if i < len(pos) else ""
+        pos_line.append(_nlp_pad_display("", col_width - cell_len(pos_value)))
+        pos_line.append(pos_value)
+        pos_line.append("  ")
+    console.print(tok_line)
+    if pos:
+        console.print(pos_line)
+    console.print()
+    return True
+
+
 @app.command(rich_help_panel="NLP 標注")
 def nlp_util(
     input: str = typer.Argument(..., help="已建立翻譯狀態的源文件"),
-    pul: bool = typer.Option(False, "--pul", help="篩選 POS=PUL（標點符號）的 token"),
-    pur: bool = typer.Option(False, "--pur", help="篩選 POS=PUR（句末標點）的 token"),
-    pu: bool = typer.Option(False, "--pu", help="篩選 POS=PU（其他標點）的 token"),
+    grep: str | None = typer.Option(
+        None, "--grep", help="檢索原文子字串（可跨 tok 邊界；與 --pos 互斥）"
+    ),
+    before: int = typer.Option(
+        2, "--before", min=0, help="命中點前 N 個 tok（限同 segment，缺省 2）"
+    ),
+    after: int = typer.Option(
+        2, "--after", min=0, help="命中點後 M 個 tok（限同 segment，缺省 2）"
+    ),
+    chapter: int | None = typer.Option(
+        None, "--chapter", min=0, help="只掃指定章（0 起，缺省全書）"
+    ),
+    pos: list[str] = typer.Option(
+        [],
+        "--pos",
+        help="篩選 POS tag（可重複 = OR、case-insensitive、任意 tag；與 --grep 互斥）",
+    ),
+    skip_reviewed: bool = typer.Option(
+        False,
+        "--skip-reviewed",
+        help="（--grep 專用）跳過已審核段（命中段 (chapter, segment) ∈ manual dict ner occurrences）",
+    ),
 ) -> None:
-    """列印 NLP 標注中指定 POS 的 TOK 值（純唯讀，不寫任何檔案）。"""
+    """全文檢索 / POS 篩選 NLP 標注（純唯讀，不寫任何檔案）。
+
+    ``--grep``：原文子字串檢索（檢索空間 = ``"".join(sentences)`` == source
+    保真，舊切句版 sidecar 兼容；命中可跨 tok 邊界）；``--pos``：POS tag
+    篩選（可重複 = OR、case-insensitive、任意 tag）。命中段多行對齊顯示
+    （tok/pos 垂直對齊、EAW 感知、命中反白），含命中點前後上下文。
+    兩者互斥；無任何條件 → 報錯退出。
+
+    ``--skip-reviewed``（2026-08-17 主上定案 A，grep↔fix-nlp 閉環）：
+    grep 找錯切 → fix-nlp 修（寫 manual dict ner 條目含 occurrences）→
+    下次 grep --skip-reviewed 不再顯示已修段。reviewed SSOT = manual dict
+    occurrences（fix-nlp 寫入即 reviewed），不寫回 nlp.json；無 manual
+    dict → 全部顯示。
+    """
     import glob as _glob
     import json as _json
 
@@ -2022,31 +2164,82 @@ def nlp_util(
     if not store.exists():
         console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
         raise typer.Exit(1)
-    selected: set[str] = set()
-    if pul:
-        selected.add("PUL")
-    if pur:
-        selected.add("PUR")
-    if pu:
-        selected.add("PU")
-    if not selected:
-        console.print("[yellow]未指定篩選條件；目前僅支援 --pul/--pur/--pu。[/]")
+    if grep is not None and pos:
+        console.print(Text("错误：--grep 與 --pos 互斥，不可同時指定", style="red"))
+        raise typer.Exit(2)
+    if skip_reviewed and pos:
+        console.print(Text("错误：--skip-reviewed 僅適用於 --grep（不可與 --pos 並用）", style="red"))
+        raise typer.Exit(2)
+    if grep is not None and grep == "":
+        console.print(Text("错误：--grep 不可為空字串", style="red"))
+        raise typer.Exit(2)
+    if any(tag == "" for tag in pos):
+        console.print(Text("错误：--pos 不可為空值", style="red"))
+        raise typer.Exit(2)
+    if grep is None and not pos:
+        console.print("[yellow]未指定篩選條件；使用 --grep <子字串> 或 --pos <tag>。[/]")
         raise typer.Exit(1)
     sidecars = sorted(_glob.glob(os.path.join(store.nlp_dir, "ch*.nlp.json")))
     if not sidecars:
         console.print("[yellow]無 NLP sidecar。先運行 prepare --nlp。[/]")
         raise typer.Exit(1)
+    # reviewed 集合（命令級建一次）：命中段 (chapter, segment) ∈ manual dict
+    # ner occurrences → 已審核。缺檔 → load_manual_dicts 回空（全部顯示）；
+    # 畸形 JSON → ledger fail-fast（主上人工續修入口，不靜默吞）。
+    reviewed: set[tuple[int, int]] = set()
+    if skip_reviewed:
+        from .nlp import ledger
+
+        try:
+            manual = ledger.load_manual_dicts(
+                os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
+            )
+        except ValueError as error:
+            console.print(Text(f"错误：無法讀取手動白名單：{error}", style="red"))
+            raise typer.Exit(1) from None
+        for entry in manual["ner"]:
+            for occurrence in entry.get("occurrences") or []:
+                if (
+                    isinstance(occurrence, dict)
+                    and isinstance(occurrence.get("chapter"), int)
+                    and isinstance(occurrence.get("segment"), int)
+                ):
+                    reviewed.add((occurrence["chapter"], occurrence["segment"]))
+    pos_tags = {tag.lower() for tag in pos}
+    hit_segments = 0
     for path in sidecars:
         ch = os.path.basename(path).partition(".nlp.json")[0]
         with open(path, encoding="utf-8") as f:
             data = _json.load(f)
+        if chapter is not None and data.get("chapter") != chapter:
+            continue
         for seg in data.get("segments", []):
-            pos = seg.get("pos") or []
-            tok = seg.get("tok") or []
-            for i, tag in enumerate(pos):
-                # P2-9：tok 動態值可能含 Rich markup，用 Text 關閉解讀。
-                if tag in selected and i < len(tok):
-                    console.print(Text(f"{ch}: {tok[i]}"))
+            if not isinstance(seg, dict):
+                continue
+            if skip_reviewed and (data.get("chapter"), seg.get("index")) in reviewed:
+                continue
+            if grep is not None:
+                search_text = _nlp_segment_search_text(seg)
+                if search_text is None:
+                    continue
+                ranges = _nlp_find_ranges(search_text, grep)
+                if not ranges:
+                    continue
+                tok = [str(t) for t in (seg.get("tok") or [])]
+                hit_toks = _nlp_ranges_to_tok_indices(ranges, _nlp_tok_offsets(tok))
+                if not hit_toks:
+                    continue
+            else:
+                pos_list = seg.get("pos") or []
+                hit_toks = {
+                    i for i, tag in enumerate(pos_list) if str(tag).lower() in pos_tags
+                }
+                if not hit_toks:
+                    continue
+            if _nlp_print_hit_segment(ch, seg, hit_toks, before, after):
+                hit_segments += 1
+    if hit_segments == 0:
+        console.print("[yellow]無命中。[/]")
 
 
 @glossary_app.command("list")
