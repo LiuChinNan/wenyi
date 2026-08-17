@@ -122,6 +122,17 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
   屬性；`delimiter_in_entity` 為空 → surface 為**連續字串直接比對**（"金华" ↔
   "金华"，無分隔符問題）；命中實體**完全移除**（非改 O），非命中 span 原樣輸出。
   ja MTL ner task 以 `hasattr` 檢查，無屬性 → fail-fast 錯誤碼區分（勿假設 ja 一定有）。
+- **tok/fine 契約（2026-08-17 實測）**：MTL 模式 tok 一律讀 `tok/fine`
+  （runner.py:774/778）——**zh/ja ner 都吃 tok/fine 的 tokenization**（ja 實錘：
+  改 tok/fine 切分 → ner span/surface 跟著變；zh 實錘：ner/msra span 對齊 fine）。
+  tok/fine 只影響 ner 的**邊界/形狀**，不影響**標籤判定**（誤標是 ner 模型判定）。
+  **ja KYOTO tok 的 dict_force 不可靠**（官方 list 格式 `{'和服务': ['和','服务']}`
+  在 ja 上輸出 None 崩潰；str 格式切分異常）→ tok 修正通道不可用於 ja，
+  名字錯切類誤標走人工續修（主上裁示 C 案）。per-phase 架構 C 未啟用（config
+  `models` 註解）；若啟用，tok 為單任務模型輸出（無 fine/coarse 選擇），
+  `_KNOWN_TOK_MODELS` 含 COARSE 模型（`COARSE_ELECTRA_SMALL_ZH`）——配 tok 模型
+  時選 fine 粒度（`UD_TOK_MMINILMV2L6` / `MSR_TOK_ELECTRA_BASE_CRF` /
+  `SIGHAN2005_PKU_BERT_BASE_ZH`），避免 ner 吃到 coarse 粒度。
 - > **Warning（cache 污染 gotcha）**：runner **直接建構（無 orchestrator 提供
   > dict_identity）且帶 blacklist** 時，cache key 若不含 blk 段會與 plain runner
   > 相同 → `_PIPE_CACHE` 污染（blacklist 失效）。缺省 identity 時 runner 必須
@@ -151,8 +162,11 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
 **為什麼有這個命令（主上三點確認，2026-08-15 本 session，依 HANDOFF_0815_0041.md §2 轉錄；HANDOFF 為 session 轉錄檔，非逐字原話語料庫）**：
 
 > 1. **命令名 `fix-nlp`**，人工修正命令，屬 T06 手動白名單通道
->    （`state/<book>/nlp/nlp_dict.manual.json`，Q7-B 單檔三通道——2026-08-15
->    Q7-B 定案前為 `ner_dict_tags.manual.json`，Q9 2026-08-16 主上裁示直接刪
+>    （`state/<book>/nlp_dict.manual.json`，Q7-B 單檔三通道——2026-08-15
+>    Q7-B 定案前為 `ner_dict_tags.manual.json`，Q9 2026-08-16 主上裁示直接刪；
+>    **2026-08-17 主上裁示：白名單遷移 `state/<book>/` 根目錄**（與
+>    `ner_blacklist.csv` 同層；`nlp/` 為產物目錄，跑 prepare-nlp 前會被刪，
+>    人工資產不得放產物目錄）
 >    舊檔不併讀，見下「Q9 更新」）的 CLI 入口。
 > 2. **`--type` 用 IOBES**（`[BMESI]-TYPE` 含 I，如 `S-PERSON`）；或依 HanLP
 >    white_dict 設計（主上：看 HanLP 實際設計再定）。
@@ -192,7 +206,7 @@ token_index + term`——同段重複 token（實錘 ZH《那些年》ch4 seg3�
   錯位——LLM 給 target 無法表達段位，兩段同 token 時 N-gram 錨錯。
 
 **命令**：`fix-nlp <book> --chapter N --stance S --term T --type TAG [--token-index I]`
-（手動白名單入口，寫 `state/<book>/nlp/nlp_dict.manual.json`；sidecar 只讀；
+（手動白名單入口，寫 `state/<book>/nlp_dict.manual.json`；sidecar 只讀；
 `-c` 被 root config 占用、`-s` 被 `--stance` 占用 → `--token-index` 無短選項）。
 [出處：HANDOFF_0815_0441.md:21（CLI 短選項衝突）]
 
@@ -418,7 +432,8 @@ REDESIGN 修正通道契約（契約 3/4/6）並存（模型層 vs 修正層）�
 >
 > [出處：master-quotes.md §13/§14（2026-08-16 本 session）]
 
-- **單檔** `state/<book>/nlp/nlp_dict.manual.json`，頂層三 key：
+- **單檔** `state/<book>/nlp_dict.manual.json`（**2026-08-17 主上裁示遷移：由
+  `nlp/` 產物目錄移至書根目錄**，與 `ner_blacklist.csv` 同層），頂層三 key：
 
 ```json
 {"ner": [{"tokens": [...], "tags": [...]}],
@@ -831,6 +846,75 @@ apply-nlp / prepare-nlp --apply / lexicon 四組 / reviewed A 案）**DONE**。
 範圍外：``prepare --update``（analyzer 吃 REVIEWED NER source_annotated +
 seed_glossary 重跑）= 新 task。
 
+### nlp-util 唯讀診斷命令（2026-08-17，task 08-16-nlp-util-pul）
+
+> 主上要求「add a `nlp-util ${BOOK} --pul` command」——全書掃描 sidecar，
+> POS=PUL 的 token 印出 TOK 值（標點符號類抽檢，品質審查用）。純唯讀診斷，
+> 不寫任何檔案。
+
+**1. Scope / Trigger**：新增 CLI 命令（含簽名 + 參數語意）。改動層：cli.py
+單檔（`nlp_util` 命令 + `_API_CHECK_EXEMPT_COMMANDS` 豁免）。不觸 sidecar /
+corrections / manifest / LLM。
+
+**2. Signatures**：
+
+```
+trans-novel nlp-util $BOOK --pul
+```
+
+- ``input``（positional，必填）：**書參數**——與 `status` 一致走
+  ``_runstore_for(config, input)``（`cli.py:229`，`_require_input_file` 檢查
+  源檔存在）。
+- ``--pul``（flag）：只篩選 POS=PUL 的 token。目前唯一篩選條件；未給 →
+  yellow 提示 `未指定篩選條件；目前僅支援 --pul。` + Exit 1。
+
+**3. Contracts**：
+- 掃描 ``store.nlp_dir/ch*.nlp.json``（glob，`cli.py:771` 同款寫法），
+  sorted 依檔名。
+- 每檔每 segment：``seg["pos"]``/``seg["tok"]`` 並行遍歷，``pos[i]=="PUL"``
+  且 ``i < len(tok)`` → 輸出一行 ``ch{N}: {tok[i]}``（``ch{N}`` = 檔名
+  ``ch{N}.nlp.json`` 去尾綴）。
+- **輸出用 ``Text()`` 關閉 Rich markup 解讀**（P2-9 既有契約——tok 動態值
+  可能含 ``[``/``]`` 等 markup 字元）。
+- 無 sidecar → yellow `無 NLP sidecar。先運行 prepare --nlp。` + Exit 1；
+  store 不存在 → yellow `尚無進度。` + Exit 1。
+- ``_API_CHECK_EXEMPT_COMMANDS`` 加入 ``"nlp-util"``（純本地命令不需 LLM
+  憑證，與 status/report 同類）。
+
+**4. Validation & Error Matrix**：
+
+| 條件 | 行為 |
+|---|---|
+| ``$BOOK`` = 資料夾路徑（非源檔） | ``_require_input_file`` 報 `输入文件不存在`（Exit 1）——**不為資料夾開 isdir 特例分支** |
+| 無 ``--pul`` | yellow 提示 + Exit 1 |
+| store 不存在 | yellow `尚無進度` + Exit 1 |
+| 零 sidecar | yellow `無 NLP sidecar` + Exit 1 |
+| ``pos[i]=="PUL"`` 但 ``i >= len(tok)`` | 跳過（不 IndexError） |
+| 正常 | 逐行 ``ch{N}: {tok}``，無 summary |
+
+**5. Good/Base/Bad Cases**：
+- Good：`trans-novel nlp-util <EPUB> --pul` → 全書 1741 行 PUL token（實錘
+  《全裸ハーレム下》：ch0 首筆 `（`，ch1 首筆 `【` = ``segments[0].pos[0]=="PUL"``
+  ``tok[0]=="【"``，與 JSON 手動掃描總數一致）。
+- Base：`--pul` 省略 → 提示需指定篩選；空 sidecar 書 → 提示先跑 prepare --nlp。
+- Bad：`$BOOK` 給 state 資料夾名 → `输入文件不存在`（書參數契約，非資料夾）。
+
+**6. Tests Required**：命令為診斷工具，驗證 = 實錘對照（JSON 手動掃描 PUL
+token 總數 == 命令輸出行數）+ ruff。暫無單測（無新邏輯層，純 CLI 殼）。
+
+**7. Wrong vs Correct**：
+
+```python
+# Wrong：為資料夾路徑開 isdir 特例分支（主上駁回——書參數語意被破壞）
+if os.path.isdir(input):
+    store = RunStore(os.path.abspath(input), create=False)
+else:
+    store = _runstore_for(config, input)
+
+# Correct：一律書參數（與 status 一致），資料夾名自然報「輸入檔不存在」
+store = _runstore_for(config, input)
+```
+
 ## 契約 4：POS 修正通道 = corrections（保持 v12）
 - LLM 自動 → overlay 消費端即時純函數（refine.py:493）。
 - POS **保留 from**（from-match 防錯位，Oracle #3——LLM 全書自動修正需現標注
@@ -1014,7 +1098,7 @@ T06（命令層，能讀 sidecar）：讀遷移清單 + sidecar
 | 元件 | owner | status | 驗收 |
 |---|---|---|---|
 | `nlp_digest` 機制（digest 計算 + 失效語意 + N = rolling_context_segments） | T04 | **DONE**（SSOT = T04 prd「REDESIGN 定稿」段） | digest = 翻譯輸入戳記；窗口 = `pipeline.rolling_context_segments`（既有 config，不新增 key） |
-| `dict identity` seam（hash 手動白名單 + corrections `ner_dict_tags` → 併入 `analyzer_id` 複合身分） | T06 | **DONE（dict identity seam 主體，2026-08-14）**：`_resolve_ner_dict_state(store)` 唯一注入 API 已落地（corrections `ner_dict_tags` list-of-objects → tuple dict + canonical sort → sha256 identity；空 dict → `("", "")` byte 相同）；四 consumer 已接同一 `dict_identity`——① `_run_nlp_annotate` 建 runner（`HanLPRunner(..., dict_identity=, dict_tags=)`）② `_load_lexical_evidence` ③ `_nlp_digest_map` ④ `_load_overlay_annotations`（T09 標注通道）；runner `_ensure_pipe` cache key 含 `|dict:<identity>` 段 + `_inject_dict_tags` 注入 `pipe.tasks["ner/..."].dict_tags`；seam test `test_dict_augmented_sidecar_consumed_after_t06_wiring` 閉合。**Legacy NER migration（契約 5.1）DONE（2026-08-14）**：`trans_novel/nlp/migration.py`（讀 `legacy_ner_migration.json` `{"entries":[...]}` → 讀 sidecar `ch{N}.nlp.json` → 以 `index` **值**配對 segments（禁數組位置）→ 在 occurrence token 位置以 sidecar token 序重建 N-gram（**2 prefix + target**，不足則 **target + 2 suffix**；兩側皆不足 → fail-fast，不做 target-only 兜底——防同詞異義全書誤覆寫）→ 產 BMESO 候選（單 token `S-<label>`、多 token `B/I/E`、context `O`）→ 候選檔供人工 review（寫入 `ner_dict_tags` 前必須 review，不自動落盤）；無 sidecar 出處的 entry → fail-fast `invalid_corrections:legacy_entries_requires_manual_migration`；`merge_candidates` 經 `upsert_ner_dict_tag`（written → revision+1；conflict 保留既有）。測試 `tests/test_nlp_migration.py` 34 例 TDD（fixtures 構造 sidecar + 清單）。**CLI stage/apply 接線（review-nlp 命令）未含在本次落地**——library（`build_candidates`/`write_candidates`/`merge_candidates`）已備，CLI wiring 屬後續行為不變重構（Oracle 2026-08-14 審查 P1，處置：不阻塞 migration 落地）。**⚠️ 本列舊語（2026-08-14 記載）含 `ner_dict_tags.manual.json` manual-over-generated——DEPRECATED by Q7-B/Q9（2026-08-15/16 主上裁示）**：現行注入 API = `resolve_dict_state(corrections_path, nlp_dir)` 回 4-tuple，**只讀 `nlp_dict.manual.json` 的 `ner/tok/pos` 三通道**；舊 `ner_dict_tags.manual.json` **不讀、不遷移**（殘留亦被忽略，主上原話：「我沒有要 併讀/遷移 呀? 我不是叫你直接刪嗎?」，master-quotes §14）；真書舊檔已刪，代價 = 「小熙/的/白领男 → S-PERSON」一筆丟失。本列 legacy migration 敘述保留為決策軌跡，不得作現行實作依據 | 注入 `pipe.tasks["ner/..."].dict_tags`；dict 變 → analyzer_id 變 → sidecar 重標註 → digest 變 → 重譯窗口 |
+| `dict identity` seam（hash 手動白名單 + corrections `ner_dict_tags` → 併入 `analyzer_id` 複合身分） | T06 | **DONE（dict identity seam 主體，2026-08-14）**：`_resolve_ner_dict_state(store)` 唯一注入 API 已落地（corrections `ner_dict_tags` list-of-objects → tuple dict + canonical sort → sha256 identity；空 dict → `("", "")` byte 相同）；四 consumer 已接同一 `dict_identity`——① `_run_nlp_annotate` 建 runner（`HanLPRunner(..., dict_identity=, dict_tags=)`）② `_load_lexical_evidence` ③ `_nlp_digest_map` ④ `_load_overlay_annotations`（T09 標注通道）；runner `_ensure_pipe` cache key 含 `|dict:<identity>` 段 + `_inject_dict_tags` 注入 `pipe.tasks["ner/..."].dict_tags`；seam test `test_dict_augmented_sidecar_consumed_after_t06_wiring` 閉合。**Legacy NER migration（契約 5.1）DONE（2026-08-14）**：`trans_novel/nlp/migration.py`（讀 `legacy_ner_migration.json` `{"entries":[...]}` → 讀 sidecar `ch{N}.nlp.json` → 以 `index` **值**配對 segments（禁數組位置）→ 在 occurrence token 位置以 sidecar token 序重建 N-gram（**2 prefix + target**，不足則 **target + 2 suffix**；兩側皆不足 → fail-fast，不做 target-only 兜底——防同詞異義全書誤覆寫）→ 產 BMESO 候選（單 token `S-<label>`、多 token `B/I/E`、context `O`）→ 候選檔供人工 review（寫入 `ner_dict_tags` 前必須 review，不自動落盤）；無 sidecar 出處的 entry → fail-fast `invalid_corrections:legacy_entries_requires_manual_migration`；`merge_candidates` 經 `upsert_ner_dict_tag`（written → revision+1；conflict 保留既有）。測試 `tests/test_nlp_migration.py` 34 例 TDD（fixtures 構造 sidecar + 清單）。**CLI stage/apply 接線（review-nlp 命令）未含在本次落地**——library（`build_candidates`/`write_candidates`/`merge_candidates`）已備，CLI wiring 屬後續行為不變重構（Oracle 2026-08-14 審查 P1，處置：不阻塞 migration 落地）。**⚠️ 本列舊語（2026-08-14 記載）含 `ner_dict_tags.manual.json` manual-over-generated——DEPRECATED by Q7-B/Q9（2026-08-15/16 主上裁示）**：現行注入 API = `resolve_dict_state(corrections_path, run_dir)` 回 4-tuple，**只讀 `nlp_dict.manual.json` 的 `ner/tok/pos` 三通道**（`run_dir` = 書根目錄，2026-08-17 遷移）；舊 `ner_dict_tags.manual.json` **不讀、不遷移**（殘留亦被忽略，主上原話：「我沒有要 併讀/遷移 呀? 我不是叫你直接刪嗎?」，master-quotes §14）；真書舊檔已刪，代價 = 「小熙/的/白领男 → S-PERSON」一筆丟失。本列 legacy migration 敘述保留為決策軌跡，不得作現行實作依據 | 注入 `pipe.tasks["ner/..."].dict_tags`；dict 變 → analyzer_id 變 → sidecar 重標註 → digest 變 → 重譯窗口 |
 | `nlp_digest` 對接（skip 判定擴展 orchestrator:1452 + translator 吃 sidecar/POS overlay） | T09 | **TODO** | `target 非空 AND nlp_digest == 重算值` → 保留；不符 → 重譯窗口 k..k+N |
 
 - **N 三階段演進保留（勿只留最新版）**：① 初議 -N..+N → ② 改議只 +N → ③ 定案用
@@ -1281,7 +1365,7 @@ cli.py
 | ~~`schema_version`~~ | ~~`1`（`NLP_SCHEMA_VERSION`）~~ | **已移除（T05，2026-08-13，主上裁示）[定]**。**主上原話：「不要 json schema version」。** 軌跡：v9 曾維持 V1 不遷移（記錄見 ledger）→ v12 主上定案「V1 不遷移」（confidence/provenance 留 corrections，sidecar 是只讀 raw baseline，見下方 v12 補充）→ `schema_version` 成為**零讀者欄位**——它只承諾「契約版本」，但契約已定死不再演進，讀者無從使用。**被否決選項**：a) **保留**——零成本但繼續寫無用欄位，每次改 sidecar 都要想「要不要 bump」；b) **bump V2** 表示「契約改了」——否決：v12 明確「不遷移」，bump V2 製造「新版契約」假象，誤導讀者以為 sidecar 會演進（**修正狀態**演進全走 corrections.json；相容的 raw 投影欄位如 T04 可選 `sentences` 可由 runner 新增、失效語意由 analyzer_id 複合身分承擔——見下）；c) 換其他版本欄位——與 a/b 同病，版本號機制本身是問題。**代價：Rerun 不影響**——validator 不再查此欄位（runstore.py:311-348，校驗僅 source_digest + analyzer_id，:344-347），含舊欄位的既有檔仍判有效、不觸發重跑。落地：runner.py:337-341（docstring）、:371-379（寫入 payload 已無此欄位）；`NLP_SCHEMA_VERSION` 常數無其他讀者，一併刪除。 |
 | `source_digest` | source-only SHA-256 | `source_chapter_digest(chapter)`（runstore.py:34-49）：payload 固定 `(chapter.index, text_index, segment.index, segment.source)`，**不含譯文**；源文改邊界/重排即變。**T05（2026-08-13）[定]：digest 逐 byte 不變**——runner 改遍歷全量 `chapter.segments`（runner.py:362）後，**text_index 語意維持 text_segments 過濾後序**（空段不佔 text_index），與 index 同構契約正交（見下方）。**推理（對抗性審查結論，design.md §2）**：digest payload 以 `segment.index` + `segment.source` 標識每一非空段，改遍歷不改變任何 segment 的（index, source）對 → 同一章計算結果**逐 byte 不變** → 既有 sidecar 不失效、不觸發全書重標註（Rerun 不影響）。**被否決選項**：text_index 改為全量序（含空段）——否決：digest 是「源文變更偵測」不是「結構描述」，改語意 = 既有 sidecar 全數判無效重跑，違反 Rerun 不影響硬約束，且無消費者依賴「digest 含空段」。 |
 | `analyzer_id` | 模型註冊名（`HanLPRunner.analyzer_id` = `model_name`） | 分析器身分軸；模型切換後舊標註視為過期。**`model` 欄位已移除**（零讀者，與 analyzer_id 重複）。**T04（2026-08-13）：複合格式，四種狀態**（**DEPRECATED by 架構 C，2026-08-15——四態為歷史基底，現行五態見下方**）——① `"<mtl>"`（EOS 停用、dict 空）；② `"<mtl>|eos:<eos_model>"`（EOS 啟用）；③ `"<mtl>|dict:<dict_identity>"`（NER dict 非空，契約 3 A 案）；④ `"<mtl>|eos:<eos_model>|dict:<dict_identity>"`（EOS + dict 並存）。**CURRENT 五態（2026-08-15 架構 C）**——① `"<mtl>"`（EOS 停用、dict 空、MTL 整包）；② +`eos:<eos_model>`；③ +`dict:<dict_identity>`；④ 並存；⑤ **`phase:<tok>|<pos>|<ner>[|eos:...][|dict:...]`**（per-phase 模型，缺省 phase 以 `-` 表示；全 null per-phase dict → 維持 MTL 格式與 legacy byte 相同；格式 SSOT =「架構 C 模型層」段）。**向後相容**：空 dict / EOS 停用 → 對應段缺省，① 與舊格式 byte 相同（既有 sidecar 不因此失效）。任一維度變（EOS / dict / per-phase 模型）→ analyzer_id 變 → 舊 sidecar 判無效重跑。dict identity = hash(三通道白名單 `nlp_dict.manual.json` + corrections `ner_dict_tags` revision/內容)，由 `resolve_dict_state` 計算（契約 3 + 架構 C） |
-| `segments[].sentences` | **可選欄位**（T04 新增，2026-08-13） | 該 segment source 的 EOS 句界細分（`"".join(sentences) == source` 才寫入）；EOS 停用/模型不可用/載入失敗 → **缺省**（行為與現況相同）。**排版線索保護（2026-08-13 主上裁示，重排願景——zh-TW 全文重排（可選））**：`\u3000`（U+3000 全形空格）= **小段落分隔（≈ 重排的 `<br/>`）**，是**排版線索非垃圾**——runner predict 前換佔位符（`\x01`）保護、predict 後還原（runner.py `_sentence_projection`），使 `"".join(sentences) == source` **逐字元成立**（含 `\u3000`）且 `\u3000` 落在句首保留（實測：佔位符零干擾 EOS 斷句，5/5 一致；324 段恢復）。`…`（省略號）拆為獨立句 = **正確輸出**（句界標點 + 語氣單位，upstream `_SENT_SPLIT` 同款）。**完整排版線索分層（L0-L5）、不變契約、消費端契約、主上原話出處索引見 [排版線索分層與全文重排契約](./layout-clues-reflow.md)（SSOT，2026-08-13 [定]）**——本行是該契約在 sidecar 投影層的落地機制；`08-13-zh-tw-full-reflow` task prd 引用同一契約。T04 當時決定**不 bump `NLP_SCHEMA_VERSION`**（可選欄位對舊檔零破壞，缺欄位 ≠ 無效）——該「不 bump」決策在 T05（2026-08-13）後自然演進為「版本欄位整個移除」（見 schema_version 行軌跡），「零破壞」精神一致：既有檔缺 sentences 仍有效。 |
+| `segments[].sentences` | **可選欄位**（T04 新增，2026-08-13；**三態分流 2026-08-17 主上裁示**） | 該 segment source 的句界細分。**三態分流（2026-08-17）**：① EOS 模型模式（`token_eos: yes` 全語言、`auto` 僅 zh/en）→ HanLP `UD_CTB_EOS_MUL` 句界（`"".join(sentences) == source` **才寫入**，載入/預測失敗降級**缺省**）；② regex 模式（`no` 全語言、`auto` 僅 ja）→ repo `_SENT_SPLIT`（ingest/segmenter.py SSOT，lookbehind 切在句末標點後）→ **非空段必產**（join == source 天然成立，無需保真檢查；空段/空白段回 `{}` 缺省同契約）；③ `token_mtl: no` → 不產。**D4 補查（2026-08-17）**：regex 模式 sidecar 有效但任一段（非空段）缺 `sentences` → 判重標補（analyzer_id 不變 → digest 不變 → 不重譯）；EOS 模型模式不加此條件（降級語意保留）。**排版線索保護（2026-08-13 主上裁示，重排願景——zh-TW 全文重排（可選））**：`\u3000`（U+3000 全形空格）= **小段落分隔（≈ 重排的 `<br/>`）**，是**排版線索非垃圾**——EOS 模型模式 predict 前換佔位符（`\x01`）保護、predict 後還原（runner.py `_sentence_projection`），使 `"".join(sentences) == source` **逐字元成立**（含 `\u3000`）且 `\u3000` 落在句首保留（實測：佔位符零干擾 EOS 斷句，5/5 一致；324 段恢復）；regex 模式 lookbehind 不吞空白 → `\u3000` 同樣落在句首保留。`…`（省略號）拆為獨立句 = **正確輸出**（句界標點 + 語氣單位，upstream `_SENT_SPLIT` 同款）。**完整排版線索分層（L0-L5）、不變契約、消費端契約、主上原話出處索引見 [排版線索分層與全文重排契約](./layout-clues-reflow.md)（SSOT，2026-08-13 [定]）**——本行是該契約在 sidecar 投影層的落地機制；`08-13-zh-tw-full-reflow` task prd 引用同一契約。T04 當時決定**不 bump `NLP_SCHEMA_VERSION`**（可選欄位對舊檔零破壞，缺欄位 ≠ 無效）——該「不 bump」決策在 T05（2026-08-13）後自然演進為「版本欄位整個移除」（見 schema_version 行軌跡），「零破壞」精神一致：既有檔缺 sentences 仍有效。 |
 | `chapter` / `segments` / `lexical_evidence` | 既有內容 | 逐段 tok/pos/ner + 章級聚合。**`source_lang` 已移除（T05，2026-08-13）[定]**。軌跡：`source_lang` 是**零讀者欄位**——sidecar 消費者從不讀它，語言身分由 `analyzer_id` 承載（`analyzer_id_for(source_lang, nlp_config)`，runner.py:98-123；`_model_language` 由 source_lang 歸一為模型註冊主語言碼，runner.py:93-95 → analyzer_id 已隱含語言）→ **與 analyzer_id 隱含重複**。**被否決選項**：a) 保留——繼續寫重複資訊，無消費者受益；b) 擴充為「語言清單 / 偵測結果」——v12 已定 V1 不遷移，結構擴充違反契約（語言偵測結果屬 manifest，不屬 sidecar）。**代價**：無；validator 不查此欄位（runstore.py:311-348），移除不觸發既有檔重跑。落地：runner.py:371-379 寫入 payload 已無此欄位。 |
 
 **T05 index 同構契約（2026-08-13，主上裁示）[定，已落地]**：
@@ -1326,7 +1410,7 @@ sidecar 與 corrections 的因果：corrections 變 → translate 時 overlay �
 | 欄位 | 值 | 語意 |
 |---|---|---|
 | `token_mtl` | `auto` \| `yes` \| `no` | MTL tok/pos/ner 標註開關；`no` = 不載模型、不產 sidecar、`run_document` 回空統計 |
-| `token_eos` | `auto` \| `yes` \| `no` | EOS **選擇/校驗**開關；`eos_enabled`/`eos_model_name` 可讀。**T04 已落地（2026-08-13）**：載入與句界投影（`segments[].sentences`）屬 runner 執行面，zh/ja 共用 `UD_CTB_EOS_MUL` 多語模型（無 ja 專屬 EOS） |
+| `token_eos` | `auto` \| `yes` \| `no` | 句子切分器**三態分流**（2026-08-17 主上裁示，取代「EOS 選擇/校驗」單一語意）：`auto`（預設）= **ja → repo `_SENT_SPLIT` regex、zh/en → HanLP EOS 模型**；`yes` = 全語言 HanLP EOS 模型；`no` = 全語言 repo regex。判據 SSOT = `HanLPRunner._uses_eos_model()`（runner.py）：`token_mtl==no`/`no`/`nlp_config is None` → False（regex）；`yes` → True；`auto` → `source_lang != "ja"`。`eos_enabled` property 委託之；`_eos_model_name_for(lang, config)` 內建同分流（auto+ja → None，不載模型）。**analyzer_id 影響**：EOS 模型模式（yes / auto+zh-en）附 `eos:` 段（現況語意）；regex 模式（no / auto+ja）**不附** → auto+ja 與既有 sidecar **byte 相容**（不失效、digest 不變、不重譯）。zh/ja 共用 `UD_CTB_EOS_MUL` 多語模型（無 ja 專屬 EOS） |
 | `models` | `{zh: ..., ja: ...}` 覆寫 | 語言 → 模型名覆寫；**必須在白名單**（`_KNOWN_MODELS`/`_KNOWN_EOS_MODELS`，runner.py:27-41），未知名拋 `ValueError`（含可用清單），不靜默 fallback |
 | `confidence_upper` | 0.9（T03 v12 落地 [定]） | 修正回寫門檻（default）；review-nlp `--confidence` 覆蓋 |
 | `refine_tier` | `strong`（T03 v12 落地 [定]） | LLM refine 用 tier |
@@ -1420,13 +1504,22 @@ config=zh 時寫入的錯值）vs config.yaml 作業區已改 `ja`（未 commit�
 
 - **模型換 → `analyzer_id` 變 → 舊 nlp 檔被 `nlp_chapter_is_valid`（runstore.py:304-340）
   判無效重跑** ——「模型換了會重標註」的正確語意由 T01 sidecar 契約自動提供。
-- **T04（2026-08-13）：EOS 開/關/換 EOS 模型 → `analyzer_id` 複合身分變（`"<mtl>|eos:<eos_model>"`）→ 舊 sidecar 判無效重跑** —— `source_digest` 不涵蓋 EOS 設定，失效語意完全靠 analyzer_id；EOS 停用時 analyzer_id 與舊格式 byte 相同（既有 sidecar 不因此失效）。
+- **T04（2026-08-13）：EOS 開/關/換 EOS 模型 → `analyzer_id` 複合身分變（`"<mtl>|eos:<eos_model>"`）→ 舊 sidecar 判無效重跑** —— `source_digest` 不涵蓋 EOS 設定，失效語意完全靠 analyzer_id；EOS 停用時 analyzer_id 與舊格式 byte 相同（既有 sidecar 不因此失效）。**三態分流（2026-08-17 主上裁示）**：yes / auto+zh-en（EOS 模型模式）→ 附 `eos:` 段（同上）；no / auto+ja（regex 模式）→ **不附 `eos:` 段**——auto+ja 與舊格式 byte 完全相同（既有 sidecar 不失效）；regex 模式補 sentences 靠 **D4 補查**（runner `_nlp_sidecar_missing_sentences`：sidecar 有效但非空段缺 sentences → 不跳過重標，analyzer_id 不變 → digest 不變 → 不重譯），不靠 analyzer_id 失效。
 - **T04 契約 3（2026-08-13）：NER dict 變 → `analyzer_id` 的 `dict:` 段變（`"<mtl>|...|dict:<dict_identity>"`）→ 舊 sidecar 判無效重跑 → NER 重標註 → nlp_digest 變 → 重譯窗口（契約 6 失效鏈）**——dict identity 由 T06 注入端計算，空 dict 時該段缺省、analyzer_id 與現況 byte 相同（不失效）。
 - **`token_mtl: no` → `analyzer_id_for` 回 None → 校驗視為無效 → 不產 sidecar → extractor
   無 tok/pos/ner 可注入，輸出與未開 NLP 完全一致（byte 相同退化，extractor.py:36-37）**。
 
 ### 實作注意（trellis-check 抓到的坑，防回歸）
 
+- **HanLP MTL tok/fine 對段尾字元的系統性吞字缺陷（2026-08-17 實錘）**：ja MTL
+  `NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA` 對含段尾閉合標點/名詞尾字的輸入，
+  `"".join(tok) != source`（缺 1–3 字元；實測 7/9 案例缺 `」!】☆？。` 與名詞尾字
+  `堂/鵠/ト`）。**tok/pos/ner 一致缺尾、ner span 不越界、tok/pos 等長**——截斷發生
+  在 HanLP 輸出層，非管線 bug（`parse_segment` 無刪 token 邏輯）。**影響面**：
+  `source_annotated` 渲染（source string replace）與 `nlp_digest`（tok 缺尾是穩定
+  特性，戳記自洽）**不受影響**；段尾 1–3 字元內的 NER 無法被 tok 錨定（邊緣）。EOS
+  句分割模型（UD_CTB_EOS_MUL）實測 14/14 保真**無此缺陷**（架構不同）。**勿誤判為
+  管線 bug、勿試圖在 runner 補尾字元**（違反「不猜」原則，migration.py:94）。
 - **覆寫必須同時改載入，不只改 metadata**：`_PIPE_CACHE`/`hanlp.load` 的 key 必須是
   **實際 model_name**（非 source_lang），否則覆寫模型被靜默忽略、仍載語言預設。
 - **未知覆寫不得靜默跳過**：orchestrator 捕獲 `ValueError` 後 log 並 **re-raise**，

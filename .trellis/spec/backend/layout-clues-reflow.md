@@ -37,9 +37,9 @@
 |---|---|---|---|---|---|
 | **L0 章節** | 章/節邊界、空行 | source（upstream 零處理） | chapter 結構 | 章節結構 | 非語義 |
 | **L1 段落** | 空行分隔 | source | 空段（sidecar 同構條目） | `<p>` | 非語義 |
-| **L2 小段分隔** | `\u3000`（U+3000，句首） | source | EOS 投影保留（C' 佔位符） | `<br/>` + 縮排 | 非語義 |
-| **L3 句子** | 句末標點（。！？…） | source | EOS `sentences` 投影 | 句號邊界 | 非語義（標點） |
-| **L4 語氣單位** | `…`（省略號）獨立句 | source | EOS 投影 | 保留中文省略號 `……`（target 側；source 側保留 U+2026 原樣，見 §2.1 分欄） | 非語義（標點，兼語氣） |
+| **L2 小段分隔** | `\u3000`（U+3000，句首） | source | 句子投影保留（EOS 模型 C' 佔位符 / regex 不吞空白） | `<br/>` + 縮排 | 非語義 |
+| **L3 句子** | 句末標點（。！？…） | source | 句子投影（EOS 模型 / repo `_SENT_SPLIT` 分流，2026-08-17） | 句號邊界 | 非語義（標點） |
+| **L4 語氣單位** | `…`（省略號）獨立句 | source | 句子投影（同 L3 分流） | 保留中文省略號 `……`（target 側；source 側保留 U+2026 原樣，見 §2.1 分欄） | 非語義（標點，兼語氣） |
 | **L5 標注** | tok/pos/ner（專名/語氣詞） | — | HanLP sidecar | 重排時語義輔助 | 語義輔助 |
 
 ### 2.1 逐層契約（含主上原話與實證）
@@ -79,7 +79,7 @@
   （5/5 一致），正是「空想 error 無效、實證優先」原則的活案例（見 §7）。
 - **重排渲染**：`\u3000` → `<br/>` + 縮排。
 
-**L3 句子 / L4 語氣單位（`…`，EOS 投影）**
+**L3 句子 / L4 語氣單位（`…`，句子投影）**
 
 - **主上原話 ②（2026-08-13 13:47:20，msg_ff9a92a19，`…` 無效舉證裁示）**：
 
@@ -118,10 +118,13 @@
 1. **排版線索（L0-L4）是非語義內容**——不進翻譯語義判定（`\u3000`/`…`/空行不影響
    譯文用詞）。
 2. **但必須保留為重排資產**——**零丟失**。持有層（語言認知學 review 2026-08-13
-   修正收窄——`sentences` 是可選 EOS 投影，非 L0-L4 全部線索的保證持有者）：
+   修正收窄；**2026-08-17 三態分流後**：`sentences` 是**句子投影**——EOS 模型模式
+   可選（載入/預測失敗缺省）、regex 模式（`no` 全語言 / `auto` 僅 ja）**非空段
+   必產**（join == source 天然成立））：
    - **source**（upstream 零處理，天然保留）＝**所有 L0-L4 的第一持有層**；
-   - **`sentences` 投影**（T04 C' 保護，join 逐字元成立）＝**僅在存在時**作
-     L2-L4 的逐字元投影（L2 `\u3000`、L3 句界、L4 `…`）；EOS 停用/失敗則缺省；
+   - **`sentences` 投影**（EOS 模型 C' 保護 / regex 不吞空白，join 逐字元成立）＝
+     **存在時**作 L2-L4 的逐字元投影（L2 `\u3000`、L3 句界、L4 `…`）；EOS 模型
+     載入/預測失敗則缺省；regex 模式非空段必產（空段缺省同契約）；
    - **L1 空行**：依 ingest 能力而定——純文字 ingest 濾空白段（text_reader.py:43），
      空段保留僅在特定 ingest 明確保留空 Segment 時成立（§2.1 gap）。
 3. **source 是排版線索的第一持有層，動它 = `source_digest` 變 → 全書重譯**。重排
@@ -176,7 +179,8 @@
 |---|---|---|
 | `"".join(sentences) != source`（投影不保真） | **不寫入**該段 sentences（保真守則） | T04 implement.md:37 |
 | 含 `\u3000` 段未用 C' 保護 | `\u3000` 被吞 → join-fail → 不寫入（324 段實證缺陷） | eos-real-corpus-evidence.md |
-| EOS 停用 / 模型不可用 / 載入失敗 | `sentences` **缺省**（行為與未引入 EOS 相同，零破壞） | flow-diagrams.md:251 |
+| EOS 模型停用 / 模型不可用 / 載入失敗（EOS 模型模式） | `sentences` **缺省**（行為與未引入 EOS 相同，零破壞） | flow-diagrams.md:251 |
+| regex 模式（`no` / `auto`+ja） | **非空段必產** sentences（join == source 天然成立；D4：有效 sidecar 缺 sentences → 重標補，analyzer_id 不變不重譯） | 2026-08-17 三態分流 |
 | EOS 開/關/換模型 | `analyzer_id` 複合身分變（`"<mtl>|eos:<eos_model>"`）→ 舊 sidecar 判無效重跑 | flow-diagrams.md:250,325 |
 | 源文改邊界 / 章節重排 | `source_digest` 變 → NLP sidecar + corrections 全數判無效重跑 | flow-diagrams.md:249 |
 | 空段 | sidecar 產空條目（tok/pos/ner 空、sentences 缺省）、不佔 text_index；**不能跳過** | flow-diagrams.md:261 |
