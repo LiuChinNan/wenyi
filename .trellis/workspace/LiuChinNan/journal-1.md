@@ -306,3 +306,25 @@ fix-nlp/apply-nlp 支援 join(tok)!=source 錯切段 partial 錨定：surface_of
 ### Status
 
 [OK] **Completed**
+
+
+## Session 15: lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一
+
+**Date**: 2026-08-17
+**Task**: lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+lexicon --side new|reviewed 四組檢視取代 fix-nlp --list-new；主上 epub 檔名工作流實錘 → lexicon/fix-nlp/apply-nlp 三命令共用 _resolve_book_store_flexible 彈性雙契約（先目錄名、isfile fallback _runstore_for、路徑逃逸 Exit 2）；spec 三檔同步；932 passed + ruff green
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `963d530` | (see git log) |
+| `ea6cb53` | (see git log) |
+
+### Status
+
+[OK] **Completed**

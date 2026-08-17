@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 14
+- **Total Sessions**: 15
 - **Last Active**: 2026-08-17
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~308 | Active |
+| `journal-1.md` | ~330 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 15 | 2026-08-17 | lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一 | `963d530`, `ea6cb53` | `feat-v0.4.1` |
 | 14 | 2026-08-17 | token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS | `77b6782`, `72200d1`, `78a3bcf` | `feat-v0.4.1` |
 | 13 | 2026-08-16 | fix-nlp partial 錨定（surface_offset + is_partial render-only） | `7150cc8` | `feat-v0.4.1` |
 | 12 | 2026-08-16 | RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal） | `4560d0a`, `5703afa`, `bae5fb1` | `feat-v0.4.1` |
