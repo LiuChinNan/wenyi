@@ -139,7 +139,7 @@ longest-prefix-matching 覆寫）、`tagger.py:205-231`（setter 正規化）、
   > 自動以 `ner_blacklist_identity_suffix` 併入 blk 段（runner.py:343，與
   > orchestrator 格式一致）。回歸測試：test_nlp_digest.py cache-key 隔離用例。
 - **CLI**：不新增命令。CSV 即維護介面（人工編輯 UTF-8）；誤標來源參考
-  `ner_candidates.csv`（fix-nlp --list-new 匯出）與 sidecar 目視。
+  `ner_candidates.csv`（lexicon --side new 匯出）與 sidecar 目視。
 - **測試**：tests/test_ner_blacklist.py（header/identity/suffix/注入 mock）、
   test_nlp_digest.py（identity 合流 + cache 隔離）。
 
@@ -502,7 +502,7 @@ REDESIGN 修正通道契約（契約 3/4/6）並存（模型層 vs 修正層）�
 → **tok/pos 不再作為 ja NER 修正通道**；NER 修正全走 HanLP ``dict_tags`` 直通
 （REDESIGN 契約 3）。主上理想迴圈（prd Goal）：``prepare-nlp`` → ``fix-nlp``
 term1/term2（--idx 定位 --to 期望實體 --tag label）→ ``prepare-nlp --apply``
-（增量重標 + 套用 dict）→ ``fix-nlp --list-new``（待辦）→ ... → ``apply-nlp``
+（增量重標 + 套用 dict）→ ``lexicon --side new``（待辦檢視）→ ... → ``apply-nlp``
 （REVIEWED NER → source_annotated）→ ``prepare`` → ``translate``。
 
 **主上原話 verbatim（2026-08-16 本 session，一字不改；出處 = HANDOFF_0816_1241.md，
@@ -550,7 +550,7 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
 | D6 | reviewed 判定 | **A 案**：nlp.json 形狀不改（raw MTL list），reviewed SSOT = manual dict occurrences，consumer 讀取時比對判定，**不寫回 nlp.json** | 「OK, a」 |
 | D7 | csv 欄位 | ``chapter,segment,occurrence,surface,label,reviewed``（每行 = 一個錯切出現） | 裁示 B（review 校正用） |
 
-**fix-nlp CLI 重造（--idx/--to/--tag/--list-new）**：
+**fix-nlp CLI 重造（--idx/--to/--tag）+ lexicon 待辦檢視**：
 
 - **語法**：``fix-nlp <book> --idx <章>/<段>/<token>``（0 起）取代
   ``--chapter/--stance/--term/--token-index``——**三通道共用**（ja/zh/en）。
@@ -566,7 +566,8 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
   --tag <POS>``——ja 走此通道報「已移除」明確錯誤（Exit 2）。
 - **移除 NER 自動推導 tok/pos 段**（舊 Q1-A：一手動修正三通道連動）——A2 定案
   tok/pos 不再作為 NER 修正通道，推導規則隨之移除（implement.md Step 2）。
-- **``--list-new``**：列 entities/nouns noreview 待辦（console + csv）。
+- **``lexicon --side new``**（2026-08-17 取代 ``fix-nlp --list-new``）：列
+  entities/nouns noreview 待辦（console + ``ner_candidates.csv``）。
 
 **manual dict ner 條目 shape 擴充（主上裁示 A/B）**：
 
@@ -706,7 +707,7 @@ join(tok) != source 的錯切段（エピローグ標題缺結尾 ``】`` 實錘
   reviewed 欄位**。
 - **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目（含
   ``surface``）即 reviewed；不存在獨立的 reviewed flag 檔。consumer（lexicon
-  拆分 ``split_lexical_evidence`` / ``--list-new``）讀取時比對 manual dict
+  拆分 ``split_lexical_evidence`` / ``lexicon --side new``）讀取時比對 manual dict
   ``surface`` 集合 → 標 reviewed/noreview，**不寫回 nlp.json**。
 - **``prepare-nlp --apply`` 重標不丟失**（manual dict 不變 → reviewed 判定
   結果一致）。
@@ -773,17 +774,29 @@ apply-nlp <book> [--chapter N]   # default all
   掃原文；任一通道命中即交同一次 runner 呼叫，不得只看 NER。測試：zh tok、
   zh pos 各寫一條 manual rule，fake runner 必須收到該章與對應 dict。
 
-**fix-nlp --list-new + ner_candidates.csv（D7）**：
+**lexicon --side new + ner_candidates.csv（D7，2026-08-17 取代 fix-nlp --list-new）**：
 
-- ``fix-nlp <book> --list-new``：讀 nlp.json（``lexical_evidence``）+ manual
+- ``lexicon <book> --side new``：讀 nlp.json（``lexical_evidence``）+ manual
   dict → ``split_lexical_evidence`` 拆四組 → 列 ``entities_noreview`` +
   ``nouns_noreview``（console）+ 寫 ``state/<book>/ner_candidates.csv``。
+- **book 參數契約（2026-08-17 bug 修復，彈性雙契約，全 repo 統一）**：主上
+  工作流必然用 epub 檔名跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令
+  共用 ``_resolve_book_store_flexible``（cli.py:275-305）：先試目錄名直查
+  （``_resolve_book_store``，book = ``state/<目錄名>``）；``exists()`` False 且
+  ``os.path.isfile(book)`` → fallback 源文件路徑（``_runstore_for``，epub →
+  ``slugify(title)`` 目錄，與 prepare-nlp/nlp-util 契約一致）。實錘：主上傳
+  epub 檔名（glob 展開）→ 舊實作（只目錄名直查）誤報「尚無進度」（lexicon
+  2026-08-17 首輪、fix-nlp/apply-nlp 同契約 bug 第二輪修復）。**新命令一律
+  沿用此 helper**；勿只用 ``_resolve_book_store``；``""``/``.``/``..`` 路徑
+  逃逸維持 ValueError → Exit 2。
 - csv 欄位：``chapter,segment,occurrence,surface,label,reviewed``——**每行 =
   一個錯切出現**（主上裁示 B：全書錯切出現清單，非只錨點，供主上 review 校正）；
   ``occurrence`` = 該段 source 中第 k 次出現序號（1 起）；``reviewed``：
-  true = 已寫入 manual dict（fix-nlp 完成）、false = --list-new 掃出尚未修。
-- 由 fix-nlp（寫入時，reviewed=true）+ --list-new（輸出時，reviewed=false）
+  true = 已寫入 manual dict（fix-nlp 完成）、false = lexicon --side new 掃出尚未修。
+- 由 fix-nlp（寫入時，reviewed=true）+ lexicon --side new（輸出時，reviewed=false）
   共用同一檔。
+- ``lexicon --side reviewed`` 輸出已審核側（``entities_reviewed`` +
+  ``nouns_reviewed``，console）；``--kind nouns|entities|all`` 過濾。
 
 **lexicon 拆分（extractor 只吃 reviewed）**：
 
@@ -792,7 +805,7 @@ apply-nlp <book> [--chapter N]   # default all
   reviewed 判定 = surface ∈ manual dict ner 條目的 ``surface`` 集合（aggregate
   層比對；consumer 讀取時執行，不寫回 nlp.json）。
 - extractor prompt（``render_nlp_annotations``）**只吃 ``*_reviewed``**；
-  ``*_noreview`` 退待辦（``--list-new`` 顯示）。舊兩組形狀（``entities`` /
+  ``*_noreview`` 退待辦（``lexicon --side new`` 顯示）。舊兩組形狀（``entities`` /
   ``nouns``）向後相容照舊渲染。
 - **代價**：fix-nlp 尚未修正的 entities/nouns 不注入 extractor prompt（淨短，
   主上接受「先 review 後 translate」工作流）。

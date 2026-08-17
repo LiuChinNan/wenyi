@@ -49,12 +49,19 @@ This directory contains guidelines for backend development. Each file documents 
    `retranslate_context_sentences`），只重譯窗口 k..k+N，避免全書重翻）。
    **契約 2**：per-stance 標注（tok/pos/ner）要跟 source 一起喂 LLM translator
    （增進正確率，T09 `$nlp_annotations`）——標注是拿來消費的，不是存檔。
-   **A2（2026-08-16）標注消費通道**：人工修正入口 = `fix-nlp --idx/--to/--tag/
-   --list-new`（ja tok/pos 通道移除）；extractor 只吃 lexical_evidence 四組的
+   **A2（2026-08-16）標注消費通道**：人工修正入口 = `fix-nlp --idx/--to/--tag`
+   （ja tok/pos 通道移除）；待辦檢視 = `lexicon --side new`（2026-08-17 取代
+   `--list-new`）；extractor 只吃 lexical_evidence 四組的
    `*_reviewed`（`entities_reviewed/nouns_reviewed`，reviewed SSOT = manual
    dict occurrences，`source_annotated` 由 `apply-nlp` 渲染不覆寫 source）；
-   `*_noreview` 退待辦（`--list-new` + `ner_candidates.csv`）。詳見
+   `*_noreview` 退待辦（`lexicon --side new` + `ner_candidates.csv`）。詳見
    `flow-diagrams.md`「JA NER 修正架構 A2」段。
+   **book 參數契約（2026-08-17，全 repo 統一彈性雙契約）**：主上工作流必然
+   用 epub 檔名跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令共用
+   `_resolve_book_store_flexible`（cli.py:275-305）：先 `_resolve_book_store`
+   （`state/<目錄名>` 直查），`exists()` False 且 `os.path.isfile(book)` →
+   `_runstore_for`（epub 源文件路徑，同 prepare-nlp/nlp-util「書參數契約非
+   資料夾」）；`""`/`.`/`..` 路徑逃逸維持 ValueError → Exit 2。新命令一律沿用。
    **analyzer_id 複合身分**：**五態**——① `"<mtl>"`（EOS 停用、dict 空、MTL
    整包）② +`eos:` ③ +`dict:` ④ 並存；**⑤ `phase:<tok>|<pos>|<ner>`（架構 C
    per-phase 模型，2026-08-15）**——缺省 phase 以 `-` 表示；全 null per-phase

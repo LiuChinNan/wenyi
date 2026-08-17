@@ -737,9 +737,9 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 - **lexicon 拆分（extractor 只吃 reviewed）**：``lexical_evidence`` →
   ``entities_reviewed/entities_noreview/nouns_reviewed/nouns_noreview`` 四組
   （``split_lexical_evidence``）——``render_nlp_annotations``（extractor.py:34-66）
-  **只吃 ``*_reviewed``**；``*_noreview`` 退待辦（``fix-nlp --list-new`` +
-  ``ner_candidates.csv`` 顯示）。舊兩組形狀（``entities`` / ``nouns``）向後
-  相容照舊渲染。
+  **只吃 ``*_reviewed``**；``*_noreview`` 退待辦（``lexicon --side new`` +
+  ``ner_candidates.csv`` 顯示；2026-08-17 取代 ``fix-nlp --list-new``）。舊兩組
+  形狀（``entities`` / ``nouns``）向後相容照舊渲染。
 - **與 §1.8 Evidence-Bound Lexical Claim 框架的關係**：不變——NLP 標注
   （含 A2 修正後）= 源文 lexical-evidence 投影；extractor 只消費
   ``*_reviewed``（主上已核准的 surface）進 prompt，``*_noreview`` 是
@@ -810,11 +810,21 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
   句），其餘原樣；**不得因單一標注變更觸發全書重譯**（主上核心約束）。
 - **A2：把 noreview entities/nouns 注入 extractor prompt**：`render_nlp_annotations`
   只吃 `*_reviewed`；`*_noreview` 是未授信 lexical-evidence（待主上 review
-  校正），退待辦（`fix-nlp --list-new` / `ner_candidates.csv`），**不注入**。
+  校正），退待辦（`lexicon --side new` / `ner_candidates.csv`），**不注入**。
 - **A2：把 reviewed flag 寫回 nlp.json**：reviewed SSOT = manual dict
   occurrences（主上裁示 A）——nlp.json 形狀不改（raw MTL list，真書實錘 1533
-  條），consumer 讀取時比對（`split_lexical_evidence` / `--list-new`），
+  條），consumer 讀取時比對（`split_lexical_evidence` / `lexicon --side new`），
   **不寫回 nlp.json**（寫回會被 `prepare-nlp --apply` 重跑覆寫沖掉）。
 - **A2：重造後仍用舊 fix-nlp 語法（`--chapter/--stance/--term/--type/
-  --token-index`）**：A2 已改 `--idx <章>/<段>/<token>` + `--to/--tag/
-  --list-new`；ja tok/pos 通道已移除（A2-4）。
+  --token-index`）**：A2 已改 `--idx <章>/<段>/<token>` + `--to/--tag`；
+  待辦檢視用 `lexicon --side new`（2026-08-17 取代 `--list-new`）；
+  ja tok/pos 通道已移除（A2-4）。
+- **吃 book 參數的命令只用 `_resolve_book_store`（目錄名契約）**：lexicon 初版
+  實作吃 `state/<目錄名>` 直查，主上傳 epub 檔名（glob 展開）→ 誤報「尚無
+  進度」（2026-08-17 實錘）。**全 repo 統一彈性雙契約**（主上 2026-08-17
+  指令：工作流必然用 epub 檔名跑，同樣工作流）——lexicon/fix-nlp/apply-nlp
+  三命令共用 `_resolve_book_store_flexible`（cli.py:275-305）：先
+  `_resolve_book_store`（目錄名），`exists()` False 且 `os.path.isfile(book)`
+  → `_runstore_for`（epub 源文件路徑，與 prepare-nlp/nlp-util 一致）；
+  `""`/`.`/`..` 路徑逃逸維持 ValueError → Exit 2。**新命令一律沿用此 helper**，
+  勿只用 `_resolve_book_store`。
