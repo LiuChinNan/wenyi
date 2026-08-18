@@ -911,6 +911,161 @@ apply-nlp / prepare-nlp --apply / lexicon 四組 / reviewed A 案）**DONE**。
 範圍外：``prepare --update``（analyzer 吃 REVIEWED NER source_annotated +
 seed_glossary 重跑）= 新 task。
 
+### CSV 升 NER SSOT（2026-08-18，task 08-18-csv-glossary-ner）：csv 直接餵 glossary db pipeline [CURRENT]
+
+> **版本狀態**：本段為 csv 升 NER reviewed SSOT 現行契約（SSOT =
+> `08-18-csv-glossary-ner/prd.md` + `design.md`）。取代 A2 段「reviewed SSOT =
+> manual dict occurrences」中**僅 glossary 管線拆分**的語意——csv 成為 glossary
+> 管線的 reviewed 實體源；manual dict 仍保留作 apply-nlp / HanLP dict_tags 路徑
+> SSOT（A2 不變）。研究見 `research/csv-to-glossary-pipeline.md`（機制 A/B 對抗
+> 性審查）與 `research/prompt-cache-ner-placement.md`（NER 注入保持 user prompt）。
+
+**1. 機制 B 直取（csv 直接當實體源）**：glossary 管線的 reviewed 實體源由
+``ner_candidates.csv`` 驅動，**不经 lexical_evidence 候选池**。
+- **否決機制 A（staleness trap）**：若用 csv surfaces 當 filter 過濾
+  lexical_evidence（``split_lexical_evidence(le, csv_surfaces)``），analyzer
+  重跑（dict_identity 變，T06 契約）→ sidecar retokenize → lexical_evidence
+  變 → csv surface 失配 → **reviewed 實體靜默從 extractor prompt 消失**，用戶
+  維護的清單被 analyzer 變更否決。機制 B 讓 csv = 權威，用戶 curation 恒勝。
+- csv 7 欄 ``chapter,segment,occurrence,surface,label,reviewed,extra``；
+  ``reviewed=true`` 行 = fix-nlp 寫入（已 review），``false`` = lexicon --side
+  new 掃出待辦。
+
+**2. 資料流（改後）**：
+```
+ner_candidates.csv ─read_ner_candidates_csv─▶ rows
+  ├─ ner_entities_from_csv(rows, scope, chapter) → {entities_reviewed, entities_noreview}
+  │     （surface 聚合；occurrence_count = 該 surface 行數（scope 內）；label = 首見行）
+  └─ reviewed_surfaces_from_csv(rows, scope, chapter) → set[str]（reviewed=true 行）
+lexical_evidence（nlp.json）─split_lexical_evidence(le, reviewed_set)─▶ nouns_reviewed/noreview
+  ▼
+{entities_reviewed, entities_noreview, nouns_reviewed, nouns_noreview}
+  → render_nlp_annotations（不變，extractor.py:34-76 形狀已滿足）
+```
+
+**3. `pipeline.ner_scope` 配置（mirror `glossary_scope`，config.py:136）**：
+- ``all``（**預設**）= 全書 csv 行聚合；``occurrence_count`` = 全書行數；跨章同
+  surface 合併。
+- ``chapter`` = 僅當前章 csv 行聚合；``occurrence_count`` = 本章行數。
+- 不做 Literal 校驗（與 glossary_scope 一致，plain str）。
+
+**4. chapter scope stale 校驗**：scope=chapter 時，reviewed surface 必須出現
+於章節源文（``"\n".join(s.source for s in chapter.segments)``）；不在 → 視為
+stale **跳過 + ``logger.warning``**（沿用 deterministic gate 哲學：不靜默吞、
+也不讓一行壞檔炸管線）。scope=all **跳過校驗**（extractor deterministic gate
+兜底拒捏造 alias）。
+
+**5. 不變契約**：
+- ``render_nlp_annotations`` 不變（形狀已滿足：``{surface, label,
+  occurrence_count}``，extractor.py:62-69）。
+- NER 注入保持 **user prompt**（``$nlp_annotations``）；**system prompt 不動**
+  （緩存前綴穩定性留待後續 task；本 task 不做 system 靜態化 / Anthropic
+  cache_control，見 `research/prompt-cache-ner-placement.md`）。
+- manual dict **保留**（apply-nlp / HanLP dict_tags 路徑用）；csv **只接管
+  glossary 管線 reviewed 源**；csv **不刪**（fix-nlp / lexicon --side new 仍寫）。
+- **lexicon 機制 A 保顯示**：``_lexicon_impl`` 仍以 lexical_evidence 為候選池
+  （``aggregate_lexical_evidence(le, reviewed_surfaces_from_csv(...))`` 過濾），
+  顯示**逐字不變**——fix-nlp 同時寫 csv 與 manual dict → reviewed=true 行 ==
+  manual dict surfaces → 輸出與舊行為一致。
+- **寫入者合併不變式（2026-08-18 實作發現 + 修復）**：csv 是 glossary 管線
+  reviewed 讀取源後，**任一寫入者不得整檔覆寫**（否則清掉另一寫入者的行）：
+  - ``_fix_nlp_ner``：寫 csv 前 ``_merge_ner_candidates_rows(existing, rows,
+    drop_surfaces={當前 surface})``——只取代當前 surface 的行（全書掃描重建），
+    保留其他 surface 行（多面修正 fix A 後 fix B 不互相覆寫）；
+  - ``_lexicon_impl --side new``：``_merge_ner_candidates_rows(existing, rows,
+    keep_existing_reviewed=True)``——保留既有 reviewed 行，只加新 noreview 行
+    （reviewed 不因跑待辦檢視消失）。
+  實錘（修復前）：fix 羽根田 → fix 秀一 → csv 只剩 ``['秀一']``、manual dict
+  兩面都有 → ``lexicon --side reviewed`` 顯示「沒有 reviewed surface」——
+  csv 與 manual dict 不一致、extractor 丟失已 fix 實體。修復後 csv = 兩面。
+  測試：``test_side_reviewed_after_two_surface_fixes_keeps_both`` /
+  ``test_side_new_preserves_existing_reviewed_rows`` /
+  ``test_side_new_reviewed_excluded``（更新語意：已 fix surface 不再以
+  noreview 行出現，但 reviewed=true 行保留）。
+
+**6. 函式變更（ledger.py）**：
+- 新增 ``read_ner_candidates_csv(path) -> list[dict]``（repo 首個 csv reader；
+  缺檔 → ``[]``，畸形行跳過 + warn；``reviewed`` 解析 bool）。
+- 新增 ``reviewed_surfaces_from_csv(rows, *, scope, chapter=None) -> set[str]``。
+- 新增 ``ner_entities_from_csv(rows, *, scope, chapter=None) -> dict``（回
+  ``{entities_reviewed, entities_noreview}``）。
+- ``split_lexical_evidence`` / ``aggregate_lexical_evidence`` 簽名改：
+  ``manual_ner_entries: list[dict]`` → ``reviewed_surfaces: set[str]``（內部
+  直接用傳入集合，不再調 ``reviewed_surfaces(manual_ner_entries)``）。
+- ``reviewed_surfaces(manual_ner_entries)`` **保留 + 標 DEPRECATED by csv
+  SSOT**（僅供 apply-nlp / HanLP dict_tags 路徑，不得用於 glossary 管線拆分）。
+
+**7. 不做（留待後續 task）**：manual dict 刪除、apply-nlp 改吃 csv、HanLP
+dict_tags 變更、csv 加 tokens/tags 列、system prompt 靜態化、Anthropic
+cache_control、lexicon 改機制 B（保持 A 保顯示）。
+
+**8. code-spec 深度（可執行行為矩陣，依實作 ledger.py:562-679 + cli.py:339-389）**：
+
+**Validation & Error Matrix**：
+
+| 條件 | 行為 |
+|---|---|
+| csv 檔不存在 | ``read_ner_candidates_csv`` → ``[]``（entities 空，nouns 仍從 lexical_evidence 流——退化不殺名詞） |
+| surface 空（strip 後） | 該行跳過 |
+| chapter / segment / occurrence 非 int 或空（``_safe_int`` → None） | 該行跳過（一行壞檔不炸管線） |
+| ``reviewed`` ∈ ``{true, 1, yes}``（case-insensitive） | ``True``（reviewed 側） |
+| ``reviewed`` 其他值（``false``/``0``/``no``/未知字串） | ``False``——行**保留為 noreview**（不跳過；未知值靜默降級 noreview，非錯誤） |
+| ``label`` 空 | ``""``（不跳過） |
+| ``extra`` 缺列 | ``""``（向後相容，csv.DictReader 容忍缺列） |
+| ``scope="chapter"`` 且 ``chapter=None`` | 退化為全量（docstring 明載；呼叫方保證傳當前章） |
+| merge 重複 key ``(chapter, segment, occurrence, surface)`` | 既有行保留、incoming 重複行跳過（後寫不覆寫） |
+| ``_fix_nlp_ner`` 寫 csv | ``drop_surfaces={當前 surface}``——只重建該 surface 行，其他 surface 原樣 |
+| ``_lexicon_impl --side new`` 寫 csv | ``keep_existing_reviewed=True``——既有 reviewed 行保留，只更新/追加 noreview |
+
+**Good/Base/Bad Cases**：
+- Good：fix 羽根田 → fix 秀一 → csv 兩面都在（merge drop_surfaces）；extractor
+  ``entities_reviewed`` = csv reviewed=true 行（surface/label/occurrence_count 正確）。
+- Base：無 csv → entities 空 + nouns 仍流；reviewed=false 行 → ``entities_noreview``
+  （``lexicon --side new`` 顯示待辦）。
+- Bad：寫入者整檔覆寫 → fix A 後 fix B 清掉 A（實錘見 §5 不變式）；機制 A filter
+  → analyzer 重跑 surface 失配 → reviewed 實體靜默消失（staleness trap，已否決）。
+
+**Tests Required**（已落地）：
+- ``tests/test_ner_csv.py``：reader 7 欄解析、缺檔 → ``[]``、畸形行跳過、
+  ``reviewed`` 解析（true/1/yes vs false/0/其他）、scope all/chapter 聚合、
+  ``occurrence_count``、label 首見、reviewed/noreview 拆分。
+- ``tests/test_orchestrator.py``：csv 驅動 entities（all/chapter）、chapter stale
+  跳過 + warning 捕獲、缺 csv → entities 空 + nouns 仍流。
+- ``tests/test_cli.py``：``test_side_reviewed_after_two_surface_fixes_keeps_both`` /
+  ``test_side_new_preserves_existing_reviewed_rows`` / ``test_side_new_reviewed_excluded`` /
+  ``test_side_reviewed_lists_fixed``（merge 不變式回歸）。
+- 驗證命令：``uv run ruff check trans_novel/ tests/`` + ``uv run pytest -q``
+  （984 passed；``test_nlp_real.py`` 7 個既有並發資源競爭失敗除外）。
+
+**Wrong vs Correct**：
+
+#### Wrong
+```python
+# 寫入者整檔覆寫（csv 升 SSOT 前 cli 直接寫全量）——fix A → fix B 清掉 A；
+# lexicon --side new 清掉既有 reviewed 行（實錘，見 §5）
+write_ner_candidates_csv(path, new_rows)  # 整檔覆寫
+
+# 機制 A：csv surfaces 當 filter——analyzer 重跑（dict_identity 變）→
+# lexical_evidence 重切 → surface 失配 → reviewed 實體靜默從 prompt 消失
+split_lexical_evidence(lexical_evidence, csv_surfaces)
+```
+#### Correct
+```python
+# 寫入者合併（防覆寫不變式，cli.py:339 `_merge_ner_candidates_rows`）
+rows = _merge_ner_candidates_rows(existing, new_rows, drop_surfaces={surface})   # fix-nlp
+rows = _merge_ner_candidates_rows(existing, new_rows, keep_existing_reviewed=True)  # lexicon --side new
+
+# 機制 B：csv 直接當實體源（orchestrator._load_lexical_evidence）
+rows = read_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv"))
+entities = ner_entities_from_csv(rows, scope=self.config.pipeline.ner_scope, chapter=ci)
+reviewed = reviewed_surfaces_from_csv(rows, scope=..., chapter=ci)
+nouns = split_lexical_evidence(lexical_evidence, reviewed)["nouns_reviewed"], ...["nouns_noreview"]
+```
+
+**owner / status**：`08-18-csv-glossary-ner` 落地 **DONE**（T1-T5：config
+`ner_scope` / ledger csv reader+聚合+簽名改 / orchestrator `_load_lexical_evidence`
+機制 B / cli `_lexicon_impl` 切 csv 源 / 全量驗證 + spec 更新）。
+
 ### F1/F2（2026-08-18，task 08-18-fix-nlp-extra-format + 08-18-llm-consume-annotated-source）：`--extra` + `<X-NER>` 格式 + LLM 消費 annotated source [CURRENT]
 
 > **版本狀態**：本段為 F1/F2 現行契約。F1 = fix-nlp `--extra` 欄位 + apply-nlp
