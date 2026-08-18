@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 验收门槛"}
+{"file": ".trellis/spec/backend/index.md", "reason": "跨层一致性 + 向后兼容（legacy T09 块不退化）验收"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "T09 $nlp_annotations 通道语义"}
+{"file": ".trellis/tasks/08-18-feat-ner-extra-inline/research/ner_pipeline_recon.md", "reason": "source 注入点 + T09 抑制 + 泄漏安全网实证"}

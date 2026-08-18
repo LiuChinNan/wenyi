@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-dev checklist + NER A2 架构 + book 参数契约 + 向后兼容验收"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "A2 人工修正通道 fix-nlp/apply-nlp + reviewed SSOT + NER dict_tags"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "REDESIGN NER dict_tags 通道 + JA NER 修正架构 A2 + T09 $nlp_annotations"}
+{"file": ".trellis/tasks/08-18-feat-ner-extra-inline/research/ner_pipeline_recon.md", "reason": "fix-nlp/manual dict/CSV/source_annotated/T09 注入点实证基底"}

@@ -1,0 +1,29 @@
+{
+  "id": "feat-ner-extra-inline",
+  "name": "feat-ner-extra-inline",
+  "title": "feat: NER extra 注解 + 内联 annotated source 喂 LLM",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-08-18",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "08-18-fix-nlp-extra-format",
+    "08-18-llm-consume-annotated-source"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
