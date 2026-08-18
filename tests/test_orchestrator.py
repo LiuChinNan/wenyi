@@ -2467,5 +2467,119 @@ class TestProgressLabels(unittest.TestCase):
             self.assertIn((0, 0, "生成全书概览…"), events)
 
 
+class TestLoadLexicalEvidenceCsv(unittest.TestCase):
+    """TDD：_load_lexical_evidence 改吃 ner_candidates.csv（机制 B 直取）。
+
+    主上裁示：csv 直接当 reviewed 实体源；manual dict 保留给 apply-nlp/HanLP。
+    """
+
+    def _build(self, d, *, csv_rows=None, ner_scope="all"):
+        from trans_novel.ingest.models import Chapter, Segment
+        from trans_novel.nlp.runner import analyzer_id_for
+        from trans_novel.pipeline.runstore import RunStore, source_chapter_digest
+
+        cfg = _config(os.path.join(d, "state"))
+        cfg.pipeline.ner_scope = ner_scope
+        orch = Orchestrator(cfg)
+        store = RunStore(os.path.join(d, "state", "book"), create=True)
+        chapter = Chapter(
+            index=0,
+            title="c1",
+            segments=[
+                Segment(index=0, source="羽根田さんが来た。"),
+                Segment(index=1, source="秀一くんがいた。"),
+            ],
+        )
+        store.save_chapter(chapter)
+        source_digest = source_chapter_digest(chapter)
+        aid = analyzer_id_for(cfg.source_lang, cfg.nlp, dict_identity="")
+        sidecar = {
+            "source_digest": source_digest,
+            "analyzer_id": aid,
+            "lexical_evidence": {
+                "entities": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 2},
+                ],
+                "nouns": [
+                    {"surface": "おっぱい", "occurrence_count": 3},
+                ],
+            },
+        }
+        store.save_nlp_chapter(0, sidecar)
+        if csv_rows is not None:
+            import csv as _csv
+
+            path = os.path.join(store.run_dir, "ner_candidates.csv")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                w = _csv.DictWriter(
+                    f,
+                    fieldnames=["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"],
+                )
+                w.writeheader()
+                for r in csv_rows:
+                    w.writerow(r)
+        return orch, store, chapter
+
+    def test_csv_drives_entities_all_scope(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                csv_rows=[
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                    {"chapter": 0, "segment": 1, "occurrence": 1, "surface": "秀一", "label": "PERSON", "reviewed": False, "extra": ""},
+                ],
+            )
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertIsNotNone(out)
+            rev = {e["surface"] for e in out["entities_reviewed"]}
+            self.assertEqual(rev, {"羽根田"})
+            norev = {e["surface"] for e in out["entities_noreview"]}
+            self.assertEqual(norev, {"秀一"})
+            # nouns 仍从 lexical_evidence 流；reviewed 判定 = surface ∈ csv reviewed 集合
+            # （おっぱい 不在 csv reviewed 集合 → nouns_noreview）
+            self.assertEqual({n["surface"] for n in out["nouns_reviewed"]}, set())
+            self.assertEqual({n["surface"] for n in out["nouns_noreview"]}, {"おっぱい"})
+
+    def test_missing_csv_entities_empty_nouns_flow(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(d, csv_rows=None)
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual(out["entities_reviewed"], [])
+            self.assertEqual(out["entities_noreview"], [])
+            # 退化不杀名词：名詞仍流（csv 空 → 全 noreview 通道）
+            self.assertEqual({n["surface"] for n in out["nouns_reviewed"]}, set())
+            self.assertEqual({n["surface"] for n in out["nouns_noreview"]}, {"おっぱい"})
+
+    def test_chapter_scope_filters_current_chapter(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                ner_scope="chapter",
+                csv_rows=[
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                    {"chapter": 1, "segment": 0, "occurrence": 1, "surface": "美佳", "label": "PERSON", "reviewed": True, "extra": ""},
+                ],
+            )
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
+            self.assertNotIn("美佳", {e["surface"] for e in out["entities_reviewed"]})
+
+    def test_chapter_scope_stale_surface_skipped_with_warning(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                ner_scope="chapter",
+                csv_rows=[
+                    # 不存在词：不在章节源文 → 跳过 + warning
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "不存在词XYZ", "label": "PERSON", "reviewed": True, "extra": ""},
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                ],
+            )
+            with self.assertLogs(level="WARNING") as cm:
+                out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
+            self.assertTrue(any("不存在词XYZ" in m for m in cm.output))
+
+
 if __name__ == "__main__":
     unittest.main()

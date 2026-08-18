@@ -2347,14 +2347,27 @@ class TestLexiconCommand(unittest.TestCase):
             self.assertTrue(any(row["surface"] == "羽根田" for row in rows))
 
     def test_side_new_reviewed_excluded(self):
-        """--side new：已 fix 的 surface 不列（reviewed = manual dict occurrences）。"""
+        """--side new：已 fix 的 surface 不列（reviewed = csv reviewed SSOT）。
+
+        08-18-csv-glossary-ner 更新：csv 是 reviewed SSOT（glossary 管線讀取
+        源）——fix 後跑 --side new 不得把已 fix surface 當 noreview 待辦列出
+        （reviewed=False 行不得出現），但 reviewed=true 行保留（merge helper
+        防覆寫，lexicon --side reviewed / extractor 仍消費）。
+        """
         with tempfile.TemporaryDirectory() as d:
             store = _make_fix_nlp_store(d)
             self._fix(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
             result = self._invoke(d, "--side", "new")
             self.assertEqual(result.exit_code, 0, result.output)
             rows = self._csv_rows(store)
-            self.assertFalse(any(row["surface"] == "羽根田" for row in rows))
+            # 已 fix surface 不再以 noreview 待辦出現
+            self.assertFalse(
+                any(row["surface"] == "羽根田" and row["reviewed"] == "False" for row in rows)
+            )
+            # reviewed=true 行保留（csv = reviewed SSOT 不變式）
+            self.assertTrue(
+                any(row["surface"] == "羽根田" and row["reviewed"] == "True" for row in rows)
+            )
 
     def test_side_reviewed_lists_fixed(self):
         """--side reviewed：已 fix 的 surface 列出（manual dict surface 命中）。"""
@@ -2365,6 +2378,47 @@ class TestLexiconCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("羽根田", result.output)
             self.assertIn("/ PERSON", result.output)
+
+    def test_side_reviewed_after_two_surface_fixes_keeps_both(self):
+        """多面修正不互相覆蓋：fix 羽根田 後 fix 秀一 → csv 保留兩面 reviewed 行。
+
+        08-18-csv-glossary-ner regression：fix-nlp 的 csv_rows 每 run 從空開始
+        + ``_write_ner_candidates_csv`` 整檔覆寫 → 第二次 fix 把第一面 csv 行
+        清掉 → lexicon --side reviewed（csv 源）只看到秀一、羽根田消失（與
+        manual dict 不一致）。修法：fix-nlp 寫 csv 前合併既有行（保留其他
+        surface 的 reviewed 行，只取代當前 surface 行）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            self._fix(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
+            fix2 = self._fix(d, "--idx", "0/400/0", "--to", "秀一", "--tag", "PERSON:MALE")
+            self.assertEqual(fix2.exit_code, 0, fix2.output)
+            rows = self._csv_rows(store)
+            surfaces = sorted({row["surface"] for row in rows})
+            self.assertEqual(surfaces, ["秀一", "羽根田"])
+            self.assertTrue(all(row["reviewed"] == "True" for row in rows))
+            result = self._invoke(d, "--side", "reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
+
+    def test_side_new_preserves_existing_reviewed_rows(self):
+        """lexicon --side new 不覆蓋既有 reviewed 行：fix 後跑 --side new → csv 仍含 reviewed 行。
+
+        08-18-csv-glossary-ner regression：``_lexicon_impl --side new`` 只寫
+        noreview 行整檔覆寫 → reviewed 行被清 → 後續 ``lexicon --side reviewed``
+        （csv 源）看不到已 fix surface。修法：--side new 寫 csv 前合併既有
+        reviewed 行（保留，只加新 noreview 行）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_fix_nlp_store(d)
+            self._fix(d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE")
+            result_new = self._invoke(d, "--side", "new")
+            self.assertEqual(result_new.exit_code, 0, result_new.output)
+            rows = self._csv_rows(store)
+            self.assertTrue(any(row["surface"] == "羽根田" and row["reviewed"] == "True" for row in rows))
+            result = self._invoke(d, "--side", "reviewed")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("羽根田", result.output)
 
     def test_side_required(self):
         """--side 必填：缺省 → typer Exit 2。"""

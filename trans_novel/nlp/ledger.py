@@ -540,6 +540,11 @@ def write_manual_dicts(path: str, data: dict) -> None:
 def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
     """manual dict ner 條目的 reviewed surface 集合（A2，主上裁示 A）。
 
+    **DEPRECATED by csv SSOT（08-18-csv-glossary-ner）**：glossary 管線的
+    reviewed 實體源已改由 ``ner_candidates.csv`` 驅動（``reviewed_surfaces_from_csv``
+    / ``ner_entities_from_csv``）。本函式僅供 apply-nlp / HanLP dict_tags 路徑
+    （manual dict 仍保留作為該路徑 SSOT）使用，不得用於 glossary 管線拆分。
+
     **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目
     （含 ``surface``）即 reviewed；consumer（lexicon 拆分）讀取時比對本
     集合，**不寫回 nlp.json**（nlp.json 維持 raw MTL list 形狀，真書實錘
@@ -554,19 +559,139 @@ def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
     return surfaces
 
 
+def read_ner_candidates_csv(path: str) -> list[dict]:
+    """讀 ``ner_candidates.csv``（D7：chapter,segment,occurrence,surface,label,reviewed,extra）。
+
+    **机制 B（08-18-csv-glossary-ner）**：csv 直接当 glossary 管線的 reviewed
+    實體源（不经 lexical_evidence 候选池）。本 reader 是 repo 内第一個 csv code
+    reader（cli 只寫不讀）。
+
+    - 缺文件 → ``[]``（退化不殺名詞，orchestrator 仍從 lexical_evidence 流 nouns）。
+    - 畸形行（缺 surface / chapter 非 int / 欄位缺失）→ 跳過（沿用 deterministic
+      gate 哲學：不靜默吞合法資料，但也不讓一行壞檔炸掉整個管線）。
+    - ``reviewed`` 解析為 bool（``true/false/1/0/yes``，case-insensitive）。
+    """
+    if not os.path.isfile(path):
+        return []
+    rows: list[dict] = []
+    with open(path, encoding="utf-8", newline="") as f:
+        reader = csv.DictReader(f)
+        for raw in reader:
+            if raw is None:
+                continue
+            surface = (raw.get("surface") or "").strip()
+            if not surface:
+                continue
+            chapter = _safe_int(raw.get("chapter"))
+            segment = _safe_int(raw.get("segment"))
+            occurrence = _safe_int(raw.get("occurrence"))
+            if chapter is None or segment is None or occurrence is None:
+                continue
+            reviewed_raw = (raw.get("reviewed") or "").strip().lower()
+            reviewed = reviewed_raw in ("true", "1", "yes")
+            rows.append(
+                {
+                    "chapter": chapter,
+                    "segment": segment,
+                    "occurrence": occurrence,
+                    "surface": surface,
+                    "label": (raw.get("label") or "").strip(),
+                    "reviewed": reviewed,
+                    "extra": raw.get("extra") or "",
+                }
+            )
+    return rows
+
+
+def _safe_int(value: Any) -> int | None:
+    """解析 int 欄位；非 int / 空 → None（呼叫方據此跳過該行）。"""
+    if value is None:
+        return None
+    s = str(value).strip()
+    if not s:
+        return None
+    try:
+        return int(s)
+    except (ValueError, TypeError):
+        return None
+
+
+def reviewed_surfaces_from_csv(
+    rows: list[dict],
+    *,
+    scope: str,
+    chapter: int | None = None,
+) -> set[str]:
+    """csv 驅動的 reviewed surface 集合（机制 B）。
+
+    reviewed=true 行的 surface 集合；``scope="chapter"`` 時先按 ``chapter``
+    過濾（僅保留該章行）。``chapter`` 為 None 時 chapter scope 退化为全量
+    （呼叫方保證傳入當前章）。
+    """
+    surfaces: set[str] = set()
+    for row in rows:
+        if not row.get("reviewed"):
+            continue
+        if scope == "chapter" and chapter is not None and row.get("chapter") != chapter:
+            continue
+        surface = row.get("surface")
+        if surface:
+            surfaces.add(surface)
+    return surfaces
+
+
+def ner_entities_from_csv(
+    rows: list[dict],
+    *,
+    scope: str,
+    chapter: int | None = None,
+) -> dict:
+    """csv 直接當實體源（机制 B）：回 ``{entities_reviewed, entities_noreview}``。
+
+    - ``scope="chapter"`` 時先按 ``chapter`` 過濾行。
+    - 按 surface 聚合：``occurrence_count`` = 該 surface 行數（scope 內）；
+      ``label`` = 首見行（row 順序確定，多 label 衝突取首見，文檔化不報錯）。
+    - 回傳形狀 = ``render_nlp_annotations`` 消費形狀（``surface`` / ``label``
+      / ``occurrence_count``，extractor.py:62-69）。
+    """
+    filtered = [
+        row
+        for row in rows
+        if not (scope == "chapter" and chapter is not None and row.get("chapter") != chapter)
+    ]
+    reviewed_map: dict[str, dict] = {}
+    noreview_map: dict[str, dict] = {}
+    for row in filtered:
+        surface = row.get("surface")
+        if not surface:
+            continue
+        target = reviewed_map if row.get("reviewed") else noreview_map
+        if surface not in target:
+            target[surface] = {
+                "surface": surface,
+                "label": row.get("label") or "",
+                "occurrence_count": 0,
+            }
+        target[surface]["occurrence_count"] += 1
+    return {
+        "entities_reviewed": list(reviewed_map.values()),
+        "entities_noreview": list(noreview_map.values()),
+    }
+
+
 def split_lexical_evidence(
     lexical_evidence: dict,
-    manual_ner_entries: list[dict],
+    reviewed_surfaces: set[str],
 ) -> dict:
     """lexical_evidence 拆四組（A2：entities/nouns × reviewed/noreview）。
 
     回傳 ``{"entities_reviewed", "entities_noreview", "nouns_reviewed",
-    "nouns_noreview"}``——reviewed 判定 = surface ∈ manual dict ner 條目的
-    ``surface`` 集合（aggregate 層比對；consumer 讀取時執行，不寫回
-    nlp.json）。extractor 只吃 ``*_reviewed``；``*_noreview`` 退待辦
-    （``lexicon --side new`` 顯示）。
+    "nouns_noreview"}``——reviewed 判定 = surface ∈ ``reviewed_surfaces``
+    集合（08-18-csv-glossary-ner 起：集合由 ``reviewed_surfaces_from_csv``
+    提供，csv 為 reviewed SSOT；consumer 讀取時執行，不寫回 nlp.json）。
+    extractor 只吃 ``*_reviewed``；``*_noreview`` 退待辦（``lexicon --side new`` 顯示）。
     """
-    reviewed = reviewed_surfaces(manual_ner_entries)
+    reviewed = reviewed_surfaces
     out = {
         "entities_reviewed": [],
         "entities_noreview": [],
@@ -590,13 +715,13 @@ def split_lexical_evidence(
 
 def aggregate_lexical_evidence(
     lexical_evidence_list: list[dict],
-    manual_ner_entries: list[dict],
+    reviewed_surfaces: set[str],
 ) -> dict:
     """聚合全書 lexical_evidence 拆四組（A2：entities/nouns × reviewed/noreview）。
 
     輸入 = 各章 sidecar ``lexical_evidence`` dict 清單（缺省空 dict）；
-    reviewed 判定 = surface ∈ manual dict ner 條目的 ``surface`` 集合
-    （consumer 讀取時執行，不寫回 nlp.json）。同 surface 跨章去重（保留
+    reviewed 判定 = surface ∈ ``reviewed_surfaces`` 集合（08-18-csv-glossary-ner
+    起：集合由 ``reviewed_surfaces_from_csv`` 提供）。同 surface 跨章去重（保留
     首見），回傳 ``{"entities_reviewed", "entities_noreview",
     "nouns_reviewed", "nouns_noreview"}`` 四組 list（與
     ``split_lexical_evidence`` 同形）。lexicon 命令共用核心。
@@ -617,7 +742,7 @@ def aggregate_lexical_evidence(
                     continue
                 seen[key].add(surface)
                 merged[key].append(item)
-    return split_lexical_evidence(merged, manual_ner_entries)
+    return split_lexical_evidence(merged, reviewed_surfaces)
 
 
 def resolve_dict_state(

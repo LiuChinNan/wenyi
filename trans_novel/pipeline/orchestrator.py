@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import random
 from collections.abc import Callable, Mapping
@@ -71,10 +72,13 @@ from ..nlp import (
     load_manual_dicts,
     load_ner_blacklist,
     ner_blacklist_identity_suffix,
+    ner_entities_from_csv,
     nlp_digest_for,
+    read_ner_candidates_csv,
     render_source_annotations,
     resolve_dict_state,
     reviewed_surfaces,
+    reviewed_surfaces_from_csv,
     split_lexical_evidence,
 )
 from ..postprocess.punct import normalize_zh_segments
@@ -465,9 +469,16 @@ class Orchestrator:
 
         **A2（2026-08-16 主上裁示 A）**：回傳前拆四組
         ``entities/nouns × reviewed/noreview``（``split_lexical_evidence``
-        ——reviewed 判定 = manual dict ner 條目的 ``surface`` 集合；consumer
-        讀取時比對，**不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；
-        ``*_noreview`` 退待辦（``lexicon --side new``，2026-08-17 主上裁示 C）。
+        ——reviewed 判定 = csv reviewed surface 集合；consumer 讀取時比對，
+        **不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；``*_noreview``
+        退待辦（``lexicon --side new``，2026-08-17 主上裁示 C）。
+
+        **08-18-csv-glossary-ner（机制 B）**：reviewed 實體源改由
+        ``ner_candidates.csv`` 直接驅動（不经 lexical_evidence 候选池，避免
+        analyzer 重跑導致 csv surface 失配的 staleness trap）。nouns 仍走
+        lexical_evidence（csv 無名詞通道）。``ner_scope`` 控制聚合範圍
+        （``all``=全书 / ``chapter``=仅本章）；chapter scope 下 reviewed
+        surface 必須出現於章節源文，否則視為 stale 跳過 + warning。
         """
         _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
         aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
@@ -479,8 +490,58 @@ class Orchestrator:
         lexical_evidence = nlp_data.get("lexical_evidence")
         if not isinstance(lexical_evidence, dict):
             return None
-        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
-        return split_lexical_evidence(lexical_evidence, manual.get("ner") or [])
+        # manual dict 仍保留（apply-nlp / HanLP dict_tags 路徑用），本管線不再依賴它。
+        _ = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
+
+        scope = self.config.pipeline.ner_scope
+        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
+        rows = read_ner_candidates_csv(csv_path)  # 缺文件 → []，實體空但名詞仍流
+
+        entities = ner_entities_from_csv(rows, scope=scope, chapter=chapter)
+        reviewed_set = reviewed_surfaces_from_csv(rows, scope=scope, chapter=chapter)
+
+        # chapter scope：reviewed surface 必須出現於章節源文，否則 stale 跳過
+        if scope == "chapter" and entities["entities_reviewed"]:
+            chapter_text = self._chapter_source_text(chapter_obj, store, chapter)
+            kept = []
+            for ent in entities["entities_reviewed"]:
+                if ent["surface"] in chapter_text:
+                    kept.append(ent)
+                else:
+                    logging.getLogger(__name__).warning(
+                        "ner_candidates.csv 實體 %r 不在第 %d 章源文，視為 stale 跳過（不注入 extractor prompt）",
+                        ent["surface"],
+                        chapter,
+                    )
+            entities["entities_reviewed"] = kept
+
+        nouns = split_lexical_evidence(lexical_evidence, reviewed_set)
+        return {
+            "entities_reviewed": entities["entities_reviewed"],
+            "entities_noreview": entities["entities_noreview"],
+            "nouns_reviewed": nouns["nouns_reviewed"],
+            "nouns_noreview": nouns["nouns_noreview"],
+        }
+
+    @staticmethod
+    def _chapter_source_text(
+        chapter_obj: Chapter | None,
+        store: RunStore,
+        chapter: int,
+    ) -> str:
+        """章節源文拼接（chapter scope stale 校驗用）。
+
+        ``chapter_obj`` 優先；為 None 時從 store 載入（``_load_lexical_evidence``
+        呼叫方多已傳入，避免重複 IO）。
+        """
+        if chapter_obj is None:
+            try:
+                chapter_obj = store.load_chapter(chapter)
+            except (OSError, KeyError, TypeError, ValueError):
+                return ""
+        if not isinstance(chapter_obj, Chapter):
+            return ""
+        return "\n".join(s.source for s in chapter_obj.segments)
 
     def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
         """计算一章的 per-stance 翻译输入戳记（segment.index → nlp_digest）。

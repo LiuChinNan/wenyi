@@ -336,6 +336,59 @@ def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
             writer.writerow({key: row.get(key, "") for key in fieldnames})
 
 
+def _merge_ner_candidates_rows(
+    existing: list[dict],
+    incoming: list[dict],
+    *,
+    keep_existing_reviewed: bool = False,
+    drop_surfaces: set[str] | None = None,
+) -> list[dict]:
+    """合併 csv 行：既有行按條件保留 + 新行追加（D7 共用檔防覆寫）。
+
+    08-18-csv-glossary-ner：csv 升為 glossary 管線 reviewed SSOT 後，任一
+    寫入者整檔覆寫會把另一寫入者的行清掉——多面修正（fix A 後 fix B）或
+    待辦檢視（fix 後 ``lexicon --side new``）都會丟失既有 reviewed 行。
+    此 helper 保證「csv reviewed=true 行 == manual dict surfaces」不變式
+    跨寫入者成立（fix-nlp 同時寫 csv 與 manual dict）。
+
+    - ``keep_existing_reviewed=True``（lexicon --side new）：保留既有
+      reviewed 行，只更新/追加 noreview 行（reviewed 不因跑待辦檢視消失）。
+    - ``drop_surfaces={surface}``（fix-nlp）：只取代當前 surface 的行（既有
+      reviewed + noreview 全丟、以本次全書掃描結果重建），其他 surface 的
+      行原樣保留（多面修正不互相覆寫）。
+    - key = (chapter, segment, occurrence, surface) 去重；incoming 後寫勝。
+    """
+    merged: list[dict] = []
+    for row in existing:
+        if keep_existing_reviewed and not row.get("reviewed"):
+            continue
+        if drop_surfaces and row.get("surface") in drop_surfaces:
+            continue
+        merged.append(row)
+    seen: set[tuple] = set()
+    for row in merged:
+        seen.add(
+            (
+                row.get("chapter"),
+                row.get("segment"),
+                row.get("occurrence"),
+                row.get("surface"),
+            )
+        )
+    for row in incoming:
+        key = (
+            row.get("chapter"),
+            row.get("segment"),
+            row.get("occurrence"),
+            row.get("surface"),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(row)
+    return merged
+
+
 def _merge_occurrence_lists(existing: list[dict], incoming: list[dict]) -> list[dict]:
     """合併 occurrence 清單（去重，依 chapter/segment/occurrence 排序）。
 
@@ -1372,9 +1425,18 @@ def _fix_nlp_ner(
                     }
                 )
         ledger.write_manual_dicts(manual_path, manual)
+        # 08-18-csv-glossary-ner：csv 是 reviewed SSOT（glossary 管線讀取源）。
+        # 寫入前合併既有行——只取代當前 surface 的行（全書掃描重建），保留
+        # 其他 surface 的行（多面修正不互相覆寫；否則 fix B 會清掉 A 的
+        # reviewed 行，lexicon --side reviewed / extractor 丟失 A）。
+        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
         _write_ner_candidates_csv(
-            os.path.join(store.run_dir, "ner_candidates.csv"),
-            csv_rows,
+            csv_path,
+            _merge_ner_candidates_rows(
+                ledger.read_ner_candidates_csv(csv_path),
+                csv_rows,
+                drop_surfaces={surface},
+            ),
         )
     for entry in written:
         line = Text()
@@ -1396,8 +1458,9 @@ def _fix_nlp_ner(
 def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
     """lexicon 命令實作：聚合全書 lexical_evidence 四組，輸出指定側（純唯讀）。
 
-    reviewed 判定 = manual dict ner 條目的 ``surface`` 集合（主上裁示 A：
-    reviewed SSOT = manual dict occurrences；consumer 讀取時比對，不寫回
+    reviewed 判定 = ``ner_candidates.csv`` reviewed=true 行 surface 集合
+    （08-18-csv-glossary-ner：csv 為 glossary 管線 reviewed SSOT，机制 B
+    直取，不经 lexical_evidence 候选池；consumer 讀取時比對，不寫回
     nlp.json）。``--side new`` 另寫 ``ner_candidates.csv``（reviewed=false
     行，D7 欄位）供主上 review 校正（承接 fix-nlp ``--list-new`` 職責，
     主上裁示 C，2026-08-17）。
@@ -1424,7 +1487,10 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
             raise typer.Exit(1)
         manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
         try:
-            manual = ledger.load_manual_dicts(manual_path)
+            # manual dict 仍保留（apply-nlp / HanLP dict_tags 路徑用）；本管線
+            # 不再依賴它驅動 reviewed 拆分，但保留讀取作為畸形檔 fail-fast 驗證
+            # 副作用（08-18-csv-glossary-ner：csv 才是 reviewed SSOT）。
+            ledger.load_manual_dicts(manual_path)
         except ValueError as error:
             console.print(Text(f"错误：{error}", style="red"))
             raise typer.Exit(1) from None
@@ -1443,7 +1509,14 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
                 continue
             sidecars.append(sidecar)
             lexical_list.append(sidecar.get("lexical_evidence") or {})
-        groups = ledger.aggregate_lexical_evidence(lexical_list, manual["ner"])
+        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
+        groups = ledger.aggregate_lexical_evidence(
+            lexical_list,
+            ledger.reviewed_surfaces_from_csv(
+                ledger.read_ner_candidates_csv(csv_path),
+                scope="all",
+            ),
+        )
     except (IngestError, ImportError, OSError, ValueError) as error:
         # P2-2：動態值（error 內含 user 輸入的 side/kind）可能含 Rich markup，
         # 用 Text() 關閉解讀，防終端輸出偽造。
@@ -1478,7 +1551,20 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
                             "reviewed": False,
                         }
                     )
-        _write_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv"), rows)
+        # 08-18-csv-glossary-ner：csv 是 reviewed SSOT（glossary 管線讀取源）。
+        # --side new 只寫 noreview 行，寫入前合併既有 reviewed 行（保留，
+        # 只加新 noreview 行）——否則整檔覆寫把已 fix 的 reviewed 行清掉，
+        # 後續 --side reviewed / extractor 丟失 reviewed surface。
+        _write_ner_candidates_csv(
+            os.path.join(store.run_dir, "ner_candidates.csv"),
+            _merge_ner_candidates_rows(
+                ledger.read_ner_candidates_csv(
+                    os.path.join(store.run_dir, "ner_candidates.csv")
+                ),
+                rows,
+                keep_existing_reviewed=True,
+            ),
+        )
 
     if side_norm == "new":
         if not rows:

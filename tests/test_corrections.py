@@ -948,7 +948,7 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
                 {"surface": "おっぱい", "occurrence_count": 23},
             ],
         }
-        out = ledger.split_lexical_evidence(lexical, self._entries())
+        out = ledger.split_lexical_evidence(lexical, {"羽根田"})
         self.assertEqual(
             [e["surface"] for e in out["entities_reviewed"]],
             ["羽根田"],
@@ -967,7 +967,7 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
         )
 
     def test_split_empty_lexical(self):
-        out = ledger.split_lexical_evidence({"nouns": [], "entities": []}, self._entries())
+        out = ledger.split_lexical_evidence({"nouns": [], "entities": []}, {"羽根田"})
         self.assertEqual(out["entities_reviewed"], [])
         self.assertEqual(out["nouns_noreview"], [])
 
@@ -994,7 +994,7 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
                 ],
             },
         ]
-        out = ledger.aggregate_lexical_evidence(lexical_list, self._entries())
+        out = ledger.aggregate_lexical_evidence(lexical_list, {"羽根田"})
         # 跨章同 surface 去重（保留首見）
         self.assertEqual(
             [e["surface"] for e in out["entities_reviewed"]],
@@ -1021,7 +1021,7 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
                 "nouns": [{"surface": "おっぱい", "occurrence_count": 2}],
             }
         ]
-        out = ledger.aggregate_lexical_evidence(lexical_list, [])
+        out = ledger.aggregate_lexical_evidence(lexical_list, set())
         self.assertEqual([e["surface"] for e in out["entities_noreview"]], ["羽根田"])
         self.assertEqual([n["surface"] for n in out["nouns_noreview"]], ["おっぱい"])
         self.assertEqual(out["entities_reviewed"], [])
@@ -1034,7 +1034,7 @@ class TestReviewedSurfacesAndSplit(unittest.TestCase):
             {"entities": [None, {"surface": ""}, {"surface": "秀一", "label": "PERSON"}]},
             {"nouns": [{"surface": "おっぱい"}]},
         ]
-        out = ledger.aggregate_lexical_evidence(lexical_list, [])
+        out = ledger.aggregate_lexical_evidence(lexical_list, set())
         self.assertEqual([e["surface"] for e in out["entities_noreview"]], ["秀一"])
         self.assertEqual([n["surface"] for n in out["nouns_noreview"]], ["おっぱい"])
 
