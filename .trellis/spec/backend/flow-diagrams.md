@@ -294,6 +294,11 @@ ValueError 中文訊息 + Exit(1)（不再成功回報）。**測試**：`test_f
   非法 `tags=["NOT_BMESO"]` 可通過 `_validate_manual_dicts_shape`。
 - 結果 [KNOWN][HIGH]：手改 SSOT 可持久化畸形 markup，也可把非法 tag 送往 HanLP。
   現時 grep 未發現 `source_annotated` 被注入 prompt——**不宣稱已有 prompt injection**。
+  **F2（2026-08-18）更新**：`source_annotated` 已由 F2 注入 analyzer/summarizer/
+  translator prompt（見下方 F1/F2 段）——但注入的是**轉義後**的 ``<X-NER>`` 格式
+  （attr 經 quoteattr、內文經 escape），且 INLINE 規則指示純中文輸出 +
+  ``strip_inline_ner`` 強制剝離 = 泄漏安全網；「不宣稱已有 prompt injection」
+  結論不變（畸形 label 仍屬人工手改 SSOT 的自我傷害）。
 - **主上裁示（2026-08-16 本 session）**：**不修**——現行書種 JA 的自由 label
   （`PERSON:FEMALE` / `BODY`）本就要寬鬆 grammar；畸形 label 屬人工手改 SSOT
   的自我傷害，非自動通道風險。不宣稱「manual label/tags 已驗證」。
@@ -554,11 +559,11 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
 |---|---|---|---|
 | D1 | apply-nlp 渲染來源 | **source 直接 string replace**（非 TOK context replace、非 NER span 渲染）——source 字元序永遠正確（原書正文），錯切只在 MTL token 層，surface 天然是 source 子字串，型態 1-4 差異在 source 層全部抹平 | 「Can we source_annotated from source? with string replace from splited NER TOKENS?」 |
 | D2 | 定位演算法 | **tokens-join length**：manual dict ``tokens`` N-gram 在 sidecar tok 匹配（occurrence 序號消歧）→ ``abs_off = sum(len(t) for t in tok[:start_tok]) + "".join(tokens).find(surface)`` → 驗證 ``src[abs_off:abs_off+len(surface)] == surface`` 才 replace | 「joined NER TOKEN length to hit str_replace start from bytes?」 |
-| D3 | inline label | **完整 free label**：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（非主 label） | 裁示 A「完整 free label」 |
+| D3 | inline label | **完整 free label**：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（非主 label）——**F1（2026-08-18）改為 ``<X-NER type="PERSON:FEMALE">羽根田</X-NER>``**（attr 可選；XML 轉義見 F1 段） | 裁示 A「完整 free label」 |
 | D4 | occurrence 範圍 | **全書錯切出現**（非只錨點）——apply-nlp 全標、csv/list-new 全列供主上 review 校正 | 裁示 B「occurrence 記錄範圍 = 全書錯切出現 to make me review also」 |
 | D5 | 重疊解析 + 組裝順序 | **重疊解析（2026-08-17 強化）：包含關係→長 surface 勝；交叉/等長重疊→報錯**；解析後 **abs_off 降序（由後往前 replace）** 組裝——同段多 NER 前面插入不偏移後續 offset（詳見 apply-nlp 段） | 「one stance may have more than one NER; fix one NER will cause secord NER's place to swifted」 |
 | D6 | reviewed 判定 | **A 案**：nlp.json 形狀不改（raw MTL list），reviewed SSOT = manual dict occurrences，consumer 讀取時比對判定，**不寫回 nlp.json** | 「OK, a」 |
-| D7 | csv 欄位 | ``chapter,segment,occurrence,surface,label,reviewed``（每行 = 一個錯切出現） | 裁示 B（review 校正用） |
+| D7 | csv 欄位 | ``chapter,segment,occurrence,surface,label,reviewed``（每行 = 一個錯切出現）——**F1（2026-08-18）加 ``extra`` 欄**（`chapter,segment,occurrence,surface,label,reviewed,extra`） | 裁示 B（review 校正用） |
 
 **fix-nlp CLI 重造（--idx/--to/--tag）+ lexicon 待辦檢視**：
 
@@ -584,6 +589,7 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
 ```json
 {"tokens": ["羽根", "田"], "tags": ["B-PERSON:FEMALE", "E-PERSON:FEMALE"],
  "surface": "羽根田", "label": "PERSON:FEMALE",
+ "extra": "全名為羽根田あやめ，敬稱先生",   // F1（2026-08-18）可選：語義補充，render-only
  "occurrences": [{"chapter": 4, "segment": 199, "occurrence": 1},
                  {"chapter": 4, "segment": 335, "occurrence": 1}]}
 ```
@@ -595,6 +601,19 @@ SSOT = 該檔 + task artifacts；HANDOFF 為 session 轉錄檔，非逐字原話
 - ``surface``：期望實體字串（``--to`` 值）——apply-nlp source replace 的錨。
 - ``label``：完整自由 label（``--tag`` 值，如 ``PERSON:FEMALE`` / ``BODY``）——
   apply-nlp inline 用完整值（裁示 A）。
+- ``extra``（**F1，2026-08-18 新增，可選**）：``--extra`` 自由語義補充字串
+  （如敬稱/性別/關係）；**未指定（None）不改既有條目、``--extra ""`` 明確
+  清空、建立新條目且未指定時寫 ``""``**。它是 **render-only**——與
+  ``surface_offset`` 同類：只進
+  apply-nlp 渲染（``attr="..."``），**不進 HanLP dict_tags**（
+  ``ner_dict_tags_for_hanlp`` / ``resolve_dict_state`` 忽略未知 key，零 code
+  變更）；缺省 ``""`` 時渲染省略 ``attr`` 屬性。XML 屬性值經
+  ``refine.escape_ner_attr``（``xml.sax.saxutils.quoteattr``，自動選單/雙引號
+  避免值內引號衝突）轉義；實體內文經 ``escape_ner_text``（``&``/``<``/``>``）。
+  渲染格式：``<X-NER type={escape_ner_attr(label)} attr={escape_ner_attr(extra)}>
+  {escape_ner_text(surface)}</X-NER>``——**嵌入時勿再加引號**（quoteattr 已含
+  外層引號；design.md 舊 snippet ``type="{quoteattr(...)}"`` 會產
+  ``type=""TAG""`` 雙引號 bug，F1 實作已修正）。
 - ``occurrences``：**全書該 surface 的錯切出現清單**（主上裁示 B）——``--to``
   掃描收集（``collect_surface_variants``），非只錨點；``occurrence`` = 段內第
   k 次 **surface 出現**（1 起，全 surface 出現計序、非型態內計序——apply-nlp
@@ -678,9 +697,11 @@ join(tok) != source 的錯切段（エピローグ標題缺結尾 ``】`` 實錘
      跳過該出現（不靜默錯標）
 
 5. **Good/Base/Bad Cases**：
-   - Good：エピローグ ``【エピローグ　与野莉々子ルート】``（tok 錯切缺 ``】``）
-     → span ``["\u3000与","野莉々","子ルー"]`` offset=1 → entry 帶
-     surface_offset=1 → apply-nlp 渲染 ``<PERSON:FEMALE>与野莉々子</PERSON:FEMALE>``
+    - Good：エピローグ ``【エピローグ　与野莉々子ルート】``（tok 錯切缺 ``】``）
+      → span ``["\u3000与","野莉々","子ルー"]`` offset=1 → entry 帶
+      surface_offset=1 → apply-nlp 渲染
+      ``<X-NER type="PERSON:FEMALE">与野莉々子</X-NER>``（F1 新格式；無命中段
+      清空 source_annotated，全面重写）。
    - Base：型態 3 ``……羽根田``（join==source，offset=2）→ is_partial=False
      → 不帶 surface_offset → 維持 dict_tags（flow-diagrams D2）
    - Bad：錯切段 surface 恰從窗口首 token 開頭（offset=0，如 ``foobarX`` /
@@ -738,7 +759,8 @@ apply-nlp <book> [--chapter N]   # default all
   3. ``abs_off = sum(len(t) for t in tok[:start_tok]) +
      "".join(tokens).find(surface)`` → 驗證
      ``src[abs_off:abs_off+len(surface)] == surface`` → 命中才 replace；
-  4. 包完整 free label：``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``（D3）。
+  4. 包完整 free label：``<X-NER type="PERSON:FEMALE">羽根田</X-NER>``（D3；
+     **F1 2026-08-18 改 X-NER 格式**，有 ``extra`` 時附 `` attr="..."``）。
 - **為何不用純 str.find**：同段同 surface 多出現（seg342 實錘 2 處羽根田）或
   前綴連體 token（``……羽根田`` 單 token）會錯標；tokens 匹配定位只標「tok 層
   確認錯切且已 fix」的出現——與 reviewed = manual dict 語意一致。
@@ -821,6 +843,8 @@ apply-nlp <book> [--chapter N]   # default all
   一個錯切出現**（主上裁示 B：全書錯切出現清單，非只錨點，供主上 review 校正）；
   ``occurrence`` = 該段 source 中第 k 次出現序號（1 起）；``reviewed``：
   true = 已寫入 manual dict（fix-nlp 完成）、false = lexicon --side new 掃出尚未修。
+  **F1（2026-08-18）加 ``extra`` 欄**（第 8 欄，值 = manual entry 的 extra 或空）；
+  ``csv.DictReader`` 讀取容忍缺列（向後相容）。
 - 由 fix-nlp（寫入時，reviewed=true）+ lexicon --side new（輸出時，reviewed=false）
   共用同一檔。
 - ``lexicon --side reviewed`` 輸出已審核側（``entities_reviewed`` +
@@ -886,6 +910,148 @@ apply-nlp <book> [--chapter N]   # default all
 apply-nlp / prepare-nlp --apply / lexicon 四組 / reviewed A 案）**DONE**。
 範圍外：``prepare --update``（analyzer 吃 REVIEWED NER source_annotated +
 seed_glossary 重跑）= 新 task。
+
+### F1/F2（2026-08-18，task 08-18-fix-nlp-extra-format + 08-18-llm-consume-annotated-source）：`--extra` + `<X-NER>` 格式 + LLM 消費 annotated source [CURRENT]
+
+> **版本狀態**：本段為 F1/F2 現行契約。F1 = fix-nlp `--extra` 欄位 + apply-nlp
+> 渲染格式改 ``<X-NER type=... attr=...>``；F2 = analyzer/summarizer/translator
+> 消費 ``source_annotated``（原 write-only 孤兒字段 → 有讀者）。上方 A2 段的
+> 舊渲染格式語（``<PERSON:FEMALE>羽根田</PERSON:FEMALE>``）於 D3 / apply-nlp
+> 步驟 4 / partial Good case 已標 F1 更新，決策軌跡保留不刪。
+
+**1. Scope / Trigger**：主上要求 NER 修正可附語義補充（``--extra``，如敬稱/性別/
+關係），且譯者/分析器要**在實體出現位置**看到該補充（F2 走 inline 注入 B 案，
+非平行 ``$source``+``$annotation`` 塊——平行塊失去位置語境）。改動層：cli.py
+（fix-nlp/apply-nlp）、nlp/refine.py（escape helpers + strip_inline_ner）、
+agents/prompts.py（INLINE_ANNOTATION_RULE）、assemble/translator.py、
+pipeline/orchestrator.py、agents/analyzer.py、agents/synopsis.py。
+
+**2. Signatures**：
+
+```
+trans-novel fix-nlp $BOOK --idx <章>/<段>/<token> --to <surface> --tag <label> [--extra <string>]
+trans-novel apply-nlp $BOOK [--chapter N]        # 渲染 <X-NER> 格式（不變命令）
+```
+
+- ``--extra``：自由語義補充字串。既有條目未指定（None）維持原值；``--extra
+  ""`` 明確清空；新條目未指定時寫 ``""``。寫入 manual dict ner entry
+  ``extra`` 欄 + csv 第 8 欄（CSV 一律反映 entry 最終值）。
+- ``strip_inline_ner(text: str) -> str``（nlp/refine.py）：剝譯文殘留
+  ``<X-NER ...>inner</X-NER>`` → ``inner``，**三步順序（P1-3，2026-08-18）**：
+  ① ``_XNER_RE`` 完整對 ``<X-NER[^>]*>([^<]*)</X-NER>`` → ``\1``；②
+  ``_XNER_BARE_RE`` 殘留裸開 ``<X-NER[^>]*>`` → 刪；③ ``_XNER_CLOSE_RE``
+  殘留裸閉 ``</X-NER\s*>`` → 刪（模型可能輸出未閉合開標籤、或嵌套處理後
+  留下孤立閉標籤，如 ``<X-NER A><X-NER B>甲</X-NER></X-NER>`` 最終只剩
+  ``甲``）。順序不可顛倒（先對後裸，防內文被誤刪）。
+- ``INLINE_ANNOTATION_RULE``（agents/prompts.py）：說明 ``<X-NER type=... attr=...>``
+  語義（type = 實體類別、attr = 可選語義補充）；指示按實體本意自然譯出、
+  **不得照抄標籤、譯文須純中文**。
+
+**3. Contracts**：
+
+- **渲染格式（F1，apply-nlp 寫入 ``source_annotated``）**：
+  ``<X-NER type={escape_ner_attr(label)} attr={escape_ner_attr(extra)}>
+  {escape_ner_text(surface)}</X-NER>``——attr 缺省（extra 空）時省略；
+  ``escape_ner_attr`` = ``xml.sax.saxutils.quoteattr``（**已含外層引號，
+  嵌入勿再加**）；``escape_ner_text`` = ``escape``（``&``/``<``/``>``）。
+  **舊 ``<label>surface</label>`` 格式已廢**（無外部讀者，直接換）。
+  **全面重寫（Q1，2026-08-18 主上裁示）**：apply-nlp 遍歷章內**全量**
+  segments——有命中段渲染新格式；**無命中 / 空 source / 渲染結果 ==
+  source（無實際標註）的段一律清空 ``source_annotated = None``**（主上可能
+  刪除 NER 後舊標籤必須消失，translator 回退原始 source）；``source``
+  永不被覆寫。
+- **F2 source 槽注入**（三處統一回退模式，堵 None 致命——``source_annotated``
+  僅 NER 修正段非 None）：
+  - translator：``orchestrator.py:3251`` ``sources = [s.source_annotated or
+    s.source for s in batch]``；
+  - analyzer ``$sample`` / summarizer ``$source``：構建處改
+    ``s.source_annotated or s.source``（截斷前替換）；
+  - orchestrator 樣章/摘要（``_sample_text``、synopsis todo）：同回退。
+  - **``_sample_text`` labeled 分支（P2-1，2026-08-18）**：``labeled=True``
+    （風格分析）→ ``s.source_annotated or s.source``（保留實體標注供風格
+    分析參考）；``labeled=False``（**語言檢測**）→ 純 ``s.source``——語言
+    檢測契約禁止混入 ``<X-NER>`` / ``<PERSON:...>`` 標注標籤（否則檢測
+    結果被污染）；兜底短章分支同樣按 labeled 區分。
+- **按批互斥（F2 核心）**：批內任一段有 ``source_annotated`` →
+  ``has_inline = True`` → ``nlp_ann = ""``（**抑制 T09 獨立塊**——translator
+  規則附加 ``if nlp_annotations: NLP_ANNOTATION_RULE elif any("<X-NER" in s):
+  INLINE_ANNOTATION_RULE`` 天然互斥，零額外開關）；無 → legacy 原路
+  （raw source + T09 塊，行為 byte 不變）。
+- **泄漏安全網**：translator ``_ask_json`` 後
+  ``items = [refine.strip_inline_ner(it) for it in items]``（等長/非空校驗後）；
+  analyzer/synopsis 在源文含 ``<X-NER`` 時附加 INLINE 規則（與 translator 同
+  語義，不另做 strip——它們輸出 JSON 結構非自由文本）。
+- **不動**：glossary extractor T09 通道（``extractor.py:34`` / ``prompts.py:415``）
+  原樣（glossary 通道，用戶未點名）；等長契約（段級，標籤在 source 輸入不觸
+  ``len(items)!=n``）；舊 ``<TAG>`` 格式 chapter.json 不遷移（重跑 apply-nlp
+  覆蓋）。
+
+**4. Validation & Error Matrix**：
+
+| 條件 | 行為 |
+|---|---|
+| ``--extra`` 含 ``"`` / ``&`` / ``<`` / ``>`` | quoteattr/escape 轉義（測試：``a"b&c`` → ``attr='a"b&amp;c'``） |
+| 新條目未指定或 ``--extra ""`` | entry/CSV 存 ``""``、渲染省略 ``attr`` |
+| 既有條目未指定 ``--extra`` | 維持既有 extra，CSV 寫既有最終值 |
+| manual dict entry 無 ``extra``（舊檔） | ``entry.get("extra") or ""`` → 正常載入（向後相容） |
+| ``ner_dict_tags_for_hanlp`` / ``resolve_dict_state`` 遇 ``extra`` key | 忽略（render-only，與 ``surface_offset`` 同類，零 code 變更） |
+| 模型譯文含 ``<X-NER ...>...</X-NER>`` | ``strip_inline_ner`` 剝成 inner（純中文） |
+| 模型譯文含殘留裸 ``<X-NER ...>`` | 直接刪除 |
+| 批內混合 annotated / 未 annotated 段 | 該批整批 inline 模式（annotated-or-raw 逐段回退） |
+
+**5. Good/Base/Bad Cases**：
+
+- Good：``fix-nlp ... --tag PERSON:FEMALE --extra "全名為羽根田あやめ"`` →
+  entry 帶 ``extra`` → apply-nlp 渲染
+  ``<X-NER type="PERSON:FEMALE" attr="全名為羽根田あやめ">羽根田</X-NER>`` →
+  translate 批 inline 模式 → 譯文無標籤且體現敬稱語義。
+- Base：新條目無 ``--extra`` → 渲染
+  ``<X-NER type="PERSON:MALE">羽根田</X-NER>``（無 attr）；既有條目無
+  ``--extra`` 維持原 attr。未修正段 → ``source_annotated=None`` → 回退 raw
+  source + T09 塊。
+- Bad：``extra='a"b&c'`` → quoteattr 自動選單引號
+  ``attr='a"b&amp;c'``（雙引號值內含 ``"`` 時）——若手動包
+  ``attr="{quoteattr(...)}"`` 會產 ``type=""TAG""`` 雙引號 bug（design.md 舊
+  snippet 陷阱，F1 已修正）。
+
+**6. Tests Required**（已落地，勿刪弱）：
+
+- ``tests/test_cli.py``：fix-nlp ``--extra`` 寫 entry + csv 第 8 欄、None 保留
+  既有值 / ``""`` 明確清空 / 新條目缺省空、轉義（``a"b&c``）、無 extra
+  省略 attr；apply-nlp 渲染 ``<X-NER>`` 格式。
+- ``tests/test_ingest.py``：``source_annotated`` round-trip（``<X-NER>`` 格式）。
+- ``tests/test_refine.py::TestStripInlineNer``（6 例）：完整/無 attr/多標籤/
+  裸標籤/純中文/轉義尖括號。
+- ``tests/test_translator_nlp.py::TestTranslatorInlineNer``（5 例）：inline 模式
+  附 INLINE 規則不附 NLP 規則、抑制 T09 塊、legacy 模式、泄漏剝離。
+- ``tests/test_glossary_agents.py::TestInlineNerAgentRules``（4 例）：analyzer/
+  synopsis 含 ``<X-NER`` 附規則、無則省略。
+- ``tests/test_orchestrator.py``：``_sample_text`` 優先 ``source_annotated`` 回退
+  ``source``。
+
+**7. Wrong vs Correct**：
+
+#### Wrong
+```python
+# 渲染手動包引號（quoteattr 已含外層引號 → 雙引號 bug）
+tagged = f'<X-NER type="{refine.escape_ner_attr(label)}">...'
+# F2 只改 translator 不改 analyzer/summarizer（source_annotated 孤兒字段未消費）
+# 或整批 legacy 不檢測 has_inline（annotated 批仍渲染 T09 塊 → 雙重喂）
+```
+#### Correct
+```python
+# 嵌入不加引號；attr 缺省省略
+tagged = (f"<X-NER type={refine.escape_ner_attr(label)}"
+          f"{attr_part}>{refine.escape_ner_text(surface)}</X-NER>")
+# 三處 source 槽統一回退 + 按批互斥（inline 批 nlp_ann=""）
+sources = [s.source_annotated or s.source for s in batch]
+has_inline = any(s.source_annotated for s in b)
+```
+
+**owner / status**：F1/F2 已由 `08-18-fix-nlp-extra-format` + `08-18-llm-consume-
+annotated-source` 落地 **DONE**。範圍外：真書端到端 smoke（fix-nlp --extra →
+apply-nlp → translate）依賴 HanLP env（.venv 未裝 hanlp，`test_nlp_real.py`
+既有環境失敗）與 provider key——單測層已覆蓋雙路徑。
 
 ### nlp-util 唯讀診斷命令（現行契約，2026-08-17，task 08-17-nlp-util-grep-context）
 
