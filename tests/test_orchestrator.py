@@ -2107,6 +2107,42 @@ class TestStyleAnalysis(unittest.TestCase):
             self.assertNotIn("【中部样章】", sample)
             self.assertNotIn("【结尾样章】", sample)
 
+    def test_sample_text_prefers_source_annotated(self):
+        """F2：样章优先用 source_annotated（内联标注），回退原始 source。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            # 给首章首段注入内联标注，其余保持 None
+            first_seg = doc.chapters[0].text_segments[0]
+            first_seg.source_annotated = '<X-NER type="PERSON">章0の段落0</X-NER>です。' + "あ" * 60
+            sample = Orchestrator._sample_text(doc)
+            self.assertIn('<X-NER type="PERSON">章0の段落0</X-NER>', sample)
+            # 未修正段仍是原始 source（无标签）
+            self.assertIn("章0の段落1です", sample)
+            self.assertNotIn("<X-NER", "章0の段落1です")
+
+    def test_sample_text_unlabeled_uses_pure_source(self):
+        """P2-1：labeled=False（语言检测）必须用纯 source，禁止混入标注标签。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            first_seg = doc.chapters[0].text_segments[0]
+            # 注入内联标注，验证 labeled=False 不泄漏。
+            first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
+            plain = Orchestrator._sample_text(doc, labeled=False)
+            self.assertNotIn("<X-NER", plain)
+            self.assertNotIn("<PERSON", plain)
+            # 输出等于纯 source 拼接（无标签）。
+            self.assertIn("章0の段落0です。", plain)
+            self.assertIn("章0の段落1です", plain)
+
+    def test_sample_text_labeled_prefers_annotated(self):
+        """P2-1：labeled=True 仍优先 source_annotated（含标注标签）。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            first_seg = doc.chapters[0].text_segments[0]
+            first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
+            sample = Orchestrator._sample_text(doc, labeled=True)
+            self.assertIn('<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>', sample)
+
     def test_style_brief_new_fields(self):
         """style_brief 渲染新风格维度；旧 analysis（缺新字段）不报错不输出。"""
         from trans_novel.agents.analyzer import Analyzer

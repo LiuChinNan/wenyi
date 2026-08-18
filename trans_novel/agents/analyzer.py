@@ -26,6 +26,9 @@ class Analyzer(Agent):
     def analyze(self, sample_text: str) -> dict[str, Any]:
         """分析样本文本，并返回经过类型清洗的风格、角色和术语信息。"""
         system = prompts.render("analyzer_system", src=self.src, tgt=self.tgt)
+        # F2：样章含内联 <X-NER> 标注时，附加内联标注理解规则。
+        if "<X-NER" in sample_text:
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render("analyzer_user", src=self.src, tgt=self.tgt, sample=sample_text)
         # 不传 default：分析失败照常抛出，由调用方决定（prepare 阶段失败应显式暴露）
         data = self._ask_json(system, user, tier="strong")

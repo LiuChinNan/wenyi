@@ -929,12 +929,40 @@ class Orchestrator:
 
     @staticmethod
     def _sample_text(doc, *, labeled: bool = True) -> str:
-        """取风格分析样章。labeled=True 时多点采样（开头/中部/结尾各一段，带中文标注），
-        让分析覆盖全书风格全貌；labeled=False 返回单段纯源文（语言检测用，不能混入中文标签）。"""
-        texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
+        """取风格分析样章。
+
+        - labeled=True（风格分析）：多点采样（开头/中部/结尾各一段，带中文标注），
+          让分析覆盖全书风格全貌；优先用内联标注后的 ``source_annotated``（F2 意图），
+          回退原始 ``source``，保留实体标注供风格分析参考。
+        - labeled=False（语言检测）：必须基于纯 ``source``，禁止混入 ``<X-NER>`` /
+          ``<PERSON:...>`` 等标注标签（否则语言检测契约被违背），故只取 ``s.source``。
+        """
+        if labeled:
+            # F2：样章优先用内联标注后的 source_annotated，回退原始 source。
+            texts = [
+                "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                for ch in doc.chapters
+            ]
+        else:
+            # 语言检测用纯源文，不能混入中文标注标签。
+            texts = [
+                "\n".join(s.source for s in ch.text_segments)
+                for ch in doc.chapters
+            ]
         texts = [t for t in texts if len(t) > 200]
         if not texts:  # 兜底：全书都是短章
-            joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
+            if labeled:
+                joined = "\n".join(
+                    s.source_annotated or s.source
+                    for ch in doc.chapters[:2]
+                    for s in ch.text_segments
+                )
+            else:
+                joined = "\n".join(
+                    s.source
+                    for ch in doc.chapters[:2]
+                    for s in ch.text_segments
+                )
             return joined[:6000]
         if not labeled:
             return texts[0][:6000]
@@ -1144,7 +1172,7 @@ class Orchestrator:
             c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
         }
         todo = [
-            (ci, "\n".join(s.source for s in ch.text_segments))
+            (ci, "\n".join(s.source_annotated or s.source for s in ch.text_segments))
             for ci, ch in loaded.items()
             if not ch.meta.get("source_digest")
         ]
@@ -1764,9 +1792,11 @@ class Orchestrator:
                 continue
 
             ctx_text = context.render(self.config.pipeline.rolling_context_segments)
-            # T09：per-batch NLP 標注 — 只渲染本批段落的標注，避免 prompt 過長。
+            # F2：内联 NER 标注（source_annotated）优先于 T09 独立块 —— 同一批内二者互斥。
+            # 含内联标注的批不渲染 T09 块（nlp_ann 保持空，translator 改附 INLINE 规则）。
+            has_inline = any(s.source_annotated for s in b)
             nlp_ann = ""
-            if overlay_segments is not None:
+            if not has_inline and overlay_segments is not None:
                 batch_indices = {s.index for s in b}
                 batch_segs = [seg for seg in overlay_segments if seg.get("index") in batch_indices]
                 nlp_ann = render_source_annotations(batch_segs)
@@ -3237,7 +3267,8 @@ class Orchestrator:
         LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
         内联润色由 pipeline.polish 控制（默认关）；章节级精修用独立 polish 命令。
         """
-        sources = [s.source for s in batch]
+        # F2：优先用内联标注后的 source_annotated；未修正段回退原始 source（堵 None 致命）。
+        sources = [s.source_annotated or s.source for s in batch]
         targets = self.translator.translate_batch(
             sources,
             glossary_terms=terms,

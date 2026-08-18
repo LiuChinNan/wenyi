@@ -406,5 +406,61 @@ class TestRollingContext(unittest.TestCase):
         self.assertEqual(ctx.max_recent_keep, 100)
 
 
+class TestInlineNerAgentRules(unittest.TestCase):
+    """F2：analyzer / synopsis 在源文含 <X-NER> 时附加 INLINE_ANNOTATION_RULE。"""
+
+    def test_analyzer_appends_inline_rule_when_sample_has_xner(self):
+        from trans_novel.agents.analyzer import Analyzer
+
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["system"] = messages[0]["content"]
+            return json.dumps({}, ensure_ascii=False)
+
+        a = Analyzer(FakeClient(handler=handler), _cfg())
+        a.analyze('<X-NER type="PERSON:FEMALE" attr="女主">羽根田</X-NER>先生。')
+        self.assertIn("内联实体标注", captured["system"])
+
+    def test_analyzer_omits_inline_rule_without_xner(self):
+        from trans_novel.agents.analyzer import Analyzer
+
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["system"] = messages[0]["content"]
+            return json.dumps({}, ensure_ascii=False)
+
+        a = Analyzer(FakeClient(handler=handler), _cfg())
+        a.analyze("普通样章文本。")
+        self.assertNotIn("内联实体标注", captured["system"])
+
+    def test_synopsis_appends_inline_rule_when_source_has_xner(self):
+        from trans_novel.agents.synopsis import Synopsizer
+
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["system"] = messages[0]["content"]
+            return "梗概"
+
+        s = Synopsizer(FakeClient(handler=handler), _cfg())
+        s.digest_chapter('<X-NER type="PERSON">波多江</X-NER>笑了。')
+        self.assertIn("内联实体标注", captured["system"])
+
+    def test_synopsis_omits_inline_rule_without_xner(self):
+        from trans_novel.agents.synopsis import Synopsizer
+
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["system"] = messages[0]["content"]
+            return "梗概"
+
+        s = Synopsizer(FakeClient(handler=handler), _cfg())
+        s.digest_chapter("普通章節源文。")
+        self.assertNotIn("内联实体标注", captured["system"])
+
+
 if __name__ == "__main__":
     unittest.main()

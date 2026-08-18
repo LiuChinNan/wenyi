@@ -13,6 +13,7 @@ from ..agents import langprofile, prompts
 from ..agents.base import Agent
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import JsonParseError
+from ..nlp import refine
 
 
 class AlignmentError(Exception):
@@ -42,6 +43,9 @@ class Translator(Agent):
         # None/空時 system prompt byte 相同（既有測試不破）。
         if nlp_annotations:
             system += "\n" + prompts.NLP_ANNOTATION_RULE
+        # F2：源文含内联 <X-NER> 标注时，附加内联标注理解规则（与 T09 互斥）。
+        elif any("<X-NER" in s for s in sources):
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render(
             "translator_user",
             src=self.src,
@@ -68,7 +72,8 @@ class Translator(Agent):
             raise AlignmentError(f"译文数量不匹配：期望 {n} 段，实际 {len(items)} 段")
         if any(not isinstance(item, str) or not item.strip() for item in items):
             raise AlignmentError("模型返回了空译文或非字符串译文")
-        return items
+        # F2：强制剥离译文里残留的内联 NER 标签（泄漏安全网），保持纯中文译文。
+        return [refine.strip_inline_ner(item) for item in items]
 
     def _translate_one(
         self,
