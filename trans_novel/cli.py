@@ -320,7 +320,7 @@ def _parse_idx(idx: str) -> tuple[int, int, int]:
 
 
 def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
-    """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed）。
+    """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed,extra）。
 
     每行 = 一個錯切出現（主上裁示 B）。fix-nlp（reviewed=true）與
     ``lexicon --side new``（reviewed=false）共用同一檔。
@@ -328,7 +328,7 @@ def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
     import csv as _csv
 
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fieldnames = ["chapter", "segment", "occurrence", "surface", "label", "reviewed"]
+    fieldnames = ["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"]
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = _csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
@@ -1055,6 +1055,7 @@ def _fix_nlp_impl(
     tok: str | None,
     split: str | None,
     pos: str | None,
+    extra: str | None = None,
 ) -> None:
     """人工 NER/tok/pos 修正（A2 重造）：``--idx`` 定位 + ``--to/--tag`` 掃描。
 
@@ -1135,6 +1136,7 @@ def _fix_nlp_impl(
             store, tok_mode=tok_mode, term=term, split=split, tag=tag, pos_mode=pos_mode
         )
         return
+    extra_arg = extra.strip() if extra is not None else None
     _fix_nlp_ner(
         store,
         ch=ch,
@@ -1142,6 +1144,7 @@ def _fix_nlp_impl(
         tok_n=tok_n,
         surface=term,
         label=tag.strip(),
+        extra=extra_arg,
     )
 
 
@@ -1203,6 +1206,7 @@ def _fix_nlp_ner(
     tok_n: int,
     surface: str,
     label: str,
+    extra: str | None = None,
 ) -> None:
     """NER 通道（A2）：錨定位 + 全書錯切型態掃描 → manual dict ner 段 + csv。
 
@@ -1288,6 +1292,7 @@ def _fix_nlp_ner(
         written: list[dict] = []
         unchanged = 0
         conflicts = 0
+        csv_rows: list[dict] = []
         for variant in variants:
             tokens = variant["tokens"]
             tags = refine.bmeso_tags_for_surface(label, len(tokens))
@@ -1310,9 +1315,27 @@ def _fix_nlp_ner(
                     # join!=source 跳過（2026-08-16 復審發現）。
                     if variant.get("is_partial") and "surface_offset" not in prior:
                         prior["surface_offset"] = variant["surface_offset"]
+                    # P1-1：merge 路徑同步 extra——None=不修改既有條目；
+                    # ""=明確清空；其餘=更新為新值。CSV 必須與 dict 最終狀態一致。
+                    if extra is not None:
+                        prior["extra"] = extra
                     unchanged += 1
+                    final_extra = extra if extra is not None else (prior.get("extra") or "")
                 else:
                     conflicts += 1  # manual-over-generated：保留既有（人工白名單為最高權威）
+                    final_extra = prior.get("extra") or ""
+                for occ in variant["occurrences"]:
+                    csv_rows.append(
+                        {
+                            "chapter": occ["chapter"],
+                            "segment": occ["segment"],
+                            "occurrence": occ["occurrence"],
+                            "surface": surface,
+                            "label": label,
+                            "reviewed": True,
+                            "extra": final_extra,
+                        }
+                    )
                 continue
             entry = {
                 "tokens": tokens,
@@ -1320,6 +1343,9 @@ def _fix_nlp_ner(
                 "surface": surface,
                 "label": label,
                 "occurrences": variant["occurrences"],
+                # extra 為 None 時寫 ""（保持 entry shape 穩定，渲染端
+                # entry.get("extra") or "" 不受影響）。
+                "extra": extra if extra is not None else "",
             }
             # partial 型態（段級 join != source 錯切段，如エピローグ標題缺
             # 結尾 【】）→ 帶 surface_offset = render-only entry（不進 HanLP
@@ -1333,22 +1359,23 @@ def _fix_nlp_ner(
             manual["ner"] = list(manual["ner"] or []) + [entry]
             by_key[key] = entry
             written.append(entry)
+            for occ in variant["occurrences"]:
+                csv_rows.append(
+                    {
+                        "chapter": occ["chapter"],
+                        "segment": occ["segment"],
+                        "occurrence": occ["occurrence"],
+                        "surface": surface,
+                        "label": label,
+                        "reviewed": True,
+                        "extra": entry["extra"],
+                    }
+                )
         ledger.write_manual_dicts(manual_path, manual)
-    _write_ner_candidates_csv(
-        os.path.join(store.run_dir, "ner_candidates.csv"),
-        [
-            {
-                "chapter": occ["chapter"],
-                "segment": occ["segment"],
-                "occurrence": occ["occurrence"],
-                "surface": surface,
-                "label": label,
-                "reviewed": True,
-            }
-            for variant in variants
-            for occ in variant["occurrences"]
-        ],
-    )
+        _write_ner_candidates_csv(
+            os.path.join(store.run_dir, "ner_candidates.csv"),
+            csv_rows,
+        )
     for entry in written:
         line = Text()
         line.append("  [ner] ", style="bold")
@@ -1759,12 +1786,20 @@ def fix_nlp(
         "--pos",
         help="pos 通道（zh/en；ja 已移除）：要標注詞性的 token（搭配 --tag）",
     ),
+    extra: str | None = typer.Option(
+        None,
+        "--extra",
+        help="NER 补充注解（自由文本，如 'full name' / 'family name;link to ...'）；仅用于渲染，不进 HanLP dict_tags。None=不修改既有条目；''=明确清空既有 extra",
+    ),
 ) -> None:
     """人工 NER/tok/pos 修正：--idx 定位 + --to/--tag 掃描，寫三通道白名單 nlp_dict.manual.json（A2 重造）。
 
     ner 通道寫入即 reviewed（reviewed SSOT = manual dict occurrences）；
     寫入後重跑 prepare-nlp --apply 注入 sidecar，再跑 apply-nlp 渲染 source_annotated。
     未審核待辦檢視改走 lexicon --side new（主上裁示 C，2026-08-17）。
+
+    ``--extra`` 語意：不指定（None）= 不修改既有條目的 extra；``--extra ""``
+    = 明確清空既有 extra；``--extra X`` = 更新為 X（含 merge 路徑的既有條目）。
     """
     _fix_nlp_impl(
         book,
@@ -1774,6 +1809,7 @@ def fix_nlp(
         tok=tok,
         split=split,
         pos=pos,
+        extra=extra,
     )
 
 
@@ -1814,9 +1850,13 @@ def apply_nlp(
     """REVIEWED NER → chapter.json source_annotated（source 直接 string replace 渲染）。
 
     讀 manual dict ner 條目（surface/label/occurrences = reviewed SSOT，
-    主上裁示 A）；tokens-join length 定位（D2）；包完整 free label
-    ``<LABEL>surface</LABEL>``（D3）；abs_off 降序逆向組裝（D5）；
-    **不覆寫 source**。舊 chapter（無 source_annotated）consumer 退化不注入。
+    主上裁示 A）；tokens-join length 定位（D2）；渲染為
+    ``<X-NER type=... attr=...>surface</X-NER>``（F1 新格式，attr 缺省省略）；
+    abs_off 降序逆向組裝（D5）。
+
+    **全面重写**：每次執行從原始 source 全量重建 source_annotated——有命中
+    的段渲染新格式，其餘所有段清空 source_annotated（主上刪除 NER 後舊標籤
+    消失，translator 回退原始 source）。**不覆寫 source**。
     """
     _apply_nlp_impl(book, chapter=chapter)
 
@@ -1860,8 +1900,9 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
         raise typer.Exit(2) from None
 
     if not entries:
-        console.print("manual dict 無 reviewed NER 條目（先 fix-nlp --idx --to --tag）——無需渲染。")
-        return
+        # 全面重写：manual dict 無 NER 條目時，所有段 source_annotated 仍須清空
+        # （主上移除全部 NER 後舊標籤必須消失，source_annotated = manual dict 的精確投影）。
+        console.print("manual dict 無 reviewed NER 條目（先 fix-nlp --idx --to --tag）——將清空所有 source_annotated。")
     targets = [chapter] if chapter is not None else indices
     total_segments = 0
     with store.lock():
@@ -1898,22 +1939,36 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
                     if abs_off is None:
                         continue  # 保真守則：join/offset 驗證任一失敗 → 跳過該 occurrence
                     surface = entry["surface"]
-                    tagged = f"<{entry['label']}>{surface}</{entry['label']}>"
+                    extra = entry.get("extra") or ""
+                    attr_part = f" attr={refine.escape_ner_attr(extra)}" if extra else ""
+                    tagged = (
+                        f"<X-NER type={refine.escape_ner_attr(entry['label'])}"
+                        f"{attr_part}>{refine.escape_ner_text(surface)}</X-NER>"
+                    )
                     per_seg.setdefault(seg_index, []).append(
                         (abs_off, abs_off + len(surface), tagged)
                     )
-            for seg_index, replacements in per_seg.items():
-                seg_obj = next((s for s in chapter_obj.segments if s.index == seg_index), None)
-                if seg_obj is None or not seg_obj.source:
+            # 全面重写：有命中的段渲染新格式；其餘所有段清空 source_annotated
+            # （主上刪除 NER 後舊標籤必須消失，translator 回退原始 source）。
+            for seg_obj in chapter_obj.segments:
+                if not seg_obj.source:
+                    seg_obj.source_annotated = None
+                    continue
+                replacements = per_seg.get(seg_obj.index)
+                if not replacements:
+                    seg_obj.source_annotated = None
                     continue
                 try:
                     rendered = refine.render_source_annotated(seg_obj.source, replacements)
                 except ValueError as error:
                     console.print(Text(f"错误：{error}", style="red"))
                     raise typer.Exit(2) from None
+                # 渲染結果等於 source（無實際標註）→ 視為無標註，清空。
                 if rendered != seg_obj.source:
                     seg_obj.source_annotated = rendered
                     total_segments += 1
+                else:
+                    seg_obj.source_annotated = None
             store.save_chapter(chapter_obj)
     console.print(
         f"[bold green]apply-nlp 完成[/]：渲染 {total_segments} 段"

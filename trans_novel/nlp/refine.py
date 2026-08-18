@@ -18,6 +18,7 @@ REDESIGN（2026-08-13）：sidecar = 只讀 raw baseline（HanLP runner 唯一
 from __future__ import annotations
 
 import re
+import xml.sax.saxutils as _saxutils
 from collections.abc import Sequence
 from datetime import datetime
 from typing import Any
@@ -43,6 +44,50 @@ _BMESO_TAG_RE = re.compile(r"^(?:O|[BMESI]-[A-Za-z0-9_:]+)$")
 #: 實體）：target 不含任何 CJK/假名/拉丁字母 → 視為髒 token，derivation 跳過
 #: 不崩潰（「註記跳過不崩潰」，2026-08-13 審查收斂）。
 _DIRTY_TOKEN_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7afa-zA-Z]")
+
+
+def escape_ner_attr(value: str) -> str:
+    """XML 屬性值轉義（含外層引號），供直接嵌入 ``attr={escape_ner_attr(v)}``。
+
+    使用 ``xml.sax.saxutils.quoteattr``——自動選擇單/雙引號避免值內引號衝突，
+    並轉義 ``&``/``<``/``>`` 等。回傳值**已含引號**，嵌入時勿再加引號
+    （如 ``f' attr={escape_ner_attr(extra)}'`` → `` attr="full name"`` 或
+    `` attr='a"b'``）。
+    """
+    return _saxutils.quoteattr(value)
+
+
+#: 内联 NER 标注标签（apply-nlp 写入 segment.source_annotated，F1/F2）。
+#: 形如 ``<X-NER type="LABEL" attr="EXTRA">SURFACE</X-NER>``；attr 可缺省。
+_XNER_RE = re.compile(r"<X-NER[^>]*>([^<]*)</X-NER>")
+#: 残留裸标签（模型可能输出未闭合的 ``<X-NER ...>``）。
+_XNER_BARE_RE = re.compile(r"<X-NER[^>]*>")
+#: 残留裸闭标签（模型可能输出残缺的 ``</X-NER>``，或嵌套处理后留下的孤立闭标签）。
+_XNER_CLOSE_RE = re.compile(r"</X-NER\s*>")
+
+
+def strip_inline_ner(text: str) -> str:
+    """剥除译文里残留的内联 NER 标注标签，保留实体本名（inner text）。
+
+    用于 F2 泄漏安全网：源文（输入）含 ``<X-NER>`` 标注，但译文（输出）必须是
+    纯中文、不含标签。模型偶尔会把标签照抄进译文，此函数强制剥离。
+
+    - 完整 ``<X-NER ...>inner</X-NER>`` → ``inner``（inner 已 escape，不含原始 ``<``）。
+    - 残留未闭合 ``<X-NER ...>`` → 直接删除（防模型输出残缺开标签）。
+    - 残留未配对 ``</X-NER>`` → 直接删除（防模型输出残缺闭标签，或嵌套处理后
+      留下的孤立闭标签，如 ``<X-NER A><X-NER B>甲</X-NER></X-NER>`` 最终只剩
+      ``甲``）。
+    - 不影响正常中文（仅匹配 ``<X-NER`` 前缀）。
+    """
+    text = _XNER_RE.sub(r"\1", text)
+    text = _XNER_BARE_RE.sub("", text)
+    text = _XNER_CLOSE_RE.sub("", text)
+    return text
+
+
+def escape_ner_text(value: str) -> str:
+    """XML 文字內容轉義（``&``/``<``/``>``），用於 ``<X-NER>...</X-NER>`` 的實體內文。"""
+    return _saxutils.escape(value)
 
 
 def is_valid_ner_tag(tag: str) -> bool:

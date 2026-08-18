@@ -1056,12 +1056,12 @@ class TestSegmentSourceAnnotatedRoundTrip(unittest.TestCase):
         seg = Segment(
             index=0,
             source="羽根田先生。",
-            source_annotated="<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+            source_annotated='<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。',
         )
         data = seg.to_dict()
         self.assertEqual(
             data["source_annotated"],
-            "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+            '<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。',
         )
         self.assertEqual(data["source"], "羽根田先生。")
 
@@ -1070,10 +1070,10 @@ class TestSegmentSourceAnnotatedRoundTrip(unittest.TestCase):
             {
                 "index": 0,
                 "source": "羽根田先生。",
-                "source_annotated": "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+                "source_annotated": '<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。',
             }
         )
-        self.assertEqual(seg.source_annotated, "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。")
+        self.assertEqual(seg.source_annotated, '<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。')
 
     def test_chapter_round_trip_via_runstore(self):
         from trans_novel.pipeline.runstore import RunStore
@@ -1086,7 +1086,7 @@ class TestSegmentSourceAnnotatedRoundTrip(unittest.TestCase):
                     Segment(
                         index=0,
                         source="羽根田先生。",
-                        source_annotated="<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。",
+                        source_annotated='<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。',
                     ),
                     Segment(index=1, source="普通段。"),
                 ],
@@ -1094,7 +1094,7 @@ class TestSegmentSourceAnnotatedRoundTrip(unittest.TestCase):
             store.save_chapter(chapter)
             loaded = store.load_chapter(0)
         self.assertEqual(loaded.segments[0].source, "羽根田先生。")
-        self.assertEqual(loaded.segments[0].source_annotated, "<PERSON:FEMALE>羽根田</PERSON:FEMALE>先生。")
+        self.assertEqual(loaded.segments[0].source_annotated, '<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生。')
         self.assertIsNone(loaded.segments[1].source_annotated)
 
     def test_default_none(self):

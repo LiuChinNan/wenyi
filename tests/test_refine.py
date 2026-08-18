@@ -20,6 +20,7 @@ from trans_novel.nlp.refine import (
     RefineOutputError,
     annotate_text_indices,
     apply_fixes,
+    strip_inline_ner,
 )
 
 
@@ -665,6 +666,57 @@ class TestApplyFixes(unittest.TestCase):
         self.assertEqual(applied, [])
         self.assertEqual(corrections["pos"], [])
 
+
+class TestStripInlineNer(unittest.TestCase):
+    """F2 泄漏安全网：译文残留 <X-NER> 标签须剥净，保留实体本名。"""
+
+    def test_strips_complete_tag_keeps_inner(self):
+        out = '<X-NER type="PERSON:FEMALE" attr="女主">羽根田</X-NER>先生走了進來。'
+        self.assertEqual(strip_inline_ner(out), "羽根田先生走了進來。")
+
+    def test_strips_tag_without_attr(self):
+        out = '他看著<X-NER type="BODY">肉棒</X-NER>。'
+        self.assertEqual(strip_inline_ner(out), "他看著肉棒。")
+
+    def test_strips_multiple_tags(self):
+        out = (
+            '<X-NER type="PERSON">波多江</X-NER>與'
+            '<X-NER type="PERSON">羽根田</X-NER>相遇。'
+        )
+        self.assertEqual(strip_inline_ner(out), "波多江與羽根田相遇。")
+
+    def test_strips_bare_unclosed_tag(self):
+        out = '殘留<X-NER type="PERSON:FEMALE" attr="女主">標籤文本。'
+        self.assertEqual(strip_inline_ner(out), "殘留標籤文本。")
+
+    def test_pure_chinese_untouched(self):
+        out = "羽根田先生走了進來，這是純中文譯文。"
+        self.assertEqual(strip_inline_ner(out), out)
+
+    def test_inner_escaped_angle_bracket_safe(self):
+        # inner text 經 escape_ner_text 轉義，不含原始 <；strip 不誤傷。
+        out = '<X-NER type="PERSON">a&lt;b</X-NER>'
+        self.assertEqual(strip_inline_ner(out), "a&lt;b")
+
+    def test_strips_bare_close_tag(self):
+        # P1-3：裸闭标签（模型输出残缺）须删除。
+        self.assertEqual(strip_inline_ner("甲</X-NER>"), "甲")
+        self.assertEqual(strip_inline_ner("</X-NER>"), "")
+
+    def test_strips_nested_residual_close_tag(self):
+        # P1-3：嵌套处理后残留的孤立闭标签须删除，最终无任何标签残留。
+        out = "<X-NER A><X-NER B>甲</X-NER></X-NER>"
+        self.assertEqual(strip_inline_ner(out), "甲")
+
+    def test_complete_tag_unchanged(self):
+        # 完整对保留 inner text，行为不变。
+        out = '<X-NER type="P">甲</X-NER>'
+        self.assertEqual(strip_inline_ner(out), "甲")
+
+    def test_pure_chinese_untouched_extra(self):
+        # 正常中文不受影响。
+        out = "甲さんは乙です"
+        self.assertEqual(strip_inline_ner(out), out)
 
 
 if __name__ == "__main__":
