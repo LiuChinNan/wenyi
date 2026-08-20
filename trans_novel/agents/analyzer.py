@@ -17,7 +17,20 @@ from .base import Agent
 _MAX_TERM_LEN = 64
 
 # 逐章证据 schema 字段（非 schema 字段一律丢弃，防模型注入无关数据）。
-_CHARACTER_FIELDS = ("source", "target", "reading", "gender", "note")
+# 含主上自调的 sexual/illustrate_reference 巢状字段——须保留，勿删减。
+_CHARACTER_FIELDS = (
+    "source",
+    "target",
+    "reading",
+    "gender",
+    "note",
+    "human",
+    "age",
+    "sexual_excitation_cues",
+    "sexual_inhibition_cues",
+    "sexual_desire_and_arousal",
+    "illustrate_reference",
+)
 _TERM_FIELDS = ("source", "target", "reading", "type", "note")
 
 
@@ -35,8 +48,12 @@ def _has_control_char(text: str) -> bool:
     return any(unicodedata.category(ch) == "Cc" for ch in text)
 
 
-def _clean_field(value: Any) -> str:
-    """把模型字段规整为文本；非标量值回退空串。"""
+def _clean_field(value: Any) -> Any:
+    """把模型字段规整为文本；嵌套 dict/list 保留原样（sexual/illustrate_reference 巢状）；非标量标量回退空串。"""
+    if isinstance(value, dict):
+        return {k: _clean_field(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean_field(v) for v in value]
     if isinstance(value, str):
         return value.strip()
     if isinstance(value, (int, float)) and not isinstance(value, bool):
@@ -44,13 +61,35 @@ def _clean_field(value: Any) -> str:
     return ""
 
 
-def _valid_claim(source: str, fields: list[str], source_text: str) -> bool:
-    """准入判定：source 须命中章源文；所有文本字段无控制字符、不超长。"""
+def _valid_claim(source: str, fields: list[Any], source_text: str) -> bool:
+    """准入判定：source 须命中章源文；所有**字符串**字段无控制字符、不超长。
+
+    巢状 dict/list 字段（sexual_desire_and_arousal / illustrate_reference）递归校验
+    其字符串值，不因长度 >64 丢弃（那是给插画师的自由文本，非 SSOT 身份字段）。
+    """
     if not source or not source_matches_text(source, source_text):
         return False
     for field in fields:
-        if _has_control_char(field) or len(field) > _MAX_TERM_LEN:
-            return False
+        if isinstance(field, str):
+            if _has_control_char(field) or len(field) > _MAX_TERM_LEN:
+                return False
+        elif isinstance(field, dict):
+            if not _valid_claim_recursive(field):
+                return False
+        elif isinstance(field, list):
+            if not _valid_claim_recursive(field):
+                return False
+    return True
+
+
+def _valid_claim_recursive(value: Any) -> bool:
+    """递归校验巢状结构：字符串值无控制字符即可（不设长度上限）。"""
+    if isinstance(value, str):
+        return not _has_control_char(value)
+    if isinstance(value, dict):
+        return all(_valid_claim_recursive(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_valid_claim_recursive(v) for v in value)
     return True
 
 

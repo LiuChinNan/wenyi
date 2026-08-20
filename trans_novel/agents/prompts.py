@@ -387,10 +387,18 @@ _ANALYZER_IDENTITY = (
 )
 
 # 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
-# 两行，含完整 note 约束：自称/口癖/敬语习惯/精準鑑別度；书级与逐章共用同一 schema）。
+# 两行，含完整 note 约束：自称/口癖/敬语习惯/精準鑑別度；书级与逐章共用同一 schema。
+# 含主上自调的 Sexual Script Theory（sexual_excitation/inhibition/desire_and_arousal）
+# 与给插画师的 illustrate_reference 巢状字段——一字不丢，勿再删减。
 _ANALYZER_ENTITY_FIELDS = (
     '  "characters": [{"source":"原文名", "reading":"读音(可空)", '
     '"target":"建议$tgt_label译名", "gender":"男/女/未知", '
+    '"human": "種族/人類/日本人", '
+    '"age": "設定年齡與人類感知外觀年齡", '
+    '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
+    '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
+    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
+    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部特徵/足部尺寸與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸與特徵", "accessories": "配件列表", }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],\n'
     '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]'
 )
