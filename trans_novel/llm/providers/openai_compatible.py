@@ -44,6 +44,8 @@ def _reasoning_body(
         extra_body["reasoning"] = (
             {"effort": options.reasoning_effort} if options.thinking else {"enabled": False}
         )
+    elif reasoning_style == "qwen":
+        extra_body["chat_template_kwargs"] = {"enable_thinking": options.thinking}
     return kwargs, extra_body
 
 

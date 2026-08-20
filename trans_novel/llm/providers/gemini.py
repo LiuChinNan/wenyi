@@ -223,8 +223,10 @@ class GeminiClient(LLMClient):
         if json_mode:
             config_kwargs["response_mime_type"] = "application/json"
 
-        # max_output_tokens 处理
-        effective_max_tokens = max_tokens or tier_config.options.max_output_tokens
+        # max_output_tokens 处理：显式传入 → 全局默认 → tier 配置 → 服务端默认
+        effective_max_tokens = (
+            max_tokens or self.cfg.max_tokens or tier_config.options.max_output_tokens
+        )
         if effective_max_tokens is not None:
             config_kwargs["max_output_tokens"] = effective_max_tokens
 

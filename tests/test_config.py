@@ -107,6 +107,35 @@ class TestConfigFileCreation(unittest.TestCase):
 
         self.assertEqual(cfg.llm.reasoning_style, "deepseek")
 
+    def test_qwen_reasoning_style_is_valid(self):
+        cfg = Config.from_dict(
+            {
+                "llm": {
+                    "provider": "openai-compatible",
+                    "reasoning_style": "qwen",
+                }
+            }
+        )
+
+        self.assertEqual(cfg.llm.reasoning_style, "qwen")
+
+    def test_max_tokens_field_parsed(self):
+        cfg = Config.from_dict({"llm": {"max_tokens": 100000}})
+
+        self.assertEqual(cfg.llm.max_tokens, 100000)
+
+    def test_max_tokens_defaults_to_none(self):
+        cfg = Config.from_dict({})
+
+        self.assertIsNone(cfg.llm.max_tokens)
+
+    def test_max_tokens_rejects_non_positive(self):
+        from pydantic import ValidationError
+
+        for bad in (0, -1):
+            with self.assertRaises(ValidationError):
+                Config.from_dict({"llm": {"max_tokens": bad}})
+
 
 class TestNlpConfig(unittest.TestCase):
     def test_defaults(self):

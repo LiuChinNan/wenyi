@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from ...config import LLMConfig, TierConfig
 from ..base import LLMClient, Messages
+from ..errors import OutputTruncationError
 from ..retrying import RetryReporter, provider_retry
 from ..tiers import resolve_tier
 from ..usage import (
@@ -214,6 +215,8 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
     ) -> str:
         """按指定档位调用兼容接口，自动重试并记录标准化用量。"""
         tier_config = resolve_tier(self.tiers, tier)
+        # 显式传入优先；否则回落全局默认（None 保持服务端默认）。
+        max_tokens = max_tokens or self.cfg.max_tokens
         kwargs = self._build_request_kwargs(
             tier_config,
             messages,
@@ -236,6 +239,23 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
             response = client.chat.completions.create(**kwargs)
             sample = self._normalize_usage(getattr(response, "usage", None))
             self.usage.record(tier, sample, stage)
+            # 输出被 max_tokens 截断时，在取 content / 解析 JSON 之前拦截，
+            # 避免截断 JSON 被宽容"修复"成少项数组（配置问题，不重试）。
+            finish_reason = getattr(response.choices[0], "finish_reason", None)
+            if finish_reason == "length":
+                completion_tokens = sample.completion_tokens if sample else 0
+                self._emit_event(
+                    "llm_truncated",
+                    stage=stage,
+                    tier=tier,
+                    finish_reason="length",
+                    completion_tokens=completion_tokens,
+                )
+                raise OutputTruncationError(
+                    stage=stage,
+                    tier=tier,
+                    completion_tokens=completion_tokens,
+                )
             return response.choices[0].message.content or ""
 
         return _call()

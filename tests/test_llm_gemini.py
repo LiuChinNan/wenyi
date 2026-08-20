@@ -260,6 +260,34 @@ def test_gemini_client_json_mode():
     assert config_arg.get("response_mime_type") == "application/json"
 
 
+def test_gemini_client_global_max_tokens_fallback():
+    """全局 llm.max_tokens 在显式值缺省时生效（显式值仍优先）。"""
+    cfg = LLMConfig(
+        provider="gemini",
+        api_key_env="TEST_GEMINI_KEY",
+        max_tokens=100000,
+        tiers={"strong": TierConfig(model="gemini-3.6-flash")},
+    )
+    mock_client_instance = MagicMock()
+    mock_client_instance.models.generate_content.return_value = SimpleNamespace(
+        text="ok",
+        candidates=[SimpleNamespace(finish_reason="STOP")],
+        usage_metadata=None,
+    )
+    client = GeminiClient(cfg)
+    client._client = mock_client_instance
+
+    # 显式值缺省 → 回落全局默认
+    client.complete([{"role": "user", "content": "test"}])
+    config_arg = mock_client_instance.models.generate_content.call_args.kwargs["config"]
+    assert config_arg.get("max_output_tokens") == 100000
+
+    # 显式值仍优先
+    client.complete([{"role": "user", "content": "test"}], max_tokens=500)
+    config_arg = mock_client_instance.models.generate_content.call_args.kwargs["config"]
+    assert config_arg.get("max_output_tokens") == 500
+
+
 def test_gemini_client_safety_block():
     """测试安全策略拦截捕获。"""
     cfg = LLMConfig(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from trans_novel.llm.json_parser import parse_json_loose, parse_json_result
@@ -286,6 +287,11 @@ class TestProviderRequestKwargs(unittest.TestCase):
             self.messages,
             reasoning_style="openrouter",
         )
+        qwen = build_request_kwargs(
+            tier,
+            self.messages,
+            reasoning_style="qwen",
+        )
 
         self.assertEqual(deepseek["reasoning_effort"], "medium")
         self.assertEqual(
@@ -304,6 +310,10 @@ class TestProviderRequestKwargs(unittest.TestCase):
                 "reasoning": {"effort": "medium"},
                 "thinking": {"budget": 8192},
             },
+        )
+        self.assertEqual(
+            qwen["extra_body"]["chat_template_kwargs"],
+            {"enable_thinking": True},
         )
 
     def test_generic_compatible_endpoint_explicitly_disables_reasoning(self):
@@ -341,6 +351,14 @@ class TestProviderRequestKwargs(unittest.TestCase):
                 reasoning_style="openrouter",
             )["extra_body"],
             {"reasoning": {"enabled": False}},
+        )
+        self.assertEqual(
+            build_request_kwargs(
+                tier,
+                self.messages,
+                reasoning_style="qwen",
+            )["extra_body"],
+            {"chat_template_kwargs": {"enable_thinking": False}},
         )
 
     def test_generic_compatible_endpoint_can_only_use_raw_overrides(self):
@@ -467,6 +485,141 @@ class TestProviderFactory(unittest.TestCase):
         self.assertEqual(compatible.reasoning_style, "deepseek")
         self.assertEqual(ollama.reasoning_style, "openai")
         self.assertEqual(vllm.reasoning_style, "openrouter")
+
+
+class TestOutputTruncationDetection(unittest.TestCase):
+    """截断检测：finish_reason=length → 抛 OutputTruncationError + 事件，不进 json 解析。"""
+
+    def _client(self, cfg_max_tokens=None):
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleClient,
+        )
+
+        llm = {
+            "provider": "openai-compatible",
+            "base_url": "https://example.test/v1",
+            "tiers": {"strong": {"model": "m"}},
+        }
+        if cfg_max_tokens is not None:
+            llm["max_tokens"] = cfg_max_tokens
+        cfg = Config.from_dict({"llm": llm})
+        return OpenAICompatibleClient(cfg.llm)
+
+    def _fake_response(self, finish_reason="length", completion_tokens=8192):
+        usage = SimpleNamespace(
+            prompt_tokens=100,
+            completion_tokens=completion_tokens,
+            total_tokens=100 + completion_tokens,
+        )
+        choice = SimpleNamespace(
+            finish_reason=finish_reason,
+            message=SimpleNamespace(content='{"a": 1}'),
+        )
+        return SimpleNamespace(choices=[choice], usage=usage)
+
+    def _fake_sdk(self, response):
+        class _Completions:
+            def create(self, **kwargs):
+                return response
+
+        return SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
+
+    def test_truncated_raises_and_emits_event_and_skips_json_repair(self):
+        from trans_novel.llm.errors import OutputTruncationError
+
+        client = self._client()
+        events = []
+        client.set_event_sink(lambda event, **data: events.append((event, data)))
+        fake_sdk = self._fake_sdk(self._fake_response())
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with patch(
+                "trans_novel.llm.base.parse_json_loose",
+                side_effect=AssertionError("截断应在 json 解析前被拦截"),
+            ):
+                with self.assertRaises(OutputTruncationError) as ctx:
+                    client.complete_json(
+                        [{"role": "user", "content": "x"}],
+                        tier="strong",
+                        stage="Polisher",
+                    )
+
+        self.assertEqual(ctx.exception.reason, "output_truncated")
+        self.assertEqual(ctx.exception.completion_tokens, 8192)
+        self.assertIn("max_tokens", str(ctx.exception))
+        self.assertIn("output_truncated", str(ctx.exception))
+        self.assertTrue(
+            any(event == "llm_truncated" for event, _ in events),
+            "截断时应发出 llm_truncated 事件",
+        )
+        truncated = next(data for event, data in events if event == "llm_truncated")
+        self.assertEqual(truncated["stage"], "Polisher")
+        self.assertEqual(truncated["tier"], "strong")
+        self.assertEqual(truncated["finish_reason"], "length")
+        self.assertEqual(truncated["completion_tokens"], 8192)
+
+    def test_truncation_is_not_retried(self):
+        from trans_novel.llm.errors import OutputTruncationError
+
+        client = self._client()
+        fake_sdk = self._fake_sdk(self._fake_response())
+        calls = {"n": 0}
+        original_create = fake_sdk.chat.completions.create
+
+        def counting_create(**kwargs):
+            calls["n"] += 1
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = counting_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with self.assertRaises(OutputTruncationError):
+                client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(calls["n"], 1, "截断是配置问题，不应重试")
+
+    def test_non_truncated_returns_content(self):
+        client = self._client()
+        fake_sdk = self._fake_sdk(self._fake_response(finish_reason="stop"))
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, '{"a": 1}')
+
+    def test_max_tokens_falls_back_to_global_default(self):
+        client = self._client(cfg_max_tokens=100000)
+        captured = {}
+        response = self._fake_response(finish_reason="stop")
+        fake_sdk = self._fake_sdk(response)
+        original_create = fake_sdk.chat.completions.create
+
+        def capturing_create(**kwargs):
+            captured.update(kwargs)
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = capturing_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(captured["max_tokens"], 100000)
+
+    def test_explicit_max_tokens_takes_priority_over_global(self):
+        client = self._client(cfg_max_tokens=100000)
+        captured = {}
+        response = self._fake_response(finish_reason="stop")
+        fake_sdk = self._fake_sdk(response)
+        original_create = fake_sdk.chat.completions.create
+
+        def capturing_create(**kwargs):
+            captured.update(kwargs)
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = capturing_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            client.complete(
+                [{"role": "user", "content": "x"}],
+                max_tokens=100,
+            )
+
+        self.assertEqual(captured["max_tokens"], 100)
 
 
 if __name__ == "__main__":

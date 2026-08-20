@@ -115,7 +115,7 @@ class TierConfig(BaseModel):
     options: dict[str, Any] = Field(default_factory=dict)
 
 
-ReasoningStyle = Literal["none", "deepseek", "openai", "openrouter"]
+ReasoningStyle = Literal["none", "deepseek", "openai", "openrouter", "qwen"]
 
 
 class LLMConfig(BaseModel):
@@ -125,6 +125,9 @@ class LLMConfig(BaseModel):
     reasoning_style: ReasoningStyle = "none"
     timeout: int = 600
     max_retries: int = 4
+    # 全局输出上限（token）；None = 交给服务端默认。显式传入 complete() 的
+    # max_tokens 优先于此值。
+    max_tokens: int | None = Field(default=None, ge=1)
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
 
 
@@ -298,6 +301,7 @@ class Config(BaseModel):
             reasoning_style=llm_raw.get("reasoning_style", "none"),
             timeout=llm_raw.get("timeout", 600),
             max_retries=llm_raw.get("max_retries", 4),
+            max_tokens=llm_raw.get("max_tokens"),
             tiers=tiers,
         )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})

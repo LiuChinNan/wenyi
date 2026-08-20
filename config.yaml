@@ -4,18 +4,16 @@ language:
 llm:
   provider: openai-compatible
   base_url: http://localhost:18001/v1
-  api_key_env: EXAMPLE_API_KEY
-  # deepseek | openai | openrouter | none
-  reasoning_style: deepseek
+  api_key_env: API_KEY
+  # deepseek | openai | openrouter | qwen | none
+  reasoning_style: qwen
+  max_tokens: 100000
   tiers:
     strong:
       model: Qwen3.5-27B
       options:
         thinking: true
         reasoning_effort: high
-        request_overrides:
-          thinking:
-            budget: 8192
 pipeline:
   review: true
   polish: true
