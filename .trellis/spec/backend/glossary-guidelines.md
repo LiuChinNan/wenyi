@@ -824,12 +824,128 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
   --token-index`）**：A2 已改 `--idx <章>/<段>/<token>` + `--to/--tag`；
   待辦檢視用 `lexicon --side new`（2026-08-17 取代 `--list-new`）；
   ja tok/pos 通道已移除（A2-4）。
-- **吃 book 參數的命令只用 `_resolve_book_store`（目錄名契約）**：lexicon 初版
+- **吃 book 參數的命令契約 = 源檔路徑（2026-08-18 對齊）**：lexicon 初版
   實作吃 `state/<目錄名>` 直查，主上傳 epub 檔名（glob 展開）→ 誤報「尚無
-  進度」（2026-08-17 實錘）。**全 repo 統一彈性雙契約**（主上 2026-08-17
+  進度」（2026-08-17 實錘）。**全 repo 統一源檔路徑契約**（主上 2026-08-18
   指令：工作流必然用 epub 檔名跑，同樣工作流）——lexicon/fix-nlp/apply-nlp
-  三命令共用 `_resolve_book_store_flexible`（cli.py:275-305）：先
-  `_resolve_book_store`（目錄名），`exists()` False 且 `os.path.isfile(book)`
-  → `_runstore_for`（epub 源文件路徑，與 prepare-nlp/nlp-util 一致）；
-  `""`/`.`/`..` 路徑逃逸維持 ValueError → Exit 2。**新命令一律沿用此 helper**，
-  勿只用 `_resolve_book_store`。
+  三命令 book 參數一律走 `_runstore_for`（cli.py:231-240）：`_require_input_file`
+  驗證檔案存在（不存在 → Exit 1「输入文件不存在」），epub → `slugify(title)`
+   目錄，與 prepare-nlp/nlp-util 一致；`""`/`.`/`..` 非檔案 → 同樣「输入文件
+  不存在」Exit 1（路徑逃逸自然被拒）。**新命令一律沿用此契約**。
+
+---
+
+## 7. prepare 逐章證據管線 + glossary provenance（2026-08-20，三階段證據管線）
+
+> 本節記錄 `prepare` 的逐章證據管線如何把「逐章分析」彙總成「書級 scope」並
+> 回寫 glossary.db，以及 PROVISIONAL/FINAL/manual 的 provenance 語意。這是
+> 跨層契約（orchestrator → analyzer → store），改動前必讀。
+
+### 7.1 Scope / Trigger
+
+- **問題**：舊 `prepare` 只用 3 點抽樣（首/中/尾章各 2800 chars）做全書
+  style/角色/術語分析，抽樣外章節分散出現的角色/術語永遠漏掉。
+- **目標模型**：三階段證據管線——
+  1. **抽樣熱身**（Phase 1，不變）：3 點抽樣 → `Analyzer.analyze`（strong tier）
+     → `seed_glossary(final=False)` 寫 **PROVISIONAL** 佔位 + `analysis.json`
+     draft。**抽樣輸出不再是最終書級 scope**。
+  2. **逐章 map**（Phase 2，`_map_chapter_evidence`）：每章並行產出
+     digest（fast tier，`Synopsizer.digest_chapter`）+ scope（cheap tier，
+     `Analyzer.analyze_chapter`），落 `chapter.meta`。
+  3. **書級 reduce**（Phase 3，`_reduce_chapter_evidence`）：純 Python 合併
+     （零 LLM）→ 覆寫 `analysis.json` + `seed_glossary(final=True)` 重 seed
+     glossary（FINAL 覆寫 PROVISIONAL，不覆寫 manual/approved）。
+
+### 7.2 Signatures
+
+```python
+# trans_novel/agents/analyzer.py
+def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]
+    """逐章证据准入闸（纯函数，零 LLM）。丢弃捏造 source / 控制字符 /
+    超长 / 非 schema 字段；绝不崩溃、绝不静默截断、绝不写入无效数据。
+    仅保留 characters/terms/style_note 三个 schema 字段。"""
+
+def analyze_chapter(self, source_text: str, book_brief: str) -> dict[str, Any]
+    """逐章分析（cheap tier）。失败回退 {}（_ask_json default={}）。"""
+
+def seed_glossary(self, store, analysis, *, final: bool = False) -> int
+    """final=False（抽样热热身）→ status='provisional', first_chapter=0。
+    final=True（书级汇总）→ 逐条读 entry 自带 first_chapter，经
+    upsert_term(replace_provisional=True) 覆写 PROVISIONAL 占位。"""
+
+# trans_novel/glossary/store.py
+def upsert_term(self, term, chapter=None, *, replace_provisional=False) -> str
+    """返回 'inserted'|'unchanged'|'conflict'|'replaced'。
+    replace_provisional=True：仅当既有条目 status='provisional' 才全量覆写
+    target/reading/gender/aliases/first_chapter/note 并转 status='ok'；
+    对 status=ok/conflict 的 manual/approved 条目绝不覆写 target——不同则记冲突。"""
+
+# trans_novel/pipeline/orchestrator.py
+def _map_chapter_evidence(self, loaded, chapters, store, progress=None)
+def _map_one_chapter_evidence(self, src, book_brief, need_digest) -> tuple[str, dict]
+def _reduce_chapter_evidence(loaded, chapters) -> dict
+    """纯 Python 合并（零 LLM）。返回 {characters, terms, style_notes}。"""
+```
+
+### 7.3 Contracts（chapter.meta 資料模型）
+
+- **digest 存 `meta["source_digest"]`**（既有穩定欄位，**不動**——主上裁示 B：
+  不為「單一 key」抽象去搬動既有被消費的欄位）。
+- **逐章分析存 `meta["chapter_analysis"]`**（新欄位）：
+  ```json
+  {
+    "characters": [{"source","target","reading","gender","note"}],
+    "terms": [{"source","target","reading","type","note"}],
+    "style_note": ""
+  }
+  ```
+- **書級 scope 存 `analysis.json`**：`characters` / `terms` / `style_notes`。
+- **glossary.db `status`**：`provisional`（抽樣熱身佔位）/ `ok`（FINAL 或
+  manual/approved）/ `conflict`（target 分歧）。
+- **冪等**：`_map_chapter_evidence` 對已有 `chapter_analysis` 的章跳過
+  （不重複消費 LLM）；digest 已有 `source_digest` 則跳過。
+
+### 7.4 Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `analyze_chapter` LLM 失敗 | 回退 `{}`，不中斷管線（Agent 契約） |
+| `normalize_chapter_evidence` 遇非 dict | 回 `{}` |
+| source 未出現於章源文（捏造實體） | 該 claim 丟棄（不寫入） |
+| 任一字符串欄位含控制字符（Cc） | 該 claim 丟棄 |
+| source/target 長度 >64 | 該 claim 丟棄 |
+| 非 schema 欄位 | 丟棄 |
+| 既有條目 status=provisional + replace_provisional | 全量覆寫，status→ok，回 'replaced' |
+| 既有條目 status=ok/conflict + replace_provisional，target 不同 | 記衝突，status→conflict，回 'conflict' |
+| 既有條目 status=ok/conflict + replace_provisional，target 相同 | 不併 metadata，回 'unchanged'（sacrosanct） |
+
+### 7.5 Good / Base / Bad Cases
+
+- **Good**：書級 final 覆寫抽樣 provisional——sample target「樣本譯名」→
+  chapter target「章節譯名」，db 更新為「章節譯名」、status=ok。
+- **Base**：既有 manual/approved 條目（status=ok）不被 final 覆寫；target 分歧
+  記 conflict 而非覆寫（sacrosanct，價值排序：主上續修 100 > LLM 草稿 80）。
+- **Bad**：模型捏造 source（原文無此字）→ `normalize_chapter_evidence` 丟棄，
+  絕不進 `chapter.meta` / glossary.db。
+
+### 7.6 Tests Required（斷言點）
+
+- `normalize_chapter_evidence`：捏造 source 丟棄 / 控制字符丟棄 / 超長丟棄 /
+  合法保留；純函數零 LLM。
+- `_reduce_chapter_evidence`：同名去重、first_chapter=min、note 較長者優先、
+  gender 非空優先、空證據不崩。
+- provenance：book 只有 style_note 仍無條件覆寫 characters/terms（P0-2）；
+  final 覆寫 provisional target；manual/approved 不覆寫（記 conflict）。
+- 冪等續跑：已有 `chapter_analysis` 的章跳過，無重複 LLM 調用。
+
+### 7.7 Wrong vs Correct
+
+#### Wrong
+把 digest 折進新的 `meta["evidence"]["digest"]` dict（ora-1 P1 曾建議單一 key），
+並對既有 `source_digest` 消費者做 migration——搬動既有穩定欄位，blast radius
+大、需 migration，違反全域最小化修改原則。
+
+#### Correct
+digest 留在既有 `meta["source_digest"]` 不動；新逐章分析另存
+`meta["chapter_analysis"]`。既有消費者（cli/review/translator）讀
+`source_digest` 不需改動，新功能只加新欄位。

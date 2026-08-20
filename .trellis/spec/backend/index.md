@@ -16,7 +16,7 @@ This directory contains guidelines for backend development. Each file documents 
 |-------|-------------|--------|
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
 | [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
-| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**）、**A2 人工修正通道**（**2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + reviewed A 案 + lexicon 四組，extractor 只吃 `*_reviewed`**） | Ready |
+| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**）、**A2 人工修正通道**（**2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + reviewed A 案 + lexicon 四組，extractor 只吃 `*_reviewed`**）、**§7 prepare 逐章證據管線 + glossary provenance（2026-08-20：digest 存 `source_digest`、逐章分析存 `chapter_analysis`、PROVISIONAL/FINAL/manual 語意、`upsert_term(replace_provisional=)`）** | Ready |
 | [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes, **输出截断（finish_reason 前置拦截 + max_tokens 优先级链 + Qwen 方言 gotcha，2026-08-20）** | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
