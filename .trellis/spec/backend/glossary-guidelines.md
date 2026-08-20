@@ -961,3 +961,42 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
 digest 留在既有 `meta["source_digest"]` 不動；新逐章分析另存
 `meta["chapter_analysis"]`。既有消費者（cli/review/translator）讀
 `source_digest` 不需改動，新功能只加新欄位。
+
+### 7.8 主上自調 ANALYZER 欄位不可刪（2026-08-20 教訓，最高優先）
+
+> **教訓**：ora-1 曾把 `ANALYZER_SYSTEM` 的 `human` / `age` / `sexual_excitation_cues` /
+> `sexual_inhibition_cues` / `sexual_desire_and_arousal` / `illustrate_reference`
+> 當「無關 fields / scope creep」叫 tre-4 刪除。這些是**主上花很多時間自調的
+> Sexual Script Theory + 給插畫師的欄位**，不是 scope creep。刪除造成主上大怒、
+> 需從 opencode.db session transcript 撈回。**教訓：主上自調的 prompt 欄位是最高
+> 優先，oracle/agent 一律不得擅自刪，除非主上明示「刪」。**
+
+#### 7.8.1 Contract：共享 fragment 一字不丟
+
+- `_ANALYZER_ENTITY_FIELDS`（prompts.py）是**書級 + 逐章 ANALYZER 共用的 characters
+  schema 單一來源**。改它 → 兩者同時變。
+- 完整欄位（一字不丟，勿再刪減）：
+  `source` / `target` / `reading` / `gender` / `note` / `human` / `age` /
+  `sexual_excitation_cues` / `sexual_inhibition_cues` /
+  `sexual_desire_and_arousal`（巢狀 6 欄）/ `illustrate_reference`（巢狀給插畫師）.
+- 逐章 `ANALYZER_CHAPTER_SYSTEM` 與書級 `ANALYZER_SYSTEM` 都注入同一 fragment，
+  因此**每一章的角色分析也產出這些欄位**（主上的意圖）。
+
+#### 7.8.2 Contract：admission gate 保留巢狀欄位
+
+- `_CHARACTER_FIELDS`（analyzer.py）必須涵蓋上述全部欄位（含巢狀 dict），否則
+  `normalize_chapter_evidence` 會把主上欄位當「非 schema」丟掉。
+- `_clean_field`：巢狀 dict/list **保留原樣**（遞迴清洗），非標量標量回空串。
+- `_valid_claim`：巢狀 dict/list 只遞迴查**控制字符**，**不設長度上限**（那是
+  給插畫師的自由文本，非 SSOT 身份欄位）；僅 `source`/`target` 等身份欄位做
+  >64 長度檢查。
+
+#### 7.8.3 Wrong vs Correct
+
+#### Wrong
+oracle 說「這些欄位無 consumer、是 scope creep」→ tre-4 刪除 prompt 欄位 →
+主上精心調的 Sexual Script Theory / 插畫分析消失。
+
+#### Correct
+主上自調欄位**永不擅自刪**；保留於共享 fragment、admission gate 一併保留。
+要改 prompt 欄位 → 先問主上；主上明確說「刪」才刪。
