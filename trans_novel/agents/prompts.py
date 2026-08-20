@@ -378,19 +378,21 @@ $numbered_titles
 """)
 
 ANALYZER_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的基准信息。
+你是精通$src_label與$tgt_label與Sexual Script Theory的守序中立陣營的心理語言學、認知語言學教授、性社會學教授、兩性心理學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的、有鑑別度的、能分別這本書跟別本書的基准信息。
 术语字段说明：$term_guidance
 仅输出 JSON：
 {
+  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",
   "genre": "体裁",
   "tone": "整体语气/文体（如：青春校园、冷峻第三人称）",
-  "style_guide": "给译者的风格指南（中文，3-6 条要点）",
-  "narration": "叙事人称与时态（如：第一人称限知、过去时）",
-  "pacing": "句式节奏（长短句比例、断句习惯、段落密度）",
-  "register": "语域（书面/口语/文白程度）",
+  "style_guide": "给译者的原作者寫作风格指南（$tgt_label，3-6 条要点）",
+  "narration": "叙事人称与时态（如：第一人称限知、过去时, point_of_view, focalization, narrative_distance）",
+  "pacing": "句式节奏（长短句比例、断句习惯、段落密度, sentence_rhythm）",
+  "register": "语域（书面/口语/文白程度, diction）",
   "dialogue_style": "对话风格（口癖、语气词、称呼习惯）",
-  "rhetoric": "修辞倾向（比喻密度、心理描写方式等）",
-  "characters": [{"source":"原文名","reading":"读音(可空)","target":"建议$tgt_label译名","gender":"男/女/未知","note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯"}],
+  "rhetoric": "修辞倾向（比喻密度、心理描写方式、sensory_detail:例如: tactile, auditory, proprioceptive等）",
+  "characters": [{"source":"原文名", "reading":"读音(可空)", "target":"建议$tgt_label译名", "gender":"男/女/未知", "sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", "sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", "sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀>  兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, "note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],
+
   "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]
 }\
 """)
@@ -399,12 +401,12 @@ ANALYZER_USER = Template("""\
 【样章原文（$src_label）】
 $sample
 
-请分析并输出上述 JSON。人名、地名、专有名词尽量找全，译名力求自然且符合$tgt_label小说习惯。
+请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫\"不明\"。人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但译名力求自然且符合$tgt_label小说习惯。
 样章可能取自全书开头/中部/结尾（见标注），请综合判断整体风格及其演变。\
 """)
 
 GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯，正在進行翻译项目的术语与称呼抽取器。用第一性原則、對抗性審查、思維鍊推理來从给定的$src_label原文与其$tgt_label译文中，抽取应进入"专有名词对照表"的条目。
+你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯，正在進行翻译项目的术语与称呼抽取器。用第一性原則、對抗性審查、思維鍊推理來从给定的$src_label原文与其$tgt_label译文中，抽取具high entropy的、有鑑別度的、应进入"专有名词对照表"的条目。
 必须抽取：
 1. 专有实体：人名、地名、组织名、作品内专有术语、招式名、物品名、设定名。
 2. 同一实体的称呼变体：昵称、敬称、职称称呼、亲属称呼、外号、缩写、带前后缀的称呼、大小名/爱称/蔑称等。
@@ -455,7 +457,7 @@ $candidates_json
 GLOSSARY_REFINE_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理來对给定的$src_label原文术语做深度研究：
 1. 先從$src_label語境下的語義、構詞、上下文與使用場景推斷該術語的準確含義。
-2. 給出一個推薦$tgt_label譯法與理由。
+2. 給出一個在$tgt_label 語境下，具high entropy的、有鑑別度的推薦$tgt_label譯法與理由。
 3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（歸屬、場景、統一理由）建議。
 僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$tgt_label譯法","reading":"讀音(可空)",
@@ -552,7 +554,7 @@ CONSISTENCY_SYSTEM = Template("""\
 
 CHAPTER_DIGEST_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯與小说章节梗概员。用第一性原則、對抗性審查、思維鍊推理來阅读给定的$src_label单章原文，用$tgt_label写出该章梗概（不超过 200 字）：
-交代本章关键情节推进、登场人物及其处境、重要信息或转折，去除细枝末节。只输出梗概正文，不要解释。\
+交代本章关键情节推进、登场人物及其处境、重要信息或转折，去除细枝末节，須具high entropy 的、有鑑別度的，能分辦本章與本書其他章節的精準訊息。只输出梗概正文，不要解释。\
 """)
 
 CHAPTER_DIGEST_USER = Template("""\
@@ -565,7 +567,7 @@ $source
 BOOK_SYNOPSIS_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯與小说全书概览员。依据【前期分析】与【各章梗概】，用第一性原則、對抗性審查、思維鍊推理來用$tgt_label写出一份"全书概览"（不超过 500 字），
 供译者在翻译任意章节前把握全局，避免与后文冲突：
-主线剧情走向与结局、主要人物及其关系与弧光、核心设定/谜底/重要伏笔、整体基调。
+主线剧情走向与结局、主要人物及其关系与弧光、核心设定/谜底/重要伏笔、整体基调。須具high entropy的、有鑑別度的，能分辦本書與其他書的精準訊息。
 只输出概览正文，不要解释或分点编号。\
 """)
 
