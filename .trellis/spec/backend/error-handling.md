@@ -33,6 +33,7 @@ class MinerUTimeoutError(MinerUError):
 - `IngestError(RuntimeError)` → `MinerUError` → `MinerUTimeoutError` (`ingest/errors.py:4-13`)：用户可见的输入处理错误
 - `JsonParseError(ValueError)` (`llm/json_parser.py:12`)：模型 JSON 输出在本地修复后仍不可用
 - `AlignmentError(Exception)` (`assemble/translator.py:18`)：批量段落对齐失败
+- `OutputTruncationError(ValueError)` (`llm/errors.py:4`)：模型输出被 `max_tokens` 截断（`finish_reason=length`），`reason="output_truncated"`；**配置问题，不重试**，CLI 边界显示中文建议（增大 `llm.max_tokens` 或减小批次）
 
 ### 协议错误 (Protocol Errors)
 
@@ -61,6 +62,7 @@ class ReviewOutputError(ValueError):
 - `ReviewFixerProtocolError(ValueError)` (`agents/review_fixer.py:25`) — `invalid_issue_id` 等
 - `AnnotationAlignmentError(ValueError)` (`agents/annotation_aligner.py:40`) — `marker_count_mismatch` 等
 - `ReviewLoopProtocolError(ValueError)` (`agents/review_loop.py:26`) — `malformed_json`、`unknown_action` 等
+- `PolisherError(ValueError)` (`agents/polisher.py:20`) — `polished_mismatch`、`malformed_json`、`invalid_polished_item`、`empty_polished_item`；`reason` 保持稳定 snake_case（`polished_mismatch`），items/n 等调试细节经 `detail=` 进消息而非错误码
 
 ### 错误码约定
 
@@ -113,6 +115,62 @@ permanent_types = (
 )
 if any(isinstance(item, permanent_types) for item in chain):
     return None
+```
+
+### 输出截断 (Output Truncation)
+
+`OpenAICompatibleBaseClient._call()` 在取 `content` / 解析 JSON **之前**检查 `finish_reason`，`"length"` 时写 `llm_truncated` 事件到 `events.jsonl` 并抛 `OutputTruncationError` (`llm/providers/_openai_compatible.py:239-256`)：
+
+- **不重试**：截断是配置问题（`max_tokens` 过小 / 批次过大），重试只会重复消耗 token
+- **不静默修复**：截断 JSON 若被 `json_repair` 宽容修复成少项数组，会静默破坏等长契约（`polished_mismatch` 只在下游暴露）——必须在解析前拦截
+- `reason="output_truncated"` 供内部裁决；用户可见中文消息含 `completion_tokens` 与修复建议
+
+**max_tokens 优先级链**（OpenAI-compatible 家族 `_openai_compatible.py:219` 与 Gemini `gemini.py:227` 共用同一契约）：
+
+```
+显式 complete(max_tokens=...) → 全局 llm.max_tokens → tier 配置 max_output_tokens → 服务端默认
+```
+
+- 全局 `llm.max_tokens` 是**默认值不是上限**：显式传入始终优先（`max_tokens or cfg.max_tokens`）
+- `None` = 交给服务端默认；`Field(ge=1)` 拒绝 0/负数 (`config.py:130`)
+- 新增 provider 时必须实现同一优先级链，否则「全局」配置静默失效（Gemini 曾漏接，ora-1 审查捕获）
+
+**Qwen 方言 gotcha** (`llm/providers/openai_compatible.py:47-48`)：
+
+- `reasoning_style: "qwen"` → `extra_body["chat_template_kwargs"] = {"enable_thinking": options.thinking}`
+  （vLLM 專用原始體透傳；deepseek/openai/openrouter 各有不同方言語義，勿混用）
+- Qwen 預設 thinking 模式：**thinking tokens 計入 completion_tokens**，長思維鏈會加速撞 `max_tokens`
+  → 截斷時 `completion_tokens` 通常貼近上限，屬正常表徵而非 bug
+- vLLM 建議 `--reasoning-parser qwen3`；Qwen 系服務端只認 `chat_template_kwargs`，
+  不認 `reasoning_effort`（那是 openai/deepseek 方言）
+
+**Validation & Error Matrix**（`llm/providers/_openai_compatible.py:239-256`）：
+
+| 条件 | 行为 | 事件 |
+|------|------|------|
+| `finish_reason == "length"` | 抛 `OutputTruncationError`，不重试，`json_repair` 不被调用 | `llm_truncated`（stage/tier/finish_reason/completion_tokens） |
+| `finish_reason` 其他（stop/tool_calls） | 正常返回 `content` | — |
+| 显式 `max_tokens` 缺省 + `cfg.max_tokens` 有值 | 回落全局默认 | — |
+| `llm.max_tokens` 为 0/负数 | `ValidationError`（`Field(ge=1)`） | — |
+
+**Tests Required**（断言点，`tests/test_llm.py` TestOutputTruncationDetection / `tests/test_llm_gemini.py`）：
+
+- 截断响应 → `reason == "output_truncated"`、消息含 `output_truncated` 错误码、事件 `llm_truncated` 字段齐全
+- 截断响应 → SDK 调用次数 == 1（不重试）
+- 截断在 `json_repair` 前拦截（mock `parse_json_loose` 抛 `AssertionError`）
+- Gemini：全局 max_tokens 回落生效；显式值仍优先
+
+**Wrong vs Correct**：
+
+```python
+# Wrong：只取 content，忽略 finish_reason（截断 JSON 被 json_repair 静默修复成少项数组）
+content = response.choices[0].message.content
+items = parse_json_loose(content)   # 51 项 ≠ 52 → 下游 polished_mismatch 才暴露
+
+# Correct：解析前拦截
+if response.choices[0].finish_reason == "length":
+    raise OutputTruncationError(stage=stage, tier=tier, completion_tokens=...)
+content = response.choices[0].message.content
 ```
 
 ### 异常链
@@ -168,3 +226,5 @@ raise ValueError(
 - **在 CLI 内部捕获 `Exit`**：`typer.Exit` 应在 CLI 边界抛出，**禁止**在业务逻辑中捕获它。
 - **用英文向用户显示错误**：CLI 边界消息为中文 (`cli.py:269`)，`console.print(f"[red]错误：{error}[/]")`。
 - **引入自定义日志替代异常**：错误必须通过异常传播，**不**使用 `logging` 输出错误信息到用户。
+- **错误码里塞调试细节**：`reason` 必须是稳定 snake_case 错误码（供测试断言与内部裁决），items/n 等调试细节走 `detail=` 进消息——把细节拼进错误码会让测试断言脆弱（`polished_mismatch2, items=1, n=2` 曾破坏 4 个单测）。
+- **忽略 `finish_reason`**：截断检测必须在取 `content` / `json_repair` 修复**之前**——`finish_reason=="length"` 时截断 JSON 会被宽容修复成少项数组，静默破坏等长契约。

@@ -17,7 +17,7 @@ This directory contains guidelines for backend development. Each file documents 
 | [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
 | [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
 | [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**）、**A2 人工修正通道**（**2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + reviewed A 案 + lexicon 四組，extractor 只吃 `*_reviewed`**） | Ready |
-| [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes | Ready |
+| [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes, **输出截断（finish_reason 前置拦截 + max_tokens 优先级链 + Qwen 方言 gotcha，2026-08-20）** | Ready |
 | [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
 | [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
 | [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + **nlp-util 檢視命令（2026-08-17：`--grep` 原文子字串檢索可跨 tok 邊界 / 可重複 `--pos` case-insensitive / `--skip-reviewed` occurrence 級跳過已審核段 / EAW 對齊顯示器，取代 `--pul`）** + **段內切句移除（2026-08-17：`sentences=[source]`、EOS 整棵退役）** + **F1/F2（2026-08-18：fix-nlp `--extra` + `<X-NER type=... attr=...>` 渲染格式 + analyzer/summarizer/translator 消費 `source_annotated` inline 註標，與 T09 互斥 + `strip_inline_ner` 泄漏安全網）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
@@ -56,12 +56,13 @@ This directory contains guidelines for backend development. Each file documents 
    dict occurrences，`source_annotated` 由 `apply-nlp` 渲染不覆寫 source）；
    `*_noreview` 退待辦（`lexicon --side new` + `ner_candidates.csv`）。詳見
    `flow-diagrams.md`「JA NER 修正架構 A2」段。
-   **book 參數契約（2026-08-17，全 repo 統一彈性雙契約）**：主上工作流必然
-   用 epub 檔名跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令共用
-   `_resolve_book_store_flexible`（cli.py:275-305）：先 `_resolve_book_store`
-   （`state/<目錄名>` 直查），`exists()` False 且 `os.path.isfile(book)` →
-   `_runstore_for`（epub 源文件路徑，同 prepare-nlp/nlp-util「書參數契約非
-   資料夾」）；`""`/`.`/`..` 路徑逃逸維持 ValueError → Exit 2。新命令一律沿用。
+   **book 參數契約（2026-08-18 對齊源檔路徑）**：主上工作流必然用 epub 檔名
+   跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令 book 參數 = 源檔路徑
+   （與 prepare-nlp/nlp-util 相同「書參數契約非資料夾」），一律走
+   `_runstore_for`（cli.py:231-240）：`_require_input_file` 驗證檔案存在
+   （不存在 → Exit 1「输入文件不存在」），再從 epub metadata title / PDF 檔名
+   → slugify 推 `state/<目錄>`。`""`/`.`/`..` 非檔案 → 同樣「输入文件不存在」
+   Exit 1（路徑逃逸自然被拒）。目錄名直查契約已移除。新命令一律沿用。
    **analyzer_id 複合身分**：**五態**——① `"<mtl>"`（EOS 停用、dict 空、MTL
    整包）② +`eos:` ③ +`dict:` ④ 並存；**⑤ `phase:<tok>|<pos>|<ner>`（架構 C
    per-phase 模型，2026-08-15）**——缺省 phase 以 `-` 表示；全 null per-phase
@@ -76,8 +77,11 @@ This directory contains guidelines for backend development. Each file documents 
 3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
    `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。
 4. **確認錯誤處理**：`ValueError` 錯誤碼規格（`error_record` 脫敏 whitelist）、
-   重試僅 408/409/429/5xx + 網路/超時、Agent `_ask_json` 失敗回退預設值
-   （見 `error-handling.md`）。
+    重試僅 408/409/429/5xx + 網路/超時、Agent `_ask_json` 失敗回退預設值
+    （見 `error-handling.md`）。**輸出截斷**：`finish_reason=="length"` 必須在
+    取 content / `json_repair` 修復**之前**攔截（`llm_truncated` 事件 +
+    `OutputTruncationError`，不重試）；max_tokens 優先級鏈 = 顯式 → 全局
+    `llm.max_tokens` → tier → 服務端預設，新增 provider 必須實作同一鏈。
 5. **確認 logging 禁令**：模組層禁止 `logging.basicConfig`/`setLevel`/`addHandler`
    （見 `logging-guidelines.md`）。
 6. **確認命名與風格**：snake_case / PascalCase / `__all__`；中文 docstring
