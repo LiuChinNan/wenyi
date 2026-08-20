@@ -20,8 +20,11 @@ POLISH_MODES = ("polish", "expand", "drill")
 class PolisherError(ValueError):
     """润色模型返回了结构上不可用的输出（等长契约被破坏）。"""
 
-    def __init__(self, reason: str):
-        super().__init__(f"润色输出协议错误：{reason}")
+    def __init__(self, reason: str, *, detail: str = ""):
+        message = f"润色输出协议错误：{reason}"
+        if detail:
+            message += f"（{detail}）"
+        super().__init__(message)
         self.reason = reason
 
 
@@ -81,8 +84,12 @@ class Polisher(Agent):
             raise PolisherError("malformed_json") from error
         # 一次校验通过全部契约：等长 + 元素必须为字符串 + 去空白后非空。
         # 不做 str() 强转——null/0 等非法元素直接报错，防止把正文写坏。
-        if not isinstance(items, list) or len(items) != n:
-            raise PolisherError("polished_mismatch")
+        if not isinstance(items, list):
+            raise PolisherError("polished_mismatch", detail="items 非 list")
+        if len(items) != n:
+            raise PolisherError(
+                "polished_mismatch", detail=f"items={len(items)}, n={n}"
+            )
         for item in items:
             if not isinstance(item, str):
                 raise PolisherError("invalid_polished_item")
