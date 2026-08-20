@@ -251,60 +251,6 @@ def _apply_store_languages(config: Config, store: _ManifestStore) -> None:
         config.target_lang = target_lang
 
 
-def _resolve_book_store(config: Config, book: str) -> RunStore:
-    """校驗書目名稱 containment（P2-1）並回傳 RunStore（不 create）。
-
-    書目名拒絕 ``""``/``.``/``..`` 與路徑分隔符；resolve 後必須仍在
-    ``state_dir`` 內（``commonpath`` 比對），否則 ValueError → Exit 2。
-    實錘：``book=".."`` 可逃逸 ``state_dir``（``/tmp/t08-state/..`` resolve
-    到 ``/private/tmp``）。
-    """
-    book_name = book.strip()
-    if not book_name:
-        raise ValueError("書目名稱不可為空")
-    if book_name in (".", ".."):
-        raise ValueError("書目名稱不可為 . 或 ..（路徑逃逸）")
-    if os.path.basename(book_name) != book_name:
-        raise ValueError("書目名稱不可含路徑分隔符")
-    state_root = os.path.realpath(config.state_dir)
-    book_dir = os.path.realpath(os.path.join(config.state_dir, book_name))
-    if os.path.commonpath([book_dir, state_root]) != state_root:
-        raise ValueError("書目目錄必須位於 state 目錄內")
-    return RunStore(book_dir, create=False)
-
-
-def _resolve_book_store_flexible(config: Config, book: str) -> RunStore | None:
-    """彈性雙契約 store 解析（2026-08-17 主上實測 bug 修復，lexicon/fix-nlp 共用）。
-
-    先試目錄名直查（``_resolve_book_store``，無檔案檢查成本）；``exists()``
-    False 且 ``os.path.isfile(book)`` → 再試 epub 源文件路徑
-    （``_runstore_for``，與 prepare-nlp 契約一致——書參數契約非資料夾，
-    spec backend index「nlp-util …書參數契約非資料夾」）。兩契約皆不命中
-    → 回 None（呼叫方報「尚無進度」）。
-
-    ``_resolve_book_store`` 對含路徑分隔符 book 拋 ValueError（cli.py:266）、
-    ``_runstore_for`` 內部 ``_require_input_file`` 對不存在檔拋 typer.Exit(1)
-    （cli.py:207）——helper 內 try/except 包住兩者，讓 fallback 流程不被
-    中斷；先驗 ``os.path.isfile`` 再進 ``_runstore_for`` 避免 Exit 冒泡。
-    """
-    try:
-        candidate = _resolve_book_store(config, book)
-        if candidate.exists():
-            return candidate
-    except ValueError:
-        # 路徑逃逸（"" / "." / ".."）是參數安全錯誤，維持 Exit 2 明確拒絕；
-        # 僅含路徑分隔符（epub 路徑形式）才走 fallback。
-        if book.strip() in ("", ".", ".."):
-            raise
-        pass  # book 含路徑分隔符（epub 路徑形式）→ 走 fallback
-    if not os.path.isfile(book):
-        return None  # 非檔案 → 無需 _runstore_for（其內部 Exit 會打斷 fallback）
-    try:
-        return _runstore_for(config, book)
-    except (IngestError, ImportError, OSError, ValueError):
-        return None  # epub 解析失敗 → 維持「尚無進度」路徑
-
-
 def _parse_idx(idx: str) -> tuple[int, int, int]:
     """解析 ``--idx <章>/<段>/<token>``（0 起，A2 統一三通道）；非法拋 ValueError。"""
     parts = [part.strip() for part in idx.split("/")]
@@ -623,7 +569,8 @@ def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
     chapters = manifest.get("chapters", [])
     analysis = store.load_analysis() or {}
     digests = sum(
-        bool(store.load_chapter(item["index"]).meta.get("source_digest")) for item in chapters
+        bool(store.load_chapter(item["index"]).meta.get("source_digest"))
+        for item in chapters
     )
     console.print(
         f"[bold green]准备完成[/]：解析 {len(chapters)} 章，"
@@ -1120,9 +1067,9 @@ def _fix_nlp_impl(
     - pos 通道（zh/en；ja 移除）：``--idx ... --pos <token> --tag <POS>``；
     - 未審核待辦檢視改走 ``lexicon --side new``（主上裁示 C，2026-08-17）。
 
-    book 參數為彈性雙契約（2026-08-17 主上第二輪實錘）：先試 state 目錄名
-    直查；不存在再試 epub 源文件路徑（``_resolve_book_store_flexible``，
-    與 lexicon 共用 helper，同 prepare-nlp「書參數契約非資料夾」）。
+    book 參數契約 = 源檔路徑（與 prepare-nlp 相同，spec「書參數契約非資料夾」）：
+    吃 ``*.epub`` 等原始書檔，``_runstore_for`` 從 epub metadata title /
+    PDF 檔名推 state 目錄；不存在 → ``_require_input_file`` Exit 1。
 
     **reviewed SSOT = manual dict occurrences（主上裁示 A）**：fix-nlp 寫入
     ner 條目即 reviewed；nlp.json 形狀不改（consumer 讀取時比對）。sidecar
@@ -1131,9 +1078,9 @@ def _fix_nlp_impl(
     """
     try:
         config = _load_config()
-        # 彈性雙契約（2026-08-17 主上第二輪實錘）：先目錄名直查，不存在再試
-        # epub 源文件路徑（與 lexicon 共用 helper，spec「書參數契約非資料夾」）。
-        store = _resolve_book_store_flexible(config, book)
+        # 源檔路徑契約：_runstore_for 內部 _require_input_file 驗證檔案存在
+        # （Exit 1「输入文件不存在」），再從 epub title / PDF 檔名推 state 目錄。
+        store = _runstore_for(config, book)
         if store is None or not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)
@@ -1465,9 +1412,9 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
     行，D7 欄位）供主上 review 校正（承接 fix-nlp ``--list-new`` 職責，
     主上裁示 C，2026-08-17）。
 
-    book 參數為彈性雙契約（2026-08-17 主上實測 bug 修復）：先試 state 目錄
-    名直查；不存在再試 epub 源文件路徑（``_runstore_for`` → slugify(title)，
-    與 prepare-nlp 契約一致——唯讀診斷命令吃源文件）。
+    book 參數契約 = 源檔路徑（與 fix-nlp / prepare-nlp 相同，spec「書參數
+    契約非資料夾」）：吃 ``*.epub`` 等原始書檔，``_runstore_for`` 從 epub
+    title 推 state 目錄——唯讀診斷命令吃源文件。
     """
     from .nlp import ledger, refine
 
@@ -1479,9 +1426,9 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
         if kind_norm not in ("nouns", "entities", "all"):
             raise ValueError("--kind 須為 nouns / entities / all")
         config = _load_config()
-        # 彈性雙契約（2026-08-17 主上實測 bug 修復）：先目錄名直查，不存在再試
-        # epub 源文件路徑（與 fix-nlp 共用 ``_resolve_book_store_flexible``）。
-        store = _resolve_book_store_flexible(config, book)
+        # 源檔路徑契約：book = 原始書檔（與 fix-nlp / prepare-nlp 相同，
+        # ``_runstore_for`` 從 epub title 推 state 目錄）。
+        store = _runstore_for(config, book)
         if store is None or not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)
@@ -1841,7 +1788,10 @@ def review_nlp(
 
 @app.command(rich_help_panel="NLP 標注")
 def fix_nlp(
-    book: str = typer.Argument(..., help="書目名稱（state/<book> 目錄名）"),
+    book: str = typer.Argument(
+        ...,
+        help="待处理书籍（与 translate / prepare 相同的源文件，如 *.epub）",
+    ),
     idx: str | None = typer.Option(
         None,
         "--idx",
@@ -1901,7 +1851,10 @@ def fix_nlp(
 
 @app.command(rich_help_panel="NLP 標注")
 def lexicon(
-    book: str = typer.Argument(..., help="書目名稱（state/<book> 目錄名）"),
+    book: str = typer.Argument(
+        ...,
+        help="待处理书籍（与 translate / prepare 相同的源文件，如 *.epub）",
+    ),
     side: str = typer.Option(
         ...,
         "--side",
@@ -1925,7 +1878,10 @@ def lexicon(
 
 @app.command(rich_help_panel="NLP 標注")
 def apply_nlp(
-    book: str = typer.Argument(..., help="書目名稱（state/<book> 目錄名）"),
+    book: str = typer.Argument(
+        ...,
+        help="待处理书籍（与 translate / prepare 相同的源文件，如 *.epub）",
+    ),
     chapter: int | None = typer.Option(
         None,
         "--chapter",
@@ -1950,15 +1906,15 @@ def apply_nlp(
 def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
     """source string replace 渲染（主上裁示 2026-08-16；D1/D2/D3/D5）。
 
-    book 參數為彈性雙契約（2026-08-17 主上指令：全 repo 統一 book 參數契約
-    ——主上工作流必然用 epub 檔名）：先目錄名直查，不存在再試 epub 源文件
-    路徑（``_resolve_book_store_flexible``，與 lexicon/fix-nlp 共用）。
+    book 參數契約 = 源檔路徑（2026-08-17 主上指令：全 repo 統一 book 參數
+    契約——主上工作流必然用 epub 檔名）：吃原始書檔（``*.epub``），
+    ``_runstore_for`` 推 state 目錄（與 lexicon/fix-nlp 共用）。
     """
     from .nlp import ledger, refine
 
     try:
         config = _load_config()
-        store = _resolve_book_store_flexible(config, book)
+        store = _runstore_for(config, book)
         if store is None or not store.exists():
             console.print("[yellow]尚無進度。先運行 translate 或 prepare。[/]")
             raise typer.Exit(1)

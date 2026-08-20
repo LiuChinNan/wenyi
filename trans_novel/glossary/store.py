@@ -377,11 +377,23 @@ class GlossaryStore:
             origin=origin_map[writer],
         )
 
-    def upsert_term(self, term: GlossaryTerm, chapter: int | None = None) -> str:
-        """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'。
+    def upsert_term(
+        self,
+        term: GlossaryTerm,
+        chapter: int | None = None,
+        *,
+        replace_provisional: bool = False,
+    ) -> str:
+        """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'|'replaced'。
 
         同 source 已存在且 target 不同时保留当前译法，把新译法作为候选记录，
         避免自动提取结果在无人确认时改写术语表。
+
+        ``replace_provisional=True``（书级最终 scope 同步）：仅当既有条目为
+        抽样热身写入的 ``status='provisional'`` 时，才全量覆写其
+        target/reading/gender/aliases/first_chapter/note 并把状态转 ``ok``
+        （PROVISIONAL → FINAL）；对 status=ok/conflict 的人工/已核准条目
+        绝不覆写 target——不同则记冲突（sacrosanct）。
         """
         try:
             # 锁在读取 existing 之前取得，保证两个连接不会同时基于旧快照决策。
@@ -408,17 +420,49 @@ class GlossaryStore:
                     ),
                 )
                 result = "inserted"
+            elif existing.status == "provisional" and replace_provisional:
+                # 书级最终 scope 覆写抽样热身占位（PROVISIONAL → FINAL）。
+                self.conn.execute(
+                    """UPDATE glossary SET target=?, reading=?, gender=?, aliases=?,
+                       first_chapter=?, note=?, status='ok', updated_at=? WHERE source=?""",
+                    (
+                        term.target,
+                        term.reading,
+                        term.gender,
+                        json.dumps(term.aliases, ensure_ascii=False),
+                        term.first_chapter if term.first_chapter is not None else chapter,
+                        term.note,
+                        now,
+                        term.source,
+                    ),
+                )
+                result = "replaced"
+            elif replace_provisional:
+                # FINAL 同步不可改写人工/已核准条目。target 不同时仅记录冲突；
+                # target 相同时也不合并 metadata，避免静默改掉人工字段。
+                if existing.target != term.target:
+                    self._log_conflict(term.source, existing.target, term.target, chapter)
+                    self.conn.execute(
+                        "UPDATE glossary SET status='conflict', updated_at=? WHERE source=?",
+                        (now, term.source),
+                    )
+                    result = "conflict"
+                else:
+                    result = "unchanged"
             elif existing.target == term.target:
-                # 合并别名 / 补全字段，不算冲突
+                # 常规 writer 合并别名 / 补全字段，不算冲突。
                 merged_aliases = sorted(set(existing.aliases) | set(term.aliases))
                 self.conn.execute(
                     """UPDATE glossary SET reading=COALESCE(NULLIF(?,''),reading),
                        gender=COALESCE(NULLIF(?,''),gender), aliases=?,
+                       first_chapter=CASE WHEN ? THEN ? ELSE first_chapter END,
                        note=COALESCE(NULLIF(?,''),note), updated_at=? WHERE source=?""",
                     (
                         term.reading,
                         term.gender,
                         json.dumps(merged_aliases, ensure_ascii=False),
+                        replace_provisional,
+                        term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
                         now,
                         term.source,

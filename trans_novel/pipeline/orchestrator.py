@@ -1214,11 +1214,12 @@ class Orchestrator:
                     done += len(batch)
         return total, done
 
-    # ── 全书理解预扫（源文逐章梗概 + 全书概览）────────────────────────────────
+    # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
     def _build_understanding(self, store: RunStore, progress: ProgressFn | None = None) -> str:
-        """翻译前预扫源文：逐章梗概存入 chapter.meta，归并出全书概览存入 analysis。
+        """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，归并出全书概览存入 analysis。
 
-        幂等、可续跑：已有梗概/概览则跳过。返回全书概览（注入各章翻译 prompt）。
+        幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；书级 scope 汇总为纯
+        计算每次重算自愈。返回全书概览（注入各章翻译 prompt）。
         关闭 book_understanding 时直接返回空串。
         """
         if not self.config.pipeline.book_understanding:
@@ -1227,46 +1228,48 @@ class Orchestrator:
         manifest = store.load_manifest()
         chapters = manifest.get("chapters", [])
 
-        # 各章梗概相互独立 → 并行调用（LLM 调用进线程池；落盘全部在主线程，
-        # 保持原子写不竞争，且逐章增量落盘、续跑粒度不变）。已有梗概的章跳过（幂等）。
         loaded = {
             c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
         }
-        todo = [
-            (ci, "\n".join(s.source_annotated or s.source for s in ch.text_segments))
-            for ci, ch in loaded.items()
-            if not ch.meta.get("source_digest")
-        ]
-        if todo:
+        # 逐章 map：digest(fast) 落 meta["source_digest"]（既有稳定字段，不动），
+        # scope(cheap) 落 meta["chapter_analysis"]（新字段）。
+        self._map_chapter_evidence(loaded, chapters, store, progress)
+
+        # Phase 3 书级 reduce：纯 Python 合并（零 LLM），无条件覆写书级 scope。
+        book_scope = self._reduce_chapter_evidence(loaded, chapters)
+        analysis = store.load_analysis() or {}
+        has_analysis = False
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if isinstance(ch, Chapter) and isinstance(ch.meta.get("chapter_analysis"), dict):
+                has_analysis = True
+                break
+        if has_analysis:
+            # 一旦进入新 map 格式，书级 scope 无条件权威（P0-2）：即使空列表也覆写。
+            analysis["characters"] = book_scope["characters"]
+            analysis["terms"] = book_scope["terms"]
+            analysis["style_notes"] = book_scope["style_notes"]
+            store.save_analysis(analysis)
             store.log_event(
-                "book_understanding_chapter_digest_started",
-                chapters=[ci for ci, _ in todo],
-                workers=max(1, self.config.pipeline.prescan_concurrency),
+                "book_scope_aggregated",
+                characters=len(book_scope["characters"]),
+                terms=len(book_scope["terms"]),
+                style_notes=len(book_scope["style_notes"]),
             )
-            workers = max(1, self.config.pipeline.prescan_concurrency)
-            if progress:
-                progress(0, len(todo), "预扫章节梗概")
-            with ThreadPoolExecutor(max_workers=workers) as ex:
-                futs = {ex.submit(self.synopsizer.digest_chapter, src): ci for ci, src in todo}
-                for n_done, fut in enumerate(as_completed(futs), 1):
-                    ci = futs[fut]
-                    loaded[ci].meta["source_digest"] = fut.result()  # 失败时 _ask_text 已回退 ""
-                    store.save_chapter(loaded[ci])
-                    store.log_event(
-                        "book_understanding_chapter_digest_saved",
-                        chapter=ci,
-                        digest=loaded[ci].meta["source_digest"],
-                    )
-                    if progress:
-                        progress(n_done, len(todo), "预扫章节梗概")
+            # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                self.analyzer.seed_glossary(glossary, analysis, final=True)
+            finally:
+                glossary.close()
 
         # 按 manifest 章序组装（与并发完成顺序无关）
-        digests = [
-            loaded[c.get("index", i)].meta.get("source_digest", "") or ""
-            for i, c in enumerate(chapters)
-        ]
+        digests = []
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            digest = ch.meta.get("source_digest", "") if isinstance(ch, Chapter) else ""
+            digests.append(digest or "")
 
-        analysis = store.load_analysis() or {}
         synopsis = analysis.get("book_synopsis", "")
         if not synopsis and any(d.strip() for d in digests):
             if progress:
@@ -1276,6 +1279,157 @@ class Orchestrator:
             store.save_analysis(analysis)
             store.log_event("book_synopsis_saved", synopsis=synopsis)
         return synopsis
+
+    def _map_chapter_evidence(
+        self,
+        loaded: dict,
+        chapters: list,
+        store: RunStore,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """逐章 map：同一 worker pass 产出 digest(fast) + scope(cheap)。
+
+        digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
+        ``meta["chapter_analysis"]``（新字段）。缺 chapter_analysis 的章并行
+        处理；落盘全在主线程原子写，续跑粒度不变。
+        """
+        todo: list[tuple[int, str, bool]] = []
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            if isinstance(ch.meta.get("chapter_analysis"), dict):
+                continue  # 已有完整分析 → 跳过（幂等）
+            src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+            need_digest = not (ch.meta.get("source_digest") or "")
+            todo.append((ci, src, need_digest))
+        if not todo:
+            return
+        analysis = store.load_analysis() or {}
+        book_brief = self.analyzer.style_brief(analysis)
+        store.log_event(
+            "book_understanding_chapter_analysis_started",
+            chapters=[ci for ci, _, _ in todo],
+            workers=max(1, self.config.pipeline.prescan_concurrency),
+        )
+        workers = max(1, self.config.pipeline.prescan_concurrency)
+        if progress:
+            progress(0, len(todo), "预扫章节证据")
+        with ThreadPoolExecutor(max_workers=workers) as ex:
+            futs = {
+                ex.submit(self._map_one_chapter_evidence, src, book_brief, need_digest): ci
+                for ci, src, need_digest in todo
+            }
+            for n_done, fut in enumerate(as_completed(futs), 1):
+                ci = futs[fut]
+                digest, scope = fut.result()
+                if digest:
+                    loaded[ci].meta["source_digest"] = digest
+                loaded[ci].meta["chapter_analysis"] = {
+                    "characters": scope.get("characters", []),
+                    "terms": scope.get("terms", []),
+                    "style_note": scope.get("style_note", ""),
+                }
+                store.save_chapter(loaded[ci])
+                store.log_event(
+                    "book_understanding_chapter_analysis_saved",
+                    chapter=ci,
+                    characters=len(scope.get("characters", [])),
+                    terms=len(scope.get("terms", [])),
+                )
+                if progress:
+                    progress(n_done, len(todo), "预扫章节证据")
+
+    def _map_one_chapter_evidence(
+        self,
+        src: str,
+        book_brief: str,
+        need_digest: bool,
+    ) -> tuple[str, dict]:
+        """单个 worker：并行产出该章 digest(fast) + scope(cheap)。失败回退默认值。"""
+        digest = self.synopsizer.digest_chapter(src) if need_digest else ""
+        scope = self.analyzer.analyze_chapter(src, book_brief)
+        return digest, scope
+
+    @staticmethod
+    def _reduce_chapter_evidence(loaded: dict, chapters: list) -> dict:
+        """纯 Python 归并逐章证据（零 LLM）：角色/术语按 source 归一去重，风格偏差聚合。
+
+        遍历 manifest 章序的 ``meta["chapter_analysis"]``；同名角色/术语合并：
+        ``first_chapter`` 取最早出现章序，note 冲突时优先非空且较长者，gender 非空优先。
+        无任何证据时返回空结构（不崩）。返回
+        ``{"characters": [...], "terms": [...], "style_notes": [...]}``。
+        """
+        characters: dict[str, dict] = {}
+        terms: dict[str, dict] = {}
+        style_notes: list[str] = []
+        seen_notes: set[str] = set()
+
+        def _norm(value: Any) -> str:
+            """把模型字段规整为文本；非标量值回退空串。"""
+            if isinstance(value, str):
+                return value.strip()
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return str(value)
+            return ""
+
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            for item in ca.get("characters", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                source = _norm(item.get("source"))
+                if not source:
+                    continue
+                entry = characters.get(source)
+                if entry is None:
+                    characters[source] = dict(item)
+                    characters[source]["source"] = source
+                    characters[source]["first_chapter"] = ci
+                    continue
+                # 同名合并：first_chapter 取最早出现章序。
+                entry["first_chapter"] = min(entry.get("first_chapter", ci), ci)
+                # note 冲突：优先非空且较长者。
+                cur_note = _norm(entry.get("note"))
+                new_note = _norm(item.get("note"))
+                if new_note and (not cur_note or len(new_note) > len(cur_note)):
+                    entry["note"] = new_note
+                # gender：非空优先。
+                if not _norm(entry.get("gender")) and _norm(item.get("gender")):
+                    entry["gender"] = _norm(item.get("gender"))
+            for item in ca.get("terms", []) or []:
+                if not isinstance(item, dict):
+                    continue
+                source = _norm(item.get("source"))
+                if not source:
+                    continue
+                entry = terms.get(source)
+                if entry is None:
+                    terms[source] = dict(item)
+                    terms[source]["source"] = source
+                    terms[source]["first_chapter"] = ci
+                    continue
+                entry["first_chapter"] = min(entry.get("first_chapter", ci), ci)
+                cur_note = _norm(entry.get("note"))
+                new_note = _norm(item.get("note"))
+                if new_note and (not cur_note or len(new_note) > len(cur_note)):
+                    entry["note"] = new_note
+            note = _norm(ca.get("style_note"))
+            if note and note not in seen_notes:
+                seen_notes.add(note)
+                style_notes.append(note)
+        return {
+            "characters": list(characters.values()),
+            "terms": list(terms.values()),
+            "style_notes": style_notes,
+        }
 
     # ── 章节标题 / 目录项翻译（书名保持原文）──────────────────────────────
     def _translate_titles(
@@ -1753,8 +1907,7 @@ class Orchestrator:
             store.set_chapter_status(ci, STATUS_DONE)
             store.log_event("chapter_skipped", chapter=ci, reason="empty")
             return done
-        chapter_digest = chapter.meta.get("source_digest", "")
-
+        chapter_digest = chapter.meta.get("source_digest", "") or ""
         # T04 REDESIGN：per-stance 翻译输入戳记（nlp_digest）。sidecar 有效时
         # 逐句比对「target 非空 AND 戳记匹配」；标注变更（dict 重标注 / POS
         # corrections overlay）→ 戳记不符 → 只重译失效窗口（自己 + 后 N 句），

@@ -377,33 +377,88 @@ $numbered_titles
 输出 JSON：{"titles":[...]}，长度恰为 $n。\
 """)
 
-ANALYZER_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label與Sexual Script Theory的守序中立陣營的心理語言學、認知語言學教授、性社會學教授、兩性心理學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的、有鑑別度的、能分別這本書跟別本書的基准信息。
-术语字段说明：$term_guidance
-仅输出 JSON：
-{
-  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",
-  "genre": "体裁",
-  "tone": "整体语气/文体（如：青春校园、冷峻第三人称）",
-  "style_guide": "给译者的原作者寫作风格指南（$tgt_label，3-6 条要点）",
-  "narration": "叙事人称与时态（如：第一人称限知、过去时, point_of_view, focalization, narrative_distance）",
-  "pacing": "句式节奏（长短句比例、断句习惯、段落密度, sentence_rhythm）",
-  "register": "语域（书面/口语/文白程度, diction）",
-  "dialogue_style": "对话风格（口癖、语气词、称呼习惯）",
-  "rhetoric": "修辞倾向（比喻密度、心理描写方式、sensory_detail:例如: tactile, auditory, proprioceptive等）",
-  "characters": [{"source":"原文名", "reading":"读音(可空)", "target":"建议$tgt_label译名", "gender":"男/女/未知", "sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", "sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", "sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀>  兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, "note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],
+# ── 共享片段（书级 ANALYZER 与逐章 ANALYZER_CHAPTER 复用，一字不丢）──────────────
 
-  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]
-}\
-""")
+# 分析师身份（verbatim 复用原 ANALYZER_SYSTEM 首句；书级与逐章共用同一身份，
+# 含「兩性心理學教授」與「與Sexual Script Theory」，不得精简）。
+_ANALYZER_IDENTITY = (
+    "你是精通$src_label與$tgt_label與Sexual Script Theory的守序中立陣營的心理語言學、"
+    "認知語言學教授、性社會學教授、兩性心理學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。"
+)
 
-ANALYZER_USER = Template("""\
-【样章原文（$src_label）】
-$sample
+# 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
+# 两行，含完整 note 约束：自称/口癖/敬语习惯/精準鑑別度；书级与逐章共用同一 schema）。
+_ANALYZER_ENTITY_FIELDS = (
+    '  "characters": [{"source":"原文名", "reading":"读音(可空)", '
+    '"target":"建议$tgt_label译名", "gender":"男/女/未知", '
+    '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],\n'
+    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]'
+)
 
-请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫\"不明\"。人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但译名力求自然且符合$tgt_label小说习惯。
-样章可能取自全书开头/中部/结尾（见标注），请综合判断整体风格及其演变。\
-""")
+# 填写规则（verbatim 复用原 ANALYZER_USER 的填写约束；书级与逐章共用）。
+_ANALYZER_FILL_RULE = (
+    "请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫\"不明\"。"
+    "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但译名力求自然且符合$tgt_label小说习惯。"
+)
+
+# 书级 ANALYZER（strong tier）——抽样热身，产出全書风格基准 + 角色/术语草稿。
+# 用 Python 字串串接组合共享片段，使片段内的 $tgt_label 等占位成为模板串本体，
+# 于 render() 时正常替换（string.Template 只做单趟替换，不会递归替换已替换值）。
+ANALYZER_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的、有鑑別度的、能分別這本書跟別本書的基准信息。\n"
+    + "术语字段说明：$term_guidance\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + '  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",\n'
+    + '  "genre": "体裁",\n'
+    + '  "tone": "整体语气/文体（如：青春校园、冷峻第三人称）",\n'
+    + '  "style_guide": "给译者的原作者寫作风格指南（$tgt_label，3-6 条要点）",\n'
+    + '  "narration": "叙事人称与时态（如：第一人称限知、过去时, point_of_view, focalization, narrative_distance）",\n'
+    + '  "pacing": "句式节奏（长短句比例、断句习惯、段落密度, sentence_rhythm）",\n'
+    + '  "register": "语域（书面/口语/文白程度, diction）",\n'
+    + '  "dialogue_style": "对话风格（口癖、语气词、称呼习惯）",\n'
+    + '  "rhetoric": "修辞倾向（比喻密度、心理描写方式、sensory_detail:例如: tactile, auditory, proprioceptive等）",\n'
+    + _ANALYZER_ENTITY_FIELDS
+    + "\n}"
+)
+
+ANALYZER_USER = Template(
+    "【样章原文（$src_label）】\n"
+    "$sample\n"
+    "\n"
+    + _ANALYZER_FILL_RULE
+    + "\n样章可能取自全书开头/中部/结尾（见标注），请综合判断整体风格及其演变。"
+)
+
+# 逐章分析（prepare 三階段證據管線 Phase 2，cheap tier）——每章一次，輸出該章
+# 角色/術語/風格偏差。复用书级共享片段（身份/实体 schema/填写规则，一字不丢），
+# 仅任务框架不同：给定全书风格基准 + 单章原文 → 输出该章证据（含 style_note）。
+# 注意：每章只列本章出现的角色，书级汇总按原文自动去重（不得写「已知角色可不重复」）。
+ANALYZER_CHAPTER_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定【全书风格基准】（前期抽样分析）与单个$src_label章节原文，用第一性原則、對抗性審查、思維鍊推理來产出该章证据（逐章分析师）：\n"
+    + "1. characters：本章**实际出现**的角色（含首次登场与本章重要者）。仅列本章确实出现的角色，不要罗列全书所有角色；书级汇总会按原文自动去重，故每章只需列出本章出现的角色，不必顾虑与其它章节重复。\n"
+    + "2. terms：本章出现的术语（专名/招式/物品/设定等），每项含 source/target/type/note。\n"
+    + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
+    + "术语字段说明：$term_guidance\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + _ANALYZER_ENTITY_FIELDS
+    + ",\n"
+    + '  "style_note": "本章相对全书基准的风格偏差；无则空串"\n'
+    + "}"
+)
+
+ANALYZER_CHAPTER_USER = Template(
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【本章原文（$src_label）】\n"
+    "$source\n"
+    "\n"
+    + _ANALYZER_FILL_RULE
+)
 
 GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯，正在進行翻译项目的术语与称呼抽取器。用第一性原則、對抗性審查、思維鍊推理來从给定的$src_label原文与其$tgt_label译文中，抽取具high entropy的、有鑑別度的、应进入"专有名词对照表"的条目。
@@ -602,6 +657,8 @@ _DEFAULTS = {
     "title_translator_user": TITLE_TRANSLATOR_USER,
     "analyzer_system": ANALYZER_SYSTEM,
     "analyzer_user": ANALYZER_USER,
+    "analyzer_chapter_system": ANALYZER_CHAPTER_SYSTEM,
+    "analyzer_chapter_user": ANALYZER_CHAPTER_USER,
     "glossary_extractor_system": GLOSSARY_EXTRACTOR_SYSTEM,
     "glossary_extractor_user": GLOSSARY_EXTRACTOR_USER,
     "glossary_history_system": GLOSSARY_HISTORY_SYSTEM,

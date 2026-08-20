@@ -6,11 +6,19 @@
 
 from __future__ import annotations
 
+import unicodedata
 from typing import Any
 
-from ..glossary.store import TYPE_PERSON, GlossaryStore, GlossaryTerm
+from ..glossary.store import TYPE_PERSON, GlossaryStore, GlossaryTerm, source_matches_text
 from . import prompts
 from .base import Agent
+
+# 逐章证据准入：source/target 长度上限与 glossary store 一致（防模型无界写入）。
+_MAX_TERM_LEN = 64
+
+# 逐章证据 schema 字段（非 schema 字段一律丢弃，防模型注入无关数据）。
+_CHARACTER_FIELDS = ("source", "target", "reading", "gender", "note")
+_TERM_FIELDS = ("source", "target", "reading", "type", "note")
 
 
 def _text(value: Any, default: str = "") -> str:
@@ -20,6 +28,71 @@ def _text(value: Any, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
+
+
+def _has_control_char(text: str) -> bool:
+    """判断文本是否含控制字符（C0/C1），防模型输出写入不可见字符。"""
+    return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _clean_field(value: Any) -> str:
+    """把模型字段规整为文本；非标量值回退空串。"""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def _valid_claim(source: str, fields: list[str], source_text: str) -> bool:
+    """准入判定：source 须命中章源文；所有文本字段无控制字符、不超长。"""
+    if not source or not source_matches_text(source, source_text):
+        return False
+    for field in fields:
+        if _has_control_char(field) or len(field) > _MAX_TERM_LEN:
+            return False
+    return True
+
+
+def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
+    """逐章证据准入闸（纯函数，零 LLM）：清洗并校验模型输出的章节证据。
+
+    丢弃（不崩溃、不静默截断、绝不写入无效数据）：
+    - ``source`` 未出现在章源文的角色/术语（模型捏造实体）；
+    - 任一字符串字段含控制字符（Cc）；
+    - source/target 超长（> ``_MAX_TERM_LEN``=64）；
+    - 非 schema 字段。
+
+    仅保留 ``characters`` / ``terms`` / ``style_note`` 三个 schema 字段。
+    """
+    if not isinstance(raw, dict):
+        return {}
+    source_text = source_text or ""
+    characters: list[dict[str, str]] = []
+    raw_characters = raw.get("characters")
+    for item in raw_characters if isinstance(raw_characters, list) else []:
+        if not isinstance(item, dict):
+            continue
+        cleaned = {k: _clean_field(item.get(k)) for k in _CHARACTER_FIELDS}
+        if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
+            continue
+        characters.append(cleaned)
+    terms: list[dict[str, str]] = []
+    raw_terms = raw.get("terms")
+    for item in raw_terms if isinstance(raw_terms, list) else []:
+        if not isinstance(item, dict):
+            continue
+        cleaned = {k: _clean_field(item.get(k)) for k in _TERM_FIELDS}
+        if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
+            continue
+        terms.append(cleaned)
+    style_note = _clean_field(raw.get("style_note"))
+    if _has_control_char(style_note) or len(style_note) > _MAX_TERM_LEN:
+        style_note = ""
+    out: dict[str, Any] = {"characters": characters, "terms": terms}
+    if style_note:
+        out["style_note"] = style_note
+    return out
 
 
 class Analyzer(Agent):
@@ -49,14 +122,30 @@ class Analyzer(Agent):
         data["terms"] = self.dict_items(data.get("terms"))
         return data
 
-    def seed_glossary(self, store: GlossaryStore, analysis: dict[str, Any]) -> int:
-        """把分析得到的角色/术语种入术语库，返回写入条目数。"""
+    def seed_glossary(
+        self,
+        store: GlossaryStore,
+        analysis: dict[str, Any],
+        *,
+        final: bool = False,
+    ) -> int:
+        """把分析得到的角色/术语种入术语库，返回写入条目数。
+
+        ``final=False``（抽样热身，PROVISIONAL）：写 ``status="provisional"``
+        占位（待书级汇总覆写），``first_chapter`` 硬编码 0（历史行为）。
+        ``final=True``（书级汇总，FINAL）：逐条读 entry 自带的
+        ``first_chapter``，经 ``upsert_term(replace_provisional=True)`` 覆写
+        抽样热身占位（target/first_chapter 全量替换、状态转 ``ok``），但
+        绝不覆写人工/已核准（status=ok/conflict）的既有条目——target 不同
+        则记冲突（sacrosanct）。
+        """
         count = 0
         for ch in self.dict_items(analysis.get("characters")):
             source = _text(ch.get("source"))
             target = _text(ch.get("target"))
             if not source or not target:
                 continue
+            fc = int(ch.get("first_chapter", 0)) if final else 0
             store.upsert_term(
                 GlossaryTerm(
                     source=source,
@@ -65,9 +154,11 @@ class Analyzer(Agent):
                     type=TYPE_PERSON,
                     gender=_text(ch.get("gender")),
                     note=_text(ch.get("note")),
-                    first_chapter=0,
+                    first_chapter=fc,
+                    status="ok" if final else "provisional",
                 ),
-                chapter=0,
+                chapter=fc,
+                replace_provisional=final,
             )
             count += 1
         for tm in self.dict_items(analysis.get("terms")):
@@ -75,6 +166,7 @@ class Analyzer(Agent):
             target = _text(tm.get("target"))
             if not source or not target:
                 continue
+            fc = int(tm.get("first_chapter", 0)) if final else 0
             store.upsert_term(
                 GlossaryTerm(
                     source=source,
@@ -82,12 +174,36 @@ class Analyzer(Agent):
                     reading=_text(tm.get("reading")),
                     type=_text(tm.get("type"), "术语"),
                     note=_text(tm.get("note")),
-                    first_chapter=0,
+                    first_chapter=fc,
+                    status="ok" if final else "provisional",
                 ),
-                chapter=0,
+                chapter=fc,
+                replace_provisional=final,
             )
             count += 1
         return count
+
+    def analyze_chapter(self, source_text: str, book_brief: str) -> dict[str, Any]:
+        """逐章分析（cheap tier）：该章角色/术语/风格偏差。失败回退 {}。
+
+        返回结果经 ``normalize_chapter_evidence`` 准入闸清洗（纯函数）：捏造
+        source / 控制字符 / 超长 / 非 schema 字段一律丢弃，绝不写入无效数据。
+        """
+        if not source_text.strip():
+            return {}
+        system = prompts.render("analyzer_chapter_system", src=self.src, tgt=self.tgt)
+        # F2：章源文含内联 <X-NER> 标注时，附加内联标注理解规则。
+        if "<X-NER" in source_text:
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        user = prompts.render(
+            "analyzer_chapter_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（无）",
+            source=source_text[:8000],
+        )
+        data = self._ask_json(system, user, tier="cheap", default={})
+        return normalize_chapter_evidence(source_text, data)
 
     def style_brief(self, analysis: dict[str, Any]) -> str:
         """把分析结果浓缩成给译者注入的风格/角色简报。"""
