@@ -585,7 +585,7 @@ class TestBookUnderstanding(unittest.TestCase):
             client = FakeClient(handler=routing_handler)
             store = Orchestrator(cfg, client=client).run(txt)
 
-            # 逐章梗概落盘到 chapter.meta
+            # 逐章梗概落盘到 chapter.meta.source_digest
             self.assertTrue(store.load_chapter(0).meta.get("source_digest"))
             # 全书概览落盘到 analysis
             self.assertTrue((store.load_analysis() or {}).get("book_synopsis"))
@@ -596,6 +596,92 @@ class TestBookUnderstanding(unittest.TestCase):
             self.assertIn("【本章梗概】", user)
             self.assertIn("全书概览", user)  # fake 概览正文
             self.assertIn("本章梗概", user)  # fake 逐章梗概正文
+
+    def test_chapter_analysis_persists_and_aggregates(self):
+        """逐章证据落盘 chapter.meta，汇总覆写书级 scope 并重 seed 术语库。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            # 每章 chapter_analysis 落盘（fake 逐章分析师返回 characters/style_note）
+            manifest = store.load_manifest()
+            for item in manifest["chapters"]:
+                ca = store.load_chapter(item["index"]).meta.get("chapter_analysis")
+                self.assertIsInstance(ca, dict)
+                assert isinstance(ca, dict)
+                self.assertTrue(store.load_chapter(item["index"]).meta.get("source_digest"))
+                self.assertTrue(ca.get("style_note"))
+            # 至少一章有角色证据（准入闸按源文过滤捏造实体，非每章都有）
+            any_chars = any(
+                (store.load_chapter(item["index"]).meta.get("chapter_analysis") or {})
+                .get("characters")
+                for item in manifest["chapters"]
+            )
+            self.assertTrue(any_chars)
+
+            # 汇总覆写书级 scope
+            analysis = store.load_analysis() or {}
+            self.assertTrue(analysis.get("characters"))
+            self.assertTrue(analysis.get("style_notes"))
+
+            # 术语库重 seed 且 first_chapter 为真实最早出现章（非 0）
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                term = glossary.get_term("綾小路")
+                self.assertIsNotNone(term)
+                if term is not None:
+                    self.assertIsNotNone(term.first_chapter)
+                    self.assertEqual(term.status, "ok")  # FINAL，非 provisional
+            finally:
+                glossary.close()
+
+    def test_resume_skips_chapter_analysis(self):
+        """续跑：已分析章节不再产生逐章分析调用（幂等）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+
+            c2 = FakeClient(handler=routing_handler)
+            Orchestrator(cfg, client=c2).run(txt)
+            chapter_analysis_calls = [
+                c
+                for c in c2.calls
+                if "逐章分析师" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(chapter_analysis_calls), 0)
+
+    def test_resume_skips_failed_chapter_analysis(self):
+        """失败回退的空证据落盘后，续跑不得再次消费 LLM。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+
+            def failed_chapter_analysis(messages, tier, json_mode):
+                if "逐章分析师" in messages[0]["content"]:
+                    raise RuntimeError("temporary chapter analysis failure")
+                return routing_handler(messages, tier, json_mode)
+
+            store = Orchestrator(cfg, client=FakeClient(handler=failed_chapter_analysis)).run(txt)
+            self.assertTrue(
+                all(
+                    "chapter_analysis" in store.load_chapter(item["index"]).meta
+                    for item in store.load_manifest()["chapters"]
+                )
+            )
+
+            resumed = FakeClient(handler=failed_chapter_analysis)
+            Orchestrator(cfg, client=resumed).run(txt)
+            self.assertEqual(
+                sum("逐章分析师" in call["messages"][0]["content"] for call in resumed.calls),
+                0,
+            )
 
     def test_prepare_for_translation_builds_understanding_without_targets(self):
         """准备模式落盘分析、初始术语和全书概览，但不翻译正文。"""
@@ -683,6 +769,97 @@ class TestBookUnderstanding(unittest.TestCase):
                 or "概览员" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(prepass), 0)
+
+
+class TestReduceChapterEvidence(unittest.TestCase):
+    """纯 Python 逐章证据归并：去重、first_chapter、风格偏差聚合、空证据不崩。"""
+
+    def _chapter(self, ca: dict | None) -> Chapter:
+        return Chapter(
+            index=0,
+            title="",
+            source="",
+            segments=[],
+            meta={"chapter_analysis": ca} if ca is not None else {},
+        )
+
+    def test_dedup_and_first_chapter(self):
+        """同名角色/术语合并：first_chapter 取最早出现章，note 取较长者，gender 非空优先。"""
+        chapters = [
+            {"index": 0},
+            {"index": 1},
+            {"index": 2},
+        ]
+        loaded = {
+            0: self._chapter(
+                {
+                    "characters": [
+                        {"source": "綾小路", "target": "绫小路", "gender": "男", "note": "主角"}
+                    ],
+                    "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+                    "style_note": "节奏快",
+                }
+            ),
+            1: self._chapter(
+                {
+                    "characters": [
+                        {"source": "綾小路", "target": "绫小路", "note": "主角，冷静"}  # 更长 note
+                    ],
+                    "style_note": "节奏快",  # 重复，应去重
+                }
+            ),
+            2: self._chapter(
+                {
+                    "characters": [
+                        {"source": "堀北", "target": "堀北", "gender": "女"}
+                    ],
+                    "style_note": "视角切换",
+                }
+            ),
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        chars = {c["source"]: c for c in book_scope["characters"]}
+        self.assertEqual(set(chars), {"綾小路", "堀北"})
+        # first_chapter 取最早出现章
+        self.assertEqual(chars["綾小路"]["first_chapter"], 0)
+        self.assertEqual(chars["堀北"]["first_chapter"], 2)
+        # note 取较长者
+        self.assertEqual(chars["綾小路"]["note"], "主角，冷静")
+        # gender 非空优先（chapter 1 无 gender，保留 chapter 0 的 男）
+        self.assertEqual(chars["綾小路"]["gender"], "男")
+        # style_notes 去重
+        self.assertEqual(book_scope["style_notes"], ["节奏快", "视角切换"])
+        # terms 合并
+        self.assertEqual({t["source"] for t in book_scope["terms"]}, {"魔法"})
+
+    def test_empty_evidence_no_crash(self):
+        """无任何 chapter_analysis / 空章：返回空结构，不崩。"""
+        chapters = [{"index": 0}, {"index": 1}]
+        loaded = {
+            0: self._chapter(None),  # 无 chapter_analysis
+            1: self._chapter({}),  # 空 dict
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        self.assertEqual(
+            book_scope, {"characters": [], "terms": [], "style_notes": []}
+        )
+
+    def test_blank_source_and_note_skipped(self):
+        """source 空白 / style_note 空串的条目被跳过。"""
+        chapters = [{"index": 0}]
+        loaded = {
+            0: self._chapter(
+                {
+                    "characters": [{"source": "  ", "target": "x"}],
+                    "terms": [{"source": "魔法", "target": "魔法"}],
+                    "style_note": "   ",
+                }
+            )
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        self.assertEqual(book_scope["characters"], [])
+        self.assertEqual([t["source"] for t in book_scope["terms"]], ["魔法"])
+        self.assertEqual(book_scope["style_notes"], [])
 
 
 class TestRunSteps(unittest.TestCase):
@@ -2454,7 +2631,7 @@ class TestProgressLabels(unittest.TestCase):
             expected = [
                 "解析文档…",
                 "分析全书风格…",
-                "预扫章节梗概",
+                "预扫章节证据",
                 "生成全书概览…",
                 "翻译章节标题…",
                 "翻译完成",

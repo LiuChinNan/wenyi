@@ -92,6 +92,216 @@ class TestAnalyzer(unittest.TestCase):
             self.assertEqual(school.type, "术语")
             store.close()
 
+    def test_analyze_chapter_parses_and_cleans(self):
+        """逐章分析（cheap tier）：解析 characters/terms/style_note 并经准入闸清洗。"""
+        tiers: list[str] = []
+
+        def handler(messages, tier, json_mode):
+            tiers.append(tier)
+            return json.dumps(
+                {
+                    "characters": [{"source": "綾小路", "target": "绫小路", "gender": "男"}],
+                    "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+                    "style_note": "本章节奏加快",
+                },
+                ensure_ascii=False,
+            )
+
+        client = FakeClient(handler=handler)
+        a = Analyzer(client, _cfg())
+        result = a.analyze_chapter("……綾小路與魔法……", "全书风格基准")
+        self.assertEqual([c["source"] for c in result["characters"]], ["綾小路"])
+        self.assertEqual([t["source"] for t in result["terms"]], ["魔法"])
+        self.assertEqual(result["style_note"], "本章节奏加快")
+        self.assertEqual(tiers, ["cheap"])
+
+    def test_analyze_chapter_fallback_empty(self):
+        """逐章分析失败/非 dict 返回：回退 {}，不中断管线。"""
+        # 非 dict 响应 → 回退 {}
+        client = FakeClient(handler=lambda m, t, j: "[1,2,3]")
+        a = Analyzer(client, _cfg())
+        self.assertEqual(a.analyze_chapter("……本章源文……", ""), {})
+
+        # 空源文 → 直接回退 {}（不调用 LLM）
+        client2 = FakeClient(handler=lambda m, t, j: json.dumps({"characters": []}))
+        a2 = Analyzer(client2, _cfg())
+        self.assertEqual(a2.analyze_chapter("   ", ""), {})
+        self.assertEqual(len(client2.calls), 0)
+
+    def test_normalize_chapter_evidence_gate(self):
+        """准入闸（纯函数）：捏造 source / 控制字符 / 非 schema 字段丢弃，合法保留。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        src = "綾小路在教室使用魔法。"
+        raw = {
+            "characters": [
+                {"source": "綾小路", "target": "绫小路", "gender": "男", "extra": "忽略"},
+                {"source": "捏造人物", "target": "X", "gender": "女"},  # 不在源文 → 丢弃
+                {"source": "坏\x00字符", "target": "X"},  # 控制字符 → 丢弃
+            ],
+            "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+            "style_note": "节奏快",
+            "unrelated": "非 schema 字段",
+        }
+        out = normalize_chapter_evidence(src, raw)
+        self.assertEqual([c["source"] for c in out["characters"]], ["綾小路"])
+        self.assertNotIn("extra", out["characters"][0])
+        self.assertEqual([t["source"] for t in out["terms"]], ["魔法"])
+        self.assertEqual(out["style_note"], "节奏快")
+        self.assertNotIn("unrelated", out)
+
+    def test_normalize_chapter_evidence_overlength_dropped(self):
+        """准入闸：source/target 超长（>64）丢弃。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        out = normalize_chapter_evidence(
+            "魔法", {"terms": [{"source": "魔法", "target": "x" * 65}]}
+        )
+        self.assertEqual(out["terms"], [])
+        out2 = normalize_chapter_evidence(
+            "魔法", {"terms": [{"source": "魔法", "target": "魔法"}]}
+        )
+        self.assertEqual([t["target"] for t in out2["terms"]], ["魔法"])
+
+    def test_normalize_chapter_evidence_non_list_fields_do_not_crash(self):
+        """准入闸拒绝错误 collection shape，单章分析不因模型畸形输出崩溃。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        out = normalize_chapter_evidence("魔法", {"characters": 1, "terms": "魔法"})
+        self.assertEqual(out, {"characters": [], "terms": []})
+
+    def test_seed_glossary_final_first_chapter(self):
+        """final=True 时逐条读 entry 自带 first_chapter（FINAL 覆写 PROVISIONAL）。"""
+        analysis = {
+            "characters": [
+                {"source": "綾小路", "target": "绫小路", "first_chapter": 3}
+            ],
+            "terms": [
+                {"source": "魔法", "target": "魔法", "first_chapter": 5}
+            ],
+        }
+        client = FakeClient(handler=lambda m, t, j: "{}")
+        a = Analyzer(client, _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                n = a.seed_glossary(store, analysis, final=True)
+                self.assertEqual(n, 2)
+                character = store.get_term("綾小路")
+                organization = store.get_term("魔法")
+                self.assertIsNotNone(character)
+                self.assertIsNotNone(organization)
+                assert character is not None
+                assert organization is not None
+                self.assertEqual(character.first_chapter, 3)
+                self.assertEqual(organization.first_chapter, 5)
+                self.assertEqual(character.status, "ok")
+            finally:
+                store.close()
+
+    def test_seed_glossary_default_first_chapter_zero(self):
+        """默认（抽样热身）：first_chapter 仍为 0，且标为 provisional（待书级覆写）。"""
+        analysis = {
+            "characters": [{"source": "綾小路", "target": "绫小路", "first_chapter": 3}],
+            "terms": [],
+        }
+        client = FakeClient(handler=lambda m, t, j: "{}")
+        a = Analyzer(client, _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                n = a.seed_glossary(store, analysis)
+                self.assertEqual(n, 1)
+                character = store.get_term("綾小路")
+                self.assertIsNotNone(character)
+                assert character is not None
+                self.assertEqual(character.first_chapter, 0)
+                self.assertEqual(character.status, "provisional")
+            finally:
+                store.close()
+
+    def test_seed_glossary_merge_replaces_sample_first_chapter(self):
+        """书级最终汇总重 seed 覆写抽样热身的 chapter 0 占位（PROVISIONAL → FINAL）。"""
+        analysis = {
+            "characters": [{"source": "綾小路", "target": "绫小路", "first_chapter": 3}],
+            "terms": [],
+        }
+        analyzer = Analyzer(FakeClient(handler=lambda m, t, j: "{}"), _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                analyzer.seed_glossary(store, {"characters": analysis["characters"]})
+                analyzer.seed_glossary(store, analysis, final=True)
+                character = store.get_term("綾小路")
+                assert character is not None
+                self.assertEqual(character.first_chapter, 3)
+                self.assertEqual(character.status, "ok")
+            finally:
+                store.close()
+
+    def test_seed_glossary_final_does_not_overwrite_manual(self):
+        """书级最终汇总绝不覆写人工/已核准条目（status=ok），target 不同则记冲突。"""
+        analyzer = Analyzer(FakeClient(handler=lambda m, t, j: "{}"), _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                # 人工/已核准：status=ok（非 provisional）
+                store.upsert_term(
+                    GlossaryTerm(source="綾小路", target="绫小路", status="ok"), chapter=0
+                )
+                # 书级最终 scope 提出不同 target → 不得覆写，记冲突
+                result = analyzer.seed_glossary(
+                    store,
+                    {"characters": [{"source": "綾小路", "target": "绫小路同学", "first_chapter": 3}]},
+                    final=True,
+                )
+                self.assertEqual(result, 1)
+                term = store.get_term("綾小路")
+                assert term is not None
+                self.assertEqual(term.target, "绫小路")  # 未被覆写
+                self.assertEqual(term.status, "conflict")  # 记冲突
+                self.assertEqual(len(store.open_conflicts()), 1)
+            finally:
+                store.close()
+
+    def test_seed_glossary_final_does_not_change_matching_manual_metadata(self):
+        """书级最终汇总即使 target 相同，也不得覆盖人工条目的字段。"""
+        analyzer = Analyzer(FakeClient(handler=lambda m, t, j: "{}"), _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                store.upsert_term(
+                    GlossaryTerm(
+                        source="綾小路",
+                        target="绫小路",
+                        gender="男",
+                        note="人工备注",
+                        first_chapter=7,
+                    )
+                )
+                analyzer.seed_glossary(
+                    store,
+                    {
+                        "characters": [
+                            {
+                                "source": "綾小路",
+                                "target": "绫小路",
+                                "gender": "女",
+                                "note": "模型备注",
+                                "first_chapter": 2,
+                            }
+                        ]
+                    },
+                    final=True,
+                )
+                term = store.get_term("綾小路")
+                assert term is not None
+                self.assertEqual(term.gender, "男")
+                self.assertEqual(term.note, "人工备注")
+                self.assertEqual(term.first_chapter, 7)
+            finally:
+                store.close()
+
 
 class TestExtractor(unittest.TestCase):
     def test_existing_context_only_includes_terms_repeated_in_source_corpus(self):

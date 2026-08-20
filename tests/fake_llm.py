@@ -20,6 +20,18 @@ def routing_handler(messages, tier, json_mode):
     if "语言识别器" in system:
         return json.dumps({"language": "ja"}, ensure_ascii=False)
 
+    if "逐章分析师" in system:
+        # 逐章分析师复用书级身份片段（含「前期分析师」），须在「前期分析师」分支之前
+        # 判定，否则会被书级分支误路由（返回书级 shape、无 style_note）。
+        return json.dumps(
+            {
+                "characters": [{"source": "綾小路", "target": "绫小路", "gender": "男"}],
+                "terms": [],
+                "style_note": "本章节奏加快",
+            },
+            ensure_ascii=False,
+        )
+
     if "前期分析师" in system:
         return json.dumps(
             {
