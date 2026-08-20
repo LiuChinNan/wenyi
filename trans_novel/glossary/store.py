@@ -535,10 +535,17 @@ class GlossaryStore:
         """从给定术语列表里筛出 source 或任一别名在 text 中出现的项。
 
         与 terms_in_text 同义，但接受预取的术语快照，避免逐批重复查库（章内术语表不变）。
+
+        跳过 ``status='provisional'`` 的草稿（抽样热身写入、尚未经书级 reduce
+        确认的占位）；``ok``（已确认）与 ``conflict``（保留现译待裁决）照常
+        注入。provisional 草稿仍留在 ``all_terms()`` 供 ``glossary list``
+        检视与人工 ``resolve`` 收敛。
         """
         out: list[GlossaryTerm] = []
         normalized_text = _match_text(text)
         for term in terms:
+            if term.status == "provisional":
+                continue
             # 称谓/口癖/固定表达是带语气或场景的派生写法，不能因为 alias
             # 命中裸名就把派生译法注入到普通称呼处。
             keys = term_match_sources(term)

@@ -98,6 +98,27 @@ class TestGlossary(unittest.TestCase):
             {"OpenAI", "ＡＢＣ"},
         )
 
+    def test_terms_in_skips_provisional_keeps_ok_and_conflict(self):
+        """orphan PROVISIONAL（抽样草稿）不注入；ok/conflict 照常注入。
+
+        书级 reduce FINAL 后，剩余 provisional = 未被书级确认的 orphan 草稿，
+        不得当有效译名注入翻译 prompt。all_terms 仍保留供 review。
+        """
+        self.store.upsert_term(GlossaryTerm(source="草稿君", target="草稿", status="provisional"))
+        self.store.upsert_term(GlossaryTerm(source="确认君", target="确认", status="ok"))
+        self.store.upsert_term(GlossaryTerm(source="冲突君", target="现译", status="conflict"))
+
+        hits = self.store.terms_in_text("草稿君 确认君 冲突君 出现了。")
+        self.assertEqual({t.source for t in hits}, {"确认君", "冲突君"})
+
+        # 直接走 terms_in（预取快照路径）同语意
+        hits2 = self.store.terms_in(self.store.all_terms(), "草稿君 确认君 冲突君 出现了。")
+        self.assertEqual({t.source for t in hits2}, {"确认君", "冲突君"})
+
+        # all_terms 仍保留 provisional（供 glossary list 检视 / resolve 收敛）
+        all_sources = {t.source for t in self.store.all_terms()}
+        self.assertIn("草稿君", all_sources)
+
     def test_ascii_source_match_respects_word_boundaries(self):
         self.assertTrue(source_matches_text("Ann", "Ann opened the door."))
         self.assertTrue(source_matches_text("ANN", "ann opened the door."))
