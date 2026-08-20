@@ -902,6 +902,13 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
 - **書級 scope 存 `analysis.json`**：`characters` / `terms` / `style_notes`。
 - **glossary.db `status`**：`provisional`（抽樣熱身佔位）/ `ok`（FINAL 或
   manual/approved）/ `conflict`（target 分歧）。
+- **消費語意（2026-08-20：orphan provisional 不注入）**：翻譯消費端
+  `terms_in` / `terms_in_text` 跳過 `status='provisional'` 的草稿（抽樣熱身
+  寫入、尚未經書級 reduce 確認的佔位），僅注入 `ok` / `conflict`。書級 FINAL
+  覆寫後，剩餘 provisional = 未被書級確認的 orphan 草稿，不得當有效譯名注入；
+  仍保留於 `all_terms()` / `glossary list` 供人工檢視，`resolve` 可 promote 回
+  `ok` 再注入。extractor/refiner 寫回走 `GlossaryTerm` 預設 `status='ok'`，
+  不受影響。
 - **冪等**：`_map_chapter_evidence` 對已有 `chapter_analysis` 的章跳過
   （不重複消費 LLM）；digest 已有 `source_digest` 則跳過。
 
@@ -918,6 +925,9 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
 | 既有條目 status=provisional + replace_provisional | 全量覆寫，status→ok，回 'replaced' |
 | 既有條目 status=ok/conflict + replace_provisional，target 不同 | 記衝突，status→conflict，回 'conflict' |
 | 既有條目 status=ok/conflict + replace_provisional，target 相同 | 不併 metadata，回 'unchanged'（sacrosanct） |
+| `terms_in`/`terms_in_text` 遇 status=provisional | 跳過，不注入翻譯 prompt（草稿） |
+| `terms_in`/`terms_in_text` 遇 status=ok/conflict | 照常注入（conflict 保留現譯待裁決） |
+| `all_terms()` / `glossary list` | 回傳全部（含 provisional），供人工檢視 |
 
 ### 7.5 Good / Base / Bad Cases
 
@@ -937,6 +947,8 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
 - provenance：book 只有 style_note 仍無條件覆寫 characters/terms（P0-2）；
   final 覆寫 provisional target；manual/approved 不覆寫（記 conflict）。
 - 冪等續跑：已有 `chapter_analysis` 的章跳過，無重複 LLM 調用。
+- 消費過濾：`terms_in`/`terms_in_text` 跳過 provisional 草稿；ok/conflict 注入；
+  `all_terms()` 仍回傳 provisional（供 review）。
 
 ### 7.7 Wrong vs Correct
 
