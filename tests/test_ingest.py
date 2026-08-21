@@ -14,6 +14,7 @@ from bs4.element import Tag
 from tests.sample_data import (
     write_cross_resource_toc_epub,
     write_grouped_nav_epub,
+    write_merged_nested_toc_epub,
     write_nested_toc_epub,
     write_sample_epub,
     write_sample_txt,
@@ -738,6 +739,83 @@ class TestEpubIngest(unittest.TestCase):
                         for segment in chapter.segments
                     )
                 )
+
+    def test_single_top_level_title_descends_to_chapter_level(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "merged.epub")
+            write_merged_nested_toc_epub(path)
+
+            doc = load_document(path, "en", "zh")
+
+        # 下探到章层：不再整章，且非仅卷层。书名包装节点占据位置 0，
+        # 作为前导切片成为一章（与既有 leading-slice 行为一致）。
+        self.assertEqual(
+            [chapter.title for chapter in doc.chapters],
+            [
+                "全人類が全裸で日常生活を送ることになった結果",
+                "第一章　出会い",
+                "第二章　放課後",
+                "第三章　再会",
+                "第四章　決意",
+            ],
+        )
+        self.assertEqual(
+            [segment.source for segment in doc.chapters[1].segments],
+            ["第一章　出会い", "Chapter 1 body."],
+        )
+        self.assertEqual(
+            [segment.source for segment in doc.chapters[2].segments],
+            ["第二章　放課後", "Chapter 2 body.", "下巻", "Volume 2 intro."],
+        )
+        self.assertEqual(
+            [segment.source for segment in doc.chapters[3].segments],
+            ["第三章　再会", "Chapter 3 body."],
+        )
+
+    def test_top_level_strategy_keeps_multiple_top_level_boundaries(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "nested.epub")
+            write_nested_toc_epub(path)
+
+            doc = load_document(path, "en", "zh")
+
+        # depth-0 有 ≥2 个可定位边界（PART I / PART II），不得触发下探。
+        self.assertEqual([chapter.title for chapter in doc.chapters], ["PART I", "PART II"])
+
+    def test_top_level_strategy_descends_only_when_single_top_level_boundary(self):
+        from trans_novel.ingest.epub_chapters import TopLevelTocStrategy
+
+        strategy = TopLevelTocStrategy()
+        base = {"external": False, "segment_anchor": "x", "boundary_position": 1}
+        # depth-0 单节点 → 下探到最深可定位层（depth-2）。
+        single_top = [
+            {**base, "depth": 0, "title": "书名", "boundary_position": 0},
+            {**base, "depth": 1, "title": "上巻", "boundary_position": 0},
+            {**base, "depth": 2, "title": "第一章", "boundary_position": 1},
+            {**base, "depth": 2, "title": "第二章", "boundary_position": 2},
+        ]
+        selected = strategy.select(single_top)
+        self.assertEqual([entry["title"] for entry in selected], ["第一章", "第二章"])
+
+        # 多个 depth-0 节点仍是既有 PART/Section 结构，即使其中一项无法定位。
+        partially_broken_top = [
+            {**base, "depth": 0, "title": "书名", "boundary_position": 0},
+            {"depth": 0, "title": "损坏目录"},
+            {**base, "depth": 1, "title": "第一章", "boundary_position": 1},
+            {**base, "depth": 1, "title": "第二章", "boundary_position": 2},
+        ]
+        selected = strategy.select(partially_broken_top)
+        self.assertEqual([entry["title"] for entry in selected], ["书名"])
+
+        # depth-0 有 ≥2 个节点 → 不触发下探，维持 depth-0 层。
+        multi_top = [
+            {**base, "depth": 0, "title": "PART I", "boundary_position": 1},
+            {**base, "depth": 0, "title": "PART II", "boundary_position": 2},
+            {**base, "depth": 1, "title": "Section 1", "boundary_position": 1},
+            {**base, "depth": 1, "title": "Section 2", "boundary_position": 2},
+        ]
+        selected = strategy.select(multi_top)
+        self.assertEqual([entry["title"] for entry in selected], ["PART I", "PART II"])
 
     def test_epub_href_resolution_preserves_raw_href_and_plus(self):
         resolved = resolve_epub_href(
