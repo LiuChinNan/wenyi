@@ -62,12 +62,61 @@ trans_novel/
   - `source`：段源文（排版線索第一持有層，動它 = `source_digest` 變 → 全書重譯）
   - `kind`：段種類（正文/章節標題等，重排 L0 章節結構的判讀依據）
   - `anchor` / `resource_href`：回填/重排定位錨點
-- **EPUB 邏輯切章（`ingest/epub_chapters.py`，2026-08-21 補）**：`TopLevelTocStrategy`
-  預設只取 `depth == 0` 可定位節點切章。**當 depth-0 層恰有單一節點（典型合併版
-  EPUB「書名/封面」包裝，其下為 `書名→卷→章` 三層）時，自動下探到
-  `boundary_position` 為整數的最深層切章**，避免整書被切單章。觸發嚴格限定
-  depth-0 恰 1 節點；多節點 PART/Section 書維持最高層切章，不誤傷損壞 fragment
-  的正常書。策略名 `top-level-toc` 不變（`meta.epub_split_strategy` 向後相容）。
+- **EPUB 邏輯切章（`ingest/epub_chapters.py`，2026-08-21 補）**：跨層契約——切章結果
+  `Document.chapters` 直接被 pipeline 消費，改動需回歸 `tests/test_ingest.py`。
+
+### Scenario: EPUB 巢狀 TOC 切章（depth-0 單書名下探）
+
+#### 1. Scope / Trigger
+- 合併版 EPUB（`書名→卷→章` 三層 NAV）若只取 depth-0 會切單章。`TopLevelTocStrategy`
+  需在 depth-0 恰為單一書名包裝節點時下探到最深可定位層。
+
+#### 2. Signatures
+- `ChapterSplitStrategy.select(toc_entries: list[dict[str, Any]]) -> list[dict[str, Any]]`
+- `TopLevelTocStrategy.select(...)` — 同介面；`name = "top-level-toc"`（不變，meta 相容）
+- 私有 helper：`TopLevelTocStrategy._boundaries_at_depth(toc_entries, depth) -> list[...]`
+
+#### 3. Contracts
+- 輸入 `toc_entries` 每項含 `depth`（int）、`boundary_position`（int|absent）、
+  `external`（bool）、`segment_anchor`（str|absent）。
+- 選邊界條件：`depth == 目標層` 且 `not external` 且 `boundary_position` 為 int ≥ 0。
+- 同 `boundary_position` 去重，優先保留有 `segment_anchor` 者。
+- **下探觸發**：depth-0 可定位邊界數 == 1 **且** depth-0 總節點數 == 1
+  （雙條件防損壞 fragment 的正常書誤判）。
+- 下探目標 = `boundary_position` 為 int ≥ 0 的最大 `depth`；若 > 0 且該層有邊界則用之，
+  否則維持 depth-0 結果。
+- 產出：章邊界 list，供 `_logical_chapters` 切片為 `Chapter`；`meta.epub_split_strategy`
+  仍為 `"top-level-toc"`。
+
+#### 4. Validation & Error Matrix
+- depth-0 可定位邊界數 ≥ 2 → 維持 depth-0（不觸發）。
+- depth-0 == 1 但總節點數 > 1（fragment 損壞）→ 不觸發（防誤傷）。
+- depth-0 == 1 且總節點數 == 1 → 下探最深層；最深層無邊界則回退 depth-0。
+
+#### 5. Good/Base/Bad Cases
+- Good：合併版 `_All.epub` → 21 章（來源分冊 8+13 一致）。
+- Base：扁平書 / 兩層 PART/Section → 最高層切章不變。
+- Bad：損壞 fragment 的正常書（depth-0 多節點）→ 不得誤觸下探。
+
+#### 6. Tests Required
+- `tests/test_ingest.py::TestEpubIngest`：
+  - `test_single_top_level_title_descends_to_chapter_level`（三層樣本，章層切分）
+  - `test_top_level_strategy_keeps_multiple_top_level_boundaries`（兩層不誤觸）
+  - `TopLevelTocStrategy.select` 直接單測（單節點下探 / ≥2 不觸發）
+- 樣本：`tests/sample_data.py::write_merged_nested_toc_epub`（三層 NAV）。
+
+#### 7. Wrong vs Correct
+#### Wrong（只判斷 depth-0 可定位數）
+```python
+if len(self._boundaries_at_depth(toc_entries, 0)) == 1:
+    ...  # 誤傷：損壞 fragment 的正常書 depth-0 只剩 1 個可定位
+```
+#### Correct（雙條件：可定位數 + 總節點數都為 1）
+```python
+top = self._boundaries_at_depth(toc_entries, 0)
+if len(top) == 1 and sum(1 for e in toc_entries if e.get("depth") == 0) == 1:
+    ...  # 僅真正單一書名包裝節點觸發下探
+```
 - **assemble（`writer.py`）**：`\n`→`<br>` 機制已存在（`writer.py:480-487`
   `_append_text_with_breaks`），**只處理 `\n`、不辨識 `\u3000`**——重排 L2
   `<br/>` 重用此 `<br>` emitter，但**需專用規則把 `\u3000` 映射為換行/`<br>`**
