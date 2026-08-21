@@ -150,18 +150,31 @@ class TestAnalyzer(unittest.TestCase):
         self.assertEqual(out["style_note"], "节奏快")
         self.assertNotIn("unrelated", out)
 
-    def test_normalize_chapter_evidence_overlength_dropped(self):
-        """准入闸：source/target 超长（>64）丢弃。"""
+    def test_normalize_chapter_evidence_overlength_kept(self):
+        """准入闸：LLM 輸出不因長度丟棄；超長 target/note 仍保留（glossary 才管 SSOT 鍵長度）。"""
         from trans_novel.agents.analyzer import normalize_chapter_evidence
 
         out = normalize_chapter_evidence(
-            "魔法", {"terms": [{"source": "魔法", "target": "x" * 65}]}
+            "魔法少女",
+            {"terms": [{"source": "魔法少女", "target": "x" * 200, "note": "y" * 200}]},
         )
-        self.assertEqual(out["terms"], [])
+        self.assertEqual(len(out["terms"]), 1)
+        self.assertEqual(out["terms"][0]["target"], "x" * 200)
+        self.assertEqual(out["terms"][0]["note"], "y" * 200)
+        # 短 target 仍正常保留
         out2 = normalize_chapter_evidence(
             "魔法", {"terms": [{"source": "魔法", "target": "魔法"}]}
         )
         self.assertEqual([t["target"] for t in out2["terms"]], ["魔法"])
+
+    def test_normalize_chapter_evidence_control_char_dropped(self):
+        """控制字符仍丟棄（防注入）。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        out = normalize_chapter_evidence(
+            "魔法", {"terms": [{"source": "魔法", "target": "魔法\x00"}]}
+        )
+        self.assertEqual(out["terms"], [])
 
     def test_normalize_chapter_evidence_non_list_fields_do_not_crash(self):
         """准入闸拒绝错误 collection shape，单章分析不因模型畸形输出崩溃。"""

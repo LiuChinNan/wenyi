@@ -116,3 +116,15 @@ cli.py ──> config.py ──> pipeline/orchestrator.py
 - **Agent 契約**：`Agent._ask_json/_ask_text` 失敗回退預設值，不讓單一 LLM 失敗中斷管線。
 - **對齊保證**：polish 等長契約、批內翻譯對齊——結構性錯誤 abort 而非靜默寫入未潤色文字。
 <!-- TECH-STACK:END -->
+
+<!-- LLM-OUTPUT-PRESERVATION:START -->
+# LLM 輸出保護原則（禁止因長度丟棄）
+
+> 2026-08-21 主上定案：LLM 呼叫昂貴，其產出**除 glossary SSOT 鍵外，不得因長度被丟棄或截斷**。
+
+- **除 `trans_novel/glossary/store.py` 外，任何模組不得因欄位/輸出長度丟棄 LLM 回傳資料。**
+- glossary 的 `_MAX_TERM_LEN=64` 僅約束 `source`/`target` SSOT 鍵（`store.py:296-307`），是許可例外。
+- 證據/分析層（`analyzer.normalize_chapter_evidence`）只守三閘：source 字面命中章源文（防捏造）、控制字符（防注入）、schema 白名單（防越權）。**不對描述性欄位（note/age/sexual_*/style_note）設長度上限。**
+- 實際案例：舊 `analyzer._valid_claim` 對所有標量欄位套 64 上限，導致逐章角色分析 19/21 章全空；修復詳見 `.trellis/spec/backend/llm-output-preservation.md`。
+- 全仓 audit 結論：除 glossary 外，其餘長度判斷皆為「截斷餵給 LLM 的 INPUT」或「不丟資料的校驗」，不在此限（改它們反而增成本）。
+<!-- LLM-OUTPUT-PRESERVATION:END -->

@@ -40,7 +40,7 @@ NLP_ANNOTATION_RULE = (
 # 注入内联标注，实体语义随原文一并呈现，故不再附加独立的 T09 标注块。
 INLINE_ANNOTATION_RULE = (
     "源文中可能含有内联实体标注，形如 "
-    "<X-NER type=\"实体类别\" attr=\"语义补充\">实体原文</X-NER>："
+    '<X-NER type="实体类别" attr="语义补充">实体原文</X-NER>：'
     "type 为该实体的类别（如 PERSON / LOCATION / BODY 等），"
     "attr 为可选的语义补充说明（如敬称、性别、关系）。"
     "这些标注是理解辅助 —— 帮助你准确把握实体身份与语境，避免误译；"
@@ -391,21 +391,21 @@ _ANALYZER_IDENTITY = (
 # 含主上自调的 Sexual Script Theory（sexual_excitation/inhibition/desire_and_arousal）
 # 与给插画师的 illustrate_reference 巢状字段——一字不丢，勿再删减。
 _ANALYZER_ENTITY_FIELDS = (
-    '  "characters": [{"source":"原文名", "reading":"读音(可空)", '
+    '  "characters": [{"source":"原文名(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)/空格拼接别称/自称/描述/幻想；如『波多江』不得写作『波多江（俺）』『波多江／俺』『波多江 / 俺』)", "reading":"读音(可空)", '
     '"target":"建议$tgt_label译名", "gender":"男/女/未知", '
     '"human": "種族/人類/日本人", '
     '"age": "設定年齡與人類感知外觀年齡", '
     '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
-    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire."}, '
-    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸、顏色與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸、顏色與特徵", "accessories": "配件列表"}, '
-    '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],\n'
+    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
+    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸、顏色與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸、顏色與特徵", "accessories": "配件列表", }, '
+    '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
     '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]'
 )
 
 # 填写规则（verbatim 复用原 ANALYZER_USER 的填写约束；书级与逐章共用）。
 _ANALYZER_FILL_RULE = (
-    "请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫\"不明\"。"
+    '请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫"不明"。'
     "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但译名力求自然且符合$tgt_label小说习惯。"
 )
 
@@ -447,6 +447,7 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     _ANALYZER_IDENTITY
     + "给定【全书风格基准】（前期抽样分析）与单个$src_label章节原文，用第一性原則、對抗性審查、思維鍊推理來产出该章证据（逐章分析师）：\n"
     + "1. characters：本章**实际出现**的角色（含首次登场与本章重要者）。仅列本章确实出现的角色，不要罗列全书所有角色；书级汇总会按原文自动去重，故每章只需列出本章出现的角色，不必顾虑与其它章节重复。\n"
+    + "   严格从【本章原文】字面推論，禁止補風捉影：不得列出本章未字面出现的角色，不得从【已累积知识】搬入本章未登场的角色；每条角色的 source 必须严格等于该角色在【本章原文】中出现的【单一】原文 token（含敬称与读音原形），不得用括号、斜杠（／或/）、空格拼接别称/自称/描述（如『波多江』不得写作『波多江（俺）』『波多江／俺』『波多江 / 俺』）。\n"
     + "2. terms：本章出现的术语（专名/招式/物品/设定等），每项含 source/target/type/note。\n"
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
     + "术语字段说明：$term_guidance\n"
@@ -462,13 +463,12 @@ ANALYZER_CHAPTER_USER = Template(
     "【全书风格基准】\n"
     "$book_brief\n"
     "\n"
-    "【已累积的角色/术语知识（前序章节已确认，供参考，可补充修正）】\n"
+    "【已累积的角色/术语知识（前序章节已确认，仅供译名/读音/note 一致性参考；不得据此把未在本章出现的角色列入本章，本章角色须以本章原文字面为准）】\n"
     "$known_context\n"
     "\n"
     "【本章原文（$src_label）】\n"
     "$source\n"
-    "\n"
-    + _ANALYZER_FILL_RULE
+    "\n" + _ANALYZER_FILL_RULE
 )
 
 # 逐角色 high-entropy 归并（prepare 三階段證據管線 Phase 3，strong tier）——
@@ -499,8 +499,7 @@ MERGE_CHARACTER_USER = Template(
     "\n"
     "【该角色各章证据】\n"
     "$chapter_evidence\n"
-    "\n"
-    + _ANALYZER_FILL_RULE
+    "\n" + _ANALYZER_FILL_RULE
 )
 
 GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
@@ -578,7 +577,7 @@ $existing
 NER_REFINE_INSTRUCTION = (
     "- NER（實體型別）錯誤：把實體型別標錯或漏標的 token 改為正確實體標注，"
     "寫入 ner_dict_tags。\n"
-    "  每條 {\"target\":\"源文 token\",\"tags\":[\"BMESO\",...],\"comment\":\"理由（可省略）\"}：\n"
+    '  每條 {"target":"源文 token","tags":["BMESO",...],"comment":"理由（可省略）"}：\n'
     "  - target 必須是該段 tok 陣列中實際存在的 token；\n"
     "  - tags 是與「最終 N-gram」等長的 BMESO 標注（target 前有 ≥2 個 token 時\n"
     "    為 2 前綴 + target，否則為 target + 2 後綴；通常 3 個）；至少一個 tag 非 O；\n"
@@ -596,7 +595,7 @@ NER_REFINE_INSTRUCTION = (
     "  - comment 可省略（僅供紀錄修正理由，不影響注入）；\n"
     "  - 不要拿髒 token（如 HTML 實體殘留 '&#8211'）當 target。\n"
     "  例：日文「アヌス」被錯標成 PERSON（身體詞）→ target=アヌス、\n"
-    "  tags=[\"O\",\"O\",\"S-PERSON\"]；中文「杨辰」同段多次出現 → 不可消歧，\n"
+    '  tags=["O","O","S-PERSON"]；中文「杨辰」同段多次出現 → 不可消歧，\n'
     "  勿對其提建議（改選批內唯一出現的 target）。"
 )
 
