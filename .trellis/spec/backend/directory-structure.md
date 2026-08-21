@@ -62,6 +62,12 @@ trans_novel/
   - `source`：段源文（排版線索第一持有層，動它 = `source_digest` 變 → 全書重譯）
   - `kind`：段種類（正文/章節標題等，重排 L0 章節結構的判讀依據）
   - `anchor` / `resource_href`：回填/重排定位錨點
+- **EPUB 邏輯切章（`ingest/epub_chapters.py`，2026-08-21 補）**：`TopLevelTocStrategy`
+  預設只取 `depth == 0` 可定位節點切章。**當 depth-0 層恰有單一節點（典型合併版
+  EPUB「書名/封面」包裝，其下為 `書名→卷→章` 三層）時，自動下探到
+  `boundary_position` 為整數的最深層切章**，避免整書被切單章。觸發嚴格限定
+  depth-0 恰 1 節點；多節點 PART/Section 書維持最高層切章，不誤傷損壞 fragment
+  的正常書。策略名 `top-level-toc` 不變（`meta.epub_split_strategy` 向後相容）。
 - **assemble（`writer.py`）**：`\n`→`<br>` 機制已存在（`writer.py:480-487`
   `_append_text_with_breaks`），**只處理 `\n`、不辨識 `\u3000`**——重排 L2
   `<br/>` 重用此 `<br>` emitter，但**需專用規則把 `\u3000` 映射為換行/`<br>`**
