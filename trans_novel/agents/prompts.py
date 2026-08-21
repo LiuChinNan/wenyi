@@ -397,8 +397,8 @@ _ANALYZER_ENTITY_FIELDS = (
     '"age": "設定年齡與人類感知外觀年齡", '
     '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
-    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
-    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部特徵/足部尺寸與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸與特徵", "accessories": "配件列表", }, '
+    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire."}, '
+    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸、顏色與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸、顏色與特徵", "accessories": "配件列表"}, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],\n'
     '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]'
 )
@@ -462,8 +462,43 @@ ANALYZER_CHAPTER_USER = Template(
     "【全书风格基准】\n"
     "$book_brief\n"
     "\n"
+    "【已累积的角色/术语知识（前序章节已确认，供参考，可补充修正）】\n"
+    "$known_context\n"
+    "\n"
     "【本章原文（$src_label）】\n"
     "$source\n"
+    "\n"
+    + _ANALYZER_FILL_RULE
+)
+
+# 逐角色 high-entropy 归并（prepare 三階段證據管線 Phase 3，strong tier）——
+# 以抽样圣经 entry 为基底，融合该角色全部章节证据，输出 merged rich 角色圣经。
+# 「不明」视为 absence：优先保留抽样/任一章有值者；high-entropy 融合跨章证据。
+MERGE_CHARACTER_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定【抽样角色圣经条目】与【该角色在全书各章出现的证据】，用第一性原則、對抗性審查、思維鍊推理來产出该角色的 merged rich 角色圣经（逐角色高熵归并）：\n"
+    + "1. 以【抽样条目】为基底，融合【章节证据】中更丰富、更具体的描述，high-entropy 融合跨章线索。\n"
+    + "2. 「不明」/空值视为 absence：若某欄位在抽样或任一章有值，优先保留该有值者，不得以「不明」覆写。\n"
+    + "3. 保持 source（原文名）不变；target 以抽样/章节证据一致者为准；gender 非空优先。\n"
+    + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）。\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + _ANALYZER_ENTITY_FIELDS
+    + "\n}"
+)
+
+MERGE_CHARACTER_USER = Template(
+    "【角色 source】\n"
+    "$source\n"
+    "\n"
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【抽样角色圣经条目】\n"
+    "$sampling\n"
+    "\n"
+    "【该角色各章证据】\n"
+    "$chapter_evidence\n"
     "\n"
     + _ANALYZER_FILL_RULE
 )
@@ -667,6 +702,8 @@ _DEFAULTS = {
     "analyzer_user": ANALYZER_USER,
     "analyzer_chapter_system": ANALYZER_CHAPTER_SYSTEM,
     "analyzer_chapter_user": ANALYZER_CHAPTER_USER,
+    "merge_character_system": MERGE_CHARACTER_SYSTEM,
+    "merge_character_user": MERGE_CHARACTER_USER,
     "glossary_extractor_system": GLOSSARY_EXTRACTOR_SYSTEM,
     "glossary_extractor_user": GLOSSARY_EXTRACTOR_USER,
     "glossary_history_system": GLOSSARY_HISTORY_SYSTEM,
