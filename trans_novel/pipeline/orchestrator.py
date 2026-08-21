@@ -751,9 +751,7 @@ class Orchestrator:
                         # PDF 續跑時 doc 尚未載入：從 manifest + chapters/ 重建。
                         manifest = store.load_manifest()
                         source_lang = manifest.get("source_lang") or self.config.source_lang
-                        self._run_nlp_annotate(
-                            store, store.load_chapters(), source_lang, progress
-                        )
+                        self._run_nlp_annotate(store, store.load_chapters(), source_lang, progress)
                     return store
                 if progress:
                     progress(0, 0, "解析文档…")
@@ -952,9 +950,7 @@ class Orchestrator:
                 chapter = store.load_chapter(ci)
             except (OSError, ValueError, KeyError, TypeError):
                 continue
-            if any(
-                surface in seg.source for seg in chapter.segments for surface in surfaces
-            ):
+            if any(surface in seg.source for seg in chapter.segments for surface in surfaces):
                 affected.append(ci)
         if not affected:
             return {"affected": [], "surfaces": surfaces}
@@ -1006,10 +1002,7 @@ class Orchestrator:
             ]
         else:
             # 语言检测用纯源文，不能混入中文标注标签。
-            texts = [
-                "\n".join(s.source for s in ch.text_segments)
-                for ch in doc.chapters
-            ]
+            texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
         texts = [t for t in texts if len(t) > 200]
         if not texts:  # 兜底：全书都是短章
             if labeled:
@@ -1019,11 +1012,7 @@ class Orchestrator:
                     for s in ch.text_segments
                 )
             else:
-                joined = "\n".join(
-                    s.source
-                    for ch in doc.chapters[:2]
-                    for s in ch.text_segments
-                )
+                joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
             return joined[:6000]
         if not labeled:
             return texts[0][:6000]
@@ -1103,9 +1092,15 @@ class Orchestrator:
             store.load_context() or {},
             min_recent_keep=max(40, self.config.pipeline.rolling_context_segments),
         )
-        style = self.analyzer.style_brief(store.load_analysis() or {})
-        # 翻译前预扫源文，建立全书理解（幂等、可续跑）；全书概览注入每章翻译
+        # 翻译前预扫源文，建立全书理解（幂等、可续跑）；全书概览注入每章翻译。
+        # 终局归并在 _build_understanding 内完成，故 style 需在其后重读 analysis，
+        # 并附加 merged rich 角色圣经作为角色一致性 side-info（Q3=rich）。
         book_synopsis = self._build_understanding(store, progress=progress)
+        analysis = store.load_analysis() or {}
+        style = self.analyzer.style_brief(analysis)
+        rich_bible = self.analyzer.rich_bible_brief(analysis)
+        if rich_bible:
+            style = (style + "\n\n" + rich_bible) if style else rich_bible
 
         if only_chapter is not None:
             targets = [only_chapter]
@@ -1216,11 +1211,12 @@ class Orchestrator:
 
     # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
     def _build_understanding(self, store: RunStore, progress: ProgressFn | None = None) -> str:
-        """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，归并出全书概览存入 analysis。
+        """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，
+        终局归并出全书 rich 角色圣经/术语存入 analysis。
 
-        幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；书级 scope 汇总为纯
-        计算每次重算自愈。返回全书概览（注入各章翻译 prompt）。
-        关闭 book_understanding 时直接返回空串。
+        幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；终局归并由 digest 驱动，
+        证据不变 → 不重跑 LLM merge、analysis.json 逐位元不变。返回全书概览
+        （注入各章翻译 prompt）。关闭 book_understanding 时直接返回空串。
         """
         if not self.config.pipeline.book_understanding:
             store.log_event("book_understanding_skipped", reason="disabled")
@@ -1231,32 +1227,25 @@ class Orchestrator:
         loaded = {
             c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
         }
-        # 逐章 map：digest(fast) 落 meta["source_digest"]（既有稳定字段，不动），
-        # scope(cheap) 落 meta["chapter_analysis"]（新字段）。
+        # 逐章 map（循序 + 全回馈 + 逐章暂存）：digest(fast) 落 meta["source_digest"]
+        # （既有稳定字段，不动），scope(cheap) 落 meta["chapter_analysis"]（幂等标记）。
         self._map_chapter_evidence(loaded, chapters, store, progress)
+        # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
+        self._migrate_staging_if_needed(store, loaded, chapters)
 
-        # Phase 3 书级 reduce：纯 Python 合并（零 LLM），无条件覆写书级 scope。
-        book_scope = self._reduce_chapter_evidence(loaded, chapters)
         analysis = store.load_analysis() or {}
-        has_analysis = False
-        for i, c in enumerate(chapters):
-            ch = loaded.get(c.get("index", i))
-            if isinstance(ch, Chapter) and isinstance(ch.meta.get("chapter_analysis"), dict):
-                has_analysis = True
-                break
+        book_brief = self.analyzer.style_brief(analysis)
+        # 终局归并（digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+        self._finalize_bible(store, analysis, loaded, chapters, book_brief)
+
+        analysis = store.load_analysis() or {}
+        # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
+        has_analysis = any(
+            isinstance((ch := loaded.get(c.get("index", i))), Chapter)
+            and isinstance(ch.meta.get("chapter_analysis"), dict)
+            for i, c in enumerate(chapters)
+        )
         if has_analysis:
-            # 一旦进入新 map 格式，书级 scope 无条件权威（P0-2）：即使空列表也覆写。
-            analysis["characters"] = book_scope["characters"]
-            analysis["terms"] = book_scope["terms"]
-            analysis["style_notes"] = book_scope["style_notes"]
-            store.save_analysis(analysis)
-            store.log_event(
-                "book_scope_aggregated",
-                characters=len(book_scope["characters"]),
-                terms=len(book_scope["terms"]),
-                style_notes=len(book_scope["style_notes"]),
-            )
-            # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
             glossary = GlossaryStore(store.glossary_path)
             try:
                 self.analyzer.seed_glossary(glossary, analysis, final=True)
@@ -1287,11 +1276,13 @@ class Orchestrator:
         store: RunStore,
         progress: ProgressFn | None = None,
     ) -> None:
-        """逐章 map：同一 worker pass 产出 digest(fast) + scope(cheap)。
+        """逐章 map（循序，无并行）：同一 pass 产出 digest(fast) + scope(cheap)。
 
         digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
-        ``meta["chapter_analysis"]``（新字段）。缺 chapter_analysis 的章并行
-        处理；落盘全在主线程原子写，续跑粒度不变。
+        ``meta["chapter_analysis"]``（幂等标记）。每章分析输入 = book_brief +
+        累积 merged {character/term}（纯 Python derive，丢「不明」/空值，全回馈）；
+        每章完 cheap 累积并入 character.json/term.json 暂存（零 LLM），原子写。
+        缺 chapter_analysis 的章循序补跑。
         """
         todo: list[tuple[int, str, bool]] = []
         for i, c in enumerate(chapters):
@@ -1311,46 +1302,391 @@ class Orchestrator:
         store.log_event(
             "book_understanding_chapter_analysis_started",
             chapters=[ci for ci, _, _ in todo],
-            workers=max(1, self.config.pipeline.prescan_concurrency),
         )
-        workers = max(1, self.config.pipeline.prescan_concurrency)
         if progress:
             progress(0, len(todo), "预扫章节证据")
-        with ThreadPoolExecutor(max_workers=workers) as ex:
-            futs = {
-                ex.submit(self._map_one_chapter_evidence, src, book_brief, need_digest): ci
-                for ci, src, need_digest in todo
+        for n_done, (ci, src, need_digest) in enumerate(todo, 1):
+            # 全回馈：当前累积 merged {character/term}（纯 Python derive，零 LLM）。
+            known_context = self._render_accumulated(store)
+            digest = self.synopsizer.digest_chapter(src) if need_digest else ""
+            scope = self.analyzer.analyze_chapter(src, book_brief, known_context=known_context)
+            if digest:
+                loaded[ci].meta["source_digest"] = digest
+            loaded[ci].meta["chapter_analysis"] = {
+                "characters": scope.get("characters", []),
+                "terms": scope.get("terms", []),
+                "style_note": scope.get("style_note", ""),
             }
-            for n_done, fut in enumerate(as_completed(futs), 1):
-                ci = futs[fut]
-                digest, scope = fut.result()
-                if digest:
-                    loaded[ci].meta["source_digest"] = digest
-                loaded[ci].meta["chapter_analysis"] = {
-                    "characters": scope.get("characters", []),
-                    "terms": scope.get("terms", []),
-                    "style_note": scope.get("style_note", ""),
-                }
-                store.save_chapter(loaded[ci])
-                store.log_event(
-                    "book_understanding_chapter_analysis_saved",
-                    chapter=ci,
-                    characters=len(scope.get("characters", [])),
-                    terms=len(scope.get("terms", [])),
-                )
-                if progress:
-                    progress(n_done, len(todo), "预扫章节证据")
+            store.save_chapter(loaded[ci])
+            # cheap 累积并入暂存（零 LLM），原子写。
+            store.save_character_evidence(ci, scope.get("characters", []))
+            store.save_term_evidence(ci, scope.get("terms", []))
+            # 逐章后增量归并新 source / 证据变化 source 回 bible（digest 门控，零全量重 merge）。
+            self._incremental_reconcile(store, book_brief)
+            store.log_event(
+                "book_understanding_chapter_analysis_saved",
+                chapter=ci,
+                characters=len(scope.get("characters", [])),
+                terms=len(scope.get("terms", [])),
+            )
+            if progress:
+                progress(n_done, len(todo), "预扫章节证据")
 
-    def _map_one_chapter_evidence(
+    def _render_accumulated(self, store: RunStore) -> str:
+        """把归并后的 bible（优先）或累积 raw 证据渲染成给逐章分析师的回馈情境文本。
+
+        优先读 ``analysis["characters"]``（已归并的规范圣经），使模型看到规范化名字/
+        别名；bible 为空时退化为 raw 证据累积（向后兼容）。
+        """
+        analysis = store.load_analysis() or {}
+        bible_chars = analysis.get("characters") or []
+        bible_terms = analysis.get("terms") or []
+        if bible_chars or bible_terms:
+            lines: list[str] = []
+            if bible_chars:
+                lines.append("角色：")
+                for c in bible_chars:
+                    if not isinstance(c, dict):
+                        continue
+                    name = c.get("target") or c.get("source") or ""
+                    g = f"，{c.get('gender')}" if c.get("gender") else ""
+                    lines.append(f"  - {name}({c.get('source', '')}{g})")
+            if bible_terms:
+                lines.append("术语：")
+                for t in bible_terms:
+                    if not isinstance(t, dict):
+                        continue
+                    lines.append(f"  - {t.get('target', '')}({t.get('source', '')})")
+            return "\n".join(lines)
+        # fallback：原始证据累积（向后兼容）
+        chars, terms = self._accumulate_evidence(
+            store.load_character_evidence(),
+            store.load_term_evidence(),
+        )
+        lines = []
+        if chars:
+            lines.append("角色：")
+            for c in chars:
+                name = c.get("target") or c.get("source") or ""
+                g = f"，{c.get('gender')}" if c.get("gender") else ""
+                lines.append(f"  - {name}({c.get('source', '')}{g})")
+        if terms:
+            lines.append("术语：")
+            for t in terms:
+                lines.append(f"  - {t.get('target', '')}({t.get('source', '')})")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _accumulate_evidence(
+        character_data: dict, term_data: dict
+    ) -> tuple[list[dict], list[dict]]:
+        """纯 Python 从逐章暂存 derive 累积 merged {character/term}（零 LLM）。
+
+        按 source 归一去重：identity 字段（source/target/reading/gender/type）
+        first-wins；rich 字段（note/age/sexual cues/illustrate_reference 等）
+        收集非「不明」/非空值（drop_unknown）。返回 (characters, terms) 供下一章
+        分析作回馈情境。
+        """
+        from ..agents.analyzer import drop_unknown  # 局部导入避免顶层循环
+
+        def collect(data: dict, identity_fields: tuple, rich_fields: tuple) -> list[dict]:
+            by_source: dict[str, dict] = {}
+            for entries in data.values():
+                for e in entries if isinstance(entries, list) else []:
+                    if not isinstance(e, dict) or not e.get("source"):
+                        continue
+                    src = e["source"]
+                    entry = by_source.setdefault(src, {})
+                    for k in identity_fields:
+                        if k not in entry and e.get(k):
+                            entry[k] = e.get(k)
+                    for k in rich_fields:
+                        if k not in entry:
+                            v = drop_unknown(e.get(k))
+                            if v is not None:
+                                entry[k] = v
+                    fc = e.get("first_chapter")
+                    if isinstance(fc, int):
+                        entry["first_chapter"] = (
+                            fc if "first_chapter" not in entry else min(entry["first_chapter"], fc)
+                        )
+            return list(by_source.values())
+
+        chars = collect(
+            character_data,
+            ("source", "target", "reading", "gender"),
+            (
+                "human",
+                "age",
+                "sexual_excitation_cues",
+                "sexual_inhibition_cues",
+                "sexual_desire_and_arousal",
+                "illustrate_reference",
+                "note",
+            ),
+        )
+        terms = collect(term_data, ("source", "target", "reading", "type"), ("note",))
+        return chars, terms
+
+    def _migrate_staging_if_needed(
         self,
-        src: str,
+        store: RunStore,
+        loaded: dict,
+        chapters: list,
+    ) -> None:
+        """老书迁移：把尚未暂存的 ``meta["chapter_analysis"]`` 逐章写入暂存。
+
+        旧版或中断运行可能只留下部分暂存；按章节 key 补齐，不能因任一已有条目
+        跳过其余章节。digest 缺失会让终局重 merge 一次后写入。
+        """
+        characters = store.load_character_evidence()
+        terms = store.load_term_evidence()
+        migrated = False
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if not isinstance(ch, Chapter):
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            ci = c.get("index", i)
+            if str(ci) not in characters:
+                store.save_character_evidence(ci, ca.get("characters", []) or [])
+                characters[str(ci)] = ca.get("characters", []) or []
+                migrated = True
+            if str(ci) not in terms:
+                store.save_term_evidence(ci, ca.get("terms", []) or [])
+                terms[str(ci)] = ca.get("terms", []) or []
+                migrated = True
+        if migrated:
+            store.log_event("staging_migrated_from_chapter_analysis")
+
+    @staticmethod
+    def _evidence_digest(entries: list) -> str:
+        """对证据条目列表做确定性 hash（sort_keys + 紧凑分隔符，逐位元稳定）。"""
+        canonical = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    def _reconcile_bible(
+        self, store: RunStore, analysis: dict, book_brief: str
+    ) -> tuple[dict, int]:
+        """digest 驱动的角色/术语归并核心（终局与逐章增量共用）。
+
+        - 仅对证据变化的 source 调 ``merge_character_bible``；其余保留既有 merged entry。
+        - 证据不变 → 不 save，原样返回（零 LLM、零写盘）。
+        - 返回 ``(analysis, merged_count)``；analysis 若有变化已 save_analysis。
+        """
+        analysis = dict(analysis) if analysis else {}
+        character_data = store.load_character_evidence()
+        term_data = store.load_term_evidence()
+
+        # 抽样 seed（Phase 1 抽样热身的 rich 圣经）：优先用已保存的
+        # ``sampling_characters``/``sampling_terms``（merge 后 analysis["characters"]
+        # 被覆写为 merged bible，seed 需另存保留），否则首次运行取当前 characters
+        # （此时即 seed）。
+        sampling_chars = analysis.get("sampling_characters")
+        if not isinstance(sampling_chars, dict):
+            sampling_chars = {
+                str(c.get("source")): c
+                for c in self.analyzer.dict_items(analysis.get("characters"))
+                if isinstance(c, dict) and c.get("source")
+            }
+        sampling_terms = analysis.get("sampling_terms")
+        if not isinstance(sampling_terms, dict):
+            sampling_terms = {
+                str(t.get("source")): t
+                for t in self.analyzer.dict_items(analysis.get("terms"))
+                if isinstance(t, dict) and t.get("source")
+            }
+
+        char_evidence: dict[str, list[dict]] = {}
+        for chapter_key, entries in character_data.items():
+            chapter_index = int(chapter_key) if str(chapter_key).isdigit() else None
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict) and e.get("source"):
+                    evidence = dict(e)
+                    if chapter_index is not None:
+                        evidence.setdefault("first_chapter", chapter_index)
+                    char_evidence.setdefault(str(e["source"]), []).append(evidence)
+        term_evidence: dict[str, list[dict]] = {}
+        for chapter_key, entries in term_data.items():
+            chapter_index = int(chapter_key) if str(chapter_key).isdigit() else None
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict) and e.get("source"):
+                    evidence = dict(e)
+                    if chapter_index is not None:
+                        evidence.setdefault("first_chapter", chapter_index)
+                    term_evidence.setdefault(str(e["source"]), []).append(evidence)
+
+        all_char_sources = set(sampling_chars) | set(char_evidence)
+        stored_digests = analysis.get("characters_digest")
+        if not isinstance(stored_digests, dict):
+            stored_digests = {}
+
+        needs_merge: dict[str, str] = {}
+        for source in all_char_sources:
+            evidence = [sampling_chars.get(source, {})] + char_evidence.get(source, [])
+            digest = self._evidence_digest(evidence)
+            if stored_digests.get(source) != digest:
+                needs_merge[source] = digest
+
+        new_terms, terms_digest = self._reduce_terms(sampling_terms, term_evidence)
+
+        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_sources
+        terms_changed = analysis.get("terms_digest") != terms_digest
+
+        if not chars_changed and not terms_changed:
+            # 证据不变 → 不重 merge、不 save（analysis.json 逐位元不变）。
+            store.log_event("bible_merge_skipped", reason="digest_hit")
+            return analysis, 0
+
+        merged_chars: dict[str, dict] = {}
+        for source, digest in needs_merge.items():
+            merged = self.analyzer.merge_character_bible(
+                source,
+                sampling_chars.get(source, {}),
+                char_evidence.get(source, []),
+                book_brief=book_brief,
+            )
+            first_chapters = [
+                evidence["first_chapter"]
+                for evidence in char_evidence.get(source, [])
+                if isinstance(evidence.get("first_chapter"), int)
+            ]
+            if first_chapters:
+                merged["first_chapter"] = min(first_chapters)
+            merged_chars[source] = merged
+            store.log_event("bible_character_merged", source=source, digest=digest)
+
+        existing = analysis.get("characters")
+        existing = existing if isinstance(existing, list) else []
+        new_chars: list[dict] = []
+        seen: set[str] = set()
+        for c in existing:
+            if not isinstance(c, dict) or not c.get("source"):
+                continue
+            src = c["source"]
+            if src not in all_char_sources:
+                continue
+            seen.add(src)
+            new_chars.append(merged_chars.get(src, c))
+        for src in sorted(all_char_sources - seen):
+            new_chars.append(merged_chars.get(src, sampling_chars.get(src, {})))
+
+        analysis["characters"] = new_chars
+        analysis["characters_digest"] = {
+            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_sources
+        }
+        # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
+        analysis["sampling_characters"] = sampling_chars
+        analysis["sampling_terms"] = sampling_terms
+        analysis["terms"] = new_terms
+        analysis["terms_digest"] = terms_digest
+        store.save_analysis(analysis)
+        return analysis, len(needs_merge)
+
+    def _incremental_reconcile(self, store: RunStore, book_brief: str) -> None:
+        """逐章后增量归并：仅合并本章新 source / 证据变化 source 回 bible。
+
+        复用 ``_reconcile_bible`` 的 digest 门控逻辑；既有 bible 条目冻结（rich 字段
+        不覆写）。每章调用一次，使下一章的 known_context 读到已归并的规范名字。
+        """
+        self._reconcile_bible(store, store.load_analysis() or {}, book_brief)
+
+    def _finalize_bible(
+        self,
+        store: RunStore,
+        analysis: dict,
+        loaded: dict,
+        chapters: list,
         book_brief: str,
-        need_digest: bool,
-    ) -> tuple[str, dict]:
-        """单个 worker：并行产出该章 digest(fast) + scope(cheap)。失败回退默认值。"""
-        digest = self.synopsizer.digest_chapter(src) if need_digest else ""
-        scope = self.analyzer.analyze_chapter(src, book_brief)
-        return digest, scope
+    ) -> None:
+        """终局归并（Phase 3，digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+
+        - ``characters_digest`` = {source: hash}（逐 source；hash = 抽样 entry + 该角色
+          全部章证据）；``terms_digest`` = 全体 hash。
+        - 证据不变（所有 digest 命中且 source 集合一致）→ 不重 merge、不 save，
+          analysis.json 逐位元不变。
+        - 证据变 → 只重 merge 受影响角色（其余保留既有 merged entry）；terms 纯
+          Python reduce（零 LLM）；style_notes 维持纯 Python 聚合（不动 style 主栏位）。
+        - 逐角色 merge 失败 → 回退该角色抽样 entry（error-handling.md 契约）。
+        - 逐章已增量归并，此处通常 digest 命中（幂等）。
+        """
+        analysis, merged = self._reconcile_bible(store, analysis, book_brief)
+        style_notes = self._collect_style_notes(loaded, chapters)
+        if (analysis.get("style_notes") or []) != style_notes:
+            analysis["style_notes"] = style_notes
+            store.save_analysis(analysis)
+        store.log_event(
+            "bible_finalized",
+            characters=len(analysis.get("characters") or []),
+            terms=len(analysis.get("terms") or []),
+            style_notes=len(style_notes),
+            merged_characters=merged,
+        )
+
+    @staticmethod
+    def _reduce_terms(
+        sampling_terms: dict[str, dict],
+        term_evidence: dict[str, list[dict]],
+    ) -> tuple[list[dict], str]:
+        """纯 Python reduce 术语（零 LLM）：抽样 + 逐章证据按 source 归一去重。
+
+        identity 字段 first-wins，note 取非「不明」且较长者，first_chapter 取最早。
+        返回 (merged_terms, terms_digest)。
+        """
+        from ..agents.analyzer import drop_unknown  # 局部导入避免顶层循环
+
+        all_sources = set(sampling_terms) | set(term_evidence)
+        merged: dict[str, dict] = {}
+        for source in all_sources:
+            entries = [sampling_terms.get(source, {})] + term_evidence.get(source, [])
+            entry: dict = {}
+            first_chapter: int | None = None
+            for e in entries:
+                if not isinstance(e, dict):
+                    continue
+                for k in ("source", "target", "reading", "type"):
+                    if k not in entry and e.get(k):
+                        entry[k] = e.get(k)
+                note = drop_unknown(e.get("note"))
+                if note is not None:
+                    cur = entry.get("note")
+                    if not cur or len(note) > len(cur):
+                        entry["note"] = note
+                fc = e.get("first_chapter")
+                if isinstance(fc, int):
+                    first_chapter = fc if first_chapter is None else min(first_chapter, fc)
+            if first_chapter is not None:
+                entry["first_chapter"] = first_chapter
+            merged[source] = entry
+        order = [s for s in sampling_terms if s in merged] + sorted(
+            set(merged) - set(sampling_terms)
+        )
+        result = [merged[s] for s in order]
+        flat_evidence = [e for entries in term_evidence.values() for e in entries]
+        digest_input = sorted(sampling_terms.values(), key=lambda t: t.get("source", "")) + sorted(
+            flat_evidence, key=lambda e: e.get("source", "")
+        )
+        return result, Orchestrator._evidence_digest(digest_input)
+
+    @staticmethod
+    def _collect_style_notes(loaded: dict, chapters: list) -> list[str]:
+        """纯 Python 聚合逐章 style_note（维持现状：去重、保序）。"""
+        notes: list[str] = []
+        seen: set[str] = set()
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if not isinstance(ch, Chapter):
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            note = str(ca.get("style_note") or "").strip()
+            if note and note not in seen:
+                seen.add(note)
+                notes.append(note)
+        return notes
 
     @staticmethod
     def _reduce_chapter_evidence(loaded: dict, chapters: list) -> dict:
