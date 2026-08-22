@@ -11,6 +11,11 @@
 - 核心不变量：**bible 是 append-only 的累积真相**；既有的 bible 条目冻结，
   新/变化的 source 才触发归并；归并结果（规范化名字）通过
   `_render_accumulated` 进入下一章 `known_context`。
+- **2026-08-22 進化（task `08-21-canonical-dealias-majority-vote`）**：歸併語義
+  已由「per-source `merge_character_bible`（無投票）」升級為「canonical de-alias
+  + MAJOR VOTING」——`merge_character_bible` 已由 `vote_merge_character` 取代；
+  證據先經 canonical 映射歸一，digest 按 canonical source 計，逐 canonical 角色
+  vote-merge。完整契約見 `canonical-dealias.md`。本檔 digest 門控骨架不變。
 
 ## 2. Signatures
 

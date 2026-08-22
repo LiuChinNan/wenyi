@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import unicodedata
+from collections.abc import Iterator
 from typing import Any
 
 from ..glossary.store import TYPE_PERSON, GlossaryStore, GlossaryTerm, source_matches_text
@@ -35,6 +36,49 @@ _CHARACTER_FIELDS = (
     "illustrate_reference",
 )
 _TERM_FIELDS = ("source", "target", "reading", "type", "note")
+
+# MAJOR VOTING 身份字段（投票结果权威）与 rich 字段（LLM 综合优先）。
+# 身份字段跨章冲突真实存在（与野 target/reading/gender、龍田川 gender），
+# 投票收敛后为权威；rich 字段（主上自调 sexual/illustrate_reference）由
+# LLM 高熵综合，投票结果仅兜底。
+_CHARACTER_IDENTITY_FIELDS = ("target", "reading", "gender")
+_CHARACTER_RICH_FIELDS = (
+    "human",
+    "age",
+    "note",
+    "sexual_excitation_cues",
+    "sexual_inhibition_cues",
+    "sexual_desire_and_arousal",
+    "illustrate_reference",
+)
+_TERM_IDENTITY_FIELDS = ("target", "reading", "type")
+
+
+def _identity_conflicts(
+    source: str,
+    resolved: dict[str, str],
+    reasons: dict[str, str],
+    counts: dict[str, dict[str, int]],
+) -> list[dict[str, Any]]:
+    """为跨章冲突的身份字段生成 conflict 记录（R2，冲突落点 canonical.json）。
+
+    仅记录投票出现 ≥2 种值的身份字段（含嵌套叶键），含计票/裁决值/理由。
+    不写 glossary status、不影响翻译注入。
+    """
+    conflicts: list[dict[str, Any]] = []
+    for leaf_key, value_counts in counts.items():
+        if len(value_counts) < 2:
+            continue
+        conflicts.append(
+            {
+                "canonical": source,
+                "key": leaf_key,
+                "values": value_counts,
+                "resolved": resolved.get(leaf_key),
+                "reason": reasons.get(leaf_key, "自由裁决"),
+            }
+        )
+    return conflicts
 
 
 def _text(value: Any, default: str = "") -> str:
@@ -145,6 +189,117 @@ def _prefer_known(base: Any, override: Any) -> Any:
     if ov is not None:
         return ov
     return drop_unknown(base)
+
+
+def _iter_leaf_values(key: str, value: Any) -> Iterator[tuple[str, Any]]:
+    """把字段展开为 (leaf_key, leaf_value) 对；嵌套 dict 逐叶键，list 逐元素。
+
+    用于 MAJOR VOTING 的嵌套字段逐叶键计票（illustrate_reference 12 键 /
+    sexual_desire_and_arousal 5 键）。leaf_key 以 ``parent.child`` 平铺。
+    """
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _iter_leaf_values(f"{key}.{k}", v)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from _iter_leaf_values(f"{key}[{i}]", v)
+    else:
+        yield key, value
+
+
+def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
+    """per-key-per-value 计票（纯函数，零 LLM）：{leaf_key: {value: count}}。
+
+    「不明」/空值视为 absence 不计票；嵌套 dict/list 逐叶键（见
+    ``_iter_leaf_values``）。供 MAJOR VOTING 裁决链与 prompt 渲染使用。
+    """
+    counts: dict[str, dict[str, int]] = {}
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        for k, v in e.items():
+            if v is None:
+                continue
+            for leaf_key, leaf_value in _iter_leaf_values(k, v):
+                sv = str(leaf_value).strip()
+                if not sv or sv == "不明":
+                    continue
+                bucket = counts.setdefault(leaf_key, {})
+                bucket[sv] = bucket.get(sv, 0) + 1
+    return counts
+
+
+def _resolve_votes(
+    base: dict, chapter_evidence: list[dict]
+) -> tuple[dict[str, str], list[str], dict[str, str]]:
+    """MAJOR VOTING 裁决链（纯函数，零 LLM）。
+
+    逐 leaf key 逐值计票（``_count_votes``），裁决链：
+    1. 多数（plurality，唯一最高票）→ 直接赢；
+    2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）；
+    3. 抽样无值 → 信息量最大（最长值）；
+    4. 再平（等长）→ unresolved（交 LLM 自由裁决 + 记 conflict）。
+
+    返回 ``(resolved, unresolved, reasons)``：
+    - ``resolved``：{leaf_key: 裁决值}（平铺）；
+    - ``unresolved``：交 LLM 的 leaf key 清单；
+    - ``reasons``：{leaf_key: "多数"|"抽样"|"信息量最大"}。
+    """
+    entries = [e for e in chapter_evidence if isinstance(e, dict)]
+    counts = _count_votes(entries)
+    resolved: dict[str, str] = {}
+    unresolved: list[str] = []
+    reasons: dict[str, str] = {}
+    for leaf_key, value_counts in counts.items():
+        ranked = sorted(value_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        top_count = ranked[0][1]
+        winners = [v for v, c in ranked if c == top_count]
+        if len(winners) == 1:
+            resolved[leaf_key] = winners[0]
+            reasons[leaf_key] = "多数"
+            continue
+        # 抽样 tie-break：抽样有值（非「不明」/非空）即权威。
+        sampling_val = _leaf_value(base, leaf_key)
+        if sampling_val is not None:
+            sv = str(sampling_val).strip()
+            if sv and sv != "不明":
+                resolved[leaf_key] = sv
+                reasons[leaf_key] = "抽样"
+                continue
+        # 信息量最大：最长者唯一则赢。
+        longest = max(winners, key=len)
+        if sum(1 for w in winners if len(w) == len(longest)) == 1:
+            resolved[leaf_key] = longest
+            reasons[leaf_key] = "信息量最大"
+            continue
+        unresolved.append(leaf_key)
+    return resolved, unresolved, reasons
+
+
+def _leaf_value(entry: dict, leaf_key: str) -> Any:
+    """按平铺 leaf key（``parent.child`` / ``parent[i]``）取 entry 内的值。"""
+    node: Any = entry
+    for part in leaf_key.split("."):
+        if isinstance(node, dict):
+            node = node.get(part)
+        else:
+            return None
+    return node
+
+
+def _reconstruct_nested(flat: dict[str, str]) -> dict[str, Any]:
+    """把平铺 leaf key（``illustrate_reference.hair``）重建为巢状 dict。
+
+    供 vote_merge 把确定性投票结果还原为 schema 字段形状（含嵌套 dict）。
+    """
+    result: dict[str, Any] = {}
+    for key, value in flat.items():
+        parts = key.split(".")
+        node = result
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = value
+    return result
 
 
 def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
@@ -361,6 +516,209 @@ class Analyzer(Agent):
             if r is not None:
                 result[k] = r
         return result if result else base
+
+    def canonicalize_sources(
+        self,
+        sampling_chars: dict[str, dict],
+        sampling_terms: dict[str, dict],
+        char_sources: list[str],
+        term_sources: list[str],
+        glossary_aliases: dict[str, list[str]],
+        existing: dict,
+        book_brief: str = "",
+        drop_speech_marks: bool = False,
+    ) -> dict | None:
+        """LLM canonical 归一提案（strong tier，R1）。
+
+        输入三源：抽样 bible（sampling_chars/terms）+ staging raw source 清单
+        （char_sources/term_sources）+ glossary 既有 aliases。输出提案
+        ``{"characters": {C: {"aliases": [...]}}, "terms": {...}}``（aliases
+        不含 canonical 自身）。失败回退 None（调用方标 retryable，不写
+        accepted，重跑收敛）。
+
+        ``drop_speech_marks=True``（R6）：口癖/敬語不得独立成 canonical 主条目，
+        仅可作人名 alias（prompt 规则注入）。
+        """
+        speech_marks_rule = (
+            "6. 【口癖/敬語限制（drop_speech_marks）】代名詞（俺/僕/私/君/お前 等）"
+            "與敬語後綴（さん/くん/ちゃん/君/様/殿/先生，含 人名+敬語 如 波多江くん）"
+            "不得作為 canonical 主條目；僅可在與明確人名同章共現且有語境證據時"
+            "作為該人名 alias，無法確定歸屬則保持獨立（不建、不併）。\n"
+            if drop_speech_marks
+            else ""
+        )
+        system = prompts.render(
+            "canonicalize_system",
+            src=self.src,
+            tgt=self.tgt,
+            speech_marks_rule=speech_marks_rule,
+        )
+        user = prompts.render(
+            "canonicalize_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（无）",
+            char_sources="\n".join(f"- {s}" for s in sorted(char_sources)) or "（无）",
+            term_sources="\n".join(f"- {s}" for s in sorted(term_sources)) or "（无）",
+            existing=json.dumps(existing, ensure_ascii=False, indent=2) if existing else "（无）",
+            glossary_aliases=(
+                json.dumps(glossary_aliases, ensure_ascii=False, indent=2)
+                if glossary_aliases
+                else "（无）"
+            ),
+            sampling=(
+                json.dumps(
+                    {"characters": sampling_chars, "terms": sampling_terms},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                if sampling_chars or sampling_terms
+                else "（无）"
+            ),
+        )
+        data = self._ask_json(system, user, tier="strong", default=None)
+        if not isinstance(data, dict):
+            return None
+        proposal: dict[str, Any] = {"characters": {}, "terms": {}}
+        for field in ("characters", "terms"):
+            raw = data.get(field)
+            if not isinstance(raw, dict):
+                continue
+            for canon, entry in raw.items():
+                if not isinstance(entry, dict):
+                    continue
+                aliases = [
+                    str(a).strip()
+                    for a in entry.get("aliases", [])
+                    if isinstance(a, str) and str(a).strip()
+                ]
+                proposal[field][str(canon)] = {"aliases": aliases}
+        return proposal
+
+    def vote_merge_character(
+        self,
+        source: str,
+        sampling_entry: dict[str, Any],
+        chapter_evidence: list[dict[str, Any]],
+        aliases: list[str],
+        book_brief: str = "",
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """逐角色 MAJOR VOTING 归并（strong tier，逐角色 1 次，R2）。
+
+        内部用 ``_resolve_votes`` 做确定性计票（多数 → 抽样 tie-break →
+        信息量最大），LLM 综合 rich 字段 + 自由裁决 unresolved key。返回
+        ``(merged_entry, conflicts)``；merged entry 含 ``aliases`` 字段。
+        失败回退抽样 entry + 确定性投票结果（零中断，error-handling.md
+        Agent 契约）。
+        """
+        base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+        if not chapter_evidence:
+            return base, []
+        resolved, unresolved, reasons = _resolve_votes(base, chapter_evidence)
+        system = prompts.render("vote_merge_character_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_merge_character_user",
+            src=self.src,
+            tgt=self.tgt,
+            source=source,
+            aliases="、".join(aliases) if aliases else "（无）",
+            sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
+            chapter_evidence=json.dumps(chapter_evidence, ensure_ascii=False, indent=2),
+            vote_counts=json.dumps(_count_votes(chapter_evidence), ensure_ascii=False, indent=2),
+            resolved=json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else "（无）",
+            unresolved="、".join(unresolved) if unresolved else "（无）",
+            book_brief=book_brief or "（无）",
+        )
+        data = self._ask_json(system, user, tier="strong", default=None)
+        resolved_nested = _reconstruct_nested(resolved)
+        conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
+        if not isinstance(data, dict):
+            # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
+            merged = dict(base)
+            merged.update({k: v for k, v in resolved_nested.items() if v is not None})
+            merged["source"] = source
+            merged["aliases"] = list(aliases)
+            return merged, conflicts
+        merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
+        merged["source"] = source
+        merged["aliases"] = list(aliases)
+        # 身份字段：投票结果权威（LLM 自由裁决的 key 除外，LLM 值即裁决）。
+        for k in _CHARACTER_IDENTITY_FIELDS:
+            rv = resolved_nested.get(k)
+            if rv is not None and k not in unresolved:
+                merged[k] = _prefer_known(merged.get(k), rv)
+        # rich 字段：LLM 有值优先，否则投票结果兜底（「不明」不覆写）。
+        for k in _CHARACTER_RICH_FIELDS:
+            rv = resolved_nested.get(k)
+            if rv is not None:
+                merged[k] = _prefer_known(rv, merged.get(k))
+        # 兜底：LLM 漏掉的字段用抽样/证据有值者。
+        evidence_base = dict(base)
+        for evidence in chapter_evidence:
+            if not isinstance(evidence, dict):
+                continue
+            for key in _CHARACTER_FIELDS:
+                evidence_base[key] = _prefer_known(evidence.get(key), evidence_base.get(key))
+        evidence_base["source"] = source
+        for k in _CHARACTER_FIELDS:
+            if k in ("source", "aliases"):
+                continue
+            if merged.get(k) in (None, "", "不明"):
+                merged[k] = _prefer_known(evidence_base.get(k), merged.get(k))
+        return merged, conflicts
+
+    def vote_merge_term(
+        self,
+        source: str,
+        sampling_entry: dict[str, Any],
+        term_evidence: list[dict[str, Any]],
+        aliases: list[str],
+        book_brief: str = "",
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """多章术语 MAJOR VOTING 归并（strong tier，R4）。
+
+        同 ``vote_merge_character`` 机制（source/target/reading/type/note）。
+        返回 ``(merged, conflicts)``；merged 含 ``aliases`` 字段。失败回退
+        抽样 entry（零中断）。
+        """
+        base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+        if not term_evidence:
+            return base, []
+        resolved, unresolved, reasons = _resolve_votes(base, term_evidence)
+        system = prompts.render("vote_merge_term_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_merge_term_user",
+            src=self.src,
+            tgt=self.tgt,
+            source=source,
+            aliases="、".join(aliases) if aliases else "（无）",
+            sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
+            chapter_evidence=json.dumps(term_evidence, ensure_ascii=False, indent=2),
+            vote_counts=json.dumps(_count_votes(term_evidence), ensure_ascii=False, indent=2),
+            resolved=json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else "（无）",
+            unresolved="、".join(unresolved) if unresolved else "（无）",
+            book_brief=book_brief or "（无）",
+        )
+        data = self._ask_json(system, user, tier="strong", default=None)
+        resolved_nested = _reconstruct_nested(resolved)
+        conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
+        if not isinstance(data, dict):
+            merged = dict(base)
+            merged.update({k: v for k, v in resolved_nested.items() if v is not None})
+            merged["source"] = source
+            merged["aliases"] = list(aliases)
+            return merged, conflicts
+        merged = {k: _clean_field(data.get(k)) for k in _TERM_FIELDS}
+        merged["source"] = source
+        merged["aliases"] = list(aliases)
+        for k in _TERM_IDENTITY_FIELDS:
+            rv = resolved_nested.get(k)
+            if rv is not None and k not in unresolved:
+                merged[k] = _prefer_known(merged.get(k), rv)
+        note_rv = resolved_nested.get("note")
+        if note_rv is not None:
+            merged["note"] = _prefer_known(note_rv, merged.get("note"))
+        return merged, conflicts
 
     def rich_bible_brief(self, analysis: dict[str, Any]) -> str:
         """把 merged rich 角色圣经渲染成给译者的 side-info（age/sexual cues/illustrate_reference/note）。

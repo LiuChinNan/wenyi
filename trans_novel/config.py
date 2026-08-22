@@ -136,6 +136,19 @@ class SegmentConfig(BaseModel):
     max_chars_per_segment: int = 1200
 
 
+class CanonicalConfig(BaseModel):
+    """canonical 歸一開關（R6，2026-08-22 主上裁示）。
+
+    ``drop_speech_marks=True``（長篇家族小說）：口癖/敬語——代名詞
+    （俺/僕/私/君/お前 等）+ 敬語後綴（さん/くん/ちゃん/君/様/殿/先生，
+    含 人名+敬語 如 波多江くん）——**不得獨立成 canonical 主條目**、不同步為
+    glossary 獨立行；僅可在與明確人名同章共現且有語境證據時作為該人名 alias。
+    關閉（小品 R-18，預設）：俺 等 1-vs-1 解消照舊。不刪既有 alias。
+    """
+
+    drop_speech_marks: bool = False
+
+
 class PipelineConfig(BaseModel):
     review: bool = False
     polish: bool = False  # 默认关；translate 批内内联润色（强档），开启后每批译文润色；章节级精修用独立 polish 命令
@@ -260,6 +273,7 @@ class Config(BaseModel):
     llm: LLMConfig = Field(default_factory=LLMConfig)
     segment: SegmentConfig = Field(default_factory=SegmentConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
+    canonical: CanonicalConfig = Field(default_factory=CanonicalConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     nlp: NlpConfig = Field(default_factory=NlpConfig)
     honorific_strategy: str = "keep_style"
@@ -306,6 +320,7 @@ class Config(BaseModel):
         )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})
         pipeline = PipelineConfig.model_validate(raw.get("pipeline", {}) or {})
+        canonical = CanonicalConfig.model_validate(raw.get("canonical", {}) or {})
         output = OutputConfig.model_validate(raw.get("output", {}) or {})
         nlp = NlpConfig.model_validate(raw.get("nlp", {}) or {})
         punct = raw.get("punctuation", {}) or {}
@@ -315,6 +330,7 @@ class Config(BaseModel):
             llm=llm,
             segment=segment,
             pipeline=pipeline,
+            canonical=canonical,
             output=output,
             nlp=nlp,
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),

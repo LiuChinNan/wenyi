@@ -1398,6 +1398,23 @@ class TestNlpCliCommands(unittest.TestCase):
             self.assertEqual(corrections["revision"], 1)
 
 
+def _book_arg(d: str, book: str) -> str:
+    """book 參數轉換：path-like（. / .. / 含分隔符 / 已存在檔案）原樣返回；純書名 → 造同名標題 sample epub 並回傳其路徑。
+
+    源檔路徑契約（spec「書參數契約非資料夾」）：book = 原始書檔
+    （``*.epub``），``_runstore_for`` 從 epub metadata title 推 state 目錄
+    （slugify(title)）。純書名（如 ``zhbook``）自動造 ``<d>/<book>.epub``
+    （title=book），讓 slugify 結果 = store 目錄名。
+    """
+    if book in (".", "..") or os.path.sep in book or os.path.isfile(book):
+        return book
+    from tests.sample_data import write_sample_epub
+
+    epub = os.path.join(d, f"{book}.epub")
+    write_sample_epub(epub, title=book)
+    return epub
+
+
 def _make_fix_nlp_store(d: str, book: str = "book"):
     """A2 fix-nlp 測試用：含真書 ch4 型態 1-4 案例的 RunStore（ja）。
 
@@ -1749,7 +1766,7 @@ class TestFixNlpCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["fix-nlp", book, *args])
+            return CliRunner().invoke(app, ["fix-nlp", _book_arg(d, book), *args])
 
     def _manual(self, store):
         manual_path = os.path.join(store.run_dir, "nlp_dict.manual.json")
@@ -2161,10 +2178,9 @@ class TestFixNlpCommand(unittest.TestCase):
     def test_fix_nlp_accepts_epub_path(self):
         """fix-nlp 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
 
-        2026-08-17 主上第二輪實錘：``fix-nlp --to 波多江秀一 --tag PERSON:MALE
-        *ID119844961*`` 報「尚無進度」——fix-nlp 原用 ``_resolve_book_store``
-        （目錄名直查），prepare-nlp 卻用 ``_runstore_for``（epub → slugify
-        (title)）。修法 = 彈性雙契約 helper（與 lexicon 共用）。
+        2026-08-18 契約對齊：book 參數 = 源檔路徑（spec「書參數契約非資料夾」，
+        與 prepare-nlp 相同）——``_runstore_for`` 從 epub metadata title →
+        slugify 推 state 目錄。
         """
         from tests.sample_data import write_sample_epub
 
@@ -2190,20 +2206,25 @@ class TestFixNlpCommand(unittest.TestCase):
                 os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv"))
             )
 
-    def test_fix_nlp_directory_name_no_regression(self):
-        """目錄名直查契約不退化：book = state 目錄名照常修正。"""
+    def test_fix_nlp_directory_name_rejected(self):
+        """目錄名契約已移除（spec「書參數契約非資料夾」）：book = state 目錄路徑 → 输入文件不存在。"""
         with tempfile.TemporaryDirectory() as d:
-            store = _make_fix_nlp_store(d)
+            _make_fix_nlp_store(d)
             result = self._invoke(
-                d, "--idx", "0/199/12", "--to", "羽根田", "--tag", "PERSON:FEMALE"
+                d,
+                "--idx",
+                "0/199/12",
+                "--to",
+                "羽根田",
+                "--tag",
+                "PERSON:FEMALE",
+                book=os.path.join(d, "state", "book"),
             )
-            self.assertEqual(result.exit_code, 0, result.output)
-            self.assertNotIn("尚無進度", result.output)
-            manual = self._manual(store)
-            self.assertTrue(any(item.get("surface") == "羽根田" for item in manual["ner"]))
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_fix_nlp_missing_epub_still_no_progress(self):
-        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
+        """不存在的 epub 路徑 → 输入文件不存在（Exit 1，與 prepare-nlp 同契約）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
             result = self._invoke(
@@ -2217,10 +2238,10 @@ class TestFixNlpCommand(unittest.TestCase):
                 book=os.path.join(d, "missing.epub"),
             )
             self.assertEqual(result.exit_code, 1, result.output)
-            self.assertIn("尚無進度", result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_fix_nlp_dot_dot_rejected(self):
-        """P2-1：``..`` 逃逸 state 目錄 → 拒絕。"""
+        """P2-1：``..`` 非檔案（路徑逃逸形式）→ 输入文件不存在（Exit 1）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
             result = self._invoke(
@@ -2233,8 +2254,8 @@ class TestFixNlpCommand(unittest.TestCase):
                 "PERSON",
                 book="..",
             )
-            self.assertEqual(result.exit_code, 2, result.output)
-            self.assertIn("書目名稱", result.output)
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_fix_nlp_markup_term_not_interpreted(self):
         """P2-2：--to 含 Rich markup → 原樣輸出（Text() 關閉解讀）。"""
@@ -2276,7 +2297,7 @@ class TestLexiconCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["lexicon", book, *args])
+            return CliRunner().invoke(app, ["lexicon", _book_arg(d, book), *args])
 
     def _fix(self, d: str, *args: str, book: str = "book"):
         """先跑 fix-nlp 寫入 reviewed manual dict。"""
@@ -2287,7 +2308,7 @@ class TestLexiconCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["fix-nlp", book, *args])
+            return CliRunner().invoke(app, ["fix-nlp", _book_arg(d, book), *args])
 
     def _csv_rows(self, store):
         import csv as _csv
@@ -2298,10 +2319,9 @@ class TestLexiconCommand(unittest.TestCase):
     def test_side_new_accepts_epub_path(self):
         """lexicon 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
 
-        2026-08-17 主上實測 bug：``lexicon --side new *ID119844961*`` 報
-        「尚無進度」——lexicon 原用 ``_resolve_book_store``（目錄名直查），
-        prepare-nlp 卻用 ``_runstore_for``（epub → slugify(title)）。修法 =
-        彈性雙契約 fallback（spec：唯讀診斷命令吃源文件路徑）。
+        2026-08-18 契約對齊：book 參數 = 源檔路徑（spec「書參數契約非資料夾」，
+        與 fix-nlp / prepare-nlp 相同）——``_runstore_for`` 從 epub metadata
+        title → slugify 推 state 目錄。
         """
         from tests.sample_data import write_sample_epub
 
@@ -2315,23 +2335,21 @@ class TestLexiconCommand(unittest.TestCase):
             self.assertIn("羽根田", result.output)
             self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
 
-    def test_side_new_accepts_directory_name(self):
-        """目錄名直查契約不退化：book = state 目錄名照常輸出。"""
+    def test_side_new_directory_name_rejected(self):
+        """目錄名契約已移除（spec「書參數契約非資料夾」）：book = state 目錄路徑 → 输入文件不存在。"""
         with tempfile.TemporaryDirectory() as d:
-            store = _make_fix_nlp_store(d)
-            result = self._invoke(d, "--side", "new")
-            self.assertEqual(result.exit_code, 0, result.output)
-            self.assertNotIn("尚無進度", result.output)
-            self.assertIn("羽根田", result.output)
-            self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
+            _make_fix_nlp_store(d)
+            result = self._invoke(d, "--side", "new", book=os.path.join(d, "state", "book"))
+            self.assertEqual(result.exit_code, 1, result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_side_new_missing_epub_still_no_progress(self):
-        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
+        """不存在的 epub 路徑 → 输入文件不存在（Exit 1，與 prepare-nlp 同契約）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
             result = self._invoke(d, "--side", "new", book=os.path.join(d, "missing.epub"))
             self.assertEqual(result.exit_code, 1, result.output)
-            self.assertIn("尚無進度", result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_side_new_writes_csv(self):
         """--side new：entities/nouns new 待辦清單 + ner_candidates.csv（reviewed=false）。"""
@@ -2510,7 +2528,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["apply-nlp", book, *args])
+            return CliRunner().invoke(app, ["apply-nlp", _book_arg(d, book), *args])
 
     def _fix(self, d: str, *args: str, book: str = "book"):
         """先跑 fix-nlp 寫入 reviewed manual dict。"""
@@ -2521,7 +2539,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["fix-nlp", book, *args])
+            return CliRunner().invoke(app, ["fix-nlp", _book_arg(d, book), *args])
 
     def test_apply_nlp_renders_full_free_label(self):
         """fix-nlp → apply-nlp：型態 1-4 全產出 <PERSON:FEMALE>羽根田</PERSON:FEMALE>。"""
@@ -2897,10 +2915,9 @@ class TestApplyNlpCommand(unittest.TestCase):
     def test_apply_nlp_accepts_epub_path(self):
         """apply-nlp 接受 epub 源文件路徑（glob 展開形式）→ 解析到既有 state 目錄。
 
-        2026-08-17 主上指令：全 repo 統一 book 參數契約（主上工作流必然用
-        epub 檔名）——apply-nlp 原用 ``_resolve_book_store``（目錄名直查），
-        epub 路徑會 ValueError → Exit 2 崩潰。修法 = 彈性雙契約 helper
-        （與 lexicon/fix-nlp 共用）。
+        2026-08-18 契約對齊：book 參數 = 源檔路徑（spec「書參數契約非資料夾」，
+        與 lexicon/fix-nlp 相同）——``_runstore_for`` 從 epub metadata title
+        → slugify 推 state 目錄。
         """
         from tests.sample_data import write_sample_epub
 
@@ -2928,12 +2945,12 @@ class TestApplyNlpCommand(unittest.TestCase):
             self.assertIn('<X-NER type="PERSON:FEMALE">羽根田</X-NER>', seg199.source_annotated)
 
     def test_apply_nlp_missing_epub_still_no_progress(self):
-        """不存在的 epub 路徑 → 維持「尚無進度」（Exit 1，不誤報其他錯誤）。"""
+        """不存在的 epub 路徑 → 输入文件不存在（Exit 1，與 prepare-nlp 同契約）。"""
         with tempfile.TemporaryDirectory() as d:
             _make_fix_nlp_store(d)
             result = self._invoke(d, book=os.path.join(d, "missing.epub"))
             self.assertEqual(result.exit_code, 1, result.output)
-            self.assertIn("尚無進度", result.output)
+            self.assertIn("输入文件不存在", result.output)
 
     def test_prepare_nlp_apply_incremental_only_affected(self):
         """A2 --apply：surface 未命中 → orchestrator 回傳空 affected → 不重標（CLI 印未命中）。"""

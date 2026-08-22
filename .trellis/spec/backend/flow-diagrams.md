@@ -829,16 +829,14 @@ apply-nlp <book> [--chapter N]   # default all
 - ``lexicon <book> --side new``：讀 nlp.json（``lexical_evidence``）+ manual
   dict → ``split_lexical_evidence`` 拆四組 → 列 ``entities_noreview`` +
   ``nouns_noreview``（console）+ 寫 ``state/<book>/ner_candidates.csv``。
-- **book 參數契約（2026-08-17 bug 修復，彈性雙契約，全 repo 統一）**：主上
-  工作流必然用 epub 檔名跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令
-  共用 ``_resolve_book_store_flexible``（cli.py:275-305）：先試目錄名直查
-  （``_resolve_book_store``，book = ``state/<目錄名>``）；``exists()`` False 且
-  ``os.path.isfile(book)`` → fallback 源文件路徑（``_runstore_for``，epub →
-  ``slugify(title)`` 目錄，與 prepare-nlp/nlp-util 契約一致）。實錘：主上傳
-  epub 檔名（glob 展開）→ 舊實作（只目錄名直查）誤報「尚無進度」（lexicon
-  2026-08-17 首輪、fix-nlp/apply-nlp 同契約 bug 第二輪修復）。**新命令一律
-  沿用此 helper**；勿只用 ``_resolve_book_store``；``""``/``.``/``..`` 路徑
-  逃逸維持 ValueError → Exit 2。
+- **book 參數契約（2026-08-18 對齊源檔路徑）**：主上工作流必然用 epub 檔名
+  跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令 book 參數 = 源檔路徑
+  （與 prepare-nlp/nlp-util「書參數契約非資料夾」一致），一律走
+  ``_runstore_for``（cli.py:231-240）：``_require_input_file`` 驗證檔案存在
+  （不存在 → Exit 1「输入文件不存在」），epub → ``slugify(title)`` 目錄 /
+  PDF → 檔名 basename。``""``/``.``/``..`` 非檔案 → 同樣「输入文件不存在」
+  Exit 1（路徑逃逸自然被拒）。目錄名直查契約已移除；**新命令一律沿用此
+  契約**。
 - csv 欄位：``chapter,segment,occurrence,surface,label,reviewed``——**每行 =
   一個錯切出現**（主上裁示 B：全書錯切出現清單，非只錨點，供主上 review 校正）；
   ``occurrence`` = 該段 source 中第 k 次出現序號（1 起）；``reviewed``：

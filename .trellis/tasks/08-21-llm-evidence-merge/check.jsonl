@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend Quality Check 準則，check 依此驗證"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "術語/角色語義契約，歸併結果須符合"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 失敗回退契約，逐角色 merge 失敗回退抽樣 entry 依此"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "state/ 檔案佈局與命名規範"}

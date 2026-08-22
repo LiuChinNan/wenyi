@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 分层契约：LLMClient/Agent 契约、JSON 持久化、glossary sqlite SSOT"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 输出保护：描述性栏位不设长度上限（style 键属此类）"}

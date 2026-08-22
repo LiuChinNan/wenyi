@@ -65,15 +65,34 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         calls: list[str] = []
 
-        def fake_merge(source, sampling_entry, chapter_evidence, book_brief=""):
-            calls.append(source)
+        def fake_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
             return {
-                "source": source,
-                "target": {"A": "甲", "B": "乙"}[source],
-                "gender": {"A": "男", "B": "女"}[source],
+                "characters": {s: {"aliases": []} for s in char_sources},
+                "terms": {s: {"aliases": []} for s in term_sources},
             }
 
-        orch.analyzer.merge_character_bible = fake_merge
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            calls.append(source)
+            return (
+                {
+                    "source": source,
+                    "target": {"A": "甲", "B": "乙"}[source],
+                    "gender": {"A": "男", "B": "女"}[source],
+                },
+                [],
+            )
+
+        orch.analyzer.canonicalize_sources = fake_canonicalize
+        orch.analyzer.vote_merge_character = fake_merge
         # 第一轮：仅 A 证据 → A 为新 source，merge 一次（并落盘正确 digest）
         orch._incremental_reconcile(store, "（无）")
         self.assertEqual(calls, ["A"])
@@ -109,11 +128,27 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         calls: list[str] = []
 
-        def fake_merge(source, sampling_entry, chapter_evidence, book_brief=""):
-            calls.append(source)
-            return {"source": source, "target": "甲", "gender": "男"}
+        def fake_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
+            return {
+                "characters": {s: {"aliases": []} for s in char_sources},
+                "terms": {s: {"aliases": []} for s in term_sources},
+            }
 
-        orch.analyzer.merge_character_bible = fake_merge
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            calls.append(source)
+            return ({"source": source, "target": "甲", "gender": "男"}, [])
+
+        orch.analyzer.canonicalize_sources = fake_canonicalize
+        orch.analyzer.vote_merge_character = fake_merge
         orch._incremental_reconcile(store, "（无）")
         first = list(calls)
         orch._incremental_reconcile(store, "（无）")
@@ -152,11 +187,27 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         merged: list[str] = []
 
-        def fake_merge(source, sampling_entry, chapter_evidence, book_brief=""):
-            merged.append(source)
-            return {"source": source, "target": "甲"}
+        def fake_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
+            return {
+                "characters": {s: {"aliases": []} for s in char_sources},
+                "terms": {s: {"aliases": []} for s in term_sources},
+            }
 
-        orch.analyzer.merge_character_bible = fake_merge
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            merged.append(source)
+            return ({"source": source, "target": "甲"}, [])
+
+        orch.analyzer.canonicalize_sources = fake_canonicalize
+        orch.analyzer.vote_merge_character = fake_merge
         orch._finalize_bible(store, store.load_analysis() or {}, {}, [], "（无）")
         # 终局归并同样仅 merge 变化 source（此处 A 为新 → 一次）
         self.assertEqual(merged, ["A"])

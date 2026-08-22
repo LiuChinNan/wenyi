@@ -376,6 +376,19 @@ def _review_unresolved_fallback_count(issues: list[dict[str, Any]]) -> int:
     )
 
 
+# R6 口癖/敬語清單（drop_speech_marks=True 時過濾 canonical 主條目，不同步為
+# glossary 獨立行）：代名詞（全等）+ 敬語後綴（含 人名+敬語，如 波多江くん）。
+_SPEECH_MARK_PRONOUNS = frozenset(
+    {"俺", "僕", "私", "君", "お前", "あたし", "わし", "自分", "拙者", "我輩", "うち"}
+)
+_SPEECH_MARK_SUFFIXES = ("さん", "くん", "ちゃん", "君", "様", "殿", "先生")
+
+
+def _is_speech_mark(canon: str) -> bool:
+    """判斷 canonical 主條目是否為口癖/敬語（R6）。"""
+    return canon in _SPEECH_MARK_PRONOUNS or any(canon.endswith(s) for s in _SPEECH_MARK_SUFFIXES)
+
+
 class Orchestrator:
     def __init__(self, config: Config, client: LLMClient | None = None):
         """初始化共享 LLM 客户端、用量检查点和各流水线 Agent。"""
@@ -1251,6 +1264,14 @@ class Orchestrator:
                 self.analyzer.seed_glossary(glossary, analysis, final=True)
             finally:
                 glossary.close()
+            # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
+            # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
+            self._sync_glossary_aliases(
+                store,
+                store.load_canonical(),
+                analysis.get("terms"),
+                drop_speech_marks=self.config.canonical.drop_speech_marks,
+            )
 
         # 按 manifest 章序组装（与并发完成顺序无关）
         digests = []
@@ -1350,13 +1371,21 @@ class Orchestrator:
                         continue
                     name = c.get("target") or c.get("source") or ""
                     g = f"，{c.get('gender')}" if c.get("gender") else ""
-                    lines.append(f"  - {name}({c.get('source', '')}{g})")
+                    alias = c.get("aliases")
+                    alias_txt = ""
+                    if isinstance(alias, list) and alias:
+                        alias_txt = f" [别名: {'、'.join(alias)}]"
+                    lines.append(f"  - {name}({c.get('source', '')}{g}){alias_txt}")
             if bible_terms:
                 lines.append("术语：")
                 for t in bible_terms:
                     if not isinstance(t, dict):
                         continue
-                    lines.append(f"  - {t.get('target', '')}({t.get('source', '')})")
+                    alias = t.get("aliases")
+                    alias_txt = ""
+                    if isinstance(alias, list) and alias:
+                        alias_txt = f" [别名: {'、'.join(alias)}]"
+                    lines.append(f"  - {t.get('target', '')}({t.get('source', '')}){alias_txt}")
             return "\n".join(lines)
         # fallback：原始证据累积（向后兼容）
         chars, terms = self._accumulate_evidence(
@@ -1467,13 +1496,53 @@ class Orchestrator:
         canonical = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
+    @staticmethod
+    def _build_canonical_maps(
+        canonical: dict | None,
+    ) -> tuple[
+        dict[str, str],
+        dict[str, list[str]],
+        dict[str, str],
+        dict[str, list[str]],
+    ]:
+        """从 canonical 映射构建 raw→canonical 索引 + 簇 aliases（純函數，R1）。
+
+        返回 (char_canon_map, char_aliases, term_canon_map, term_aliases)；
+        僅含 canonical 條目本身與其 aliases（未映射 source 的自為 canonical
+        由調用方依證據集合補齊）。
+        """
+        char_canon_map: dict[str, str] = {}
+        char_aliases: dict[str, list[str]] = {}
+        term_canon_map: dict[str, str] = {}
+        term_aliases: dict[str, list[str]] = {}
+        for group, canon_map, aliases in (
+            ("characters", char_canon_map, char_aliases),
+            ("terms", term_canon_map, term_aliases),
+        ):
+            for canon, entry in ((canonical or {}).get(group) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                al = [a for a in entry.get("aliases", []) if isinstance(a, str)]
+                aliases[str(canon)] = al
+                canon_map[str(canon)] = str(canon)
+                for a in al:
+                    canon_map[a] = str(canon)
+        return char_canon_map, char_aliases, term_canon_map, term_aliases
+
     def _reconcile_bible(
         self, store: RunStore, analysis: dict, book_brief: str
     ) -> tuple[dict, int]:
-        """digest 驱动的角色/术语归并核心（终局与逐章增量共用）。
+        """digest 驱动的角色/术语归并核心（终局与逐章增量共用，R1-R5）。
 
-        - 仅对证据变化的 source 调 ``merge_character_bible``；其余保留既有 merged entry。
-        - 证据不变 → 不 save，原样返回（零 LLM、零写盘）。
+        - canonical 层（R1）：证据先经 canonical 映射 de-alias 归一到 canonical
+          source，digest 按 canonical 计（先 de-alias 再 digest）。
+        - 投票归并（R2/R4）：逐 canonical 角色/术语调 ``vote_merge_character`` /
+          ``vote_merge_term``（MAJOR VOTING：多数 → 抽样 tie-break → 信息量最大
+          → LLM 自由裁决 + conflict）。
+        - 门控（R3）：证据 digest 变 OR canonical 映射 hash 变（手动 edit）→
+          重 merge；两者不变 → 不 save、逐位元不变、零 LLM。
+        - conflict 落点（Q-G）：角色 → canonical.json["conflicts"]；术语 →
+          term_conflicts（glossary 同步时记录）。
         - 返回 ``(analysis, merged_count)``；analysis 若有变化已 save_analysis。
         """
         analysis = dict(analysis) if analysis else {}
@@ -1518,45 +1587,219 @@ class Orchestrator:
                         evidence.setdefault("first_chapter", chapter_index)
                     term_evidence.setdefault(str(e["source"]), []).append(evidence)
 
+        # ---- R1 canonical 层（gating：缺失 / 未映射 source / retryable → LLM）----
+        canonical = store.load_canonical()
         all_char_sources = set(sampling_chars) | set(char_evidence)
+        all_term_sources = set(sampling_terms) | set(term_evidence)
+
+        def _mapped_sources(canon: dict | None) -> set[str]:
+            mapped: set[str] = set()
+            if not isinstance(canon, dict):
+                return mapped
+            for grp in ("characters", "terms"):
+                for c, e in (canon.get(grp) or {}).items():
+                    mapped.add(str(c))
+                    if isinstance(e, dict):
+                        mapped.update(str(a) for a in e.get("aliases", []) if isinstance(a, str))
+            return mapped
+
+        mapped = _mapped_sources(canonical)
+        unmapped_chars = [s for s in all_char_sources if s not in mapped]
+        unmapped_terms = [s for s in all_term_sources if s not in mapped]
+        retryable_chars = [
+            c
+            for c, e in (canonical or {}).get("characters", {}).items()
+            if isinstance(e, dict) and e.get("retryable")
+        ]
+        retryable_terms = [
+            c
+            for c, e in (canonical or {}).get("terms", {}).items()
+            if isinstance(e, dict) and e.get("retryable")
+        ]
+        needs_canonicalize = (
+            canonical is None
+            or bool(unmapped_chars or unmapped_terms)
+            or bool(retryable_chars or retryable_terms)
+        )
+        if needs_canonicalize:
+            if canonical is None:
+                canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
+            first_run = not (canonical.get("characters") or canonical.get("terms"))
+            proposal = self.analyzer.canonicalize_sources(
+                sampling_chars,
+                sampling_terms,
+                (unmapped_chars + retryable_chars) if not first_run else list(all_char_sources),
+                (unmapped_terms + retryable_terms) if not first_run else list(all_term_sources),
+                self._glossary_aliases(store),
+                existing=canonical,
+                book_brief=book_brief,
+                drop_speech_marks=self.config.canonical.drop_speech_marks,
+            )
+            if proposal is None:
+                # 失败：保留既有；未映射/retryable source 标 retryable，
+                # 不写 accepted（重跑收敛，零中断）。
+                for s in unmapped_chars + retryable_chars:
+                    canonical["characters"].setdefault(
+                        s, {"aliases": [], "manual": False, "retryable": True}
+                    )
+                for s in unmapped_terms + retryable_terms:
+                    canonical["terms"].setdefault(
+                        s, {"aliases": [], "manual": False, "retryable": True}
+                    )
+                store.save_canonical(canonical)
+                store.log_event(
+                    "canonical_canonicalize_failed",
+                    retryable=bool(
+                        unmapped_chars or unmapped_terms or retryable_chars or retryable_terms
+                    ),
+                )
+            else:
+                for field in ("characters", "terms"):
+                    cur = canonical.setdefault(field, {})
+                    for c, entry in (proposal.get(field) or {}).items():
+                        if not isinstance(entry, dict):
+                            continue
+                        if c in cur and isinstance(cur[c], dict) and cur[c].get("manual"):
+                            continue  # manual 条目 LLM 不覆写
+                        if c in cur and isinstance(cur[c], dict):
+                            # 扩展既有 canonical 的 aliases（并集，不丢旧别名）。
+                            merged_aliases = sorted(
+                                set(cur[c].get("aliases", [])) | set(entry.get("aliases", []))
+                            )
+                            cur[c] = {
+                                "aliases": merged_aliases,
+                                "manual": cur[c].get("manual", False),
+                            }
+                        else:
+                            cur[c] = {"aliases": list(entry.get("aliases", [])), "manual": False}
+                store.save_canonical(canonical)
+                store.log_event(
+                    "canonical_proposed",
+                    characters=len(canonical.get("characters", {})),
+                    terms=len(canonical.get("terms", {})),
+                )
+
+        # 防御：needs_canonicalize 为 False 时 canonical 已非 None；此处兜底。
+        if canonical is None:
+            canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
+
+        # 构建 raw→canonical 映射 + 簇 aliases（manual 条目优先，LLM 不覆盖）。
+        char_canon_map, char_aliases, term_canon_map, term_aliases = self._build_canonical_maps(
+            canonical
+        )
+        # raw 不在任何簇 → 自为 canonical。
+        for src in set(sampling_chars) | set(char_evidence):
+            char_canon_map.setdefault(str(src), str(src))
+            char_aliases.setdefault(str(src), [])
+        for src in set(sampling_terms) | set(term_evidence):
+            term_canon_map.setdefault(str(src), str(src))
+            term_aliases.setdefault(str(src), [])
+
+        # 证据归一到 canonical + digest（先 de-alias 再 digest）。
+        # digest 输入 = 抽样 entry + 簇内全部章证据 + aliases（vote LLM 的
+        # prompt 输入，主上裁示 based-prompt hash）；aliases 变（手动 edit）→
+        # digest 变 → 受影响 canonical 角色重 merge。
+        all_char_canons = set(char_canon_map.values())
         stored_digests = analysis.get("characters_digest")
         if not isinstance(stored_digests, dict):
             stored_digests = {}
 
         needs_merge: dict[str, str] = {}
-        for source in all_char_sources:
-            evidence = [sampling_chars.get(source, {})] + char_evidence.get(source, [])
-            digest = self._evidence_digest(evidence)
-            if stored_digests.get(source) != digest:
-                needs_merge[source] = digest
+        for canon in sorted(all_char_canons):
+            digest_input: list[dict] = []
+            for raw, evs in char_evidence.items():
+                if char_canon_map.get(raw) == canon:
+                    digest_input.extend(evs)
+            # 抽样 entry：canonical 自身或簇内任一 raw 的抽样 entry。
+            sampling_entry = sampling_chars.get(canon, {})
+            if not sampling_entry:
+                for raw in char_canon_map:
+                    if char_canon_map[raw] == canon and raw in sampling_chars:
+                        sampling_entry = sampling_chars[raw]
+                        break
+            if sampling_entry:
+                digest_input.insert(0, sampling_entry)
+            digest_input.append({"__aliases__": sorted(char_aliases.get(canon, []))})
+            digest = self._evidence_digest(digest_input)
+            if stored_digests.get(canon) != digest:
+                needs_merge[canon] = digest
 
-        new_terms, terms_digest = self._reduce_terms(sampling_terms, term_evidence)
+        # 术语（R4）：多章出现走 vote_merge_term，单章直接收编。
+        stored_term_digests = analysis.get("terms_digest")
+        if not isinstance(stored_term_digests, dict):
+            stored_term_digests = {}
+        new_terms, terms_digest, term_merged = self._reduce_terms_v2(
+            sampling_terms,
+            term_evidence,
+            term_canon_map,
+            term_aliases,
+            book_brief,
+            stored_digests=stored_term_digests,
+            existing_terms=analysis.get("terms"),
+        )
 
-        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_sources
-        terms_changed = analysis.get("terms_digest") != terms_digest
+        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_canons
+        terms_changed = (
+            bool(terms_digest) != bool(stored_term_digests)
+            or set(terms_digest) != set(stored_term_digests)
+            or any(terms_digest.get(k) != v for k, v in stored_term_digests.items())
+        )
 
         if not chars_changed and not terms_changed:
-            # 证据不变 → 不重 merge、不 save（analysis.json 逐位元不变）。
+            # 证据不变 + aliases 不变 → 不重 merge、不 save（逐位元不变、零 LLM）。
             store.log_event("bible_merge_skipped", reason="digest_hit")
             return analysis, 0
 
         merged_chars: dict[str, dict] = {}
-        for source, digest in needs_merge.items():
-            merged = self.analyzer.merge_character_bible(
-                source,
-                sampling_chars.get(source, {}),
-                char_evidence.get(source, []),
+        all_conflicts: list[dict] = []
+        for canon, digest in needs_merge.items():
+            # 抽样 entry（同上逻辑）。
+            sampling_entry = sampling_chars.get(canon, {})
+            if not sampling_entry:
+                for raw in char_canon_map:
+                    if char_canon_map[raw] == canon and raw in sampling_chars:
+                        sampling_entry = sampling_chars[raw]
+                        break
+            cluster_evidence = [
+                e
+                for raw, evs in char_evidence.items()
+                if char_canon_map.get(raw) == canon
+                for e in evs
+            ]
+            merged, conflicts = self.analyzer.vote_merge_character(
+                canon,
+                sampling_entry,
+                cluster_evidence,
+                char_aliases.get(canon, []),
                 book_brief=book_brief,
             )
             first_chapters = [
                 evidence["first_chapter"]
-                for evidence in char_evidence.get(source, [])
+                for evidence in cluster_evidence
                 if isinstance(evidence.get("first_chapter"), int)
             ]
             if first_chapters:
                 merged["first_chapter"] = min(first_chapters)
-            merged_chars[source] = merged
-            store.log_event("bible_character_merged", source=source, digest=digest)
+            merged_chars[canon] = merged
+            all_conflicts.extend(conflicts)
+            store.log_event("bible_character_merged", source=canon, digest=digest)
+
+        # 角色 conflict 落点：canonical.json["conflicts"]（Q-G=A）。
+        # F1：只移除 needs_merge 角色的旧 conflict 再合并本轮——术语变更
+        # 不得清空历史角色 conflict。
+        canonical = store.load_canonical() or {
+            "version": 1,
+            "characters": {},
+            "terms": {},
+            "conflicts": [],
+        }
+        old_conflicts = [
+            c
+            for c in (canonical.get("conflicts") or [])
+            if isinstance(c, dict) and c.get("canonical") not in needs_merge
+        ]
+        canonical["conflicts"] = old_conflicts + all_conflicts
+        store.save_canonical(canonical)
 
         existing = analysis.get("characters")
         existing = existing if isinstance(existing, list) else []
@@ -1566,16 +1809,16 @@ class Orchestrator:
             if not isinstance(c, dict) or not c.get("source"):
                 continue
             src = c["source"]
-            if src not in all_char_sources:
+            if src not in all_char_canons:
                 continue
             seen.add(src)
             new_chars.append(merged_chars.get(src, c))
-        for src in sorted(all_char_sources - seen):
+        for src in sorted(all_char_canons - seen):
             new_chars.append(merged_chars.get(src, sampling_chars.get(src, {})))
 
         analysis["characters"] = new_chars
         analysis["characters_digest"] = {
-            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_sources
+            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_canons
         }
         # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
         analysis["sampling_characters"] = sampling_chars
@@ -1583,7 +1826,10 @@ class Orchestrator:
         analysis["terms"] = new_terms
         analysis["terms_digest"] = terms_digest
         store.save_analysis(analysis)
-        return analysis, len(needs_merge)
+        # R5 glossary 同步改為 seed_glossary(final=True) 後單一 checkpoint
+        # （F2）：reconcile 內不再同步——逐章時 canonical 主列多未建，
+        # 同步為空操作；final seed 後主列齊全再補 aliases ∪。
+        return analysis, len(needs_merge) + term_merged
 
     def _incremental_reconcile(self, store: RunStore, book_brief: str) -> None:
         """逐章后增量归并：仅合并本章新 source / 证据变化 source 回 bible。
@@ -1669,6 +1915,206 @@ class Orchestrator:
             flat_evidence, key=lambda e: e.get("source", "")
         )
         return result, Orchestrator._evidence_digest(digest_input)
+
+    def _glossary_aliases(self, store: RunStore) -> dict[str, list[str]]:
+        """读 glossary.db 既有 aliases（R1 三源之一）。失败回退空 dict。"""
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                return {str(t.source): list(t.aliases) for t in glossary.all_terms() if t.aliases}
+            finally:
+                glossary.close()
+        except Exception:
+            return {}
+
+    def _reduce_terms_v2(
+        self,
+        sampling_terms: dict[str, dict],
+        term_evidence: dict[str, list[dict]],
+        term_canon_map: dict[str, str],
+        term_aliases: dict[str, list[str]],
+        book_brief: str,
+        stored_digests: dict[str, str] | None = None,
+        existing_terms: list[dict] | None = None,
+    ) -> tuple[list[dict], dict[str, str], int]:
+        """术语归并（R4）：多章出现术语走 vote_merge_term，单章直接收编。
+
+        - 证据经 canonical 映射归一到 canonical source。
+        - 多章出现（簇证据来自 ≥2 章）→ ``vote_merge_term``（strong，投票）。
+        - 单章 → 纯 Python 收编（first-wins，零 LLM）。
+        - 返回 (merged_terms, terms_digest, merged_count)。
+        """
+        from ..agents.analyzer import drop_unknown  # 局部导入避免顶层循环
+
+        # 按 canonical 分组簇证据 + 章数。
+        canon_evidence: dict[str, list[dict]] = {}
+        canon_chapters: dict[str, set[int]] = {}
+        for raw, evs in term_evidence.items():
+            canon = term_canon_map.get(raw, raw)
+            bucket = canon_evidence.setdefault(canon, [])
+            chapters = canon_chapters.setdefault(canon, set())
+            for e in evs:
+                bucket.append(e)
+                fc = e.get("first_chapter")
+                if isinstance(fc, int):
+                    chapters.add(fc)
+        all_canons = set(term_canon_map.values()) | set(canon_evidence)
+
+        merged: dict[str, dict] = {}
+        merged_count = 0
+        term_digests: dict[str, str] = {}
+        for canon in sorted(all_canons):
+            evidence = canon_evidence.get(canon, [])
+            sampling_entry = sampling_terms.get(canon, {})
+            if not sampling_entry:
+                for raw in term_canon_map:
+                    if term_canon_map[raw] == canon and raw in sampling_terms:
+                        sampling_entry = sampling_terms[raw]
+                        break
+            # per-canonical digest（含 aliases，使 alias 编辑触发重 merge）。
+            _digest_input = []
+            if sampling_entry:
+                _digest_input.append(sampling_entry)
+            _digest_input.extend(evidence)
+            _digest_input.append({"__aliases__": sorted(term_aliases.get(canon, []))})
+            digest = Orchestrator._evidence_digest(_digest_input)
+            term_digests[canon] = digest
+            prev = (stored_digests or {}).get(canon)
+            if prev == digest and existing_terms:
+                # digest 命中：复用既有 merged 条目（不重投，零 LLM）。
+                entry = next(
+                    (t for t in existing_terms if isinstance(t, dict) and t.get("source") == canon),
+                    None,
+                )
+                if entry:
+                    merged[canon] = entry
+                    continue
+            if len(canon_chapters.get(canon, set())) >= 2 and evidence:
+                entry, _conflicts = self.analyzer.vote_merge_term(
+                    canon,
+                    sampling_entry,
+                    evidence,
+                    term_aliases.get(canon, []),
+                    book_brief=book_brief,
+                )
+                merged_count += 1
+            else:
+                # 单章收编：first-wins + note 取较长者（旧 _reduce_terms 语义）。
+                entry = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+                first_chapter: int | None = None
+                for e in [sampling_entry] + evidence:
+                    if not isinstance(e, dict):
+                        continue
+                    for k in ("source", "target", "reading", "type"):
+                        if k not in entry and e.get(k):
+                            entry[k] = e.get(k)
+                    note = drop_unknown(e.get("note"))
+                    if note is not None:
+                        cur = entry.get("note")
+                        if not cur or len(note) > len(cur):
+                            entry["note"] = note
+                    fc = e.get("first_chapter")
+                    if isinstance(fc, int):
+                        first_chapter = fc if first_chapter is None else min(first_chapter, fc)
+                if first_chapter is not None:
+                    entry["first_chapter"] = first_chapter
+                if "aliases" not in entry and term_aliases.get(canon):
+                    entry["aliases"] = list(term_aliases[canon])
+            if entry:
+                merged[canon] = entry
+        order = [s for s in sampling_terms if s in merged] + sorted(
+            set(merged) - set(sampling_terms)
+        )
+        result = [merged[s] for s in order]
+        return result, term_digests, merged_count
+
+    def _sync_glossary_aliases(
+        self,
+        store: RunStore,
+        canonical: dict | None,
+        new_terms: list[dict] | None = None,
+        *,
+        drop_speech_marks: bool = False,
+    ) -> None:
+        """R5 glossary 同步：canonical 主条目 upsert aliases（∪ canonical aliases）。
+
+        - **不删被并入行**（terms_in 按 source+aliases 匹配，删行丢正文命中）。
+        - 不覆写既有 target（sacrosanct）；target 冲突记 term_conflicts。
+        - 独立译法行（柊木さん→柊木小姐）保留。
+        - ``drop_speech_marks=True``（R6）：口癖/敬語主條目（俺/君/ちゃん 等）
+          不同步為獨立行（既有行保留）。
+        """
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for canon, aliases in ((canonical or {}).get("characters") or {}).items():
+                    if not isinstance(aliases, dict) or not aliases.get("aliases"):
+                        continue
+                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                        continue  # R6：口癖/敬語主條目不同步為獨立行
+                    existing = glossary.get_term(str(canon))
+                    if existing is None:
+                        continue
+                    merged_aliases = sorted(set(existing.aliases) | set(aliases["aliases"]))
+                    if set(existing.aliases) == set(merged_aliases):
+                        continue
+                    new_term = GlossaryTerm(
+                        source=existing.source,
+                        target=existing.target,
+                        reading=existing.reading,
+                        type=existing.type,
+                        gender=existing.gender,
+                        aliases=merged_aliases,
+                        first_chapter=existing.first_chapter,
+                        note=existing.note,
+                        status=existing.status,
+                    )
+                    try:
+                        validated = glossary.validate_term_input(new_term, origin="manual")
+                        glossary.upsert_term(validated, chapter=existing.first_chapter)
+                    except ValueError:
+                        continue
+                # 术语 aliases 同步 + target 冲突记 term_conflicts（R5）。
+                merged_by_source = {
+                    str(t.get("source")): t for t in (new_terms or []) if isinstance(t, dict)
+                }
+                for canon, entry in ((canonical or {}).get("terms") or {}).items():
+                    if not isinstance(entry, dict) or not entry.get("aliases"):
+                        continue
+                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                        continue  # R6：口癖/敬語主條目不同步為獨立行
+                    existing = glossary.get_term(str(canon))
+                    if existing is None:
+                        # 主条目不在 glossary → 保留独立译法行，不擅自插入。
+                        continue
+                    merged = merged_by_source.get(str(canon))
+                    merged_aliases = sorted(set(existing.aliases) | set(entry["aliases"]))
+                    _mt = merged.get("target") if isinstance(merged, dict) else None
+                    proposed_target = _mt if isinstance(_mt, str) and _mt else existing.target
+                    _mr = merged.get("reading") if isinstance(merged, dict) else None
+                    _reading = _mr if isinstance(_mr, str) and _mr else existing.reading
+                    _mty = merged.get("type") if isinstance(merged, dict) else None
+                    _type = _mty if isinstance(_mty, str) and _mty else existing.type
+                    new_term = GlossaryTerm(
+                        source=existing.source,
+                        target=proposed_target,  # 与 existing.target 不同 → upsert_term 记 term_conflicts（sacrosanct 不覆写）
+                        reading=_reading,
+                        type=_type,
+                        gender=existing.gender,
+                        aliases=merged_aliases,
+                        first_chapter=existing.first_chapter,
+                        note=existing.note,
+                        status=existing.status,
+                    )
+                    try:
+                        validated = glossary.validate_term_input(new_term, origin="manual")
+                        glossary.upsert_term(validated, chapter=existing.first_chapter)
+                    except ValueError:
+                        continue
+            finally:
+                glossary.close()
+        except Exception:
+            return
 
     @staticmethod
     def _collect_style_notes(loaded: dict, chapters: list) -> list[str]:

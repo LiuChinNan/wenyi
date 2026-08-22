@@ -61,6 +61,7 @@ _CONFIG: dict[str, Any] = {"path": "config.yaml", "skip_api_check": False}
 _API_CHECK_EXEMPT_COMMANDS = {
     "apply-nlp",
     "assemble",
+    "canonical",
     "fix-nlp",
     "glossary",
     "lexicon",
@@ -112,6 +113,11 @@ glossary_app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
     help="查看术语、检查冲突并裁定固定译名。",
+)
+canonical_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="查看与编辑 canonical 实体归一映射（canonical.json）。",
 )
 console = Console()
 
@@ -569,8 +575,7 @@ def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
     chapters = manifest.get("chapters", [])
     analysis = store.load_analysis() or {}
     digests = sum(
-        bool(store.load_chapter(item["index"]).meta.get("source_digest"))
-        for item in chapters
+        bool(store.load_chapter(item["index"]).meta.get("source_digest")) for item in chapters
     )
     console.print(
         f"[bold green]准备完成[/]：解析 {len(chapters)} 章，"
@@ -1505,9 +1510,7 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
         _write_ner_candidates_csv(
             os.path.join(store.run_dir, "ner_candidates.csv"),
             _merge_ner_candidates_rows(
-                ledger.read_ner_candidates_csv(
-                    os.path.join(store.run_dir, "ner_candidates.csv")
-                ),
+                ledger.read_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv")),
                 rows,
                 keep_existing_reviewed=True,
             ),
@@ -1538,7 +1541,9 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
         line.append("待辦清單：")
         line.append(os.path.join(store.run_dir, "ner_candidates.csv"), style="bold")
         console.print(line)
-        console.print("用 fix-nlp --idx ... --to <surface> --tag <label> 修正後重跑 lexicon --side new 驗證。")
+        console.print(
+            "用 fix-nlp --idx ... --to <surface> --tag <label> 修正後重跑 lexicon --side new 驗證。"
+        )
 
 
 def _print_usage(report: dict) -> None:
@@ -1944,7 +1949,9 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
     if not entries:
         # 全面重写：manual dict 無 NER 條目時，所有段 source_annotated 仍須清空
         # （主上移除全部 NER 後舊標籤必須消失，source_annotated = manual dict 的精確投影）。
-        console.print("manual dict 無 reviewed NER 條目（先 fix-nlp --idx --to --tag）——將清空所有 source_annotated。")
+        console.print(
+            "manual dict 無 reviewed NER 條目（先 fix-nlp --idx --to --tag）——將清空所有 source_annotated。"
+        )
     targets = [chapter] if chapter is not None else indices
     total_segments = 0
     with store.lock():
@@ -2178,9 +2185,7 @@ def _nlp_ranges_to_tok_indices(
     return hits
 
 
-def _nlp_print_hit_segment(
-    ch: str, seg: dict, hit_toks: set[int], before: int, after: int
-) -> bool:
+def _nlp_print_hit_segment(ch: str, seg: dict, hit_toks: set[int], before: int, after: int) -> bool:
     """對齊顯示一個命中段（段標頭 + tok 行 + pos 行）；回傳是否印出。
 
     窗口 = 首命中前 ``before`` + 末命中後 ``after``（token 單位、限同段、
@@ -2269,7 +2274,9 @@ def nlp_util(
         console.print(Text("错误：--grep 與 --pos 互斥，不可同時指定", style="red"))
         raise typer.Exit(2)
     if skip_reviewed and pos:
-        console.print(Text("错误：--skip-reviewed 僅適用於 --grep（不可與 --pos 並用）", style="red"))
+        console.print(
+            Text("错误：--skip-reviewed 僅適用於 --grep（不可與 --pos 並用）", style="red")
+        )
         raise typer.Exit(2)
     if grep is not None and grep == "":
         console.print(Text("错误：--grep 不可為空字串", style="red"))
@@ -2292,9 +2299,7 @@ def nlp_util(
         from .nlp import ledger
 
         try:
-            manual = ledger.load_manual_dicts(
-                os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
-            )
+            manual = ledger.load_manual_dicts(os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE))
         except ValueError as error:
             console.print(Text(f"错误：無法讀取手動白名單：{error}", style="red"))
             raise typer.Exit(1) from None
@@ -2332,9 +2337,7 @@ def nlp_util(
                     continue
             else:
                 pos_list = seg.get("pos") or []
-                hit_toks = {
-                    i for i, tag in enumerate(pos_list) if str(tag).lower() in pos_tags
-                }
+                hit_toks = {i for i, tag in enumerate(pos_list) if str(tag).lower() in pos_tags}
                 if not hit_toks:
                     continue
             if _nlp_print_hit_segment(ch, seg, hit_toks, before, after):
@@ -2733,7 +2736,94 @@ def report(
     )
 
 
+@canonical_app.command("list")
+def canonical_list(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """列出 canonical 映射（实体→别名，标注 manual）与冲突。"""
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    canonical = store.load_canonical()
+    if not canonical:
+        console.print("尚无 canonical 映射。")
+        return
+    table = Table("类型", "canonical", "别名", "manual")
+    for field, label in (("characters", "角色"), ("terms", "术语")):
+        for c, entry in (canonical.get(field) or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            aliases = "、".join(entry.get("aliases", [])) or "（无）"
+            manual = "✓" if entry.get("manual") else ""
+            table.add_row(label, str(c), aliases, manual)
+    console.print(table)
+    conflicts = canonical.get("conflicts") or []
+    if conflicts:
+        console.print("\n[bold]冲突：[/]")
+        for c in conflicts:
+            console.print(
+                f"  {c.get('canonical', '?')} / {c.get('key', '?')}: "
+                f"{c.get('values')} → {c.get('resolved')} ({c.get('reason')})"
+            )
+
+
+@canonical_app.command("edit")
+def canonical_edit(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    source: str = typer.Argument(..., help="要改挂的原文 source"),
+    canonical_name: str = typer.Option(..., "--canonical", help="目标 canonical 名"),
+    aliases: list[str] = typer.Option([], "--alias", help="附加别名（可重复）"),
+    type_: str = typer.Option("auto", "--type", help="character|term|auto"),
+) -> None:
+    """把 source 改挂到 canonical_name（manual:true），触发重 merge。"""
+    if type_ not in ("auto", "character", "term"):
+        raise typer.BadParameter("--type 須為 character|term|auto")
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    canon = store.load_canonical() or {
+        "version": 1,
+        "characters": {},
+        "terms": {},
+        "conflicts": [],
+    }
+    if type_ == "auto":
+        if source in (canon.get("characters") or {}) or any(
+            source in (e.get("aliases", []) if isinstance(e, dict) else [])
+            for e in (canon.get("characters") or {}).values()
+        ):
+            type_ = "character"
+        else:
+            type_ = "term"
+    field = "characters" if type_ == "character" else "terms"
+    # 从其他 canonical 移除该 source（含别名）
+    for grp in ("characters", "terms"):
+        for c, e in list((canon.get(grp) or {}).items()):
+            if isinstance(e, dict) and source in e.get("aliases", []):
+                e["aliases"] = [a for a in e["aliases"] if a != source]
+    # 确保目标 canonical 条目存在并强制 manual
+    target = canon.setdefault(field, {}).setdefault(canonical_name, {"aliases": [], "manual": True})
+    target["manual"] = True
+    new_aliases = list(target.get("aliases", []))
+    if source not in new_aliases:
+        new_aliases.append(source)
+    for a in aliases:
+        if a not in new_aliases:
+            new_aliases.append(a)
+    target["aliases"] = new_aliases
+    store.save_canonical(canon)
+    console.print(
+        f"[green]已更新 {field} canonical「{canonical_name}」，manual:true；"
+        f"重 merge 将在下次归并触发。[/]"
+    )
+
+
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")
+app.add_typer(canonical_app, name="canonical", rich_help_panel="术语库")
 
 
 def main() -> None:

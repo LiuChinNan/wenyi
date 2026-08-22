@@ -47,6 +47,18 @@
 | D4 | thinking | 保留（`enable_thinking: true`，budget 8192 不调小） |
 | D5 | max_tokens 值 | **100000**（100k）；运行 context length = 200k（`--max-model-len 200000`），100k 输出在范围内 |
 | D6 | 可观测性 | 截断 → 写 `llm_truncated` 事件到 events.jsonl + 抛 `OutputTruncationError`，两者都做 |
+| D7 | 原始响应日志 | 每次 LLM 响应写 `llm_response` 事件到 events.jsonl（含 content/reasoning/finish_reason/content_len/reasoning_len/usage），便于离线排查少项根因（2026-08-20 用户点名 "more error logs"） |
+| D8 | polish 分包预算 | **复用 `max_chars_per_batch`，不新增 config**；polish 分包只用其 **2/3**（1800 → 1200 字符预算），translate 仍用全量。降低单批段数，thinking 模式下模型等长 JSON 输出更稳定（实测 28 段稳定、53 段偶发多 1 项） |
+| D9 | 拆半重试 | polish 失败（`PolisherError`，含 mismatch/malformed）且批 >1 段时拆半递归重试（复用 review 的 `review_adaptive` 模式）；单段仍失败才上抛。从 Out of Scope 移入本次 |
+
+## 根因补充（2026-08-20 实测，D8/D9 依据）
+
+- 模型在 thinking 模式（`reasoning_effort: high`）下对大批次等长 JSON 输出不稳定：
+  - 53 段批次：run1=53, run2=53, **run3=54（多 1 项）**
+  - 52 段崩溃批（ch3 127–178）：3 次全对（简化 prompt）
+  - 28 段批次：3 次全 28/28/28 → 稳定
+- 全部 `finish_reason=stop`（**非 length**），故截断检测正确不触发；`polished_mismatch` 是符合设计的 abort（對齊保證）。
+- `reasoning`（thinking）占 completion_tokens 大头（reasoning_len 14k-22k / comp_tok 8k-14k）。
 
 ## Requirements
 
@@ -79,6 +91,21 @@
       尽力而为不阻塞主流程）。
 - [ ] 同时抛 `OutputTruncationError`（CLI 显示中文错误，
       含 `output_truncated` 错误码与建议）。
+- [ ] 每次 LLM 响应写 `llm_response` 事件到 events.jsonl（D7）：
+      含 content/reasoning（thinking，兼容 `reasoning_content`）/finish_reason/
+      content_len/reasoning_len/usage。在 `_call()` 取 content 后 emit，
+      `llm_truncated` 分支前。
+
+### R5: polish 分包（D8）+ 拆半重试（D9）
+- [ ] `Polisher.rewrite()` 内部按 `int(max_chars_per_batch * 2/3)` 字符预算
+      把 targets/sources 连续分包（复用 `_pack_contiguous` 语义），逐子批
+      `_ask_json` 润色后按序拼接。**不新增 config**（读 `self.config.segment.max_chars_per_batch`）。
+- [ ] 子批失败（`PolisherError`，含 mismatch/malformed/invalid/empty）且
+      len>1 → 拆半递归重试（同 `review_adaptive` 模式）；单段仍失败才上抛。
+      记录恢复事件（如 `polish_chunk_split`）到 events.jsonl。
+- [ ] 两个调用点（translate 内联 polish `_process_batch`、章节级 `run_polish`）
+      均受益（分包在 rewrite 内统一处理，调用方不变）。
+- [ ] 更新/新增单元测试：分包拼接等长、拆半重试触发、单段失败上抛。
 
 ## Acceptance Criteria
 
@@ -88,10 +115,12 @@
 3. `config.yaml` 用 Qwen 方言 + max_tokens 后，`trans_novel` 对
    52+ 段批量不再出现 `polished_mismatch2`（实测或 mock 验证）。
 4. 截断时 CLI 显示中文错误，包含 `output_truncated` 错误码与建议。
+5. `llm_response` 事件含 content/reasoning/finish_reason/usage 落盘（R4/D7）。
+6. polish 大批次分包为 2/3 预算子批 + 失败拆半重试，等长结果拼接正确（R5/D8/D9）。
 
 ## Out of Scope
 
-- polisher 失败拆半重试（review 已有类似机制，可后续单独任务）。
+- ~~polisher 失败拆半重试~~（已移入 R5/D9）。
 - 其他 provider 方言重构。
 - 批量大小自动调优。
 - vLLM 端 `reasoning_content` / `completion_tokens` 语义实测（D4）。

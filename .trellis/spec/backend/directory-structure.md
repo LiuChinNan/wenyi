@@ -140,7 +140,9 @@ manifest.json         书籍元信息 + 各章状态
 chapters/ch{n}.json   各章 (含 source/target Segment)
 source/               输入预处理缓存
 context.json          滚动上下文
-analysis.json         全书风格分析
+analysis.json         全书风格分析（含 merged rich 角色圣经 + characters_digest/terms_digest + sampling_characters/sampling_terms）
+character.json        逐章角色证据暂存（{"<ch_idx>": [ ... ]}，只当暂存，原子写）
+term.json             逐章术语证据暂存（同上）
 usage.json            累计 token 用量
 glossary.db           术语库 + 译法冲突
 report.json           QA 报告

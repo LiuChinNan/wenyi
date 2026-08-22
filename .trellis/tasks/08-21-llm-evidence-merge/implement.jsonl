@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 分層入口 + Pre-Development Checklist + Quality Check，實作前必讀"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "術語/角色語義、glossary.db 契約、source/target 歸一化規範"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 失敗回退契約與重試規則，逐角色 LLM merge 失敗處理依此"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "state/ 檔案佈局，character.json/term.json 新增位置與命名依此"}

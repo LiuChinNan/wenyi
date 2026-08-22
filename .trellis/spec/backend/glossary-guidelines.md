@@ -835,26 +835,33 @@ translate：apply_pos_ner_overlay(sidecar, corrections, threshold=conf_upper)
 
 ---
 
-## 7. prepare 逐章證據管線 + glossary provenance（2026-08-20，三階段證據管線）
+## 7. prepare 逐章證據管線 + glossary provenance（2026-08-21，分層歸併管線）
 
-> 本節記錄 `prepare` 的逐章證據管線如何把「逐章分析」彙總成「書級 scope」並
-> 回寫 glossary.db，以及 PROVISIONAL/FINAL/manual 的 provenance 語意。這是
-> 跨層契約（orchestrator → analyzer → store），改動前必讀。
+> **2026-08-21 更新（08-21-llm-evidence-merge）**：本節管線已由「並行 map +
+> 純 Python first-wins 覆寫 analysis.json」改為「**循序 map + 逐章暫存 +
+> digest 驅動終局逐角色 LLM 歸併**」。舊 08-20 純 Python 覆寫是缺陷（逐章
+> cheap 證據把 strong 抽樣 rich 聖經覆寫成「不明」，範例書 6 角色 4 個
+> sexual_excitation_cues=「不明」），已廢棄。本節現行契約 = 新管線。
+> PROVISIONAL/FINAL/manual provenance 語意（§7.3 起）不變。
 
 ### 7.1 Scope / Trigger
 
 - **問題**：舊 `prepare` 只用 3 點抽樣（首/中/尾章各 2800 chars）做全書
-  style/角色/術語分析，抽樣外章節分散出現的角色/術語永遠漏掉。
-- **目標模型**：三階段證據管線——
+  style/角色/術語分析；且逐章 cheap 證據 first-wins 覆寫 `analysis.json`
+  rich 聖經（rich 欄位被「不明」污染）。
+- **目標模型**：分層歸併管線——
   1. **抽樣熱身**（Phase 1，不變）：3 點抽樣 → `Analyzer.analyze`（strong tier）
      → `seed_glossary(final=False)` 寫 **PROVISIONAL** 佔位 + `analysis.json`
-     draft。**抽樣輸出不再是最終書級 scope**。
-  2. **逐章 map**（Phase 2，`_map_chapter_evidence`）：每章並行產出
-     digest（fast tier，`Synopsizer.digest_chapter`）+ scope（cheap tier，
-     `Analyzer.analyze_chapter`），落 `chapter.meta`。
-  3. **書級 reduce**（Phase 3，`_reduce_chapter_evidence`）：純 Python 合併
-     （零 LLM）→ 覆寫 `analysis.json` + `seed_glossary(final=True)` 重 seed
-     glossary（FINAL 覆寫 PROVISIONAL，不覆寫 manual/approved）。
+     draft（rich 聖經 seed）。**抽樣輸出是 rich 聖經 seed，不是最終 scope**。
+  2. **逐章 map**（Phase 2，`_map_chapter_evidence`）：**循序**（無並行）；
+     每章產出 digest（fast tier）+ scope（cheap tier，`Analyzer.analyze_chapter`
+     吃 **book_brief + 累積 merged {character/term}**，全回饋）；每章完 cheap
+     累積併入 `character.json`/`term.json` 暫存（零 LLM）。見 §7.8.4 新契約。
+  3. **終局歸併**（Phase 3，`_finalize_bible`）：**digest 驅動**——證據不變 →
+     不重 merge、不 save（analysis.json 逐位元不變）；變 → **只重 merge 受影響
+     角色**（逐角色 strong LLM 高熵歸併，岔路1B）+ terms 純 Python reduce +
+     `seed_glossary(final=True)` 重 seed glossary（FINAL 覆寫 PROVISIONAL，
+     不覆寫 manual/approved）。
 
 ### 7.2 Signatures
 
@@ -865,13 +872,35 @@ def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]
     超长 / 非 schema 字段；绝不崩溃、绝不静默截断、绝不写入无效数据。
     仅保留 characters/terms/style_note 三个 schema 字段。"""
 
-def analyze_chapter(self, source_text: str, book_brief: str) -> dict[str, Any]
-    """逐章分析（cheap tier）。失败回退 {}（_ask_json default={}）。"""
+def drop_unknown(value: Any) -> Any
+    """递归丢「不明」/空值（预滤波，纯函数）。字符串「不明」/空白→None；
+    巢状 dict/list 递归过滤，空结果→None；标量原样保留。"""
+
+def _prefer_known(base: Any, override: Any) -> Any
+    """merge 语义（递归）：override 有值（非「不明」/非空）取 override，
+    否则取 base（若有值）。保证「『不明』視為 absence，優先保留抽樣/任一
+    章有值者」。"""
+
+def analyze_chapter(self, source_text: str, book_brief: str,
+                    known_context: str = "") -> dict[str, Any]
+    """逐章分析（cheap tier）。known_context = 前序章节累积 merged
+    {character/term}（纯 Python derive，丢「不明」/空值，全回馈 Q1=A）。
+    失败回退 {}（_ask_json default={}）。"""
+
+def merge_character_bible(self, source: str, sampling_entry: dict,
+                          chapter_evidence: list[dict], book_brief: str = "") -> dict
+    """逐角色 strong LLM 高熵归并。无章节证据→直接返回抽样 entry（零 LLM）；
+    LLM 失败/非对象/无效→回退抽样 entry（不中断管线）；source 身份绑定；
+    输出经 _prefer_known 融合（LLM「不明」不覆写有值者）。"""
 
 def seed_glossary(self, store, analysis, *, final: bool = False) -> int
     """final=False（抽样热热身）→ status='provisional', first_chapter=0。
     final=True（书级汇总）→ 逐条读 entry 自带 first_chapter，经
     upsert_term(replace_provisional=True) 覆写 PROVISIONAL 占位。"""
+
+def rich_bible_brief(self, analysis: dict[str, Any]) -> str
+    """把 merged rich 角色圣经渲染成给译者的 side-info（age/sexual cues/
+    illustrate_reference/note），注入翻译 prompt。"""
 
 # trans_novel/glossary/store.py
 def upsert_term(self, term, chapter=None, *, replace_provisional=False) -> str
@@ -880,18 +909,35 @@ def upsert_term(self, term, chapter=None, *, replace_provisional=False) -> str
     target/reading/gender/aliases/first_chapter/note 并转 status='ok'；
     对 status=ok/conflict 的 manual/approved 条目绝不覆写 target——不同则记冲突。"""
 
+# trans_novel/pipeline/runstore.py
+def character_path(self) -> str / def term_path(self) -> str
+def save_character_evidence(self, ci: int, chars: list) -> None
+def load_character_evidence(self) -> dict   # {"<ch_idx>": [ {逐章角色证据} ]}
+def save_term_evidence(self, ci: int, terms: list) -> None
+def load_term_evidence(self) -> dict        # 同上，存术语；全走 write_json_atomic
+
 # trans_novel/pipeline/orchestrator.py
 def _map_chapter_evidence(self, loaded, chapters, store, progress=None)
-def _map_one_chapter_evidence(self, src, book_brief, need_digest) -> tuple[str, dict]
-def _reduce_chapter_evidence(loaded, chapters) -> dict
-    """纯 Python 合并（零 LLM）。返回 {characters, terms, style_notes}。"""
+    """循序 map（无并行）。每章输入 = book_brief + _render_accumulated(store)；
+    每章完 save_character_evidence/save_term_evidence（零 LLM 累积）。"""
+def _render_accumulated(self, store: RunStore) -> str
+    """把累积 merged {character/term} 渲染成逐章分析师回馈情境文本（纯 Python）。"""
+def _accumulate_evidence(character_data: dict, term_data: dict) -> tuple[list, list]
+    """纯 Python derive 累积 merged（零 LLM）。identity first-wins；
+    rich 字段收集非「不明」/非空值（drop_unknown）。"""
+def _migrate_staging_if_needed(store) -> None
+    """老书迁移：逐章 meta["chapter_analysis"] backfill 到 character.json/term.json。"""
+def _evidence_digest(entries: list) -> str
+def _finalize_bible(self, store, analysis, loaded, chapters, book_brief) -> None
+    """终局归并（digest 驱动，逐角色 LLM merge + terms 纯 Python reduce）。"""
+def _reduce_terms(sampling_terms: dict, term_evidence: dict) -> tuple[list, str]
+def _collect_style_notes(loaded, chapters) -> list[str]
 ```
 
-### 7.3 Contracts（chapter.meta 資料模型）
+### 7.3 Contracts（資料模型）
 
-- **digest 存 `meta["source_digest"]`**（既有穩定欄位，**不動**——主上裁示 B：
-  不為「單一 key」抽象去搬動既有被消費的欄位）。
-- **逐章分析存 `meta["chapter_analysis"]`**（新欄位）：
+- **digest 存 `meta["source_digest"]`**（既有穩定欄位，**不動**——主上裁示 B）。
+- **逐章分析存 `meta["chapter_analysis"]`**（冪等標記）：
   ```json
   {
     "characters": [{"source","target","reading","gender","note"}],
@@ -899,18 +945,27 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
     "style_note": ""
   }
   ```
-- **書級 scope 存 `analysis.json`**：`characters` / `terms` / `style_notes`。
+- **逐章暫存（新，`state/<book>/` 與 analysis.json 同目錄）**：
+  - `character.json` = `{"<ch_idx>": [ {逐章角色證據（全 rich 欄位）} ]}`
+  - `term.json` = `{"<ch_idx>": [ {逐章術語證據} ]}`
+  - 只當暫存：逐章 map 累積層（零 LLM）；終局歸併讀它。原子寫。
+- **書級 scope 存 `analysis.json`**：
+  - `characters` = merged rich 聖經（逐角色 LLM 歸併產出）
+  - `terms` / `style_notes` = 純 Python reduce 產出
+  - `characters_digest` = `{"<source>": hash}`（逐 source；hash = 抽樣 entry +
+    該角色全部章證據）
+  - `terms_digest` = 全體 hash
+  - `sampling_characters` / `sampling_terms` = **抽樣 seed 另存**（merge 後
+    `analysis["characters"]` 被覆寫為 merged bible，seed 需另存供 digest 穩定）
+  - **不拆 schema version**（主上明令；加欄位可）。
 - **glossary.db `status`**：`provisional`（抽樣熱身佔位）/ `ok`（FINAL 或
   manual/approved）/ `conflict`（target 分歧）。
-- **消費語意（2026-08-20：orphan provisional 不注入）**：翻譯消費端
-  `terms_in` / `terms_in_text` 跳過 `status='provisional'` 的草稿（抽樣熱身
-  寫入、尚未經書級 reduce 確認的佔位），僅注入 `ok` / `conflict`。書級 FINAL
-  覆寫後，剩餘 provisional = 未被書級確認的 orphan 草稿，不得當有效譯名注入；
-  仍保留於 `all_terms()` / `glossary list` 供人工檢視，`resolve` 可 promote 回
-  `ok` 再注入。extractor/refiner 寫回走 `GlossaryTerm` 預設 `status='ok'`，
-  不受影響。
+- **消費語意（orphan provisional 不注入）**：翻譯消費端 `terms_in` /
+  `terms_in_text` 跳過 `status='provisional'` 草稿，僅注入 `ok` / `conflict`；
+  `all_terms()` / `glossary list` 仍回傳全部（供人工檢視）。
 - **冪等**：`_map_chapter_evidence` 對已有 `chapter_analysis` 的章跳過
-  （不重複消費 LLM）；digest 已有 `source_digest` 則跳過。
+  （不重複消費 LLM）；`_finalize_bible` 證據不變（digest 命中）→ 不重 merge、
+  不 save。
 
 ### 7.4 Validation & Error Matrix
 
@@ -922,45 +977,66 @@ def _reduce_chapter_evidence(loaded, chapters) -> dict
 | 任一字符串欄位含控制字符（Cc） | 該 claim 丟棄 |
 | source/target 長度 >64 | 該 claim 丟棄 |
 | 非 schema 欄位 | 丟棄 |
+| `drop_unknown` 遇「不明」/空白/空巢狀 | 回 `None`（absence，不是值） |
+| `merge_character_bible` 無章證據 | 直接回抽樣 entry（零 LLM） |
+| `merge_character_bible` LLM 失敗/非 dict/無效 | 回退抽樣 entry，不 abort |
+| `merge_character_bible` LLM 輸出 rich 欄位=「不明」 | `_prefer_known` 保留抽樣/章證據有值者 |
+| 證據不變（characters_digest 全命中且 source 集合一致） | 不重 merge、不 save、逐位元不變（`bible_merge_skipped`） |
+| 證據變 | 只重 merge 受影響角色；其餘保留既有 merged entry |
 | 既有條目 status=provisional + replace_provisional | 全量覆寫，status→ok，回 'replaced' |
 | 既有條目 status=ok/conflict + replace_provisional，target 不同 | 記衝突，status→conflict，回 'conflict' |
 | 既有條目 status=ok/conflict + replace_provisional，target 相同 | 不併 metadata，回 'unchanged'（sacrosanct） |
-| `terms_in`/`terms_in_text` 遇 status=provisional | 跳過，不注入翻譯 prompt（草稿） |
-| `terms_in`/`terms_in_text` 遇 status=ok/conflict | 照常注入（conflict 保留現譯待裁決） |
-| `all_terms()` / `glossary list` | 回傳全部（含 provisional），供人工檢視 |
 
 ### 7.5 Good / Base / Bad Cases
 
+- **Good**：strong 抽樣聖經 age/sexual cues 有值 → 逐章 cheap 證據該欄「不明」
+  → 終局 merge 後 rich 欄位保留抽樣有值者（不變「不明」）。
 - **Good**：書級 final 覆寫抽樣 provisional——sample target「樣本譯名」→
-  chapter target「章節譯名」，db 更新為「章節譯名」、status=ok。
+  chapter target「章節譯名」，db 更新、status=ok。
 - **Base**：既有 manual/approved 條目（status=ok）不被 final 覆寫；target 分歧
-  記 conflict 而非覆寫（sacrosanct，價值排序：主上續修 100 > LLM 草稿 80）。
-- **Bad**：模型捏造 source（原文無此字）→ `normalize_chapter_evidence` 丟棄，
-  絕不進 `chapter.meta` / glossary.db。
+  記 conflict（sacrosanct，主上續修 100 > LLM 草稿 80）。
+- **Bad**：模型捏造 source → `normalize_chapter_evidence` 丟棄，絕不進
+  `chapter.meta` / 暫存 / glossary.db。
 
 ### 7.6 Tests Required（斷言點）
 
-- `normalize_chapter_evidence`：捏造 source 丟棄 / 控制字符丟棄 / 超長丟棄 /
-  合法保留；純函數零 LLM。
-- `_reduce_chapter_evidence`：同名去重、first_chapter=min、note 較長者優先、
-  gender 非空優先、空證據不崩。
-- provenance：book 只有 style_note 仍無條件覆寫 characters/terms（P0-2）；
-  final 覆寫 provisional target；manual/approved 不覆寫（記 conflict）。
+- `tests/test_evidence_merge.py`（17 測試，2026-08-21 新增）：
+  - `drop_unknown`：不明/空/巢狀；純函數零 LLM。
+  - RunStore 暫存 round-trip、原子性。
+  - `_accumulate_evidence`：identity first-wins、rich 收集非「不明」值。
+  - `merge_character_bible`：失敗回退抽樣 entry、source 身份綁定、
+    `_prefer_known` 保留有值者。
+  - digest 穩定重跑：證據不變 → 1 call、analysis.json 逐位元不變。
+  - 證據變更 → 只重 merge 受影響角色。
+  - 端到端 rich 注入翻譯 prompt。
+- `normalize_chapter_evidence`：捏造 source / 控制字符 / 超長丟棄、合法保留。
+- provenance：final 覆寫 provisional target；manual/approved 不覆寫（記 conflict）。
 - 冪等續跑：已有 `chapter_analysis` 的章跳過，無重複 LLM 調用。
-- 消費過濾：`terms_in`/`terms_in_text` 跳過 provisional 草稿；ok/conflict 注入；
-  `all_terms()` 仍回傳 provisional（供 review）。
+- 消費過濾：`terms_in`/`terms_in_text` 跳過 provisional 草稿；ok/conflict 注入。
 
 ### 7.7 Wrong vs Correct
 
-#### Wrong
-把 digest 折進新的 `meta["evidence"]["digest"]` dict（ora-1 P1 曾建議單一 key），
-並對既有 `source_digest` 消費者做 migration——搬動既有穩定欄位，blast radius
-大、需 migration，違反全域最小化修改原則。
+#### Wrong（08-20 舊管線——本任務修的缺陷）
+逐章 cheap 證據 first-wins 整包保留（`characters[source]=dict(item)`，只智慧
+合併 note/gender），`_build_understanding` **無條件覆寫** `analysis["characters"]`
+/`["terms"]` → strong 抽樣 rich 聖經被「不明」消滅（範例書 6 角色 4 個
+sexual_excitation_cues=「不明」）。
+
+#### Correct（08-21 新管線）
+逐章證據只進 `character.json`/`term.json` 暫存；終局 digest 驅動**逐角色**
+strong LLM 高熵歸併 → merged rich 聖經進 `analysis.json`；抽樣 seed 另存
+`sampling_characters`/`sampling_terms`；「不明」視為 absence（`drop_unknown` +
+`_prefer_known`）。
+
+#### Wrong（digest 折進新 dict）
+把 digest 折進 `meta["evidence"]["digest"]` dict 並對既有 `source_digest`
+消費者做 migration——搬動既有穩定欄位，blast radius 大。
 
 #### Correct
-digest 留在既有 `meta["source_digest"]` 不動；新逐章分析另存
-`meta["chapter_analysis"]`。既有消費者（cli/review/translator）讀
-`source_digest` 不需改動，新功能只加新欄位。
+digest 留在既有 `meta["source_digest"]` 不動；書級歸併 digest 另存
+`analysis["characters_digest"]`（逐 source）/`terms_digest`。既有消費者不需改動。
+
+### 7.8 主上自調 ANALYZER 欄位不可刪（2026-08-20 教訓，最高優先）
 
 ### 7.8 主上自調 ANALYZER 欄位不可刪（2026-08-20 教訓，最高優先）
 

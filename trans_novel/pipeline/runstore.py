@@ -166,6 +166,21 @@ class RunStore:
         return os.path.join(self.run_dir, "analysis.json")
 
     @property
+    def character_path(self) -> str:
+        """返回逐章角色证据暂存文件路径（与 analysis.json 同目录，仅作暂存）。"""
+        return os.path.join(self.run_dir, "character.json")
+
+    @property
+    def term_path(self) -> str:
+        """返回逐章术语证据暂存文件路径（与 analysis.json 同目录，仅作暂存）。"""
+        return os.path.join(self.run_dir, "term.json")
+
+    @property
+    def canonical_path(self) -> str:
+        """返回 canonical 映射 SSOT 文件路径（state/<book>/canonical.json）。"""
+        return os.path.join(self.run_dir, "canonical.json")
+
+    @property
     def glossary_path(self) -> str:
         """返回术语及译法冲突数据库路径。"""
         return os.path.join(self.run_dir, "glossary.db")
@@ -363,6 +378,46 @@ class RunStore:
     def load_analysis(self) -> dict | None:
         """读取全书分析；文件尚不存在时返回 None。"""
         return self._read_json(self.analysis_path) if os.path.isfile(self.analysis_path) else None
+
+    def save_canonical(self, data: dict) -> None:
+        """原子保存 canonical 映射 SSOT（state/<book>/canonical.json）。"""
+        write_json_atomic(self.canonical_path, data)
+
+    def load_canonical(self) -> dict | None:
+        """读取 canonical 映射；文件尚不存在时返回 None。"""
+        if os.path.isfile(self.canonical_path):
+            data = self._read_json(self.canonical_path)
+            if isinstance(data, dict):
+                return data
+        return None
+
+    def save_character_evidence(self, ci: int, chars: list) -> None:
+        """原子保存某章的角色证据到暂存文件（按章 keyed，幂等覆写该章）。"""
+        data = self.load_character_evidence()
+        data[str(ci)] = chars
+        write_json_atomic(self.character_path, data)
+
+    def load_character_evidence(self) -> dict:
+        """读取逐章角色证据暂存；文件尚不存在时返回空 dict。"""
+        if os.path.isfile(self.character_path):
+            data = self._read_json(self.character_path)
+            if isinstance(data, dict):
+                return data
+        return {}
+
+    def save_term_evidence(self, ci: int, terms: list) -> None:
+        """原子保存某章的术语证据到暂存文件（按章 keyed，幂等覆写该章）。"""
+        data = self.load_term_evidence()
+        data[str(ci)] = terms
+        write_json_atomic(self.term_path, data)
+
+    def load_term_evidence(self) -> dict:
+        """读取逐章术语证据暂存；文件尚不存在时返回空 dict。"""
+        if os.path.isfile(self.term_path):
+            data = self._read_json(self.term_path)
+            if isinstance(data, dict):
+                return data
+        return {}
 
     def save_report(self, data: dict) -> None:
         """原子保存质量检查报告。"""

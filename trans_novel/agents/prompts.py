@@ -502,6 +502,131 @@ MERGE_CHARACTER_USER = Template(
     "\n" + _ANALYZER_FILL_RULE
 )
 
+# canonical 归一提案（prepare 歸併 Phase 3 前置，strong tier）——多源名字归一：
+# 同一人物/实体的不同写法（敬称/简称/自称/全名）归并为同一 canonical。
+# 只处理【未映射】source；已映射 source 不得改动；无法确定归属者保持独立。
+CANONICALIZE_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定全书角色/术语的原始 source 清单与既有 canonical 映射，用第一性原則、對抗性審查、思維鍊推理來产出 canonical 归一提案：\n"
+    + "1. 同一人物/实体的不同写法（敬称、简称、自称、全名）归并为同一 canonical——canonical 取最完整、最常用于译名的写法（如『波多江秀一』收『波多江』『俺』『秀一』）。\n"
+    + "2. 只处理【未映射】的 source（不在既有 canonical 映射中的 source）；已映射的 source 不得改动。\n"
+    + "3. aliases = 归入该 canonical 的未映射 source 清单（不含 canonical 自身）。\n"
+    + "4. 无法确定归属的 source 保持独立（自为 canonical，aliases 为空）。\n"
+    + "5. 术语同机制：同一物品/概念的不同写法归并为同一 canonical（如『全裸生活』『すっぽんぽん』→『全裸』）。\n"
+    + "$speech_marks_rule"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + '  "characters": {"canonical原文名": {"aliases": ["别名1", "别名2"]}},\n'
+    + '  "terms": {"canonical原文词": {"aliases": ["别名1"]}}\n'
+    + "}"
+)
+
+CANONICALIZE_USER = Template(
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【全部角色原始 source】\n"
+    "$char_sources\n"
+    "\n"
+    "【全部术语原始 source】\n"
+    "$term_sources\n"
+    "\n"
+    "【既有 canonical 映射（manual 条目不可改）】\n"
+    "$existing\n"
+    "\n"
+    "【glossary 既有 aliases（参考）】\n"
+    "$glossary_aliases\n"
+    "\n"
+    "【抽样条目（参考译名/身份）】\n"
+    "$sampling\n"
+)
+
+# 角色多数投票归并（prepare 歸併 Phase 3，strong tier，逐角色 1 次）——
+# MAJOR VOTING：逐 key 逐值计票（含嵌套字段逐叶键），裁决链 = 多数 → 抽样
+# tie-break → 信息量最大 → LLM 自由裁决 + conflict。「不明」视为 absence。
+VOTE_MERGE_CHARACTER_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定抽样角色圣经条目与该角色全部章节证据，用 MAJOR VOTING 逐 key 逐值计票归并出 merged rich 角色圣经（角色多数投票归并）：\n"
+    + "1. 【各字段计票】已给出（per-key-per-value，含嵌套字段逐叶键），按裁决链取值：多数优先 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）→ 信息量最大 → 自由裁决。\n"
+    + "2. 「不明」/空值视为 absence：若某欄位在抽样或任一章有值，优先保留该有值者，不得以「不明」覆写。\n"
+    + "3. 保持 source（canonical 原文名）不变；target 以投票/抽样一致者为准；gender 非空优先。\n"
+    + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）+ conflicts 数组（自由裁决的 key 与理由）。\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + _ANALYZER_ENTITY_FIELDS
+    + '  "conflicts": [{"key": "gender", "reason": "..."}]\n'
+    + "}"
+)
+
+VOTE_MERGE_CHARACTER_USER = Template(
+    "【角色 canonical】\n"
+    "$source\n"
+    "\n"
+    "【canonical aliases】\n"
+    "$aliases\n"
+    "\n"
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【抽样角色圣经条目】\n"
+    "$sampling\n"
+    "\n"
+    "【该角色各章证据】\n"
+    "$chapter_evidence\n"
+    "\n"
+    "【各字段计票（per-key-per-value，含嵌套叶键）】\n"
+    "$vote_counts\n"
+    "\n"
+    "【确定性裁决结果（多数/抽样 tie-break/信息量最大）】\n"
+    "$resolved\n"
+    "\n"
+    "【待自由裁决字段】\n"
+    "$unresolved\n"
+    "\n" + _ANALYZER_FILL_RULE
+)
+
+# 术语多数投票归并（strong tier，仅多章出现术语）——同 MAJOR VOTING 机制。
+VOTE_MERGE_TERM_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定抽样术语条目与该术语全部章节证据，用 MAJOR VOTING 逐 key 逐值计票归并出 merged 术语条目（术语多数投票归并）：\n"
+    + "1. 【各字段计票】已给出（per-key-per-value），按裁决链取值：多数优先 → 抽样 tie-break → 信息量最大 → 自由裁决。\n"
+    + "2. 「不明」/空值视为 absence。\n"
+    + "3. 保持 source（canonical 原文词）不变；target 以投票/抽样一致者为准。\n"
+    + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "地名/组织/术语", "note": "",\n'
+    + '  "conflicts": [{"key": "target", "reason": "..."}]\n'
+    + "}"
+)
+
+VOTE_MERGE_TERM_USER = Template(
+    "【术语 canonical】\n"
+    "$source\n"
+    "\n"
+    "【canonical aliases】\n"
+    "$aliases\n"
+    "\n"
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【抽样术语条目】\n"
+    "$sampling\n"
+    "\n"
+    "【该术语各章证据】\n"
+    "$chapter_evidence\n"
+    "\n"
+    "【各字段计票（per-key-per-value）】\n"
+    "$vote_counts\n"
+    "\n"
+    "【确定性裁决结果】\n"
+    "$resolved\n"
+    "\n"
+    "【待自由裁决字段】\n"
+    "$unresolved\n"
+    "\n" + _ANALYZER_FILL_RULE
+)
+
 GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的心理語言學、認知語言學教授、資深R-18文學編輯，正在進行翻译项目的术语与称呼抽取器。用第一性原則、對抗性審查、思維鍊推理來从给定的$src_label原文与其$tgt_label译文中，抽取具high entropy的、有鑑別度的、应进入"专有名词对照表"的条目。
 必须抽取：
@@ -703,6 +828,12 @@ _DEFAULTS = {
     "analyzer_chapter_user": ANALYZER_CHAPTER_USER,
     "merge_character_system": MERGE_CHARACTER_SYSTEM,
     "merge_character_user": MERGE_CHARACTER_USER,
+    "canonicalize_system": CANONICALIZE_SYSTEM,
+    "canonicalize_user": CANONICALIZE_USER,
+    "vote_merge_character_system": VOTE_MERGE_CHARACTER_SYSTEM,
+    "vote_merge_character_user": VOTE_MERGE_CHARACTER_USER,
+    "vote_merge_term_system": VOTE_MERGE_TERM_SYSTEM,
+    "vote_merge_term_user": VOTE_MERGE_TERM_USER,
     "glossary_extractor_system": GLOSSARY_EXTRACTOR_SYSTEM,
     "glossary_extractor_user": GLOSSARY_EXTRACTOR_USER,
     "glossary_history_system": GLOSSARY_HISTORY_SYSTEM,
