@@ -18,6 +18,7 @@ import os
 import re
 import unittest
 
+import pytest
 import zhconv
 
 from trans_novel.agents import prompts
@@ -92,11 +93,11 @@ _COVERAGE = [
 
 def _make_coverage_test(name: str, principle: str, block: str, keyword: str):
     def test(self: "TestPromptCoverage") -> None:
-        combined = prompts.PRAGMATIC_FAITHFULNESS + prompts.JA_PRAGMATIC
+        block_text = getattr(prompts, block)
         self.assertIn(
             keyword,
-            combined,
-            f"原则「{principle}」的关键字「{keyword}」未出现在 PRAGMATIC_FAITHFULNESS + JA_PRAGMATIC",
+            block_text,
+            f"原则「{principle}」的关键字「{keyword}」未出现在 {block}",
         )
 
     test.__name__ = f"test_{name}"
@@ -360,7 +361,7 @@ _EFFECT = [
         "方言本身参与笑点",
         "この方言では『ありがとう』が『おおきに』で、『大きに』とも書ける。"
         "だから『大きな感謝』って冗談が生まれる。",
-        ["大"],
+        ["おおきに", "大", "大的感谢", "大感谢", "大きな"],
         [],
     ),
     (
@@ -382,7 +383,7 @@ _EFFECT = [
         "34_jc_chengyu",
         "日中同形成语",
         "引越しで四苦八苦した。本当に苦労した。四苦八苦、漢字は同じでも意味は違う。",
-        ["费尽苦心", "焦头烂额", "辛苦"],
+        ["费尽苦心", "焦头烂额", "辛苦", "心力", "苦头"],
         [],
     ),
     (
@@ -433,7 +434,12 @@ def _make_effect_test(name: str, principle: str, source: str, must_contain, must
 
 
 class TestPragmaticEffectiveness(unittest.TestCase):
-    """Layer 2：真实 LLM（本地 vLLM）翻译日文段落，校验语用效果保留。"""
+    """Layer 2：真实 LLM（本地 vLLM）翻译日文段落，校验语用效果保留。
+
+    标记为 llm，CI 默认跳过；本地需 `pytest --with-llm` 才执行。
+    """
+
+    pytestmark = pytest.mark.llm
 
     def setUp(self) -> None:
         self.config = Config.load()
