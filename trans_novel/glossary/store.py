@@ -48,6 +48,7 @@ class GlossaryTerm:
     first_chapter: int | None = None
     note: str = ""
     status: str = "ok"
+    provenance: str = "unknown"
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> GlossaryTerm:
@@ -62,6 +63,7 @@ class GlossaryTerm:
             first_chapter=row["first_chapter"],
             note=row["note"] or "",
             status=row["status"] or "ok",
+            provenance=row["provenance"] if "provenance" in row.keys() else "unknown",
         )
 
 
@@ -76,6 +78,7 @@ CREATE TABLE IF NOT EXISTS glossary (
     first_chapter INTEGER,
     note          TEXT,
     status        TEXT DEFAULT 'ok',
+    provenance    TEXT DEFAULT 'unknown',
     updated_at    REAL
 )
 """
@@ -218,7 +221,27 @@ class GlossaryStore:
         self.conn.execute("PRAGMA busy_timeout = 5000")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(_SCHEMA)
+        # 向后兼容：旧 glossary.db 若无 provenance 列则新增。
+        self._add_column_if_missing()
         self.conn.commit()
+
+    def _add_column_if_missing(self) -> None:
+        """在旧 glossary.db 上补充缺失列（向后兼容）。"""
+        self._add_col_if_missing("provenance", "TEXT DEFAULT 'unknown'")
+        self._add_col_if_missing("reading", "TEXT")
+        self._add_col_if_missing("type", "TEXT")
+        self._add_col_if_missing("gender", "TEXT")
+        self._add_col_if_missing("aliases", "TEXT")
+        self._add_col_if_missing("first_chapter", "INTEGER")
+        self._add_col_if_missing("note", "TEXT")
+        self._add_col_if_missing("updated_at", "REAL")
+
+    def _add_col_if_missing(self, col: str, definition: str) -> None:
+        """条件性新增单列，列已存在则忽略。"""
+        try:
+            self.conn.execute(f"ALTER TABLE glossary ADD COLUMN {col} {definition}")
+        except sqlite3.OperationalError:
+            pass
 
     def close(self) -> None:
         """关闭底层 SQLite 连接。"""
@@ -404,8 +427,8 @@ class GlossaryStore:
                 self.conn.execute(
                     """INSERT INTO glossary
                        (source,target,reading,type,gender,aliases,first_chapter,note,
-                        status,updated_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                        status,provenance,updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         term.source,
                         term.target,
@@ -416,6 +439,7 @@ class GlossaryStore:
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
                         term.status,
+                        term.provenance,
                         now,
                     ),
                 )
@@ -495,7 +519,7 @@ class GlossaryStore:
     def resolve_term(self, source: str, target: str) -> bool:
         """人工裁定最终译法并恢复正常状态，返回术语是否存在。"""
         cur = self.conn.execute(
-            "UPDATE glossary SET target=?, status='ok', updated_at=? WHERE source=?",
+            "UPDATE glossary SET target=?, status='ok', provenance='human', updated_at=? WHERE source=?",
             (target, time.time(), source),
         )
         self.conn.commit()
@@ -516,7 +540,7 @@ class GlossaryStore:
         try:
             self.conn.execute("BEGIN IMMEDIATE")
             cur = self.conn.execute(
-                f"UPDATE glossary SET {field}=?, updated_at=? WHERE source=?",
+                f"UPDATE glossary SET {field}=?, provenance='human', updated_at=? WHERE source=?",
                 (value, time.time(), source),
             )
             self.conn.commit()
@@ -529,6 +553,18 @@ class GlossaryStore:
         """按术语类型和原文排序返回全部术语。"""
         rows = self.conn.execute("SELECT * FROM glossary ORDER BY type, source").fetchall()
         return [GlossaryTerm.from_row(r) for r in rows]
+
+    def delete_term(self, source: str) -> bool:
+        """删除指定原文术语（purge 用）。返回是否有行被删。"""
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("DELETE FROM glossary WHERE source=?", (source,))
+            rowcount = self.conn.total_changes
+            self.conn.commit()
+            return rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
 
     @staticmethod
     def terms_in(terms: list[GlossaryTerm], text: str) -> list[GlossaryTerm]:

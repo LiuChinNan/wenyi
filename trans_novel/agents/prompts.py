@@ -398,9 +398,9 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
     '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
-    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸、顏色與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色", "vulva": "女性外陰處尺寸、顏色與特徵", "accessories": "配件列表", }, '
+    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(尺寸對照表，以日系CUP為主，平胸: A CUP, 微乳、嬌小: B CUP, 標準大小、適中:C/D CUP, 豐滿: E/F CUP, 碩大、巨乳: G CUP)、顏色與特徵、女性乳暈尺寸與特徵與顏色、女性乳頭尺寸與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表", }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语","note":""}]'
+    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "Primary semantic class. Use an OntoNotes 5.0 NER type when the source is a named entity. For non-NER glossary entries, use one of: TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "free string, A concise controlled subtype describing the domain/function of \"type_primary\", e.g. sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
 )
 
 # 填写规则（verbatim 复用原 ANALYZER_USER 的填写约束；书级与逐章共用）。
@@ -416,6 +416,7 @@ ANALYZER_SYSTEM = Template(
     _ANALYZER_IDENTITY
     + "阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的、有鑑別度的、能分別這本書跟別本書的基准信息。\n"
     + "术语字段说明：$term_guidance\n"
+    + '  术语 target 须贴合全书语域与称呼习惯（如校园小说称呼用「同学/学长」而非「小姐/女士」）。\n'
     + "仅输出 JSON：\n"
     + "{\n"
     + '  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",\n'
@@ -450,12 +451,15 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + "   严格从【本章原文】字面推論，禁止補風捉影：不得列出本章未字面出现的角色，不得从【已累积知识】搬入本章未登场的角色；每条角色的 source 必须严格等于该角色在【本章原文】中出现的【单一】原文 token（含敬称与读音原形），不得用括号、斜杠（／或/）、空格拼接别称/自称/描述（如『波多江』不得写作『波多江（俺）』『波多江／俺』『波多江 / 俺』）。\n"
     + "2. terms：本章出现的术语（专名/招式/物品/设定等），每项含 source/target/type/note。\n"
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
+    + "4. 绝对风格键（6 个，短值）：tone/narration/pacing/register/dialogue_style/rhetoric——描述本章**实际呈现**的风格观察（非相对基准的偏差），供书级汇总投票。\n"
     + "术语字段说明：$term_guidance\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS
     + ",\n"
-    + '  "style_note": "本章相对全书基准的风格偏差；无则空串"\n'
+    + '  "style_note": "本章相对全书基准的风格偏差；无则空串",\n'
+    + '  "tone": "本章语气/文体（短值）", "narration": "本章叙事人称与时态（短值）", "pacing": "本章句式节奏（短值）",\n'
+    + '  "register": "本章语域（短值）", "dialogue_style": "本章对话风格（短值）", "rhetoric": "本章修辞倾向（短值）"\n'
     + "}"
 )
 
@@ -543,11 +547,11 @@ CANONICALIZE_USER = Template(
 
 # 角色多数投票归并（prepare 歸併 Phase 3，strong tier，逐角色 1 次）——
 # MAJOR VOTING：逐 key 逐值计票（含嵌套字段逐叶键），裁决链 = 多数 → 抽样
-# tie-break → 信息量最大 → LLM 自由裁决 + conflict。「不明」视为 absence。
+# tie-break → 自由裁决（LLM 综合 rich 字段）+ conflict。「不明」视为 absence。
 VOTE_MERGE_CHARACTER_SYSTEM = Template(
     _ANALYZER_IDENTITY
     + "给定抽样角色圣经条目与该角色全部章节证据，用 MAJOR VOTING 逐 key 逐值计票归并出 merged rich 角色圣经（角色多数投票归并）：\n"
-    + "1. 【各字段计票】已给出（per-key-per-value，含嵌套字段逐叶键），按裁决链取值：多数优先 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）→ 信息量最大 → 自由裁决。\n"
+    + "1. 【各字段计票】已给出（per-key-per-value，含嵌套字段逐叶键），按裁决链取值：多数优先 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）→ 自由裁决（综合 rich 字段判断）。\n"
     + "2. 「不明」/空值视为 absence：若某欄位在抽样或任一章有值，优先保留该有值者，不得以「不明」覆写。\n"
     + "3. 保持 source（canonical 原文名）不变；target 以投票/抽样一致者为准；gender 非空优先。\n"
     + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）+ conflicts 数组（自由裁决的 key 与理由）。\n"
@@ -577,7 +581,7 @@ VOTE_MERGE_CHARACTER_USER = Template(
     "【各字段计票（per-key-per-value，含嵌套叶键）】\n"
     "$vote_counts\n"
     "\n"
-    "【确定性裁决结果（多数/抽样 tie-break/信息量最大）】\n"
+    "【确定性裁决结果（多数/抽样 tie-break）】\n"
     "$resolved\n"
     "\n"
     "【待自由裁决字段】\n"
@@ -589,7 +593,7 @@ VOTE_MERGE_CHARACTER_USER = Template(
 VOTE_MERGE_TERM_SYSTEM = Template(
     _ANALYZER_IDENTITY
     + "给定抽样术语条目与该术语全部章节证据，用 MAJOR VOTING 逐 key 逐值计票归并出 merged 术语条目（术语多数投票归并）：\n"
-    + "1. 【各字段计票】已给出（per-key-per-value），按裁决链取值：多数优先 → 抽样 tie-break → 信息量最大 → 自由裁决。\n"
+    + "1. 【各字段计票】已给出（per-key-per-value），按裁决链取值：多数优先 → 抽样 tie-break → 自由裁决（综合 rich 字段判断）。\n"
     + "2. 「不明」/空值视为 absence。\n"
     + "3. 保持 source（canonical 原文词）不变；target 以投票/抽样一致者为准。\n"
     + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
@@ -624,6 +628,40 @@ VOTE_MERGE_TERM_USER = Template(
     "\n"
     "【待自由裁决字段】\n"
     "$unresolved\n"
+    "\n"
+    "注意：target 须贴合全书语域与称呼习惯（如校园小说称呼用「同学/学长」而非「小姐/女士」）。\n"
+    "\n" + _ANALYZER_FILL_RULE
+)
+
+# 书级风格多数投票归并（strong tier，终局 1 次）——以逐章 6 绝对风格键为证据、
+# 抽样 6 键为 tie-break 权威，产出书级风格键 + style_guide + conflicts。
+# 风格值为长文本：exact-match 计票不可靠 → LLM 先归并同义描述再计多数。
+VOTE_STYLE_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定全书各章的风格观察（每章 6 键：tone/narration/pacing/register/dialogue_style/rhetoric）"
+    + "与抽样风格基准（tie-break 权威），用 MAJOR VOTING 归并出书级风格键（书级风格多数投票归并）：\n"
+    + "1. 逐 key 先归并同义描述（不同措辞但同义的观察归为一簇），再按簇计多数；多数簇直接赢。\n"
+    + "2. 平票 → 抽样基准值作 tie-break 权威（抽样仅作 tie-break，不作普通一票）。\n"
+    + "3. 抽样无值且仍平 → 自由裁决（综合各章观察，选最具鉴别度者）并记 conflict。\n"
+    + "4. 6 键均为 string（短值，$tgt_label）；style_guide 为给译者的 3-6 条要点（string，条间以换行分隔，非 JSON list）。\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + '  "tone": "书级语气/文体（短值）", "narration": "书级叙事人称与时态（短值）", "pacing": "书级句式节奏（短值）",\n'
+    + '  "register": "书级语域（短值）", "dialogue_style": "书级对话风格（短值）", "rhetoric": "书级修辞倾向（短值）",\n'
+    + '  "style_guide": "3-6 条要点（$tgt_label，\\n 分隔）",\n'
+    + '  "conflicts": [{"key": "pacing", "values": {"快": 8, "缓": 5}, "resolved": "快", "reason": "多数"}]\n'
+    + "}"
+)
+
+VOTE_STYLE_USER = Template(
+    "【抽样风格基准（tie-break 权威）】\n"
+    "$sampling\n"
+    "\n"
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "【各章风格观察（逐章 6 键）】\n"
+    "$chapter_values\n"
     "\n" + _ANALYZER_FILL_RULE
 )
 
@@ -834,6 +872,8 @@ _DEFAULTS = {
     "vote_merge_character_user": VOTE_MERGE_CHARACTER_USER,
     "vote_merge_term_system": VOTE_MERGE_TERM_SYSTEM,
     "vote_merge_term_user": VOTE_MERGE_TERM_USER,
+    "vote_style_system": VOTE_STYLE_SYSTEM,
+    "vote_style_user": VOTE_STYLE_USER,
     "glossary_extractor_system": GLOSSARY_EXTRACTOR_SYSTEM,
     "glossary_extractor_user": GLOSSARY_EXTRACTOR_USER,
     "glossary_history_system": GLOSSARY_HISTORY_SYSTEM,

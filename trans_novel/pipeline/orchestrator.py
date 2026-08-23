@@ -28,7 +28,7 @@ from typing import Any
 
 from trans_novel.errors import error_record
 
-from ..agents.analyzer import Analyzer
+from ..agents.analyzer import _STYLE_KEYS, Analyzer
 from ..agents.annotation_aligner import (
     AnnotationAligner,
     AnnotationUnit,
@@ -55,7 +55,7 @@ from ..glossary.extractor import (
     TranslatedSegmentEvidence,
     render_nlp_annotations,
 )
-from ..glossary.store import GlossaryStore, GlossaryTerm
+from ..glossary.store import GlossaryStore, GlossaryTerm, source_matches_text
 from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments, load_document
 from ..llm.base import LLMClient
@@ -1305,14 +1305,30 @@ class Orchestrator:
         每章完 cheap 累积并入 character.json/term.json 暂存（零 LLM），原子写。
         缺 chapter_analysis 的章循序补跑。
         """
+        # 元文本章（<1000 字）不分析、不落 chapter_analysis（design.md 3.2）。
+        # 保底：若全书章皆元文本（如测试夹具短章），全跳过会丢失全部证据，
+        # 此时退化为不排除（仍按叙事处理）。
+        def _all_meta() -> bool:
+            if not chapters:
+                return False
+            for i, c in enumerate(chapters):
+                ch = loaded.get(c.get("index", i))
+                if ch is None or not self._is_meta_chapter(ch):
+                    return False
+            return True
+
+        all_meta = _all_meta()
         todo: list[tuple[int, str, bool]] = []
         for i, c in enumerate(chapters):
             ci = c.get("index", i)
             ch = loaded.get(ci)
             if ch is None:
                 continue
-            if isinstance(ch.meta.get("chapter_analysis"), dict):
-                continue  # 已有完整分析 → 跳过（幂等）
+            if not all_meta and self._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）
+            ca = ch.meta.get("chapter_analysis")
+            if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
+                continue  # 已有完整分析（含 6 风格键）→ 跳过（幂等）
             src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
             need_digest = not (ch.meta.get("source_digest") or "")
             todo.append((ci, src, need_digest))
@@ -1337,6 +1353,7 @@ class Orchestrator:
                 "characters": scope.get("characters", []),
                 "terms": scope.get("terms", []),
                 "style_note": scope.get("style_note", ""),
+                **{k: scope.get(k, "") for k in _STYLE_KEYS},
             }
             store.save_chapter(loaded[ci])
             # cheap 累积并入暂存（零 LLM），原子写。
@@ -1678,6 +1695,32 @@ class Orchestrator:
                     characters=len(canonical.get("characters", {})),
                     terms=len(canonical.get("terms", {})),
                 )
+                # 空提案（无簇）或既有 canonical 未覆盖的 source：对「有章节证据」的
+                # source 补 identity 条目，使下一轮它们已被 mapped，避免重复
+                # canonicalize（破坏终局幂等契约，见
+                # tests/test_evidence_merge.py::test_stable_rerun_byte_identical_no_merge）。
+                # 仅覆盖有证据者（char_evidence / term_evidence），不覆盖仅抽样 seed
+                # 的 source——后者应可在后续从 sampling 移除时被 bible 剔除
+                # （见同文件 test_removed_evidence_character_is_removed_from_bible）。
+                _represented: set[str] = set()
+                for _grp in ("characters", "terms"):
+                    for _c, _e in (canonical.get(_grp) or {}).items():
+                        _represented.add(str(_c))
+                        if isinstance(_e, dict):
+                            _represented.update(
+                                str(_a) for _a in _e.get("aliases", []) if isinstance(_a, str)
+                            )
+                for _src in char_evidence:
+                    _s = str(_src)
+                    if _s not in _represented:
+                        canonical["characters"].setdefault(_s, {"aliases": [], "manual": False})
+                        _represented.add(_s)
+                for _src in term_evidence:
+                    _s = str(_src)
+                    if _s not in _represented:
+                        canonical["terms"].setdefault(_s, {"aliases": [], "manual": False})
+                        _represented.add(_s)
+                store.save_canonical(canonical)
 
         # 防御：needs_canonicalize 为 False 时 canonical 已非 None；此处兜底。
         if canonical is None:
@@ -1859,6 +1902,7 @@ class Orchestrator:
         - 逐章已增量归并，此处通常 digest 命中（幂等）。
         """
         analysis, merged = self._reconcile_bible(store, analysis, book_brief)
+        self._finalize_style(store, analysis, loaded, chapters, book_brief)
         style_notes = self._collect_style_notes(loaded, chapters)
         if (analysis.get("style_notes") or []) != style_notes:
             analysis["style_notes"] = style_notes
@@ -1871,7 +1915,205 @@ class Orchestrator:
             merged_characters=merged,
         )
 
+    def _finalize_style(
+        self,
+        store: RunStore,
+        analysis: dict,
+        loaded: dict,
+        chapters: list,
+        book_brief: str,
+    ) -> bool:
+        """终局风格投票 + digest 门控（design.md 3.3/3.4）。
+
+        逐章 6 键（排除 meta 章）+ 抽样 6 键 + meta 排除集算 digest：
+        命中 → 不重投、不 save、analysis.json 逐位元不变；变 → 1 次
+        ``vote_merge_style`` 覆写 6 键 + style_guide + style_conflicts + style_digest。
+        返回是否发生了写入。
+        """
+        chapter_values, meta_indices = self._gather_style_evidence(loaded, chapters)
+        # 无风格证据且未初始化 → 不污染 analysis.json（保持既有逐位元不变契约）。
+        if not any(chapter_values.values()) and "style_digest" not in analysis:
+            return False
+        # 采样快照：优先读已固化的 style_sampling（稳定引用），否则取当前 6 键
+        # （首跑/老 analysis）。投票会覆写 analysis[6 键]，故必须快照以保证
+        # digest 跨重跑稳定（design.md 3.4「证据不变重跑 → 零 LLM」）。
+        snapshot = analysis.get("style_sampling")
+        if not isinstance(snapshot, dict):
+            snapshot = {k: analysis.get(k, "") for k in _STYLE_KEYS}
+        style_digest = self._style_evidence_digest(chapter_values, snapshot, meta_indices)
+        if analysis.get("style_digest") == style_digest:
+            return False
+        voted = self.analyzer.vote_merge_style(chapter_values, snapshot, book_brief)
+        for k in _STYLE_KEYS:
+            analysis[k] = voted.get(k, snapshot.get(k, ""))
+        analysis["style_sampling"] = snapshot
+        analysis["style_guide"] = voted.get("style_guide", "")
+        analysis["style_conflicts"] = voted.get("style_conflicts", [])
+        analysis["style_digest"] = style_digest
+        store.save_analysis(analysis)
+        return True
+
+    def _narrative_source_corpus(self, loaded: dict, chapters: list) -> tuple[str, set[str]]:
+        """叙事章语料（用于 purge 谓词）。
+
+        返回 ``(narrative_text, narrative_term_sources)``：
+        - ``narrative_text`` = 所有叙事章源文拼接（source 字面命中，如 ``全裸``）；
+        - ``narrative_term_sources`` = 所有叙事章 ``chapter_analysis["terms"]`` 的 source 集合。
+        """
+        texts: list[str] = []
+        term_srcs: set[str] = set()
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            if self._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）：其源文/术语不得进入叙事语料
+            # 叙事章源文無條件進語料：即使未分析/中斷，亦避免合法 auto 術語被誤 purge
+            texts.append("\n".join(s.source or "" for s in ch.text_segments))
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            for t in ca.get("terms", []) or []:
+                if isinstance(t, dict) and t.get("source"):
+                    term_srcs.add(t["source"])
+        return "\n".join(texts), term_srcs
+
     @staticmethod
+    def _term_kept(source: str, narrative_text: str, narrative_term_srcs: set[str]) -> bool:
+        """purge 谓词：术语 source 命中任一叙事章源文/证据则保留。"""
+        if source in narrative_term_srcs:
+            return True
+        return source_matches_text(source, narrative_text)
+
+    def _plan_meta_purge(
+        self, store: RunStore, loaded: dict, chapters: list, analysis: dict
+    ) -> dict:
+        """规划元文本章 purge 四层（不落盘，供确认后执行）。
+
+        谓词（design.md 3.2 / PRD 谓词验收）：仅由非叙事章贡献、且不命中任一
+        叙事章源文/证据的术语删除；``全裸`` 等命中叙事源文者保留。
+        """
+        meta_indices: set[int] = set()
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if isinstance(ch, Chapter) and self._is_meta_chapter(ch):
+                meta_indices.add(ci)
+        narrative_text, narrative_term_srcs = self._narrative_source_corpus(loaded, chapters)
+
+        meta_chapters_with_ca = [
+            ci for ci in meta_indices
+            if isinstance(loaded.get(ci), Chapter)
+            and isinstance(loaded[ci].meta.get("chapter_analysis"), dict)
+        ]
+        # 第 3 层：analysis terms/sampling_terms/sampling_characters 中仅元文本证据。
+        # 形状保全：terms 為 list；sampling_terms/sampling_characters 為 dict，
+        # 迭代 .items() 以 key 為 source，保留 value 元資料。
+        remove_terms: list[str] = []
+        _LIST_BUCKETS = ("terms",)
+        _DICT_BUCKETS = ("sampling_terms", "sampling_characters")
+        for bucket in _LIST_BUCKETS:
+            for t in analysis.get(bucket, []) or []:
+                src = t.get("source") if isinstance(t, dict) else None
+                if src and not self._term_kept(src, narrative_text, narrative_term_srcs):
+                    remove_terms.append(src)
+        for bucket in _DICT_BUCKETS:
+            val = analysis.get(bucket)
+            if isinstance(val, dict):
+                for src, _dv in val.items():
+                    if not self._term_kept(src, narrative_text, narrative_term_srcs):
+                        remove_terms.append(src)
+            elif isinstance(val, list):
+                for t in val:
+                    src = t.get("source") if isinstance(t, dict) else None
+                    if src and not self._term_kept(src, narrative_text, narrative_term_srcs):
+                        remove_terms.append(src)
+        # 第 4 层：glossary.db provenance=auto 条目中仅元文本证据者。
+        glossary_delete: list[str] = []
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for term in glossary.all_terms():
+                    if term.provenance != "auto":
+                        continue
+                    if not self._term_kept(term.source, narrative_text, narrative_term_srcs):
+                        glossary_delete.append(term.source)
+            finally:
+                glossary.close()
+        except Exception:
+            pass
+        return {
+            "meta_chapters_with_ca": sorted(meta_chapters_with_ca),
+            "meta_ci": sorted(meta_indices),
+            "analysis_terms_remove": sorted(set(remove_terms)),
+            "glossary_delete": sorted(set(glossary_delete)),
+        }
+
+    def purge_meta_evidence(
+        self,
+        store: RunStore,
+        loaded: dict,
+        chapters: list,
+        analysis: dict,
+        *,
+        confirmed: bool = False,
+    ) -> dict:
+        """元文本章存量 purge（四层）。
+
+        ``confirmed=False`` → 仅返回 plan（AGENTS.md 硬门：删除清单先展示确认）。
+        ``confirmed=True`` → 执行四层 purge 并落盘。
+        """
+        plan = self._plan_meta_purge(store, loaded, chapters, analysis)
+        if not confirmed:
+            return {"plan": plan, "applied": False}
+        # 第 1 层：清 meta 章 chapter_analysis。
+        for ci in plan["meta_chapters_with_ca"]:
+            ch = loaded.get(ci)
+            if isinstance(ch, Chapter):
+                ch.meta["chapter_analysis"] = {}
+                store.save_chapter(ch)
+        # 第 2 层：从暂存移除 meta 章证据。
+        for ci in plan["meta_ci"]:
+            store.save_character_evidence(ci, [])
+            store.save_term_evidence(ci, [])
+        # 第 3 层：analysis terms/sampling_terms/sampling_characters。
+        # 形状保全：list 桶用 list-comprehension；dict 桶用 dict-comprehension 保留 value。
+        remove_set = set(plan["analysis_terms_remove"])
+
+        def _kept(src: str) -> bool:
+            return src not in remove_set
+
+        for bucket in ("terms",):
+            if bucket in analysis:
+                analysis[bucket] = [
+                    t for t in analysis[bucket]
+                    if not (isinstance(t, dict) and t.get("source") in remove_set)
+                ]
+        for bucket in ("sampling_terms", "sampling_characters"):
+            if bucket in analysis:
+                val = analysis[bucket]
+                if isinstance(val, dict):
+                    analysis[bucket] = {
+                        src: dv for src, dv in val.items()
+                        if _kept(src)
+                    }
+                elif isinstance(val, list):
+                    analysis[bucket] = [
+                        t for t in val
+                        if not (isinstance(t, dict) and t.get("source") in remove_set)
+                    ]
+        store.save_analysis(analysis)
+        # 第 4 层：glossary.db 自动条目。
+        if plan["glossary_delete"]:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for src in plan["glossary_delete"]:
+                    glossary.delete_term(src)
+            finally:
+                glossary.close()
+        return {"plan": plan, "applied": True}
+
     def _reduce_terms(
         sampling_terms: dict[str, dict],
         term_evidence: dict[str, list[dict]],
@@ -2117,14 +2359,44 @@ class Orchestrator:
             return
 
     @staticmethod
+    def _is_meta_chapter(ch: Chapter) -> bool:
+        """元文本章判定（SSOT，所有消费者只读此结果）。
+
+        - 主信号：源文字符数 < 1000（实证：meta 最长 225 chars，叙事最短
+          4704 chars，间隔清晰；design.md 3.2）。
+        - 兜底签名：首 3 段命中出版字段（著者/発行/Cover Illustration/
+          電子版発行）。
+        - **禁止 `^【` 签名**：真实叙事章首段全为「【第一章…】」标题格式
+          （Oracle 审查实证），`^【` 会误杀全部叙事章。
+        """
+        if not isinstance(ch, Chapter):
+            return True
+        total = sum(len(s.source or "") for s in ch.text_segments)
+        if total < 1000:
+            return True
+        heads = [s.source or "" for s in ch.text_segments[:3]]
+        import re as _re
+
+        if any(_re.search(r"著者|発行|Cover Illustration|電子版発行", h) for h in heads):
+            return True
+        return False
+
+    @staticmethod
     def _collect_style_notes(loaded: dict, chapters: list) -> list[str]:
         """纯 Python 聚合逐章 style_note（维持现状：去重、保序）。"""
         notes: list[str] = []
         seen: set[str] = set()
+        all_meta = bool(chapters) and all(
+            (ch := loaded.get(c.get("index", i))) is not None
+            and Orchestrator._is_meta_chapter(ch)
+            for i, c in enumerate(chapters)
+        )
         for i, c in enumerate(chapters):
             ch = loaded.get(c.get("index", i))
             if not isinstance(ch, Chapter):
                 continue
+            if not all_meta and Orchestrator._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）
             ca = ch.meta.get("chapter_analysis")
             if not isinstance(ca, dict):
                 continue
@@ -2133,6 +2405,56 @@ class Orchestrator:
                 seen.add(note)
                 notes.append(note)
         return notes
+
+    @staticmethod
+    def _gather_style_evidence(loaded: dict, chapters: list) -> tuple[dict[str, list[str]], set[int]]:
+        """从 narrative 章 ``chapter_analysis`` 收集逐章 6 风格键值（排除 meta 章）。
+
+        返回 ``(chapter_values, meta_indices)``：``chapter_values`` 为每键的值列表，
+        ``meta_indices`` 为被排除的元文本章序号集合（参与 digest）。
+        """
+        chapter_values: dict[str, list[str]] = {k: [] for k in _STYLE_KEYS}
+        meta_indices: set[int] = set()
+        all_meta = bool(chapters) and all(
+            (ch := loaded.get(c.get("index", i))) is not None
+            and Orchestrator._is_meta_chapter(ch)
+            for i, c in enumerate(chapters)
+        )
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if not isinstance(ch, Chapter):
+                continue
+            if not all_meta and Orchestrator._is_meta_chapter(ch):
+                meta_indices.add(ci)
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            for k in _STYLE_KEYS:
+                v = ca.get(k)
+                if isinstance(v, str) and v.strip():
+                    chapter_values[k].append(v.strip())
+        return chapter_values, meta_indices
+
+    @staticmethod
+    def _style_evidence_digest(
+        chapter_values: dict[str, list[str]],
+        sampling: dict[str, str],
+        meta_indices: set[int],
+    ) -> str:
+        """风格证据 digest = hash(逐章 6 键 + 抽样 6 键 + meta 排除集)。
+
+        证据不变 → 同值；任一变化（含 meta 排除集）→ 异值（触发重投）。
+        """
+        payload = {
+            "cv": {k: chapter_values.get(k, []) for k in _STYLE_KEYS},
+            "sp": {k: sampling.get(k, "") for k in _STYLE_KEYS},
+            "meta": sorted(meta_indices),
+        }
+        return hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()
 
     @staticmethod
     def _reduce_chapter_evidence(loaded: dict, chapters: list) -> dict:

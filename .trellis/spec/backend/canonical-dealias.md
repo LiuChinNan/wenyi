@@ -43,7 +43,7 @@ def vote_merge_term(
 # 纯函数（模块级）
 def _count_votes(entries: list[dict]) -> dict          # per-key-per-value，嵌套字段逐叶键
 def _resolve_votes(base: dict, entries: list[dict]) -> tuple[dict, list[str], dict]
-    # 裁决链：多数 → 抽样 tie-break → 信息量最大 → unresolved（交 LLM 自由裁决）
+    # 裁决链：多数 → 抽样 tie-break → unresolved（交 LLM 自由裁决）
 
 # trans_novel/pipeline/orchestrator.py
 def _reconcile_bible(self, store, analysis: dict, book_brief: str) -> tuple[dict, int]
@@ -112,7 +112,7 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 - 逐 key 逐值計票（per-key-per-value），嵌套字段逐葉鍵（illustrate_reference 12 鍵
   / sexual_desire 5 鍵）。
 - 裁決鏈：多數 → 抽樣 tie-break（抽樣僅作 tie-break 權威，不作普通一票）→
-  信息量最大 → LLM 自由裁決 + 記 conflict。
+  自由裁決（LLM 綜合 rich 字段）+ 記 conflict。
 - 身份字段（target/reading/gender）投票結果權威；rich 字段 LLM 有值優先。
 - 失敗回退抽樣 entry（零中斷）。
 
@@ -167,7 +167,7 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 
 - canonical.json round-trip / load 缺失 None。
 - `_count_votes`：標量 + 嵌套葉鍵 + 「不明」/空值不計票。
-- `_resolve_votes` 四分支：多數 / 抽樣 tie-break / 信息量最大 / unresolved。
+- `_resolve_votes` 三分支：多數 / 抽樣 tie-break / unresolved（交 LLM 自由裁決）。
 - canonicalize：提案 shape / 失敗 None / prompt 規則注入（drop_speech_marks on/off）。
 - vote_merge_character/term：身份字段投票權威 / rich 字段 LLM 優先 / 失敗回退。
 - `_reconcile_bible`：gating（未映射 → 1 次 canonicalize，全映射 → 0 次）/

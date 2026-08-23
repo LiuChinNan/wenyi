@@ -127,7 +127,7 @@ class TestVoteCounting(unittest.TestCase):
 
 
 class TestVoteResolution(unittest.TestCase):
-    """Ticket 02 — 裁决链四分支：多数 / 抽样 tie-break / 信息量最大 / unresolved。"""
+    """Ticket 02 — 裁决链三分支：多数 / 抽样 tie-break / unresolved（交 LLM）。"""
 
     def test_majority_wins(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
@@ -153,15 +153,17 @@ class TestVoteResolution(unittest.TestCase):
         self.assertEqual(resolved["gender"], "女")
         self.assertEqual(reasons["gender"], "抽样")
 
-    def test_information_max_wins(self) -> None:
+    def test_tie_without_sampling_unresolved(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
 
-        # target 平票且抽样无值 → 信息量最大（最长者）
+        # target 平票且抽样无值 → 交 LLM 自由裁决（unresolved）；
+        # 不再用「信息量最大」（长度≠信息量，是伪确定结论）。
         base = {}
         evidence = [{"target": "与野"}, {"target": "與野莉々子"}]
-        resolved, _, reasons = _resolve_votes(base, evidence)
-        self.assertEqual(resolved["target"], "與野莉々子")
-        self.assertEqual(reasons["target"], "信息量最大")
+        resolved, unresolved, reasons = _resolve_votes(base, evidence)
+        self.assertNotIn("target", resolved)
+        self.assertIn("target", unresolved)
+        self.assertNotIn("信息量最大", reasons.values())
 
     def test_tie_unresolved(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
@@ -302,6 +304,24 @@ class TestVoteMergeCharacter(unittest.TestCase):
         self.assertEqual(merged["aliases"], ["与野"])
         self.assertTrue(conflicts)
 
+    def test_empty_dict_keeps_known_values(self) -> None:
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def empty(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {}  # 空 dict 視為失敗，不應靜默清空 SSOT
+
+        orch.analyzer._ask_json = empty  # type: ignore[method-assign]
+        # term 無 evidence_base 回退迴圈，{} 會清掉 sampling 的 target/reading/type
+        sampling = {"source": "服食ウイルス", "target": "既有譯名", "reading": "ふくよう", "type": "术语"}
+        evidence = [{"source": "服食ウイルス", "note": "多章术语"}]
+        merged, _ = orch.analyzer.vote_merge_term(
+            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief=""
+        )
+        # 空 dict 回退：保留 sampling 已知值，不寫空串覆蓋
+        self.assertEqual(merged["target"], "既有譯名")
+        self.assertEqual(merged["reading"], "ふくよう")
+
     def test_nested_leaf_vote_converges(self) -> None:
         fx = _OrchFixture()
         orch = fx.orch
@@ -321,7 +341,7 @@ class TestVoteMergeCharacter(unittest.TestCase):
         merged, _ = orch.analyzer.vote_merge_character(
             "A", sampling, evidence, aliases=["A"], book_brief=""
         )
-        # hair 多数 → 权威（fake LLM 返回 hair=长发 一致）；body 平票 → 信息量最大
+        # hair 多数 → 权威（fake LLM 返回 hair=长发 一致）；body 平票 → unresolved 交 LLM
         self.assertEqual(merged["illustrate_reference"]["hair"], "长发")
 
 

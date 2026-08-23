@@ -37,6 +37,10 @@ _CHARACTER_FIELDS = (
 )
 _TERM_FIELDS = ("source", "target", "reading", "type", "note")
 
+# 逐章绝对风格键（本章实际风格观察，短值；与书级 style 主栏位同名）。
+# 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
+_STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric")
+
 # MAJOR VOTING 身份字段（投票结果权威）与 rich 字段（LLM 综合优先）。
 # 身份字段跨章冲突真实存在（与野 target/reading/gender、龍田川 gender），
 # 投票收敛后为权威；rich 字段（主上自调 sexual/illustrate_reference）由
@@ -237,13 +241,13 @@ def _resolve_votes(
     逐 leaf key 逐值计票（``_count_votes``），裁决链：
     1. 多数（plurality，唯一最高票）→ 直接赢；
     2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）；
-    3. 抽样无值 → 信息量最大（最长值）；
-    4. 再平（等长）→ unresolved（交 LLM 自由裁决 + 记 conflict）。
+    3. 抽样无值 → unresolved（交 LLM 自由裁决 + 记 conflict）；长度≠信息量，
+       不伪装「信息量最大」伪确定结论。
 
     返回 ``(resolved, unresolved, reasons)``：
     - ``resolved``：{leaf_key: 裁决值}（平铺）；
     - ``unresolved``：交 LLM 的 leaf key 清单；
-    - ``reasons``：{leaf_key: "多数"|"抽样"|"信息量最大"}。
+    - ``reasons``：{leaf_key: "多数"|"抽样"}。
     """
     entries = [e for e in chapter_evidence if isinstance(e, dict)]
     counts = _count_votes(entries)
@@ -266,12 +270,8 @@ def _resolve_votes(
                 resolved[leaf_key] = sv
                 reasons[leaf_key] = "抽样"
                 continue
-        # 信息量最大：最长者唯一则赢。
-        longest = max(winners, key=len)
-        if sum(1 for w in winners if len(w) == len(longest)) == 1:
-            resolved[leaf_key] = longest
-            reasons[leaf_key] = "信息量最大"
-            continue
+        # 平票且抽样无值 → 交 LLM 自由裁决（unresolved）；
+        # 长度≠信息量，不伪装「信息量最大」伪确定结论。
         unresolved.append(leaf_key)
     return resolved, unresolved, reasons
 
@@ -313,7 +313,9 @@ def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
     不对栏位长度设限：LLM 产出昂贵，描述性栏位（note/age/sexual_*/style_note）
     允许写长；长度约束仅 glossary store 的 SSOT 键（source/target）负责。
 
-    仅保留 ``characters`` / ``terms`` / ``style_note`` 三个 schema 字段。
+    仅保留 ``characters`` / ``terms`` / ``style_note`` 三个 schema 字段
+    （外加 6 个绝对风格键 tone/narration/pacing/register/dialogue_style/rhetoric，
+    短值，见 ``_STYLE_KEYS``）。
     """
     if not isinstance(raw, dict):
         return {}
@@ -342,6 +344,13 @@ def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
     out: dict[str, Any] = {"characters": characters, "terms": terms}
     if style_note:
         out["style_note"] = style_note
+    # 6 个绝对风格键（短值）：走 _clean_field + 控制字符清空；**始终落盘**（空串
+    # 也保留键），供幂等标记「含 6 键」判定与投票输入对齐。
+    for key in _STYLE_KEYS:
+        value = _clean_field(raw.get(key))
+        if _has_control_char(value):
+            value = ""
+        out[key] = value
     return out
 
 
@@ -355,7 +364,7 @@ class Analyzer(Agent):
         user = prompts.render("analyzer_user", src=self.src, tgt=self.tgt, sample=sample_text)
         # 不传 default：分析失败照常抛出，由调用方决定（prepare 阶段失败应显式暴露）
         data = self._ask_json(system, user, tier="strong")
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not data:
             data = {}
         for key in (
             "genre",
@@ -406,6 +415,7 @@ class Analyzer(Agent):
                     note=_text(ch.get("note")),
                     first_chapter=fc,
                     status="ok" if final else "provisional",
+                    provenance="auto",
                 ),
                 chapter=fc,
                 replace_provisional=final,
@@ -426,6 +436,7 @@ class Analyzer(Agent):
                     note=_text(tm.get("note")),
                     first_chapter=fc,
                     status="ok" if final else "provisional",
+                    provenance="auto",
                 ),
                 chapter=fc,
                 replace_provisional=final,
@@ -495,7 +506,7 @@ class Analyzer(Agent):
             book_brief=book_brief or "（无）",
         )
         data = self._ask_json(system, user, tier="strong", default=None)
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not data:
             return base
         merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
         # 身份绑定：source 以期望值为准（模型不得换掉 source）。
@@ -577,7 +588,7 @@ class Analyzer(Agent):
             ),
         )
         data = self._ask_json(system, user, tier="strong", default=None)
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not data:
             return None
         proposal: dict[str, Any] = {"characters": {}, "terms": {}}
         for field in ("characters", "terms"):
@@ -606,7 +617,7 @@ class Analyzer(Agent):
         """逐角色 MAJOR VOTING 归并（strong tier，逐角色 1 次，R2）。
 
         内部用 ``_resolve_votes`` 做确定性计票（多数 → 抽样 tie-break →
-        信息量最大），LLM 综合 rich 字段 + 自由裁决 unresolved key。返回
+        自由裁决），LLM 综合 rich 字段 + 自由裁决 unresolved key。返回
         ``(merged_entry, conflicts)``；merged entry 含 ``aliases`` 字段。
         失败回退抽样 entry + 确定性投票结果（零中断，error-handling.md
         Agent 契约）。
@@ -632,7 +643,7 @@ class Analyzer(Agent):
         data = self._ask_json(system, user, tier="strong", default=None)
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not data:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
             merged = dict(base)
             merged.update({k: v for k, v in resolved_nested.items() if v is not None})
@@ -702,7 +713,7 @@ class Analyzer(Agent):
         data = self._ask_json(system, user, tier="strong", default=None)
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
-        if not isinstance(data, dict):
+        if not isinstance(data, dict) or not data:
             merged = dict(base)
             merged.update({k: v for k, v in resolved_nested.items() if v is not None})
             merged["source"] = source
@@ -719,6 +730,48 @@ class Analyzer(Agent):
         if note_rv is not None:
             merged["note"] = _prefer_known(note_rv, merged.get("note"))
         return merged, conflicts
+
+    def vote_merge_style(
+        self,
+        chapter_values: dict[str, list[str]],
+        sampling: dict[str, Any],
+        book_brief: str = "",
+    ) -> dict[str, Any]:
+        """书级风格 MAJOR VOTING 归并（strong tier，终局 1 次）。
+
+        以逐章 6 绝对风格键（每章每键值）为证据、抽样 6 键为 tie-break 权威，
+        产出书级 6 风格键 + style_guide（string 3-6 条）+ style_conflicts
+        （固定 schema 列表）。失败/无证据回退抽样（零中断）。
+        """
+        # 无逐章证据 → 直接回退抽样（零 LLM 调用）。
+        if not chapter_values:
+            return {
+                **{k: _clean_field(sampling.get(k, "")) for k in _STYLE_KEYS},
+                "style_guide": "",
+                "style_conflicts": [],
+            }
+        system = prompts.render("vote_style_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_style_user",
+            src=self.src,
+            tgt=self.tgt,
+            sampling=json.dumps(sampling, ensure_ascii=False, indent=2) if sampling else "（无）",
+            book_brief=book_brief or "（无）",
+            chapter_values=json.dumps(chapter_values, ensure_ascii=False, indent=2),
+        )
+        data = self._ask_json(system, user, tier="strong", default=None)
+        # 失败（异常/非 dict）→ 回退抽样 6 键 + 空 style_guide / conflicts（零中断）。
+        if not isinstance(data, dict) or not data:
+            return {
+                **{k: _clean_field(sampling.get(k, "")) for k in _STYLE_KEYS},
+                "style_guide": "",
+                "style_conflicts": [],
+            }
+        result = {k: _clean_field(data.get(k, "")) for k in _STYLE_KEYS}
+        result["style_guide"] = _clean_field(data.get("style_guide", ""))
+        conflicts = data.get("conflicts")
+        result["style_conflicts"] = conflicts if isinstance(conflicts, list) else []
+        return result
 
     def rich_bible_brief(self, analysis: dict[str, Any]) -> str:
         """把 merged rich 角色圣经渲染成给译者的 side-info（age/sexual cues/illustrate_reference/note）。

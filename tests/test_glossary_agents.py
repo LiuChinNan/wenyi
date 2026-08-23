@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -178,10 +179,13 @@ class TestAnalyzer(unittest.TestCase):
 
     def test_normalize_chapter_evidence_non_list_fields_do_not_crash(self):
         """准入闸拒绝错误 collection shape，单章分析不因模型畸形输出崩溃。"""
-        from trans_novel.agents.analyzer import normalize_chapter_evidence
+        from trans_novel.agents.analyzer import _STYLE_KEYS, normalize_chapter_evidence
 
         out = normalize_chapter_evidence("魔法", {"characters": 1, "terms": "魔法"})
-        self.assertEqual(out, {"characters": [], "terms": []})
+        expected = {"characters": [], "terms": []}
+        for k in _STYLE_KEYS:  # 6 绝对风格键（短值）同样保留为空串
+            expected[k] = ""
+        self.assertEqual(out, expected)
 
     def test_seed_glossary_final_first_chapter(self):
         """final=True 时逐条读 entry 自带 first_chapter（FINAL 覆写 PROVISIONAL）。"""
@@ -683,6 +687,115 @@ class TestInlineNerAgentRules(unittest.TestCase):
         s = Synopsizer(FakeClient(handler=handler), _cfg())
         s.digest_chapter("普通章節源文。")
         self.assertNotIn("内联实体标注", captured["system"])
+
+
+class TestGlossaryProvenance(unittest.TestCase):
+    """架构审查 #2：glossary provenance 列 + seed_glossary/extractor 寫 auto + purge 过滤。"""
+
+    def test_seed_glossary_writes_auto_provenance(self):
+        """seed_glossary 寫 provenance='auto'（final 與 provisional 皆 auto）。"""
+        from trans_novel.agents.analyzer import Analyzer
+
+        analyzer = Analyzer(FakeClient(handler=lambda m, t, j: "{}"), _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                # final=False (provisional)
+                analyzer.seed_glossary(
+                    store,
+                    {"characters": [{"source": "綾小路", "target": "绫小路"}]},
+                    final=False,
+                )
+                term = store.get_term("綾小路")
+                assert term is not None
+                self.assertEqual(term.provenance, "auto")
+                self.assertEqual(term.status, "provisional")
+            finally:
+                store.close()
+
+            with tempfile.TemporaryDirectory() as d2:
+                store = GlossaryStore(os.path.join(d2, "g.db"))
+                try:
+                    analyzer.seed_glossary(
+                        store,
+                        {"characters": [{"source": "綾小路", "target": "绫小路"}]},
+                        final=True,
+                    )
+                    term = store.get_term("綾小路")
+                    assert term is not None
+                    self.assertEqual(term.provenance, "auto")
+                    self.assertEqual(term.status, "ok")
+                finally:
+                    store.close()
+
+    def test_extractor_writes_auto_provenance(self):
+        """GlossaryExtractor.extract 寫 provenance='auto'。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                ext = GlossaryExtractor(FakeClient(handler=lambda m, t, j: json.dumps([])), _cfg())
+                ext.extract_and_store(store, "魔法が使えない", "魔法无法使用", chapter=2)
+            finally:
+                store.close()
+
+    def test_provenance_human_not_purged(self):
+        """purge 层 4 只删 provenance='auto'；human/unknown 不被删。"""
+        store = GlossaryStore(os.path.join(tempfile.gettempdir(), "test_prov.db"))
+        try:
+            store.upsert_term(GlossaryTerm(source="A", target="a", provenance="auto"))
+            store.upsert_term(GlossaryTerm(source="B", target="b", provenance="human"))
+            store.upsert_term(GlossaryTerm(source="C", target="c", provenance="unknown"))
+            terms = store.all_terms()
+            auto_terms = [t for t in terms if t.provenance == "auto"]
+            human_terms = [t for t in terms if t.provenance == "human"]
+            unknown_terms = [t for t in terms if t.provenance == "unknown"]
+            self.assertEqual(len(auto_terms), 1)
+            self.assertEqual(len(human_terms), 1)
+            self.assertEqual(len(unknown_terms), 1)
+        finally:
+            store.close()
+            os.remove(store.db_path)
+
+    def test_human_paths_write_human_provenance(self):
+        """resolve_term / set_term_field（人工路徑）寫 provenance='human'，
+        使人工確認過的 auto 條目標 human，不再被 purge 誤刪。"""
+        store = GlossaryStore(os.path.join(tempfile.gettempdir(), "test_human_prov.db"))
+        try:
+            store.upsert_term(GlossaryTerm(source="A", target="a", provenance="auto"))
+            self.assertTrue(store.resolve_term("A", "甲"))
+            term = store.get_term("A")
+            assert term is not None
+            self.assertEqual(term.provenance, "human")
+            self.assertEqual(term.target, "甲")
+
+            store.upsert_term(GlossaryTerm(source="B", target="b", provenance="auto"))
+            self.assertTrue(store.set_term_field("B", "gender", "女"))
+            term_b = store.get_term("B")
+            assert term_b is not None
+            self.assertEqual(term_b.provenance, "human")
+            self.assertEqual(term_b.gender, "女")
+        finally:
+            store.close()
+            os.remove(store.db_path)
+
+    def test_old_db_without_provenance_opens(self):
+        """旧 glossary.db（无 provenance 列）开启时自动 ALTER 不报错。"""
+        with tempfile.TemporaryDirectory() as d:
+            db_path = os.path.join(d, "g.db")
+            conn = sqlite3.connect(db_path)
+            conn.execute(
+                "CREATE TABLE glossary (source TEXT PRIMARY KEY, target TEXT, status TEXT DEFAULT 'ok')"
+            )
+            conn.commit()
+            conn.close()
+            store = GlossaryStore(db_path)
+            try:
+                store.upsert_term(GlossaryTerm(source="x", target="y"))
+                term = store.get_term("x")
+                assert term is not None
+                self.assertEqual(term.provenance, "unknown")
+            finally:
+                store.close()
 
 
 if __name__ == "__main__":
