@@ -105,21 +105,83 @@ known_context = self._render_accumulated(store)  # 含规范化名字
 
 ## 8. Rich 欄位結構化合成（2026-08-23 `08-23-rich-synthesis-redesign`）
 
-- **資料模型**：角色 rich 欄位（human/age/note/sexual_*/illustrate_reference）值為
-  `{"sub_attrs": {str:str}, "conflicts": [{"dimension": str, "values": {值:票數}, "evidence_refs": [...]}], "evidence_refs": [...]}`
-  結構化物件；舊字串/舊巢狀 dict 經 `_rich_to_text` / `_parse_rich_field` 向下兼容。
-- **host 驗證**（`_parse_rich_field` → `_validate_rich_struct`，analyzer.py）：
-  sub_attrs 須 str→str dict；conflicts 須含 `dimension`；evidence_refs 須 list；
-  畸形或全空 → 回退已知值 `base`（抽樣值），**不靜態多數刪除少數**。
-- **合成入口**：`vote_merge_character` 的 rich 欄位走
-  `_parse_rich_field(data.get(k), base.get(k))`；初始 merged 已排除 rich 欄位
-  （計票層 `_is_rich_leaf` 不計 rich 葉鍵，Slice 1）。
-- **prompt 約束**：`VOTE_MERGE_CHARACTER_SYSTEM` 教結構化輸出 + 矛盾經 `conflicts`
-  記錄並附 `evidence_refs` + 「章證據非獨立觀測，性別/身體/時間演變欄位禁用靜態多數刪除」。
-- **渲染**：`rich_bible_brief` 改走 `_rich_to_text`（兼容字串/舊巢狀/結構化）。
-- **已知不一致（follow-up）**：`merge_character_bible`（orchestrator 增量路徑，非
-  `vote_merge_character`）仍產舊巢狀 rich；因 `rich_bible_brief` 兼容渲染不影響輸出，
-  但 canonical 內兩路格式未統一。
+### 8.1 Scope / Trigger
+- Trigger：角色 rich 欄位（human/age/note/sexual_*/illustrate_reference）原為
+  自由文字/巢狀 dict，無矛盾記錄、無跨章證據溯源；靜態多數會刪除少數觀測
+  （如 C杯 vs F杯、男胸 vs 女胸）。改為 host 驗證的結構化物件。
+- 屬 cross-layer 資料模型變更（canonical.json 內 character 條目 rich 欄位形狀），
+  需 code-spec 深度。
+
+### 8.2 Signatures
+```python
+# trans_novel/agents/analyzer.py
+def _parse_rich_field(raw: Any, base: Any) -> Any: ...
+def _validate_rich_struct(raw: dict, base: Any) -> Any: ...
+def _rich_to_text(value: Any) -> str: ...
+
+# vote_merge_character 内部 rich 合成
+merged[k] = _parse_rich_field(data.get(k), base.get(k))   # k in _CHARACTER_RICH_FIELDS
+# 初始 merged 已排除 rich 欄位（計票層 _is_rich_leaf 不計 rich 葉鍵）
+```
+
+### 8.3 Contracts
+- **rich 欄位值形狀**（canonical character 條目）：
+  ```python
+  {
+    "sub_attrs": {str: str},                 # 子維度鍵→值（如 hair/body）
+    "conflicts": [                           # 矛盾記錄（不得靜態多數刪除）
+      {"dimension": str, "values": {值: 票數}, "evidence_refs": [章序, ...]}
+    ],
+    "evidence_refs": [章序, ...],            # 整欄位證據溯源
+  }
+  ```
+- **向下兼容**：舊字串（如 `"日本人"`）或舊巢狀 dict（如 `{"hair": "长发"}`）
+  仍合法；`_parse_rich_field` 把舊巢狀包成 `{"sub_attrs": {...}, "conflicts": [], "evidence_refs": []}`。
+- **prompt 約束**（`VOTE_MERGE_CHARACTER_SYSTEM`）：rich 欄位改結構化物件輸出；
+  矛盾經 `conflicts` 記錄並附 `evidence_refs`；「章證據非獨立觀測，性別/身體/時間演變
+  欄位禁用靜態多數刪除」。
+
+### 8.4 Validation & Error Matrix
+| 條件 | 行為 |
+|------|------|
+| LLM 回結構化物件（含 sub_attrs/conflicts/evidence_refs） | 直接採用，host 校驗形狀 |
+| LLM 回舊巢狀 dict | 自動包裝為 `{"sub_attrs": {...}, "conflicts": [], "evidence_refs": []}` |
+| LLM 回字串 | 原樣保留（舊格式/遷移） |
+| conflicts 缺 `dimension` | 丟棄該條；全空 → 回退 base |
+| sub_attrs 非 str→str | 僅保留可 `_text` 的鍵；空 → 回退 base |
+| 全空/畸形 | 回退 `base`（抽樣已知值），**不寫空串覆蓋** |
+
+### 8.5 Good / Base / Bad Cases
+- **Good**：C杯(2章) vs F杯(1章) → `sub_attrs.breast="C杯"` + `conflicts=[{dimension:"breast",values:{"C杯":2,"F杯":1},evidence_refs:[1,2,3]}]`；少數保留。
+- **Base**：單章重跑（rich 全空）→ `_parse_rich_field` 回退 `base`，rich 欄位不變。
+- **Bad**：把 rich 當普通 leaf 計票、靜態多數刪除少數 → 矛盾消失（本契約要消除的狀態）。
+
+### 8.6 Tests Required
+- `tests/test_canonical_vote.py::TestRichFieldHelpers`：
+  - `test_parse_structured_dict`：結構化物件解析、conflicts/evidence_refs 保留。
+  - `test_parse_legacy_nested_wrapped`：舊巢狀自動包裝。
+  - `test_parse_malformed_falls_back_to_base`：畸形/全空回退 base（非 None/空串）。
+  - `test_parse_string_migration`：字串原樣保留；空串回退 base。
+  - `test_rich_to_text_renders`：字串/結構化/舊巢狀/空 渲染正確。
+- `tests/test_canonical_vote.py::TestVoteMergeCharacter::test_nested_leaf_vote_converges`：
+  `merged["illustrate_reference"]["sub_attrs"]["hair"]=="长发"` 且 conflicts/evidence_refs 為 list。
+
+### 8.7 Wrong vs Correct
+#### Wrong
+```python
+# rich 當普通 leaf 計票，平票靜態多數取最多數，少數觀測被丟
+merged[k] = _prefer_known(resolved_nested.get(k), merged.get(k))  # 無矛盾記錄
+```
+#### Correct
+```python
+# host 驗證結構化物件，矛盾經 conflicts 保留，畸形回退已知值
+merged[k] = _parse_rich_field(data.get(k), base.get(k))
+```
+
+### 8.8 已知不一致（follow-up）
+- `merge_character_bible`（orchestrator 增量路徑，非 `vote_merge_character`）仍產舊巢狀
+  rich；因 `rich_bible_brief` 走 `_rich_to_text` 兼容渲染不影響輸出，但 canonical 內兩路
+  格式未統一，建議後續統一為結構化物件。
 
 ## 关联
 
