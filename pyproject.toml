@@ -39,6 +39,7 @@ dev = [
     "pre-commit>=3.7",
     "pytest>=8.0",
     "ruff>=0.12",
+    "zhconv>=1.4",
 ]
 
 [tool.ruff]
