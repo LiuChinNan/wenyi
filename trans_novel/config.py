@@ -129,6 +129,9 @@ class LLMConfig(BaseModel):
     # max_tokens 优先于此值。
     max_tokens: int | None = Field(default=None, ge=1)
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
+    # events.jsonl 中 llm_response 是否記錄完整 content/reasoning。
+    # 預設 False（僅中繼資料 content_len/reasoning_len）；True = debug 用。
+    log_raw_llm_io: bool = False
 
 
 class SegmentConfig(BaseModel):

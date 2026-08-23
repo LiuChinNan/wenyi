@@ -54,8 +54,21 @@ Think review/ refactor more high end ; like  workflow , like extract new public 
   cost/design not balance or too edge but focus on architure clean and high 
   level abstract clean
 8. Act as cyber security enginer to review data flow is safe
-9. 我不准你寫 basic CRUD raw sql 。你一切 db 操作都需要用 `php.utils_db` 完成
-   validation basic CRUD RAW SQL queries，你必須在  `php.utils_db` 中新增對應的 unit
-   test 與對應已有的 framework 來生成。不准自己生成。
 
-The Claude code commented above
+The Claude code commented above.
+
+And STOP and wait for my review.
+
+But Oracle are always too edge too peakie. 
+After Oracle output it's report,
+act as senior engiere and review findings and reject too edge.
+
+Your review guideline is:
+1. LLM auto merge is must. 我又沒有要出版沒有要賣，我也不是翻譯世界名著給別人看。
+盡量正確下，減少 LLM 開銷。最後我很喜歡的書才會手動 review 
+
+2. Don't fix , try to find 找出實際的例子 according to Oracle's finding
+   and your understanding 跟我說明 
+`/Users/cnliu/project_cn/github.work.wenyi/state/全人類が全_裸で日常生活を送ることになった結果_女友達と３人でハーレム乱交三昧の日々が始ま_りました_All/**`
+從這個目錄找
+找不出來，空想的 error 不參與決策。這一條我寫在 `AGENTS.md` 中的

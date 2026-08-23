@@ -69,12 +69,13 @@ _CH2 = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def write_sample_epub(path: str) -> None:
+def write_sample_epub(path: str, *, title: str = "サンプル小説") -> None:
+    opf = _OPF.replace("サンプル小説", title)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         # mimetype 必须最先写且不压缩
         zf.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         zf.writestr("META-INF/container.xml", _CONTAINER)
-        zf.writestr("OEBPS/content.opf", _OPF)
+        zf.writestr("OEBPS/content.opf", opf)
         zf.writestr("OEBPS/ch1.xhtml", _CH1)
         zf.writestr("OEBPS/ch2.xhtml", _CH2)
 

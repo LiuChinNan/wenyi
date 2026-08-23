@@ -291,17 +291,19 @@ class TestPolisherChunkingAndRetry(unittest.TestCase):
         self.assertEqual(len(out), len(targets))
         self.assertGreater(len(client.calls), 1)  # 触发分包
 
-    def test_chunk_split_retry_on_mismatch(self):
-        # 首次调用（整批）mismatch → 拆半重试成功 → 拼接等长
+    def test_chunk_split_retry_on_malformed_json(self):
+        # D9 拆半重试仅对 malformed_json（解析失败）自愈：整批返回非法 JSON
+        # → 拆半重试成功 → 拼接等长；数量不符（polished_mismatch）按等长契约
+        # 直接上抛（见模块 docstring「数量不符 → 上抛 PolisherError」）。
         calls = []
 
         def handler(messages, tier, json_mode):
             user = messages[-1]["content"]
             n = _prompt_n(user)
             calls.append(n)
-            # 首次（n>1）返回错误段数，拆半后（n==1）返回正确
+            # 首次（n>1）返回非法 JSON，拆半后（n==1）返回正确
             if n > 1:
-                return _ok_response(["只有一段"])
+                return "这不是合法 JSON"
             return _ok_response(["润色甲"])
 
         client = FakeClient(handler=handler)

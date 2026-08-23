@@ -1076,3 +1076,177 @@ oracle 說「這些欄位無 consumer、是 scope creep」→ tre-4 刪除 promp
 #### Correct
 主上自調欄位**永不擅自刪**；保留於共享 fragment、admission gate 一併保留。
 要改 prompt 欄位 → 先問主上；主上明確說「刪」才刪。
+
+---
+
+## 8. glossary provenance 列（7-section 模板）
+
+> 2026-08-22 架構審查 #2：`glossary` 表新增 `provenance` 列，區分自動/人工來源，
+> 使 purge 第 4 層能精確清理 LLM 自動寫入的污染，同時保護人工條目。
+
+### 8.1 Scope / Trigger
+
+- **範圍**：glossary.db 表結構 + `GlossaryTerm` dataclass + 所有寫入點（`seed_glossary`/`extractor`）+ purge 第 4 層。
+- **觸發**：`GlossaryStore.__init__` 開啟時自動遷移（`_add_column_if_missing`）。
+- **背景**：舊 `status` 列（ok/provisional）無法區分「自動 ok」與「人工 ok」；purge 僅能刪 provisional，無法清理 LLM 自動寫入的 ok 污染。新增 `provenance` 列解決此區分。
+
+### 8.2 Signatures
+
+```python
+# glossary/store.py:40-65
+@dataclass
+class GlossaryTerm:
+    ...
+    provenance: str = "unknown"  # auto | human | unknown
+
+# glossary/store.py:68-81
+_CREATE_GLOSSARY_TABLE = """
+CREATE TABLE IF NOT EXISTS glossary (
+    ...
+    provenance    TEXT DEFAULT 'unknown',
+    updated_at    REAL
+)
+"""
+
+# glossary/store.py:230-237
+class GlossaryStore:
+    def __init__(self, db_path: str):
+        ...
+        self._add_column_if_missing()
+
+    def _add_column_if_missing(self) -> None:
+        """在旧 glossary.db 上补充缺失列（向后兼容）。"""
+        self._add_col_if_missing("provenance", "TEXT DEFAULT 'unknown'")
+        ...
+
+    def _add_col_if_missing(self, col: str, definition: str) -> None:
+        try:
+            self.conn.execute(f"ALTER TABLE glossary ADD COLUMN {col} {definition}")
+        except sqlite3.OperationalError:
+            pass
+```
+
+### 8.3 Contracts
+
+- **值定義**：
+  - `auto` — LLM 管線寫入（`seed_glossary` final 或 provisional、`GlossaryExtractor`）
+  - `human` — 人工建立/確認
+  - `unknown` — 既有遺留行（列缺省值）；**安全預設：不被 purge 自動刪除**
+
+- **寫入點**：
+  - `seed_glossary`：`GlossaryTerm(..., provenance="auto")`（final 與 provisional 皆 auto）
+  - `extractor.extract`：`GlossaryTerm(..., provenance="auto")`
+  - 人工 upsert：`provenance="human"`（或省略，用 `"unknown"` 缺省）
+
+- **purge 第 4 層**：
+  ```python
+  for term in glossary.all_terms():
+      if term.provenance != "auto":
+          continue
+      if not _term_kept(term.source, narrative_text, narrative_term_srcs):
+          glossary_delete.append(term.source)
+  ```
+  - **僅** `provenance='auto'` 且 `_term_kept` 為 False 的條目被刪除。
+  - `unknown`/`human` 不動。
+  - **舊寫法** `term.status != "provisional"` 已替換為 `term.provenance != "auto"`。
+
+### 8.4 Validation & Error Matrix
+
+| 條件 | 行為 |
+|------|------|
+| 舊 glossary.db 無 `provenance` 列 | `ALTER TABLE ADD COLUMN` 不報錯，既有行 `provenance='unknown'` |
+| `seed_glossary(final=True)` | 寫 `provenance="auto"`，`status="ok"` |
+| `seed_glossary(final=False)` | 寫 `provenance="auto"`，`status="provisional"` |
+| `extractor` 寫入 | `provenance="auto"` |
+| purge 遇 `provenance="human"` | 保留，不刪除 |
+| purge 遇 `provenance="unknown"` | 保留，不刪除（安全預設） |
+| purge 遇 `provenance="auto"` 且 source 不在叙事 | 刪除 |
+
+### 8.5 Good / Base / Bad Cases
+
+**Good case（自動條目被 purge 清理）**：
+```python
+store.upsert_term(GlossaryTerm(source="フランス書院", target="フランス書院", provenance="auto"))
+# purge 時：provenance=auto 且 source 不在叙事 → 刪除
+```
+
+**Base case（人工條目被保護）**：
+```python
+store.upsert_term(GlossaryTerm(source="全裸", target="全裸", provenance="human"))
+# purge 時：provenance=human → 保留
+```
+
+**Bad case（舊寫法誤刪人工 ok）**：
+```python
+# 舊：if term.status != "provisional": continue
+# 問題：人工 ok 條目（status=ok）也被 purge 清理
+# 新：if term.provenance != "auto": continue
+# 修復：只有 LLM 自動條目被清理
+```
+
+### 8.6 Tests Required
+
+- `tests/test_glossary_agents.py::TestGlossaryProvenance::test_seed_glossary_writes_auto_provenance` — `seed_glossary` 寫 `provenance='auto'`
+- `tests/test_glossary_agents.py::TestGlossaryProvenance::test_extractor_writes_auto_provenance` — extractor 寫 `provenance='auto'`
+- `tests/test_glossary_agents.py::TestGlossaryProvenance::test_provenance_human_not_purged` — human/unknown 不被 purge 删
+- `tests/test_glossary_agents.py::TestGlossaryProvenance::test_old_db_without_provenance_opens` — 舊 DB ALTER 不報錯
+
+### 8.7 Wrong vs Correct
+
+#### Wrong
+```python
+# 舊寫法：用 status 判斷是否自動
+if term.status != "provisional":
+    continue  # 跳過 ok 條目 → 但人工 ok 也被跳過
+```
+
+#### Correct
+```python
+# 新寫法：用 provenance 判斷
+if term.provenance != "auto":
+    continue  # 只清理 auto 條目
+```
+
+---
+
+## 9. purge 形狀保全 Gotcha
+
+> 2026-08-22 架構審查 #1：`analysis.json` 的 `sampling_terms`/`sampling_characters` 為
+> **dict**（key=source, value=元資料 dict），`terms` 為 **list**（dict 元素）。
+> purge 第 3 層必須保持各自形狀，不得將 dict 重寫成 `list[str]`。
+
+### 9.1 Wrong vs Correct
+
+#### Wrong
+```python
+# 對所有桶套用 list-comprehension
+for bucket in ("terms", "sampling_terms"):
+    analysis[bucket] = [t for t in analysis[bucket] if _keep(t)]
+# 問題：對 dict 桶迭代得到 key 字串，不會比對到 source、又會把 dict 重寫成 list[str]
+```
+
+#### Correct
+```python
+# 按桶形狀分流
+_LIST_BUCKETS = ("terms",)
+_DICT_BUCKETS = ("sampling_terms", "sampling_characters")
+for bucket in _LIST_BUCKETS:
+    for t in analysis.get(bucket, []) or []:
+        src = t.get("source") if isinstance(t, dict) else None
+        ...
+for bucket in _DICT_BUCKETS:
+    for src, _val in (analysis.get(bucket) or {}).items():
+        ...
+```
+
+### 9.2 Tests Required
+
+- `tests/test_style_vote.py::TestMetaPurge::test_purge_preserves_dict_shape` — `sampling_terms`/`sampling_characters` purge 後仍為 dict、value 元資料完整。
+
+### 9.3 Common Mistake
+
+> **Don't**: 對 `sampling_terms`/`sampling_characters` 套用 `for t in analysis[bucket]` 迭代——對 dict 迭代得到 key 字串，`t.get("source")` 永遠 `None`。
+>
+> **Instead**: 用 `.items()` 迭代 dict 桶，key 即 source 字串，value 為元資料 dict。
+
+---

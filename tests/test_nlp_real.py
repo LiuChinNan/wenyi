@@ -28,6 +28,9 @@ hanlp = pytest.importorskip("hanlp")
 
 from trans_novel.nlp.runner import HanLPRunner  # noqa: E402
 
+# 真实 HanLP 模型测试：默认跳过，需 `pytest --with-llm` 才运行（避免每次测试跑重模型）。
+pytestmark = pytest.mark.llm
+
 # 真實小說源文（見 docstring 出處；斷行保留原文，僅去掉前後空白）
 ZH_REAL = (
     "仿佛是突破了一个无比紧实的腔壁和阻挡，我喘着粗气停了下来，感觉到我的肉棒还在诗雅的体内"

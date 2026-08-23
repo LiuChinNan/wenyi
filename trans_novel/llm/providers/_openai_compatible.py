@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import threading
 from abc import abstractmethod
@@ -239,9 +240,31 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
             response = client.chat.completions.create(**kwargs)
             sample = self._normalize_usage(getattr(response, "usage", None))
             self.usage.record(tier, sample, stage)
+            choice = response.choices[0]
+            finish_reason = getattr(choice, "finish_reason", None)
+            message = getattr(choice, "message", None)
+            content = (getattr(message, "content", None) or "").strip()
+            # 把完整原始响应落到事件日志（events.jsonl），便于离线排查
+            # 少项/截断问题。thinking 内容在 reasoning 字段，与 content 分开，
+            # 这里一并记录，避免下游只拿到解析后的 items 而丢失原始证据。
+            reasoning = getattr(message, "reasoning", None) or getattr(
+                message, "reasoning_content", None
+            ) or ""
+            event_data = {
+                "stage": stage,
+                "tier": tier,
+                "model": tier_config.model,
+                "finish_reason": finish_reason,
+                "content_len": len(content),
+                "reasoning_len": len(reasoning),
+                "usage": dataclasses.asdict(sample) if sample else None,
+            }
+            if self.cfg.log_raw_llm_io:
+                event_data["content"] = content
+                event_data["reasoning"] = reasoning
+            self._emit_event("llm_response", **event_data)
             # 输出被 max_tokens 截断时，在取 content / 解析 JSON 之前拦截，
             # 避免截断 JSON 被宽容"修复"成少项数组（配置问题，不重试）。
-            finish_reason = getattr(response.choices[0], "finish_reason", None)
             if finish_reason == "length":
                 completion_tokens = sample.completion_tokens if sample else 0
                 self._emit_event(
@@ -256,6 +279,6 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
                     tier=tier,
                     completion_tokens=completion_tokens,
                 )
-            return response.choices[0].message.content or ""
+            return content
 
         return _call()

@@ -47,8 +47,13 @@ class Polisher(Agent):
         传入 ``sources`` 时先验证与 targets 等长，并把对应原文注入提示词，
         让模型以原文语域为锚判断软化；``sources`` 为 None 时不注入（退化兼容）。
 
-        任何结构化错误（JSON 不可解析 / 数量不符 / 元素非字符串 / 空白元素）
-        → PolisherError（snake_case 错误码），不静默原样返回。
+        大批次（D8）：按源文字符预算 ``int(max_chars_per_batch * 2/3)`` 连续分包，
+        逐子批润色后按序拼接，降低单批段数——thinking 模式下模型对大批次等长
+        JSON 输出不稳定（偶发多/少项），小批次更稳。**不新增 config**。
+
+        拆半重试（D9）：子批结构化失败（PolisherError）且批 >1 段时对半递归重试，
+        单段仍失败才上抛。任何结构化错误（JSON 不可解析 / 数量不符 / 元素非
+        字符串 / 空白元素）→ PolisherError（snake_case 错误码），不静默原样返回。
         """
         if mode not in POLISH_MODES:
             raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
@@ -56,6 +61,107 @@ class Polisher(Agent):
             return []
         if sources is not None and len(sources) != len(targets):
             raise PolisherError("source_target_mismatch")
+
+        budget = int(self.config.segment.max_chars_per_batch * 2 / 3)
+        chunks = self._pack_by_budget(targets, sources, budget)
+        result: list[str] = []
+        for sub_targets, sub_sources in chunks:
+            result.extend(
+                self._adaptive(
+                    mode,
+                    sub_targets,
+                    sub_sources,
+                    glossary_terms,
+                    style,
+                )
+            )
+        return result
+
+    def _pack_by_budget(
+        self,
+        targets: list[str],
+        sources: list[str] | None,
+        budget: int,
+    ) -> list[tuple[list[str], list[str] | None]]:
+        """按源文字符预算把 targets（及对应 sources）保序打包成若干连续子批。
+
+        预算口径优先用 source（原文）；sources 为 None 时退化用 targets 字符数。
+        单段超预算仍独立成批（不能拆段），与 orchestrator._pack_contiguous 语义一致。
+        """
+        chunks: list[tuple[list[str], list[str] | None]] = []
+        cur_t: list[str] = []
+        cur_s: list[str] = []
+        size = 0
+        for i, target in enumerate(targets):
+            length = len(sources[i]) if sources is not None else len(target)
+            if cur_t and size + length > budget:
+                chunks.append((cur_t, cur_s if sources is not None else None))
+                cur_t, cur_s = [], []
+                size = 0
+            cur_t.append(target)
+            if sources is not None:
+                cur_s.append(sources[i])
+            size += length
+        if cur_t:
+            chunks.append((cur_t, cur_s if sources is not None else None))
+        return chunks
+
+    def _adaptive(
+        self,
+        mode: str,
+        targets: list[str],
+        sources: list[str] | None,
+        glossary_terms: list[GlossaryTerm] | None,
+        style: str,
+    ) -> list[str]:
+        """对单个子批执行润色；mismatch/malformed 失败且批 >1 段时对半递归重试（D9）。
+
+        只对「段数不符 / JSON 不可解析」这类可经缩小输入自愈的错误拆半；
+        invalid/empty（元素质量错误）拆半无济于事，直接上抛。
+        """
+        try:
+            return self._rewrite_once(mode, targets, sources, glossary_terms, style)
+        except PolisherError as error:
+            # 仅 malformed_json（解析失败）可经拆半自愈；polished_mismatch（段数不符）
+            # 拆半无法修复（LLM 返回段数与批次大小无关），必须硬抛以维持等长契约
+            # （不静默原样返回，见模块 docstring）。
+            if error.reason != "malformed_json":
+                raise
+            if len(targets) <= 1:
+                raise
+            mid = len(targets) // 2
+            self.client._emit_event(
+                "polish_chunk_split",
+                count=len(targets),
+                left_count=mid,
+                right_count=len(targets) - mid,
+                reason=error.reason,
+            )
+            left = self._adaptive(
+                mode,
+                targets[:mid],
+                sources[:mid] if sources is not None else None,
+                glossary_terms,
+                style,
+            )
+            right = self._adaptive(
+                mode,
+                targets[mid:],
+                sources[mid:] if sources is not None else None,
+                glossary_terms,
+                style,
+            )
+            return left + right
+
+    def _rewrite_once(
+        self,
+        mode: str,
+        targets: list[str],
+        sources: list[str] | None,
+        glossary_terms: list[GlossaryTerm] | None,
+        style: str,
+    ) -> list[str]:
+        """对单个子批执行一次润色并校验等长契约，返回译文列表。"""
         n = len(targets)
         # 模板命名：polish → polisher_system/user；expand/drill → polisher_<mode>_system/user
         if mode == "polish":

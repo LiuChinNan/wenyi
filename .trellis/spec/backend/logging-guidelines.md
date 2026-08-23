@@ -135,3 +135,96 @@ def _error_fields(self, error: Any) -> dict[str, Any]:
 - **在业务逻辑中使用 `print()`**：所有用户输出通过 `console.print` (Rich) (`cli.py:107`)，**禁止** `print()`。
 - **忽略 sink 线程安全**：`_emit_event` 必须用锁保护 (`llm/base.py:33-42`)，否则多线程 LLM 调用可能并发写入事件日志。
 - **在 `log_event` 中抛出异常**：事件日志写入失败应被静默吞掉 (`llm/base.py:39-42`)，**不能**影响主流程语义。
+- **在 `llm_response` 事件中无条件写入完整 content/reasoning**：单次 LLM 调用可产生 1.6M+ 字符，使 `events.jsonl` 膨胀。**2026-08-22 架構審查 #C**：新增 `log_raw_llm_io` 配置開關（預設 `False`），僅傳輸中繼資料 `content_len`/`reasoning_len`；完整 content/reasoning 僅當 `True` 才附加。
+
+---
+
+## LLM Response 事件門控（7-section 模板）
+
+> 2026-08-22 架構審查 #C：`LLMConfig.log_raw_llm_io` 控制 `llm_response` 事件是否
+> 包含完整 content/reasoning。預設 `False` 避免 `events.jsonl` 單行膨脹至 1.6M+ 字符。
+
+### 1. Scope / Trigger
+
+- **範圍**：`LLMConfig` 配置 + provider `_call()` 事件發射。
+- **觸發**：`_call()` 每次回傳前，根據 `config.log_raw_llm_io` 決定事件 payload 大小。
+- **背景**：`llm_response` 事件無條件附完整 content/reasoning → `events.jsonl` 單行 1.6M+ 字符。配置門控後預設僅傳輸中繼資料。
+
+### 2. Signatures
+
+```python
+# config.py:19-28
+@dataclass
+class LLMConfig:
+    ...
+    log_raw_llm_io: bool = False
+    """是否将完整 LLM 输入/输出写入事件日志。默认关闭以避免 events.jsonl 过度膨胀。"""
+
+# llm/providers/_openai_compatible.py:45-57
+event_data = {
+    "content_len": content_len,
+    "reasoning_len": reasoning_len,
+}
+if config.log_raw_llm_io:
+    event_data["content"] = content
+    event_data["reasoning"] = reasoning
+self.run_client.emit_event("llm_response", **event_data)
+```
+
+### 3. Contracts
+
+- **預設行為**（`log_raw_llm_io=False`）：`llm_response` 事件僅含 `content_len`/`reasoning_len`。
+- **啟用行為**（`log_raw_llm_io=True`）：`llm_response` 事件額外包含 `content`/`reasoning` 完整文本。
+- **實作規則**：用 `event_data` dict 條件附加（避免 `**kwargs` 遮蔽外部參數）。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|------|------|
+| `log_raw_llm_io=False`（預設） | 事件含 `content_len`, `reasoning_len` |
+| `log_raw_llm_io=True` | 事件額外含 `content`, `reasoning` |
+| reasoning 為空 | `reasoning_len=0`，不附空字串 |
+
+### 5. Good / Base / Bad Cases
+
+**Good case（預設省空間）**：
+```json
+{"content_len": 30527, "event": "llm_response", "model": "gpt-4o", ... "reasoning_len": 0}
+```
+
+**Base case（啟用完整記錄）**：
+```json
+{"content": "...完整回應...", "content_len": 30527, ... "event": "llm_response", ...}
+```
+
+**Bad case（無條件寫完整 content）**：
+```json
+{"content": "30527字符完整文本", "content_len": 30527, "event": "llm_response", ...}
+→ events.jsonl 單行 1.6M+ 字符
+```
+
+### 6. Tests Required
+
+- `tests/test_style_vote.py::TestEventsMetadataOnly::test_default_no_raw_io` — 預設 `log_raw_llm_io=False`
+- `tests/test_style_vote.py::TestEventsMetadataOnly::test_configurable_raw_io` — 可設 `True`
+- `tests/test_style_vote.py::TestEventsMetadataOnly::test_kwargs_gate_default` — kwargs 預設不含 content/reasoning
+- `tests/test_style_vote.py::TestEventsMetadataOnly::test_kwargs_gate_flag` — flag=True 時 kwargs 含 content/reasoning
+
+### 7. Wrong vs Correct
+
+#### Wrong
+```python
+# 無條件附完整 content
+self.run_client.emit_event("llm_response", ..., content=content, reasoning=reasoning)
+# → 每次調用 30KB 以上寫入 events.jsonl
+```
+
+#### Correct
+```python
+# 條件門控
+event_data = {"content_len": content_len, "reasoning_len": reasoning_len}
+if config.log_raw_llm_io:
+    event_data["content"] = content
+    event_data["reasoning"] = reasoning
+self.run_client.emit_event("llm_response", **event_data)
+```

@@ -174,6 +174,7 @@ class GlossaryExtractor(Agent):
                     gender="" if gender == "未知" else gender,
                     aliases=[alias for a in aliases if (alias := _text(a))],
                     note=_text(d.get("note")),
+                    provenance="auto",
                 )
             )
         return terms
