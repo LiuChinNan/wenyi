@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
+- **Total Sessions**: 17
 - **Last Active**: 2026-08-23
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~353 | Active |
+| `journal-1.md` | ~377 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 17 | 2026-08-23 | rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復 | `a5fb665`, `517fcd6`, `40eaec8`, `d285f1c` | `feat-v0.4.1` |
 | 16 | 2026-08-23 | 将语用翻译准则并入相关 prompt + 身份就地替换 | `dd42b9c`, `f588117`, `f402e46` | `feat-v0.4.1` |
 | 15 | 2026-08-17 | lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一 | `963d530`, `ea6cb53` | `feat-v0.4.1` |
 | 14 | 2026-08-17 | token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS | `77b6782`, `72200d1`, `78a3bcf` | `feat-v0.4.1` |

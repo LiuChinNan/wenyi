@@ -351,3 +351,27 @@ lexicon --side new|reviewed 四組檢視取代 fix-nlp --list-new；主上 epub 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 17: rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復
+
+**Date**: 2026-08-23
+**Task**: rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts/evidence_refs），新增 _parse_rich_field/_validate_rich_struct/_rich_to_text，host 驗證/回退已知值、矛盾經 conflicts 記錄不靜態多數刪除；VOTE_MERGE_CHARACTER_SYSTEM 教結構化輸出+非獨立觀測約束；rich_bible_brief 走 _rich_to_text 向下兼容。另修 test_map_excludes_real_meta_chapters 指向本地 _All fixture（缺則 skip）。全綠 1115 passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a5fb665` | (see git log) |
+| `517fcd6` | (see git log) |
+| `40eaec8` | (see git log) |
+| `d285f1c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
