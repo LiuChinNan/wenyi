@@ -103,6 +103,24 @@ known_context = self._render_accumulated(store)  # 含规范化名字
 > 套长度上限——违反 LLM 输出保护原则（见 `llm-output-preservation.md`）。归并只守
 > digest 门控 + append-only，不裁剪内容。
 
+## 8. Rich 欄位結構化合成（2026-08-23 `08-23-rich-synthesis-redesign`）
+
+- **資料模型**：角色 rich 欄位（human/age/note/sexual_*/illustrate_reference）值為
+  `{"sub_attrs": {str:str}, "conflicts": [{"dimension": str, "values": {值:票數}, "evidence_refs": [...]}], "evidence_refs": [...]}`
+  結構化物件；舊字串/舊巢狀 dict 經 `_rich_to_text` / `_parse_rich_field` 向下兼容。
+- **host 驗證**（`_parse_rich_field` → `_validate_rich_struct`，analyzer.py）：
+  sub_attrs 須 str→str dict；conflicts 須含 `dimension`；evidence_refs 須 list；
+  畸形或全空 → 回退已知值 `base`（抽樣值），**不靜態多數刪除少數**。
+- **合成入口**：`vote_merge_character` 的 rich 欄位走
+  `_parse_rich_field(data.get(k), base.get(k))`；初始 merged 已排除 rich 欄位
+  （計票層 `_is_rich_leaf` 不計 rich 葉鍵，Slice 1）。
+- **prompt 約束**：`VOTE_MERGE_CHARACTER_SYSTEM` 教結構化輸出 + 矛盾經 `conflicts`
+  記錄並附 `evidence_refs` + 「章證據非獨立觀測，性別/身體/時間演變欄位禁用靜態多數刪除」。
+- **渲染**：`rich_bible_brief` 改走 `_rich_to_text`（兼容字串/舊巢狀/結構化）。
+- **已知不一致（follow-up）**：`merge_character_bible`（orchestrator 增量路徑，非
+  `vote_merge_character`）仍產舊巢狀 rich；因 `rich_bible_brief` 兼容渲染不影響輸出，
+  但 canonical 內兩路格式未統一。
+
 ## 关联
 
 - `llm-output-preservation.md`：归并层不丢 LLM 输出。
