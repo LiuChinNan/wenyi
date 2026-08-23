@@ -770,6 +770,57 @@ class TestBookUnderstanding(unittest.TestCase):
             ]
             self.assertEqual(len(prepass), 0)
 
+    def test_map_excludes_real_meta_chapters(self):
+        """P0#1 验收（real data）：真实 state-book 章节 ch0/ch1 为元文本（<1000 字）、
+        ch2/ch3 为叙事；_map_chapter_evidence 必须跳过元文本章、分析叙事章。
+
+        用真实章源文 + fake LLM，不触发真实 API。
+        """
+        state_root = os.path.normpath(
+            os.path.join(os.path.dirname(__file__), "..", "state")
+        )
+        # 真实 state-book fixture（gitignored，本地存在才跑）；原 _上 卷已更名/重建为 _All。
+        cand = None
+        if os.path.isdir(state_root):
+            for d in os.listdir(state_root):
+                if "ハーレム" in d and os.path.isfile(
+                    os.path.join(state_root, d, "chapters", "ch0.json")
+                ):
+                    cand = d
+                    break
+        if cand is None:
+            self.skipTest("需要本地 state/ 中ハーレム real fixture（gitignored）")
+        base = os.path.join(state_root, cand, "chapters")
+        loaded: dict = {}
+        for i in (0, 1, 2, 3):
+            with open(os.path.join(base, f"ch{i}.json"), encoding="utf-8") as f:
+                loaded[i] = Chapter.from_dict(json.load(f))
+            # 从干净状态验证排除逻辑：清空既有分析、预填 source_digest 跳过 digest。
+            loaded[i].meta.pop("chapter_analysis", None)
+            loaded[i].meta["source_digest"] = "prefilled"
+        chapters = [{"index": i} for i in range(4)]
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            store = RunStore(state_dir)
+            orch = Orchestrator(
+                _config(state_dir), client=FakeClient(handler=routing_handler)
+            )
+            orch._map_chapter_evidence(loaded, chapters, store)
+        # 元文本章（ch0/ch1）必须被排除
+        self.assertIsNone(
+            loaded[0].meta.get("chapter_analysis"), "ch0 元文本章不应被分析"
+        )
+        self.assertIsNone(
+            loaded[1].meta.get("chapter_analysis"), "ch1 元文本章不应被分析"
+        )
+        # 叙事章（ch2/ch3）必须被分析
+        self.assertIsNotNone(
+            loaded[2].meta.get("chapter_analysis"), "ch2 叙事章应被分析"
+        )
+        self.assertIsNotNone(
+            loaded[3].meta.get("chapter_analysis"), "ch3 叙事章应被分析"
+        )
+
 
 class TestReduceChapterEvidence(unittest.TestCase):
     """纯 Python 逐章证据归并：去重、first_chapter、风格偏差聚合、空证据不崩。"""
