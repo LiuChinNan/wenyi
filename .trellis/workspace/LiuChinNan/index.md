@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 15
-- **Last Active**: 2026-08-17
+- **Total Sessions**: 16
+- **Last Active**: 2026-08-23
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~330 | Active |
+| `journal-1.md` | ~353 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 16 | 2026-08-23 | 将语用翻译准则并入相关 prompt + 身份就地替换 | `dd42b9c`, `f588117`, `f402e46` | `feat-v0.4.1` |
 | 15 | 2026-08-17 | lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一 | `963d530`, `ea6cb53` | `feat-v0.4.1` |
 | 14 | 2026-08-17 | token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS | `77b6782`, `72200d1`, `78a3bcf` | `feat-v0.4.1` |
 | 13 | 2026-08-16 | fix-nlp partial 錨定（surface_offset + is_partial render-only） | `7150cc8` | `feat-v0.4.1` |

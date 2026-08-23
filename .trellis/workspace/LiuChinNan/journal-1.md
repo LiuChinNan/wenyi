@@ -328,3 +328,26 @@ lexicon --side new|reviewed 四組檢視取代 fix-nlp --list-new；主上 epub 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 16: 将语用翻译准则并入相关 prompt + 身份就地替换
+
+**Date**: 2026-08-23
+**Task**: 将语用翻译准则并入相关 prompt + 身份就地替换
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+把 JA->TW 文学翻译语用准则（语义/语用/文学效果三层 + Translation-Loss 检测器 + 12 条 JA 专属机制）以多语言方式并入 10 个翻译 prompt：PRAGMATIC_FAITHFULNESS 常驻 + JA_PRAGMATIC 仅 src=ja 注入。身份扩展原误用前置块（f588117 回退），改为就地替换 16 处認知語言學教授为含源/标语用学、对比语言学、文学语感的列表。新增 spec backend/prompts-conventions.md 记录 render() 注入约定与 safe_substitute 不递归陷阱。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dd42b9c` | (see git log) |
+| `f588117` | (see git log) |
+| `f402e46` | (see git log) |
+
+### Status
+
+[OK] **Completed**
