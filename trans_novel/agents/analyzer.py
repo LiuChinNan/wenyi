@@ -57,6 +57,16 @@ _CHARACTER_RICH_FIELDS = (
 )
 _TERM_IDENTITY_FIELDS = ("target", "reading", "type")
 
+# rich open-text 字段不参与 host MAJOR VOTING 计票（design.md 3.4）：
+# 由 LLM 结构化合成，host 只对离散身份字段投票。
+_RICH_FIELD_SET = frozenset(_CHARACTER_RICH_FIELDS)
+
+
+def _is_rich_leaf(leaf_key: str) -> bool:
+    """rich 字段（含嵌套叶）不参与 host 计票。"""
+    top = leaf_key.split(".")[0].split("[")[0]
+    return top in _RICH_FIELD_SET
+
 
 def _identity_conflicts(
     source: str,
@@ -110,6 +120,80 @@ def _clean_field(value: Any) -> Any:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return ""
+
+
+def _rich_to_text(value: Any) -> str:
+    """把 rich 欄位值（字符串 或 結構化物件）轉為渲染用文本（向下兼容）。
+
+    - 字符串 → 原樣；
+    - 結構化物件（含 sub_attrs）→ 展開 sub_attrs 的「鍵: 值」；
+    - 舊巢狀 dict（如 illustrate_reference 的 {hair:..,body:..}）→ 同樣展開；
+    - 空/畸形 → 空串。
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        sub = value.get("sub_attrs")
+        items: dict[Any, Any] = sub if isinstance(sub, dict) and sub else (
+            value if "sub_attrs" not in value else {}
+        )
+        parts = [
+            f"{k}: {v}"
+            for k, v in items.items()
+            if v is not None and str(v).strip() and str(v).strip() != "不明"
+        ]
+        return "；".join(parts)
+    return _text(value)
+
+
+def _validate_rich_struct(raw: dict, base: Any) -> Any:
+    """校验 LLM 結構化 rich 記錄；畸形部分丟棄，全空回退 base。"""
+    sub = raw.get("sub_attrs")
+    sub_attrs = (
+        {k: _text(v) for k, v in sub.items() if isinstance(sub, dict) and _text(v)}
+        if isinstance(sub, dict)
+        else {}
+    )
+    conflicts: list[dict[str, Any]] = []
+    for c in raw.get("conflicts") or []:
+        if isinstance(c, dict) and c.get("dimension"):
+            cr = c.get("evidence_refs")
+            conflicts.append(
+                {
+                    "dimension": str(c.get("dimension")),
+                    "values": c.get("values") if isinstance(c.get("values"), dict) else {},
+                    "evidence_refs": list(cr) if isinstance(cr, list) else [],
+                }
+            )
+    rref = raw.get("evidence_refs")
+    evidence_refs = list(rref) if isinstance(rref, list) else []
+    if not sub_attrs and not conflicts and not evidence_refs:
+        return base if base is not None else raw
+    return {"sub_attrs": sub_attrs, "conflicts": conflicts, "evidence_refs": evidence_refs}
+
+
+def _parse_rich_field(raw: Any, base: Any) -> Any:
+    """規整 LLM 合成的 rich 欄位值（host 驗證/回退，design.md 3.1/3.2）。
+
+    返回：
+    - 合法結構化物件 {"sub_attrs":{str:str},"conflicts":[...],"evidence_refs":[...]}；
+    - 或原字符串（舊格式/遷移）；
+    - 畸形/空 → 回退 base（已知值），base 亦空則回退 raw。
+    """
+    if isinstance(raw, str):
+        s = raw.strip()
+        return s if s else (base if isinstance(base, str) else base)
+    if not isinstance(raw, dict):
+        return base if base is not None else raw
+    if "sub_attrs" in raw or "conflicts" in raw or "evidence_refs" in raw:
+        return _validate_rich_struct(raw, base)
+    # 舊巢狀 dict（如 illustrate_reference 的 {hair:..,body:..}）→ 包成 sub_attrs
+    sub = {k: _text(v) for k, v in raw.items() if _text(v)}
+    if sub:
+        return {"sub_attrs": sub, "conflicts": [], "evidence_refs": []}
+    return base if base is not None else raw
 
 
 def _valid_claim(source: str, fields: list[Any], source_text: str) -> bool:
@@ -225,6 +309,8 @@ def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
             if v is None:
                 continue
             for leaf_key, leaf_value in _iter_leaf_values(k, v):
+                if _is_rich_leaf(leaf_key):
+                    continue
                 sv = str(leaf_value).strip()
                 if not sv or sv == "不明":
                     continue
@@ -650,7 +736,11 @@ class Analyzer(Agent):
             merged["source"] = source
             merged["aliases"] = list(aliases)
             return merged, conflicts
-        merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
+        merged = {
+            k: _clean_field(data.get(k))
+            for k in _CHARACTER_FIELDS
+            if k not in _RICH_FIELD_SET
+        }
         merged["source"] = source
         merged["aliases"] = list(aliases)
         # 身份字段：投票结果权威（LLM 自由裁决的 key 除外，LLM 值即裁决）。
@@ -658,11 +748,10 @@ class Analyzer(Agent):
             rv = resolved_nested.get(k)
             if rv is not None and k not in unresolved:
                 merged[k] = _prefer_known(merged.get(k), rv)
-        # rich 字段：LLM 有值优先，否则投票结果兜底（「不明」不覆写）。
+        # rich 字段：LLM 結構化合成（host 驗證/回退，design.md 3.1/3.2）；
+        # 畸形/空 → 回退 base（抽樣值），保證已知值不丟失。
         for k in _CHARACTER_RICH_FIELDS:
-            rv = resolved_nested.get(k)
-            if rv is not None:
-                merged[k] = _prefer_known(rv, merged.get(k))
+            merged[k] = _parse_rich_field(data.get(k), base.get(k))
         # 兜底：LLM 漏掉的字段用抽样/证据有值者。
         evidence_base = dict(base)
         for evidence in chapter_evidence:
@@ -797,20 +886,9 @@ class Analyzer(Agent):
                 ("illustrate_reference", "插画参考"),
             ):
                 val = c.get(key)
-                if val is None:
-                    continue
-                if isinstance(val, dict):
-                    inner = "；".join(
-                        f"{k}: {v}"
-                        for k, v in val.items()
-                        if v is not None and str(v).strip() and str(v).strip() != "不明"
-                    )
-                    if inner:
-                        lines.append(f"  {tag}: {inner}")
-                else:
-                    s = str(val).strip()
-                    if s and s != "不明":
-                        lines.append(f"  {tag}: {s}")
+                text = _rich_to_text(val)
+                if text:
+                    lines.append(f"  {tag}: {text}")
         return "\n".join(lines)
 
     def style_brief(self, analysis: dict[str, Any]) -> str:

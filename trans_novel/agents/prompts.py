@@ -618,6 +618,8 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "2. 「不明」/空值视为 absence：若某欄位在抽样或任一章有值，优先保留该有值者，不得以「不明」覆写。\n"
     + "3. 保持 source（canonical 原文名）不变；target 以投票/抽样一致者为准；gender 非空优先。\n"
     + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）+ conflicts 数组（自由裁决的 key 与理由）。\n"
+    + "5. rich 欄位請改為結構化物件：{\"sub_attrs\": {子維度鍵: 值}, \"conflicts\": [{\"dimension\": 維度, \"values\": {值: 票數}, \"evidence_refs\": [章序]}], \"evidence_refs\": [章序]}（舊巢狀寫法亦接受，host 自動包裝）。\n"
+    + "6. 矛盾（如 C杯 vs F杯、男胸 vs 女胸、年齡演變）記入 conflicts 並附 evidence_refs，【不得靜態多數刪除少數】；章證據非獨立觀測（同 cheap prompt + 相鄰章重複描述會產生假多數），性別/身體/時間演變欄位禁用靜態多數刪除。\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS

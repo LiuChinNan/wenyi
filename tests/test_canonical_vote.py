@@ -22,6 +22,7 @@ from unittest.mock import patch
 from typer.testing import CliRunner
 
 from tests.fake_llm import routing_handler
+from trans_novel.agents.analyzer import _parse_rich_field, _rich_to_text
 from trans_novel.cli import app
 from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
@@ -110,8 +111,9 @@ class TestVoteCounting(unittest.TestCase):
             {"illustrate_reference": {"hair": "短发"}},
         ]
         counts = _count_votes(entries)
-        self.assertEqual(counts["illustrate_reference.hair"], {"长发": 2, "短发": 1})
-        self.assertEqual(counts["illustrate_reference.body"], {"高挑": 1, "丰满": 1})
+        # illustrate_reference 是 rich open-text 字段，host 不計票（design.md 3.4）
+        self.assertNotIn("illustrate_reference.hair", counts)
+        self.assertNotIn("illustrate_reference.body", counts)
 
     def test_unknown_and_empty_not_counted(self) -> None:
         from trans_novel.agents.analyzer import _count_votes
@@ -123,7 +125,8 @@ class TestVoteCounting(unittest.TestCase):
         ]
         counts = _count_votes(entries)
         self.assertEqual(counts["target"], {"与野": 3})
-        self.assertEqual(counts["note"], {"冷静": 1})
+        # note 是 rich 字段，host 不計票（整個欄位排除，非「不明」/空值過濾）
+        self.assertNotIn("note", counts)
 
 
 class TestVoteResolution(unittest.TestCase):
@@ -342,7 +345,12 @@ class TestVoteMergeCharacter(unittest.TestCase):
             "A", sampling, evidence, aliases=["A"], book_brief=""
         )
         # hair 多数 → 权威（fake LLM 返回 hair=长发 一致）；body 平票 → unresolved 交 LLM
-        self.assertEqual(merged["illustrate_reference"]["hair"], "长发")
+        ir = merged["illustrate_reference"]
+        self.assertIsInstance(ir, dict)
+        self.assertEqual(ir["sub_attrs"]["hair"], "长发")
+        self.assertIn("body", ir["sub_attrs"])
+        self.assertIsInstance(ir.get("conflicts"), list)
+        self.assertIsInstance(ir.get("evidence_refs"), list)
 
 
 class TestVoteMergeTerm(unittest.TestCase):
@@ -1033,6 +1041,54 @@ class TestFinalSyncAfterSeed(unittest.TestCase):
             self.assertEqual(set(main.aliases), {"波多江", "俺", "秀一"})
         finally:
             g.close()
+
+
+class TestRichFieldHelpers(unittest.TestCase):
+    """Ticket 06 — rich 欄位結構化解析 / 渲染 / 回退（design.md 3.1/3.2）。"""
+
+    def test_parse_structured_dict(self) -> None:
+        raw = {
+            "sub_attrs": {"hair": "长发", "body": "高挑"},
+            "conflicts": [
+                {"dimension": "body", "values": {"高挑": 1, "丰满": 1}, "evidence_refs": [1, 2]}
+            ],
+            "evidence_refs": [1, 2],
+        }
+        out = _parse_rich_field(raw, None)
+        self.assertEqual(out["sub_attrs"]["hair"], "长发")
+        self.assertEqual(out["conflicts"][0]["dimension"], "body")
+        self.assertEqual(out["evidence_refs"], [1, 2])
+
+    def test_parse_legacy_nested_wrapped(self) -> None:
+        raw = {"hair": "长发", "body": "丰满"}
+        out = _parse_rich_field(raw, None)
+        self.assertEqual(out["sub_attrs"]["hair"], "长发")
+        self.assertEqual(out["conflicts"], [])
+        self.assertEqual(out["evidence_refs"], [])
+
+    def test_parse_malformed_falls_back_to_base(self) -> None:
+        base = {"sub_attrs": {"hair": "短发"}, "conflicts": [], "evidence_refs": []}
+        # 畸形（非 dict 結構）→ 回退 base
+        self.assertEqual(_parse_rich_field(123, base), base)
+        # 結構化但全空 → 回退 base
+        self.assertEqual(_parse_rich_field({"sub_attrs": {}}, base), base)
+        # 結構化 conflicts 缺 dimension → 丟棄該條，全空 → 回退 base
+        self.assertEqual(_parse_rich_field({"conflicts": [{"values": {}}]}, base), base)
+
+    def test_parse_string_migration(self) -> None:
+        # 舊字符串格式遷移：原樣保留
+        self.assertEqual(_parse_rich_field("日本人", None), "日本人")
+        # 空串 → 回退 base（字符串）
+        self.assertEqual(_parse_rich_field("", "日本人"), "日本人")
+
+    def test_rich_to_text_renders(self) -> None:
+        self.assertEqual(_rich_to_text("日本人"), "日本人")
+        self.assertEqual(
+            _rich_to_text({"sub_attrs": {"hair": "长发", "body": "高挑"}}), "hair: 长发；body: 高挑"
+        )
+        self.assertEqual(_rich_to_text({"hair": "长发"}), "hair: 长发")
+        self.assertEqual(_rich_to_text(None), "")
+        self.assertEqual(_rich_to_text({"sub_attrs": {}}), "")
 
 
 if __name__ == "__main__":
