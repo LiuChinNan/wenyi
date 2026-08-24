@@ -205,6 +205,66 @@ class TestRunPolish(unittest.TestCase):
             self.assertEqual(len(store.load_chapter(0).text_segments), 2)
             self.assertEqual(outcome.result["status"], "succeeded")
 
+    def test_run_polish_only_polishes_false_segments(self):
+        """段级解耦：存在 polished=False 段且非 full → 只补跑这些段，其餘原样通过。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            ch = store.load_chapter(0)
+            ch.segments[0].polished = False  # 待潤色
+            ch.segments[1].polished = None  # 遺留已潤色
+            store.save_chapter(ch)
+
+            outcome, _ = self._run_polish_outcome(d, txt, mode="polish")
+            reloaded = store.load_chapter(0)
+            # 只補跑 False 段：seg0 被潤色並翻 True；seg1 原樣不變
+            self.assertEqual(reloaded.segments[0].target, "润0")
+            self.assertTrue(reloaded.segments[0].polished)
+            self.assertEqual(reloaded.segments[1].target, "译文乙")
+            self.assertIsNone(reloaded.segments[1].polished)
+            self.assertEqual(outcome.result["status"], "succeeded")
+
+    def test_run_polish_no_false_segments_runs_full(self):
+        """無 polished=False 段 → 全章模式（行為與現行一致），全部翻 True。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            ch = store.load_chapter(0)
+            ch.segments[0].polished = None
+            ch.segments[1].polished = True
+            store.save_chapter(ch)
+
+            outcome, _ = self._run_polish_outcome(d, txt, mode="polish")
+            reloaded = store.load_chapter(0)
+            # 全章重潤：兩段都被改寫並翻 True
+            self.assertEqual(reloaded.segments[0].target, "润0")
+            self.assertEqual(reloaded.segments[1].target, "润1")
+            self.assertTrue(all(s.polished for s in reloaded.text_segments))
+            self.assertEqual(outcome.result["status"], "succeeded")
+
+    def test_run_polish_full_flag_forces_all(self):
+        """--full 強制全章重潤，忽略段级 polished 旗标。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            ch = store.load_chapter(0)
+            ch.segments[0].polished = False
+            ch.segments[1].polished = True
+            store.save_chapter(ch)
+
+            cfg = _cfg(os.path.join(d, "state"))
+            orch = Orchestrator(cfg, client=FakeClient(handler=_polished_handler("全")))
+            outcome = orch.run_polish(txt, chapter=0, mode="polish", full=True)
+            reloaded = store.load_chapter(0)
+            # 全章重潤：兩段都被改寫並翻 True
+            self.assertEqual(reloaded.segments[0].target, "全0")
+            self.assertEqual(reloaded.segments[1].target, "全1")
+            self.assertTrue(all(s.polished for s in reloaded.text_segments))
+            self.assertEqual(outcome.result["status"], "succeeded")
+
     def test_untranslated_chapter_is_rejected_without_run_dir(self):
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
@@ -563,7 +623,7 @@ class TestPolishCli(unittest.TestCase):
             def __init__(self, config):
                 captured["config"] = config
 
-            def run_polish(self, input_path, *, chapter, mode, progress=None):
+            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
                 captured["chapter"] = chapter
                 captured["mode"] = mode
                 return SimpleNamespace(
@@ -598,6 +658,41 @@ class TestPolishCli(unittest.TestCase):
         self.assertIn("润色完成", result.output)
         self.assertIn("已过期", result.output)
 
+    def test_polish_command_full_flag_forwarded(self):
+        cfg = Config.from_dict(
+            {"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}}
+        )
+        captured = {}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                captured["config"] = config
+
+            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
+                captured["full"] = full
+                return SimpleNamespace(
+                    run_dir="/tmp/state/novel/polishes/polish-1",
+                    result={
+                        "status": "succeeded",
+                        "summary": {"mode": mode, "segment_count": 2},
+                        "content_digests": {"subject": "abc", "context": "def"},
+                    },
+                    usage={"totals": {}},
+                )
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore({"review_id": "r"})),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app, ["polish", "input.txt", "--chapter", "2", "--full"]
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["full"], "--full 應轉發為 full=True")
+
     def test_polish_command_error_exits_one(self):
         cfg = Config.from_dict({"llm": {"provider": "fake"}})
 
@@ -605,7 +700,7 @@ class TestPolishCli(unittest.TestCase):
             def __init__(self, config):
                 pass
 
-            def run_polish(self, input_path, *, chapter, mode, progress=None):
+            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
                 raise PolisherError("malformed_json")
 
         with (

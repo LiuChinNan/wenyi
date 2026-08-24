@@ -30,6 +30,9 @@ class Segment(BaseModel):
     resource_href: str | None = None  # EPUB: Segment 所属的物理 XHTML 路径
     cont: bool = False  # 超长段被拆分后的续段：回填时并回上一段，不另起段落
     source_annotated: str | None = None  # A2（apply-nlp 渲染）：source 直接 string replace 產物，不覆寫 source
+    # 段級潤色旗標（polished 段級解耦模型）：None=遺留段（視為已潤色，polish 遍跳過）；
+    # False=已翻譯待潤色；True=已潤色。to_dict/from_dict 自然序列化進 chapters JSON。
+    polished: bool | None = None
     meta: dict[str, Any] = Field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:

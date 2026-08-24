@@ -34,7 +34,7 @@ from ..agents.annotation_aligner import (
     AnnotationUnit,
     target_digest,
 )
-from ..agents.polisher import POLISH_MODES, Polisher
+from ..agents.polisher import POLISH_MODES, Polisher, PolisherError
 from ..agents.review_fixer import (
     ProvisionalPatch,
     ReviewFixer,
@@ -59,6 +59,7 @@ from ..glossary.store import GlossaryStore, GlossaryTerm, source_matches_text
 from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments, load_document
 from ..llm.base import LLMClient
+from ..llm.errors import EmptyContentError
 from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
 from ..nlp import (
@@ -2552,6 +2553,10 @@ class Orchestrator:
         """
         from ..agents import prompts
 
+        # 书级风格简报（含内容分级/语域/角色表），注入标题翻译提示词。
+        analysis = store.load_analysis() or {}
+        style = self.analyzer.style_brief(analysis)
+
         m = store.load_manifest()
         chapters = m.get("chapters", [])
 
@@ -2578,6 +2583,19 @@ class Orchestrator:
             for chapter in chapters
             if isinstance(chapter.get("index"), int)
         }
+
+        # anchor → 章序：把目录项标题关联到正文章，用于取相邻章摘要。
+        anchor_to_chapter: dict[str, int] = {}
+        for _ci, _ch in loaded_chapters.items():
+            for _seg in _ch.text_segments:
+                if _seg.anchor:
+                    anchor_to_chapter[_seg.anchor] = _ci
+        # 章序 → 源文梗概（meta.source_digest）；缺章不在此表，取摘要时回退空串。
+        digest_by_chapter: dict[int, str] = {}
+        for _ci, _ch in loaded_chapters.items():
+            _dg = _ch.meta.get("source_digest", "") if isinstance(_ch.meta, dict) else ""
+            if _dg:
+                digest_by_chapter[_ci] = _dg
 
         def flush_anchor(
             active_anchor: str | None,
@@ -2699,14 +2717,32 @@ class Orchestrator:
         pending: list[dict[str, object]] = []
         for entry in toc_entries:
             if not entry.get("title_translated"):
-                pending.append({"record": entry, "source": _flat(entry.get("title"))})
+                anchor = entry.get("segment_anchor")
+                ci = (
+                    anchor_to_chapter.get(anchor)
+                    if isinstance(anchor, str)
+                    else None
+                )
+                pending.append(
+                    {
+                        "record": entry,
+                        "source": _flat(entry.get("title")),
+                        "chapter_index": ci,
+                    }
+                )
         for chapter in chapters:
             if (
                 _flat(chapter.get("title"))
                 and not chapter.get("title_translated")
                 and not chapter.get("toc_entry_id")
             ):
-                pending.append({"record": chapter, "source": _flat(chapter.get("title"))})
+                pending.append(
+                    {
+                        "record": chapter,
+                        "source": _flat(chapter.get("title")),
+                        "chapter_index": chapter.get("index"),
+                    }
+                )
 
         if changed:
             store.save_manifest(m)
@@ -2735,6 +2771,18 @@ class Orchestrator:
         glossary_text = prompts.render_glossary(glossary.all_terms())
         for batch_index, batch in enumerate(batches):
             titles = [str(item["source"]) for item in batch]
+            # 相邻章摘要：取各标题所属章的 N-1/N/N+1 源文梗概，缺章回退空串；
+            # 与 titles 等长，保证提示词数组契约不被破坏。
+            digests: list[str] = []
+            for item in batch:
+                ci = item.get("chapter_index")
+                parts: list[str] = []
+                if isinstance(ci, int):
+                    for d in (ci - 1, ci, ci + 1):
+                        dg = digest_by_chapter.get(d)
+                        if dg:
+                            parts.append(f"第{d}章：{dg}")
+                digests.append("\n".join(parts))
             system = prompts.render(
                 "title_translator_system",
                 src=self.config.source_lang,
@@ -2746,6 +2794,8 @@ class Orchestrator:
                 src=self.config.source_lang,
                 tgt=self.config.target_lang,
                 glossary=glossary_text,
+                style=style,
+                digests=prompts.numbered(digests),
                 n=len(titles),
                 numbered_titles=prompts.numbered(titles),
             )
@@ -3091,6 +3141,7 @@ class Orchestrator:
                         translation_history,
                         source_corpus,
                         chapter_obj=chapter,
+                        style=style,
                     )
                     glossary_checkpoints.add(glossary_key)
                 term_snapshot = self._chapter_term_snapshot(glossary, text_segs)
@@ -3131,6 +3182,8 @@ class Orchestrator:
             )
             for s, t in zip(b, res.targets):
                 s.target = t
+                # 段級潤色旗標：翻譯只產出 polished=False，潤色遍成功才翻 True。
+                s.polished = False
                 # T04：记录本次翻译的输入戳记（标注/修正变更 → 下次比对不符 → 重译）
                 if digest_map is not None:
                     digest = digest_map.get(s.index)
@@ -3186,6 +3239,7 @@ class Orchestrator:
                 translation_history,
                 source_corpus,
                 chapter_obj=chapter,
+                style=style,
             )
             self._update_translation_history(translation_history, ci, batch_start, b)
             glossary_checkpoints.add(glossary_key)
@@ -3208,6 +3262,22 @@ class Orchestrator:
                 context.recent_targets[-retained:] = normalized_targets[-retained:]
             self._update_translation_history(translation_history, ci, 0, text_segs)
 
+        # 章末潤色遍（polished 段級解耦模型）：翻譯只產出 polished=False；
+        # 此處對未潤色段按字元預算打包成子批逐批送 LLM，成功即翻旗並增量落盤。
+        # 任何子批失敗（PolisherError / EmptyContentError）不影響章完成狀態。
+        if self.config.pipeline.polish:
+            self._run_chapter_polish_pass(
+                ci, store, chapter, text_segs, term_snapshot, style
+            )
+            # 逐批翻译和标点规范化已将本章旧译文写入滚动上下文；章末润色会
+            # 改写 target，必须在进入下一章前替换上下文尾部，并同步术语抽取
+            # 所用的翻译历史。
+            final_targets = [segment.target or "" for segment in text_segs]
+            retained = min(len(final_targets), len(context.recent_targets))
+            if retained:
+                context.recent_targets[-retained:] = final_targets[-retained:]
+            self._update_translation_history(translation_history, ci, 0, text_segs)
+
         # 全章术语抽取入库：保留为兜底，捕捉跨段才能确认的称呼/口癖/固定表达。
         # 最终 Review 会在全书翻译完成后读取此时已经稳定的最终术语库。
         src_text = "\n".join(s.source for s in text_segs)
@@ -3223,6 +3293,7 @@ class Orchestrator:
             nlp_annotations=render_nlp_annotations(
                 self._load_lexical_evidence(store, ci, chapter_obj=chapter)
             ),
+            style=style,
         )
         store.log_event(
             "chapter_glossary_extracted",
@@ -3284,6 +3355,7 @@ class Orchestrator:
         source_corpus: str,
         *,
         chapter_obj: Chapter | None = None,
+        style: str = "",
     ) -> dict[str, int]:
         """每批译完/续跑跳过后即时抽取术语，供同章后续批次使用。"""
         src_text = "\n".join(s.source for s in batch)
@@ -3301,6 +3373,7 @@ class Orchestrator:
             before=(chapter, start_index),
             source_corpus=source_corpus,
             nlp_annotations=nlp_annotations,
+            style=style,
         )
         store.log_event(
             "batch_glossary_extracted",
@@ -4569,6 +4642,55 @@ class Orchestrator:
             chunks.append(cur)
         return chunks
 
+    def _run_chapter_polish_pass(
+        self,
+        ci: int,
+        store: RunStore,
+        chapter: Chapter,
+        text_segs: list[Segment],
+        term_snapshot: list,
+        style: str,
+    ) -> None:
+        """章末潤色遍（polished 段級解耦模型）。
+
+        對未潤色段（polished is False）按字元預算打包成子批，逐子批呼叫
+        ``Polisher.rewrite``；成功 → 置 ``polished=True`` 並 ``save_chapter``
+        增量落盤。子批失敗（PolisherError / EmptyContentError）→ 記
+        ``polish_deferred`` 事件、該子批保持 False、**其餘子批繼續**。
+        潤色遍結果不影響章完成狀態（翻譯完成即 DONE）。
+        """
+        unpolished = [s for s in text_segs if s.polished is False]
+        if not unpolished:
+            return
+        sub_batches = self._pack_contiguous(
+            unpolished, self.config.segment.max_chars_per_batch
+        )
+        for sub in sub_batches:
+            sources = [s.source for s in sub]
+            targets = [s.target or "" for s in sub]
+            try:
+                polished_targets = self.polisher.rewrite(
+                    "polish",
+                    targets,
+                    sources=sources,
+                    glossary_terms=term_snapshot,
+                    style=style,
+                )
+            except (PolisherError, EmptyContentError) as error:
+                code = getattr(error, "reason", None) or type(error).__name__
+                store.log_event(
+                    "polish_deferred",
+                    chapter=ci,
+                    reason=str(code),
+                    start_index=sub[0].index,
+                    count=len(sub),
+                )
+                continue
+            for s, new_t in zip(sub, polished_targets):
+                s.target = new_t
+                s.polished = True
+            store.save_chapter(chapter)
+
     def _process_batch(
         self,
         batch,
@@ -4585,7 +4707,8 @@ class Orchestrator:
         全书概览/本章梗概作为恒定前缀注入，让译者把握全局。
         标点规范化在章末统一执行，以维持跨段引号状态。
         LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
-        内联润色由 pipeline.polish 控制（默认关）；章节级精修用独立 polish 命令。
+        润色与翻译解耦：本方法只产出译文（polished=False），章末独立润色遍
+        按 pipeline.polish 配置对未润色段送 LLM；章节级精修用独立 polish 命令。
         """
         # F2：优先用内联标注后的 source_annotated；未修正段回退原始 source（堵 None 致命）。
         sources = [s.source_annotated or s.source for s in batch]
@@ -4598,15 +4721,6 @@ class Orchestrator:
             chapter_digest=chapter_digest,
             nlp_annotations=nlp_annotations,
         )
-        if self.config.pipeline.polish:
-            # 严格等长契约：结构化错误由 rewrite 上抛，不静默原样返回当成功。
-            targets = self.polisher.rewrite(
-                "polish",
-                targets,
-                sources=sources,
-                glossary_terms=terms,
-                style=style,
-            )
 
         bt_samples: list[tuple[str, str]] = []
         rate = self.config.pipeline.backtranslate_sample
@@ -4657,6 +4771,7 @@ class Orchestrator:
         *,
         chapter: int,
         mode: str = "polish",
+        full: bool = False,
         progress: ProgressFn | None = None,
     ) -> PolishOutcome:
         """章节级 polish（mutation stage）：同拓扑改写指定章 target 并记录快照。
@@ -4664,6 +4779,10 @@ class Orchestrator:
         流程（store.lock() 内）：load_chapter → status gate → before 快照 →
         依 mode 调用 Polisher（等长契约）→ 覆写正文 → after 快照 + 章/全书
         digest。任何错误在覆写前抛出：stage 标 failed、正文未写、快照即回滚源。
+
+        段级解耦：章内存在 ``polished is False`` 段且非 ``full`` 时，只对这些段
+        送 LLM（其余原样通过等长契约、target 不变），成功即翻 ``polished=True``；
+        无 False 段或 ``full=True`` 时全章照旧（全部段送 LLM）。
         """
         store = self._locate_existing_store(input_path, progress=progress)
         self.polisher.run_dir = store.run_dir
@@ -4697,8 +4816,16 @@ class Orchestrator:
             if mode not in POLISH_MODES:
                 raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
 
-            targets = [s.target or "" for s in chapter_obj.text_segments]
-            sources = [s.source for s in chapter_obj.text_segments]
+            text_segs = chapter_obj.text_segments
+            # 段级解耦：非 full 且存在未润色段 → 只补跑这些段；否则全章。
+            has_false = any(s.polished is False for s in text_segs)
+            use_subset = (not full) and has_false
+            if use_subset:
+                sub_segs = [s for s in text_segs if s.polished is False]
+            else:
+                sub_segs = text_segs
+            targets = [s.target or "" for s in sub_segs]
+            sources = [s.source for s in sub_segs]
             run = PolishRunStore(store.run_dir)
             run.start(chapter=chapter, before=chapter_obj.to_dict())
             store.log_event(
@@ -4707,6 +4834,8 @@ class Orchestrator:
                 polish_dir=run.run_dir,
                 chapter=chapter,
                 mode=mode,
+                subset=use_subset,
+                segment_count=len(targets),
             )
             usage_before = self.client.usage_summary()
             try:
@@ -4717,8 +4846,9 @@ class Orchestrator:
                     glossary_terms=term_snapshot,
                     style=style,
                 )
-                for segment, new_target in zip(chapter_obj.text_segments, polished):
+                for segment, new_target in zip(sub_segs, polished):
                     segment.target = new_target
+                    segment.polished = True
                 # 全部校验通过后才覆写正文（原子写，失败不会留下半成品）。
                 store.save_chapter(chapter_obj)
                 run.write_after(chapter_obj.to_dict())

@@ -414,6 +414,14 @@ class TestOrchestrator(unittest.TestCase):
                 or "润色编辑" in c["messages"][0]["content"]
             ]
             self.assertTrue(polish_calls)
+            translation_requests = [
+                c["messages"][-1]["content"]
+                for c in client.calls
+                if "文学翻译" in c["messages"][0]["content"]
+            ]
+            self.assertGreaterEqual(len(translation_requests), 2)
+            # 下一章上下文必须使用章末润色后的译文，而不是翻译初稿。
+            self.assertIn("润0", translation_requests[1])
 
     def test_inline_polish_skipped_by_default(self):
         with tempfile.TemporaryDirectory() as d:
@@ -433,24 +441,119 @@ class TestOrchestrator(unittest.TestCase):
             ]
             self.assertEqual(len(polish_calls), 0)
 
-    def test_inline_polish_protocol_error_propagates(self):
-        """内联 mutation 不能把畸形润色输出降级为未润色成功。"""
-
-        def handler(messages, tier, json_mode):
-            if "潤色编辑" in messages[0]["content"] or "润色编辑" in messages[0]["content"]:
-                return '{"polished": []}'
-            return routing_handler(messages, tier, json_mode)
+    def test_chapter_polish_pass_defers_failed_subbatch_and_continues(self):
+        """章末潤色遍：子批 PolisherError 不降級為成功——記 polish_deferred、
+        該子批保持 False、其餘子批繼續翻 True，異常不洩漏到章級。"""
 
         with tempfile.TemporaryDirectory() as d:
             cfg = _config(os.path.join(d, "state"))
+            cfg.segment.max_chars_per_batch = 1  # 每段独立子批，便于精确触发单批失败
+            store = RunStore(os.path.join(d, "state", "book"))
+            chapter = Chapter(
+                index=0,
+                title="第一章",
+                segments=[
+                    Segment(index=0, source="FAIL源文甲", target="译文甲", polished=False),
+                    Segment(index=1, source="源文乙", target="译文乙", polished=False),
+                ],
+            )
+
+            class FakePolisher:
+                def rewrite(self, mode, targets, *, sources=None, glossary_terms=None, style=""):
+                    if any("FAIL" in s for s in (sources or [])):
+                        raise PolisherError("polished_mismatch")
+                    return [f"{t}润" for t in targets]
+
+            orch = Orchestrator(cfg, client=FakeClient())
+            orch.polisher = FakePolisher()
+
+            orch._run_chapter_polish_pass(
+                0, store, chapter, chapter.text_segments, [], ""
+            )
+
+            # 失败子批保持 False；成功子批翻 True 且译文被覆写
+            self.assertFalse(chapter.segments[0].polished)
+            self.assertTrue(chapter.segments[1].polished)
+            self.assertEqual(chapter.segments[1].target, "译文乙润")
+            # polish_deferred 事件存在且 reason 正确
+            events = [
+                json.loads(line)
+                for line in Path(store.event_log_path).read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            deferred = [e for e in events if e.get("event") == "polish_deferred"]
+            self.assertEqual(len(deferred), 1)
+            self.assertEqual(deferred[0]["reason"], "polished_mismatch")
+            self.assertEqual(deferred[0]["start_index"], 0)
+            self.assertEqual(deferred[0]["count"], 1)
+
+    def test_translate_without_polish_marks_segments_unpolished(self):
+        """解耦：pipeline.polish=False 時翻譯只產出 polished=False 的譯文。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = False
+            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+            store = orch.run(txt, only_chapter=0)
+
+            chapter = store.load_chapter(0)
+            for s in chapter.text_segments:
+                self.assertTrue(s.target, "译文非空")
+                self.assertFalse(s.polished, "翻譯只產出 polished=False")
+            # chapters JSON 可見：to_dict 含 polished 鍵且為 false
+            for seg in chapter.to_dict()["segments"]:
+                self.assertIn("polished", seg)
+                self.assertIs(seg["polished"], False)
+
+    def test_translate_with_polish_flips_flag_and_persists(self):
+        """pipeline.polish=True 時章末潤色遍成功 → polished=True 且增量落盤。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
             cfg.pipeline.polish = True
-            orch = Orchestrator(cfg, client=FakeClient(handler=handler))
-            batch = [Segment(index=0, source="源文", target=None)]
+            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+            store = orch.run(txt, only_chapter=0)
 
-            with self.assertRaises(PolisherError) as context:
-                orch._process_batch(batch, [], "", "")
+            chapter = store.load_chapter(0)
+            for s in chapter.text_segments:
+                self.assertTrue(s.target, "译文非空")
+                self.assertTrue(s.polished, "潤色遍成功翻 True")
+            # 增量落盤：重新從磁碟載入仍為 True
+            reloaded = store.load_chapter(0)
+            self.assertTrue(
+                all(s.polished for s in reloaded.text_segments),
+                "polished=True 已落盤",
+            )
 
-        self.assertEqual(context.exception.reason, "polished_mismatch")
+    def test_legacy_chapter_without_polished_field_loads_and_skips_polish(self):
+        """舊格式章檔（無 polished 欄位）載入不報錯，潤色遍視為已潤色跳過。"""
+        # 遺留段（polished 缺省 = None）載入不報錯
+        chapter = Chapter.from_dict(
+            {
+                "index": 0,
+                "segments": [{"index": 0, "source": "源文", "target": "译文"}],
+            }
+        )
+        self.assertIsNone(chapter.segments[0].polished)
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state", "book"))
+            orch = Orchestrator(cfg, client=FakeClient())
+            # 潤色遍對 polished is None 的遺留段跳過：不送 LLM、不產生事件
+            orch._run_chapter_polish_pass(
+                0, store, chapter, chapter.text_segments, [], ""
+            )
+            self.assertIsNone(chapter.segments[0].polished)
+            event_path = Path(store.event_log_path)
+            events = [
+                json.loads(line)
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ] if event_path.exists() else []
+            self.assertEqual([e for e in events if e.get("event") == "polish_deferred"], [])
 
     def test_resume_after_partial(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2395,6 +2498,62 @@ class TestStyleAnalysis(unittest.TestCase):
         old = ana.style_brief({"genre": "校园", "tone": "冷峻"})
         self.assertIn("体裁：校园", old)
         self.assertNotIn("句式节奏", old)
+
+    def test_style_brief_content_rating(self):
+        """style_brief 在 genre 块后注入内容分级；缺字段时不产生空行。"""
+        from trans_novel.agents.analyzer import Analyzer
+        from trans_novel.llm.providers.fake import FakeClient as FC
+
+        cfg = _config("state")
+        ana = Analyzer(FC(), cfg)
+        # 含 content_rating：应紧随体裁行，位于既有风格字段之前
+        brief = ana.style_brief(
+            {"genre": "校园", "content_rating": "R-18（性描写）", "tone": "轻快"}
+        )
+        self.assertIn("內容分級：R-18（性描写）", brief)
+        self.assertLess(
+            brief.index("体裁：校园"), brief.index("內容分級：R-18（性描写）")
+        )
+        self.assertLess(
+            brief.index("內容分級：R-18（性描写）"), brief.index("语气文体：轻快")
+        )
+        # 缺 content_rating：不出现分级行，也不产生残留的空行
+        absent = ana.style_brief({"genre": "校园"})
+        self.assertNotIn("內容分級", absent)
+        self.assertNotIn("\n\n\n", absent)
+
+    def test_translate_titles_injects_style_and_adjacent_digests(self):
+        """标题翻译按标题所属章注入风格及 N-1/N/N+1 源文梗概。"""
+        with tempfile.TemporaryDirectory() as directory:
+            txt = os.path.join(directory, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(directory, "state"))
+            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).prepare(txt)
+            store.save_analysis({"genre": "校园", "content_rating": "R-18"})
+            for index, digest in enumerate(("第零章梗概", "第一章梗概")):
+                chapter = store.load_chapter(index)
+                chapter.meta["source_digest"] = digest
+                store.save_chapter(chapter)
+
+            title_users: list[str] = []
+
+            def title_handler(messages, tier, json_mode):
+                if "标题翻译" in messages[0]["content"]:
+                    title_users.append(messages[-1]["content"])
+                    return json.dumps({"titles": ["标题零", "标题一"]}, ensure_ascii=False)
+                return routing_handler(messages, tier, json_mode)
+
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                Orchestrator(cfg, client=FakeClient(handler=title_handler))._translate_titles(store, glossary)
+            finally:
+                glossary.close()
+
+            self.assertEqual(len(title_users), 1)
+            user = title_users[0]
+            self.assertIn("內容分級：R-18", user)
+            self.assertIn("[0] 第0章：第零章梗概\n第1章：第一章梗概", user)
+            self.assertIn("[1] 第0章：第零章梗概\n第1章：第一章梗概", user)
 
 
 class TestGlossaryScope(unittest.TestCase):

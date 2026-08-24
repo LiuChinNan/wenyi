@@ -2045,6 +2045,11 @@ def polish(
             + "（等长契约；expand 段内扩充、drill 段内收紧）"
         ),
     ),
+    full: bool = typer.Option(
+        False,
+        "--full",
+        help="强制全章重润（忽略段级 polished 旗标，对全部段送 LLM）",
+    ),
 ):
     """章节级润色（唯一写回正文的阶段）；只改写指定章译文，不改变段数/index/anchor/source。
 
@@ -2067,7 +2072,7 @@ def polish(
             console=console,
         ) as prog:
             cb = _RichProgressBridge(prog, "准备章节润色…")
-            result = orch.run_polish(input, chapter=chapter, mode=mode, progress=cb)
+            result = orch.run_polish(input, chapter=chapter, mode=mode, full=full, progress=cb)
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
