@@ -14,6 +14,7 @@ import unittest
 
 from trans_novel.agents.polisher import POLISH_MODES, Polisher, PolisherError
 from trans_novel.config import Config
+from trans_novel.llm.errors import EmptyContentError
 from trans_novel.llm.providers.fake import FakeClient
 
 
@@ -521,6 +522,103 @@ class TestPolisherIndexedContract(unittest.TestCase):
         with self.assertRaises(PolisherError):
             p.rewrite("polish", ["甲", "乙"])
         self.assertNotIn(forbidden, events)
+
+
+class TestPolisherEmptyContentHalve(unittest.TestCase):
+    """empty_content（EmptyContentError）砍半重投一次：缩短思考长度，不盲目重投。"""
+
+    def _raise_empty(self, messages, tier, json_mode):
+        raise EmptyContentError(
+            stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+        )
+
+    def test_full_batch_halves_and_succeeds(self):
+        # 17 段全批 EmptyContentError → 拆 8/9 段各重投一次成功（1 + 2 = 3 呼叫）。
+        import re
+
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            i = state["i"]
+            state["i"] += 1
+            if i == 0:
+                raise EmptyContentError(
+                    stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+                )
+            # 从 user 提示词解析编号原文，按半批实际段数回应，验证顺序（左半 + 右半）。
+            targets = re.findall(r"\[\d+\]\s*(\S+)", messages[1]["content"])
+            return _ok_response([f"润色{t}" for t in targets])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        targets = [f"段{i}" for i in range(17)]
+        out = p.rewrite("polish", targets)
+        self.assertEqual(out, [f"润色{target}" for target in targets])  # 左半 + 右半保序
+        self.assertEqual(state["i"], 3)
+
+    def test_half_still_empty_raises_with_cap(self):
+        # 砍半后右半仍空 → 上抛，总呼叫上限 = 3（初投 + 左半成功 + 右半空），不再递归。
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            i = state["i"]
+            state["i"] += 1
+            if i == 0:
+                # 全批空 → 触发砍半
+                raise EmptyContentError(
+                    stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+                )
+            if i == 2:
+                # 右半（第二次递归调用）仍空 → 上抛
+                raise EmptyContentError(
+                    stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+                )
+            # 左半成功
+            return _ok_response(["润色甲"])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(EmptyContentError):
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(state["i"], 3)
+
+    def test_single_segment_raises_without_halving(self):
+        # 单段批无法砍半 → 直接上抛，仅 1 次呼叫。
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            state["i"] += 1
+            raise EmptyContentError(
+                stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+            )
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(EmptyContentError):
+            p.rewrite("polish", ["甲"])
+        self.assertEqual(state["i"], 1)
+
+    def test_empty_content_written_to_run_dir(self):
+        # 空响应须以 reason=="empty_content" 落盘 polish_errors.jsonl（含当时输入）。
+        with tempfile.TemporaryDirectory() as d:
+            client = FakeClient(handler=self._raise_empty)
+            p = Polisher(client, _cfg())
+            p.run_dir = d
+            with self.assertRaises(EmptyContentError):
+                p.rewrite("polish", ["甲", "乙"])
+            log_path = os.path.join(d, "polish_errors.jsonl")
+            self.assertTrue(os.path.exists(log_path))
+            with open(log_path, encoding="utf-8") as fh:
+                lines = [ln for ln in fh.read().splitlines() if ln]
+            # 全批与左半各空一次；每次请求恰落一条，无重复记录。
+            self.assertEqual(len(lines), 2)
+            records = [json.loads(line) for line in lines]
+            rec = records[0]
+            self.assertEqual(rec["reason"], "empty_content")
+            self.assertEqual(rec["expected"], 2)
+            self.assertIn("甲", rec["input"]["user"])
+            self.assertIn("system", rec["input"])
+            self.assertEqual([record["expected"] for record in records], [2, 1])
 
 
 if __name__ == "__main__":

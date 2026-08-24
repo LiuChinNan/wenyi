@@ -313,7 +313,7 @@ class TestProviderRequestKwargs(unittest.TestCase):
         )
         self.assertEqual(
             qwen["extra_body"]["chat_template_kwargs"],
-            {"enable_thinking": True},
+            {"enable_thinking": True, "reasoning_effort": "medium"},
         )
 
     def test_generic_compatible_endpoint_explicitly_disables_reasoning(self):
@@ -506,7 +506,13 @@ class TestOutputTruncationDetection(unittest.TestCase):
         cfg = Config.from_dict({"llm": llm})
         return OpenAICompatibleClient(cfg.llm)
 
-    def _fake_response(self, finish_reason="length", completion_tokens=8192):
+    def _fake_response(
+        self,
+        finish_reason="length",
+        completion_tokens=8192,
+        content='{"a": 1}',
+        reasoning="",
+    ):
         usage = SimpleNamespace(
             prompt_tokens=100,
             completion_tokens=completion_tokens,
@@ -514,7 +520,7 @@ class TestOutputTruncationDetection(unittest.TestCase):
         )
         choice = SimpleNamespace(
             finish_reason=finish_reason,
-            message=SimpleNamespace(content='{"a": 1}'),
+            message=SimpleNamespace(content=content, reasoning=reasoning),
         )
         return SimpleNamespace(choices=[choice], usage=usage)
 
@@ -620,6 +626,88 @@ class TestOutputTruncationDetection(unittest.TestCase):
             )
 
         self.assertEqual(captured["max_tokens"], 100)
+
+
+class TestEmptyContentDetection(unittest.TestCase):
+    """空响应侦测：finish_reason=stop 且 content=\"\" 但 reasoning>0 → 抛 EmptyContentError。"""
+
+    def _client(self, cfg_max_tokens=None):
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleClient,
+        )
+
+        llm = {
+            "provider": "openai-compatible",
+            "base_url": "https://example.test/v1",
+            "tiers": {"strong": {"model": "m"}},
+        }
+        if cfg_max_tokens is not None:
+            llm["max_tokens"] = cfg_max_tokens
+        cfg = Config.from_dict({"llm": llm})
+        return OpenAICompatibleClient(cfg.llm)
+
+    def _fake_response(self, finish_reason="stop", content="", reasoning=""):
+        usage = SimpleNamespace(
+            prompt_tokens=100,
+            completion_tokens=500,
+            total_tokens=600,
+        )
+        choice = SimpleNamespace(
+            finish_reason=finish_reason,
+            message=SimpleNamespace(content=content, reasoning=reasoning),
+        )
+        return SimpleNamespace(choices=[choice], usage=usage)
+
+    def _fake_sdk(self, response):
+        class _Completions:
+            def create(self, **kwargs):
+                return response
+
+        return SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
+
+    def test_empty_content_with_reasoning_raises_and_not_retried(self):
+        from trans_novel.llm.errors import EmptyContentError
+
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content="", reasoning="思考了很多")
+        )
+        calls = {"n": 0}
+        original_create = fake_sdk.chat.completions.create
+
+        def counting_create(**kwargs):
+            calls["n"] += 1
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = counting_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with self.assertRaises(EmptyContentError) as ctx:
+                client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(ctx.exception.reason, "empty_content")
+        self.assertEqual(ctx.exception.reasoning_len, len("思考了很多"))
+        self.assertEqual(calls["n"], 1, "空响应不触发 tenacity 重试")
+
+    def test_empty_content_without_reasoning_returns_empty(self):
+        # content 空且 reasoning 也空 → 不拦，维持原行为（返回空串）。
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content="", reasoning="")
+        )
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, "")
+
+    def test_non_empty_content_with_reasoning_returns_content(self):
+        # 正常路径：content 非空（即使有 reasoning）不受影响。
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content='{"a": 1}', reasoning="思考")
+        )
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, '{"a": 1}')
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from pydantic import BaseModel
 
 from ...config import LLMConfig, TierConfig
 from ..base import LLMClient, Messages
-from ..errors import OutputTruncationError
+from ..errors import EmptyContentError, OutputTruncationError
 from ..retrying import RetryReporter, provider_retry
 from ..tiers import resolve_tier
 from ..usage import (
@@ -277,6 +277,17 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
                 raise OutputTruncationError(
                     stage=stage,
                     tier=tier,
+                    completion_tokens=completion_tokens,
+                )
+            # 空响应（thinking 模型烧尽预算）：finish_reason=stop 但正文为空、
+            # 且确有 reasoning 产出——说明预算被推理耗尽而非正常空答，不能在下游
+            # 被 json_repair 误修成空数组或误报 malformed_json，直接上抛。
+            if finish_reason == "stop" and not content and len(reasoning) > 0:
+                completion_tokens = sample.completion_tokens if sample else 0
+                raise EmptyContentError(
+                    stage=stage,
+                    tier=tier,
+                    reasoning_len=len(reasoning),
                     completion_tokens=completion_tokens,
                 )
             return content

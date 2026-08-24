@@ -16,6 +16,9 @@ PolisherError，绝不静默原样返回当成功。
     MAX_RECOVERY_ROUNDS 轮；仍失败才上抛 abort。
   - invalid_polished_item：i/text 型别错误属协议违例，值不可信，直接上抛以维持
     等长契约（不静默原样返回）。
+  - empty_content（EmptyContentError）：thinking 模型烧尽输出预算、正文为空；
+    原输入重投已证无效且昂贵，故不纠偏，批 >1 段且未砍过 → 对半拆两份各重投
+    一次（缩短思考长度），砍半后仍空或单段则上抛。
 """
 
 from __future__ import annotations
@@ -25,6 +28,7 @@ import json
 import os
 
 from ..glossary.store import GlossaryTerm
+from ..llm.errors import EmptyContentError
 from ..llm.json_parser import JsonParseError, parse_json_loose
 from . import prompts
 from .base import Agent
@@ -233,6 +237,7 @@ class Polisher(Agent):
         style: str,
         depth: int = 0,
         corrective: PolisherError | None = None,
+        empty_splits: int = 0,
     ) -> list[str]:
         """对单个子批执行润色；可自愈的结构化错误走整批纠偏重投（不缩小上下文）。
 
@@ -242,12 +247,40 @@ class Polisher(Agent):
             轮（depth 逐轮 +1）；仍失败才上抛。
           - invalid_polished_item：i/text 型别错误属协议违例，重投改不了值，直接
             上抛以维持等长契约（不静默原样返回）。
+          - empty_content（EmptyContentError）：thinking 模型烧尽预算、正文为空。
+            原输入重投已证无效且昂贵，故不纠偏；批 >1 段且未砍过 → 对半拆两份
+            各重投一次（缩短思考长度，唯一有依據的干預）；单段或已砍过 → 上抛。
         单段批无法再纠偏（无上下文可借），任何结构化错误直接上抛。
         """
         try:
             return self._rewrite_once(
                 mode, targets, sources, glossary_terms, style, corrective=corrective
             )
+        except EmptyContentError:
+            # thinking 模型烧尽预算、正文为空：不纠偏重投（原输入重投已证无效且
+            # 昂贵），批 >1 段且未砍过 → 对半拆两份各重投一次；单段或已砍过 → 上抛。
+            if len(targets) <= 1 or empty_splits >= 1:
+                raise
+            mid = len(targets) // 2
+            left = self._adaptive(
+                mode,
+                targets[:mid],
+                sources[:mid] if sources is not None else None,
+                glossary_terms,
+                style,
+                depth=depth,
+                empty_splits=empty_splits + 1,
+            )
+            right = self._adaptive(
+                mode,
+                targets[mid:],
+                sources[mid:] if sources is not None else None,
+                glossary_terms,
+                style,
+                depth=depth,
+                empty_splits=empty_splits + 1,
+            )
+            return left + right
         except PolisherError as error:
             # 元素真值错误：重投改不了值，硬抛（维持非静默契约）
             if error.reason == "invalid_polished_item":
@@ -318,15 +351,20 @@ class Polisher(Agent):
             ),
             corrective=_corrective_note(corrective, n),
         )
-        text = self.client.complete(
-            [
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            tier="strong",
-            json_mode=True,
-            stage=type(self).__name__,
-        )
+        try:
+            text = self.client.complete(
+                [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": user},
+                ],
+                tier="strong",
+                json_mode=True,
+                stage=type(self).__name__,
+            )
+        except EmptyContentError:
+            # 正文为空（thinking 烧尽预算）：落盘供排查，再上抛由 _adaptive 决定砍半/上抛。
+            self._log_structural_error("empty_content", n, raw="", system=system, user=user)
+            raise
         try:
             data = parse_json_loose(text)
         except JsonParseError:
