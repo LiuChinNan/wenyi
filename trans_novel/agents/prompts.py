@@ -471,16 +471,27 @@ _ANALYZER_ENTITY_FIELDS = (
     '"age": "設定年齡與人類感知外觀年齡", '
     '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
-    '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
-    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表", }, '
+    '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
+    '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "Primary semantic class. Use an OntoNotes 5.0 NER type when the source is a named entity. For non-NER glossary entries, use one of: TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "free string, A concise controlled subtype describing the domain/function of \"type_primary\", e.g. sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
+    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "主要語義類別。當 source 為命名實體時使用 OntoNotes 5.0 NER 類型；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "自由字串，簡潔受控子類型，描述 type_primary 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
+)
+
+# 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
+# 严禁硬編碼具體語言名）。抽出為独立常数，供 _ANALYZER_FILL_RULE 与
+# ANALYZER_CHAPTER_SYSTEM 复用，避免重複定義。
+_ANALYZER_BILINGUAL_POLICY = (
+    "【雙語填寫政策】\n"
+    "1. 所有描述性欄位值（note/age/sexual_*/style_note/各類分析說明等）一律以流利的 $tgt_label 散文書寫，不得夾雜 $src_label 散文。\n"
+    "2. 僅 source 欄位、reading 欄位、以及引用原文的原文語句可使用 $src_label 原文；其餘欄位不得出現以 $src_label 書寫的描述、分析或說明性內容。\n"
+    "3. 禁止以 $src_label 書寫任何描述性、分析性或說明性文字；若某欄位需引用原文，僅引用該原文 token 本身，不得附加 $src_label 散文。"
 )
 
 # 填写规则（verbatim 复用原 ANALYZER_USER 的填写约束；书级与逐章共用）。
 _ANALYZER_FILL_RULE = (
     '请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫"不明"。'
-    "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但其他欄位译名力求自然且符合$tgt_label小说习惯。"
+    + "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但其他欄位译名力求自然且符合$tgt_label小说习惯。\n"
+    + _ANALYZER_BILINGUAL_POLICY
 )
 
 # 书级 ANALYZER（strong tier）——抽样热身，产出全書风格基准 + 角色/术语草稿。
@@ -527,6 +538,7 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
     + "4. 绝对风格键（6 个，短值）：tone/narration/pacing/register/dialogue_style/rhetoric——描述本章**实际呈现**的风格观察（非相对基准的偏差），供书级汇总投票。\n"
     + "术语字段说明：$term_guidance\n"
+    + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS
@@ -559,6 +571,8 @@ MERGE_CHARACTER_SYSTEM = Template(
     + "2. 「不明」/空值视为 absence：若某欄位在抽样或任一章有值，优先保留该有值者，不得以「不明」覆写。\n"
     + "3. 保持 source（原文名）不变；target 以抽样/章节证据一致者为准；gender 非空优先。\n"
     + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）。\n"
+    + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票或既有值為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS
@@ -631,9 +645,12 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）+ conflicts 数组（自由裁决的 key 与理由）。\n"
     + "5. rich 欄位請改為結構化物件：{\"sub_attrs\": {子維度鍵: 值}, \"conflicts\": [{\"dimension\": 維度, \"values\": {值: 票數}, \"evidence_refs\": [章序]}], \"evidence_refs\": [章序]}（舊巢狀寫法亦接受，host 自動包裝）。\n"
     + "6. 矛盾（如 C杯 vs F杯、男胸 vs 女胸、年齡演變）記入 conflicts 並附 evidence_refs，【不得靜態多數刪除少數】；章證據非獨立觀測（同 cheap prompt + 相鄰章重複描述會產生假多數），性別/身體/時間演變欄位禁用靜態多數刪除。\n"
+    + "7. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS
+    + ",\n"
     + '  "conflicts": [{"key": "gender", "reason": "..."}]\n'
     + "}"
 )
@@ -673,6 +690,8 @@ VOTE_MERGE_TERM_SYSTEM = Template(
     + "2. 「不明」/空值视为 absence。\n"
     + "3. 保持 source（canonical 原文词）不变；target 以投票/抽样一致者为准。\n"
     + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
+    + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "地名/组织/术语", "note": "",\n'
