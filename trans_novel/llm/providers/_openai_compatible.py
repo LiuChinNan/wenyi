@@ -201,6 +201,7 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
     ) -> dict[str, Any]:
         """把通用调用转换成 provider 的请求方言。"""
         raise NotImplementedError
@@ -223,6 +224,7 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            tier_name=tier,
         )
         client = self._ensure_client()
 

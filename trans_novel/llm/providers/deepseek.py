@@ -110,6 +110,7 @@ class DeepSeekClient(OpenAICompatibleBaseClient[DeepSeekTierOptions]):
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
     ) -> dict[str, Any]:
         """构造当前 DeepSeek 档位的最终请求参数。"""
         return build_request_kwargs(

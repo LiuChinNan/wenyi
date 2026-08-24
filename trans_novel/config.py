@@ -6,7 +6,29 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+# 採樣參數透傳：僅這些 provider 家族發送 vLLM 擴展欄位（top_k/min_p/
+# repetition_penalty/chat_template）；其餘家族配了擴展鍵 → 啟動 fail fast。
+COMPATIBLE_SAMPLING_FAMILY = {"openai-compatible", "vllm", "ollama"}
+
+# 採樣擴展欄位（非標準 OpenAI，僅兼容家族可透傳）
+_SAMPLING_EXTENDED_KEYS = {"top_k", "min_p", "repetition_penalty"}
+
+
+class SamplingConfig(BaseModel):
+    """採樣參數（可選）；範圍校驗按 vLLM 文檔，未知鍵報錯。"""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    top_k: int | None = Field(default=None, ge=0)
+    min_p: float | None = Field(default=None, ge=0, le=1)
+    presence_penalty: float | None = Field(default=None, ge=-2, le=2)
+    frequency_penalty: float | None = Field(default=None, ge=-2, le=2)
+    repetition_penalty: float | None = Field(default=None, gt=0)
+
 
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
@@ -24,6 +46,28 @@ llm:
   api_key_env: DEEPSEEK_API_KEY
   timeout: 600
   max_retries: 4
+  # ── 採樣參數透傳（可選，僅 openai-compatible / vllm / ollama 家族發送擴展欄位）──
+  # 全域預設；tiers.<tier>.options.sampling 可逐鍵覆蓋同名鍵。
+  # 標準欄位（temperature/top_p/presence_penalty/frequency_penalty）走請求頂層；
+  # 擴展欄位（top_k/min_p/repetition_penalty）走 extra_body。
+  # 範圍：temperature∈[0,2]、top_p∈(0,1]、top_k≥0、min_p∈[0,1]、
+  #       presence_penalty/frequency_penalty∈[-2,2]、repetition_penalty>0。
+  # Qwen3.5-27B 建議（主上提供，模型卡實證）：
+  #   strong（thinking: true）：temperature=1.0 top_p=0.95 top_k=20 min_p=0.0
+  #                            presence_penalty=0.0 repetition_penalty=1.0
+  #   fast（thinking: false）： temperature=0.7 top_p=0.80 top_k=20 min_p=0.0
+  #                            presence_penalty=1.5 repetition_penalty=1.0
+  # 段落複製復發時，升 presence_penalty 是第一調節旋鈕（對卡片基準的刻意偏離，需實測）。
+  # sampling:
+  #   temperature: 1.0
+  #   top_p: 0.95
+  #   top_k: 20
+  #   min_p: 0.0
+  #   presence_penalty: 0.0
+  #   repetition_penalty: 1.0
+  # chat_template: path/to/chat_template.jinja
+  #   # 可選；僅兼容家族透傳。尚未在本機 vLLM 版本驗證每請求 chat_template；
+  #   # 若服務端拒絕，改用服務端 --chat-template 啟動參數。
   tiers:
     strong:
       model: deepseek-v4-pro
@@ -113,6 +157,24 @@ class TierConfig(BaseModel):
 
     model: str | None = None
     options: dict[str, Any] = Field(default_factory=dict)
+    # 採樣參數（可選）：從 options.sampling 抽取並校驗，避免污染 provider 专属
+    # options 模型（其 extra="forbid" 會拒絕未知鍵）。
+    sampling: SamplingConfig | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _extract_sampling(cls, data: Any) -> Any:
+        """把 options.sampling 抽取為獨立欄位，並從 options 移除。"""
+        if isinstance(data, dict):
+            options = data.get("options")
+            if isinstance(options, dict) and "sampling" in options:
+                data = dict(data)
+                options = dict(options)
+                sampling = options.pop("sampling")
+                data["options"] = options
+                if sampling is not None:
+                    data["sampling"] = sampling
+        return data
 
 
 ReasoningStyle = Literal["none", "deepseek", "openai", "openrouter", "qwen"]
@@ -129,9 +191,48 @@ class LLMConfig(BaseModel):
     # max_tokens 优先于此值。
     max_tokens: int | None = Field(default=None, ge=1)
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
+    # 全域採樣參數（可選）；tiers.<tier>.options.sampling 逐鍵覆蓋同名鍵。
+    sampling: SamplingConfig | None = None
+    # chat template 檔案路徑（可選）；僅 openai-compatible / vllm / ollama 家族透傳。
+    chat_template: str | None = None
+    # chat_template 檔案內容快取（啟動時讀入；檔案不存在 → 啟動報錯）。
+    chat_template_content: str | None = None
     # events.jsonl 中 llm_response 是否記錄完整 content/reasoning。
     # 預設 False（僅中繼資料 content_len/reasoning_len）；True = debug 用。
     log_raw_llm_io: bool = False
+
+    @model_validator(mode="after")
+    def _validate_sampling_family_and_chat_template(self) -> "LLMConfig":
+        """家族門禁：擴展欄位/chat_template 僅兼容家族可透傳；chat_template 讀入快取。"""
+        provider = self.provider.strip().lower().replace("_", "-")
+        compatible = provider in COMPATIBLE_SAMPLING_FAMILY
+
+        def _check_extended(sampling: SamplingConfig | None, where: str) -> None:
+            if sampling is None:
+                return
+            present = set(sampling.model_dump(exclude_none=True).keys())
+            bad = present & _SAMPLING_EXTENDED_KEYS
+            if bad and not compatible:
+                raise ValueError(
+                    f"provider={self.provider} 不支援採樣擴展欄位 {sorted(bad)}"
+                    f"（僅 openai-compatible / vllm / ollama 家族可透傳；{where} 請移除）"
+                )
+
+        _check_extended(self.sampling, "llm.sampling")
+        for name, tier in self.tiers.items():
+            _check_extended(tier.sampling, f"llm.tiers.{name}.options.sampling")
+
+        if self.chat_template is not None:
+            if not compatible:
+                raise ValueError(
+                    f"provider={self.provider} 不支援 llm.chat_template"
+                    f"（僅 openai-compatible / vllm / ollama 家族可透傳 chat_template）"
+                )
+            path = Path(self.chat_template)
+            if not path.is_file():
+                raise ValueError(f"llm.chat_template 指向的檔案不存在：{self.chat_template}")
+            self.chat_template_content = path.read_text(encoding="utf-8")
+        return self
 
 
 class SegmentConfig(BaseModel):
@@ -319,6 +420,8 @@ class Config(BaseModel):
             timeout=llm_raw.get("timeout", 600),
             max_retries=llm_raw.get("max_retries", 4),
             max_tokens=llm_raw.get("max_tokens"),
+            sampling=llm_raw.get("sampling"),
+            chat_template=llm_raw.get("chat_template"),
             tiers=tiers,
         )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})

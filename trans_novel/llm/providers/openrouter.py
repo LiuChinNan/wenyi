@@ -77,6 +77,7 @@ class OpenRouterClient(OpenAICompatibleBaseClient[OpenRouterTierOptions]):
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
     ) -> dict[str, Any]:
         """构造当前 OpenRouter 档位的最终请求参数。"""
         return build_request_kwargs(
