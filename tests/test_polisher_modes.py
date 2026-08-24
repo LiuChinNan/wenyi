@@ -45,6 +45,22 @@ def _prompt_n(user: str) -> int:
     return int(m.group(1)) if m else 0
 
 
+def _targets_from_user(user: str) -> list[str]:
+    """从 user 提示词解析编号输入列表（[0] 甲 [1] 乙 → ["甲","乙"]）。
+
+    仅取「对应原文」区块之前的编号段，避免把原文编号也误抓进来。
+    """
+    import re
+
+    head = user.split("【对应原文")[0]
+    return re.findall(r"\[\d+\]\s*(\S+)", head)
+
+
+def _idx_response(pairs: list[dict]) -> str:
+    """构造带索引对象数组的 JSON 响应（pairs 为 [{"i":int,"text":str},…]）。"""
+    return json.dumps({"polished": pairs}, ensure_ascii=False)
+
+
 class TestPolisherModes(unittest.TestCase):
     def test_modes_are_polish_expand_drill(self):
         self.assertEqual(POLISH_MODES, ("polish", "expand", "drill"))
@@ -619,6 +635,166 @@ class TestPolisherEmptyContentHalve(unittest.TestCase):
             self.assertIn("甲", rec["input"]["user"])
             self.assertIn("system", rec["input"])
             self.assertEqual([record["expected"] for record in records], [2, 1])
+
+
+class TestPolisherFloatIndexAndDuplicate(unittest.TestCase):
+    """索引型别宽容 + 伪造分数索引/相邻重复段砍半恢复（2026-08-24 实测案例）。"""
+
+    def test_float_integer_index_accepted(self):
+        # i=10.0 浮点整數值 → 無損轉 int 接受，返回對應 text。
+        targets = [f"段{i}" for i in range(11)]
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [
+                    {"i": float(i) if i == 10 else i, "text": target}
+                    for i, target in enumerate(targets)
+                ]
+            )
+        )
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", targets)
+        self.assertEqual(out, targets)
+
+    def test_fractional_index_halves_and_succeeds(self):
+        # i=10.5 真分數索引 → 批>1 砍半各重投一次成功（1 初投 + 2 半 = 3 呼叫）。
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            i = state["i"]
+            state["i"] += 1
+            if i == 0:
+                return _idx_response(
+                    [{"i": 0, "text": "甲"}, {"i": 10.5, "text": "乙"}]
+                )
+            targets = _targets_from_user(messages[1]["content"])
+            return _ok_response([f"润色{t}" for t in targets])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(state["i"], 3)
+
+    def test_fractional_index_single_segment_raises(self):
+        # 单段批遇分数索引 → 直接上抛（1 次呼叫），不砍半。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response([{"i": 0.5, "text": "甲"}])
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲"])
+        self.assertEqual(ctx.exception.reason, "fractional_polished_index")
+        self.assertEqual(len(client.calls), 1)
+
+    def test_duplicate_adjacent_different_source_halves(self):
+        # 相邻两段 text 相同且原文不同 → duplicate_polished_item，砍半成功。
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            i = state["i"]
+            state["i"] += 1
+            if i == 0:
+                return _idx_response(
+                    [{"i": 0, "text": "X"}, {"i": 1, "text": "X"}]
+                )
+            targets = _targets_from_user(messages[1]["content"])
+            return _ok_response([f"润色{t}" for t in targets])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"], sources=["srcA", "srcB"])
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(state["i"], 3)
+
+    def test_duplicate_adjacent_same_source_not_triggered(self):
+        # 相邻 text 相同但原文也相同 → 合法（小說重複），不觸發，1 次呼叫。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"i": 0, "text": "X"}, {"i": 1, "text": "X"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"], sources=["same", "same"])
+        self.assertEqual(out, ["X", "X"])
+        self.assertEqual(len(client.calls), 1)
+
+    def test_non_adjacent_duplicate_not_triggered(self):
+        # 不相鄰重複（中間隔其他段）→ 不觸發，1 次呼叫。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"i": 0, "text": "X"}, {"i": 1, "text": "Y"}, {"i": 2, "text": "X"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙", "丙"], sources=["a", "b", "c"])
+        self.assertEqual(out, ["X", "Y", "X"])
+        self.assertEqual(len(client.calls), 1)
+
+    def test_duplicate_skipped_when_sources_none(self):
+        # sources is None → 無對齊依據，跳過偵測，1 次呼叫。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"i": 0, "text": "X"}, {"i": 1, "text": "X"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["X", "X"])
+        self.assertEqual(len(client.calls), 1)
+
+    def test_missing_i_still_invalid(self):
+        # 缺 i → 仍 invalid_polished_item 硬拋。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"text": "甲"}, {"i": 1, "text": "乙"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_string_i_still_invalid(self):
+        # i="abc" → 仍 invalid_polished_item 硬拋。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"i": 0, "text": "甲"}, {"i": "abc", "text": "乙"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_boolean_i_still_invalid(self):
+        # bool 是 int 子类，但不是合法 JSON 索引。
+        client = FakeClient(
+            handler=lambda m, t, j: _idx_response(
+                [{"i": True, "text": "甲"}, {"i": 1, "text": "乙"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_fractional_then_empty_content_does_not_split_twice(self):
+        # 分数索引已砍半后，半批 empty_content 直接上抛，不再叠加第二次砍半。
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            state["i"] += 1
+            if state["i"] == 1:
+                return _idx_response([{"i": 0, "text": "甲"}, {"i": 1.5, "text": "乙"}])
+            raise EmptyContentError(
+                stage="Polisher", tier="strong", reasoning_len=100, completion_tokens=50
+            )
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(EmptyContentError):
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(state["i"], 2)
 
 
 if __name__ == "__main__":

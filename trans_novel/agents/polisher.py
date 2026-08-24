@@ -19,6 +19,11 @@ PolisherError，绝不静默原样返回当成功。
   - empty_content（EmptyContentError）：thinking 模型烧尽输出预算、正文为空；
     原输入重投已证无效且昂贵，故不纠偏，批 >1 段且未砍过 → 对半拆两份各重投
     一次（缩短思考长度），砍半后仍空或单段则上抛。
+  - fractional_polished_index（PolisherError）：伪造真分数索引（如 10.5），属段复制
+    漂移；不纠偏重投，批 >1 段且未砍过 → 对半拆两份各重投一次，单段或已砍过则上抛
+    （与 empty_content 共用 empty_splits 上限）。
+  - duplicate_polished_item（PolisherError）：按 i 升序后相邻两段 text 去空白后相同且
+    对应原文不同，属段复制漂移；同样走对半重投一次，单段或已砍过则上抛。
 """
 
 from __future__ import annotations
@@ -228,6 +233,38 @@ class Polisher(Agent):
             # 日志写入失败不得影响润色主流程
             pass
 
+    def _halve_retry(
+        self,
+        mode: str,
+        targets: list[str],
+        sources: list[str] | None,
+        glossary_terms: list[GlossaryTerm] | None,
+        style: str,
+        depth: int,
+        empty_splits: int,
+    ) -> list[str]:
+        """对半拆两份各重投一次（缩短思考长度）；调用方须先确认批 >1 且未砍过。"""
+        mid = len(targets) // 2
+        left = self._adaptive(
+            mode,
+            targets[:mid],
+            sources[:mid] if sources is not None else None,
+            glossary_terms,
+            style,
+            depth=depth,
+            empty_splits=empty_splits + 1,
+        )
+        right = self._adaptive(
+            mode,
+            targets[mid:],
+            sources[mid:] if sources is not None else None,
+            glossary_terms,
+            style,
+            depth=depth,
+            empty_splits=empty_splits + 1,
+        )
+        return left + right
+
     def _adaptive(
         self,
         mode: str,
@@ -250,6 +287,9 @@ class Polisher(Agent):
           - empty_content（EmptyContentError）：thinking 模型烧尽预算、正文为空。
             原输入重投已证无效且昂贵，故不纠偏；批 >1 段且未砍过 → 对半拆两份
             各重投一次（缩短思考长度，唯一有依據的干預）；单段或已砍过 → 上抛。
+          - fractional_polished_index / duplicate_polished_item（PolisherError）：段复制
+            漂移（伪造真分数索引 / 相邻重复段），不纠偏重投；批 >1 段且未砍过 → 对半
+            拆两份各重投一次（与 empty_content 共用 empty_splits 上限）；单段或已砍过 → 上抛。
         单段批无法再纠偏（无上下文可借），任何结构化错误直接上抛。
         """
         try:
@@ -261,30 +301,22 @@ class Polisher(Agent):
             # 昂贵），批 >1 段且未砍过 → 对半拆两份各重投一次；单段或已砍过 → 上抛。
             if len(targets) <= 1 or empty_splits >= 1:
                 raise
-            mid = len(targets) // 2
-            left = self._adaptive(
-                mode,
-                targets[:mid],
-                sources[:mid] if sources is not None else None,
-                glossary_terms,
-                style,
-                depth=depth,
-                empty_splits=empty_splits + 1,
+            return self._halve_retry(
+                mode, targets, sources, glossary_terms, style, depth, empty_splits
             )
-            right = self._adaptive(
-                mode,
-                targets[mid:],
-                sources[mid:] if sources is not None else None,
-                glossary_terms,
-                style,
-                depth=depth,
-                empty_splits=empty_splits + 1,
-            )
-            return left + right
         except PolisherError as error:
-            # 元素真值错误：重投改不了值，硬抛（维持非静默契约）
+            # 元素真值错误（型别违例）：重投改不了值，硬抛（维持非静默契约）
             if error.reason == "invalid_polished_item":
                 raise
+            # 段复制漂移（伪造分数索引 / 相邻重复段）：不纠偏重投（原输入重投已证
+            # 无效），批 >1 段且未砍过 → 对半拆两份各重投一次；单段或已砍过 → 上抛。
+            # 与 empty_content 共用 empty_splits 上限（每子批最多砍半一次）。
+            if error.reason in ("fractional_polished_index", "duplicate_polished_item"):
+                if len(targets) <= 1 or empty_splits >= 1:
+                    raise
+                return self._halve_retry(
+                    mode, targets, sources, glossary_terms, style, depth, empty_splits
+                )
             # 已到单段仍不符契约 → 真正的模型失败，无法再纠偏，上抛
             if len(targets) <= 1:
                 raise
@@ -400,8 +432,22 @@ class Polisher(Agent):
                     "invalid_polished_item", detail=f"第 {idx} 项缺 i", got=items, raw=text
                 )
             i = item["i"]
+            # 整數浮點寬容：JSON 數字無 int/float 語義區分，10.0 無損轉 int 接受
+            if isinstance(i, float) and i.is_integer():
+                i = int(i)
             # bool 是 int 子类，须显式排除，避免 True/False 被当索引
             if not isinstance(i, int) or isinstance(i, bool):
+                # 真分數索引（如 10.5）屬段複製漂移，可砍半恢復，不硬拋
+                if isinstance(i, float):
+                    self._log_structural_error(
+                        "fractional_polished_index", n, got=items, raw=text, index=idx,
+                        system=system, user=user,
+                    )
+                    raise PolisherError(
+                        "fractional_polished_index",
+                        detail=f"第 {idx} 项 i 非整数（真分数）：{i!r}",
+                        got=items, raw=text,
+                    )
                 self._log_structural_error(
                     "invalid_polished_item", n, got=items, raw=text, index=idx,
                     system=system, user=user,
@@ -468,6 +514,24 @@ class Polisher(Agent):
             )
         # 通过：按 i 升序排序返回 text 列表（乱序自动重排，不需重投）
         parsed.sort(key=lambda kv: kv[0])
+        # 相鄰重複段偵測（嚴格定義）：按 i 升序後，相鄰兩項 text 去空白後相同，
+        # 且對應輸入原文不同（sources[k] != sources[k-1]）→ 段複製漂移，砍半恢復。
+        # 原文相同（小說合法重複）/ 不相鄰重複 / sources 缺失 → 不觸發。
+        if sources is not None:
+            for k in range(1, len(parsed)):
+                if (
+                    parsed[k][1].strip() == parsed[k - 1][1].strip()
+                    and sources[k] != sources[k - 1]
+                ):
+                    self._log_structural_error(
+                        "duplicate_polished_item", n, got=items, raw=text, index=k,
+                        system=system, user=user,
+                    )
+                    raise PolisherError(
+                        "duplicate_polished_item",
+                        detail=f"相邻段 {k - 1} 与 {k} 文本相同但原文不同",
+                        got=items, raw=text,
+                    )
         return [t for _, t in parsed]
 
 
