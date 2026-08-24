@@ -375,3 +375,25 @@ child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts
 ### Status
 
 [OK] **Completed**
+
+
+## Session 18: 潤色索引輸出契約 + 恢復路徑重構
+
+**Date**: 2026-08-24
+**Task**: 潤色索引輸出契約 + 恢復路徑重構
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+實證定位 empty_polished_item 根因（模型合併相鄰段後補空串湊數）；polisher 輸出契約改帶索引對象 {"i","text"}，缺/重索引結構可測、亂序本地重排；刪除拆半恢復改整批糾偏重投真實2輪（修 depth 名實不符 bug）；oracle 對抗審查 + trellis-check 抓出越界索引漏網並修；1134 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dda4477` | (see git log) |
+| `8bfd865` | (see git log) |
+
+### Status
+
+[OK] **Completed**

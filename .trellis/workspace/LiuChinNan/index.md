@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 17
-- **Last Active**: 2026-08-23
+- **Total Sessions**: 18
+- **Last Active**: 2026-08-24
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~377 | Active |
+| `journal-1.md` | ~399 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 18 | 2026-08-24 | 潤色索引輸出契約 + 恢復路徑重構 | `dda4477`, `8bfd865` | `feat-v0.4.1` |
 | 17 | 2026-08-23 | rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復 | `a5fb665`, `517fcd6`, `40eaec8`, `d285f1c` | `feat-v0.4.1` |
 | 16 | 2026-08-23 | 将语用翻译准则并入相关 prompt + 身份就地替换 | `dd42b9c`, `f588117`, `f402e46` | `feat-v0.4.1` |
 | 15 | 2026-08-17 | lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一 | `963d530`, `ea6cb53` | `feat-v0.4.1` |
