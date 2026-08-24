@@ -408,6 +408,8 @@ class Orchestrator:
     def _bind_llm_events(self, store: RunStore) -> None:
         """把 provider 重试事件实时写入当前书籍的追加式事件日志。"""
         self.client.set_event_sink(store.log_event)
+        # 让润色 Agent 知道书籍状态目录，以便把失败时的完整模型输出落盘排查。
+        self.polisher.run_dir = store.run_dir
 
     def _punctuation_enabled(self) -> bool:
         """判断当前目标语言是否应启用中文标点规范化。"""
@@ -4664,6 +4666,7 @@ class Orchestrator:
         digest。任何错误在覆写前抛出：stage 标 failed、正文未写、快照即回滚源。
         """
         store = self._locate_existing_store(input_path, progress=progress)
+        self.polisher.run_dir = store.run_dir
         with store.lock():
             manifest = store.load_manifest()
             self._apply_language(manifest.get("source_lang") or self.config.source_lang)

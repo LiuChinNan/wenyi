@@ -8,6 +8,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unittest
 
 from trans_novel.agents.polisher import POLISH_MODES, Polisher, PolisherError
@@ -205,6 +207,48 @@ class TestPolisherStrictContract(unittest.TestCase):
         with self.assertRaises(PolisherError) as ctx:
             p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_polish_mismatch_recovered_by_split(self):
+        # 新契约（D9 扩展）：整批段数不符先纠偏重投，失败且批>1 时拆半自愈。
+        # 模拟首次少返回一段（off-by-one）→ 拆半后各段返回正确长度 → 拼接等长。
+        calls: list[int] = []
+
+        def handler(messages, tier, json_mode):
+            user = messages[-1]["content"]
+            n = _prompt_n(user)
+            calls.append(n)
+            if n > 1:
+                return _ok_response(["只有一段"])  # 段数不符
+            return _ok_response([f"润色{i}" for i in range(n)])
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(len(out), 2)  # 拆半后拼接等长
+        self.assertTrue(all(isinstance(x, str) and x for x in out))
+        self.assertGreater(len(calls), 1)  # 触发拆半
+
+    def test_structural_error_written_to_run_dir(self):
+        # 结构化失败时，完整模型输出（不截断）应持久化到 <run_dir>/polish_errors.jsonl
+        with tempfile.TemporaryDirectory() as d:
+            client = FakeClient(handler=lambda m, t, j: _ok_response([]))  # 持续 mismatch
+            p = Polisher(client, _cfg())
+            p.run_dir = d
+            with self.assertRaises(PolisherError):
+                p.rewrite("polish", ["甲", "乙"])
+            log_path = os.path.join(d, "polish_errors.jsonl")
+            self.assertTrue(os.path.exists(log_path))
+            with open(log_path, encoding="utf-8") as fh:
+                lines = [ln for ln in fh.read().splitlines() if ln]
+            self.assertTrue(lines)  # 至少一条记录
+            rec = json.loads(lines[0])
+            self.assertEqual(rec["reason"], "polished_mismatch")
+            self.assertEqual(rec["expected"], 2)
+            self.assertEqual(rec["got"], [])  # 完整内容（未截断），便于事后排查
+            # 当时发送给模型的输入（含编号译文/原文）也应完整落盘
+            self.assertIn("input", rec)
+            self.assertIn("甲", rec["input"]["user"])
+            self.assertIn("system", rec["input"])
 
     def test_polish_malformed_json_raises(self):
         client = FakeClient(handler=lambda m, t, j: "")

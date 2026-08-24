@@ -273,7 +273,8 @@ class TestRunPolish(unittest.TestCase):
             store = _seed_book(d)
 
             def mismatch_handler(messages, tier, json_mode):
-                return json.dumps({"polished": ["只有一段"]}, ensure_ascii=False)
+                # 始终返回空数组：任何段数都不符 → 拆半到单段仍失败 → 上抛
+                return json.dumps({"polished": []}, ensure_ascii=False)
 
             cfg = _cfg(os.path.join(d, "state"))
             orch = Orchestrator(cfg, client=FakeClient(handler=mismatch_handler))

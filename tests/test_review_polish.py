@@ -327,13 +327,35 @@ class TestPolisher(unittest.TestCase):
         self.assertEqual(out, ["润色甲", "润色乙"])
         self.assertEqual(client.calls[-1]["tier"], "strong")
 
-    def test_polish_mismatch_raises(self):
+    def test_polish_mismatch_recovered_by_split(self):
+        # 新契约（D9 扩展）：整批段数不符先纠偏重投，失败且批>1 时拆半自愈。
+        # 模拟首次少返回一段 → 拆半后各段返回正确长度 → 拼接等长、不抛异常。
+        calls: list[int] = []
+
+        def handler(messages, tier, json_mode):
+            user = messages[-1]["content"]
+            m = re.search(r"共\s*(\d+)\s*段", user)
+            n = int(m.group(1)) if m else 0
+            calls.append(n)
+            if n > 1:
+                return json.dumps({"polished": ["只有一段"]}, ensure_ascii=False)
+            return json.dumps(
+                {"polished": [f"p{i}" for i in range(n)]}, ensure_ascii=False
+            )
+
+        p = Polisher(FakeClient(handler=handler), _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(len(out), 2)  # 拆半后拼接等长
+        self.assertGreater(len(calls), 1)  # 触发拆半
+
+    def test_polish_single_segment_mismatch_raises(self):
+        # 单段仍不符契约 → 真正模型失败，无法再拆，上抛（非静默回退）。
         client = FakeClient(
-            handler=lambda m, t, j: json.dumps({"polished": ["只有一段"]}, ensure_ascii=False)
+            handler=lambda m, t, j: json.dumps({"polished": []}, ensure_ascii=False)
         )
         p = Polisher(client, _cfg())
         with self.assertRaisesRegex(PolisherError, "polished_mismatch"):
-            p.rewrite("polish", ["甲", "乙"])
+            p.rewrite("polish", ["甲"])
 
 
 class TestBackTranslator(unittest.TestCase):
