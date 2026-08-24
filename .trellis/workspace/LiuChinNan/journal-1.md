@@ -397,3 +397,29 @@ child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: 潤色契約強化三部曲 + 採樣配置透傳
+
+**Date**: 2026-08-25
+**Task**: 潤色契約強化三部曲 + 採樣配置透傳
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+①索引輸出契約({"i","text"})：缺/重索引結構可測、亂序本地重排，刪拆半改整批糾偏2輪。②empty_content 偵測：Qwen thinking 燒盡預算 content=0/stop 不再誤報 malformed_json，polisher 砍半重投一次。③float 整數索引寬容 + 分數索引/相鄰重複段(原文對齊)砍半恢復。④llm.sampling 配置透傳 vLLM：七參數範圍校驗、tier 逐鍵覆蓋、OpenAI 標準/vLLM 擴展分路、家族門禁 fail-fast；Qwen3.5 模型卡建議值入註釋。全程 oracle 對抗審查 + trellis-check 質檢，1167 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9201937` | (see git log) |
+| `f5f20ab` | (see git log) |
+| `64cb723` | (see git log) |
+| `62865d6` | (see git log) |
+| `3f80cfa` | (see git log) |
+| `f50d1b3` | (see git log) |
+
+### Status
+
+[OK] **Completed**
