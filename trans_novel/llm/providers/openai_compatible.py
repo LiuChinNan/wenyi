@@ -82,9 +82,19 @@ def build_request_kwargs(
     tier_sampling: SamplingConfig | None = None,
     global_sampling: SamplingConfig | None = None,
     chat_template_content: str | None = None,
+    schema: dict[str, Any] | None = None,
+    supports_json_schema: bool = False,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """按配置的思考方言组装通用兼容端点请求参数。"""
-    kwargs = base_request_kwargs(tier_config.model, messages, json_mode=json_mode)
+    kwargs = base_request_kwargs(
+        tier_config.model,
+        messages,
+        json_mode=json_mode,
+        schema=schema,
+        supports_json_schema=supports_json_schema,
+        stage=stage,
+    )
     reasoning_kwargs, extra_body = _reasoning_body(
         tier_config.options,
         reasoning_style,
@@ -144,6 +154,8 @@ class OpenAICompatibleClient(OpenAICompatibleBaseClient[OpenAICompatibleTierOpti
         json_mode: bool,
         max_tokens: int | None,
         tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """构造当前兼容端点档位的最终请求参数。"""
         tier_sampling = None
@@ -158,4 +170,7 @@ class OpenAICompatibleClient(OpenAICompatibleBaseClient[OpenAICompatibleTierOpti
             tier_sampling=tier_sampling,
             global_sampling=self.cfg.sampling,
             chat_template_content=self.cfg.chat_template_content,
+            schema=schema,
+            supports_json_schema=self.supports_json_schema,
+            stage=stage,
         )

@@ -32,11 +32,13 @@ class Agent:
         key: str | None = None,
         default: Any = _RAISE,
         max_tokens: int | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> Any:
         """system/user → complete_json。
 
         异常时返回 default（未给 default 则照常抛出，如 Translator 交由重试逻辑处理）。
         key 给出时：结果为 dict 取 data[key]（缺失回退）；结果为非空 list 直接用；否则回退。
+        schema 给出时透传给 complete_json 做结构约束。
         """
         try:
             data = self.client.complete_json(
@@ -47,6 +49,7 @@ class Agent:
                 tier=tier,
                 max_tokens=max_tokens,
                 stage=type(self).__name__,
+                schema=schema,
             )
         except Exception:
             if default is _RAISE:

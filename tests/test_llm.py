@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import unittest
 from types import SimpleNamespace
@@ -962,9 +963,7 @@ class TestSamplingConfigPassthrough(unittest.TestCase):
 
         tier = ResolvedTier(
             model="m",
-            options=OpenAICompatibleTierOptions(
-                thinking=True, reasoning_effort="high"
-            ),
+            options=OpenAICompatibleTierOptions(thinking=True, reasoning_effort="high"),
         )
         kwargs = build_request_kwargs(
             tier,
@@ -1006,24 +1005,155 @@ class TestSamplingConfigPassthrough(unittest.TestCase):
         class _Completions:
             def create(self, **kwargs):
                 captured.update(kwargs)
-                usage = SimpleNamespace(
-                    prompt_tokens=1, completion_tokens=1, total_tokens=2
-                )
+                usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2)
                 choice = SimpleNamespace(
                     finish_reason="stop",
                     message=SimpleNamespace(content="ok", reasoning=""),
                 )
                 return SimpleNamespace(choices=[choice], usage=usage)
 
-        fake_sdk = SimpleNamespace(
-            chat=SimpleNamespace(completions=_Completions())
-        )
+        fake_sdk = SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
         with patch.object(client, "_ensure_client", return_value=fake_sdk):
             client.complete([{"role": "user", "content": "x"}], tier="strong")
 
         self.assertEqual(captured["temperature"], 0.7)  # tier 覆盖
         self.assertEqual(captured["top_p"], 0.95)  # 来自全域
         self.assertEqual(captured["extra_body"]["top_k"], 20)
+
+
+class TestStructuredOutputSchema(unittest.TestCase):
+    """JSON Schema 结构化输出：provider 能力分级与透传。"""
+
+    messages = [{"role": "user", "content": "x"}]
+    schema = {
+        "type": "object",
+        "properties": {"result": {"type": "string"}},
+        "required": ["result"],
+    }
+
+    def test_vllm_supports_schema_uses_json_schema_response_format(self):
+        from trans_novel.config import LLMConfig, TierConfig
+        from trans_novel.llm.providers.vllm import VLLMClient
+
+        client = VLLMClient(
+            LLMConfig(
+                provider="vllm",
+                tiers={"strong": TierConfig(model="m")},
+            )
+        )
+        kwargs = client._build_request_kwargs(
+            client.tiers["strong"],
+            self.messages,
+            json_mode=True,
+            max_tokens=None,
+            schema=self.schema,
+            stage="Translator",
+        )
+        self.assertEqual(
+            kwargs["response_format"],
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "Translator", "schema": self.schema},
+            },
+        )
+        # json_schema 分支不发 json_object，也不改 messages。
+        self.assertNotIn("json", kwargs["messages"][0]["content"].lower())
+
+    def test_openai_supports_schema_uses_json_schema_response_format(self):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.openai import (
+            OpenAITierOptions,
+            build_request_kwargs,
+        )
+
+        tier = ResolvedTier(model="m", options=OpenAITierOptions())
+        kwargs = build_request_kwargs(
+            tier, self.messages, json_mode=True, schema=self.schema, stage="Reviewer"
+        )
+        self.assertEqual(
+            kwargs["response_format"],
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "Reviewer", "schema": self.schema},
+            },
+        )
+
+    def test_deepseek_unsupported_schema_downgrades_to_json_object_with_prompt(self):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.deepseek import (
+            DeepSeekTierOptions,
+            build_request_kwargs,
+        )
+
+        tier = ResolvedTier(model="m", options=DeepSeekTierOptions(thinking=False))
+        with self.assertLogs(
+            "trans_novel.llm.providers._openai_compatible", level="WARNING"
+        ) as logs:
+            kwargs = build_request_kwargs(tier, self.messages, json_mode=True, schema=self.schema)
+        self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+        # schema 摘要被注入到 system/user 指令中。
+        blob = json.dumps(self.schema, ensure_ascii=False)
+        self.assertIn(blob, kwargs["messages"][0]["content"])
+        self.assertIn("schema", kwargs["messages"][0]["content"])
+        self.assertIn("已降级", logs.output[0])
+
+    def test_no_schema_request_body_identical_regardless_of_support(self):
+        from trans_novel.llm.providers._openai_compatible import base_request_kwargs
+
+        without = base_request_kwargs("m", self.messages, json_mode=True)
+        with_support = base_request_kwargs(
+            "m",
+            self.messages,
+            json_mode=True,
+            supports_json_schema=True,
+        )
+        self.assertEqual(without, with_support)
+        self.assertEqual(
+            without,
+            {
+                "model": "m",
+                "messages": [
+                    {"role": "system", "content": "Output must be valid json."},
+                    {"role": "user", "content": "x\n\nOutput must be valid json."},
+                ],
+                "stream": False,
+                "response_format": {"type": "json_object"},
+            },
+        )
+
+    def test_fake_client_records_schema(self):
+        client = FakeClient()
+        client.complete(self.messages, tier="strong", json_mode=True, schema=self.schema)
+        self.assertEqual(client.calls[0]["schema"], self.schema)
+        self.assertTrue(client.calls[0]["json_mode"])
+
+    def test_fake_client_schema_implicitly_enables_json_mode(self):
+        client = FakeClient(handler=lambda _messages, _tier, json_mode: "[]" if json_mode else "")
+
+        self.assertEqual(client.complete_json(self.messages, schema=self.schema), [])
+        self.assertTrue(client.calls[0]["json_mode"])
+
+
+class TestAgentAskJsonSchemaPassthrough(unittest.TestCase):
+    """Agent._ask_json 将 schema 透传给 complete_json。"""
+
+    def test_ask_json_passes_schema_to_client(self):
+        from trans_novel.agents.base import Agent
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.fake import FakeClient
+
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "m"}}},
+                "source_lang": "ja",
+                "target_lang": "zh",
+            }
+        )
+        fake = FakeClient()
+        agent = Agent(fake, cfg)
+        schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+        agent._ask_json("sys", "usr", tier="strong", schema=schema)
+        self.assertEqual(fake.calls[0]["schema"], schema)
 
 
 if __name__ == "__main__":

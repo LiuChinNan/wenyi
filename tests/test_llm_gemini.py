@@ -260,6 +260,49 @@ def test_gemini_client_json_mode():
     assert config_arg.get("response_mime_type") == "application/json"
 
 
+def test_gemini_client_schema_maps_to_response_schema():
+    """schema 给出时映射到 GenerateContentConfig.response_schema。"""
+    cfg = LLMConfig(
+        provider="gemini",
+        api_key_env="TEST_GEMINI_KEY",
+        tiers={"strong": TierConfig(model="gemini-3.6-flash")},
+    )
+
+    mock_client_instance = MagicMock()
+    mock_response = SimpleNamespace(
+        text='{"result": "ok"}',
+        candidates=[SimpleNamespace(finish_reason="STOP")],
+        usage_metadata=None,
+    )
+    mock_client_instance.models.generate_content.return_value = mock_response
+
+    client = GeminiClient(cfg)
+    client._client = mock_client_instance
+
+    schema = {
+        "type": "object",
+        "properties": {"result": {"type": "string"}},
+        "required": ["result"],
+    }
+    client.complete(
+        [{"role": "user", "content": "return json"}],
+        json_mode=True,
+        schema=schema,
+    )
+
+    config_arg = mock_client_instance.models.generate_content.call_args.kwargs["config"]
+    assert config_arg.get("response_mime_type") == "application/json"
+    assert config_arg.get("response_schema") == schema
+
+    # complete_json 也应透传 schema。
+    client.complete_json(
+        [{"role": "user", "content": "return json"}],
+        schema=schema,
+    )
+    config_arg2 = mock_client_instance.models.generate_content.call_args.kwargs["config"]
+    assert config_arg2.get("response_schema") == schema
+
+
 def test_gemini_client_global_max_tokens_fallback():
     """全局 llm.max_tokens 在显式值缺省时生效（显式值仍优先）。"""
     cfg = LLMConfig(

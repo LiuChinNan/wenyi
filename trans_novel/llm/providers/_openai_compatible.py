@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import dataclasses
+import json
+import logging
 import os
 import threading
 from abc import abstractmethod
@@ -25,6 +27,7 @@ from ..usage import (
 
 OptionsT = TypeVar("OptionsT", bound=BaseModel)
 _JSON_MODE_INSTRUCTION = "Output must be valid json."
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -64,19 +67,56 @@ def base_request_kwargs(
     messages: Messages,
     *,
     json_mode: bool,
+    schema: dict[str, Any] | None = None,
+    supports_json_schema: bool = False,
+    stage: str | None = None,
 ) -> dict[str, Any]:
-    """构造 Chat Completions 基础参数，并为 JSON 模式补充明确指令。"""
+    """构造 Chat Completions 基础参数，并为 JSON 模式补充明确指令。
+
+    schema 分支：
+    - 支持 json_schema 的 provider（supports_json_schema=True）→ 发
+      response_format={"type":"json_schema",...} 做文法级约束；
+    - 不支持但有 schema → 维持 json_object，并把 schema 摘要注入 prompt 指令
+      （降级路径，记一次 warning）；
+    - 无 schema → 与旧行为逐字节等价。
+    """
     request_messages = messages
     if json_mode:
+        # 支持 schema 的 provider：以 json_schema response_format 强制结构。
+        if schema is not None and supports_json_schema:
+            return {
+                "model": model,
+                "messages": request_messages,
+                "stream": False,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": {
+                        "name": stage or "response",
+                        "schema": schema,
+                    },
+                },
+            }
+        # 不支持 schema 或未取得 schema：维持 json_object，并在需要时把
+        # schema 摘要注入 prompt 指令（降级路径）。
+        instruction = _JSON_MODE_INSTRUCTION
+        if schema is not None:
+            schema_text = json.dumps(schema, ensure_ascii=False)
+            instruction = (
+                f"{_JSON_MODE_INSTRUCTION}\n\n"
+                f"Output must be valid json conforming to this schema: {schema_text}"
+            )
+            _LOGGER.warning(
+                "provider 不支持 json_schema 结构约束，已降级为 json_object + prompt 注入 schema"
+            )
         request_messages = [dict(message) for message in messages]
         for message in request_messages:
             if message.get("role") == "system":
-                message["content"] = f"{message.get('content', '')}\n\n{_JSON_MODE_INSTRUCTION}"
+                message["content"] = f"{message.get('content', '')}\n\n{instruction}"
                 break
         else:
             request_messages.insert(
                 0,
-                {"role": "system", "content": _JSON_MODE_INSTRUCTION},
+                {"role": "system", "content": instruction},
             )
         # 有些中转/网关只校验 user 角色内容（例如转发到 Responses API 的
         # text.format 校验只看 input 里的用户内容），只在 system 里提到
@@ -85,7 +125,7 @@ def base_request_kwargs(
             if message.get("role") == "user":
                 content = str(message.get("content", ""))
                 if "json" not in content.lower():
-                    message["content"] = f"{content}\n\n{_JSON_MODE_INSTRUCTION}"
+                    message["content"] = f"{content}\n\n{instruction}"
                 break
     kwargs: dict[str, Any] = {
         "model": model,
@@ -133,6 +173,10 @@ def normalize_openai_usage(usage: Any) -> UsageSample | None:
 
 class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
     """所有 OpenAI Chat Completions 兼容 provider 的共用客户端。"""
+
+    # 是否支持 response_format={"type":"json_schema"} 文法级结构约束。
+    # 子类（vLLM / OpenAI 官方）覆写为 True；其余兼容端点默认降级。
+    supports_json_schema: bool = False
 
     def __init__(
         self,
@@ -202,6 +246,8 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         json_mode: bool,
         max_tokens: int | None,
         tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """把通用调用转换成 provider 的请求方言。"""
         raise NotImplementedError
@@ -214,17 +260,24 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         json_mode: bool = False,
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> str:
-        """按指定档位调用兼容接口，自动重试并记录标准化用量。"""
+        """按指定档位调用兼容接口，自动重试并记录标准化用量。
+
+        schema 给出时隐式开启 json_mode（见 base.py 契约）。
+        """
         tier_config = resolve_tier(self.tiers, tier)
         # 显式传入优先；否则回落全局默认（None 保持服务端默认）。
         max_tokens = max_tokens or self.cfg.max_tokens
+        json_mode = json_mode or schema is not None
         kwargs = self._build_request_kwargs(
             tier_config,
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
             tier_name=tier,
+            stage=stage,
+            schema=schema,
         )
         client = self._ensure_client()
 
@@ -249,9 +302,11 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
             # 把完整原始响应落到事件日志（events.jsonl），便于离线排查
             # 少项/截断问题。thinking 内容在 reasoning 字段，与 content 分开，
             # 这里一并记录，避免下游只拿到解析后的 items 而丢失原始证据。
-            reasoning = getattr(message, "reasoning", None) or getattr(
-                message, "reasoning_content", None
-            ) or ""
+            reasoning = (
+                getattr(message, "reasoning", None)
+                or getattr(message, "reasoning_content", None)
+                or ""
+            )
             event_data = {
                 "stage": stage,
                 "tier": tier,

@@ -36,9 +36,18 @@ def build_request_kwargs(
     *,
     json_mode: bool = False,
     max_tokens: int | None = None,
+    schema: dict[str, Any] | None = None,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """构造 OpenAI 请求，并使用 max_completion_tokens 限制输出。"""
-    kwargs = base_request_kwargs(tier_config.model, messages, json_mode=json_mode)
+    kwargs = base_request_kwargs(
+        tier_config.model,
+        messages,
+        json_mode=json_mode,
+        schema=schema,
+        supports_json_schema=True,
+        stage=stage,
+    )
     kwargs["reasoning_effort"] = (
         tier_config.options.reasoning_effort if tier_config.options.thinking else "none"
     )
@@ -52,6 +61,9 @@ def build_request_kwargs(
 
 
 class OpenAIClient(OpenAICompatibleBaseClient[OpenAITierOptions]):
+    # OpenAI 官方端点支持 json_schema 文法级结构约束。
+    supports_json_schema = True
+
     def __init__(self, cfg: LLMConfig):
         """校验 OpenAI 专属档位选项并初始化官方端点客户端。"""
         tiers = resolve_provider_tiers(
@@ -75,6 +87,8 @@ class OpenAIClient(OpenAICompatibleBaseClient[OpenAITierOptions]):
         json_mode: bool,
         max_tokens: int | None,
         tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """构造当前 OpenAI 档位的最终请求参数。"""
         return build_request_kwargs(
@@ -82,4 +96,6 @@ class OpenAIClient(OpenAICompatibleBaseClient[OpenAITierOptions]):
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            schema=schema,
+            stage=stage,
         )

@@ -95,6 +95,7 @@ class MeteredFakeClient(FakeClient):
         json_mode=False,
         max_tokens=None,
         stage=None,
+        schema=None,
     ):
         self.usage.record(
             tier,
@@ -112,6 +113,7 @@ class MeteredFakeClient(FakeClient):
             json_mode=json_mode,
             max_tokens=max_tokens,
             stage=stage,
+            schema=schema,
         )
 
 

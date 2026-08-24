@@ -66,9 +66,17 @@ def build_request_kwargs(
     *,
     json_mode: bool = False,
     max_tokens: int | None = None,
+    schema: dict[str, Any] | None = None,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """把通用调用参数转换成 DeepSeek 的思考模式请求方言。"""
-    kwargs = base_request_kwargs(tier_config.model, messages, json_mode=json_mode)
+    kwargs = base_request_kwargs(
+        tier_config.model,
+        messages,
+        json_mode=json_mode,
+        schema=schema,
+        stage=stage,
+    )
     extra_body: dict[str, Any] = {
         "thinking": {"type": "enabled" if tier_config.options.thinking else "disabled"}
     }
@@ -111,6 +119,8 @@ class DeepSeekClient(OpenAICompatibleBaseClient[DeepSeekTierOptions]):
         json_mode: bool,
         max_tokens: int | None,
         tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """构造当前 DeepSeek 档位的最终请求参数。"""
         return build_request_kwargs(
@@ -118,4 +128,6 @@ class DeepSeekClient(OpenAICompatibleBaseClient[DeepSeekTierOptions]):
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            schema=schema,
+            stage=stage,
         )

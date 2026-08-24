@@ -208,8 +208,14 @@ class GeminiClient(LLMClient):
         json_mode: bool = False,
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> str:
-        """调用 Gemini 模型并支持重试、JSON 模式与用量归因。"""
+        """调用 Gemini 模型并支持重试、JSON 模式与用量归因。
+
+        schema 给出时隐式开启 json_mode，并映射到 GenerateContentConfig
+        的 response_schema（仅支持 OpenAPI 子集，minItems/maxItems 等不保证，
+         由调用方负责给出兼容 schema）。
+        """
         tier_config: ResolvedTier[GeminiTierOptions] = resolve_tier(self.tiers, tier)
         client = self._ensure_client()
 
@@ -220,8 +226,11 @@ class GeminiClient(LLMClient):
         if system_instruction:
             config_kwargs["system_instruction"] = system_instruction
 
+        json_mode = json_mode or schema is not None
         if json_mode:
             config_kwargs["response_mime_type"] = "application/json"
+            if schema is not None:
+                config_kwargs["response_schema"] = schema
 
         # max_output_tokens 处理：显式传入 → 全局默认 → tier 配置 → 服务端默认
         effective_max_tokens = (
@@ -306,6 +315,7 @@ class GeminiClient(LLMClient):
         tier: str = "strong",
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> Any:
         """请求 Gemini 输出 JSON 并使用 parse_json_loose 容错解析。"""
         text = self.complete(
@@ -314,5 +324,6 @@ class GeminiClient(LLMClient):
             json_mode=True,
             max_tokens=max_tokens,
             stage=stage,
+            schema=schema,
         )
         return parse_json_loose(text)
