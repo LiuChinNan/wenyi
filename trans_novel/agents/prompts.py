@@ -335,7 +335,7 @@ POLISHER_SYSTEM = Template("""\
 语用保真（见下）：润色只提升流畅度与文学表现，不得稀释原文语域、人物声音与语用/文学效果（双关、暧昧、反讽、反转须保留）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
-仅输出 JSON：{"polished":["第0段","第1段",...]}，且須嚴格對齊輸出段數与输入段数必須相符，禁止增加或減少段數。\
+仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，其中 i 为 0 至段数-1 的整数、text 为非空白字符串；索引必须恰为 0..n-1 一一对应，禁止增加、减少、合併或重排任何一段。\
 """)
 
 POLISHER_USER = Template("""\
@@ -350,7 +350,7 @@ $numbered_target
 
 $numbered_source
 $corrective
-输出 JSON：{"polished":[...]}，长度恰为 $n，且須嚴格對齊輸出段數与输入段  数必須相符，禁止增加或減少段數。\
+输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增加、减少、合併或重排任何一段。\
 """)
 
 POLISHER_EXPAND_SYSTEM = Template("""\
@@ -373,7 +373,7 @@ POLISHER_EXPAND_SYSTEM = Template("""\
 语用保真（见下）：扩写须保持原意主线与语用/文学效果，不得丢失人物声音、双关、暧昧、反讽、反转；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
-仅输出 JSON：{"polished":["第0段","第1段",...]}，輸出個數与输入段数相等。\
+仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
 
 POLISHER_EXPAND_USER = Template("""\
@@ -388,7 +388,7 @@ $numbered_target
 
 $numbered_source
 $corrective
-请沿风格指南与术语方向扩写以上每一段，段内多層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
+请沿风格指南与术语方向扩写以上每一段，段内多層次用換行符 \\n 分隔；输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增删合併。\
 """)
 
 POLISHER_DRILL_SYSTEM = Template("""\
@@ -401,7 +401,7 @@ POLISHER_DRILL_SYSTEM = Template("""\
 语用保真（见下）：精简只砍冗余，不得丢失原意、人物声音与语用/文学效果（双关、暧昧、反讽、反转须保留）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
-仅输出 JSON：{"polished":["第0段","第1段",...]}，輸出個數与输入段数相等。\
+仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
 
 POLISHER_DRILL_USER = Template("""\
@@ -416,11 +416,12 @@ $numbered_target
 
 $numbered_source
 $corrective
-请以剃刀式原則精简以上每一段，段内既有層次用換行符 \\n 分隔；输出 JSON：{"polished":[...]}，长度恰为 $n。\
+请以剃刀式原則精简以上每一段，段内既有層次用換行符 \\n 分隔；输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增删合併。\
 """)
 
 TITLE_TRANSLATOR_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯，現在正進行$src_label小说的标题翻译。使用第一性原則、對抗性審查、思維鍊推理來把【章节标题与目录项】逐条翻译为$tgt_label：
+【风格简报】供把握命名语域与称呼习惯；【相邻章摘要】与待译标题一一对应、供判断标题所指场景，二者均为可选上下文，不参与条数统计，亦不改变等长数组约束。
 1. 输入依次为各章标题或额外目录项标题（带编号），不包含书名。
 2. 必须输出等长的$tgt_label数组（数量与输入条数严格相等），顺序一一对应。
 3. 严格遵守【专有名词对照表】的固定译法（人名/地名/术语全书一致）。
@@ -435,6 +436,12 @@ $ja_pragmatic
 """)
 
 TITLE_TRANSLATOR_USER = Template("""\
+【风格简报】（供把握命名语域与称呼习惯）
+$style
+
+【相邻章摘要】（与待译标题一一对应，提供场景上下文）
+$digests
+
 【专有名词对照表】
 $glossary
 
@@ -465,7 +472,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_excitation_cues": "角色的身體敏感帶有哪些，受了哪些刺激，例如: visual∕ auditory∕ tactile∕ olfactory∕ gustatory∕ thermal∕ proprioceptive∕ interoceptive∕ spatial∕ social∕ relational∕ cognitive∕ symbolic∕ status∕ contextual∕ other 的哪些刺激？各在角色的身上哪處發生? 刺激為什麼有效？效果是哪些？肉體反應是哪些?", '
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
     '"sexual_desire_and_arousal": { "spontaneous_desire": "Whether and how desire appears before immediate stimulation.", "responsive_desire": "Whether and how desire emerges after contextual, relational, emotional, or sensory activation.", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "How the character consciously experiences or recognizes sexual arousal.", "physiological_sexual_arousal": "How bodily sexual arousal is represented independently of conscious desire.", }, '
-    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿: E/F CUP; 碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表", }, '
+    '"illustrate_reference": { "hair": "length: long, texture: voluminous waves, color: blonde, finish: smooth and shiny", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表", }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
     '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "Primary semantic class. Use an OntoNotes 5.0 NER type when the source is a named entity. For non-NER glossary entries, use one of: TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "free string, A concise controlled subtype describing the domain/function of \"type_primary\", e.g. sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
 )
@@ -473,7 +480,7 @@ _ANALYZER_ENTITY_FIELDS = (
 # 填写规则（verbatim 复用原 ANALYZER_USER 的填写约束；书级与逐章共用）。
 _ANALYZER_FILL_RULE = (
     '请分析并输出上述 JSON，並嚴格以流利的 $tgt_label 填寫值，每一欄都要填，但無法分析可以寫"不明"。'
-    "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但译名力求自然且符合$tgt_label小说习惯。"
+    "人名、地名、专有名词尽量找全，原名與原讀音必須嚴格符合 $src_label 來源，但其他欄位译名力求自然且符合$tgt_label小说习惯。"
 )
 
 # 书级 ANALYZER（strong tier）——抽样热身，产出全書风格基准 + 角色/术语草稿。
@@ -759,6 +766,9 @@ GLOSSARY_EXTRACTOR_USER = Template("""\
 【已有对照表（参考，尽量沿用其译法）】
 $glossary
 
+【书级风格简报】（供把握全书语域与称呼习惯，未提供时为空）
+$style
+
 $nlp_annotations【原文（$src_label）】
 $source
 
@@ -985,6 +995,9 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
     kwargs.setdefault("nlp_annotations", "")
     kwargs.setdefault("ner_instruction", NER_REFINE_DISABLED)
+    # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
+    kwargs.setdefault("style", "")
+    kwargs.setdefault("digests", "")
     return tmpl.safe_substitute(**kwargs)
 
 

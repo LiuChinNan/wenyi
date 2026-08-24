@@ -1,7 +1,7 @@
-"""polish / expand / drill 模式测试（离线）：等长契约 + PolisherError 上抛。
+"""polish / expand / drill 模式测试（离线）：索引输出契约 + PolisherError 上抛。
 
-三种模式都是严格 mutation 契约：结构化错误（JSON 不可解析 / 数量不符 /
-元素非字符串 / 空白元素）上抛 PolisherError，绝不静默原样返回。
+三种模式都是严格 mutation 契约：结构化错误（JSON 不可解析 / 索引不符 /
+索引对象或 text 类型不符 / 空白元素）上抛 PolisherError，绝不静默原样返回。
 唯一执行体是 rewrite(mode, ...)；调用方以 mode 区分行为。
 """
 
@@ -29,8 +29,11 @@ def _cfg():
     )
 
 
-def _ok_response(items, key="polished"):
-    return json.dumps({key: items}, ensure_ascii=False)
+def _ok_response(texts, key="polished"):
+    return json.dumps(
+        {key: [{"i": i, "text": t} for i, t in enumerate(texts)]},
+        ensure_ascii=False,
+    )
 
 
 def _prompt_n(user: str) -> int:
@@ -142,7 +145,7 @@ class TestPolisherExpand(unittest.TestCase):
         self.assertEqual(len(client.calls), 0)
 
     def test_expand_mismatch_raises(self):
-        # 模型对任何输入都返回错误段数（空数组）→ 拆半到单段仍失败 → 上抛 mismatch
+        # 模型对任何输入都返回空数组 → 整批纠偏两轮后仍失败 → 上抛 mismatch
         client = FakeClient(handler=lambda m, t, j: _ok_response([]))
         p = Polisher(client, _cfg())
         with self.assertRaises(PolisherError) as ctx:
@@ -208,25 +211,25 @@ class TestPolisherStrictContract(unittest.TestCase):
             p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(ctx.exception.reason, "polished_mismatch")
 
-    def test_polish_mismatch_recovered_by_split(self):
-        # 新契约（D9 扩展）：整批段数不符先纠偏重投，失败且批>1 时拆半自愈。
-        # 模拟首次少返回一段（off-by-one）→ 拆半后各段返回正确长度 → 拼接等长。
-        calls: list[int] = []
+    def test_polish_mismatch_recovered_by_corrective_retry(self):
+        # 索引缺漏（段合并/漂移的结构性痕迹）→ 整批纠偏重投自愈，不拆半。
+        # 模拟首次缺索引 1（off-by-one）→ 纠偏重投返回完整索引 → 等长。
+        responses = [
+            _ok_response(["润色甲"]),  # 缺索引 1
+            _ok_response(["润色甲", "润色乙"]),
+        ]
+        state = {"i": 0}
 
         def handler(messages, tier, json_mode):
-            user = messages[-1]["content"]
-            n = _prompt_n(user)
-            calls.append(n)
-            if n > 1:
-                return _ok_response(["只有一段"])  # 段数不符
-            return _ok_response([f"润色{i}" for i in range(n)])
+            i = state["i"]
+            state["i"] += 1
+            return responses[i]
 
         client = FakeClient(handler=handler)
         p = Polisher(client, _cfg())
         out = p.rewrite("polish", ["甲", "乙"])
-        self.assertEqual(len(out), 2)  # 拆半后拼接等长
-        self.assertTrue(all(isinstance(x, str) and x for x in out))
-        self.assertGreater(len(calls), 1)  # 触发拆半
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(state["i"], 2)  # 一次初投 + 一次纠偏重投，未拆半
 
     def test_structural_error_written_to_run_dir(self):
         # 结构化失败时，完整模型输出（不截断）应持久化到 <run_dir>/polish_errors.jsonl
@@ -281,22 +284,59 @@ class TestPolisherStrictContract(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, "invalid_polished_item")
 
     def test_empty_item_raises(self):
-        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", ""]))
+        def handler(messages, tier, json_mode):
+            # 按请求段数回应，确保每轮均因空白 text 失败而非索引不符。
+            n = _prompt_n(messages[1]["content"])
+            return _ok_response(["文本", ""] if n >= 2 else [""])
+
+        client = FakeClient(handler=handler)
         p = Polisher(client, _cfg())
         with self.assertRaises(PolisherError) as ctx:
             p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(ctx.exception.reason, "empty_polished_item")
 
     def test_whitespace_only_item_raises(self):
-        client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", "   "]))
+        def handler(messages, tier, json_mode):
+            n = _prompt_n(messages[1]["content"])
+            return _ok_response(["文本", "   "] if n >= 2 else ["   "])
+
+        client = FakeClient(handler=handler)
         p = Polisher(client, _cfg())
         with self.assertRaises(PolisherError) as ctx:
             p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(ctx.exception.reason, "empty_polished_item")
 
+    def test_empty_item_recovered_via_corrective_retry(self):
+        # 实测失败模式（2026-08-24 polish_errors.jsonl）：模型合并相邻段后补空串
+        # 凑数 → empty_polished_item；纠偏重投后应自愈，而非直接上抛。
+        responses = [
+            _ok_response(["润色甲乙", ""]),  # 首投：段 [0]+[1] 合并、尾部补空
+            _ok_response(["润色甲", "润色乙"]),  # 纠偏重投：恢复正常
+        ]
+        state = {"i": 0}
+
+        def handler(messages, tier, json_mode):
+            i = state["i"]
+            state["i"] += 1
+            return responses[i]
+
+        client = FakeClient(handler=handler)
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(state["i"], 2)  # 恰好一次纠偏重投，未拆半
+
+    def test_empty_item_single_segment_still_raises(self):
+        # 单段批不纠偏，空白 text 直接上抛以维持非静默契约。
+        client = FakeClient(handler=lambda m, t, j: _ok_response([""]))
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲"])
+        self.assertEqual(ctx.exception.reason, "empty_polished_item")
+
 
 class TestPolisherChunkingAndRetry(unittest.TestCase):
-    """D8 分包 + D9 拆半重试：大批次按 2/3 预算分包，mismatch 拆半自愈。"""
+    """D8 分包 + 整批纠偏重投：大批次按 2/3 预算分包，不拆半。"""
 
     def _cfg(self, max_chars_per_batch=1800):
         return Config.from_dict(
@@ -311,7 +351,7 @@ class TestPolisherChunkingAndRetry(unittest.TestCase):
         )
 
     def test_small_batch_single_call(self):
-        # 源字符 ≤ 2/3 预算 → 单次调用，不触发分包/拆半
+        # 源字符 ≤ 2/3 预算 → 单次调用，不触发分包或纠偏。
         client = FakeClient(handler=lambda m, t, j: _ok_response(["润色甲", "润色乙"]))
         p = Polisher(client, self._cfg())
         out = p.rewrite("polish", ["甲", "乙"])
@@ -335,27 +375,25 @@ class TestPolisherChunkingAndRetry(unittest.TestCase):
         self.assertEqual(len(out), len(targets))
         self.assertGreater(len(client.calls), 1)  # 触发分包
 
-    def test_chunk_split_retry_on_malformed_json(self):
-        # D9 拆半重试仅对 malformed_json（解析失败）自愈：整批返回非法 JSON
-        # → 拆半重试成功 → 拼接等长；数量不符（polished_mismatch）按等长契约
-        # 直接上抛（见模块 docstring「数量不符 → 上抛 PolisherError」）。
-        calls = []
+    def test_malformed_json_recovered_by_corrective_retry(self):
+        # malformed_json 走整批纠偏重投自愈（不拆半）：首次返回非法 JSON，
+        # 纠偏重投返回合法完整 JSON → 等长。
+        responses = [
+            "这不是合法 JSON",
+            _ok_response(["润色甲", "润色乙"]),
+        ]
+        state = {"i": 0}
 
         def handler(messages, tier, json_mode):
-            user = messages[-1]["content"]
-            n = _prompt_n(user)
-            calls.append(n)
-            # 首次（n>1）返回非法 JSON，拆半后（n==1）返回正确
-            if n > 1:
-                return "这不是合法 JSON"
-            return _ok_response(["润色甲"])
+            i = state["i"]
+            state["i"] += 1
+            return responses[i]
 
         client = FakeClient(handler=handler)
         p = Polisher(client, self._cfg())
         out = p.rewrite("polish", ["甲", "乙"])
-        self.assertEqual(out, ["润色甲", "润色甲"])  # 拆半后两段各自返回
-        self.assertGreater(len(calls), 1)  # 触发拆半
-        self.assertEqual(calls[0], 2)  # 首次整批 n=2
+        self.assertEqual(out, ["润色甲", "润色乙"])
+        self.assertEqual(state["i"], 2)  # 一次初投 + 一次纠偏重投，未拆半
 
     def test_single_segment_mismatch_still_raises(self):
         # 单段仍 mismatch（空数组）→ 上抛，不无限递归
@@ -366,12 +404,123 @@ class TestPolisherChunkingAndRetry(unittest.TestCase):
         self.assertEqual(ctx.exception.reason, "polished_mismatch")
 
     def test_invalid_item_not_split_raises_directly(self):
-        # invalid/empty 元素质量错误不拆半，直接上抛（reason 保持原样）
+        # invalid 元素质量错误不纠偏，直接上抛（reason 保持原样）
         client = FakeClient(handler=lambda m, t, j: _ok_response(["文本", 123]))
         p = Polisher(client, self._cfg())
         with self.assertRaises(PolisherError) as ctx:
             p.rewrite("polish", ["甲", "乙"])
         self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+
+class TestPolisherIndexedContract(unittest.TestCase):
+    """带索引对象契约（2026-08-24）：{"polished":[{"i":int,"text":str},…]}。"""
+
+    def _idx(self, pairs):
+        return json.dumps({"polished": pairs}, ensure_ascii=False)
+
+    def test_out_of_order_auto_resort(self):
+        # 模型乱序返回 {i:1},{i:0} → 本地按 i 升序重排，0 次额外呼叫
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": 1, "text": "乙"}, {"i": 0, "text": "甲"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        out = p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(out, ["甲", "乙"])
+        self.assertEqual(len(client.calls), 1)  # 无额外重投
+
+    def test_missing_index_raises_mismatch(self):
+        client = FakeClient(handler=lambda m, t, j: _ok_response(["甲"]))  # 缺 i=1
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_duplicate_index_raises_mismatch(self):
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": 0, "text": "甲"}, {"i": 0, "text": "甲"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_out_of_range_index_raises_mismatch(self):
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": 0, "text": "甲"}, {"i": 2, "text": "乙"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "polished_mismatch")
+
+    def test_non_integer_i_raises_invalid(self):
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": "0", "text": "甲"}, {"i": 1, "text": "乙"}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_missing_text_raises_invalid(self):
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx([{"i": 0}, {"i": 1, "text": "乙"}])
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "invalid_polished_item")
+
+    def test_empty_text_retries_up_to_max_rounds(self):
+        # 模型持续返回空白 text → 初投 + 2 次纠偏 = 3 次呼叫后上抛（MAX_RECOVERY_ROUNDS=2）
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": 0, "text": "甲"}, {"i": 1, "text": ""}]
+            )
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertEqual(ctx.exception.reason, "empty_polished_item")
+        self.assertEqual(len(client.calls), 3)
+
+    def test_single_segment_failure_raises_without_retry(self):
+        # 单段批无法纠偏（无上下文可借），任何结构化错误直接上抛
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx([{"i": 0, "text": ""}])
+        )
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError) as ctx:
+            p.rewrite("polish", ["甲"])
+        self.assertEqual(ctx.exception.reason, "empty_polished_item")
+        self.assertEqual(len(client.calls), 1)
+
+    def test_no_chunk_split_event_emitted(self):
+        # 触发纠偏重投路径，断言全程不产生拆半事件（事件名由拼接构造，避免源码字面命中）
+        forbidden = "polish_" + "chunk_split"
+        events: list[str] = []
+
+        def sink(event, **data):
+            events.append(event)
+
+        client = FakeClient(
+            handler=lambda m, t, j: self._idx(
+                [{"i": 0, "text": "甲"}, {"i": 1, "text": ""}]
+            )
+        )
+        client.set_event_sink(sink)
+        p = Polisher(client, _cfg())
+        with self.assertRaises(PolisherError):
+            p.rewrite("polish", ["甲", "乙"])
+        self.assertNotIn(forbidden, events)
 
 
 if __name__ == "__main__":

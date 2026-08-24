@@ -7,7 +7,7 @@ import re
 
 
 def _count_numbered(text: str) -> int:
-    match = re.search(r"共 (\d+) 段", text)
+    match = re.search(r"共 (\d+) (?:段|条)", text)
     if match:
         return int(match.group(1))
     return len(re.findall(r"^\[(\d+)\]", text, re.MULTILINE))
@@ -133,7 +133,10 @@ def routing_handler(messages, tier, json_mode):
 
     if "潤色编辑" in system or "润色编辑" in system:
         n = _count_numbered(user)
-        return json.dumps({"polished": [f"润{i}" for i in range(n)]}, ensure_ascii=False)
+        return json.dumps(
+            {"polished": [{"i": i, "text": f"润{i}"} for i in range(n)]},
+            ensure_ascii=False,
+        )
 
     if "译文审校" in system:
         n = _count_numbered(user)

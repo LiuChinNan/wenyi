@@ -2,15 +2,20 @@
 
 在审校通过的直译稿上做中文文学性二次加工：不增删信息、保持段数不变。
 polish / expand / drill 三种模式共用同一个严格等长 mutation 契约：结构化输出
-错误（JSON 不可解析 / 数量不符 / 元素非字符串 / 空元素）一律上抛 PolisherError，
-绝不静默原样返回当成功。
+错误（JSON 不可解析 / 索引对象缺失或重复 / 元素非字符串 / 空元素）一律上抛
+PolisherError，绝不静默原样返回当成功。
 
-恢复策略（推翻旧版「拆半无法修复 mismatch」的空想假设——项目 D8 已证明小批次
-段数更稳定，故 mismatch 同样可经缩小输入自愈）：
-  - malformed_json / polished_mismatch：先整批「纠偏重投」（把应返回段数明确回灌
-    模型，常自愈 off-by-one），失败且批 >1 段时对半递归；单段仍失败才上抛。
-  - invalid_polished_item / empty_polished_item：元素质量错误，重投/拆半均改不了
-    值，直接上抛以维持等长契约（不静默原样返回）。
+输出契约（2026-08-24 由纯数组改为带索引对象数组）：模型须返回
+  {"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},…]}
+其中 i 为 0..n-1 的整数、text 为非空白字符串；索引集合必须恰为 {0..n-1}
+（缺/重皆拒）。乱序返回由本地按 i 升序重排，不需重投。
+
+恢复策略（主上定案：不缩小批次上下文）：
+  - malformed_json / polished_mismatch / empty_polished_item：先整批「纠偏重投」
+    （把失败原因与应返回形状回灌模型，常自愈 off-by-one / 段合并位移），最多
+    MAX_RECOVERY_ROUNDS 轮；仍失败才上抛 abort。
+  - invalid_polished_item：i/text 型别错误属协议违例，值不可信，直接上抛以维持
+    等长契约（不静默原样返回）。
 """
 
 from __future__ import annotations
@@ -27,23 +32,25 @@ from .base import Agent
 #: 章节级润色支持的三种模式；CLI --mode 与 Orchestrator 共用此常量。
 POLISH_MODES = ("polish", "expand", "drill")
 
-#: 整批纠偏重投上限：同一子批在拆半前最多重投几次（防无限重试）。
+#: 整批纠偏重投上限：同一子批最多重投几轮（防无限重试；不缩小上下文）。
 MAX_RECOVERY_ROUNDS = 2
 
 
 def _corrective_note(error: PolisherError | None, n: int) -> str:
-    """构造「纠偏重投」提示段：把失败原因、应返回段数、以及模型实际返回的内容回灌。"""
+    """构造「纠偏重投」提示段：把失败原因、应返回形状、以及模型实际返回的内容回灌。"""
     if error is None:
         return ""
     lines = ["\n【纠偏重投】上一次输出未满足等长契约（" + error.reason + "）。"]
+    if error.detail:
+        lines.append(f"具体问题：{error.detail}。")
     if error.got is not None:
         excerpt = json.dumps(error.got, ensure_ascii=False)
         if len(excerpt) > 2000:
             excerpt = excerpt[:2000] + "…(截断)"
         got_len = len(error.got) if isinstance(error.got, list) else "非列表"
         lines.append(
-            f"你实际返回了 {got_len} 项（应为 {n} 项）。你的输出如下，请逐段比对上方"
-            f"编号输入，补全/拆分/修正使得恰好 {n} 项：\n{excerpt}"
+            f"你实际返回了 {got_len} 项（应为 {n} 项，索引恰为 0..{n - 1}）。"
+            f"你的输出如下，请逐段比对上方编号输入，修正使得索引恰为 0..{n - 1}：\n{excerpt}"
         )
     elif error.raw:
         excerpt = error.raw
@@ -51,10 +58,11 @@ def _corrective_note(error: PolisherError | None, n: int) -> str:
             excerpt = excerpt[:2000] + "…(截断)"
         lines.append(
             f"你上次的输出无法解析为合法 JSON。原始输出（前 2000 字）如下，请只输出"
-            f"合法 JSON，形如 {{\"polished\":[...]}}：\n{excerpt}"
+            f"合法 JSON，形如 {{\"polished\":[{{\"i\":0,\"text\":\"…\"}},…]}}：\n{excerpt}"
         )
     lines.append(
-        f"修正后重新输出完整 JSON：polished 数组长度必须恰好为 {n}，"
+        f"修正后重新输出完整 JSON：polished 必须是对象数组，每项含整数 \"i\"（恰为"
+        f" 0..{n - 1}，不得缺漏或重复）与字符串 \"text\"（非空白），"
         "与上方输入段一一对应，不得合并、拆分或遗漏任何一段。\n"
     )
     return "\n".join(lines)
@@ -103,9 +111,10 @@ class Polisher(Agent):
         逐子批润色后按序拼接，降低单批段数——thinking 模式下模型对大批次等长
         JSON 输出不稳定（偶发多/少项），小批次更稳。**不新增 config**。
 
-        拆半重试（D9）：子批结构化失败（PolisherError）且批 >1 段时对半递归重试，
-        单段仍失败才上抛。任何结构化错误（JSON 不可解析 / 数量不符 / 元素非
-        字符串 / 空白元素）→ PolisherError（snake_case 错误码），不静默原样返回。
+        恢复（见模块 docstring）：子批结构化失败（PolisherError）走整批纠偏重投，
+        最多 MAX_RECOVERY_ROUNDS 轮，不缩小上下文；单段仍失败才上抛。任何结构化
+        错误（JSON 不可解析 / 索引缺失或重复 / 元素非字符串 / 空白元素）→
+        PolisherError（snake_case 错误码），不静默原样返回。
         """
         if mode not in POLISH_MODES:
             raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
@@ -223,37 +232,45 @@ class Polisher(Agent):
         glossary_terms: list[GlossaryTerm] | None,
         style: str,
         depth: int = 0,
+        corrective: PolisherError | None = None,
     ) -> list[str]:
-        """对单个子批执行润色；可自愈的结构化错误先整批纠偏重投、再拆半递归。
+        """对单个子批执行润色；可自愈的结构化错误走整批纠偏重投（不缩小上下文）。
 
         恢复分级（见模块 docstring）：
-          - malformed_json / polished_mismatch：先整批纠偏重投（廉价，常自愈
-            off-by-one），失败且批 >1 段时对半递归；单段仍失败才上抛。
-          - invalid_polished_item / empty_polished_item：元素质量错误，重投/拆半
-            均无法修复，直接上抛以维持等长契约（不静默原样返回）。
+          - malformed_json / polished_mismatch / empty_polished_item：先整批纠偏
+            重投（廉价，常自愈 off-by-one / 段合并位移），最多 MAX_RECOVERY_ROUNDS
+            轮（depth 逐轮 +1）；仍失败才上抛。
+          - invalid_polished_item：i/text 型别错误属协议违例，重投改不了值，直接
+            上抛以维持等长契约（不静默原样返回）。
+        单段批无法再纠偏（无上下文可借），任何结构化错误直接上抛。
         """
         try:
-            return self._rewrite_once(mode, targets, sources, glossary_terms, style)
+            return self._rewrite_once(
+                mode, targets, sources, glossary_terms, style, corrective=corrective
+            )
         except PolisherError as error:
-            # 元素质量错误：重投与拆半都改不了值，硬抛（维持非静默契约）
-            if error.reason in ("invalid_polished_item", "empty_polished_item"):
+            # 元素真值错误：重投改不了值，硬抛（维持非静默契约）
+            if error.reason == "invalid_polished_item":
                 raise
-            # 已到单段仍不符契约 → 真正的模型失败，无法再拆，上抛
+            # 已到单段仍不符契约 → 真正的模型失败，无法再纠偏，上抛
             if len(targets) <= 1:
                 raise
-            # 1) 整批纠偏重投（廉价优先）：把失败原因与实际返回内容回灌，常能自愈
+            # 整批纠偏重投（廉价优先）：把失败原因与实际返回内容回灌，常能自愈；
+            # 递归传 depth+1，使 MAX_RECOVERY_ROUNDS 真正生效（每节点初投+最多
+            # 2 次纠偏 = 3 次呼叫）。仍失败则落到下方硬抛。
             if depth < MAX_RECOVERY_ROUNDS:
                 try:
-                    recovered = self._rewrite_once(
+                    recovered = self._adaptive(
                         mode,
                         targets,
                         sources,
                         glossary_terms,
                         style,
+                        depth=depth + 1,
                         corrective=error,
                     )
                 except PolisherError:
-                    pass  # 落到拆半
+                    pass  # 仍失败 → 下方硬抛
                 else:
                     self.client._emit_event(
                         "polish_recovered",
@@ -262,32 +279,7 @@ class Polisher(Agent):
                         count=len(targets),
                     )
                     return recovered
-            # 2) 拆半递归：规模是大批次段数漂移主因，缩小后更稳定（见 D8）
-            mid = len(targets) // 2
-            self.client._emit_event(
-                "polish_chunk_split",
-                count=len(targets),
-                left_count=mid,
-                right_count=len(targets) - mid,
-                reason=error.reason,
-            )
-            left = self._adaptive(
-                mode,
-                targets[:mid],
-                sources[:mid] if sources is not None else None,
-                glossary_terms,
-                style,
-                depth=0,
-            )
-            right = self._adaptive(
-                mode,
-                targets[mid:],
-                sources[mid:] if sources is not None else None,
-                glossary_terms,
-                style,
-                depth=0,
-            )
-            return left + right
+            raise
 
     def _rewrite_once(
         self,
@@ -298,10 +290,10 @@ class Polisher(Agent):
         style: str,
         corrective: PolisherError | None = None,
     ) -> list[str]:
-        """对单个子批执行一次润色并校验等长契约，返回译文列表。
+        """对单个子批执行一次润色并校验带索引对象契约，返回按 i 升序的译文列表。
 
         corrective 非 None 时表示这是一次「纠偏重投」：把上一次的失败原因与应
-        返回段数明确回灌给模型，常能自愈 off-by-one 这类段数漂移。
+        返回形状明确回灌给模型，常能自愈 off-by-one / 段合并位移。
         """
         n = len(targets)
         # 模板命名：polish → polisher_system/user；expand/drill → polisher_<mode>_system/user
@@ -341,36 +333,104 @@ class Polisher(Agent):
             self._log_structural_error("malformed_json", n, raw=text, system=system, user=user)
             raise PolisherError("malformed_json", raw=text) from None
         items = data.get("polished") if isinstance(data, dict) else data
-        # 一次校验通过全部契约：等长 + 元素必须为字符串 + 去空白后非空。
+        # 带索引对象契约：polished 必须是对象数组，每项含整数 i 与字符串 text。
         # 不做 str() 强转——null/0 等非法元素直接报错，防止把正文写坏。
         if not isinstance(items, list):
             self._log_structural_error(
                 "polished_mismatch", n, got=items, raw=text, system=system, user=user
             )
             raise PolisherError(
-                "polished_mismatch", detail="items 非 list", got=items, raw=text
+                "polished_mismatch", detail="polished 非 list", got=items, raw=text
             )
-        if len(items) != n:
-            self._log_structural_error(
-                "polished_mismatch", n, got=items, raw=text, system=system, user=user
-            )
-            raise PolisherError(
-                "polished_mismatch", detail=f"items={len(items)}, n={n}", got=items, raw=text
-            )
+        parsed: list[tuple[int, str]] = []
+        seen: list[int] = []
         for idx, item in enumerate(items):
-            if not isinstance(item, str):
+            if not isinstance(item, dict):
                 self._log_structural_error(
                     "invalid_polished_item", n, got=items, raw=text, index=idx,
                     system=system, user=user,
                 )
-                raise PolisherError("invalid_polished_item", got=items, raw=text)
-            if not item.strip():
+                raise PolisherError(
+                    "invalid_polished_item", detail=f"第 {idx} 项非对象", got=items, raw=text
+                )
+            if "i" not in item:
                 self._log_structural_error(
-                    "empty_polished_item", n, got=items, raw=text, index=idx,
+                    "invalid_polished_item", n, got=items, raw=text, index=idx,
                     system=system, user=user,
                 )
-                raise PolisherError("empty_polished_item", got=items, raw=text)
-        return list(items)
+                raise PolisherError(
+                    "invalid_polished_item", detail=f"第 {idx} 项缺 i", got=items, raw=text
+                )
+            i = item["i"]
+            # bool 是 int 子类，须显式排除，避免 True/False 被当索引
+            if not isinstance(i, int) or isinstance(i, bool):
+                self._log_structural_error(
+                    "invalid_polished_item", n, got=items, raw=text, index=idx,
+                    system=system, user=user,
+                )
+                raise PolisherError(
+                    "invalid_polished_item",
+                    detail=f"第 {idx} 项 i 非整数：{i!r}",
+                    got=items, raw=text,
+                )
+            if "text" not in item:
+                self._log_structural_error(
+                    "invalid_polished_item", n, got=items, raw=text, index=idx,
+                    system=system, user=user,
+                )
+                raise PolisherError(
+                    "invalid_polished_item", detail=f"第 {idx} 项(i={i})缺 text",
+                    got=items, raw=text,
+                )
+            text_val = item["text"]
+            if not isinstance(text_val, str):
+                self._log_structural_error(
+                    "invalid_polished_item", n, got=items, raw=text, index=idx,
+                    system=system, user=user,
+                )
+                raise PolisherError(
+                    "invalid_polished_item",
+                    detail=f"第 {idx} 项(i={i}) text 非字符串",
+                    got=items, raw=text,
+                )
+            if not text_val.strip():
+                self._log_structural_error(
+                    "empty_polished_item", n, got=items, raw=text, index=i,
+                    system=system, user=user,
+                )
+                raise PolisherError(
+                    "empty_polished_item", detail=f"第 {i} 段 text 空白", got=items, raw=text
+                )
+            if i in seen:
+                self._log_structural_error(
+                    "polished_mismatch", n, got=items, raw=text, index=i,
+                    system=system, user=user,
+                )
+                raise PolisherError(
+                    "polished_mismatch", detail=f"重复索引 {i}", got=items, raw=text
+                )
+            seen.append(i)
+            parsed.append((i, text_val))
+        # 索引集合必须恰为 {0..n-1}：重复已在循环中拦截，此处拒绝缺失和越界索引。
+        expected = set(range(n))
+        actual = set(seen)
+        missing = sorted(expected - actual)
+        unexpected = sorted(actual - expected)
+        if missing or unexpected:
+            self._log_structural_error(
+                "polished_mismatch", n, got=items, raw=text, system=system, user=user
+            )
+            detail_parts = []
+            if missing:
+                detail_parts.append(f"缺索引 {missing}")
+            if unexpected:
+                detail_parts.append(f"越界索引 {unexpected}")
+            raise PolisherError(
+                "polished_mismatch", detail="；".join(detail_parts), got=items, raw=text
+            )
+        # 通过：按 i 升序排序返回 text 列表（乱序自动重排，不需重投）
+        parsed.sort(key=lambda kv: kv[0])
+        return [t for _, t in parsed]
 
 
 __all__ = ["POLISH_MODES", "Polisher", "PolisherError"]
