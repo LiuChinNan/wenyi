@@ -423,3 +423,25 @@ child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts
 ### Status
 
 [OK] **Completed**
+
+
+## Session 20: polished 段級旗標 + 譯後獨立潤色遍
+
+**Date**: 2026-08-25
+**Task**: polished 段級旗標 + 譯後獨立潤色遍
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+修復 translate 開 polish 時失敗丟譯文的 bug：翻譯/潤色徹底解耦——Segment 新增 polished 旗標（None=遺留段向後相容），翻譯只產 polished=false 譯文，章末獨立潤色遍按字元預算打包未潤色段逐子批送 LLM、成功翻旗增量落盤；子批失敗記 polish_deferred 不影響其他子批與章完成；run_polish 自動只補 false 段 + CLI --full 強制全章；質檢抓出並修復章末潤色後滾動上下文/術語歷史未同步的缺陷。1174 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ae1f122` | (see git log) |
+| `6616ffe` | (see git log) |
+
+### Status
+
+[OK] **Completed**

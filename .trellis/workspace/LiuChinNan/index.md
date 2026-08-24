@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 19
+- **Total Sessions**: 20
 - **Last Active**: 2026-08-25
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~425 | Active |
+| `journal-1.md` | ~447 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 20 | 2026-08-25 | polished 段級旗標 + 譯後獨立潤色遍 | `ae1f122`, `6616ffe` | `feat-v0.4.1` |
 | 19 | 2026-08-25 | 潤色契約強化三部曲 + 採樣配置透傳 | `9201937`, `f5f20ab`, `64cb723`, `62865d6`, `3f80cfa`, `f50d1b3` | `feat-v0.4.1` |
 | 18 | 2026-08-24 | 潤色索引輸出契約 + 恢復路徑重構 | `dda4477`, `8bfd865` | `feat-v0.4.1` |
 | 17 | 2026-08-23 | rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復 | `a5fb665`, `517fcd6`, `40eaec8`, `d285f1c` | `feat-v0.4.1` |
