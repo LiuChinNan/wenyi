@@ -63,6 +63,7 @@ class ReviewOutputError(ValueError):
 - `AnnotationAlignmentError(ValueError)` (`agents/annotation_aligner.py:40`) — `marker_count_mismatch` 等
 - `ReviewLoopProtocolError(ValueError)` (`agents/review_loop.py:26`) — `malformed_json`、`unknown_action` 等
 - `PolisherError(ValueError)` (`agents/polisher.py:20`) — `polished_mismatch`、`malformed_json`、`invalid_polished_item`、`empty_polished_item`；`reason` 保持稳定 snake_case（`polished_mismatch`），items/n 等调试细节经 `detail=` 进消息而非错误码
+  - 恢复分级（2026-08-24 修订）：`empty_polished_item` 实测多为「模型合并相邻段后补空串凑数」的位移错误（实例：25 段批 [1]+[2] 合并、尾部补 `""`），与 mismatch 同族，走完整批次纠偏重投（最多 2 轮，不缩批）；仅 `invalid_polished_item`（null/非字符串）硬抛。勿再凭空想把 empty 归为不可恢复。
 
 ### 错误码约定
 
