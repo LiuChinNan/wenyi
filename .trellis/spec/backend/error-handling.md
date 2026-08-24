@@ -34,6 +34,7 @@ class MinerUTimeoutError(MinerUError):
 - `JsonParseError(ValueError)` (`llm/json_parser.py:12`)：模型 JSON 输出在本地修复后仍不可用
 - `AlignmentError(Exception)` (`assemble/translator.py:18`)：批量段落对齐失败
 - `OutputTruncationError(ValueError)` (`llm/errors.py:4`)：模型输出被 `max_tokens` 截断（`finish_reason=length`），`reason="output_truncated"`；**配置问题，不重试**，CLI 边界显示中文建议（增大 `llm.max_tokens` 或减小批次）
+- `EmptyContentError(ValueError)` (`llm/errors.py:29`)：thinking 模型烧尽输出预算、正文为空（`finish_reason=stop` 但 `content==""` 且 `len(reasoning)>0`），`reason="empty_content"`；**不重试**（原输入重投已证无效且昂贵），CLI 边界显示中文建议（减小批次 / 降低 `reasoning_effort` / 关闭 thinking）。Agent 层（仅 polisher）捕获后批 >1 段且未砍过 → 对半拆两份各重投一次（缩短思考长度），单段或已砍过 → 上抛
 
 ### 协议错误 (Protocol Errors)
 
@@ -150,7 +151,9 @@ if any(isinstance(item, permanent_types) for item in chain):
 | 条件 | 行为 | 事件 |
 |------|------|------|
 | `finish_reason == "length"` | 抛 `OutputTruncationError`，不重试，`json_repair` 不被调用 | `llm_truncated`（stage/tier/finish_reason/completion_tokens） |
-| `finish_reason` 其他（stop/tool_calls） | 正常返回 `content` | — |
+| `finish_reason == "stop"` 且 `content==""` 且 `len(reasoning)>0` | 抛 `EmptyContentError`，不重试（仅 openai-compatible 家族；Gemini 无案例未动） | —（落盘由 polisher 的 `polish_structural_error` / `polish_errors.jsonl` 负责，reason=`empty_content`） |
+| `finish_reason == "stop"` 且 `content==""` 且 `reasoning==""` | 不拦，维持原行为（返回空串） | — |
+| `finish_reason` 其他（stop/tool_calls，content 非空） | 正常返回 `content` | — |
 | 显式 `max_tokens` 缺省 + `cfg.max_tokens` 有值 | 回落全局默认 | — |
 | `llm.max_tokens` 为 0/负数 | `ValidationError`（`Field(ge=1)`） | — |
 
