@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "後端分層契約與規範入口"}
+{"file": ".trellis/tasks/08-25-structured-output-schema/research/vllm-structured-outputs.md", "reason": "vLLM structured outputs 官方文檔結論與 provider 能力邊界"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護原則：不得因長度丟棄 LLM 產出"}
