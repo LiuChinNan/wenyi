@@ -84,7 +84,52 @@ assert "認知語言學教授" not in t               # 旧短语已清
 
 ---
 
-## 5. 关联
+## 5. 约定：双语填写政策 + 投票归并语言裁决（2026-08-24）
+
+> 背景：`state/` 实测（target_lang=zh_TW 的日文源书）逐章证据描述栏位混入日文散文
+> （最重 ch5/ch13 假名占比 >50%），归并后 character.json 24% 假名。
+> 根因有二：① `_ANALYZER_FILL_RULE` 语言约束太弱、埋在 user 尾端，被日文主导输入压过；
+> ② **MAJOR VOTING 是语言盲的**——同义的中/日两版被当不同候选值逐值计票，
+> 日文版可靠多数票胜出。指令存在但输给计票机制。
+
+### Convention: 双语政策抽共用常量，串接进模板本体
+
+**What**：语言约束文本抽成模块常量（如 `_ANALYZER_BILINGUAL_POLICY`，
+prompts.py），内容**只用 `$src_label` / `$tgt_label` 占位符，严禁硬编码具体语言名**
+（「日文」「台灣繁體中文」等）——模板须对任意 src/tgt 组合成立。
+
+**Why（与 §2 不矛盾，注意区分注入路径）**：
+- 常量经**字符串串接进 `Template(...)` 本体**（`_ANALYZER_FILL_RULE = (... + _ANALYZER_BILINGUAL_POLICY)`）
+  → 占位符随外层 `safe_substitute` 正常解析 ✅
+- 常量经 **kwargs 注入为占位值**（§2 情形）→ 内层占位不解析，字面残留 ❌
+
+### Convention: 投票/归并 system 必须带【語言裁決】规则
+
+**What**：所有对 LLM 输出做投票/多数归并的模板
+（`MERGE_CHARACTER_SYSTEM` 规则5、`VOTE_MERGE_CHARACTER_SYSTEM` 规则7、
+`VOTE_MERGE_TERM_SYSTEM` 规则5）必须含语言裁决规则：
+
+> 同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；
+> 若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版；
+> source/reading 欄位與引用原文語句除外。
+
+**Why**：计票按字面字符串比较，无法识别中日同义；不加此规则，上游漂移会被
+多数票放大固化进 bible（下游 `render_rich_side_info` 再注入翻译 prompt，污染全链）。
+
+**边界**：只靠 prompt 约束，**禁止加语言检测丢弃闸**（守
+`llm-output-preservation.md`）；schema 内英文栏位说明应改中文，消除混语言信号
+（模型会镜像 schema 说明的语言）。
+
+### Common Mistake: 只改 user 端 fill rule，不改 system
+
+**Symptom**：语言指令明明写了，输出仍漂。
+**Cause**：约束埋在长 user prompt 尾端，权重低于 system + 输入语言惯性。
+**Fix**：双语政策同时进 system（`ANALYZER_CHAPTER_SYSTEM` 等）与 user 尾端；
+新增归并规则时编号接续既有条目，勿打乱。
+
+---
+
+## 6. 关联
 
 - 语言标签/指南来源：`trans_novel/agents/langprofile.py`（`label` / `translate_guidance` / `term_guidance`）。
 - 输出截断/JSON 修复：`error-handling.md`；
