@@ -65,6 +65,7 @@ class ReviewOutputError(ValueError):
 - `ReviewLoopProtocolError(ValueError)` (`agents/review_loop.py:26`) — `malformed_json`、`unknown_action` 等
 - `PolisherError(ValueError)` (`agents/polisher.py:20`) — `polished_mismatch`、`malformed_json`、`invalid_polished_item`、`empty_polished_item`；`reason` 保持稳定 snake_case（`polished_mismatch`），items/n 等调试细节经 `detail=` 进消息而非错误码
   - 恢复分级（2026-08-24 修订）：`empty_polished_item` 实测多为「模型合并相邻段后补空串凑数」的位移错误（实例：25 段批 [1]+[2] 合并、尾部补 `""`），与 mismatch 同族，走完整批次纠偏重投（最多 2 轮，不缩批）；仅 `invalid_polished_item`（null/非字符串）硬抛。勿再凭空想把 empty 归为不可恢复。
+  - `fractional_polished_index`（真分数索引）和 `duplicate_polished_item`（按索引排序后相邻 text 去空白相同且对应 source 不同）为实测段复制漂移：不走纠偏重投，批 >1 且尚未砍半时对半重投一次；与 `empty_content` 共用砍半上限。`float.is_integer()` 索引无损转 int；其余索引类型错误（含 bool）仍为 `invalid_polished_item` 硬抛。缺 source、不相邻或 source 相同的重复 text 不触发检测。
 
 ### 错误码约定
 
