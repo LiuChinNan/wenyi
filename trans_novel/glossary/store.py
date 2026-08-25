@@ -158,6 +158,29 @@ def source_matches_text(source: str, text: str) -> bool:
     return key in normalized_text
 
 
+_PAREN_SPLIT = re.compile(r"^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$")
+
+
+def split_parenthetical_source(
+    source: str, source_text: str
+) -> tuple[str, str] | None:
+    """清理被污染源：`xxx(yyy)` 形如「原文標籤(譯文標籤)」塞進 source。
+
+    僅當內層 ``xxx`` 真的命中源文（mapping source first）才拆，回傳
+    ``(inner, outer)``；否則回 ``None``（合法括號術語不動）。用於提取前哨
+    （A）與審校側拆分（C）。
+    """
+    m = _PAREN_SPLIT.match((source or "").strip())
+    if not m:
+        return None
+    inner, outer = m.group(1).strip(), m.group(2).strip()
+    if not inner or not outer:
+        return None
+    if not source_matches_text(inner, source_text):
+        return None
+    return inner, outer
+
+
 def term_match_sources(term: GlossaryTerm) -> list[str]:
     """返回术语在源文中的允许匹配写法。
 

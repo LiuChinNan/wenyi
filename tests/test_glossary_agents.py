@@ -23,7 +23,11 @@ from trans_novel.glossary.extractor import (
 )
 from trans_novel.glossary.merge import pre_group_terms
 from trans_novel.glossary.refiner import Refiner
-from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+from trans_novel.glossary.store import (
+    GlossaryStore,
+    GlossaryTerm,
+    split_parenthetical_source,
+)
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.context import RollingContext
 
@@ -1520,6 +1524,141 @@ class TestGlossaryMerge(unittest.TestCase):
             self.assertEqual(summary["dropped"], 1)
             self.assertEqual(summary["applied"], 0)
             self.assertEqual({t.source: t.status for t in store.all_terms()}, before)
+        finally:
+            store.close()
+
+
+class TestParentheticalCleanup(unittest.TestCase):
+    def test_split_parenthetical_source(self):
+        # 命中源文才拆（mapping source first）
+        self.assertEqual(
+            split_parenthetical_source(
+                "おっぱいを鷲掴みにする(抓揉胸部)", "…おっぱいを鷲掴みにする…"
+            ),
+            ("おっぱいを鷲掴みにする", "抓揉胸部"),
+        )
+        # 全形括號
+        self.assertEqual(
+            split_parenthetical_source("xxx（yyy）", "xxx"),
+            ("xxx", "yyy"),
+        )
+        # 內層未命中源文 → 不拆
+        self.assertIsNone(split_parenthetical_source("xxx(yyy)", "zzz 文本"))
+        # 無括號 → 不拆
+        self.assertIsNone(split_parenthetical_source("xxx", "xxx"))
+        # 空群組 → 不拆
+        self.assertIsNone(split_parenthetical_source("x()", "x"))
+        self.assertIsNone(split_parenthetical_source("()y", "y"))
+
+    def test_extractor_splits_parenthetical_source(self):
+        """A：提取前哨把 `xxx(yyy)` 拆為 source=xxx + target=yyy。"""
+        terms = {"terms": [{"source": "xxx(yyy)", "target": ""}]}
+        client = FakeClient(handler=lambda m, t, j: json.dumps(terms, ensure_ascii=False))
+        ext = GlossaryExtractor(client, _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            ext.extract_and_store(
+                store,
+                "xxx 是原文出現處。",
+                "yyy 是譯文出現處。",
+                chapter=0,
+            )
+            term = store.get_term("xxx")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.source, "xxx")
+            self.assertEqual(term.target, "yyy")
+            self.assertIsNone(store.get_term("xxx(yyy)"))
+            store.close()
+
+    def test_extractor_keeps_parenthetical_when_inner_not_in_source(self):
+        """A：內層未命中源文 → 整條被丟棄（不污染 SSOT）。"""
+        terms = {"terms": [{"source": "xxx(yyy)", "target": ""}]}
+        client = FakeClient(handler=lambda m, t, j: json.dumps(terms, ensure_ascii=False))
+        ext = GlossaryExtractor(client, _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            ext.extract_and_store(
+                store,
+                "zzz 是原文出現處。",
+                "yyy 是譯文出現處。",
+                chapter=0,
+            )
+            self.assertEqual(store.all_terms(), [])
+            store.close()
+
+    def test_review_split_parenthetical_apply(self):
+        """C：review --apply 把既有 `xxx(yyy)` 重鍵為 xxx（mapping source first）。"""
+        from trans_novel.cli import _run_glossary_review
+
+        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
+        store.upsert_term(GlossaryTerm(source="xxx(yyy)", target="舊譯", type="術語"))
+        run_dir = tempfile.mkdtemp()
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "reviews": [
+                        {"source": "xxx(yyy)", "verdict": "keep", "reason": "專名"}
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
+        try:
+            summary = _run_glossary_review(
+                store,
+                reviewer,
+                run_dir,
+                apply=True,
+                batch_size=100,
+                source_text="xxx 是原文出現處。",
+            )
+            self.assertEqual(summary["split"], 1)
+            self.assertEqual(summary["keep"], 1)
+            self.assertIsNone(store.get_term("xxx(yyy)"))
+            new = store.get_term("xxx")
+            self.assertIsNotNone(new)
+            assert new is not None
+            self.assertEqual(new.target, "舊譯")  # 保留既有 target
+        finally:
+            store.close()
+
+    def test_review_split_parenthetical_dry_run_no_db_change(self):
+        """C：dry-run 不改庫（split 僅在 --apply 發生）。"""
+        from trans_novel.cli import _run_glossary_review
+
+        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
+        store.upsert_term(GlossaryTerm(source="xxx(yyy)", target="舊譯", type="術語"))
+        run_dir = tempfile.mkdtemp()
+        before = [(t.source, t.target) for t in store.all_terms()]
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "reviews": [
+                        {"source": "xxx(yyy)", "verdict": "keep", "reason": "專名"}
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
+        try:
+            summary = _run_glossary_review(
+                store,
+                reviewer,
+                run_dir,
+                apply=False,
+                batch_size=100,
+                source_text="xxx 是原文出現處。",
+            )
+            self.assertEqual(summary["split"], 0)
+            after = [(t.source, t.target) for t in store.all_terms()]
+            self.assertEqual(after, before)  # 庫未變
         finally:
             store.close()
 

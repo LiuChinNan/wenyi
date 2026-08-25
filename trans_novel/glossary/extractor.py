@@ -20,6 +20,7 @@ from .store import (
     GlossaryStore,
     GlossaryTerm,
     source_matches_text,
+    split_parenthetical_source,
 )
 
 
@@ -177,6 +178,13 @@ class GlossaryExtractor(Agent):
         for d in self.dict_items(raw):
             source = _text(d.get("source"))
             target = _text(d.get("target"))
+            # A（08-26-glossary-parenthetical-cleanup）：source 形如 `xxx(yyy)` 先拆，
+            # 內層 xxx 須命中源文（mapping source first），否則不拆。outer 可補空 target。
+            _split = split_parenthetical_source(source, source_text)
+            if _split is not None:
+                source, _outer = _split
+                if not target:
+                    target = _outer
             if not source or not target:
                 continue
             # R2 結構性拒收：整句 / 超長 source 直接丟棄，不進 deterministic 驗證。

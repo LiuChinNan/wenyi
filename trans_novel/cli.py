@@ -2749,17 +2749,23 @@ def _run_glossary_review(
     apply: bool,
     batch_size: int,
     keep_sources: set[str] | None = None,
+    source_text: str | None = None,
 ) -> dict[str, Any]:
     """分批审校术语库；dry-run 写报告不改库，--apply 把 noise 条目标记 retired。
 
     ``keep_sources`` 为人工白名单：命中条目无条件判 keep（覆盖模型判定），
     并清除其 merge_into / suggested_target 建议。
 
-    返回 summary（total/keep/noise/applied）与报告路径；任一批协议错误会向上
+    ``source_text`` 为全书源文（用於 C：審校時把 `xxx(yyy)` 污染源重鍵為
+    ``xxx``，mapping source first 才拆；不傳則不拆分）。
+
+    返回 summary（total/keep/noise/applied/split）与报告路径；任一批协议错误会向上
     抛出（GlossaryReviewError），此时尚未调用 retire_term，库保持未改动。
     """
     import json as _json
     from datetime import datetime
+
+    from .glossary.store import GlossaryTerm, split_parenthetical_source
 
     terms = store.all_terms()
     total = len(terms)
@@ -2826,10 +2832,45 @@ def _run_glossary_review(
         )
 
     applied = 0
+    split = 0
     if apply:
         for rec in records:
-            if rec["verdict"] == "noise" and store.retire_term(rec["source"]):
-                applied += 1
+            if rec["verdict"] == "noise":
+                if store.retire_term(rec["source"]):
+                    applied += 1
+                continue
+            # C（08-26-glossary-parenthetical-cleanup）：keep 條目若 source 為 `xxx(yyy)`
+            # 且內層命中源文（mapping source first），重鍵為 source=xxx + target=yyy。
+            if source_text is not None and rec["verdict"] == "keep":
+                _s = split_parenthetical_source(rec["source"], source_text)
+                if _s is not None:
+                    inner, outer = _s
+                    old_source = rec["source"]
+                    old = store.get_term(old_source)
+                    if old is not None:
+                        new_target = old.target or outer
+                        if store.get_term(inner) is not None:
+                            # 內層已存在乾淨條目 → 直接丟棄污染條目（重複）。
+                            store.delete_term(old_source)
+                        else:
+                            new_term = GlossaryTerm(
+                                source=inner,
+                                target=new_target,
+                                reading=old.reading,
+                                type=old.type,
+                                gender=old.gender,
+                                aliases=list(old.aliases),
+                                first_chapter=old.first_chapter,
+                                note=old.note,
+                                status="ok",
+                                provenance=old.provenance,
+                                keep=old.keep,
+                            )
+                            store.delete_term(old_source)
+                            store.upsert_term(new_term)
+                        split += 1
+                        rec["source"] = inner
+                        rec["split_from"] = old_source
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     report_dir = os.path.join(run_dir, "glossary_review")
@@ -2842,6 +2883,7 @@ def _run_glossary_review(
             "keep": keep,
             "noise": noise,
             "applied": applied,
+            "split": split,
             "whitelist_overridden": overridden,
         },
         "reviews": records,
@@ -2854,6 +2896,7 @@ def _run_glossary_review(
         "keep": keep,
         "noise": noise,
         "applied": applied,
+        "split": split,
         "whitelist_overridden": overridden,
         "report_path": report_path,
     }
@@ -2889,6 +2932,7 @@ def glossary_review(
         console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
         raise typer.Exit(1)
     gstore = GlossaryStore(store.glossary_path)
+    source_text = "\n".join(getattr(ch, "source", "") for ch in store.load_chapters())
     try:
         client = build_client(config)
         client.set_event_sink(store.log_event)
@@ -2899,6 +2943,7 @@ def glossary_review(
             store.run_dir,
             apply=apply,
             batch_size=batch_size,
+            source_text=source_text,
         )
     finally:
         gstore.close()
@@ -2909,6 +2954,8 @@ def glossary_review(
     )
     if apply:
         line += f"，已停用 {summary['applied']}"
+        if summary.get("split"):
+            line += f"，已拆分 {summary['split']}"
     console.print(line)
     if summary["report_path"]:
         console.print(f"报告：{summary['report_path']}")
