@@ -488,3 +488,24 @@ fix: glossary_reviewer.review_terms 對 malformed_json/completion_marker_missing
 ### Status
 
 [OK] **Completed**
+
+
+## Session 23: Glossary 括號污染源清洗 A/C
+
+**Date**: 2026-08-26
+**Task**: Glossary 括號污染源清洗 A/C
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+新增 split_parenthetical_source（store.py）：inner 命中源文才拆 xxx(yyy)→source=xxx+target=yyy。A 在 extract 前哨拆分；C 在 glossary-review --apply 對既有條目重鍵（保留 target/型別/別名/白名單）。另 reviewer 改 strong tier（05663e2）。ruff 綠，125 tests passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8f25ea7` | (see git log) |
+
+### Status
+
+[OK] **Completed**
