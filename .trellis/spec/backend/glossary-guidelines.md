@@ -1389,7 +1389,7 @@ glossary-keep   INPUT SOURCES... [--remove]
 
 | 條件 | 行為 |
 |---|---|
-| 整響應級違反（缺 complete / 非對象 / 列表缺失） | raise 協議錯誤（`GlossaryReviewError` / `GlossaryMergeError`），DB 不變 |
+| 整響應級違反（缺 complete / 非對象 / 列表缺失） | raise 協議錯誤（`GlossaryReviewError` / `GlossaryMergeError`），DB 不變；其中 `malformed_json` / `completion_marker_missing` 爲可能瞬時的錯誤，`review_terms` 會對同批重試最多 3 次（見 08-26-glossary-reviewer-retry），仍失敗才 raise；`response_not_object` 確定性錯誤不重試 |
 | 條目級畸形（非對象 / 未知 source / verdict 非法） | 丟棄 + 記 `dropped_unknown`，其餘照常 |
 | merge_into 指向批外 / 自身 / 自身也判 noise 的條目 | 欄位丟棄 + 記錄 |
 | merge 組 canonical∉組 / members 重複遺漏 | 整組丟棄 + 記錄，不落庫 |
