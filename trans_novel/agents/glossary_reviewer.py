@@ -62,7 +62,7 @@ class GlossaryReviewer(Agent):
             try:
                 text = self.client.complete(
                     messages,
-                    tier="fast",
+                    tier="strong",
                     json_mode=True,
                     stage=type(self).__name__,
                 )
