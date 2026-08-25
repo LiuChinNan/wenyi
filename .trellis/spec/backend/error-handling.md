@@ -66,6 +66,7 @@ class ReviewOutputError(ValueError):
 - `PolisherError(ValueError)` (`agents/polisher.py:20`) — `polished_mismatch`、`malformed_json`、`invalid_polished_item`、`empty_polished_item`；`reason` 保持稳定 snake_case（`polished_mismatch`），items/n 等调试细节经 `detail=` 进消息而非错误码
   - 恢复分级（2026-08-24 修订）：`empty_polished_item` 实测多为「模型合并相邻段后补空串凑数」的位移错误（实例：25 段批 [1]+[2] 合并、尾部补 `""`），与 mismatch 同族，走完整批次纠偏重投（最多 2 轮，不缩批）；仅 `invalid_polished_item`（null/非字符串）硬抛。勿再凭空想把 empty 归为不可恢复。
   - `fractional_polished_index`（真分数索引）和 `duplicate_polished_item`（按索引排序后相邻 text 去空白相同且对应 source 不同）为实测段复制漂移：不走纠偏重投，批 >1 且尚未砍半时对半重投一次；与 `empty_content` 共用砍半上限。`float.is_integer()` 索引无损转 int；其余索引类型错误（含 bool）仍为 `invalid_polished_item` 硬抛。缺 source、不相邻或 source 相同的重复 text 不触发检测。
+  - **输出契约（2026-08-25 索引化）**：`{"polished":[{"i":<int>,"text":<str>},…]}`。校验序：① 非 list → `polished_mismatch`（纠偏）；② 元素形状/型别 → `invalid_polished_item`（硬抛；float 整数值先无损转 int）；③ text 空白 → `empty_polished_item`（纠偏）；④ 索引集合 ≠ {0..n-1}（缺/重/越界）→ `polished_mismatch`（纠偏，detail 列缺/重索引）。全过后按 `i` 升序取 `text` 返回——乱序自动重排零成本。**禁止恢复纯字符串数组兼容分支**（双协议扩大漂移面）。
 
 ### 错误码约定
 
@@ -233,3 +234,88 @@ raise ValueError(
 - **引入自定义日志替代异常**：错误必须通过异常传播，**不**使用 `logging` 输出错误信息到用户。
 - **错误码里塞调试细节**：`reason` 必须是稳定 snake_case 错误码（供测试断言与内部裁决），items/n 等调试细节走 `detail=` 进消息——把细节拼进错误码会让测试断言脆弱（`polished_mismatch2, items=1, n=2` 曾破坏 4 个单测）。
 - **忽略 `finish_reason`**：截断检测必须在取 `content` / `json_repair` 修复**之前**——`finish_reason=="length"` 时截断 JSON 会被宽容修复成少项数组，静默破坏等长契约。
+- **在持久化前串联可选后处理**（2026-08-25 实证）：mutation 主产物落盘之前不得调用任何可选增强阶段（如批内内联 polish）——增强阶段抛出会让主产物从未写入 segment，异常直达章级中止，昂贵结果蒸发。正确形态：主产物先落盘 + 段级状态旗标（见 `polish-pipeline.md` 的 `Segment.polished`），增强阶段独立成遍、逐子批 defer-friendly。
+
+---
+
+## Scenario: thinking 模型空回應（EmptyContentError）恢復契約（2026-08-25）
+
+### 1. Scope / Trigger
+
+- Trigger：跨層錯誤分類契約。thinking 模型把 completion 預算燒在 reasoning 上，
+  `finish_reason=stop` 但 `content=""` → provider 拋
+  `EmptyContentError`（`llm/errors.py:33`，ValueError 子類，`.reason="empty_content"`）。
+- 實證：全書審校 43 分鐘 run 因此整輪 abort（兩次，見
+  `reviews/review-20260825-17*/result.json` termination=error）。
+
+### 2. 契約
+
+- **任何「按塊自適應恢復」的 except 清單必須同時涵蓋協議錯誤與傳輸級空回應**：
+  - `orchestrator.review_adaptive`：`except (ReviewOutputError, EmptyContentError)`
+    （拆半重投 + 單段有限重試）
+  - polisher 同類（`polisher.py:299` 共用 empty_splits 上限）
+- **新增 ValueError 子類錯誤時的檢查點**：grep 所有 `except ReviewOutputError`
+  / `except PolisherError` 式的恢復清單，判斷新錯誤是否屬於同一恢復語義層。
+  漏加 = 穿透直達 run 級 abort。
+
+### 3. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| chunk >1 且 EmptyContentError | 記 `review_chunk_split(reason=empty_content)`，拆半各重投 |
+| 單段且重試未耗盡 | 記 `review_singleton_retry`，同輸入有限重試 |
+| 單段且重試耗盡 | 記 `review_singleton_failed`，上拋 |
+
+### 4. Wrong vs Correct
+
+#### Wrong
+```python
+except ReviewOutputError as error:   # EmptyContentError 穿透 → 整輪 abort
+    return review_adaptive(chunk_base, chunk[:mid]) ...
+```
+#### Correct
+```python
+except (ReviewOutputError, EmptyContentError) as error:
+```
+
+### 5. Tests Required
+
+- `tests/test_orchestrator.py::test_review_filters_glossary_per_chunk` 所在套件；
+  EmptyContentError 屬 ValueError 子類，恢復路徑由 `review_chunk_split`/
+  `review_singleton_*` 事件斷言覆蓋。
+
+---
+
+## Convention: LLM 協議校驗分層——響應級 raise、條目級丟棄記錄（2026-08-25）
+
+**What**：結構化輸出校驗分兩層，容錯語義不同：
+
+| 層級 | 例子 | 行為 |
+|---|---|---|
+| **整響應級** | 非 JSON / 非對象 / 缺 `complete:true` / 列表欄位缺失 | raise 協議錯誤（snake_case reason），無法部分搶救 |
+| **條目級** | 單條非對象 / source 不在批內 / verdict 非法 / merge_into 指向非法目標 | 丟棄該條 + 記入 `dropped_unknown`（或等價記錄），其餘條目照常 |
+
+**Why it matters**：真實模型（OpenAI-compatible）實測會①把 `complete` 放在中間
+鍵位、②在 reviews 列表混入字符串條目。位置性檢查（"complete 必須是最後一鍵"）與
+條目級 raise 都已在真實 run 中炸掉整批——前者對無進度回執語意的階段純屬脆弱，
+後者讓一條壞數據綁架整批有效判定。
+
+**Wrong vs Correct**：
+```python
+# Wrong：條目級畸形直接 raise，一顆老鼠屎壞一鍋粥
+if not isinstance(item, dict):
+    raise GlossaryReviewError("review_not_object")
+
+# Correct：丟棄並記錄，其餘條目照常
+self.dropped_unknown.append(f"review_not_object:{item!r}"[:120])
+continue
+```
+
+**判斷規則**：寫新 agent 的輸出校驗前先問——這個違反是「整包不可信」還是
+「單條可隔離」？只有前者才 raise；後者一律 drop+record。另：無進度回執語意的
+階段，**不要**強制 `complete` 的鍵序，只校驗存在且為真。
+
+**Tests Required**：
+- `tests/test_glossary_agents.py::TestGlossaryReviewer::test_entry_level_malformed_items_dropped_not_raised`
+- `::test_complete_not_last_with_extra_key`
+- `::test_malformed_output_handling_and_no_db_change`

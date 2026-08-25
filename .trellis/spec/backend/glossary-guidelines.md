@@ -1314,3 +1314,76 @@ glossary-review 審查判定的噪音條目（短語級/通用詞/重複/錯標�
   `upsert_term` 各 UPDATE 分支不觸及此欄、INSERT 不含此欄（DEFAULT 0）——
   抽取/合併流程天然不會洗掉人工標記；新增寫入路徑時必須維持此性質。
 - 報告 records 每條附 `"keep": bool`；summary 附 `whitelist_overridden`。
+
+### 10.6 術語策展命令簽名契約（2026-08-25）
+
+#### 1. Scope / Trigger
+
+新增三條 CLI 命令（質量檢查 panel），全部遵循 book 參數契約
+（`_runstore_for`；源檔路徑非資料夾）。
+
+#### 2. Signatures
+
+```
+glossary-review INPUT [--apply] [--batch-size N]
+glossary-merge  INPUT [--apply] [--batch-size N]
+glossary-keep   INPUT SOURCES... [--remove]
+```
+
+- `glossary-review`：LLM 逐條判定 keep/noise；dry-run 寫報告不改庫；
+  `--apply` 對 noise 條目 `retire_term`。
+- `glossary-merge`：確定性預分組（子串/共享別名/同 target，零 LLM）→ LLM
+  裁決 canonical/members → dry-run 報告 / `--apply` 吸收+retired。
+- `glossary-keep`：**純 DB 操作，不調 LLM**——白名單標記應在 review 之前跑。
+
+#### 3. Contracts
+
+- review 輸出協議每條：`{source, verdict:"keep|noise", reason,
+  suggested_type?, merge_into?, suggested_target?}`；整響應含 `"complete": true`
+  （**位置不拘**）。
+- merge 輸出協議：`{merges:[{canonical, members, target, reading, aliases,
+  note}], "complete":true}`；canonical/members 必須精確命中組內 source。
+- 白名單 SSOT = `glossary.keep` 欄位（§10.5）；報告 records 附 `"keep": bool`，
+  summary 附 `whitelist_overridden`。
+- 報告落點：`<run_dir>/glossary_review/<ts>.json`、
+  `<run_dir>/glossary_merge/<ts>.json`。
+
+#### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| 整響應級違反（缺 complete / 非對象 / 列表缺失） | raise 協議錯誤（`GlossaryReviewError` / `GlossaryMergeError`），DB 不變 |
+| 條目級畸形（非對象 / 未知 source / verdict 非法） | 丟棄 + 記 `dropped_unknown`，其餘照常 |
+| merge_into 指向批外 / 自身 / 自身也判 noise 的條目 | 欄位丟棄 + 記錄 |
+| merge 組 canonical∉組 / members 重複遺漏 | 整組丟棄 + 記錄，不落庫 |
+| --keep/--unkeep source 不存在 | 提示「库里没有」，不中斷 |
+
+#### 5. Good/Base/Bad Cases
+
+- Good：`glossary-keep` 標記 → `glossary-review` dry-run 抽查報告 → `--apply`
+  → `glossary-merge` dry-run → `--apply`。
+- Base：直接 `glossary-review --apply`（無白名單，模型判定全權）。
+- Bad：跳過 dry-run 直接 `--apply` 後依賴 merge_into 做人工裁決——
+  merge_into 僅為建議信號，apply 不消費它。
+
+#### 6. Tests Required
+
+- `tests/test_glossary_agents.py::TestGlossaryReviewer`（dry-run 分批 /
+  apply retired / 條目容錯 / merge_into 校驗 / 白名單覆蓋）
+- `::TestGlossaryMerge`（預分組 / dry-run 庫不變 / apply 吸收+conflict /
+  非法組丟棄）
+- `::test_glossary_keep_command_marks_and_removes`（CliRunner 冒煙）
+
+#### 7. Wrong vs Correct
+
+#### Wrong
+```bash
+# 把白名單標記綁在燒 LLM 的審校命令上——只想標記也得付一次全書審校成本
+glossary-review *All.epub --keep ハーレム乱交
+```
+#### Correct
+```bash
+# 純 DB 標記先行（零 LLM），審校自動生效
+glossary-keep *All.epub ハーレム乱交 幼い子供達
+glossary-review *All.epub
+```
