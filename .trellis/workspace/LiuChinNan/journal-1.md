@@ -445,3 +445,25 @@ child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts
 ### Status
 
 [OK] **Completed**
+
+
+## Session 21: Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復
+
+**Date**: 2026-08-26
+**Task**: Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+用戶回報 glossary-review 一本書炸出 1806 條、89% keep。第一性原則+對抗性審查定位根因：extract 端無閘門（無頻率/POS/type 門檻、字面命中只驗存在不驗術語、NLP 高頻名詞誘餌、type 幻覺 90+ 值、reviewer 偏 keep）。實施 R1 type 白名單 SSOT(TERM_TYPE_ORDER)+歸一化、R2 整句/超長結構拒收、R3 reviewer 預設 noise、R4v2 glossary 停用 NLP 注入。120 passed，ruff 綠，spec §1.8.4 收口契約。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fd79b87` | (see git log) |
+| `cdb9003` | (see git log) |
+
+### Status
+
+[OK] **Completed**
