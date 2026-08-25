@@ -320,6 +320,17 @@ def validate_term_claim(
 - extractor 的 target 出現性驗證在**更早**的 deterministic gate（extractor.py:149-154）：`source_matches_text(source, source_text)` 與 `source_matches_text(target, target_text)` 任一不命中 → `continue`。這是 P1-5 的落地，**只驗證出現性（occurrence），不驗證映射正確性（mapping）**——固定 seed/人工 resolve 才是權威 mapping 來源（oracle §2 row 7）。
 - refiner 的 `research(source, existing_entry_context="")` 另有一道身份守衛（refiner.py:46-63）：參數 `source` 即 CLI 指定的 glossary PK term；模型回傳的 `source` 必須等於它（source 是 glossary PK，模型不得藉輸出換掉），否則回 `None`。（原 `research(term, existing)` 已 rename——參數語意是 glossary PK source，不是 LLM 提出的 term；`existing_entry_context` 為既有條目的可讀摘要。）
 
+### 2.1 書級風格上下文注入契約（2026-08-24，style-context-injection 任務落地）
+
+> 讓題材/分級意識貫穿術語生產與標題翻譯（例：校園題材「○○君→○○同學」）。
+> **決策**：per-term 語義 scope **不做**（主上 2026-08-24 定案 A）——術語應用維持
+> 純字面匹配，全書一致譯法靠「生產時 prompt 指令 + 字面匹配」即可。
+
+- **風格單漏斗**：`Analyzer.style_brief()` 是唯一風格簡報出口，現含 `內容分級：<content_rating>` 行（analyzer.py:904-905，缺欄位靜默跳過——向後兼容舊 analysis.json）。content_rating 此前是死欄位（僅 schema + 落盤、零消費點），經此修復惠及 style_brief 全部 6 個消費方。
+- **glossary 抽取注入**：`extract(source_text, target_text, existing, *, nlp_annotations=None, style="")` 與 `extract_and_store(..., style="")` 新增 `style` 參數，預設 `""`（向後兼容）；穿透鏈 orchestrator `_translate_chapter(style)` → `_extract_batch_glossary(style=style)` → `extract_and_store` → `extract` → `glossary_extractor_user` `$style`。空串時輸出與未注入一致。
+- **標題翻譯注入**：`title_translator_user` 新增 `$style`/`$digests` 佔位符；digests = 每標題所屬章的 N-1/N/N+1 章 `chapters/chN.json meta.source_digest`（源文梗概，翻譯前由 `_build_understanding` 全量生產，故標題翻譯時必然可用），缺章/`book_understanding` 關閉 → 空串 fallback。
+- **不動**：`_align_with_first_occurrences`/`glossary_history_user`（fast tier 字面對齊無需風格）、`seed_glossary`、store.py 匹配引擎。
+
 ---
 
 ## 3. Oracle 駁回範圍（禁止模式）
@@ -1250,3 +1261,56 @@ for bucket in _DICT_BUCKETS:
 > **Instead**: 用 `.items()` 迭代 dict 桶，key 即 source 字串，value 為元資料 dict。
 
 ---
+## 10. 術語表注入側裁剪契約（2026-08-25）
+
+> 背景：glossary.db 隨逐章抽取線性增長（實測一本書 1806 條，全量渲染
+> ≈108,696 字元 ≈54k token）。任何把 `all_terms()` 全量渲染進 LLM prompt 的
+> 路徑都是成本炸彈——實測全書審校單一 chunk 請求中術語表佔 user prompt 75%。
+
+### 10.1 契約
+
+- **注入側必須按請求範圍裁剪**：用 `GlossaryStore.terms_in(terms, text)`
+  只送「source/別名在本次餵給模型的源文中出現」的條目。
+  - translator/polisher：章級（`_chapter_term_snapshot`，orchestrator.py:3333）
+  - reviewer：chunk 級（`review_once` 內，orchestrator.py `_review_chapter`）
+  - GlossaryExtractor：批級（`extract_and_store` 內，extractor.py:299）
+- **新增消費全量術語表的路徑前，先問：這個 LLM 呼叫真的需要全書視野嗎？**
+  取證索引（BookEvidenceIndex）需要全量；prompt 注入幾乎從不需要。
+- **`terms_in` 同時跳過 `status='provisional'`**；`ok`/`conflict` 照常注入。
+
+### 10.2 status 生命週期
+
+`status ∈ {'provisional', 'ok', 'conflict', 'retired'}`。`retired` =
+glossary-review 審查判定的噪音條目（短語級/通用詞/重複/錯標），僅標記不物理
+刪除；寫入者唯一 = CLI `glossary-review --apply`（`GlossaryStore.retire_term`）。
+`all_terms()` 目前**仍返回 retired 條目**（供檢視/復原）；注入側靠 terms_in
+的命中過濾自然稀釋。若未來要讓 all_terms 排除 retired，屬獨立契約變更，
+需同步審視 recurrence matcher 與書級 reduce。
+
+### 10.3 Tests Required
+
+- `tests/test_orchestrator.py::test_review_filters_glossary_per_chunk`
+- `tests/test_glossary_agents.py::TestExtractor::test_existing_context_filtered_by_batch_source`
+- `tests/test_glossary_agents.py::TestGlossaryReviewer`（dry-run/apply/malformed/unknown-source）
+
+
+### 10.4 術語合併（glossary-merge，2026-08-25）
+
+- 兩階段：確定性預分組（NFKC casefold 子串包含 / 共享別名 / 相同 target，
+  union-find，glossary/merge.py `pre_group_terms`）→ LLM 裁決 canonical/members
+  （`GlossaryMerger`，refine persona）。
+- **canonical 只能從既有 source 選**；LLM 不得造新 PK。校驗違反 → 整組丟棄
+  記錄，不落庫。
+- `--apply`：`merge_absorb` 吸收成員獨有 aliases/reading/note；target 不同走
+  term_conflicts 不覆寫；members `status='retired'` + note `merged→<canonical>`。
+- review v2 協議：noise 條目可附 `merge_into`（必須命中同批 source，否則丟棄
+  記錄）與 `suggested_target`。
+
+### 10.5 人工白名單 SSOT：glossary.keep 欄位（2026-08-25）
+
+- `glossary.keep INTEGER DEFAULT 0`（遷移走 `_add_col_if_missing`）；1=審校時
+  無條件判 keep，覆蓋模型判定並清除 merge_into/suggested_target。
+- **寫入者唯一** = CLI `glossary-keep`（`set_keep`；`--remove` 清除）。
+  `upsert_term` 各 UPDATE 分支不觸及此欄、INSERT 不含此欄（DEFAULT 0）——
+  抽取/合併流程天然不會洗掉人工標記；新增寫入路徑時必須維持此性質。
+- 報告 records 每條附 `"keep": bool`；summary 附 `whitelist_overridden`。
