@@ -2741,6 +2741,342 @@ def report(
     )
 
 
+def _run_glossary_review(
+    store: Any,
+    reviewer: Any,
+    run_dir: str,
+    *,
+    apply: bool,
+    batch_size: int,
+    keep_sources: set[str] | None = None,
+) -> dict[str, Any]:
+    """分批审校术语库；dry-run 写报告不改库，--apply 把 noise 条目标记 retired。
+
+    ``keep_sources`` 为人工白名单：命中条目无条件判 keep（覆盖模型判定），
+    并清除其 merge_into / suggested_target 建议。
+
+    返回 summary（total/keep/noise/applied）与报告路径；任一批协议错误会向上
+    抛出（GlossaryReviewError），此时尚未调用 retire_term，库保持未改动。
+    """
+    import json as _json
+    from datetime import datetime
+
+    terms = store.all_terms()
+    total = len(terms)
+    if total == 0:
+        console.print("[yellow]术语库为空，无需审校。[/]")
+        return {"total": 0, "keep": 0, "noise": 0, "applied": 0, "report_path": ""}
+
+    reviews_by_source: dict[str, dict[str, Any]] = {}
+    for start in range(0, total, batch_size):
+        batch = terms[start : start + batch_size]
+        for r in reviewer.review_terms(batch):
+            reviews_by_source[r["source"]] = r
+
+    records: list[dict[str, Any]] = []
+    keep = noise = 0
+    overridden = 0
+    # 白名单 SSOT 在库中（glossary.keep=1），由 --keep/--unkeep 持久标记。
+    whitelist = {t.source for t in terms if t.keep} | (keep_sources or set())
+    for t in terms:
+        r = reviews_by_source.get(t.source)
+        if t.source in whitelist:
+            # 人工白名单无条件覆盖为 keep，并清除合并/改写建议。
+            if r is not None and r["verdict"] == "noise":
+                overridden += 1
+            verdict = "keep"
+            reason = (
+                f"人工白名单覆盖（模型判定 {r['verdict']}：{r['reason']}）"
+                if r is not None
+                else "人工白名单"
+            )
+            suggested = None
+            merge_into = None
+            suggested_target = None
+        elif r is None:
+            verdict = "keep"
+            reason = ""
+            suggested = None
+            merge_into = None
+            suggested_target = None
+        else:
+            verdict = r["verdict"]
+            reason = r["reason"]
+            suggested = r["suggested_type"]
+            merge_into = r.get("merge_into")
+            suggested_target = r.get("suggested_target")
+        if verdict == "noise":
+            noise += 1
+        else:
+            keep += 1
+        records.append(
+            {
+                "source": t.source,
+                "target": t.target,
+                "type": t.type,
+                "verdict": verdict,
+                "reason": reason,
+                "suggested_type": suggested,
+                "merge_into": merge_into,
+                "suggested_target": suggested_target,
+                "keep": bool(t.keep),
+            }
+        )
+
+    applied = 0
+    if apply:
+        for rec in records:
+            if rec["verdict"] == "noise" and store.retire_term(rec["source"]):
+                applied += 1
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    report_dir = os.path.join(run_dir, "glossary_review")
+    os.makedirs(report_dir, exist_ok=True)
+    report_path = os.path.join(report_dir, f"{timestamp}.json")
+    report = {
+        "generated_at": timestamp,
+        "summary": {
+            "total": total,
+            "keep": keep,
+            "noise": noise,
+            "applied": applied,
+            "whitelist_overridden": overridden,
+        },
+        "reviews": records,
+    }
+    with open(report_path, "w", encoding="utf-8") as f:
+        _json.dump(report, f, ensure_ascii=False, indent=2)
+
+    return {
+        "total": total,
+        "keep": keep,
+        "noise": noise,
+        "applied": applied,
+        "whitelist_overridden": overridden,
+        "report_path": report_path,
+    }
+
+
+@app.command(rich_help_panel="质量检查")
+def glossary_review(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    apply: bool = typer.Option(
+        False,
+        "--apply",
+        help="将 noise 条目标记 retired（默认 dry-run，仅写报告不改库）",
+    ),
+    batch_size: int = typer.Option(
+        100,
+        "--batch-size",
+        min=1,
+        help="每批送审术语数（复用 segment 批次配置）",
+    ),
+) -> None:
+    """审校术语库噪音：LLM 逐条判定 keep/noise，dry-run 写报告不改库；--apply 停用 noise 条目。
+
+    白名单 SSOT 在库中（glossary.keep 欄位）：先用 ``glossary-keep`` 标记，
+    之后每次审校自动生效。
+    """
+    from .agents.glossary_reviewer import GlossaryReviewer
+    from .glossary.store import GlossaryStore
+    from .llm.factory import build_client
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    gstore = GlossaryStore(store.glossary_path)
+    try:
+        client = build_client(config)
+        client.set_event_sink(store.log_event)
+        reviewer = GlossaryReviewer(client, config)
+        summary = _run_glossary_review(
+            gstore,
+            reviewer,
+            store.run_dir,
+            apply=apply,
+            batch_size=batch_size,
+        )
+    finally:
+        gstore.close()
+    scope = "（已应用）" if apply else "（dry-run）"
+    line = (
+        f"[bold green]术语噪音审校完成 {scope}[/]：共 {summary['total']} 条，"
+        f"keep {summary['keep']}，noise {summary['noise']}"
+    )
+    if apply:
+        line += f"，已停用 {summary['applied']}"
+    console.print(line)
+    if summary["report_path"]:
+        console.print(f"报告：{summary['report_path']}")
+
+
+@app.command(rich_help_panel="质量检查")
+def glossary_keep(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    sources: list[str] = typer.Argument(..., help="要标记的白名单 source（可多个）"),
+    remove: bool = typer.Option(
+        False,
+        "--remove",
+        help="清除白名单标记（写 glossary.keep=0）而非设置",
+    ),
+) -> None:
+    """人工白名单标记（纯 DB 操作，不调 LLM）：标记后 glossary-review 自动无条件判 keep。
+
+    白名单 SSOT 在库中（glossary.keep 欄位）。建议在 glossary-review 之前
+    先把确定要保留的条目标记好。
+    """
+    from .glossary.store import GlossaryStore
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    gstore = GlossaryStore(store.glossary_path)
+    marked = missing = 0
+    try:
+        for source in sources:
+            if gstore.set_keep(source, not remove):
+                marked += 1
+            else:
+                missing += 1
+                console.print(f"[yellow]库里没有「{source}」，未{'清除' if remove else '标记'}。[/]")
+    finally:
+        gstore.close()
+    action = "清除白名单" if remove else "白名单标记"
+    line = f"[bold green]{action}完成[/]：{marked} 条"
+    if missing:
+        line += f"，未找到 {missing} 条"
+    console.print(line)
+
+
+def _run_glossary_merge(
+    store: Any,
+    merger: Any,
+    run_dir: str,
+    *,
+    apply: bool,
+    batch_size: int,
+) -> dict[str, Any]:
+    """两阶段合并术语：零 LLM 预分组 + LLM 裁決；dry-run 写报告不改库，--apply 应用。
+
+    返回 summary（groups/planned/dropped/applied）与报告路径；任一组协议错误会
+    向上抛出（GlossaryMergeError），此时尚未调用 merge_absorb/retire_term。
+    ``batch_size`` 为保留参数（合併为每組一次 LLM 裁決，不跨组批处理）。
+    """
+    from .glossary.merge import apply_merge_plan, pre_group_terms
+
+    terms = store.all_terms()
+    groups = pre_group_terms(terms)
+    plans: list[dict[str, Any]] = []
+    dropped: list[dict[str, Any]] = []
+    for group in groups:
+        decision = merger.merge_group(group)
+        if decision is None:
+            last = merger.dropped[-1] if merger.dropped else ("unknown", "")
+            dropped.append(
+                {"group": [t.source for t in group], "reason": f"{last[0]}:{last[1]}"}
+            )
+            continue
+        plans.append(decision)
+
+    records = [
+        {
+            "canonical": p["canonical"],
+            "members": p["members"],
+            "target": p["target"],
+            "reading": p["reading"],
+            "aliases": p["aliases"],
+            "note": p["note"],
+        }
+        for p in plans
+    ]
+
+    applied = 0
+    if apply:
+        for p in plans:
+            apply_merge_plan(store, p)
+            applied += 1
+
+    import json as _json
+    from datetime import datetime
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    report_dir = os.path.join(run_dir, "glossary_merge")
+    os.makedirs(report_dir, exist_ok=True)
+    report_path = os.path.join(report_dir, f"{timestamp}.json")
+    report = {
+        "generated_at": timestamp,
+        "summary": {
+            "groups": len(groups),
+            "planned": len(plans),
+            "dropped": len(dropped),
+            "applied": applied,
+        },
+        "merges": records,
+        "dropped": dropped,
+    }
+    with open(report_path, "w", encoding="utf-8") as f:
+        _json.dump(report, f, ensure_ascii=False, indent=2)
+
+    return {
+        "groups": len(groups),
+        "planned": len(plans),
+        "dropped": len(dropped),
+        "applied": applied,
+        "report_path": report_path,
+    }
+
+
+@app.command(rich_help_panel="质量检查")
+def glossary_merge(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    apply: bool = typer.Option(
+        False,
+        "--apply",
+        help="应用合并：canonical 吸收成员、成员 retired（默认 dry-run，仅写报告不改库）",
+    ),
+    batch_size: int = typer.Option(
+        100,
+        "--batch-size",
+        min=1,
+        help="保留参数（合併为每组一次 LLM 裁決）",
+    ),
+) -> None:
+    """合并同实体重述术语：零 LLM 预分组 + LLM 裁決 canonical，dry-run 写报告不改库；--apply 吸收成员并停用。"""
+    from .agents.glossary_reviewer import GlossaryMerger
+    from .glossary.store import GlossaryStore
+    from .llm.factory import build_client
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    gstore = GlossaryStore(store.glossary_path)
+    try:
+        client = build_client(config)
+        client.set_event_sink(store.log_event)
+        merger = GlossaryMerger(client, config)
+        summary = _run_glossary_merge(
+            gstore, merger, store.run_dir, apply=apply, batch_size=batch_size
+        )
+    finally:
+        gstore.close()
+    scope = "（已应用）" if apply else "（dry-run）"
+    line = (
+        f"[bold green]术语合并完成 {scope}[/]：候选组 {summary['groups']}，"
+        f"通过 {summary['planned']}，丢弃 {summary['dropped']}"
+    )
+    if apply:
+        line += f"，已应用 {summary['applied']}"
+    console.print(line)
+    if summary["report_path"]:
+        console.print(f"报告：{summary['report_path']}")
+
+
 @canonical_app.command("list")
 def canonical_list(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),

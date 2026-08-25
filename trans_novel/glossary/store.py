@@ -49,6 +49,9 @@ class GlossaryTerm:
     note: str = ""
     status: str = "ok"
     provenance: str = "unknown"
+    # 人工白名单标记（glossary-review 审校时无条件判 keep）；不入 upsert 写入路径，
+    # 仅由 ``set_keep`` 管理，避免常规抽取/合并流程洗掉人工标记。
+    keep: bool = False
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> GlossaryTerm:
@@ -64,6 +67,7 @@ class GlossaryTerm:
             note=row["note"] or "",
             status=row["status"] or "ok",
             provenance=row["provenance"] if "provenance" in row.keys() else "unknown",
+            keep=bool(row["keep"]) if "keep" in row.keys() else False,
         )
 
 
@@ -233,6 +237,8 @@ class GlossaryStore:
         self._add_col_if_missing("gender", "TEXT")
         self._add_col_if_missing("aliases", "TEXT")
         self._add_col_if_missing("first_chapter", "INTEGER")
+        # 人工白名单标记：1=审校时无条件判 keep（glossary-review --keep 写入）。
+        self._add_col_if_missing("keep", "INTEGER DEFAULT 0")
         self._add_col_if_missing("note", "TEXT")
         self._add_col_if_missing("updated_at", "REAL")
 
@@ -562,6 +568,109 @@ class GlossaryStore:
             rowcount = self.conn.total_changes
             self.conn.commit()
             return rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def set_keep(self, source: str, kept: bool) -> bool:
+        """设置人工白名单标记（keep=1/0）；返回是否有行被改（False = 无此术语）。
+
+        白名单是 glossary-review 审校的人工覆盖 SSOT：标记持久化在库中，
+        后续每次审校自动生效，无需重复传参。仅此方法与 ``--unkeep`` 写入。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            cur = self.conn.execute(
+                "UPDATE glossary SET keep=?, updated_at=? WHERE source=?",
+                (1 if kept else 0, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def retire_term(self, source: str, note_append: str | None = None) -> bool:
+        """把指定原文术语标记为停用（status='retired'），不物理删除。
+
+        供 glossary-review --apply 与 glossary-merge --apply 使用：噪音/被合并
+        条目标记停用而非删除，保留历史译法与人工复核可能。``note_append`` 给定时
+        追加到现有 note（换行连接）。返回是否有行被改（False = 无此术语）。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            existing = self.get_term(source)
+            if existing is None:
+                self.conn.rollback()
+                return False
+            new_note = existing.note
+            if note_append:
+                new_note = f"{existing.note}\n{note_append}" if existing.note else note_append
+            cur = self.conn.execute(
+                "UPDATE glossary SET status='retired', note=?, updated_at=? WHERE source=?",
+                (new_note, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def merge_absorb(
+        self,
+        canonical_source: str,
+        *,
+        aliases: list[str] | None = None,
+        reading: str | None = None,
+        note_append: str | None = None,
+        target: str | None = None,
+    ) -> bool:
+        """canonical 条目吸收合并成员的独有别名/reading/note；target 冲突仅记冲突不覆写。
+
+        供 glossary-merge --apply 使用：canonical 保留当前 target（若 LLM 建议
+        target 不同则记 term_conflicts 待人工裁决，不直接覆写），吸收成员独有
+        aliases（追加去重）、缺失的 reading、以及合并理由 note 片段。返回是否有
+        行被改（False = 无此 canonical 条目）。不物理删除任何条目。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            existing = self.get_term(canonical_source)
+            if existing is None:
+                self.conn.rollback()
+                return False
+            now = time.time()
+            new_aliases = list(existing.aliases)
+            for a in aliases or []:
+                a = (a or "").strip()
+                if (
+                    a
+                    and a not in new_aliases
+                    and len(a) <= _MAX_TERM_LEN
+                    and not _has_control_char(a)
+                ):
+                    new_aliases.append(a)
+            new_reading = existing.reading or (reading or "")
+            new_note = existing.note
+            if note_append:
+                new_note = (
+                    f"{existing.note}\n{note_append}" if existing.note else note_append
+                )
+            # target 冲突：记 term_conflicts，不覆写 canonical target
+            if target is not None and target and target != existing.target:
+                self._log_conflict(canonical_source, existing.target, target, None)
+            self.conn.execute(
+                "UPDATE glossary SET reading=?, aliases=?, note=?, updated_at=? "
+                "WHERE source=?",
+                (
+                    new_reading,
+                    json.dumps(new_aliases, ensure_ascii=False),
+                    new_note,
+                    now,
+                    canonical_source,
+                ),
+            )
+            self.conn.commit()
+            return True
         except Exception:
             self.conn.rollback()
             raise

@@ -948,6 +948,57 @@ $digests
 请综合以上，输出全书概览（不超过 500 字）。\
 """)
 
+# ── 术语噪音审校（glossary-review 命令）────────────────────────────────────
+GLOSSARY_REVIEWER_SYSTEM = Template("""\
+你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理來审查翻译术语对照表，辨识低价值的"噪音"术语。
+
+噪音判定维度（满足任一即判 noise）：
+- 短语级/句子级条目：如固定表达、动作短语、惯用整句，对逐词对照价值低；
+- 通用词：任何小说都常见的普通词汇（非专有），如"说"、"看"、"手"、"今天"；
+- 与既有条目语义重复：同义/近义已被其它更具体的条目覆盖；
+- 类型标注明显错误：如把专有名词错标为通用类型。
+
+默认 keep 的条目：
+- 人名、地名、称谓、物品、组织、术语等专有词条；
+- 有实际对照价值的专名译法。
+
+只报确定性判断，拿不准就 keep，宁缺毋滥。每条须给简短中文 reason；若类型标错可给 suggested_type。
+若某条判 noise 且噪音原因是「与既有条目重复」，给出 merge_into（必须是本批内另一条目的 source，且该条目应判 keep——不得指向同样低价值的条目）；若建议改写译法而非并入，给 suggested_target。
+
+仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
+{"reviews":[{"source":"<原文术语>","verdict":"keep|noise","reason":"<简短中文理由>","suggested_type":"<可选：修正后的类型>","merge_into":"<可选：本批内既有 source>","suggested_target":"<可选：更好的译法>"}, ...], "complete":true}
+不要输出解释、思考过程或 JSON 之外的文本。\
+""")
+
+GLOSSARY_REVIEWER_USER = Template("""\
+【待审术语表】（共 $n 条，编号 0 至 ${n_minus_1}）
+$numbered_terms
+
+请逐条判定每条术语是否为噪音（对翻译对照价值低、应停用）。仅输出 JSON，并在对象中包含 "complete": true：
+{"reviews":[{"source":"<原文术语>","verdict":"keep|noise","reason":"<简短中文理由>","suggested_type":"<可选：修正后的类型>","merge_into":"<可选：本批内另一条目的 source，仅当噪音且重复时>","suggested_target":"<可选：更好的译法>"}, ...], "complete":true}
+每条 source 必须与上表某条完全一致；merge_into 若存在也必须命中上表某条 source，不得新增或编造，且该目标条目应判 keep。\
+""")
+
+
+# ── 术语合并裁決（glossary-merge 命令）────────────────────────────────────
+GLOSSARY_MERGE_SYSTEM = Template("""\
+你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理来判定一组同实体重述术语应如何合并为单一扎实条目。
+
+这组术语疑似指称同一实体（子串包含 / 共享别名 / 相同译文）。请从中选定一个 canonical（最完整、最常用、最规范的 source），将其余作为 members 并入；给出合并后的推荐译文、读音、别名与统一理由。
+
+仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
+{"merges":[{"canonical":"<组内某 source>","members":["<其余 source>",...],"target":"<合并后推荐译法>","reading":"<读音，可空>","aliases":["<合并后别名>"],"note":"<统一理由>"}, ...], "complete":true}
+canonical 与 members 必须都命中本组实际 source；members 不得重复、不得包含 canonical、且必须恰好等于组内其余 source。不要输出解释、思考过程或 JSON 之外的文本。\
+""")
+
+GLOSSARY_MERGE_USER = Template("""\
+【候选合并组】（共 $n 条）
+$numbered_terms
+
+请判定该组应如何合并为单一条目，输出上述 JSON（merges 含一个对象）。\
+""")
+
+
 _DEFAULTS = {
     "translator_system": TRANSLATOR_SYSTEM,
     "translator_user": TRANSLATOR_USER,
@@ -996,6 +1047,10 @@ _DEFAULTS = {
     "chapter_digest_user": CHAPTER_DIGEST_USER,
     "book_synopsis_system": BOOK_SYNOPSIS_SYSTEM,
     "book_synopsis_user": BOOK_SYNOPSIS_USER,
+    "glossary_reviewer_system": GLOSSARY_REVIEWER_SYSTEM,
+    "glossary_reviewer_user": GLOSSARY_REVIEWER_USER,
+    "glossary_merge_system": GLOSSARY_MERGE_SYSTEM,
+    "glossary_merge_user": GLOSSARY_MERGE_USER,
 }
 
 
