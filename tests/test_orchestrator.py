@@ -1406,6 +1406,43 @@ class TestReviewReporting(unittest.TestCase):
             self.assertEqual(client.calls, [])
             self.assertFalse(os.path.exists(cfg.state_dir))
 
+    def test_review_filters_glossary_per_chunk(self):
+        """审校只注入本 chunk 源文命中的词条，不送全量术语表。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.review_agent_loop = False
+            store = Orchestrator(
+                cfg,
+                client=FakeClient(handler=routing_handler),
+            ).run(txt)
+
+            # 库里追加一条任何章节源文都不含的术语：全量注入时代它必然出现
+            # 在每个审校请求里；按 chunk 裁剪后必须消失。
+            from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+            g = GlossaryStore(store.glossary_path)
+            g.upsert_term(
+                GlossaryTerm(source="存在しない術語", target="不存在的术语", type="术语")
+            )
+            g.close()
+
+            client = MeteredFakeClient(handler=routing_handler)
+            Orchestrator(cfg, client=client).run_review(txt)
+
+            review_calls = [
+                call for call in client.calls if "译文审校" in call["messages"][0]["content"]
+            ]
+            self.assertTrue(review_calls)
+            for call in review_calls:
+                user = call["messages"][-1]["content"]
+                self.assertNotIn("存在しない術語", user)
+            # 命中样本源文的词条（堀北）仍应出现在至少一个请求中。
+            self.assertTrue(
+                any("堀北" in call["messages"][-1]["content"] for call in review_calls)
+            )
+
     def test_reviewer_failure_keeps_body_and_writes_failed_review_result(self):
         """服务故障不污染正文，但必须记录失败结果、事件和用量。"""
 

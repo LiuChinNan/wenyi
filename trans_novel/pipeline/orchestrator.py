@@ -4381,6 +4381,9 @@ class Orchestrator:
             """调用一次审校，并把合法块内索引映射为章内索引。"""
             srcs = [s.source for s in chunk]
             overrides = target_overrides or {}
+            # 与 translator 的章级裁剪同机制：只注入本 chunk 源文命中的词条，
+            # 避免全量术语表（可 >100k 字元）主导每个审校请求的 prompt。
+            chunk_terms = GlossaryStore.terms_in(terms, "\n".join(srcs))
 
             def target_for(local_index: int, segment) -> str:
                 """读取本轮影子译文；无章位置时回退正式译文。"""
@@ -4423,7 +4426,7 @@ class Orchestrator:
                 review_result = self.reviewer.review_result(
                     srcs,
                     tgts,
-                    terms,
+                    chunk_terms,
                     trace=trace if debug is not None else None,
                 )
             except Exception as error:
