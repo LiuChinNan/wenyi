@@ -252,6 +252,43 @@ def validate_term_claim(
 **Correct（收斂後）**：
 - 三條路徑都呼叫 `validate_term_claim(writer=...)` → 統一委派 `validate_term_input`。防禦邏輯單點維護；未來 AI 改驗證只需改 store.py 一處，不會有路徑漂移。
 
+### 1.8.4 術語 type 白名單 SSOT + 抽取端結構閘門 + reviewer 預設 noise（2026-08-25，task `08-25-glossary-extract-gates`）
+
+> 背景：glossary-review 實測一本書炸出 1806 條、89% keep，其中大量普通名詞、整句對話、幻覺 type（實測 90+ 種 type 字串，「動作」根本不在代碼或 prompt 清單中）。根因是 extract 端無閘門 + reviewer 偏 keep。本節收口「閘門前移」契約。
+
+#### 1.8.4.1 type 白名單 SSOT（單一來源，禁止使用第二份清單）
+
+- **SSOT 常數**：`trans_novel/glossary/store.py` 的 `TERM_TYPE_ORDER`（有序 tuple，現 9 值：`人物/地名/组织/术语/招式/称谓/敬称/口癖/固定表达`）+ `TERM_TYPES: frozenset`（供校驗）。
+- **prompt 必須引用同一來源**：`GLOSSARY_EXTRACTOR_SYSTEM` 的 `$term_types` 占位由 `prompts.render()` 用 `"/".join(TERM_TYPE_ORDER)` 注入（`prompts.py` 頂部 `from ..glossary.store import TERM_TYPE_ORDER`）。**禁止在 prompt 模板裡再寫一份 8 值/6 值字面清單**——兩份清單必然漂移。
+- **校驗位置**：`GlossaryStore.validate_term_claim` 第一步。白名單外 type（如「動作」「METAPHER」「SETING」「TERIM」等 LLM 自由發明值）→ **歸一化到 `TYPE_TERM`（术语），不 reject**。選 normalize 非 reject 的理由：保留整條有效術語（reject 會讓 extractor 直接丟棄該條目）；過量問題由 §1.8.4.2/R3 收口。
+- **擴充白名單的代價**：只能改 `TERM_TYPE_ORDER` 一處（store.py），並同步更新 `TERM_TYPES`；改完跑 `pytest tests/ -k glossary`。
+
+#### 1.8.4.2 抽取端結構性拒收（extractor 層，整條拒收，不截斷）
+
+- **入口**：`trans_novel/glossary/extractor.py` `_is_structural_reject(source)`，**位於 deterministic 驗證（source/target 字面命中）之前**；命中 → `continue` 整條丟棄。
+- **規則**：source 經 `.rstrip()` 後為空，或**以句末標點終止**（`_SENTENCE_FINAL = 。！？…!?｡`），或 `len > _MAX_TERM_LEN`（複用 store 的 `_MAX_TERM_LEN=64` 常數）→ 拒收。
+- **LLM-OUTPUT-PRESERVATION 合規**：本閘門走 glossary store SSOT 鍵例外先例（`store._MAX_TERM_LEN`），**只整條拒收，絕不切片/截斷 LLM 回傳**；與 `llm-output-preservation.md` 一致。
+- **已知局限**：無句末標點的對話句（如 `うわーっ、これって結構疲れるんだねえ`）不會被此閘門擋掉；此類由 §1.8.4.3 reviewer 預設 noise 在 review 端補刀（不入 SSOT）。若要從 extract 端再擋，需新增「含 `、`/`，` 且長度超閾值」啟發式（scope 擴大，未納入本 task）。
+
+#### 1.8.4.3 reviewer 預設 noise（R3，方向反轉）
+
+- **prompt**：`GLOSSARY_REVIEWER_SYSTEM` 改為「拿不准就 noise（漏收成本低于污染 SSOT），宁缺毋滥」（`prompts.py:965`）。
+- **cli 預設**：`_run_glossary_review` 中模型未回覆/非法 verdict 的條目 → 預設 `verdict="noise"`（`cli.py:2796-2801`），理由字串標註「模型未回复，默认 noise」。人工白名單（`glossary.keep=1`）仍無條件 keep。
+- **取捨**：漏收（下次抽取可再捕）成本 << SSOT 被普通名詞污染（需手動清庫）。故偏 noise。
+
+#### 1.8.4.4 R4 glossary 抽取端停用 NLP 注入（2026-08-25 v2，用戶裁示）
+
+- **決策**：glossary 抽取 prompt（`GLOSSARY_EXTRACTOR_USER`）不再注入 NLP 標註——`$nlp_annotations` 佔位已從模板移除；`extractor.extract` / `extract_and_store` 的 render 呼叫改傳 `nlp_annotations=""`。理由：NLP 高頻名詞是 over-extraction 的誘餌；用戶改以手動 review tokenizer 處理日文術語抽取，不需自動 NLP 提示。
+- `render_nlp_annotations` 函數**保留**（仍被 translator / orchestrator 用於翻譯輔助，非抽取源頭）；其輸出還原為原始「高频名词（源文）」標頭（v1 的「請勿抽取」改標已撤銷，因 glossary 不再消費）。
+- **不動 translator 的 NLP 注入**（`prompts.py:129` TRANSLATOR_SYSTEM 仍注入，翻譯需實體標註輔助）。若日後要全拔，需另行評估翻譯品質影響。
+
+#### 1.8.4.5 驗收測試（必須存在且綠）
+
+- `tests/test_glossary.py::test_validate_term_claim_normalizes_out_of_whitelist_type`：白名單外 type 歸一「术语」、白名單內保留、與 `TERM_TYPE_ORDER` 一致。
+- `tests/test_glossary_agents.py::test_extract_rejects_whole_sentence_source`：整句 source 入庫前被丟棄。
+- `tests/test_glossary_agents.py::test_structural_reject_rule_boundaries`：判定邊界（。！？…!? + >64 字拒收；短詞/無標點對話句不拒收，顯式記錄局限）。
+- `tests/test_glossary_agents.py::test_malformed_output_handling_and_no_db_change`：未回覆/非法 verdict 全計入 `noise`（現斷言 `noise==4`）。
+
 ---
 
 ## 1.9 `set_term_field` 契約（Q6，2026-08-15 主上裁示 + 2026-08-16 快捷 flag 定案）
