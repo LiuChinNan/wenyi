@@ -19,13 +19,25 @@ import unicodedata
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-# 术语类型
+# 术语类型 SSOT（单一来源；prompt 与 store 共用，见 prompts.GLOSSARY_EXTRACTOR_SYSTEM）。
+# 既有测试/数据用到 地名/组织，且 prompt 原列 招式，故一并纳入白名单，
+# 避免「store 一份 + prompt 一份」两份清单漂移（PRD R1）。
 TYPE_PERSON = "人物"
 TYPE_TERM = "术语"
 TYPE_APPELLATION = "称谓"
 TYPE_HONORIFIC = "敬称"
 TYPE_SPEECH = "口癖"
 TYPE_FIXED_EXPR = "固定表达"
+TYPE_PLACE = "地名"
+TYPE_ORG = "组织"
+TYPE_MOVE = "招式"
+
+# 类型白名单 SSOT（有序，供 prompt 渲染；frozenset 供校验）。
+TERM_TYPE_ORDER = (
+    TYPE_PERSON, TYPE_PLACE, TYPE_ORG, TYPE_TERM, TYPE_MOVE,
+    TYPE_APPELLATION, TYPE_HONORIFIC, TYPE_SPEECH, TYPE_FIXED_EXPR,
+)
+TERM_TYPES: frozenset[str] = frozenset(TERM_TYPE_ORDER)
 
 _SOURCE_ONLY_TYPES = {TYPE_APPELLATION, TYPE_HONORIFIC, TYPE_SPEECH, TYPE_FIXED_EXPR}
 
@@ -376,6 +388,14 @@ class GlossaryStore:
         ------
         ValueError: 任一校验不通过，错误码与 ``validate_term_input`` 一致。
         """
+        # 0) type 白名单强制（R1，08-25-glossary-extract-gates）：
+        #    幻覺 type（如「動作」「METAPHER」「TERIM」）归一到「术语」——
+        #    選 normalize 而非 reject，因最小改動且保留整條有效術語
+        #    （reject 會讓 extractor 直接丟棄該條目）；過量問題由 R3 reviewer
+        #    反轉 + R2 結構閘門收口。白名單外一律視為未分類術語。
+        if term.type not in TERM_TYPES:
+            term = replace(term, type=TYPE_TERM)
+
         # 1) writer 合法性
         if writer not in ("extractor", "refiner", "manual"):
             raise ValueError(f"invalid_writer:{writer}")

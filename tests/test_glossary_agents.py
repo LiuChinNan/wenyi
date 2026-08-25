@@ -19,6 +19,7 @@ from trans_novel.config import Config
 from trans_novel.glossary.extractor import (
     GlossaryExtractor,
     TranslatedSegmentEvidence,
+    _is_structural_reject,
 )
 from trans_novel.glossary.merge import pre_group_terms
 from trans_novel.glossary.refiner import Refiner
@@ -441,6 +442,48 @@ class TestExtractor(unittest.TestCase):
         self.assertEqual(result[0].gender, "")
         self.assertEqual(result[0].aliases, [])
         self.assertEqual(result[0].note, "")
+
+    def test_extract_rejects_whole_sentence_source(self):
+        # R2（08-25-glossary-extract-gates）：模型返回的整句 source 整条拒收，
+        # 不截断、不进 deterministic 校验；普通术语仍保留。
+        terms = {
+            "terms": [
+                {
+                    "source": "うわーっ、これって結構疲れるんだねえ。",
+                    "target": "译1",
+                },
+                {"source": "屋上", "target": "天台"},
+            ]
+        }
+        client = FakeClient(handler=lambda m, t, j: json.dumps(terms, ensure_ascii=False))
+        ext = GlossaryExtractor(client, _cfg())
+        result = ext.extract(
+            "屋上。うわーっ、これって結構疲れるんだねえ。",
+            "天台。译1",
+            [],
+        )
+        # 整句被结构闸丢弃，仅普通术语入库
+        self.assertEqual([t.source for t in result], ["屋上"])
+
+    def test_structural_reject_rule_boundaries(self):
+        # 直接验证 _is_structural_reject 判定边界：只整条拒收，不截断。
+        # 句末标点终止
+        self.assertTrue(_is_structural_reject("これは文です。"))
+        self.assertTrue(_is_structural_reject("やった！"))
+        self.assertTrue(_is_structural_reject("本当？"))
+        self.assertTrue(_is_structural_reject("省略…"))
+        self.assertTrue(_is_structural_reject("done!"))
+        self.assertTrue(_is_structural_reject("huh?"))
+        # 超长
+        self.assertTrue(_is_structural_reject("あ" * 65))
+        # 空
+        self.assertTrue(_is_structural_reject(""))
+        # 普通术语保留
+        self.assertFalse(_is_structural_reject("屋上"))
+        self.assertFalse(_is_structural_reject("綾小路"))
+        # 已知局限：无句末标点且 < 64 字的整句（如 PRD 示例裸句）按 R2 规则不拒收，
+        # 与 acceptance #4 字面示例存在张力，交由用户/编排器裁决是否扩展规则。
+        self.assertFalse(_is_structural_reject("うわーっ、これって結構疲れるんだねえ"))
 
     def test_multiple_new_terms_use_targets_from_first_translated_occurrences(self):
         calls: list[str] = []
@@ -1049,6 +1092,43 @@ class TestGlossaryReviewer(unittest.TestCase):
         finally:
             store.close()
 
+    def test_missing_reply_defaults_to_noise(self):
+        # R3（08-25-glossary-extract-gates）：模型漏审（未回覆该条目）时，
+        # 默认 noise 而非 keep（漏收优先于污染 SSOT；人工白名单仍无条件 keep）。
+        from trans_novel.cli import _run_glossary_review
+
+        terms = [
+            GlossaryTerm(source="已审术语", target="译1"),
+            GlossaryTerm(source="漏审术语", target="译2"),
+        ]
+        store = self._make_store(terms)
+
+        def handler(messages, tier, json_mode):
+            sources = self._batch_sources_from_user(messages[-1]["content"])
+            # 只回覆第一个，模拟模型漏审其余条目
+            reviews = [{"source": sources[0], "verdict": "keep", "reason": "专名"}]
+            return json.dumps(
+                {"reviews": reviews, "complete": True}, ensure_ascii=False
+            )
+
+        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
+        run_dir = tempfile.mkdtemp()
+        try:
+            summary = _run_glossary_review(
+                store, reviewer, run_dir, apply=False, batch_size=100
+            )
+            self.assertEqual(summary["total"], 2)
+            self.assertEqual(summary["keep"], 1)
+            self.assertEqual(summary["noise"], 1)  # 漏审条目默认 noise
+            report = json.load(open(summary["report_path"], encoding="utf-8"))
+            rec = {r["source"]: r for r in report["reviews"]}
+            self.assertEqual(rec["漏审术语"]["verdict"], "noise")
+            self.assertIn("默认 noise", rec["漏审术语"]["reason"])
+            # 已审条目仍按模型判定 keep
+            self.assertEqual(rec["已审术语"]["verdict"], "keep")
+        finally:
+            store.close()
+
     def test_glossary_keep_command_marks_and_removes(self):
         """glossary-keep 命令：标记/清除 glossary.keep，纯 DB 操作不调 LLM。"""
         from unittest.mock import patch
@@ -1149,7 +1229,9 @@ class TestGlossaryReviewer(unittest.TestCase):
         store = self._make_store(terms)
         before = {t.source: t.status for t in store.all_terms()}
 
-        # 子用例 1：verdict 非法 → 条目丢弃记录，命令正常完成，apply 不停用任何条目
+        # 子用例 1：verdict 非法 → 条目丢弃记录，命令正常完成。
+        # R3（08-25-glossary-extract-gates）：未回覆/非法 verdict 的条目默认 noise，
+        # 故 4 条全部计入 noise；此处 apply=False 仅校验计数与「不崩溃」，库不变。
         def bad_verdict(messages, tier, json_mode):
             sources = self._batch_sources_from_user(messages[-1]["content"])
             reviews = [{"source": sources[0], "verdict": "bogus", "reason": "x"}]
@@ -1161,11 +1243,12 @@ class TestGlossaryReviewer(unittest.TestCase):
         reviewer = GlossaryReviewer(client, _cfg())
         run_dir = tempfile.mkdtemp()
         summary = _run_glossary_review(
-            store, reviewer, run_dir, apply=True, batch_size=100
+            store, reviewer, run_dir, apply=False, batch_size=100
         )
         self.assertIn("invalid_verdict:术语0", ",".join(reviewer.dropped_unknown))
-        self.assertEqual(summary["noise"], 0)
-        # 库未改动
+        # 仅 term0 回覆且 verdict 非法被丢弃，其余 3 条未回覆 → 全部默认 noise
+        self.assertEqual(summary["noise"], 4)
+        # 库未改动（apply=False）
         self.assertEqual({t.source: t.status for t in store.all_terms()}, before)
 
         # 子用例 2：缺 complete 标记（整响应级协议错误，仍抛）

@@ -2794,8 +2794,10 @@ def _run_glossary_review(
             merge_into = None
             suggested_target = None
         elif r is None:
-            verdict = "keep"
-            reason = ""
+            # R3（08-25-glossary-extract-gates）：模型未回覆該條目時，
+            # 預設 noise 而非 keep（漏收優先於污染 SSOT；人工白名單仍無條件 keep）。
+            verdict = "noise"
+            reason = "模型未回复，默认 noise（漏收优先于污染）"
             suggested = None
             merge_into = None
             suggested_target = None

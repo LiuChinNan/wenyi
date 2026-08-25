@@ -584,7 +584,9 @@ class TestExtractorNlpInjection(unittest.TestCase):
         self.assertNotIn("源文 NLP 標註", none_prompt)
         self.assertNotIn("$nlp_annotations", none_prompt)
 
-    def test_extract_with_annotations_injects_section(self):
+    def test_extract_ignores_nlp_annotations_injection(self):
+        """R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入，
+        nlp_annotations 即使傳入也不進 prompt（避免高頻名詞誘餌炸量）。"""
         cfg = _cfg("", source="ja")
         seen: list[str] = []
 
@@ -598,8 +600,8 @@ class TestExtractorNlpInjection(unittest.TestCase):
         GlossaryExtractor(FakeClient(handler=handler), cfg).extract(
             "原文", "译文", [], nlp_annotations=section
         )
-        self.assertIn("源文 NLP 標註", seen[0])
-        self.assertIn("クリトリス(4)", seen[0])
+        self.assertNotIn("源文 NLP 標註", seen[0])
+        self.assertNotIn("クリトリス(4)", seen[0])
 
     def test_render_only_reviewed_groups(self):
         """A2：extractor 只吃 *_reviewed（noreview 不注入 prompt）。"""

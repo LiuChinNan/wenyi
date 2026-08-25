@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from string import Template
 
-from ..glossary.store import GlossaryTerm
+from ..glossary.store import TERM_TYPE_ORDER, GlossaryTerm
 from . import langprofile
 
 # 译文标点统一规范（简体中文大陆通用），翻译/润色提示词共用。
@@ -778,7 +778,7 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 仅输出 JSON：
-{"terms":[{"source":"原文词或原文称呼/固定表达","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"人物/地名/组织/术语/招式/称谓/口癖/固定表达","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"归属、说话人、语气、使用场景或统一理由"}]}\
+{"terms":[{"source":"原文词或原文称呼/固定表达","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"归属、说话人、语气、使用场景或统一理由"}]}\
 """)
 
 GLOSSARY_EXTRACTOR_USER = Template("""\
@@ -788,7 +788,6 @@ $glossary
 【书级风格简报】（供把握全书语域与称呼习惯，未提供时为空）
 $style
 
-$nlp_annotations【原文（$src_label）】
 $source
 
 【译文（$tgt_label）】
@@ -962,7 +961,7 @@ GLOSSARY_REVIEWER_SYSTEM = Template("""\
 - 人名、地名、称谓、物品、组织、术语等专有词条；
 - 有实际对照价值的专名译法。
 
-只报确定性判断，拿不准就 keep，宁缺毋滥。每条须给简短中文 reason；若类型标错可给 suggested_type。
+只报确定性判断，拿不准就 noise（漏收成本低于污染 SSOT），宁缺毋滥。每条须给简短中文 reason；若类型标错可给 suggested_type。
 若某条判 noise 且噪音原因是「与既有条目重复」，给出 merge_into（必须是本批内另一条目的 source，且该条目应判 keep——不得指向同样低价值的条目）；若建议改写译法而非并入，给 suggested_target。
 
 仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
@@ -1069,6 +1068,9 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
     kwargs.setdefault("nlp_annotations", "")
     kwargs.setdefault("ner_instruction", NER_REFINE_DISABLED)
+    # 术语类型白名单 SSOT（单一来源，见 glossary.store.TERM_TYPE_ORDER）；
+    # 仅 GLOSSARY_EXTRACTOR_SYSTEM 的 $term_types 占位使用，其它模板忽略。
+    kwargs.setdefault("term_types", "/".join(TERM_TYPE_ORDER))
     # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")

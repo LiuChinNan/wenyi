@@ -15,6 +15,7 @@ from ..agents.base import Agent
 from ..config import Config
 from ..llm.base import LLMClient
 from .store import (
+    _MAX_TERM_LEN,
     GlossaryOccurrenceMatcher,
     GlossaryStore,
     GlossaryTerm,
@@ -29,6 +30,24 @@ def _text(value: object, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
+
+
+# R2（08-25-glossary-extract-gates）：抽取端結構性拒收。
+# 整句 / 超長 source 直接整條拒收，不截斷（遵循 LLM-OUTPUT-PRESERVATION 的
+# glossary SSOT 鍵例外先例：store._MAX_TERM_LEN 是既有的長度上限先例）。
+_SENTENCE_FINAL = ("。", "！", "？", "…", "!", "?", "｡")
+
+
+def _is_structural_reject(source: str) -> bool:
+    """整句或超長 source 視為結構無效，整條拒收（不截斷）。"""
+    text = source.rstrip()
+    if not text:
+        return True
+    if text.endswith(_SENTENCE_FINAL):
+        return True
+    if len(text) > _MAX_TERM_LEN:
+        return True
+    return False
 
 
 def render_nlp_annotations(lexical_evidence: dict | None) -> str:
@@ -150,7 +169,7 @@ class GlossaryExtractor(Agent):
             glossary=prompts.render_glossary(existing),
             source=source_text,
             target=target_text,
-            nlp_annotations=nlp_annotations or "",
+            nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入，避免高頻名詞誘餌炸量；NLP 改由用戶手動 review tokenizer
             style=style,
         )
         raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
@@ -159,6 +178,9 @@ class GlossaryExtractor(Agent):
             source = _text(d.get("source"))
             target = _text(d.get("target"))
             if not source or not target:
+                continue
+            # R2 結構性拒收：整句 / 超長 source 直接丟棄，不進 deterministic 驗證。
+            if _is_structural_reject(source):
                 continue
             # deterministic 驗證：source 必須命中源文、target 必須命中譯文，
             # 防止模型憑空捏造術語污染 glossary SSOT；未命中直接 reject。
@@ -303,7 +325,7 @@ class GlossaryExtractor(Agent):
             source_text,
             target_text,
             existing,
-            nlp_annotations=nlp_annotations,
+            nlp_annotations="",  # R4v2：停用 NLP 注入（見 extract()）
             style=style,
         )
         occurrences = (

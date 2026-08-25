@@ -11,8 +11,11 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
 from trans_novel.glossary.store import (
+    TERM_TYPE_ORDER,
+    TERM_TYPES,
     TYPE_APPELLATION,
     TYPE_PERSON,
+    TYPE_TERM,
     GlossaryStore,
     GlossaryTerm,
     source_matches_text,
@@ -231,6 +234,39 @@ class TestGlossary(unittest.TestCase):
         )
 
         self.assertEqual(term.aliases, ["堀北", "堀北さん"])
+
+    def test_validate_term_claim_normalizes_out_of_whitelist_type(self):
+        # R1（08-25-glossary-extract-gates）：白名单外 type（幻觉值）归一到「术语」，
+        # 不丢整条有效术语；白名单内 type 保持不变。
+        normalized = self.store.validate_term_claim(
+            GlossaryTerm(source="x動作", target="译", type="動作"),
+            writer="extractor",
+            expected_source="x動作",
+            source_evidence="x動作出现。",
+        )
+        self.assertEqual(normalized.type, TYPE_TERM)
+
+        # 大写/异形幻觉值同样归一
+        hallucinated = self.store.validate_term_claim(
+            GlossaryTerm(source="y招", target="译", type="METAPHER"),
+            writer="extractor",
+            expected_source="y招",
+            source_evidence="y招出现。",
+        )
+        self.assertEqual(hallucinated.type, TYPE_TERM)
+
+        # 白名单内 type 原样保留
+        kept = self.store.validate_term_claim(
+            GlossaryTerm(source="z人物", target="译", type=TYPE_PERSON),
+            writer="extractor",
+            expected_source="z人物",
+            source_evidence="z人物出现。",
+        )
+        self.assertEqual(kept.type, TYPE_PERSON)
+
+        # SSOT 顺序集合与 frozenset 一致，且「术语」必在白名单内
+        self.assertEqual(set(TERM_TYPE_ORDER), set(TERM_TYPES))
+        self.assertIn(TYPE_TERM, TERM_TYPES)
 
     def test_concurrent_upserts_make_one_atomic_conflict_decision(self):
         path = os.path.join(self.tmp.name, "concurrent.db")
