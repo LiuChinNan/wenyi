@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 21
+- **Total Sessions**: 22
 - **Last Active**: 2026-08-26
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~469 | Active |
+| `journal-1.md` | ~490 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 22 | 2026-08-26 | Glossary reviewer 缺 complete 重試修復 | `172fd92` | `feat-v0.4.1` |
 | 21 | 2026-08-26 | Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復 | `fd79b87`, `cdb9003` | `feat-v0.4.1` |
 | 20 | 2026-08-25 | polished 段級旗標 + 譯後獨立潤色遍 | `ae1f122`, `6616ffe` | `feat-v0.4.1` |
 | 19 | 2026-08-25 | 潤色契約強化三部曲 + 採樣配置透傳 | `9201937`, `f5f20ab`, `64cb723`, `62865d6`, `3f80cfa`, `f50d1b3` | `feat-v0.4.1` |

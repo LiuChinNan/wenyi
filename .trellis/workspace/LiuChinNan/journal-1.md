@@ -467,3 +467,24 @@ child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts
 ### Status
 
 [OK] **Completed**
+
+
+## Session 22: Glossary reviewer 缺 complete 重試修復
+
+**Date**: 2026-08-26
+**Task**: Glossary reviewer 缺 complete 重試修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+fix: glossary_reviewer.review_terms 對 malformed_json/completion_marker_missing 重試最多3次，修復 --apply 整輪中止；response_not_object 確定性錯誤不重試。ruff 綠，113 tests passed。spec §4 錯誤矩陣補註。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `172fd92` | (see git log) |
+
+### Status
+
+[OK] **Completed**
