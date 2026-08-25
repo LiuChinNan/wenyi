@@ -51,26 +51,40 @@ class GlossaryReviewer(Agent):
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
-        try:
-            text = self.client.complete(
-                messages,
-                tier="fast",
-                json_mode=True,
-                stage=type(self).__name__,
-            )
-        except Exception:
-            raise
-        try:
-            parsed = parse_json_result(text)
-        except ValueError:
-            raise GlossaryReviewError("malformed_json") from None
-        data = parsed.value
-        if not isinstance(data, dict):
-            raise GlossaryReviewError("response_not_object")
-        # 不强制 complete 为最后一个字段：术语审校无进度回执语义，位置要求纯属脆弱。
-        # 只校验标记存在且为真；模型可在 reviews 之外附加其它键（如 note）。
-        if data.get("complete") is not True:
-            raise GlossaryReviewError("completion_marker_missing")
+        # 韌性（08-26-glossary-reviewer-retry）：fast-tier 模型偶發漏給 "complete"
+        # 標記（或輸出偶發畸形），若直接 raise 會中止整輪審校。對這類「可能為瞬時」
+        # 的協議錯誤重試，保留協議嚴格性（仍要求 complete），只加韌性。
+        # response_not_object 為確定性錯誤（合法 JSON 但非物件），不重試。
+        MAX_ATTEMPTS = 3
+        last_err: GlossaryReviewError | None = None
+        data: dict[str, Any] | None = None
+        for _ in range(MAX_ATTEMPTS):
+            try:
+                text = self.client.complete(
+                    messages,
+                    tier="fast",
+                    json_mode=True,
+                    stage=type(self).__name__,
+                )
+            except Exception:
+                raise
+            try:
+                parsed = parse_json_result(text)
+            except ValueError:
+                last_err = GlossaryReviewError("malformed_json")
+                continue
+            candidate = parsed.value
+            if not isinstance(candidate, dict):
+                raise GlossaryReviewError("response_not_object")
+            # 不強制 complete 為最後一個欄位：術語審校無進度回執語義，位置要求純屬脆弱。
+            # 只校驗標記存在且為真；模型可在 reviews 之外附加其它鍵（如 note）。
+            if candidate.get("complete") is not True:
+                last_err = GlossaryReviewError("completion_marker_missing")
+                continue
+            data = candidate
+            break
+        if data is None:
+            raise last_err or GlossaryReviewError("completion_marker_missing")
         reviews = data.get("reviews")
         if not isinstance(reviews, list):
             raise GlossaryReviewError("reviews_not_list")
