@@ -4522,7 +4522,7 @@ class Orchestrator:
             """畸形输出时缩小请求；单段仍失败才进行有限同输入重试。"""
             try:
                 return review_once(chunk_base, chunk)
-            except ReviewOutputError as error:
+            except (ReviewOutputError, EmptyContentError) as error:
                 if len(chunk) > 1:
                     mid = len(chunk) // 2
                     record_recovery(
@@ -4550,7 +4550,10 @@ class Orchestrator:
                     )
                     try:
                         result = review_once(chunk_base, chunk, attempt=attempt + 1)
-                    except ReviewOutputError as retry_error:
+                    except (
+                        ReviewOutputError,
+                        EmptyContentError,
+                    ) as retry_error:
                         last_error = retry_error
                         continue
                     record_recovery(
