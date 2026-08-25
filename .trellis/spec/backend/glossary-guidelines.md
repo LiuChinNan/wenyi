@@ -289,6 +289,15 @@ def validate_term_claim(
 - `tests/test_glossary_agents.py::test_structural_reject_rule_boundaries`：判定邊界（。！？…!? + >64 字拒收；短詞/無標點對話句不拒收，顯式記錄局限）。
 - `tests/test_glossary_agents.py::test_malformed_output_handling_and_no_db_change`：未回覆/非法 verdict 全計入 `noise`（現斷言 `noise==4`）。
 
+#### 1.8.4.6 括號污染源清洗 A 提取前哨 / C 審校側拆分（2026-08-26，task `08-26-glossary-parenthetical-cleanup`）
+
+- **問題**：術語 `source` 偶見 `xxx(yyy)` 形（xxx=原文標籤，yyy=譯文標籤被塞進 source）。`source_matches_text("xxx(yyy)", "xxx")` 失敗 → 對齊時永不命中，等同死條目。
+- **硬約束（mapping source first）**：拆分前必須 `source_matches_text(inner, source_text)` 為真，否則不拆（避免誤拆合法括號術語）。
+- **A 提取前哨**：`GlossaryExtractor.extract` 在 `source=_text(...)` 後、`_is_structural_reject`/`source_matches_text` 閘前，套用 `split_parenthetical_source(source, source_text)`；命中則 `source=inner`，模型 `target` 為空時補 `target=outer`。
+- **C 審校側拆分**：`glossary-review --apply` 對 verdict=keep 且 source 命中 `xxx(yyy)` 的既有條目，內層命中源文時重鍵為 `source=xxx` + `target=yyy`（保留原 target/型別/別名/白名單標記）；`inner` 已存在則直接丟棄污染條目。dry-run 不改庫。
+- **共享函式**：`split_parenthetical_source(source, source_text) -> tuple[str,str] | None`（`store.py`，正則 `^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$`）。
+- **驗收**：`tests/test_glossary_agents.py::TestParentheticalCleanup`（`test_split_parenthetical_source` / `test_extractor_splits_parenthetical_source` / `test_extractor_keeps_parenthetical_when_inner_not_in_source` / `test_review_split_parenthetical_apply` / `test_review_split_parenthetical_dry_run_no_db_change`）。
+
 ---
 
 ## 1.9 `set_term_field` 契約（Q6，2026-08-15 主上裁示 + 2026-08-16 快捷 flag 定案）
