@@ -133,11 +133,14 @@ class GlossaryExtractor(Agent):
         existing: list[GlossaryTerm],
         *,
         nlp_annotations: str | None = None,
+        style: str = "",
     ) -> list[GlossaryTerm]:
         """从一组原译文中抽取有效术语，并清洗模型返回的字段类型。
 
         ``nlp_annotations`` 為已序列化的源文 NLP 注入段（prepare --nlp 產出）；
         None 或空串時輸出與未開 NLP 完全一致。
+        ``style`` 為书级风格简报（含分级/语域/角色表），供把握全书称呼习惯；
+        空串時不注入，向后兼容旧调用方。
         """
         system = prompts.render("glossary_extractor_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
@@ -148,6 +151,7 @@ class GlossaryExtractor(Agent):
             source=source_text,
             target=target_text,
             nlp_annotations=nlp_annotations or "",
+            style=style,
         )
         raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
         terms: list[GlossaryTerm] = []
@@ -271,6 +275,7 @@ class GlossaryExtractor(Agent):
         before: tuple[int, int] | None = None,
         source_corpus: str | None = None,
         nlp_annotations: str | None = None,
+        style: str = "",
     ) -> dict[str, int]:
         """抽取术语并入库；新术语优先沿用其首次历史译法。
 
@@ -283,6 +288,7 @@ class GlossaryExtractor(Agent):
 
         ``nlp_annotations`` 為源文 NLP 注入段（prepare --nlp 產出），
         穿透給 ``extract``；None 時不注入。
+        ``style`` 為书级风格简报，穿透給 ``extract``；空串時不注入。
         """
         all_existing = store.all_terms()
         existing = (
@@ -290,11 +296,15 @@ class GlossaryExtractor(Agent):
             if source_corpus is not None
             else all_existing
         )
+        # 只注入本批源文命中的既有术语：与 translator 的章级裁剪同机制，
+        # 避免全量表（可 >100k 字元）随书增长主导每次抽取请求的 prompt。
+        existing = GlossaryStore.terms_in(existing, source_text)
         terms = self.extract(
             source_text,
             target_text,
             existing,
             nlp_annotations=nlp_annotations,
+            style=style,
         )
         occurrences = (
             self._first_occurrences(terms, store, history, before) if before is not None else {}
