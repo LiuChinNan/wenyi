@@ -896,6 +896,9 @@ class Analyzer(Agent):
         lines = []
         if analysis.get("genre"):
             lines.append(f"体裁：{analysis['genre']}")
+        # 内容分级（旧 analysis.json 缺字段时自动跳过，向后兼容）
+        if analysis.get("content_rating"):
+            lines.append(f"內容分級：{analysis['content_rating']}")
         if analysis.get("tone"):
             lines.append(f"语气文体：{analysis['tone']}")
         if analysis.get("style_guide"):
