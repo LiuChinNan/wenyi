@@ -264,9 +264,10 @@ class TestGlossaryPromptEnhancement(unittest.TestCase):
         """ANALYZER prompt 含场景化 target 指引。"""
         self.assertIn("称呼习惯", prompts_mod.ANALYZER_SYSTEM.template)
 
-    def test_extractor_prompt_unchanged(self):
-        """GlossaryExtractor prompt 不含场景化 target 指引（只能记录不能决定）。"""
-        self.assertNotIn("称呼习惯", prompts_mod.GLOSSARY_EXTRACTOR_USER.template)
+    def test_extractor_prompt_has_style_context(self):
+        """R3：GlossaryExtractor prompt 注入书级风格简报（含语域/称呼习惯上下文）。"""
+        self.assertIn("$style", prompts_mod.GLOSSARY_EXTRACTOR_USER.template)
+        self.assertIn("称呼习惯", prompts_mod.GLOSSARY_EXTRACTOR_USER.template)
 
 
 class TestMetaPurge(unittest.TestCase):
