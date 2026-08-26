@@ -2767,7 +2767,7 @@ def _run_glossary_review(
 
     from .glossary.store import GlossaryTerm, split_parenthetical_source
 
-    terms = store.all_terms()
+    terms = store.terms_active()
     total = len(terms)
     if total == 0:
         console.print("[yellow]术语库为空，无需审校。[/]")
@@ -3017,7 +3017,7 @@ def _run_glossary_merge(
     """
     from .glossary.merge import apply_merge_plan, pre_group_terms
 
-    terms = store.all_terms()
+    terms = store.terms_active()
     groups = pre_group_terms(terms)
     plans: list[dict[str, Any]] = []
     dropped: list[dict[str, Any]] = []

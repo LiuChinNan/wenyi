@@ -46,7 +46,7 @@ class ConsistencyChecker(Agent):
         system = prompts.render("consistency_system", src=self.src, tgt=self.tgt)
         user = (
             "【专有名词对照表】\n"
-            + prompts.render_glossary(glossary.all_terms())
+            + prompts.render_glossary(glossary.terms_active())
             + "\n\n【各章译文摘要】\n"
             + digests
             + '\n\n请输出 JSON：{"issues":[...]}。'

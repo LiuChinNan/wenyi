@@ -336,6 +336,15 @@ class GlossaryStore:
             finally:
                 conn.close()
 
+    @classmethod
+    def load_active_readonly(cls, db_path: str) -> list[GlossaryTerm]:
+        """load_terms_readonly 的变体：过滤掉 status='retired' 的停用条目。
+
+        用于只读快照场景下取「活跃」术语（翻译注入 / 审校扫描），避免噪音/
+        已合并条目泄漏进翻译或重复审校。
+        """
+        return [t for t in cls.load_terms_readonly(db_path) if t.status != "retired"]
+
     # ── 术语 ──────────────────────────────────────────────────────────────
     def get_term(self, source: str) -> GlossaryTerm | None:
         """按原文精确查询术语；不存在时返回 None。"""
@@ -601,6 +610,18 @@ class GlossaryStore:
     def all_terms(self) -> list[GlossaryTerm]:
         """按术语类型和原文排序返回全部术语。"""
         rows = self.conn.execute("SELECT * FROM glossary ORDER BY type, source").fetchall()
+        return [GlossaryTerm.from_row(r) for r in rows]
+
+    def terms_active(self) -> list[GlossaryTerm]:
+        """返回未停用（status != 'retired'）的全部术语，供翻译注入与审校扫描。
+
+        retired 为软删除的噪音/已合并条目，不应再注入翻译 prompt，也不应在
+        glossary-review / glossary-merge 中重复审校。provisional 草稿保留
+        （由 terms_in 与各消费方自行决定是否注入）。
+        """
+        rows = self.conn.execute(
+            "SELECT * FROM glossary WHERE status != 'retired' ORDER BY type, source"
+        ).fetchall()
         return [GlossaryTerm.from_row(r) for r in rows]
 
     def delete_term(self, source: str) -> bool:

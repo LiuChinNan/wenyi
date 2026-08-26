@@ -49,6 +49,23 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(t.target, "绫小路")
         self.assertEqual(t.gender, "男")
 
+    def test_terms_active_excludes_retired(self):
+        """terms_active / load_active_readonly 排除 status='retired'（供翻译注入与审校扫描）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="alive", target="活", type=TYPE_TERM), chapter=0
+        )
+        self.store.upsert_term(
+            GlossaryTerm(source="dead", target="死", type=TYPE_TERM), chapter=0
+        )
+        self.store.retire_term("dead")
+        self.assertEqual({t.source for t in self.store.terms_active()}, {"alive"})
+        # all_terms 仍含 retired（供 glossary list / purge）
+        self.assertEqual({t.source for t in self.store.all_terms()}, {"alive", "dead"})
+        db_path = os.path.join(self.tmp.name, "g.db")
+        self.assertEqual(
+            {t.source for t in GlossaryStore.load_active_readonly(db_path)}, {"alive"}
+        )
+
     def test_set_term_field_overrides(self):
         """Q6（2026-08-15）：glossary set 顯式覆寫字段（不 COALESCE、不衝突）。"""
         self.store.upsert_term(

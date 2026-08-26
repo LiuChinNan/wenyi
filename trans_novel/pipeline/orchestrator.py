@@ -2768,7 +2768,7 @@ class Orchestrator:
             batches.append(current)
 
         completed = 0
-        glossary_text = prompts.render_glossary(glossary.all_terms())
+        glossary_text = prompts.render_glossary(glossary.terms_active())
         for batch_index, batch in enumerate(batches):
             titles = [str(item["source"]) for item in batch]
             # 相邻章摘要：取各标题所属章的 N-1/N/N+1 源文梗概，缺章回退空串；
@@ -3331,7 +3331,7 @@ class Orchestrator:
 
     def _chapter_term_snapshot(self, glossary: GlossaryStore, text_segs) -> list:
         """返回当前章节要注入的术语快照；实时入库后可重新调用刷新。"""
-        terms = glossary.all_terms()
+        terms = glossary.terms_active()
         if self.config.pipeline.glossary_scope != "chapter":
             return terms
         src_text = "\n".join(s.source for s in text_segs)
@@ -4756,7 +4756,7 @@ class Orchestrator:
         with store.lock():
             manifest = store.load_manifest()
             self._apply_language(manifest.get("source_lang") or self.config.source_lang)
-            terms = GlossaryStore.load_terms_readonly(store.glossary_path)
+            terms = GlossaryStore.load_active_readonly(store.glossary_path)
             outcome = self._run_review_session(
                 store,
                 terms,
@@ -4811,7 +4811,7 @@ class Orchestrator:
             chapter_obj = store.load_chapter(chapter)
             analysis = store.load_analysis() or {}
             style = self.analyzer.style_brief(analysis)
-            terms = GlossaryStore.load_terms_readonly(store.glossary_path)
+            terms = GlossaryStore.load_active_readonly(store.glossary_path)
             if self.config.pipeline.glossary_scope == "chapter":
                 src_text = "\n".join(s.source for s in chapter_obj.text_segments)
                 hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
@@ -4996,9 +4996,9 @@ class Orchestrator:
                 outcome = self._run_review_session(
                     store,
                     (
-                        glossary.all_terms()
+                        glossary.terms_active()
                         if glossary is not None
-                        else GlossaryStore.load_terms_readonly(store.glossary_path)
+                        else GlossaryStore.load_active_readonly(store.glossary_path)
                     ),
                     progress=progress,
                 )
