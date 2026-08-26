@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 23
+- **Total Sessions**: 24
 - **Last Active**: 2026-08-26
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~511 | Active |
+| `journal-1.md` | ~533 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 24 | 2026-08-26 | 術語抽取源頭重構：source 原形禁展開 + target 假名閘門 | `6f8da84`, `f946828` | `feat-v0.4.1` |
 | 23 | 2026-08-26 | Glossary 括號污染源清洗 A/C | `8f25ea7` | `feat-v0.4.1` |
 | 22 | 2026-08-26 | Glossary reviewer 缺 complete 重試修復 | `172fd92` | `feat-v0.4.1` |
 | 21 | 2026-08-26 | Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復 | `fd79b87`, `cdb9003` | `feat-v0.4.1` |

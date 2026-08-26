@@ -509,3 +509,25 @@ fix: glossary_reviewer.review_terms 對 malformed_json/completion_marker_missing
 ### Status
 
 [OK] **Completed**
+
+
+## Session 24: 術語抽取源頭重構：source 原形禁展開 + target 假名閘門
+
+**Date**: 2026-08-26
+**Task**: 術語抽取源頭重構：source 原形禁展開 + target 假名閘門
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 glossary.db 事故（リモコン→テレビリモコン 等，112 條 conflict）：根因為抽取 prompt 無原形禁令＋CJK 子串閘放水＋PK 隔離。修復：store.py 新增 KEEP_JAPANESE_TYPES={'口癖'} 假名閘門與 _contains_kana（不含長音符）；prompts.py 三處抽取約束（source 字面原形 token、target 台灣繁體中文）；24 條新測試；存量抽樣 38/1806 會被拒收。check 階段發現 type 歸一化陷阱（物品/ITEM/TERM→術語）致白名單收窄為僅口癖，主上裁示接受、歸一化治理另開任務。spec §11 落檔。Deferred：type 歸一化、superstring 歸併、存量清洗、reviewer agent_fallback 協議修復。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6f8da84` | (see git log) |
+| `f946828` | (see git log) |
+
+### Status
+
+[OK] **Completed**
