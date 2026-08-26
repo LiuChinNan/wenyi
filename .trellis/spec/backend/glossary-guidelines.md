@@ -1433,3 +1433,59 @@ glossary-review *All.epub --keep ハーレム乱交
 glossary-keep *All.epub ハーレム乱交 幼い子供達
 glossary-review *All.epub
 ```
+
+## 11. target 假名閘門 + source 原形約束（2026-08-26，事故驅動）
+
+### 1. Scope / Trigger
+- 事故：extractor 把日文簡稱擴寫入庫（`リモコン → target テレビリモコン`），reviewer 反把譯者正確譯文（電視遙控器）標為違例——因果倒置。
+- 觸發：任何改動 `validate_term_input` / 術語抽取 prompt / type 歸一化邏輯的工作。
+
+### 2. Signatures
+- `trans_novel/glossary/store.py`：
+  - `KEEP_JAPANESE_TYPES = frozenset({"口癖"})` — 保留日文 target 的類型白名單
+  - `_contains_kana(text) -> bool` — 正則 `[ぁ-んァ-ンヴ]`，**刻意不含長音符「ー」**
+- prompt 約束三處：GLOSSARY_EXTRACTOR_SYSTEM source 欄位＋抽取原則、analyzer terms source 欄位
+
+### 3. Contracts
+- source：必須為章源文【字面出現】的單一原形 token；禁展開簡稱（例：リモコン≠テレビリモコン）、禁前綴修飾、禁括號/斜杠拼接別稱
+- target：必須台灣繁體中文慣用譯法；僅 `type ∈ KEEP_JAPANESE_TYPES` 可含假名
+- 錯誤形態：`validate_term_input` raise `ValueError("invalid_term_target_kana_not_whitelisted:...")`，與函數既有錯誤形態一致；呼叫端（extractor.py）`except → continue`，管線不中斷
+
+### 4. Validation & Error Matrix
+- target 含假名 且 type ∉ 白名單 → ValueError 拒收
+- target 含假名 且 type = 口癖 → 放行
+- 純中文/純日文漢字 target（部室、東京）→ 不觸發（無假名字符）
+- 單獨「ー」→ 不觸發（防誤傷中文破折號寫法）
+
+### 5. Good/Base/Bad Cases
+- Good：`{"source":"リモコン","target":"電視遙控器"}` 通過
+- Base：`{"source":"セックス","target":"セックス","type":"口癖"}` 通過（白名單內）
+- Bad：`{"source":"リモコン","target":"テレビリモコン","type":"物品"}` 拒收（事故重現案例）
+
+### 6. Tests Required
+- `tests/test_glossary.py`：Bad case `assertRaisesRegex(ValueError, ...)`；Base/Good 放行；`_contains_kana` 邊界（「ー」False／テレビリモコン True）
+- prompt 內容斷言：關鍵約束句存在（リモコン≠テレビリモコン、台湾繁体中文、单一原形 token）
+
+### 7. Wrong vs Correct
+
+#### Wrong（白名單設計陷阱）
+```python
+# 把「術語/术语」放進白名單——validate_term_claim 會把 物品/ITEM/TERM/術語
+# 歸一化為「术语」，事故案例 リモコン(type=物品) 歸一化後同樣命中白名單被放行，
+# 閘門直接瓦解。2026-08-26 check 階段實測確認。
+KEEP_JAPANESE_TYPES = frozenset({"口癖", "擬音", "術語"})  # 擬音非真實類型=死條目；術語瓦解閘門
+```
+#### Correct
+```python
+# 僅保留歸一化後仍存在且語義安全的「口癖」；術語類保留日文需求
+# 待先解決 type 歸一化混亂（繁簡/中英並存），另開任務。
+KEEP_JAPANESE_TYPES = frozenset({"口癖"})
+```
+
+> **Gotcha**：給閘門寫「精確匹配白名單」前，先查 `validate_term_claim` 的 type 歸一化映射——白名單值必須是**歸一化後**仍可區分事故案例的取值，否則閘門形同虛設。
+
+### Deferred（記錄防丟）
+- type 歸一化混亂治理（物品/ITEM/TERM/術語→术语 一鍋燉）
+- superstring-PK 同詞變體歸併
+- 存量 conflict 清洗（112 條）
+- reviewer agent_fallback 協議錯誤氾濫（unknown_evidence_ref 等）
