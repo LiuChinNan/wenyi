@@ -1,0 +1,13 @@
+[
+  {"action": "update_target", "source": "与野莉々子", "old_target": "與野莉々子", "new_target": "與野莉莉子"},
+  {"action": "merge_alias", "main_source": "与野莉々子", "alias_sources": ["与野", "莉々子"]},
+  {"action": "update_target", "source": "柊木静音", "old_target": "柊木静音", "new_target": "柊木靜音"},
+  {"action": "set_aliases", "source": "柊木静音", "aliases": ["静音"]},
+  {"action": "merge_alias", "main_source": "柊木静音", "alias_sources": ["静音"]},
+  {"action": "update_target", "source": "柊木さん", "old_target": "柊木", "new_target": "柊木同學"},
+  {"action": "update_target", "source": "おっぱい", "old_target": "大胸（乳首）", "new_target": "奶子"},
+  {"action": "update_target", "source": "チ×ポ", "old_target": "小兄弟（性器）", "new_target": "小兄弟"},
+  {"action": "update_target", "source": "おちん×ん", "old_target": "小兄弟（性器）", "new_target": "小兄弟"},
+  {"action": "update_target", "source": "波多江", "old_target": "波多江（敘事者，第一人称「我」）", "new_target": "波多江"},
+  {"action": "update_target", "source": "セックス", "old_target": "セックス", "new_target": "做愛"}
+]
