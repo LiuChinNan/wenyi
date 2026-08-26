@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "品質檢查入口"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "驗證 schema 用法符合契約（禁雷區關鍵字/strict）"}
+{"file": ".trellis/tasks/08-25-agent-schema-adoption/research/call-sites-and-xgrammar.md", "reason": "核對四個呼叫點形狀與本地驗證保留"}

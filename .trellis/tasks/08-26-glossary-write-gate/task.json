@@ -3,7 +3,7 @@
   "name": "glossary-write-gate",
   "title": "SSOT 寫入閘門：store 正規化隔離 + extractor prompt 約束 + spec",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,
