@@ -2833,6 +2833,7 @@ def _run_glossary_review(
 
     applied = 0
     split = 0
+    dead = 0
     if apply:
         for rec in records:
             if rec["verdict"] == "noise":
@@ -2871,6 +2872,23 @@ def _run_glossary_review(
                         split += 1
                         rec["source"] = inner
                         rec["split_from"] = old_source
+                else:
+                    # 死條目過濾（08-26 後續）：keep 但 source（含 alias）未命中全書源文
+                    # → 視為污染/無用，停用（grep 過濾，不依賴模型判定）。
+                    # 跳過 provisional 草稿與人工白名單（keep=1）。
+                    old = store.get_term(rec["source"])
+                    if (
+                        old is not None
+                        and old.status != "provisional"
+                        and not old.keep
+                        and not store.terms_in([old], source_text)
+                    ):
+                        if store.retire_term(rec["source"]):
+                            applied += 1
+                            dead += 1
+                            keep -= 1
+                            rec["verdict"] = "dead"
+                            rec["reason"] = "源文未命中（grep 過濾）：術語原文不出現於全書源文"
 
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     report_dir = os.path.join(run_dir, "glossary_review")
@@ -2884,6 +2902,7 @@ def _run_glossary_review(
             "noise": noise,
             "applied": applied,
             "split": split,
+            "dead": dead,
             "whitelist_overridden": overridden,
         },
         "reviews": records,
@@ -2897,6 +2916,7 @@ def _run_glossary_review(
         "noise": noise,
         "applied": applied,
         "split": split,
+        "dead": dead,
         "whitelist_overridden": overridden,
         "report_path": report_path,
     }
