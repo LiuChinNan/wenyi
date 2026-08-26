@@ -12,6 +12,7 @@ from trans_novel.errors import error_record
 
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import parse_json_result
+from ..llm.tiers import next_tier_below
 from . import prompts
 from .base import Agent
 
@@ -256,7 +257,8 @@ class ReviewFixer(Agent):
         try:
             raw = self.client.complete(
                 messages,
-                tier=self.config.pipeline.review_agent_tier,
+                # 机械修补任务：比取证复核（review_agent_tier）低一档即可
+                tier=next_tier_below(self.config.pipeline.review_agent_tier),
                 json_mode=True,
                 stage=type(self).__name__,
             )

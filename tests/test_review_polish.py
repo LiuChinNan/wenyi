@@ -60,7 +60,7 @@ class TestReviewer(unittest.TestCase):
         r = Reviewer(client, _cfg())
         out = r.review(["あ", "い"], ["甲", "乙"])
         self.assertEqual(len(out), 2)
-        self.assertEqual(client.calls[-1]["tier"], "cheap")  # 审校走廉价档
+        self.assertEqual(client.calls[-1]["tier"], "strong")  # 审校属判断类任务，走强档
 
     def test_reviewer_drops_fields_outside_the_initial_issue_contract(self):
         """廉价初审不能绕过强档 Agent 注入跨块一致性 claim。"""

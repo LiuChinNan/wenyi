@@ -2821,7 +2821,7 @@ class TestTierRouting(unittest.TestCase):
                 "全书概览员": "fast",
                 "术语与称呼抽取器": "fast",
                 "回译译者": "fast",
-                "译文审校": "cheap",
+                "译文审校": "strong",
                 "保真度": "cheap",
                 "文学翻译": "strong",
             }

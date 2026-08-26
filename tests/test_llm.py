@@ -52,6 +52,14 @@ class TestResolveTier(unittest.TestCase):
         # 未知档 → 落 strong
         self.assertIs(resolve_tier(tiers, "unknown"), strong)
 
+    def test_next_tier_below(self):
+        from trans_novel.llm.tiers import next_tier_below
+
+        self.assertEqual(next_tier_below("strong"), "cheap")
+        self.assertEqual(next_tier_below("cheap"), "fast")
+        self.assertEqual(next_tier_below("fast"), "fast")  # 到底则停
+        self.assertEqual(next_tier_below("unknown"), "cheap")  # 未知档视同 strong
+
 
 class TestFakeClient(unittest.TestCase):
     def test_default(self):

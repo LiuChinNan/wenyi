@@ -105,7 +105,7 @@ pipeline:
   review_concurrency: 4 # 最终审校连续分块的并发数（只读最终译文/术语快照，1=串行）
   review_output_retries: 2 # 单段审校输出畸形时额外重试次数（初次+2=最多 3 次）
   review_agent_loop: true # 初审发现候选后，使用强档按需取证并复核
-  review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位
+  review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位；ReviewFixer 自动降一档
   review_agent_max_evidence_rounds: 2 # 最多两轮选择性取证，之后必须裁决
   review_conflict_arbitration: true # 全部审校块完成后仲裁互相矛盾的一致性建议
   review_fix_loop: true # 只在内存影子译文上暂改并盲复审，不写回正式正文
