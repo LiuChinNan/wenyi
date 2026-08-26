@@ -1489,3 +1489,84 @@ KEEP_JAPANESE_TYPES = frozenset({"口癖"})
 - superstring-PK 同詞變體歸併
 - 存量 conflict 清洗（112 條）
 - reviewer agent_fallback 協議錯誤氾濫（unknown_evidence_ref 等）
+
+---
+
+## 12. 離線術語審計迴圈：glossary-audit 技能（2026-08-26，事故驅動）
+
+> 事故：SSOT 被污染（target 含簡體/々/括號註釋、句子誤當術語），沿翻譯 prompt →
+> 審校 prompt → ReviewFixer 三路徑放大成數百段錯誤；當次修復靠會話內 ad-hoc SQL，
+> 不可重放。本節固化可重放流程。
+
+### 契約
+
+1. **修復必須經生成的冪等腳本**（`.opencode/skills/glossary-audit/scripts/glossary_audit.py`
+   產出 `repair.py`），**禁止直接對 glossary.db 手寫 UPDATE**。
+2. **三種修復動作**（replacements JSON）：
+   - `update_target`：`old→new`，db==old 才 UPDATE、已等於 new 則 SKIP、否則 SKIP+警告
+   - `merge_alias`：retire `alias_sources` 各條目 + 把它們 append 進主條目 aliases（冪等）
+   - `set_aliases`：aliases 整組設為目標值（集合相等則 SKIP）；用於**移除**歧義 alias
+     （append-only 的 merge_alias 做不到移除——2026-08-26 柊木さん 雙重匹配事故）
+3. **檢測規則即資料**：`rules.json` per-target-lang 配置（禁用標點、annotation_regex、
+   source_script_regex、zhconv 字形轉換、variant_whitelist、degen_regex、長度上限）。
+   換書換語向只改配置。規則同源供未來 store 寫入閘門使用（單一事實來源）。
+4. **純 Python、零 LLM**：本地弱模型/線上審核受限環境均可用。
+
+### Gotcha
+
+- zhconv 會把「台」等共用/變體字誤判簡體——必須配 `variant_whitelist`；
+  誤報率 >20% 觸發 stop rule 收窄規則（實測：無白名單時抽查誤報 ~25-30%）。
+- 枚舉型短 target 的頓號（`生硬、不自然`）合法——target 禁標點只限句末強標點+括號註釋。
+- 跨 review run 重掃會重複計段（各 run 分塊粒度不同）——預設只掃最新 run/latest round。
+
+### 流程入口
+
+```bash
+uv run python .opencode/skills/glossary-audit/scripts/glossary_audit.py "<state目錄>" \
+  --report out.md --repair repair.py \
+  --replacements .opencode/skills/glossary-audit/replacements.example.json
+python repair.py          # dry-run
+python repair.py --apply  # 須人工批准
+```
+
+### 簽名（CLI / replacements JSON / DB）
+
+```text
+glossary_audit.py <state_dir>
+  [--report <md>] [--repair <py>] [--replacements <json>] [--known-issues <json>]
+  [--target-lang <lang>] [--review-run <name>] [--all-runs] [--seed <int>]
+
+replacements.json 條目（三選一，action 必填）：
+  {"action":"update_target","source":str,"old_target":str,"new_target":str}
+  {"action":"merge_alias","main_source":str,"alias_sources":[str,...]}
+  {"action":"set_aliases","source":str,"aliases":[str,...]}
+
+repair.py：生成物，內嵌動作表；--apply 前必先 dry-run（預設即 dry-run）
+```
+
+### 校驗與錯誤矩陣
+
+| 條件 | 行為 |
+|------|------|
+| replacement 缺必要鍵 / alias_sources 非字串陣列 / main_source 出現在 alias_sources | 生成期 stderr 報錯，exit 1 |
+| action 不認識 | 生成期報錯 exit 1 |
+| update_target 且 db==old_target | APPLY |
+| update_target 且 db==new_target | SKIP（冪等重跑無副作用） |
+| update_target 且 db 兩者皆非 | SKIP+警告（已被改，須人工介入） |
+| merge_alias 主條目不存在 | SKIP 全組（不 retire 別名——check 階段補的前置校驗） |
+| set_aliases 且集合相等（順序不拘） | SKIP |
+| set_aliases aliases 含非字串 | 生成期報錯 |
+
+### Good/Base/Bad
+
+- **Good**：`update_target` old 命中 → 更新；重跑 apply 全 SKIP，零寫入
+- **Base**：只跑審計不出 repair（`--report` 單獨用），僅讀 db 與 reviews
+- **Bad**：繞過 repair.py 直接 `sqlite3 ... UPDATE glossary SET target=...`
+  ——不可重放、無 before 校驗、破壞冪等語意；2026-08-26 之前的事故修法即此反例
+
+### 測試要求（write-gate 子任務落地時）
+
+- 冪等性斷言：同一 repair.py apply 兩次，第二次零 UPDATE（逐動作 SKIP）
+- merge_alias 主條目缺失 → alias 條目仍為原 status（不被 retire）
+- set_aliases 移除歧義 alias 後，審計重跑該 source 不再雙重匹配
+- rules.json 變體白名單生效：「台」不出現在任何簡繁混雜違例清單
