@@ -1662,6 +1662,48 @@ class TestParentheticalCleanup(unittest.TestCase):
         finally:
             store.close()
 
+    def test_review_dead_source_retired(self):
+        """死條目過濾：keep 但 source 未命中全書源文 → 停用（grep 過濾）。
+
+        `大胸（乳首）` 內層 `大胸` 不在源文 → 無法拆分；整條 source 亦未出現
+        → 視為死條目，--apply 時停用而非保留。
+        """
+        from trans_novel.cli import _run_glossary_review
+
+        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
+        store.upsert_term(GlossaryTerm(source="大胸（乳首）", target="舊譯", type="術語"))
+        run_dir = tempfile.mkdtemp()
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "reviews": [
+                        {"source": "大胸（乳首）", "verdict": "keep", "reason": "專名"}
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
+        try:
+            summary = _run_glossary_review(
+                store,
+                reviewer,
+                run_dir,
+                apply=True,
+                batch_size=100,
+                source_text="zzz 是原文出現處，無相關詞。",
+            )
+            self.assertEqual(summary["dead"], 1)
+            self.assertEqual(summary["keep"], 0)
+            retired = store.get_term("大胸（乳首）")
+            self.assertIsNotNone(retired)
+            assert retired is not None
+            self.assertEqual(retired.status, "retired")  # 停用（軟刪除）
+        finally:
+            store.close()
+
 
 if __name__ == "__main__":
     unittest.main()

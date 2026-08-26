@@ -10,7 +10,9 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 
+from trans_novel.agents import prompts as prompts_mod
 from trans_novel.glossary.store import (
+    KEEP_JAPANESE_TYPES,
     TERM_TYPE_ORDER,
     TERM_TYPES,
     TYPE_APPELLATION,
@@ -18,6 +20,7 @@ from trans_novel.glossary.store import (
     TYPE_TERM,
     GlossaryStore,
     GlossaryTerm,
+    _contains_kana,
     source_matches_text,
 )
 
@@ -334,6 +337,58 @@ class TestGlossary(unittest.TestCase):
         self.store.upsert_term(GlossaryTerm(source="A", target="甲"))
         s = self.store.stats()
         self.assertEqual(s, {"terms": 1, "open_conflicts": 0})
+
+    def test_validate_term_input_rejects_kana_target_outside_whitelist(self):
+        # 事故重現：リモコン 被展開成 テレビリモコン 且 type=物品 → 含假名非白名單 → 拒收
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_kana_not_whitelisted"):
+            self.store.validate_term_input(
+                GlossaryTerm(source="リモコン", target="テレビリモコン", type="物品")
+            )
+
+    def test_validate_term_input_allows_kana_target_for_speech_type(self):
+        # 白名單類型（口癖）可保留日文寫法（口語習癖常需保留日語語感）
+        term = self.store.validate_term_input(
+            GlossaryTerm(source="うん", target="うん", type="口癖")
+        )
+        self.assertEqual(term.target, "うん")
+
+    def test_validate_term_input_allows_plain_chinese_target(self):
+        term = self.store.validate_term_input(
+            GlossaryTerm(source="遙控器", target="遙控器", type="物品")
+        )
+        self.assertEqual(term.target, "遙控器")
+
+    def test_contains_kana_edge_cases(self):
+        # 平假名 / 片假名 / ヴ 命中
+        self.assertTrue(_contains_kana("テレビリモコン"))
+        self.assertTrue(_contains_kana("おっぱい"))
+        self.assertTrue(_contains_kana("ヴァイス"))
+        # 長音符「ー」單獨不出現其它假名時不誤判
+        self.assertFalse(_contains_kana("ー"))
+        self.assertFalse(_contains_kana("部室（社團室）"))
+        self.assertFalse(_contains_kana("原子筆"))
+        # 白名單僅含「口癖」：口語習癖可保留日文；歸一化後的「术语」(泛型) 不得放行，
+        # 否則物品/ITEM/TERM 等皆歸一化為「术语」而瓦解閘門（PRD #1 事故重現）。
+        self.assertIn("口癖", KEEP_JAPANESE_TYPES)
+        self.assertNotIn("术语", KEEP_JAPANESE_TYPES)
+        self.assertNotIn("術語", KEEP_JAPANESE_TYPES)
+
+    def test_glossary_extractor_prompt_constrains_source_and_target(self):
+        text = prompts_mod.GLOSSARY_EXTRACTOR_SYSTEM.template
+        # source 原形禁展開約束（含事故範例）
+        self.assertIn("リモコン", text)
+        self.assertIn("テレビリモコン", text)
+        self.assertIn("单一原形 token", text)
+        # target 台灣繁體中文 + 白名單保留日文（僅口癖可保留日文寫法）
+        self.assertIn("台湾繁体中文", text)
+        self.assertIn("口癖", text)
+
+    def test_analyzer_prompt_constrains_terms_source(self):
+        # 書級與逐章 analyzer 共用 _ANALYZER_ENTITY_FIELDS，terms source 禁展開約束應存在
+        self.assertIn("リモコン", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("テレビリモコン", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("单一原文 token", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("テレビリモコン", prompts_mod.ANALYZER_CHAPTER_SYSTEM.template)
 
 
 if __name__ == "__main__":

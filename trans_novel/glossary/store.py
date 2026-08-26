@@ -43,10 +43,31 @@ _SOURCE_ONLY_TYPES = {TYPE_APPELLATION, TYPE_HONORIFIC, TYPE_SPEECH, TYPE_FIXED_
 
 _MAX_TERM_LEN = 64
 
+# 保留日文写法的术语类型白名单（精确匹配 type 字段实际取值，见 design.md 决策 1/3）。
+# 仅「口癖」允许 target 含假名：口语习癖/语气词常需保留日语语感，且「口癖」是
+# TERM_TYPES 中真实存在的类型，模型输出与白名单精确匹配，闸门可正确放行。
+# 其余类型（含 validate_term_claim 归一化后的「术语」）target 必须为台湾繁体中文
+# 译法，含假名即结构性错误，由 validate_term_input 拒收。
+# 设计原列 {口癖,擬音,術語} 但二者皆不可行：擬音 并非 TERM_TYPES 中的真实类型
+# （模型无法输出，会被归一化为「术语」）；「術語」(繁) 与模型实际输出的「术语」(简)
+# 不一致，且若把归一化后的「术语」纳入白名单，会使绝大多数 kana target（物品/ITEM/
+# TERM 等均归一化为「术语」）被放行，直接瓦解本闸门——故仅保留「口癖」。術語保留
+# 日文的需求需先解决 type 归一化问题（见 PRD #2 与 design.md 取捨），非本任务范围。
+KEEP_JAPANESE_TYPES = frozenset({"口癖"})
+
 
 def _has_control_char(text: str) -> bool:
     """判断文本是否含控制字符（C0/C1），防模型输出写入不可见字符。"""
     return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _contains_kana(text: str) -> bool:
+    """判断文本是否含日文假名（平假名/片假名，含 ヴ）。
+
+    刻意不含长音符「ー」：中文破折号/外来语中文写法可能误伤，且单独「ー」
+    无假名语义（design.md 决策 1）。
+    """
+    return bool(re.search(r"[ぁ-んァ-ンヴ]", text))
 
 
 @dataclass
@@ -372,6 +393,14 @@ class GlossaryStore:
             raise ValueError(f"invalid_term_target_length:{len(term.target)}")
         if _has_control_char(term.source) or _has_control_char(term.target):
             raise ValueError("invalid_term_control_char")
+
+        # target 含假名但类型不在保留白名单 → 结构性错误（target 非中文译法），
+        # 拒收而非截断（尊重 LLM 输出保护原则：仅做结构性拒收，不动描述性字段）。
+        if _contains_kana(term.target) and term.type not in KEEP_JAPANESE_TYPES:
+            raise ValueError(
+                f"invalid_term_target_kana_not_whitelisted:"
+                f"type={term.type} not in {sorted(KEEP_JAPANESE_TYPES)}"
+            )
 
         cleaned: list[str] = []
         seen: set[str] = set()

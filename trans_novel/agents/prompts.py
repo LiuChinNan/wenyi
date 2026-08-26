@@ -474,7 +474,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "主要語義類別。當 source 為命名實體時使用 OntoNotes 5.0 NER 類型；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "自由字串，簡潔受控子類型，描述 type_primary 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "主要語義類別。當 source 為命名實體時使用 OntoNotes 5.0 NER 類型；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "自由字串，簡潔受控子類型，描述 type_primary 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
@@ -771,6 +771,7 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
    只抽取会影响后续一致性的表达；不要抽普通寒暄、普通语气词、一次性修辞或常见词汇。
 抽取原则：
 - 依据本批译文中实际采用的$tgt_label写法填写 target，不要凭空创造译名。
+- target 必须为台湾繁体中文惯用译法；仅当类型为「口癖」时可保留日文写法，其余类型 target 不得含日文假名。
 - 若同一 source 在已有对照表中已有译法，尽量沿用；若本批译文出现明显不同译法，也照实输出，交由系统记录冲突。
 - 对照表可能包含本批未出现条目，不要重复输出未在本批原文或译文中得到确认的项。
 术语字段说明：$term_guidance
@@ -778,7 +779,7 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 仅输出 JSON：
-{"terms":[{"source":"原文词或原文称呼/固定表达","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"归属、说话人、语气、使用场景或统一理由"}]}\
+{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"归属、说话人、语气、使用场景或统一理由"}]}\
 """)
 
 GLOSSARY_EXTRACTOR_USER = Template("""\
