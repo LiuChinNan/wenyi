@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "驗收對照：占位注入與共用常數慣例"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 對照"}
