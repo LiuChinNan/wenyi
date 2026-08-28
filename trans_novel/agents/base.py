@@ -51,9 +51,10 @@ class Agent:
                 stage=type(self).__name__,
                 schema=schema,
             )
-        except Exception:
+        except Exception as error:
             if default is _RAISE:
                 raise
+            self._log_fallback(error, tier)
             return default
         if key is None:
             return data
@@ -85,8 +86,31 @@ class Agent:
                 )
                 or ""
             ).strip()
-        except Exception:  # noqa: BLE001 - 文本型辅助调用按契约回退默认值
+        except Exception as error:  # noqa: BLE001 - 文本型辅助调用按契约回退默认值
+            self._log_fallback(error, tier)
             return default
+
+    def _log_fallback(self, error: Exception, tier: str) -> None:
+        """回退默认值前发事件留痕。
+
+        吞掉的例外必须可观测：EmptyContentError 曾静默归零 12/15 章证据
+        （events 只有 len=0 的 llm_response，无任何回退痕迹，无从排查）。
+        遥测失败不影响回退语义。
+        """
+        data: dict[str, Any] = {
+            "agent": type(self).__name__,
+            "tier": tier,
+            "error_type": type(error).__name__,
+            "error": str(error)[:200],
+        }
+        for attr in ("reason", "stage", "reasoning_len", "completion_tokens"):
+            value = getattr(error, attr, None)
+            if value is not None:
+                data[attr] = value
+        try:
+            self.client._emit_event("llm_ask_fallback", **data)
+        except Exception:  # noqa: BLE001 - 遥测失败不影响回退语义
+            pass
 
     @staticmethod
     def dict_items(items: Any) -> list[dict]:
