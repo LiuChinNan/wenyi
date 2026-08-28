@@ -596,3 +596,24 @@ G1 生成=strong(temp1.0 模型卡)/G2 判斷=cheap(temp0.5)/G3 機械=fast(no t
 ### Status
 
 [OK] **Completed**
+
+
+## Session 28: 術語 type 指南 + 燒盡二輪修復
+
+**Date**: 2026-08-29
+**Task**: 術語 type 指南 + 燒盡二輪修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+_TERM_TYPE_GUIDE 26 類型描述注入三模板（虛構產物→SETTING）；EmptyContentError 二輪修復：cheap effort low + analyzer 對半重投（8000→4000）。遙測實證 0.3/0.5 各燒 12/15、9/15 章；type guide 落地 00:01 晚於成功章分析（23:12-23:50 pre-guide），type 分佈評估待 post-guide 資料。pytest 1257 passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `HEAD` | (see git log) |
+
+### Status
+
+[OK] **Completed**
