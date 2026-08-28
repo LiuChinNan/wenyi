@@ -90,6 +90,13 @@ class Agent:
             self._log_fallback(error, tier)
             return default
 
+    def _emit_event(self, event: str, **data: Any) -> None:
+        """透過 client 事件通道發遙測（失敗不影響主流程）。"""
+        try:
+            self.client._emit_event(event, **data)
+        except Exception:  # noqa: BLE001 - 遙測失敗不影響主流程
+            pass
+
     def _log_fallback(self, error: Exception, tier: str) -> None:
         """回退默认值前发事件留痕。
 
@@ -107,10 +114,7 @@ class Agent:
             value = getattr(error, attr, None)
             if value is not None:
                 data[attr] = value
-        try:
-            self.client._emit_event("llm_ask_fallback", **data)
-        except Exception:  # noqa: BLE001 - 遥测失败不影响回退语义
-            pass
+        self._emit_event("llm_ask_fallback", **data)
 
     @staticmethod
     def dict_items(items: Any) -> list[dict]:

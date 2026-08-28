@@ -19,6 +19,7 @@ from ..glossary.store import (
     source_matches_text,
     validate_target_for_pair,
 )
+from ..llm.errors import EmptyContentError
 from . import prompts
 from .base import Agent
 
@@ -589,6 +590,9 @@ class Analyzer(Agent):
     ) -> dict[str, Any]:
         """逐章分析（cheap tier）：该章角色/术语/风格偏差。失败回退 {}。
 
+        EmptyContentError（thinking 燒盡預算不吐答案）→ 對半窗口（8000→4000）
+        重投一次；二次仍敗回退 {}。其他異常直接回退 {}（遙測留痕）。
+
         ``known_context`` 为前序章节累积的 merged {character/term} 知识（纯
         Python derive，丢「不明」/空值），供本章分析参考（全回馈，Q1=A）。
 
@@ -609,7 +613,30 @@ class Analyzer(Agent):
             known_context=known_context or "（无）",
             source=source_text[:8000],
         )
-        data = self._ask_json(system, user, tier="cheap", default={})
+        try:
+            data = self._ask_json(system, user, tier="cheap")
+        except EmptyContentError:
+            # 燒盡 = thinking 燒盡輸出預算不吐答案（events 實證：temp 0.3 燒 12/15 章、
+            # 0.5 仍燒 9/15，reasoning 8k-48k tok）。對半窗口重投一次（polisher 同款
+            # 恢復語義：減輸入減思考）；二次仍敗由 default={} 回退（遙測留痕）。
+            self._emit_event(
+                "analyzer_empty_retry",
+                reason="empty_content",
+                original_window=8000,
+                retry_window=4000,
+            )
+            user_half = prompts.render(
+                "analyzer_chapter_user",
+                src=self.src,
+                tgt=self.tgt,
+                book_brief=book_brief or "（无）",
+                known_context=known_context or "（无）",
+                source=source_text[:4000],
+            )
+            data = self._ask_json(system, user_half, tier="cheap", default={})
+        except Exception as error:
+            self._log_fallback(error, "cheap")
+            return {}
         return normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
 
     def merge_character_bible(

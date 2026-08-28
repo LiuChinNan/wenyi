@@ -28,7 +28,9 @@ llm:
       model: Qwen3.5-27B
       options:
         thinking: true
-        reasoning_effort: medium
+        # 首跑 medium 時 EmptyContentError 燒盡率 60-80%（thinking 8k-48k tok 不吐答案，
+        # events llm_ask_fallback 實證）→ 主上裁決降 low 砍思考預算（2026-08-29）
+        reasoning_effort: low
         sampling: {temperature: 0.5, top_p: 0.95, top_k: 20, min_p: 0.0}
     # 机械任务（digest 摘要、回译、review-fix、glossary-refine）不需要推理；
     # 开启 thinking 会把 completion 预算烧光，导致 digest 被截断（content=0）。关掉即可。
