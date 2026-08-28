@@ -16,7 +16,6 @@ from __future__ import annotations
 from string import Template
 
 from ..glossary.store import (
-    TERM_TYPE_PRIMARY_ORDER,
     GlossaryTerm,
     get_pair_rules,
 )
@@ -465,6 +464,40 @@ _ANALYZER_IDENTITY = (
     "現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、性社會學教授、兩性心理學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。"
 )
 
+# 术语 type 分类指南（单一来源，见 glossary.store.TERM_TYPE_PRIMARY_ORDER 白名單 26 類型）。
+# 注入三处模板：_ANALYZER_ENTITY_FIELDS、VOTE_MERGE_TERM_SYSTEM、GLOSSARY_EXTRACTOR_SYSTEM。
+# 不含 $ 占位符（safe_substitute 不递归），语言名由模板层 $src_label/$tgt_label 替换。
+_TERM_TYPE_GUIDE = (
+    "【術語 type 分類指南】下列為白名單 26 類型的語義與書中例詞，分類時依此判斷：\n"
+    "PERSON=人（含虛構人物）。例：綾小路、波多江。\n"
+    "GPE=國家/都市/州/行政區等政治地理實體。例：渋谷、東京。\n"
+    "ORG=組織機構（公司/學校/政府/社團）。例：學生會、私立學園。\n"
+    "LOCATION=非 GPE 的自然地理實體（山脈/河流/海域）。例：富士山。\n"
+    "FAC=建築與設施（機場/車站/校舍/橋樑）。例：圖書館、車站。\n"
+    "LOC=LOCATION 的簡稱別名（與 GPE/LOCATION 並存，取捨照專案現狀，不刪不改）。例：海岸。\n"
+    "WORK_OF_ART=作品名（書/歌/畫/電影/遊戲）。例：輕小說標題。\n"
+    "EVENT=命名事件（颱風/戰役/祭典/比賽）。例：文化祭、體育祭。\n"
+    "NORP=民族/宗教/政治群體。例：日本人、某教派。\n"
+    "PRODUCT=產品/載具/食品（非服務）。例：手機、便當。\n"
+    "LANGUAGE=語言/方言。例：日本語。\n"
+    "DATE=日期。例：四月一日。\n"
+    "TIME=時刻/時段。例：放學後。\n"
+    "CARDINAL=基數。例：三。\n"
+    "ORDINAL=序數。例：第一。\n"
+    "PERCENT=百分比。例：五十%。\n"
+    "MONEY=金額/貨幣。例：一千円。\n"
+    "QUANTITY=帶單位的數量（非純數）。例：三公里。\n"
+    "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
+    "CONCEPT=抽象概念/制度/學術領域。例：ゼミ（研討課）、民主主義。\n"
+    "SETTING=世界觀設定與本書虛構/原創產物（書中才存在的病毒、制度、規則、魔法體系）。【裁決規則】本書虛構/原創產物→SETTING；真實世界存在的事物（如東京、冷蔵庫）不歸 SETTING。例：服食ウイルス（書中虛構病毒）→SETTING，type_secondary 照舊 fictional_disease。\n"
+    "BODY_PART=身體部位。例：胸、手。\n"
+    "ACTION=動作/行為（特定互動或行為）。例：キス。\n"
+    "STATE=狀態（心理/物理/關係狀態）。例：眠り。\n"
+    "TITLE=稱謂/頭銜（敬稱/職稱/學位）。例：部長、先輩。\n"
+    "ITEM=物品/器具/家電（可持握的實體物件）。例：冷蔵庫（家電）、眼鏡。\n"
+    "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
+)
+
 # 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
 # 两行，含完整 note 约束：自称/口癖/敬语习惯/精準鑑別度；书级与逐章共用同一 schema。
 # 含主上自调的 Sexual Script Theory（sexual_excitation/inhibition/desire_and_arousal）
@@ -479,7 +512,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"主要語義類別（新詞表）：當 source 為命名實體時使用 OntoNotes 5.0 NER 類型（如 PERSON/GPE/ORG/LOCATION/FAC/WORK_OF_ART/EVENT/NORP/PRODUCT/LANGUAGE/DATE/TIME…）；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM。禁止用 TERM/術語 當 catch-all，能更精確分類就選更精確者。例：『冷蔵庫』→ ITEM(家電)、『ゼミ』→ CONCEPT(academic_term)、『渋谷』→ GPE。","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。"}]\n$target_rules'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。"}]\n$target_rules'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
@@ -507,6 +540,8 @@ ANALYZER_SYSTEM = Template(
     + "阅读以下$src_label样章，用第一性原則、對抗性審查、思維鍊推理來产出供后续翻译统一遵循的、有鑑別度的、能分別這本書跟別本書的基准信息。\n"
     + "术语字段说明：$term_guidance\n"
     + '  术语 target 须贴合全书语域与称呼习惯（如校园小说称呼用「同学/学长」而非「小姐/女士」）。\n'
+    + _TERM_TYPE_GUIDE
+    + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + '  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",\n'
@@ -545,6 +580,8 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
     + "4. 绝对风格键（6 个，短值）：tone/narration/pacing/register/dialogue_style/rhetoric——描述本章**实际呈现**的风格观察（非相对基准的偏差），供书级汇总投票。\n"
     + "术语字段说明：$term_guidance\n"
+    + _TERM_TYPE_GUIDE
+    + "\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
@@ -701,9 +738,11 @@ VOTE_MERGE_TERM_SYSTEM = Template(
     + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
     + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
+    + _TERM_TYPE_GUIDE
+    + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
-    + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "主要語義類別（新詞表，命名實體用 OntoNotes NER 類型、非 NER 用 TERM/CONCEPT/SETTING/BODY_PART/ACTION/STATE/TITLE/ITEM；禁以 TERM 當 catch-all）", "type_secondary": "受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）", "note": "該術語本身的語義解釋（以術語語義為準歸併，劇情性證據不入 note；禁止重複拼接）",\n'
+    + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "从【術語 type 分類指南】选择最精确的主要語義類別", "type_secondary": "受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）", "note": "該術語本身的語義解釋（以術語語義為準歸併，劇情性證據不入 note；禁止重複拼接）",\n'
     + '  "conflicts": [{"key": "target", "reason": "..."}]\n'
     + "}"
 )
@@ -790,8 +829,10 @@ $target_rules
 语用保真（见下）：抽取 target 时须遵循——日中同形词勿照搬汉字（如「局部」裸体语境指私密处、「四苦八苦」表费尽苦心）、敬称/称谓按人物关系定译、当て字/表記差異须捕获两层义、方言/外来语/文化词按实际语义定译；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+【術語 type 分類指南】
+$term_types
 仅输出 JSON：
-{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types（命名實體用 OntoNotes NER 類型；非 NER 用上列 enum 值；禁止以 TERM 當 catch-all）","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景或统一理由，但不得重复拼接。"}]}\
+{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景或统一理由，但不得重复拼接。"}]}\
 """)
 
 GLOSSARY_EXTRACTOR_USER = Template("""\
@@ -1079,7 +1120,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("ner_instruction", NER_REFINE_DISABLED)
     # 术语主要类型 SSOT（单一来源，见 glossary.store.TERM_TYPE_PRIMARY_ORDER）；
     # 仅 GLOSSARY_EXTRACTOR_SYSTEM 的 $term_types 占位使用，其它模板忽略。
-    kwargs.setdefault("term_types", "/".join(TERM_TYPE_PRIMARY_ORDER))
+    kwargs.setdefault("term_types", _TERM_TYPE_GUIDE)
     # 语言对 target 不变量（08-26-term-write-boundary-sanitize v2）：从
     # LANGUAGE_PAIR_RULES 生成人类可读硬规句，注入各 producer 模板的 $target_rules。
     kwargs.setdefault("target_rules", _target_rules_text(src, tgt))
