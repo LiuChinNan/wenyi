@@ -101,3 +101,32 @@ extra_body["top_k"] = 20
 
 段落複製仍復發時第一旋鈕 = 升 thinking 的 `presence_penalty`（對卡片基準的
 刻意偏離，需實測驗證）。`no_repeat_ngram_size` 在 vLLM v1 不存在，勿尋找。
+
+## 8. Tier 語義與階段歸屬 SSOT（2026-08-28，task `08-28-tier-sampling-split`）
+
+> 主上裁示三組採樣分工。**新增任何 LLM 階段時，先對號入座本表，不得自行發明 tier 歸屬。**
+> 防漂移測試：`tests/test_tier_sampling_split.py`（stage→tier 對照斷言）。
+
+| tier | 語義 | thinking / effort | sampling | 承載階段 |
+|---|---|---|---|---|
+| strong | **G1 生成**（文學產出） | true / medium | temp 1.0, top_p 0.95, top_k 20, min_p 0.0（模型卡） | translate（`assemble/translator.py:66`）、polish（`polisher.py:392`）、title-translate |
+| cheap | **G2 判斷/取證** | true / medium | temp 0.5, top_p 0.95, top_k 20, min_p 0.0 | 書級 analyzer（`analyzer.py` analyze）、逐章 analyzer、merge ×5（bible/canonical/vote char/vote term/vote style）、review 語義比對（`reviewer.py:86`）、review agent-loop（`review_loop.py:143`）、glossary-review（`glossary_reviewer.py:55`）、extractor（`extractor.py:158/261`）、consistency QA、annotation_aligner |
+| fast | **G3/G4 機械** | false | temp 0.3, top_p 0.8, top_k 20 | review-fix（`next_tier_below(review_agent_tier)` 自動降檔）、glossary-refine（`glossary/refiner.py:60` 寫死 fast）、digest（`synopsis.py`）、backtranslate |
+
+### Convention: 判斷類歸 cheap、機械類歸 fast、生成類歸 strong
+
+- 新階段分類規則：**產出文學正文 → strong；判斷/抽取/歸併/比對 → cheap；機械轉換/摘要/修補 → fast**。
+- `reasoning_effort` 全案 **medium**（high 會燒盡 token 預算 → EmptyContentError，實證事故，見 config.yaml 註明）——**禁止調 high**。
+- 低溫偏離 Qwen thinking 模型卡（1.0）為刻意取證取穩。**首跑 0.3 實測 12/15 章
+  EmptyContentError**（thinking 燒盡預算不吐答案，events 特徵 `len=0 reasoning>0
+  fr=stop`）→ 上調 0.5（2026-08-28 主上二次裁決）。重複/退化 → 先查 V5 實書試跑，再考慮回調。
+- **Agent 靜默回退必須留痕**：`Agent._ask_json/_ask_text` 吞例外回退 default 前，
+  一律發 `llm_ask_fallback` 事件（agent/tier/error_type/reason/reasoning_len 等，
+  `agents/base.py _log_fallback`）——否則 EmptyContentError 之類的整包歸零無從排查。
+
+### Common Mistake: knob 與寫死雙改或漏改
+
+- `pipeline.review_agent_tier` 有**兩個**運行時消費者：`review_loop.py:143`（agent-loop 證據/final review）與 `review_fixer.py:261`（`next_tier_below` 機械修補，自動降一檔）。改 knob 兩者同時變。
+- 初始語義比對（`reviewer.py:86`，orchestrator.py:4422 驅動）是**寫死** tier，與 knob 無關——歸屬變更時改寫死處即可，**不得**再動 knob 補償（雙改 = 未來改 knob 失效）。
+- 新增消費 `review_agent_tier` 的路徑前，先 grep 全部消費點列證據，確認降檔語義仍成立。
+- glossary `Refiner` 寫死 fast（`glossary/refiner.py:60`），與 `nlp.refine_tier`（僅 NLP 標註子系統，`nlp/refine.py:276`）**無關**——兩個「refine」名字相近但歸屬獨立，勿混淆。
