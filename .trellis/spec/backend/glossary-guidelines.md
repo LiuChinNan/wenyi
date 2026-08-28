@@ -259,7 +259,7 @@ def validate_term_claim(
 #### 1.8.4.1 type 白名單 SSOT（單一來源，禁止使用第二份清單）
 
 - **SSOT 常數**：`trans_novel/glossary/store.py` 的 `TERM_TYPE_PRIMARY_ORDER`（有序 tuple，新詞表：OntoNotes 5.0 NER 類型 + 受控 enum `TERM/CONCEPT/SETTING/BODY_PART/ACTION/STATE/TITLE/ITEM`；**取代舊中文 `TERM_TYPE_ORDER`**）+ `TERM_TYPE_PRIMARY_SET: frozenset`（供校驗）。舊中文類型（人物/地名/组织/术语/招式/称谓/敬称/口癖/固定表达）為 legacy 值：讀取容忍不炸（`from_row`），新寫入一律歸一新詞表（白名單外 → `TYPE_TERM`）。
-- **prompt 必須引用同一來源**：`GLOSSARY_EXTRACTOR_SYSTEM` 的 `$term_types` 占位由 `prompts.render()` 用 `"/".join(TERM_TYPE_PRIMARY_ORDER)` 注入（`prompts.py` 頂部 `from ..glossary.store import TERM_TYPE_PRIMARY_ORDER`）。**禁止在 prompt 模板裡再寫一份字面清單**——兩份清單必然漂移。
+- **prompt 必須引用同一來源**：`GLOSSARY_EXTRACTOR_SYSTEM` 的 `$term_types` 占位由 `prompts.render()` 注入 **`_TERM_TYPE_GUIDE`**（2026-08-29 起，task `08-28-term-type-guide`——26 類型 × 一行描述 + 虛構產物→SETTING 裁決 + TERM 禁 catch-all；取代舊 `"/".join(TERM_TYPE_PRIMARY_ORDER)` enum 清單）。**禁止在 prompt 模板裡再寫第二份類型清單**——防漂移測試（`tests/test_term_type_guide.py`）斷言 guide 類型名 ⊆ `TERM_TYPE_PRIMARY_ORDER` 且三處模板（analyzer fields / vote-merge / extractor）皆含注入。
 - **type 歸一化 SSOT**：`_normalize_term_type(raw)` 為唯一規則，被 `validate_term_claim` 與 `upsert_term` 共用（analyzer 直寫路徑亦覆蓋，見 P1-4a）。白名單外 type（幻覺 enum/舊中文 enum/legacy 残留/空值）→ 歸一 `TYPE_TERM`，不 reject；`称谓/敬称/口癖/固定表达` 因匹配邏輯依賴保留原值（`_SOURCE_ONLY_TYPES`）。
 - **target 校驗 SSOT**：`validate_target_for_pair(target, rules)` 為純 predicate（None=valid，非 None=機器可讀 rejection reason），規則來自資料 `LANGUAGE_PAIR_RULES`（per-pair；現僅填 `ja->zh-TW`：禁假名 `[ぁ-んァ-ヶ]`、禁 `々`、禁括註含日文；「ー」豁免）。**只驗證不改寫**——違規條目 `upsert_term` 回 `"rejected"`，不拆段、不猜測替代譯法（v2 定案，取代已刪除的 `_sanitize_term_target` salvage）。空 target（manual source_only 條目）跳過 target 規則。
 - **subtype**：`type_secondary` 新欄位存 subtype（如 `speech_habit/slang/colloquial`），不影響 primary 白名單判定。

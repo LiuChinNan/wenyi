@@ -110,7 +110,7 @@ extra_body["top_k"] = 20
 | tier | 語義 | thinking / effort | sampling | 承載階段 |
 |---|---|---|---|---|
 | strong | **G1 生成**（文學產出） | true / medium | temp 1.0, top_p 0.95, top_k 20, min_p 0.0（模型卡） | translate（`assemble/translator.py:66`）、polish（`polisher.py:392`）、title-translate |
-| cheap | **G2 判斷/取證** | true / medium | temp 0.5, top_p 0.95, top_k 20, min_p 0.0 | 書級 analyzer（`analyzer.py` analyze）、逐章 analyzer、merge ×5（bible/canonical/vote char/vote term/vote style）、review 語義比對（`reviewer.py:86`）、review agent-loop（`review_loop.py:143`）、glossary-review（`glossary_reviewer.py:55`）、extractor（`extractor.py:158/261`）、consistency QA、annotation_aligner |
+| cheap | **G2 判斷/取證** | true / **low**（2026-08-29 二輪：medium 下燒盡率仍 60%，reasoning 8k-48k tok 不吐答案 → 主上裁決降 low + analyzer 對半重投） | temp 0.5, top_p 0.95, top_k 20, min_p 0.0 | 書級 analyzer（`analyzer.py` analyze）、逐章 analyzer、merge ×5（bible/canonical/vote char/vote term/vote style）、review 語義比對（`reviewer.py:86`）、review agent-loop（`review_loop.py:143`）、glossary-review（`glossary_reviewer.py:55`）、extractor（`extractor.py:158/261`）、consistency QA、annotation_aligner |
 | fast | **G3/G4 機械** | false | temp 0.3, top_p 0.8, top_k 20 | review-fix（`next_tier_below(review_agent_tier)` 自動降檔）、glossary-refine（`glossary/refiner.py:60` 寫死 fast）、digest（`synopsis.py`）、backtranslate |
 
 ### Convention: 判斷類歸 cheap、機械類歸 fast、生成類歸 strong
