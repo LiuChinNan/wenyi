@@ -531,3 +531,26 @@ fix: glossary_reviewer.review_terms 對 malformed_json/completion_marker_missing
 ### Status
 
 [OK] **Completed**
+
+
+## Session 25: 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工
+
+**Date**: 2026-08-28
+**Task**: 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+glossary 契約 v2 落地：①type/type_secondary 拆分 + _normalize_term_type SSOT；②語言對規則引擎（LanguagePairRules/validate_target_for_pair）取代 salvage 拆段——只驗證不改寫，7 條 state 實證污染全 reject；③glossary-set/glossary-refine CLI + source_only 空 target 人機分工；④LLM reviewer 移除改 review_term_verdict 規則判定；⑤$target_rules 注入 4 生產者模板；⑥oracle 雙軸審查後修 F3 spec 同步 + F4 反向依賴（structural predicate 移入 store）。spec 新增 §1.8.4.7 + prompts §6。驗證：ruff clean、pytest 1236 passed/12 skipped。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `702c388` | (see git log) |
+| `292f1f0` | (see git log) |
+| `e99dd67` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 24
-- **Last Active**: 2026-08-26
+- **Total Sessions**: 25
+- **Last Active**: 2026-08-28
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~533 | Active |
+| `journal-1.md` | ~556 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 25 | 2026-08-28 | 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工 | `702c388`, `292f1f0`, `e99dd67` | `feat-v0.4.1` |
 | 24 | 2026-08-26 | 術語抽取源頭重構：source 原形禁展開 + target 假名閘門 | `6f8da84`, `f946828` | `feat-v0.4.1` |
 | 23 | 2026-08-26 | Glossary 括號污染源清洗 A/C | `8f25ea7` | `feat-v0.4.1` |
 | 22 | 2026-08-26 | Glossary reviewer 缺 complete 重試修復 | `172fd92` | `feat-v0.4.1` |
