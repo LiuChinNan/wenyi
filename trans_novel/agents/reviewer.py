@@ -83,7 +83,7 @@ class Reviewer(Agent):
         try:
             text = self.client.complete(
                 messages,
-                tier="strong",  # 语义比对属判断类任务，须用强档
+                tier="cheap",  # 语义比对属判断类任务（G2），落 cheap 档
                 json_mode=True,
                 stage=type(self).__name__,
             )

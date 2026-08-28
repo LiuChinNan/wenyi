@@ -52,7 +52,7 @@ class GlossaryMerger(Agent):
         try:
             text = self.client.complete(
                 messages,
-                tier="fast",
+                tier="cheap",
                 json_mode=True,
                 stage=type(self).__name__,
             )

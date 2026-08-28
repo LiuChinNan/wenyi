@@ -2819,9 +2819,9 @@ class TestTierRouting(unittest.TestCase):
             expect = {
                 "章节梗概员": "fast",
                 "全书概览员": "fast",
-                "术语与称呼抽取器": "fast",
+                "术语与称呼抽取器": "cheap",
                 "回译译者": "fast",
-                "译文审校": "strong",
+                "译文审校": "cheap",
                 "保真度": "cheap",
                 "文学翻译": "strong",
             }

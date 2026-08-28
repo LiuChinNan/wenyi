@@ -155,7 +155,7 @@ class GlossaryExtractor(Agent):
             nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入，避免高頻名詞誘餌炸量；NLP 改由用戶手動 review tokenizer
             style=style,
         )
-        raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
+        raw = self._ask_json(system, user, tier="cheap", key="terms", default=[])
         terms: list[GlossaryTerm] = []
         for d in self.dict_items(raw):
             source = _text(d.get("source"))
@@ -258,7 +258,7 @@ class GlossaryExtractor(Agent):
             tgt=self.tgt,
             candidates_json=json.dumps(candidates, ensure_ascii=False, indent=2),
         )
-        raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
+        raw = self._ask_json(system, user, tier="cheap", key="terms", default=[])
         resolved = {
             source: target
             for item in self.dict_items(raw)

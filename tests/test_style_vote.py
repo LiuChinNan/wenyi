@@ -122,7 +122,7 @@ class TestVoteMergeStyle(unittest.TestCase):
         }
 
         def handler(messages, tier, json_mode):
-            self.assertEqual(tier, "strong")
+            self.assertEqual(tier, "cheap")
             return json.dumps(payload, ensure_ascii=False)
 
         client = FakeClient(handler=handler)

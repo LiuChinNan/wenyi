@@ -494,7 +494,7 @@ class Analyzer(Agent):
             system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render("analyzer_user", src=self.src, tgt=self.tgt, sample=sample_text)
         # 不传 default：分析失败照常抛出，由调用方决定（prepare 阶段失败应显式暴露）
-        data = self._ask_json(system, user, tier="strong")
+        data = self._ask_json(system, user, tier="cheap")
         if not isinstance(data, dict) or not data:
             data = {}
         for key in (
@@ -642,7 +642,7 @@ class Analyzer(Agent):
             chapter_evidence=json.dumps(chapter_evidence, ensure_ascii=False, indent=2),
             book_brief=book_brief or "（无）",
         )
-        data = self._ask_json(system, user, tier="strong", default=None)
+        data = self._ask_json(system, user, tier="cheap", default=None)
         if not isinstance(data, dict) or not data:
             return base
         merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
@@ -724,7 +724,7 @@ class Analyzer(Agent):
                 else "（无）"
             ),
         )
-        data = self._ask_json(system, user, tier="strong", default=None)
+        data = self._ask_json(system, user, tier="cheap", default=None)
         if not isinstance(data, dict) or not data:
             return None
         proposal: dict[str, Any] = {"characters": {}, "terms": {}}
@@ -777,7 +777,7 @@ class Analyzer(Agent):
             unresolved="、".join(unresolved) if unresolved else "（无）",
             book_brief=book_brief or "（无）",
         )
-        data = self._ask_json(system, user, tier="strong", default=None)
+        data = self._ask_json(system, user, tier="cheap", default=None)
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
         if not isinstance(data, dict) or not data:
@@ -850,7 +850,7 @@ class Analyzer(Agent):
             unresolved="、".join(unresolved) if unresolved else "（无）",
             book_brief=book_brief or "（无）",
         )
-        data = self._ask_json(system, user, tier="strong", default=None)
+        data = self._ask_json(system, user, tier="cheap", default=None)
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
         if not isinstance(data, dict) or not data:
@@ -899,7 +899,7 @@ class Analyzer(Agent):
             book_brief=book_brief or "（无）",
             chapter_values=json.dumps(chapter_values, ensure_ascii=False, indent=2),
         )
-        data = self._ask_json(system, user, tier="strong", default=None)
+        data = self._ask_json(system, user, tier="cheap", default=None)
         # 失败（异常/非 dict）→ 回退抽样 6 键 + 空 style_guide / conflicts（零中断）。
         if not isinstance(data, dict) or not data:
             return {
