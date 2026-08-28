@@ -3359,5 +3359,208 @@ class TestNlpUtilCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 2, result.output)
 
 
+class TestGlossaryCliBoundary(unittest.TestCase):
+    """08-26-term-write-boundary-sanitize v2：glossary-set / glossary-refine / review 規則化。"""
+
+    def _make_store(self, d: str):
+        from trans_novel.config import Config
+        from trans_novel.pipeline.runstore import RunStore
+
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+                "language": {"source": "ja", "target": "zh"},
+            }
+        )
+        store = RunStore(os.path.join(d, "state", "book"), create=False)
+        store.save_manifest(
+            {
+                "title": "測試",
+                "fmt": "txt",
+                "source_lang": "ja",
+                "target_lang": "zh",
+                "chapters": [],
+            }
+        )
+        return cfg, store
+
+    def test_glossary_set_writes_valid_target(self):
+        """glossary-set 寫入合法 target；空 target 建 source_only。"""
+        from trans_novel.glossary.store import GlossaryStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["glossary-set", "novel.txt", "冷蔵庫", "冰箱"]
+                )
+            self.assertEqual(result.exit_code, 0, result.output)
+            g = GlossaryStore(store.glossary_path)
+            t = g.get_term("冷蔵庫")
+            self.assertIsNotNone(t)
+            self.assertEqual(t.target, "冰箱")
+            self.assertEqual(t.status, "ok")
+
+    def test_glossary_set_rejects_invalid_target(self):
+        """glossary-set 對違規 target 報錯不寫入（exit 2）。"""
+        from trans_novel.glossary.store import GlossaryStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["glossary-set", "novel.txt", "媒體", "媒體（マスコミ）"]
+                )
+            self.assertEqual(result.exit_code, 2, result.output)
+            g = GlossaryStore(store.glossary_path)
+            self.assertIsNone(g.get_term("媒體"))
+
+    def test_glossary_refine_dry_run_and_apply(self):
+        """glossary-refine：dry-run 顯示舊→新提案不寫入；--apply 寫入並轉 ok。"""
+        from trans_novel.glossary.refiner import RefineSuggestion
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            g = GlossaryStore(store.glossary_path)
+            g.upsert_term(
+                GlossaryTerm(source="舊源", target="舊譯", type="TERM", status="ok"),
+                chapter=0,
+            )
+            g.close()
+            fixed = RefineSuggestion(
+                source="舊源", target="新台譯", reading="", aliases=[], note="", rationale=""
+            )
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.refiner.Refiner.research", return_value=fixed
+                ),
+            ):
+                dry = CliRunner().invoke(app, ["glossary-refine", "novel.txt", "舊源"])
+                self.assertEqual(dry.exit_code, 0, dry.output)
+                self.assertIn("舊譯", dry.output)
+                self.assertIn("新台譯", dry.output)
+                # dry-run 不改庫
+                g = GlossaryStore(store.glossary_path)
+                self.assertEqual(g.get_term("舊源").target, "舊譯")
+                g.close()
+                # --apply 寫入
+                apply = CliRunner().invoke(
+                    app, ["glossary-refine", "novel.txt", "舊源", "--apply"]
+                )
+                self.assertEqual(apply.exit_code, 0, apply.output)
+                g = GlossaryStore(store.glossary_path)
+                t = g.get_term("舊源")
+                self.assertEqual(t.target, "新台譯")
+                self.assertEqual(t.status, "ok")
+
+    def test_glossary_refine_apply_rejects_invalid_target(self):
+        """#6b：--apply 先過完整 validate_term_input；違規 target 報錯不寫入（exit 2）。"""
+        from trans_novel.glossary.refiner import RefineSuggestion
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            g = GlossaryStore(store.glossary_path)
+            g.upsert_term(
+                GlossaryTerm(source="舊源", target="舊譯", type="TERM", status="ok"),
+                chapter=0,
+            )
+            g.close()
+            # 模型回傳含日文的違規 target
+            bad = RefineSuggestion(
+                source="舊源",
+                target="新譯（マスコミ）",
+                reading="",
+                aliases=[],
+                note="",
+                rationale="",
+            )
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.refiner.Refiner.research", return_value=bad
+                ),
+            ):
+                apply = CliRunner().invoke(
+                    app, ["glossary-refine", "novel.txt", "舊源", "--apply"]
+                )
+            self.assertEqual(apply.exit_code, 2, apply.output)
+            g = GlossaryStore(store.glossary_path)
+            self.assertEqual(g.get_term("舊源").target, "舊譯")  # 未變
+
+    def test_glossary_review_rule_verdict(self):
+        """glossary-review 走規則引擎：合法條目 keep；SQL 直插的日文 target 條目 noise→retired。"""
+        import sqlite3
+
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            g = GlossaryStore(store.glossary_path)
+            g.upsert_term(
+                GlossaryTerm(source="冰箱", target="冰箱", type="TERM", status="ok"),
+                chapter=0,
+            )
+            g.close()
+            # 直插一條違規 target（upsert 會拒收，故用裸 SQL 模擬存量污染）
+            conn = sqlite3.connect(store.glossary_path)
+            conn.execute(
+                "INSERT INTO glossary (source,target,type,status) VALUES (?,?,?,?)",
+                ("媒體", "媒體（マスコミ）", "TERM", "ok"),
+            )
+            conn.commit()
+            conn.close()
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(app, ["glossary-review", "novel.txt", "--apply"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            g = GlossaryStore(store.glossary_path)
+            self.assertIsNotNone(g.get_term("冰箱"))  # keep
+            media = g.get_term("媒體")
+            self.assertIsNotNone(media)
+            self.assertEqual(media.status, "retired")  # noise → 停用（软删除）
+
+    def test_glossary_review_dead_source_retired(self):
+        """规则化 review：keep 但 source 未命中全書源文（空 source_text）→ 停用。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_store(d)
+            g = GlossaryStore(store.glossary_path)
+            # target 合法（无日文）→ 规则判 keep；但 source 不出現在源文 → 死条目
+            g.upsert_term(
+                GlossaryTerm(
+                    source="大胸（乳首）", target="某譯", type="TERM", status="ok"
+                ),
+                chapter=0,
+            )
+            g.close()
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["glossary-review", "novel.txt", "--apply"]
+                )
+            self.assertEqual(result.exit_code, 0, result.output)
+            g = GlossaryStore(store.glossary_path)
+            dead = g.get_term("大胸（乳首）")
+            self.assertIsNotNone(dead)
+            self.assertEqual(dead.status, "retired")  # 死条目 → 停用
+
+
 if __name__ == "__main__":
     unittest.main()

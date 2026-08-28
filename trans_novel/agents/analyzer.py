@@ -11,7 +11,14 @@ import unicodedata
 from collections.abc import Iterator
 from typing import Any
 
-from ..glossary.store import TYPE_PERSON, GlossaryStore, GlossaryTerm, source_matches_text
+from ..glossary.store import (
+    LANGUAGE_PAIR_RULES,
+    TYPE_PERSON,
+    GlossaryStore,
+    GlossaryTerm,
+    source_matches_text,
+    validate_target_for_pair,
+)
 from . import prompts
 from .base import Agent
 
@@ -35,7 +42,7 @@ _CHARACTER_FIELDS = (
     "sexual_desire_and_arousal",
     "illustrate_reference",
 )
-_TERM_FIELDS = ("source", "target", "reading", "type", "note")
+_TERM_FIELDS = ("source", "target", "reading", "type", "type_secondary", "note")
 
 # 逐章绝对风格键（本章实际风格观察，短值；与书级 style 主栏位同名）。
 # 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
@@ -60,6 +67,33 @@ _TERM_IDENTITY_FIELDS = ("target", "reading", "type")
 # rich open-text 字段不参与 host MAJOR VOTING 计票（design.md 3.4）：
 # 由 LLM 结构化合成，host 只对离散身份字段投票。
 _RICH_FIELD_SET = frozenset(_CHARACTER_RICH_FIELDS)
+
+# 語域推導關鍵詞（08-26-glossary-write-gate）：由 tone/genre 推導可執行語域指令。
+_REGISTER_COLLOQUIAL = (
+    "口語", "輕鬆", "吐槽", "喜劇", "搞笑", "日常", "幽默", "輕小說",
+    "俗語", "白話", "口語", "輕鬆", "歡樂", "爆笑",
+)
+_REGISTER_FORMAL = (
+    "嚴肅", "文藝", "史詩", "古典", "書面", "文言", "莊重", "詩意",
+)
+
+
+def _derive_register_command(analysis: dict[str, Any]) -> str:
+    """由 tone/genre/register 推導一句可執行語域指令，供下游 prompt 直接消費。
+
+    命中口語類關鍵詞 → 優先台灣日常俗語、禁書面/文言腔；命中書面類 → 保持
+    文藝腔；皆未命中 → 空串（不加行，向後相容）。
+    """
+    text = " ".join(
+        str(analysis.get(k, "")) for k in ("tone", "genre", "register")
+    )
+    if not text.strip():
+        return ""
+    if any(k in text for k in _REGISTER_COLLOQUIAL):
+        return "語域指令：術語譯名與用詞優先台灣日常口語俗語，禁書面/文言腔"
+    if any(k in text for k in _REGISTER_FORMAL):
+        return "語域指令：術語譯名與用詞保持書面文藝腔，與全書語域一致"
+    return ""
 
 
 def _is_rich_leaf(leaf_key: str) -> bool:
@@ -388,7 +422,9 @@ def _reconstruct_nested(flat: dict[str, str]) -> dict[str, Any]:
     return result
 
 
-def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
+def normalize_chapter_evidence(
+    source_text: str, raw: Any, pair: str = "ja->zh-TW"
+) -> dict[str, Any]:
     """逐章证据准入闸（纯函数，零 LLM）：清洗并校验模型输出的章节证据。
 
     丢弃（不崩溃、不静默截断、绝不写入无效数据）：
@@ -423,6 +459,15 @@ def normalize_chapter_evidence(source_text: str, raw: Any) -> dict[str, Any]:
         cleaned = {k: _clean_field(item.get(k)) for k in _TERM_FIELDS}
         if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
             continue
+        # target 语言对不变量校验（08-26-term-write-boundary-sanitize v2）：
+        # 违规直接拒收该条，绝不启发式改写。空 target 合法（source_only）。
+        target = cleaned.get("target", "")
+        if target:
+            reason = validate_target_for_pair(
+                target, LANGUAGE_PAIR_RULES.get(pair)
+            )
+            if reason is not None:
+                continue
         terms.append(cleaned)
     style_note = _clean_field(raw.get("style_note"))
     if _has_control_char(style_note):
@@ -491,7 +536,7 @@ class Analyzer(Agent):
             if not source or not target:
                 continue
             fc = int(ch.get("first_chapter", 0)) if final else 0
-            store.upsert_term(
+            _res = store.upsert_term(
                 GlossaryTerm(
                     source=source,
                     target=target,
@@ -506,19 +551,24 @@ class Analyzer(Agent):
                 chapter=fc,
                 replace_provisional=final,
             )
-            count += 1
+            if _res != "rejected":
+                count += 1
         for tm in self.dict_items(analysis.get("terms")):
             source = _text(tm.get("source"))
             target = _text(tm.get("target"))
             if not source or not target:
                 continue
             fc = int(tm.get("first_chapter", 0)) if final else 0
-            store.upsert_term(
+            # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
+            # type 歸一化由 upsert_term SSOT 統一處理（_normalize_term_type）。type_secondary 直接讀。
+            _type_val = _text(tm.get("type_primary")) or _text(tm.get("type")) or "TERM"
+            _res = store.upsert_term(
                 GlossaryTerm(
                     source=source,
                     target=target,
                     reading=_text(tm.get("reading")),
-                    type=_text(tm.get("type"), "术语"),
+                    type=_type_val,
+                    type_secondary=_text(tm.get("type_secondary")),
                     note=_text(tm.get("note")),
                     first_chapter=fc,
                     status="ok" if final else "provisional",
@@ -527,7 +577,8 @@ class Analyzer(Agent):
                 chapter=fc,
                 replace_provisional=final,
             )
-            count += 1
+            if _res != "rejected":
+                count += 1
         return count
 
     def analyze_chapter(
@@ -559,7 +610,7 @@ class Analyzer(Agent):
             source=source_text[:8000],
         )
         data = self._ask_json(system, user, tier="cheap", default={})
-        return normalize_chapter_evidence(source_text, data)
+        return normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
 
     def merge_character_bible(
         self,
@@ -913,6 +964,12 @@ class Analyzer(Agent):
         ):
             if analysis.get(key):
                 lines.append(f"{tag}：{analysis[key]}")
+        # 派生語域指令（08-26-glossary-write-gate）：由 tone/genre 推導一句可執行
+        # 指令，供下游 translator/extractor prompt 直接消費；無法推導則不加行
+        # （向後相容）。
+        register_cmd = _derive_register_command(analysis)
+        if register_cmd:
+            lines.append(register_cmd)
         chars = self.dict_items(analysis.get("characters"))
         if chars:
             lines.append("角色：")

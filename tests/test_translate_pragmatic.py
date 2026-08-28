@@ -20,7 +20,6 @@ import unittest
 import pytest
 import zhconv
 
-from trans_novel.agents import prompts
 from trans_novel.agents.translator import Translator
 from trans_novel.config import Config
 from trans_novel.llm import build_client

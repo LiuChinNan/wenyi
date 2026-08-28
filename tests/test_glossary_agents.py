@@ -4,17 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sqlite3
 import tempfile
 import unittest
 
 from trans_novel.agents.analyzer import Analyzer
-from trans_novel.agents.glossary_reviewer import (
-    GlossaryMerger,
-    GlossaryReviewer,
-    GlossaryReviewError,
-)
+from trans_novel.agents.glossary_reviewer import GlossaryMerger
 from trans_novel.config import Config
 from trans_novel.glossary.extractor import (
     GlossaryExtractor,
@@ -59,7 +54,7 @@ class TestAnalyzer(unittest.TestCase):
                     "note": "第一人称用俺",
                 }
             ],
-            "terms": [{"source": "高度育成高校", "target": "高度育成高中", "type": "组织"}],
+            "terms": [{"source": "高度育成高校", "target": "高度育成高中", "type": "ORG"}],
         }
         client = FakeClient(handler=lambda m, t, j: json.dumps(analysis, ensure_ascii=False))
         a = Analyzer(client, _cfg())
@@ -77,7 +72,7 @@ class TestAnalyzer(unittest.TestCase):
             assert character is not None
             assert organization is not None
             self.assertEqual(character.gender, "男")
-            self.assertEqual(organization.type, "组织")
+            self.assertEqual(organization.type, "ORG")
             store.close()
 
         brief = a.style_brief(result)
@@ -102,7 +97,7 @@ class TestAnalyzer(unittest.TestCase):
             school = store.get_term("学校")
             self.assertIsNotNone(school)
             assert school is not None
-            self.assertEqual(school.type, "术语")
+            self.assertEqual(school.type, "TERM")
             store.close()
 
     def test_analyze_chapter_parses_and_cleans(self):
@@ -162,6 +157,40 @@ class TestAnalyzer(unittest.TestCase):
         self.assertEqual([t["source"] for t in out["terms"]], ["魔法"])
         self.assertEqual(out["style_note"], "节奏快")
         self.assertNotIn("unrelated", out)
+
+    def test_normalize_chapter_evidence_rejects_japanese_target(self):
+        """term.json 写入路径：混寫 target 整條拒收（v2 不猜測淨化）。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        src = "チンコを触る。"
+        # 混寫 target（type_secondary 非受控）→ 整條拒收
+        out = normalize_chapter_evidence(
+            src,
+            {"terms": [{"source": "チンコ", "target": "チンコ（陰莖）", "type": "BODY_PART", "type_secondary": "clothing"}]},
+        )
+        self.assertEqual(out["terms"], [])
+        # speech_habit 同樣拒收（硬規無白名單例外）
+        out2 = normalize_chapter_evidence(
+            src,
+            {"terms": [{"source": "チンコ", "target": "チンコ（陰莖）", "type": "BODY_PART", "type_secondary": "speech_habit"}]},
+        )
+        self.assertEqual(out2["terms"], [])
+        # 純假名 target 無救 → 拒收
+        out3 = normalize_chapter_evidence(
+            src,
+            {"terms": [{"source": "チンコ", "target": "チンコ", "type": "BODY_PART"}]},
+        )
+        self.assertEqual(out3["terms"], [])
+
+    def test_normalize_chapter_evidence_type_secondary_preserved(self):
+        """term.json 写入路径：type_secondary 栏位随 schema 落盘。"""
+        from trans_novel.agents.analyzer import normalize_chapter_evidence
+
+        out = normalize_chapter_evidence(
+            "冷蔵庫がある。",
+            {"terms": [{"source": "冷蔵庫", "target": "冰箱", "type": "ITEM", "type_secondary": "家電"}]},
+        )
+        self.assertEqual(out["terms"][0]["type_secondary"], "家電")
 
     def test_normalize_chapter_evidence_overlength_kept(self):
         """准入闸：LLM 輸出不因長度丟棄；超長 target/note 仍保留（glossary 才管 SSOT 鍵長度）。"""
@@ -290,6 +319,23 @@ class TestAnalyzer(unittest.TestCase):
                 self.assertEqual(term.target, "绫小路")  # 未被覆写
                 self.assertEqual(term.status, "conflict")  # 记冲突
                 self.assertEqual(len(store.open_conflicts()), 1)
+            finally:
+                store.close()
+
+    def test_seed_glossary_count_excludes_rejected_target(self):
+        """P2-2：纯假名 target 被 sanitize 拒收（'rejected'），不计入 seed 数。"""
+        analyzer = Analyzer(FakeClient(handler=lambda m, t, j: "{}"), _cfg())
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            try:
+                result = analyzer.seed_glossary(
+                    store,
+                    {"terms": [
+                        {"source": "冷蔵庫", "target": "冰箱"},
+                        {"source": "うん", "target": "うん"},  # 纯假名 → rejected
+                    ]},
+                )
+                self.assertEqual(result, 1)  # 仅有效条目计入
             finally:
                 store.close()
 
@@ -424,6 +470,45 @@ class TestExtractor(unittest.TestCase):
             self.assertEqual(rooftop.gender, "")
             store.close()
 
+    def test_extract_parse_type_primary_and_secondary(self):
+        # 新词表：LLM 回传 type_primary + type_secondary → 两栏正确赋值。
+        terms = {
+            "terms": [
+                {
+                    "source": "冷蔵庫",
+                    "target": "冰箱",
+                    "type_primary": "ITEM",
+                    "type_secondary": "家電",
+                },
+            ]
+        }
+        ext = GlossaryExtractor(
+            FakeClient(handler=lambda m, t, j: json.dumps(terms)), _cfg()
+        )
+        result = ext.extract("冷蔵庫在厨房。", "冰箱在厨房。", [])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].type, "ITEM")
+        self.assertEqual(result[0].type_secondary, "家電")
+
+    def test_extract_parse_falls_back_to_type_when_no_type_primary(self):
+        # 兼容旧输出：仅有 type（新词表值）→ 回退赋值到 type。
+        terms = {
+            "terms": [
+                {
+                    "source": "渋谷",
+                    "target": "涩谷",
+                    "type": "GPE",
+                },
+            ]
+        }
+        ext = GlossaryExtractor(
+            FakeClient(handler=lambda m, t, j: json.dumps(terms)), _cfg()
+        )
+        result = ext.extract("渋谷で待つ。", "在涩谷等待。", [])
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].type, "GPE")
+        self.assertEqual(result[0].type_secondary, "")
+
     def test_malformed_optional_fields_fall_back_safely(self):
         terms = {
             "terms": [
@@ -442,7 +527,7 @@ class TestExtractor(unittest.TestCase):
         result = extractor.extract("term", "术语", [])
 
         self.assertEqual(len(result), 1)
-        self.assertEqual(result[0].type, "术语")
+        self.assertEqual(result[0].type, "TERM")
         self.assertEqual(result[0].gender, "")
         self.assertEqual(result[0].aliases, [])
         self.assertEqual(result[0].note, "")
@@ -933,206 +1018,7 @@ class TestStyleContextPrompts(unittest.TestCase):
         self.assertEqual(result[0].target, "天台")
 
 
-class TestGlossaryReviewer(unittest.TestCase):
-    """glossary-review 命令核心：分批审校、dry-run 报告、--apply 停用、协议错误不落库。"""
-
-    @staticmethod
-    def _batch_sources_from_user(user: str) -> list[str]:
-        """从待审 user 提示词抽取本批 source（与 agent 渲染格式对应）。"""
-        return re.findall(r"原文：(.*?) →", user)
-
-    def _make_store(self, terms: list[GlossaryTerm]) -> GlossaryStore:
-        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
-        for t in terms:
-            store.upsert_term(t)
-        return store
-
-    def test_dry_run_writes_report_and_batches(self):
-        """dry-run：写报告、库不变、调用次数 == ceil(n/batch_size)。"""
-        from trans_novel.cli import _run_glossary_review
-
-        n = 7
-        batch_size = 3  # ceil(7/3) = 3 批
-        terms = [
-            GlossaryTerm(source=f"术语{i}", target=f"译{i}", type="术语")
-            for i in range(n)
-        ]
-        store = self._make_store(terms)
-        before = [(t.source, t.status, t.target) for t in store.all_terms()]
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": s, "verdict": "keep", "reason": "专名"} for s in sources
-            ]
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        run_dir = tempfile.mkdtemp()
-        try:
-            summary = _run_glossary_review(
-                store, reviewer, run_dir, apply=False, batch_size=batch_size
-            )
-            self.assertEqual(summary["total"], n)
-            self.assertEqual(summary["keep"], n)
-            self.assertEqual(summary["noise"], 0)
-            self.assertTrue(summary["report_path"])
-            self.assertTrue(os.path.exists(summary["report_path"]))
-            # 库未改动
-            after = [(t.source, t.status, t.target) for t in store.all_terms()]
-            self.assertEqual(after, before)
-            # 分批次数
-            self.assertEqual(len(client.calls), (n + batch_size - 1) // batch_size)
-        finally:
-            store.close()
-
-    def test_entry_level_malformed_items_dropped_not_raised(self):
-        """条目级畸形（非对象条目 / verdict 非法）丢弃并记录，不炸整批。"""
-        terms = [
-            GlossaryTerm(source="好术语", target="好译"),
-            GlossaryTerm(source="坏术语", target="坏译"),
-        ]
-        payload = json.dumps(
-            {
-                "reviews": [
-                    "这不是对象",
-                    {"source": "好术语", "verdict": "keep", "reason": "专名"},
-                    {"source": "坏术语", "verdict": "maybe", "reason": "?"},
-                ],
-                "complete": True,
-            },
-            ensure_ascii=False,
-        )
-        reviewer = GlossaryReviewer(
-            FakeClient(handler=lambda m, t, j: payload), _cfg()
-        )
-        results = reviewer.review_terms(terms)
-        self.assertEqual([r["source"] for r in results], ["好术语"])
-        self.assertIn("review_not_object:", ",".join(reviewer.dropped_unknown))
-        self.assertIn("invalid_verdict:坏术语", ",".join(reviewer.dropped_unknown))
-
-    def test_merge_into_noise_target_dropped(self):
-        """merge_into 指向自身也判 noise 的条目：字段丢弃并记录（链式退役防御）。"""
-        terms = [
-            GlossaryTerm(source="甲", target="甲译"),
-            GlossaryTerm(source="乙", target="乙译"),
-            GlossaryTerm(source="丙", target="丙译"),
-            GlossaryTerm(source="丁", target="丁译"),
-        ]
-        payload = json.dumps(
-            {
-                "reviews": [
-                    # 甲→乙：乙也是 noise → 字段应被丢弃
-                    {"source": "甲", "verdict": "noise", "reason": "重复", "merge_into": "乙"},
-                    {"source": "乙", "verdict": "noise", "reason": "短语级"},
-                    # 丙→丁：丁是 keep → 保留
-                    {"source": "丙", "verdict": "noise", "reason": "重复", "merge_into": "丁"},
-                    {"source": "丁", "verdict": "keep", "reason": "专名"},
-                ],
-                "complete": True,
-            },
-            ensure_ascii=False,
-        )
-        reviewer = GlossaryReviewer(
-            FakeClient(handler=lambda m, t, j: payload), _cfg()
-        )
-        results = {r["source"]: r for r in reviewer.review_terms(terms)}
-        self.assertIsNone(results["甲"]["merge_into"])
-        self.assertIn(
-            "merge_into_noise_target:乙", ",".join(reviewer.dropped_unknown)
-        )
-        self.assertEqual(results["丙"]["merge_into"], "丁")
-
-    def test_whitelist_overrides_model_verdict(self):
-        """--keep 白名单（SSOT=库中 glossary.keep 欄位）：命中条目无条件 keep。"""
-        from trans_novel.cli import _run_glossary_review
-
-        terms = [
-            GlossaryTerm(source="白名單術語", target="白译"),
-            GlossaryTerm(source="噪音術語", target="噪译"),
-        ]
-        store = self._make_store(terms)
-        # 持久标记：模拟 glossary-review --keep 白名單術語 写入库中
-        self.assertTrue(store.set_keep("白名單術語", True))
-        self.assertEqual({t.source for t in store.all_terms() if t.keep}, {"白名單術語"})
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": s, "verdict": "noise", "reason": "通用词"} for s in sources
-            ]
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        run_dir = tempfile.mkdtemp()
-        try:
-            summary = _run_glossary_review(
-                store,
-                reviewer,
-                run_dir,
-                apply=False,
-                batch_size=100,
-            )
-            self.assertEqual(summary["whitelist_overridden"], 1)
-            self.assertEqual(summary["noise"], 1)  # 仅噪音术语仍判 noise
-            report = json.load(open(summary["report_path"], encoding="utf-8"))
-            rec = {r["source"]: r for r in report["reviews"]}
-            self.assertEqual(rec["白名單術語"]["verdict"], "keep")
-            self.assertTrue(rec["白名單術語"]["keep"])
-            self.assertIn("人工白名单覆盖", rec["白名單術語"]["reason"])
-            self.assertIsNone(rec["白名單術語"]["merge_into"])
-            self.assertIsNone(rec["白名單術語"]["suggested_target"])
-            # --unkeep：清除标记后不再覆盖
-            self.assertTrue(store.set_keep("白名單術語", False))
-            kept = {t.source: t.keep for t in store.all_terms()}
-            self.assertFalse(kept["白名單術語"])
-            self.assertFalse(kept["噪音術語"])
-        finally:
-            store.close()
-
-    def test_missing_reply_defaults_to_noise(self):
-        # R3（08-25-glossary-extract-gates）：模型漏审（未回覆该条目）时，
-        # 默认 noise 而非 keep（漏收优先于污染 SSOT；人工白名单仍无条件 keep）。
-        from trans_novel.cli import _run_glossary_review
-
-        terms = [
-            GlossaryTerm(source="已审术语", target="译1"),
-            GlossaryTerm(source="漏审术语", target="译2"),
-        ]
-        store = self._make_store(terms)
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            # 只回覆第一个，模拟模型漏审其余条目
-            reviews = [{"source": sources[0], "verdict": "keep", "reason": "专名"}]
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
-        run_dir = tempfile.mkdtemp()
-        try:
-            summary = _run_glossary_review(
-                store, reviewer, run_dir, apply=False, batch_size=100
-            )
-            self.assertEqual(summary["total"], 2)
-            self.assertEqual(summary["keep"], 1)
-            self.assertEqual(summary["noise"], 1)  # 漏审条目默认 noise
-            report = json.load(open(summary["report_path"], encoding="utf-8"))
-            rec = {r["source"]: r for r in report["reviews"]}
-            self.assertEqual(rec["漏审术语"]["verdict"], "noise")
-            self.assertIn("默认 noise", rec["漏审术语"]["reason"])
-            # 已审条目仍按模型判定 keep
-            self.assertEqual(rec["已审术语"]["verdict"], "keep")
-        finally:
-            store.close()
-
+class TestGlossaryKeep(unittest.TestCase):
     def test_glossary_keep_command_marks_and_removes(self):
         """glossary-keep 命令：标记/清除 glossary.keep，纯 DB 操作不调 LLM。"""
         from unittest.mock import patch
@@ -1183,175 +1069,6 @@ class TestGlossaryReviewer(unittest.TestCase):
             self.assertFalse(store.set_keep("不存在", True))
         finally:
             store.close()
-
-    def test_apply_retires_noise_terms(self):
-        """--apply：noise 条目标 retired，keep 不变。"""
-        from trans_novel.cli import _run_glossary_review
-
-        terms = [GlossaryTerm(source=f"keep_{i}", target=f"k{i}") for i in range(3)] + [
-            GlossaryTerm(source=f"noise_{i}", target=f"n{i}") for i in range(3)
-        ]
-        store = self._make_store(terms)
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {
-                    "source": s,
-                    "verdict": "noise" if s.startswith("noise") else "keep",
-                    "reason": "短语级",
-                }
-                for s in sources
-            ]
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        run_dir = tempfile.mkdtemp()
-        try:
-            summary = _run_glossary_review(
-                store, reviewer, run_dir, apply=True, batch_size=100
-            )
-            self.assertEqual(summary["noise"], 3)
-            self.assertEqual(summary["applied"], 3)
-            for i in range(3):
-                noise_term = store.get_term(f"noise_{i}")
-                keep_term = store.get_term(f"keep_{i}")
-                assert noise_term is not None and keep_term is not None
-                self.assertEqual(noise_term.status, "retired")
-                self.assertEqual(keep_term.status, "ok")
-        finally:
-            store.close()
-
-    def test_malformed_output_handling_and_no_db_change(self):
-        """条目级畸形（verdict 非法）丢弃不抛；整响应级缺 complete 仍抛；库不变。"""
-        from trans_novel.cli import _run_glossary_review
-
-        terms = [GlossaryTerm(source=f"术语{i}", target=f"译{i}") for i in range(4)]
-        store = self._make_store(terms)
-        before = {t.source: t.status for t in store.all_terms()}
-
-        # 子用例 1：verdict 非法 → 条目丢弃记录，命令正常完成。
-        # R3（08-25-glossary-extract-gates）：未回覆/非法 verdict 的条目默认 noise，
-        # 故 4 条全部计入 noise；此处 apply=False 仅校验计数与「不崩溃」，库不变。
-        def bad_verdict(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [{"source": sources[0], "verdict": "bogus", "reason": "x"}]
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        client = FakeClient(handler=bad_verdict)
-        reviewer = GlossaryReviewer(client, _cfg())
-        run_dir = tempfile.mkdtemp()
-        summary = _run_glossary_review(
-            store, reviewer, run_dir, apply=False, batch_size=100
-        )
-        self.assertIn("invalid_verdict:术语0", ",".join(reviewer.dropped_unknown))
-        # 仅 term0 回覆且 verdict 非法被丢弃，其余 3 条未回覆 → 全部默认 noise
-        self.assertEqual(summary["noise"], 4)
-        # 库未改动（apply=False）
-        self.assertEqual({t.source: t.status for t in store.all_terms()}, before)
-
-        # 子用例 2：缺 complete 标记（整响应级协议错误，仍抛）
-        def missing_complete(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": s, "verdict": "keep", "reason": "x"} for s in sources
-            ]
-            return json.dumps({"reviews": reviews}, ensure_ascii=False)
-
-        client2 = FakeClient(handler=missing_complete)
-        reviewer2 = GlossaryReviewer(client2, _cfg())
-        with self.assertRaises(GlossaryReviewError):
-            _run_glossary_review(store, reviewer2, run_dir, apply=True, batch_size=100)
-        self.assertEqual({t.source: t.status for t in store.all_terms()}, before)
-        store.close()
-
-    def test_agent_drops_unknown_source(self):
-        """模型返回不在本批的 source：丢弃并记录，不中断。"""
-        captured: dict = {}
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": s, "verdict": "keep", "reason": "x"} for s in sources
-            ]
-            # 注入一个编造 source
-            reviews.append({"source": "不存在的术语", "verdict": "noise", "reason": "x"})
-            captured["sources"] = sources
-            return json.dumps(
-                {"reviews": reviews, "complete": True}, ensure_ascii=False
-            )
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        terms = [GlossaryTerm(source="a", target="甲"), GlossaryTerm(source="b", target="乙")]
-        result = reviewer.review_terms(terms)
-        self.assertEqual([r["source"] for r in result], ["a", "b"])
-        self.assertEqual(reviewer.dropped_unknown, ["不存在的术语"])
-
-    def test_complete_not_last_with_extra_key(self):
-        """模型返回 complete 非末位且带额外键：不强制位置，照常解析。"""
-        terms = [GlossaryTerm(source="a", target="甲"), GlossaryTerm(source="b", target="乙")]
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": s, "verdict": "keep", "reason": "专名"} for s in sources
-            ]
-            # complete 非末位 + 额外 note 键
-            return json.dumps(
-                {"reviews": reviews, "note": "本批已审完", "complete": True},
-                ensure_ascii=False,
-            )
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        result = reviewer.review_terms(terms)
-        self.assertEqual([r["source"] for r in result], ["a", "b"])
-        self.assertEqual(reviewer.dropped_unknown, [])
-
-    def test_review_v2_merge_into(self):
-        """v2：merge_into 命中本批内条目则保留；指向组外则丢弃并记录。"""
-        terms = [
-            GlossaryTerm(source="a", target="甲"),
-            GlossaryTerm(source="b", target="乙"),
-            GlossaryTerm(source="c", target="丙"),
-        ]
-
-        def handler(messages, tier, json_mode):
-            sources = self._batch_sources_from_user(messages[-1]["content"])
-            reviews = [
-                {"source": "a", "verdict": "noise", "reason": "重复", "merge_into": "b"},
-                {"source": "b", "verdict": "keep", "reason": "专名"},
-                {"source": "c", "verdict": "noise", "reason": "重复", "merge_into": "外部"},
-            ]
-            assert set(sources) == {"a", "b", "c"}
-            return json.dumps({"reviews": reviews, "complete": True}, ensure_ascii=False)
-
-        client = FakeClient(handler=handler)
-        reviewer = GlossaryReviewer(client, _cfg())
-        store = self._make_store(terms)
-        run_dir = tempfile.mkdtemp()
-        try:
-            from trans_novel.cli import _run_glossary_review
-
-            summary = _run_glossary_review(
-                store, reviewer, run_dir, apply=False, batch_size=100
-            )
-            with open(summary["report_path"], encoding="utf-8") as f:
-                report = json.load(f)
-            records = {r["source"]: r for r in report["reviews"]}
-            self.assertEqual(records["a"]["merge_into"], "b")
-            self.assertIsNone(records["c"]["merge_into"])
-            self.assertIn("merge_into:外部", reviewer.dropped_unknown)
-        finally:
-            store.close()
-
-
 class TestGlossaryMerge(unittest.TestCase):
     def _make_store(self, terms):
         db = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
@@ -1587,122 +1304,6 @@ class TestParentheticalCleanup(unittest.TestCase):
             self.assertEqual(store.all_terms(), [])
             store.close()
 
-    def test_review_split_parenthetical_apply(self):
-        """C：review --apply 把既有 `xxx(yyy)` 重鍵為 xxx（mapping source first）。"""
-        from trans_novel.cli import _run_glossary_review
-
-        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
-        store.upsert_term(GlossaryTerm(source="xxx(yyy)", target="舊譯", type="術語"))
-        run_dir = tempfile.mkdtemp()
-
-        def handler(messages, tier, json_mode):
-            return json.dumps(
-                {
-                    "reviews": [
-                        {"source": "xxx(yyy)", "verdict": "keep", "reason": "專名"}
-                    ],
-                    "complete": True,
-                },
-                ensure_ascii=False,
-            )
-
-        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
-        try:
-            summary = _run_glossary_review(
-                store,
-                reviewer,
-                run_dir,
-                apply=True,
-                batch_size=100,
-                source_text="xxx 是原文出現處。",
-            )
-            self.assertEqual(summary["split"], 1)
-            self.assertEqual(summary["keep"], 1)
-            self.assertIsNone(store.get_term("xxx(yyy)"))
-            new = store.get_term("xxx")
-            self.assertIsNotNone(new)
-            assert new is not None
-            self.assertEqual(new.target, "舊譯")  # 保留既有 target
-        finally:
-            store.close()
-
-    def test_review_split_parenthetical_dry_run_no_db_change(self):
-        """C：dry-run 不改庫（split 僅在 --apply 發生）。"""
-        from trans_novel.cli import _run_glossary_review
-
-        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
-        store.upsert_term(GlossaryTerm(source="xxx(yyy)", target="舊譯", type="術語"))
-        run_dir = tempfile.mkdtemp()
-        before = [(t.source, t.target) for t in store.all_terms()]
-
-        def handler(messages, tier, json_mode):
-            return json.dumps(
-                {
-                    "reviews": [
-                        {"source": "xxx(yyy)", "verdict": "keep", "reason": "專名"}
-                    ],
-                    "complete": True,
-                },
-                ensure_ascii=False,
-            )
-
-        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
-        try:
-            summary = _run_glossary_review(
-                store,
-                reviewer,
-                run_dir,
-                apply=False,
-                batch_size=100,
-                source_text="xxx 是原文出現處。",
-            )
-            self.assertEqual(summary["split"], 0)
-            after = [(t.source, t.target) for t in store.all_terms()]
-            self.assertEqual(after, before)  # 庫未變
-        finally:
-            store.close()
-
-    def test_review_dead_source_retired(self):
-        """死條目過濾：keep 但 source 未命中全書源文 → 停用（grep 過濾）。
-
-        `大胸（乳首）` 內層 `大胸` 不在源文 → 無法拆分；整條 source 亦未出現
-        → 視為死條目，--apply 時停用而非保留。
-        """
-        from trans_novel.cli import _run_glossary_review
-
-        store = GlossaryStore(os.path.join(tempfile.mkdtemp(), "g.db"))
-        store.upsert_term(GlossaryTerm(source="大胸（乳首）", target="舊譯", type="術語"))
-        run_dir = tempfile.mkdtemp()
-
-        def handler(messages, tier, json_mode):
-            return json.dumps(
-                {
-                    "reviews": [
-                        {"source": "大胸（乳首）", "verdict": "keep", "reason": "專名"}
-                    ],
-                    "complete": True,
-                },
-                ensure_ascii=False,
-            )
-
-        reviewer = GlossaryReviewer(FakeClient(handler=handler), _cfg())
-        try:
-            summary = _run_glossary_review(
-                store,
-                reviewer,
-                run_dir,
-                apply=True,
-                batch_size=100,
-                source_text="zzz 是原文出現處，無相關詞。",
-            )
-            self.assertEqual(summary["dead"], 1)
-            self.assertEqual(summary["keep"], 0)
-            retired = store.get_term("大胸（乳首）")
-            self.assertIsNotNone(retired)
-            assert retired is not None
-            self.assertEqual(retired.status, "retired")  # 停用（軟刪除）
-        finally:
-            store.close()
 
 
 if __name__ == "__main__":

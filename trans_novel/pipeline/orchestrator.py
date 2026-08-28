@@ -2308,6 +2308,7 @@ class Orchestrator:
                         target=existing.target,
                         reading=existing.reading,
                         type=existing.type,
+                        type_secondary=existing.type_secondary,
                         gender=existing.gender,
                         aliases=merged_aliases,
                         first_chapter=existing.first_chapter,
@@ -2345,6 +2346,7 @@ class Orchestrator:
                         target=proposed_target,  # 与 existing.target 不同 → upsert_term 记 term_conflicts（sacrosanct 不覆写）
                         reading=_reading,
                         type=_type,
+                        type_secondary=existing.type_secondary,
                         gender=existing.gender,
                         aliases=merged_aliases,
                         first_chapter=existing.first_chapter,

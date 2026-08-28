@@ -15,7 +15,11 @@ from __future__ import annotations
 
 from string import Template
 
-from ..glossary.store import TERM_TYPE_ORDER, GlossaryTerm
+from ..glossary.store import (
+    LANGUAGE_PAIR_RULES,
+    TERM_TYPE_PRIMARY_ORDER,
+    GlossaryTerm,
+)
 from . import langprofile
 
 # 译文标点统一规范（简体中文大陆通用），翻译/润色提示词共用。
@@ -106,7 +110,8 @@ TRANSLATOR_SYSTEM = Template("""\
 5. 源语言相关要点：
 $lang_guidance
 6. 保留原文语气与文体；**严格执行【风格指南】给出的叙事人称、句式节奏与语域**；
-   对话按角色的口癖/自称习惯译出辨识度；心理、修辞按$tgt_label小说习惯自然表达，不生硬直译、不堆砌翻译腔。
+    对话按角色的口癖/自称习惯译出辨识度；心理、修辞按$tgt_label小说习惯自然表达，不生硬直译、不堆砌翻译腔。
+    术语与用词须符合【风格指南】的语域：喜剧/口语语境优先 $tgt_label 日常俗语，禁书面/文言腔；【风格指南】明示口語腔时，勿采用书面译法。
 7. $punct_rule
 8. 语用保真（忠实≠逐字，须保存语义+语用+文学效果，避免 Translation Loss）：
 $pragmatic
@@ -474,7 +479,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup & style": "", "outfit & style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"地名/组织/术语。","type_primary": "主要語義類別。當 source 為命名實體時使用 OntoNotes 5.0 NER 類型；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM.", "type_note": "自由字串，簡潔受控子類型，描述 type_primary 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting.", "note":""}]'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"主要語義類別（新詞表）：當 source 為命名實體時使用 OntoNotes 5.0 NER 類型（如 PERSON/GPE/ORG/LOCATION/FAC/WORK_OF_ART/EVENT/NORP/PRODUCT/LANGUAGE/DATE/TIME…）；非 NER 詞彙表條目使用下列之一：TERM, CONCEPT, SETTING, BODY_PART, ACTION, STATE, TITLE, ITEM。禁止用 TERM/術語 當 catch-all，能更精確分類就選更精確者。例：『冷蔵庫』→ ITEM(家電)、『ゼミ』→ CONCEPT(academic_term)、『渋谷』→ GPE。","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。"}]\n$target_rules'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
@@ -689,12 +694,14 @@ VOTE_MERGE_TERM_SYSTEM = Template(
     + "1. 【各字段计票】已给出（per-key-per-value），按裁决链取值：多数优先 → 抽样 tie-break → 自由裁决（综合 rich 字段判断）。\n"
     + "2. 「不明」/空值视为 absence。\n"
     + "3. 保持 source（canonical 原文词）不变；target 以投票/抽样一致者为准。\n"
+    + "$target_rules\n"
+    + "- 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。\n"
     + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
     + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
-    + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "地名/组织/术语", "note": "",\n'
+    + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "主要語義類別（新詞表，命名實體用 OntoNotes NER 類型、非 NER 用 TERM/CONCEPT/SETTING/BODY_PART/ACTION/STATE/TITLE/ITEM；禁以 TERM 當 catch-all）", "type_secondary": "受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）", "note": "該術語本身的語義解釋（以術語語義為準歸併，劇情性證據不入 note；禁止重複拼接）",\n'
     + '  "conflicts": [{"key": "target", "reason": "..."}]\n'
     + "}"
 )
@@ -771,7 +778,10 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
    只抽取会影响后续一致性的表达；不要抽普通寒暄、普通语气词、一次性修辞或常见词汇。
 抽取原则：
 - 依据本批译文中实际采用的$tgt_label写法填写 target，不要凭空创造译名。
-- target 必须为台湾繁体中文惯用译法；仅当类型为「口癖」时可保留日文写法，其余类型 target 不得含日文假名。
+- 本批译文存在多种语域写法时，取与【书级风格简报】语域一致者；【书级风格简报】明示口語腔时勿选书面译法。
+- target 必须为台湾繁体中文惯用译法，不得含日文假名或日中混写（硬规：target 一律纯中文译法，无例外白名单）。
+$target_rules
+- 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。
 - 若同一 source 在已有对照表中已有译法，尽量沿用；若本批译文出现明显不同译法，也照实输出，交由系统记录冲突。
 - 对照表可能包含本批未出现条目，不要重复输出未在本批原文或译文中得到确认的项。
 术语字段说明：$term_guidance
@@ -779,7 +789,7 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 仅输出 JSON：
-{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"归属、说话人、语气、使用场景或统一理由"}]}\
+{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"$term_types（命名實體用 OntoNotes NER 類型；非 NER 用上列 enum 值；禁止以 TERM 當 catch-all）","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景或统一理由，但不得重复拼接。"}]}\
 """)
 
 GLOSSARY_EXTRACTOR_USER = Template("""\
@@ -804,6 +814,8 @@ source 在首次译文中实际采用的$tgt_label译名：
 1. 首次译文的实际写法优先于当前批次提出的 proposed_target；不得为了更自然而另创译名。
 2. 返回完整、可独立复用的译名，不要只返回首次译文中的局部字词。
 3. 若首次译文省略、意译到无法可靠对应，target 返回空字符串，   禁止猜测。
+$target_rules
+- 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。
 语用保真（见下）：判定首次译文实际 target 时须遵循——日中同形词勿照搬汉字、敬称/称谓按人物关系定译、当て字/表記差異捕获两层义；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
@@ -821,7 +833,9 @@ $candidates_json
 GLOSSARY_REFINE_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理來对给定的$src_label原文术语做深度研究：
 1. 先從$src_label語境下的語義、構詞、上下文與使用場景推斷該術語的準確含義。
-2. 給出一個在$tgt_label 語境下，具high entropy的、有鑑別度的推薦$tgt_label譯法與理由。
+    2. 給出一個在$tgt_label 語境下，具high entropy的、有鑑別度的推薦$tgt_label譯法與理由。
+$target_rules
+    - 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。
    3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（歸屬、場景、統一理由）建議。
    语用保真（见下）：推荐 target 时须遵循——日中同形词勿照搬汉字、敬称/称谓按人物关系定译、当て字/表記差異捕获两层义、方言/外来语/文化词按实际语义定译；JA 源另须注意日语专属机制：
 $pragmatic
@@ -948,36 +962,6 @@ $digests
 请综合以上，输出全书概览（不超过 500 字）。\
 """)
 
-# ── 术语噪音审校（glossary-review 命令）────────────────────────────────────
-GLOSSARY_REVIEWER_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理來审查翻译术语对照表，辨识低价值的"噪音"术语。
-
-噪音判定维度（满足任一即判 noise）：
-- 短语级/句子级条目：如固定表达、动作短语、惯用整句，对逐词对照价值低；
-- 通用词：任何小说都常见的普通词汇（非专有），如"说"、"看"、"手"、"今天"；
-- 与既有条目语义重复：同义/近义已被其它更具体的条目覆盖；
-- 类型标注明显错误：如把专有名词错标为通用类型。
-
-默认 keep 的条目：
-- 人名、地名、称谓、物品、组织、术语等专有词条；
-- 有实际对照价值的专名译法。
-
-只报确定性判断，拿不准就 noise（漏收成本低于污染 SSOT），宁缺毋滥。每条须给简短中文 reason；若类型标错可给 suggested_type。
-若某条判 noise 且噪音原因是「与既有条目重复」，给出 merge_into（必须是本批内另一条目的 source，且该条目应判 keep——不得指向同样低价值的条目）；若建议改写译法而非并入，给 suggested_target。
-
-仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
-{"reviews":[{"source":"<原文术语>","verdict":"keep|noise","reason":"<简短中文理由>","suggested_type":"<可选：修正后的类型>","merge_into":"<可选：本批内既有 source>","suggested_target":"<可选：更好的译法>"}, ...], "complete":true}
-不要输出解释、思考过程或 JSON 之外的文本。\
-""")
-
-GLOSSARY_REVIEWER_USER = Template("""\
-【待审术语表】（共 $n 条，编号 0 至 ${n_minus_1}）
-$numbered_terms
-
-请逐条判定每条术语是否为噪音（对翻译对照价值低、应停用）。仅输出 JSON，并在对象中包含 "complete": true：
-{"reviews":[{"source":"<原文术语>","verdict":"keep|noise","reason":"<简短中文理由>","suggested_type":"<可选：修正后的类型>","merge_into":"<可选：本批内另一条目的 source，仅当噪音且重复时>","suggested_target":"<可选：更好的译法>"}, ...], "complete":true}
-每条 source 必须与上表某条完全一致；merge_into 若存在也必须命中上表某条 source，不得新增或编造，且该目标条目应判 keep。\
-""")
 
 
 # ── 术语合并裁決（glossary-merge 命令）────────────────────────────────────
@@ -1047,11 +1031,26 @@ _DEFAULTS = {
     "chapter_digest_user": CHAPTER_DIGEST_USER,
     "book_synopsis_system": BOOK_SYNOPSIS_SYSTEM,
     "book_synopsis_user": BOOK_SYNOPSIS_USER,
-    "glossary_reviewer_system": GLOSSARY_REVIEWER_SYSTEM,
-    "glossary_reviewer_user": GLOSSARY_REVIEWER_USER,
     "glossary_merge_system": GLOSSARY_MERGE_SYSTEM,
     "glossary_merge_user": GLOSSARY_MERGE_USER,
 }
+
+
+def _target_rules_text(src: str, tgt: str) -> str:
+    """从 LANGUAGE_PAIR_RULES 生成人类可读的 target 硬规句（供 $target_rules 注入）。"""
+    rules = LANGUAGE_PAIR_RULES.get(f"{src}->{tgt}")
+    if rules is None:
+        return f"【target 硬规】target 须为纯{tgt}译法；本语言对暂无额外禁用规则。"
+    lines = [f"【target 硬规（{rules.pair}）】target 须为纯{tgt}译法："]
+    if rules.forbidden_scripts:
+        lines.append("- 不得含日文假名（平假名/片假名）。")
+    if rules.forbidden_chars:
+        lines.append(f"- 不得含禁用字符：{''.join(rules.forbidden_chars)}。")
+    if rules.annotation_regexes:
+        lines.append("- target 的括註（（）/()）内不得含日文。")
+    if rules.note:
+        lines.append(f"- {rules.note}")
+    return "\n".join(lines)
 
 
 def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
@@ -1069,9 +1068,12 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
     kwargs.setdefault("nlp_annotations", "")
     kwargs.setdefault("ner_instruction", NER_REFINE_DISABLED)
-    # 术语类型白名单 SSOT（单一来源，见 glossary.store.TERM_TYPE_ORDER）；
+    # 术语主要类型 SSOT（单一来源，见 glossary.store.TERM_TYPE_PRIMARY_ORDER）；
     # 仅 GLOSSARY_EXTRACTOR_SYSTEM 的 $term_types 占位使用，其它模板忽略。
-    kwargs.setdefault("term_types", "/".join(TERM_TYPE_ORDER))
+    kwargs.setdefault("term_types", "/".join(TERM_TYPE_PRIMARY_ORDER))
+    # 语言对 target 不变量（08-26-term-write-boundary-sanitize v2）：从
+    # LANGUAGE_PAIR_RULES 生成人类可读硬规句，注入各 producer 模板的 $target_rules。
+    kwargs.setdefault("target_rules", _target_rules_text(src, tgt))
     # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
@@ -1090,6 +1092,8 @@ def render_glossary(terms: list[GlossaryTerm]) -> str:
             extra.append(t.gender)
         if t.reading:
             extra.append(f"读音:{t.reading}")
+        if t.type_secondary:
+            extra.append(f"子類型:{t.type_secondary}")
         tag = f"（{t.type}{('，' + '，'.join(extra)) if extra else ''}）"
         alias = f" [别名: {', '.join(t.aliases)}]" if t.aliases else ""
         lines.append(f"- {t.source} → {t.target}{tag}{alias}")

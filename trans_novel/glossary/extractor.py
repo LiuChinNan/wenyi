@@ -15,10 +15,10 @@ from ..agents.base import Agent
 from ..config import Config
 from ..llm.base import LLMClient
 from .store import (
-    _MAX_TERM_LEN,
     GlossaryOccurrenceMatcher,
     GlossaryStore,
     GlossaryTerm,
+    _is_structural_reject,
     source_matches_text,
     split_parenthetical_source,
 )
@@ -31,24 +31,6 @@ def _text(value: object, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
-
-
-# R2（08-25-glossary-extract-gates）：抽取端結構性拒收。
-# 整句 / 超長 source 直接整條拒收，不截斷（遵循 LLM-OUTPUT-PRESERVATION 的
-# glossary SSOT 鍵例外先例：store._MAX_TERM_LEN 是既有的長度上限先例）。
-_SENTENCE_FINAL = ("。", "！", "？", "…", "!", "?", "｡")
-
-
-def _is_structural_reject(source: str) -> bool:
-    """整句或超長 source 視為結構無效，整條拒收（不截斷）。"""
-    text = source.rstrip()
-    if not text:
-        return True
-    if text.endswith(_SENTENCE_FINAL):
-        return True
-    if len(text) > _MAX_TERM_LEN:
-        return True
-    return False
 
 
 def render_nlp_annotations(lexical_evidence: dict | None) -> str:
@@ -204,7 +186,10 @@ class GlossaryExtractor(Agent):
                     source=source,
                     target=target,
                     reading=_text(d.get("reading")),
-                    type=_text(d.get("type"), "术语"),
+                    # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
+                    # 值過白名單由 validate_term_claim 歸一化。type_secondary 直接讀。
+                    type=_text(d.get("type_primary")) or _text(d.get("type")) or "TERM",
+                    type_secondary=_text(d.get("type_secondary")),
                     gender="" if gender == "未知" else gender,
                     aliases=[alias for a in aliases if (alias := _text(a))],
                     note=_text(d.get("note")),

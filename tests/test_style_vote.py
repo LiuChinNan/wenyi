@@ -279,7 +279,7 @@ class TestMetaPurge(unittest.TestCase):
         try:
             glossary.upsert_term(GlossaryTerm(source="全裸", target="全裸", status="provisional", provenance="auto"))
             glossary.upsert_term(
-                GlossaryTerm(source="フランス書院", target="フランス書院", status="provisional", provenance="auto")
+                GlossaryTerm(source="フランス書院", target="法蘭西書院", status="provisional", provenance="auto")
             )
         finally:
             glossary.close()
@@ -347,8 +347,8 @@ class TestMetaPurge(unittest.TestCase):
             glossary = GlossaryStore(store.glossary_path)
             try:
                 glossary.upsert_term(GlossaryTerm(source="全裸", target="全裸", status="provisional", provenance="auto"))
-                glossary.upsert_term(GlossaryTerm(source="フランス書院", target="フランス書院", status="provisional", provenance="auto"))
-                glossary.upsert_term(GlossaryTerm(source="ハーレム乱交", target="ハーレム乱交", status="provisional", provenance="auto"))
+                glossary.upsert_term(GlossaryTerm(source="フランス書院", target="法蘭西書院", status="provisional", provenance="auto"))
+                glossary.upsert_term(GlossaryTerm(source="ハーレム乱交", target="後宮亂交", status="provisional", provenance="auto"))
             finally:
                 glossary.close()
             nar = Chapter(

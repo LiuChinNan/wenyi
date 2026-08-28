@@ -83,10 +83,14 @@ class Refiner(Agent):
         chapter: int | None = None,
     ) -> str:
         """把建議回寫 glossary.db，回傳 'inserted'|'unchanged'|'conflict'。"""
+        # 保留既有 type/type_secondary（空讓位有值），避免 refine 路徑洗掉已入庫分類。
+        existing = store.get_term(suggestion.source)
         term = GlossaryTerm(
             source=suggestion.source,
             target=suggestion.target,
             reading=suggestion.reading,
+            type=existing.type if existing is not None else "TERM",
+            type_secondary=existing.type_secondary if existing is not None else "",
             aliases=list(suggestion.aliases),
             note=suggestion.note,
         )

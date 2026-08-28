@@ -2613,6 +2613,176 @@ def glossary_refine(
         glossary.close()
 
 
+@app.command("glossary-set", rich_help_panel="术语库")
+def glossary_set_target(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    source: str = typer.Argument(..., help="原文术语（不存在则新建）"),
+    target: str = typer.Argument(..., help="要设定的台湾繁体中文译法；空串表示建 source_only 条目"),
+) -> None:
+    """手动直接设定术语 target（过语言对规则校验，失败报错不写）。
+
+    空 target 建立 source_only 条目；非空 target 校验通过后写入（status=ok）。
+    不调用 LLM。校验失败明确报错且不改动术语库。
+    """
+    from .glossary.store import GlossaryStore, GlossaryTerm
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    glossary = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        term = GlossaryTerm(
+            source=source, target=target, status="source_only" if not target else "ok"
+        )
+        try:
+            validated = glossary.validate_term_input(term, origin="manual")
+        except ValueError as error:
+            console.print(Text(f"错误：target 校验失败（{error}），未写入。", style="red"))
+            raise typer.Exit(2) from None
+        result = glossary.upsert_term(validated)
+        if result == "rejected":
+            console.print(Text(f"错误：target 违反语言对规则（{pair}），未写入。", style="red"))
+            raise typer.Exit(2)
+        console.print(f"已写入 {source} → {target or '（source_only）'}")
+    finally:
+        glossary.close()
+
+
+def _term_chapter_context(store: Any, source: str, window: int = 80) -> str:
+    """从 state 章节原文中摘取包含该术语的上下文窗口，供 glossary-refine 喂 prompt。
+
+    找不到或读取失败则返回空串（不阻断 refine 主流程）。
+    """
+    try:
+        chapters = store.load_chapters()
+    except Exception:
+        return ""
+    for ch in chapters:
+        full = " ".join(s.source for s in ch.text_segments)
+        idx = full.find(source)
+        if idx >= 0:
+            start = max(0, idx - window)
+            end = min(len(full), idx + len(source) + window)
+            return full[start:end]
+    return ""
+
+
+@app.command("glossary-refine", rich_help_panel="术语库")
+def glossary_refine_target(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    source: str = typer.Argument(..., help="要重译 target 的原文术语"),
+    dry_run: bool = typer.Option(
+        False,
+        "--dry-run",
+        help="仅显示旧→新提案，不写入（默认行为）",
+    ),
+    apply: bool = typer.Option(
+        False,
+        "--apply",
+        help="将提案写入术语库（source_only 条目转 ok）",
+    ),
+) -> None:
+    """用 LLM 重译单条术语的 target（重用 glossary refine prompt）。
+
+    先读取条目与章节上下文，调用 LLM 给出新 target 提案，过语言对规则校验；
+    --dry-run（默认）显示旧→新提案，--apply 才写入（source_only→ok）。
+    """
+    from .glossary.refiner import Refiner
+    from .glossary.store import (
+        LANGUAGE_PAIR_RULES,
+        GlossaryStore,
+        GlossaryTerm,
+        validate_target_for_pair,
+    )
+
+    if dry_run and apply:
+        console.print(Text("错误：--dry-run 与 --apply 互斥。", style="red"))
+        raise typer.Exit(2)
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 translate 或 prepare。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    glossary = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        existing = glossary.get_term(source)
+        if existing is None:
+            console.print(Text(f"术语不存在：{source}", style="red"))
+            raise typer.Exit(1)
+        parts = [f"source: {existing.source}", f"target: {existing.target}"]
+        if existing.reading:
+            parts.append(f"reading: {existing.reading}")
+        if existing.type:
+            parts.append(f"type: {existing.type}")
+        if existing.aliases:
+            parts.append(f"aliases: {', '.join(existing.aliases)}")
+        if existing.note:
+            parts.append(f"note: {existing.note}")
+        existing_text = "\n".join(parts)
+        # 6a：从 state 章节原文摘取该术语的上下文句，喂给 refine prompt，
+        # 让 LLM 重译时拿到发生语境（而非孤立词条）。
+        ctx = _term_chapter_context(store, existing.source)
+        if ctx:
+            existing_text += "\n【原文上下文】" + ctx
+
+        from .llm.factory import build_client
+
+        client = build_client(config)
+        client.set_event_sink(store.log_event)
+        refiner = Refiner(client, config)
+        suggestion = refiner.research(source, existing_text)
+        if suggestion is None:
+            console.print("[red]模型未能产出可用建议，请检查 LLM 配置后重试。[/]")
+            raise typer.Exit(1)
+        new_target = suggestion.target
+        reason = validate_target_for_pair(new_target, LANGUAGE_PAIR_RULES.get(pair))
+        if reason is not None:
+            console.print(
+                Text(f"错误：提案 target 违反语言对规则（{reason}），未写入。", style="red")
+            )
+            raise typer.Exit(2)
+        console.print(f"旧：{existing.source} → {existing.target or '（source_only）'}")
+        console.print(f"新提案：{suggestion.source} → [bold]{new_target}[/]")
+        if not apply:
+            console.print("（dry-run：未写入；加 --apply 才写入）")
+            return
+        # 6b：写入前过完整字段校验（长度 / 控制字符 / 语言对规则），与
+        # validate_term_input 共用入口，避免绕过写路径不变量。
+        candidate = GlossaryTerm(
+            source=existing.source,
+            target=new_target,
+            reading=suggestion.reading or existing.reading,
+            type=existing.type,
+            type_secondary=existing.type_secondary,
+            gender=existing.gender,
+            aliases=suggestion.aliases or existing.aliases,
+            first_chapter=existing.first_chapter,
+            note=suggestion.note or existing.note,
+            status="ok",
+            provenance="human",
+            keep=existing.keep,
+        )
+        try:
+            glossary.validate_term_input(candidate, origin="manual")
+        except ValueError as error:
+            console.print(
+                Text(f"错误：提案 target 校验失败（{error}），未写入。", style="red")
+            )
+            raise typer.Exit(2) from None
+        # 人工显式覆写（与 glossary set --field target 同语义）：resolve_term 直接
+        # 覆写 target 并把 status 转正为 ok、provenance 标 human，不触发 conflict 保护。
+        glossary.resolve_term(source, new_target)
+        if suggestion.reading:
+            glossary.set_term_field(source, "reading", suggestion.reading)
+        console.print(f"[green]已写入[/]：{source} → {new_target}")
+    finally:
+        glossary.close()
+
+
 @app.command(rich_help_panel="状态与输出")
 def assemble(
     input: str = typer.Argument(..., help="已完成或部分完成翻译的源文件"),
@@ -2743,7 +2913,6 @@ def report(
 
 def _run_glossary_review(
     store: Any,
-    reviewer: Any,
     run_dir: str,
     *,
     apply: bool,
@@ -2753,19 +2922,22 @@ def _run_glossary_review(
 ) -> dict[str, Any]:
     """分批审校术语库；dry-run 写报告不改库，--apply 把 noise 条目标记 retired。
 
-    ``keep_sources`` 为人工白名单：命中条目无条件判 keep（覆盖模型判定），
+    verdict 由确定性规则引擎输出（08-26-term-write-boundary-sanitize v2 R3）：
+    target 违反语言对不变量 / type 不在白名单 → noise（带机器可读原因）；
+    否则 keep。不再调用 LLM reviewer（内容品质由人工判断）。
+
+    ``keep_sources`` 为人工白名单：命中条目无条件判 keep（覆盖规则判定），
     并清除其 merge_into / suggested_target 建议。
 
     ``source_text`` 为全书源文（用於 C：審校時把 `xxx(yyy)` 污染源重鍵為
     ``xxx``，mapping source first 才拆；不傳則不拆分）。
 
-    返回 summary（total/keep/noise/applied/split）与报告路径；任一批协议错误会向上
-    抛出（GlossaryReviewError），此时尚未调用 retire_term，库保持未改动。
+    返回 summary（total/keep/noise/applied/split）与报告路径。
     """
     import json as _json
     from datetime import datetime
 
-    from .glossary.store import GlossaryTerm, split_parenthetical_source
+    from .glossary.store import GlossaryTerm, review_term_verdict, split_parenthetical_source
 
     terms = store.terms_active()
     total = len(terms)
@@ -2773,11 +2945,18 @@ def _run_glossary_review(
         console.print("[yellow]术语库为空，无需审校。[/]")
         return {"total": 0, "keep": 0, "noise": 0, "applied": 0, "report_path": ""}
 
+    # 确定性规则 verdict（无 LLM）：逐条判定 keep/noise 并附原因。
     reviews_by_source: dict[str, dict[str, Any]] = {}
-    for start in range(0, total, batch_size):
-        batch = terms[start : start + batch_size]
-        for r in reviewer.review_terms(batch):
-            reviews_by_source[r["source"]] = r
+    for t in terms:
+        verdict, reason = review_term_verdict(t, pair=store.pair, source_evidence=source_text)
+        reviews_by_source[t.source] = {
+            "source": t.source,
+            "verdict": verdict,
+            "reason": reason,
+            "suggested_type": None,
+            "merge_into": None,
+            "suggested_target": None,
+        }
 
     records: list[dict[str, Any]] = []
     keep = noise = 0
@@ -2785,25 +2964,17 @@ def _run_glossary_review(
     # 白名单 SSOT 在库中（glossary.keep=1），由 --keep/--unkeep 持久标记。
     whitelist = {t.source for t in terms if t.keep} | (keep_sources or set())
     for t in terms:
-        r = reviews_by_source.get(t.source)
+        r = reviews_by_source[t.source]
         if t.source in whitelist:
             # 人工白名单无条件覆盖为 keep，并清除合并/改写建议。
             if r is not None and r["verdict"] == "noise":
                 overridden += 1
             verdict = "keep"
             reason = (
-                f"人工白名单覆盖（模型判定 {r['verdict']}：{r['reason']}）"
+                f"人工白名单覆盖（规则判定 {r['verdict']}：{r['reason']}）"
                 if r is not None
                 else "人工白名单"
             )
-            suggested = None
-            merge_into = None
-            suggested_target = None
-        elif r is None:
-            # R3（08-25-glossary-extract-gates）：模型未回覆該條目時，
-            # 預設 noise 而非 keep（漏收優先於污染 SSOT；人工白名單仍無條件 keep）。
-            verdict = "noise"
-            reason = "模型未回复，默认 noise（漏收优先于污染）"
             suggested = None
             merge_into = None
             suggested_target = None
@@ -2859,6 +3030,7 @@ def _run_glossary_review(
                                 target=new_target,
                                 reading=old.reading,
                                 type=old.type,
+                                type_secondary=old.type_secondary,
                                 gender=old.gender,
                                 aliases=list(old.aliases),
                                 first_chapter=old.first_chapter,
@@ -2942,9 +3114,7 @@ def glossary_review(
     白名单 SSOT 在库中（glossary.keep 欄位）：先用 ``glossary-keep`` 标记，
     之后每次审校自动生效。
     """
-    from .agents.glossary_reviewer import GlossaryReviewer
     from .glossary.store import GlossaryStore
-    from .llm.factory import build_client
 
     config = _load_config()
     store = _runstore_for(config, input)
@@ -2954,12 +3124,8 @@ def glossary_review(
     gstore = GlossaryStore(store.glossary_path)
     source_text = "\n".join(getattr(ch, "source", "") for ch in store.load_chapters())
     try:
-        client = build_client(config)
-        client.set_event_sink(store.log_event)
-        reviewer = GlossaryReviewer(client, config)
         summary = _run_glossary_review(
             gstore,
-            reviewer,
             store.run_dir,
             apply=apply,
             batch_size=batch_size,
