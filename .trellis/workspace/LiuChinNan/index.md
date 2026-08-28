@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 26
+- **Total Sessions**: 27
 - **Last Active**: 2026-08-28
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~577 | Active |
+| `journal-1.md` | ~598 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 27 | 2026-08-28 | tier 語義重定義與三組 sampling 分工 | `c02276c` | `feat-v0.4.1` |
 | 26 | 2026-08-28 | 修復語言對鍵正規化與書級雙語政策 | `8a2bb2c` | `feat-v0.4.1` |
 | 25 | 2026-08-28 | 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工 | `702c388`, `292f1f0`, `e99dd67` | `feat-v0.4.1` |
 | 24 | 2026-08-26 | 術語抽取源頭重構：source 原形禁展開 + target 假名閘門 | `6f8da84`, `f946828` | `feat-v0.4.1` |

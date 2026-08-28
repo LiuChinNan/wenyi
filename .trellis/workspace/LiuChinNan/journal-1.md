@@ -575,3 +575,24 @@ glossary 契約 v2 落地：①type/type_secondary 拆分 + _normalize_term_type
 ### Status
 
 [OK] **Completed**
+
+
+## Session 27: tier 語義重定義與三組 sampling 分工
+
+**Date**: 2026-08-28
+**Task**: tier 語義重定義與三組 sampling 分工
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+G1 生成=strong(temp1.0 模型卡)/G2 判斷=cheap(temp0.5)/G3 機械=fast(no thinking,temp0.3)。code 重歸屬 9 處；review_agent_tier→cheap 使 review-fix 自動落 fast；translator 查證已落 strong、glossary Refiner 本寫死 fast（PRD 假設修正）。首跑 0.3 觸發 12/15 章 EmptyContentError（_ask_json 靜默吞掉）→ 加 llm_ask_fallback 回退遙測 + cheap 上調 0.5（主上二次裁決）。pytest 1246 passed；spec §8 tier 語義 SSOT。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c02276c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
