@@ -314,6 +314,7 @@ def validate_term_claim(
 - `LanguagePairRules`（frozen dataclass，`store.py`）：`pair` / `forbidden_scripts` / `forbidden_chars` / `annotation_regexes`
 - `LANGUAGE_PAIR_RULES: dict[str, LanguagePairRules]`——**規則=資料**；現僅填 `ja->zh-TW`（`ja->zh` 別名相容 config `target_lang="zh"`）；ENG→zh_TW / zh_CN→zh_TW / zh_TW→JAP 日後加 dict entry 即擴
 - `validate_target_for_pair(target: str, rules: LanguagePairRules) -> str | None`——純 predicate：None=valid；非 None=`"<rule>:<detail>"` 機器可讀原因。**不回傳替代 target、不拆段**
+- `get_pair_rules(pair) -> LanguagePairRules | None`（2026-08-28）——**唯一合法查詢入口**：雙方鍵正規化 `.strip().lower().replace("_","-")` 後比對；無規則資料的對（含 `None`）回 None 不拋錯
 - `review_term_verdict(term, pair="ja->zh-TW", source_evidence=None) -> tuple[str, str]`——規則化 verdict（取代 LLM reviewer）：`("keep"|"noise", reason)`
 - `GlossaryStore(db_path, pair="ja->zh-TW")`
 - CLI：`glossary-set <epub> <source> <target>`（手動填/改 target，過規則驗證，違規 Exit 2 不寫）；`glossary-refine <epub> <source> [--dry-run|--apply]`（重用 glossary prompt + `_term_chapter_context` 章節上下文重譯單條目；apply 前過完整 `validate_term_input`）
@@ -323,6 +324,7 @@ def validate_term_claim(
 - **空 target**：僅 `origin="manual"` 允許 → `status="source_only"`；`glossary-set`/`glossary-refine` 填入後轉 `ok`；非 manual 空 target 拒收
 - **source 控制字元檢查與 target 空否脫鉤**——永遠執行
 - **`$target_rules` prompt 變數**：`render()` 從 `LANGUAGE_PAIR_RULES` 生成注入（見 `prompts-conventions.md` §6）；4 生產者（extractor / analyzer fields / vote-merge / history・refiner）模板**不得硬編碼語言規則**
+- **鍵正規化查詢（2026-08-28 事故驅動，task `08-28-fix-pair-key-bilingual-policy`）**：任何規則查詢一律走 `get_pair_rules(pair)`，**禁止** `LANGUAGE_PAIR_RULES.get(原始 tgt code)`——config `target_lang="zh_TW"`（底線）組出 `"ja->zh_TW"` 不在 dict（鍵為 `"ja->zh-TW"`）→ `rules=None` → target 閘**靜默失效** + `$target_rules` 渲染 fallback，kana 禁令從未進 prompt（v6 實證：31/235 條日文 target 過閘、書級 scope 全日文）。7 呼叫點已切換；**禁止新增寫死鍵**（如 `"ja->zh_TW"`）；`GlossaryStore` 預設 `pair="ja->zh-TW"` 為歷史巧合，勿模仿
 - **分層**：store（核心）**不得 import 消費者模組**（extractor）——structural predicate（`_is_structural_reject`/`_SENTENCE_FINAL`）以 store 為 SSOT，extractor 反向消費（F4 教訓）
 
 ##### 4. Validation & Error Matrix

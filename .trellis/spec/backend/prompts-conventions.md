@@ -153,12 +153,32 @@ _ANALYZER_ENTITY_FIELDS = "... $target_rules ..."
 kwargs.setdefault("target_rules", _target_rules_text())
 ```
 
-**边界**：`_target_rules_text()` 生成的是**已解析的具体字符串**（含「日文假名」「々」字面），
-符合 §2——注入为占位值的常量内部不得再含 `$` 占位。
+**边界**：`_target_rules_text()` 生成的是**已解析的具体字符串**，2026-08-28 起语言名一律经
+`langprofile` label 解析代入（对应 `$src_label`/`$tgt_label`），不得硬编码「日文」「台灣繁體中文」
+等语言名；注入为占位值的常量内部不得再含 `$` 占位——string.Template 单趟替换，
+替换值内的 `$tgt_label` 不会二次展开。
 
 **验证**：`render(name, src="en")` 结果不得含「日文假名」「々」等语言专属规则字样；
 4 个 target 生产者模板（extractor / analyzer fields / vote-merge / history・refiner）
 断言含 `$target_rules` 注入（`tests/test_glossary.py::test_producer_prompts_have_target_rules`）。
+
+### Common Mistake: 用原始 tgt code 直接查 `LANGUAGE_PAIR_RULES`
+
+**症状**：`LANGUAGE_PAIR_RULES.get(f"{src}->{tgt}")`——config `target_lang="zh_TW"`（底线）
+组出 `"ja->zh_TW"`，dict 键为 `"ja->zh-TW"` → `rules=None` → 写入闸**静默失效** +
+`$target_rules` 渲染 fallback「本语言对暂无额外禁用规则」，kana 禁令从未进 prompt
+（2026-08-28 v6 实证：31/235 条日文 target 过闸、书级 scope 全日文）。
+**正解**：一律 `get_pair_rules(pair)`（键正规化，通用任意语言对；禁止新增写死键，
+见 `glossary-guidelines.md` §1.8.4.7）。
+
+### Convention: 双语填写政策须 system 与 user 双端都有
+
+**背景（2026-08-28 事故）**：`_ANALYZER_BILINGUAL_POLICY` 只在 `ANALYZER_USER` 尾端
+（经 `_ANALYZER_FILL_RULE`，位于 ~8KB 源文样章**之后**）；`ANALYZER_SYSTEM`
+（3129 字、高注意力位置）没有 → 源文主导输入带走模型，书级 scope
+（tone/narration/pacing/register/dialogue_style/rhetoric）全日文。非 info overload。
+**正解**：描述栏位语言政策串接进 system（`ANALYZER_SYSTEM` 已补）；user 尾端保留双保险。
+新增 analyzer 类模板时 system/user 两端都要有政策。
 
 ---
 
