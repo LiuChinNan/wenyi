@@ -2692,9 +2692,9 @@ def glossary_refine_target(
     """
     from .glossary.refiner import Refiner
     from .glossary.store import (
-        LANGUAGE_PAIR_RULES,
         GlossaryStore,
         GlossaryTerm,
+        get_pair_rules,
         validate_target_for_pair,
     )
 
@@ -2739,7 +2739,7 @@ def glossary_refine_target(
             console.print("[red]模型未能产出可用建议，请检查 LLM 配置后重试。[/]")
             raise typer.Exit(1)
         new_target = suggestion.target
-        reason = validate_target_for_pair(new_target, LANGUAGE_PAIR_RULES.get(pair))
+        reason = validate_target_for_pair(new_target, get_pair_rules(pair))
         if reason is not None:
             console.print(
                 Text(f"错误：提案 target 违反语言对规则（{reason}），未写入。", style="red")

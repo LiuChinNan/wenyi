@@ -16,9 +16,9 @@ from __future__ import annotations
 from string import Template
 
 from ..glossary.store import (
-    LANGUAGE_PAIR_RULES,
     TERM_TYPE_PRIMARY_ORDER,
     GlossaryTerm,
+    get_pair_rules,
 )
 from . import langprofile
 
@@ -519,6 +519,8 @@ ANALYZER_SYSTEM = Template(
     + '  "dialogue_style": "对话风格（口癖、语气词、称呼习惯）",\n'
     + '  "rhetoric": "修辞倾向（比喻密度、心理描写方式、sensory_detail:例如: tactile, auditory, proprioceptive等）",\n'
     + _ANALYZER_ENTITY_FIELDS
+    + "\n"
+    + _ANALYZER_BILINGUAL_POLICY
     + "\n}"
 )
 
@@ -1037,17 +1039,24 @@ _DEFAULTS = {
 
 
 def _target_rules_text(src: str, tgt: str) -> str:
-    """从 LANGUAGE_PAIR_RULES 生成人类可读的 target 硬规句（供 $target_rules 注入）。"""
-    rules = LANGUAGE_PAIR_RULES.get(f"{src}->{tgt}")
+    """从语言对规则 SSOT 生成人类可读的 target 硬规句（供 $target_rules 注入）。
+
+    语言名一律经 ``langprofile.label`` 的 src/tgt→label 映射取得，不写死
+    具体语言名（沿用 08-24 PRD R1 规则）。查规则
+    走通用键正規化 ``get_pair_rules``，使底線/大小写变体皆正确命中。
+    """
+    rules = get_pair_rules(f"{src}->{tgt}")
+    src_label = langprofile.label(src)
+    tgt_label = langprofile.label(tgt)
     if rules is None:
-        return f"【target 硬规】target 须为纯{tgt}译法；本语言对暂无额外禁用规则。"
-    lines = [f"【target 硬规（{rules.pair}）】target 须为纯{tgt}译法："]
+        return f"【target 硬规】target 须为纯{tgt_label}译法；本语言对暂无额外禁用规则。"
+    lines = [f"【target 硬规（{rules.pair}）】target 须为纯{tgt_label}译法："]
     if rules.forbidden_scripts:
-        lines.append("- 不得含日文假名（平假名/片假名）。")
+        lines.append(f"- 不得含{src_label}假名（平假名/片假名）。")
     if rules.forbidden_chars:
         lines.append(f"- 不得含禁用字符：{''.join(rules.forbidden_chars)}。")
     if rules.annotation_regexes:
-        lines.append("- target 的括註（（）/()）内不得含日文。")
+        lines.append(f"- target 的括註（（）/()）内不得含{src_label}。")
     if rules.note:
         lines.append(f"- {rules.note}")
     return "\n".join(lines)

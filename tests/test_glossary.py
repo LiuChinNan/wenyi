@@ -582,7 +582,7 @@ class TestGlossary(unittest.TestCase):
     def test_translator_prompt_has_register_instruction(self):
         text = prompts_mod.TRANSLATOR_SYSTEM.template
         self.assertIn("术语与用词须符合", text)
-        self.assertIn("台湾日常俗语", text)
+        self.assertIn("$tgt_label 日常俗语", text)
         self.assertIn("禁书面/文言腔", text)
 
     def test_extractor_prompt_has_register_selection_rule(self):

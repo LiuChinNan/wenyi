@@ -128,6 +128,41 @@ LANGUAGE_PAIR_RULES: dict[str, LanguagePairRules] = {
 }
 
 
+def _normalize_pair_key(pair: str | None) -> str | None:
+    """通用語言對鍵正規化（大小寫/底線不敏感）。
+
+    把 ``src->tgt`` 雙方鍵各自 ``strip().lower().replace("_", "-")`` 後以
+    ``->`` 重新拼接；無 ``->`` 分隔或空值回傳 None。這讓 ``ja->zh-tw`` /
+    ``JA->zh_tw`` / ``ja->zh-TW`` 都命中同一把 SSOT 鑰匙，且未來任何新語言
+    對（如 ``en->fr``）皆能正確查詢，不須為特定對寫死鑰匙。
+    """
+    if not pair:
+        return None
+    parts = pair.strip().split("->")
+    if len(parts) != 2:
+        return None
+    return "->".join(p.strip().lower().replace("_", "-") for p in parts)
+
+
+def get_pair_rules(pair: str | None) -> LanguagePairRules | None:
+    """查詢語言對 target 不變量規則（通用鍵正規化，無 over-fit）。
+
+    正規化雙方鍵後比對 ``LANGUAGE_PAIR_RULES`` SSOT；該語言對無規則資料
+    （含 ``None``、無 ``->`` 分隔、未登記對）一律回傳 None，不拋錯。
+    ``LANGUAGE_PAIR_RULES`` 資料本身不動（SSOT 鍵保持原樣），此處對查詢鍵
+    與各 dict 鍵皆做正規化後比對，故底線/大小寫變體皆能命中。
+    """
+    if not pair:
+        return None
+    key = _normalize_pair_key(pair)
+    if key is None:
+        return None
+    for rule_key, rules in LANGUAGE_PAIR_RULES.items():
+        if _normalize_pair_key(rule_key) == key:
+            return rules
+    return None
+
+
 def validate_target_for_pair(
     target: str, rules: LanguagePairRules | None
 ) -> str | None:
@@ -183,7 +218,7 @@ def review_term_verdict(
             return "noise", "target_control_char"
         if _is_structural_reject(term.target):
             return "noise", "target_structural"
-        reason = validate_target_for_pair(term.target, LANGUAGE_PAIR_RULES.get(pair))
+        reason = validate_target_for_pair(term.target, get_pair_rules(pair))
         if reason is not None:
             return "noise", f"target_rule:{reason}"
     # 3) type 白名单
@@ -557,7 +592,7 @@ class GlossaryStore:
                 raise ValueError(f"invalid_term_target_length:{len(target)}")
             if _has_control_char(target):
                 raise ValueError("invalid_term_control_char")
-            reason = validate_target_for_pair(target, LANGUAGE_PAIR_RULES.get(self.pair))
+            reason = validate_target_for_pair(target, get_pair_rules(self.pair))
             if reason is not None:
                 raise ValueError(f"invalid_term_target_rule:{reason}")
 
@@ -665,7 +700,7 @@ class GlossaryStore:
         # 空 target 合法（source_only 条目）；违规直接拒收，绝不启发式改写。
         # 覆盖所有写路径（analyzer 直写 / extractor / refiner / manual）。
         if term.target:
-            reason = validate_target_for_pair(term.target, LANGUAGE_PAIR_RULES.get(self.pair))
+            reason = validate_target_for_pair(term.target, get_pair_rules(self.pair))
             if reason is not None:
                 return "rejected"
         # type 归一到白名单（SSOT 见 _normalize_term_type）；analyzer 直写路径绕过
@@ -791,7 +826,7 @@ class GlossaryStore:
             raise ValueError(f"invalid_term_target_length:{len(target)}")
         if _has_control_char(target):
             raise ValueError("invalid_term_control_char")
-        reason = validate_target_for_pair(target, LANGUAGE_PAIR_RULES.get(self.pair))
+        reason = validate_target_for_pair(target, get_pair_rules(self.pair))
         if reason is not None:
             raise ValueError(f"invalid_term_target_rule:{reason}")
 

@@ -12,10 +12,10 @@ from collections.abc import Iterator
 from typing import Any
 
 from ..glossary.store import (
-    LANGUAGE_PAIR_RULES,
     TYPE_PERSON,
     GlossaryStore,
     GlossaryTerm,
+    get_pair_rules,
     source_matches_text,
     validate_target_for_pair,
 )
@@ -464,7 +464,7 @@ def normalize_chapter_evidence(
         target = cleaned.get("target", "")
         if target:
             reason = validate_target_for_pair(
-                target, LANGUAGE_PAIR_RULES.get(pair)
+                target, get_pair_rules(pair)
             )
             if reason is not None:
                 continue
