@@ -554,3 +554,24 @@ glossary 契約 v2 落地：①type/type_secondary 拆分 + _normalize_term_type
 ### Status
 
 [OK] **Completed**
+
+
+## Session 26: 修復語言對鍵正規化與書級雙語政策
+
+**Date**: 2026-08-28
+**Task**: 修復語言對鍵正規化與書級雙語政策
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 v6 analysis.json 全日文：pair 鍵底線/連字號錯位致 target 閘靜默失效 + $target_rules 渲染 fallback + 雙語政策只在 user 尾端被日文樣章淹沒。修復：get_pair_rules 通用鍵正規化（7 呼叫點）、_target_rules_text 改 langprofile label 生成、ANALYZER_SYSTEM 補接政策。pytest 1236 passed。另完成 v5/v6 逐章分析比對、JP target 清空（27+40 條）、ch3/4/5/10/14 空 terms 診斷（一次性模型行為，v6 未再現）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8a2bb2c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
