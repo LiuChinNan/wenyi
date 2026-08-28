@@ -129,7 +129,40 @@ prompts.py），内容**只用 `$src_label` / `$tgt_label` 占位符，严禁硬
 
 ---
 
-## 6. 关联
+## 6. 约定：target 语言规则走 `$target_rules` 变量注入（2026-08-27）
+
+> 背景：规则引擎 v2（`LANGUAGE_PAIR_RULES`，见 `glossary-guidelines.md` §1.8.4.7）落地时，
+> 曾在 `_ANALYZER_ENTITY_FIELDS` 模板硬编码「不得含日文假名、々」——
+> `render(..., src="en")` 时该日文规则仍残留，违反「模板须对任意 src/tgt 成立」的既有约定（§5）。
+
+### Convention: 语言规则由 `render()` 从规则数据生成注入
+
+**What**：target 语言不变式（禁假名/々/括註含源文等）**不得写进模板正文**；
+模板只放 `$target_rules` 占位，由 `render()` 从 `trans_novel/glossary/store.py`
+的 `LANGUAGE_PAIR_RULES[pair]` 经 `_target_rules_text()` 生成人类可读规则句后注入。
+
+**Why**：① 模板对任意 src/tgt 组合成立（src="en" 时不含日文规则）；
+② 规则单一事实来源——改 `LANGUAGE_PAIR_RULES` 一处，prompt 注入与写入库校验同步生效。
+
+**Example**：
+```python
+# Wrong：模板硬编码语言规则
+_ANALYZER_ENTITY_FIELDS = "... target 不得含日文假名、々 ..."   # src=en 时仍残留
+# Correct：模板只留占位，render() 注入
+_ANALYZER_ENTITY_FIELDS = "... $target_rules ..."
+kwargs.setdefault("target_rules", _target_rules_text())
+```
+
+**边界**：`_target_rules_text()` 生成的是**已解析的具体字符串**（含「日文假名」「々」字面），
+符合 §2——注入为占位值的常量内部不得再含 `$` 占位。
+
+**验证**：`render(name, src="en")` 结果不得含「日文假名」「々」等语言专属规则字样；
+4 个 target 生产者模板（extractor / analyzer fields / vote-merge / history・refiner）
+断言含 `$target_rules` 注入（`tests/test_glossary.py::test_producer_prompts_have_target_rules`）。
+
+---
+
+## 7. 关联
 
 - 语言标签/指南来源：`trans_novel/agents/langprofile.py`（`label` / `translate_guidance` / `term_guidance`）。
 - 输出截断/JSON 修复：`error-handling.md`；

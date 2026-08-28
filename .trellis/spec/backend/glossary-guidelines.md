@@ -258,10 +258,12 @@ def validate_term_claim(
 
 #### 1.8.4.1 type 白名單 SSOT（單一來源，禁止使用第二份清單）
 
-- **SSOT 常數**：`trans_novel/glossary/store.py` 的 `TERM_TYPE_ORDER`（有序 tuple，現 9 值：`人物/地名/组织/术语/招式/称谓/敬称/口癖/固定表达`）+ `TERM_TYPES: frozenset`（供校驗）。
-- **prompt 必須引用同一來源**：`GLOSSARY_EXTRACTOR_SYSTEM` 的 `$term_types` 占位由 `prompts.render()` 用 `"/".join(TERM_TYPE_ORDER)` 注入（`prompts.py` 頂部 `from ..glossary.store import TERM_TYPE_ORDER`）。**禁止在 prompt 模板裡再寫一份 8 值/6 值字面清單**——兩份清單必然漂移。
-- **校驗位置**：`GlossaryStore.validate_term_claim` 第一步。白名單外 type（如「動作」「METAPHER」「SETING」「TERIM」等 LLM 自由發明值）→ **歸一化到 `TYPE_TERM`（术语），不 reject**。選 normalize 非 reject 的理由：保留整條有效術語（reject 會讓 extractor 直接丟棄該條目）；過量問題由 §1.8.4.2/R3 收口。
-- **擴充白名單的代價**：只能改 `TERM_TYPE_ORDER` 一處（store.py），並同步更新 `TERM_TYPES`；改完跑 `pytest tests/ -k glossary`。
+- **SSOT 常數**：`trans_novel/glossary/store.py` 的 `TERM_TYPE_PRIMARY_ORDER`（有序 tuple，新詞表：OntoNotes 5.0 NER 類型 + 受控 enum `TERM/CONCEPT/SETTING/BODY_PART/ACTION/STATE/TITLE/ITEM`；**取代舊中文 `TERM_TYPE_ORDER`**）+ `TERM_TYPE_PRIMARY_SET: frozenset`（供校驗）。舊中文類型（人物/地名/组织/术语/招式/称谓/敬称/口癖/固定表达）為 legacy 值：讀取容忍不炸（`from_row`），新寫入一律歸一新詞表（白名單外 → `TYPE_TERM`）。
+- **prompt 必須引用同一來源**：`GLOSSARY_EXTRACTOR_SYSTEM` 的 `$term_types` 占位由 `prompts.render()` 用 `"/".join(TERM_TYPE_PRIMARY_ORDER)` 注入（`prompts.py` 頂部 `from ..glossary.store import TERM_TYPE_PRIMARY_ORDER`）。**禁止在 prompt 模板裡再寫一份字面清單**——兩份清單必然漂移。
+- **type 歸一化 SSOT**：`_normalize_term_type(raw)` 為唯一規則，被 `validate_term_claim` 與 `upsert_term` 共用（analyzer 直寫路徑亦覆蓋，見 P1-4a）。白名單外 type（幻覺 enum/舊中文 enum/legacy 残留/空值）→ 歸一 `TYPE_TERM`，不 reject；`称谓/敬称/口癖/固定表达` 因匹配邏輯依賴保留原值（`_SOURCE_ONLY_TYPES`）。
+- **target 校驗 SSOT**：`validate_target_for_pair(target, rules)` 為純 predicate（None=valid，非 None=機器可讀 rejection reason），規則來自資料 `LANGUAGE_PAIR_RULES`（per-pair；現僅填 `ja->zh-TW`：禁假名 `[ぁ-んァ-ヶ]`、禁 `々`、禁括註含日文；「ー」豁免）。**只驗證不改寫**——違規條目 `upsert_term` 回 `"rejected"`，不拆段、不猜測替代譯法（v2 定案，取代已刪除的 `_sanitize_term_target` salvage）。空 target（manual source_only 條目）跳過 target 規則。
+- **subtype**：`type_secondary` 新欄位存 subtype（如 `speech_habit/slang/colloquial`），不影響 primary 白名單判定。
+- **擴充白名單的代價**：只能改 `TERM_TYPE_PRIMARY_ORDER` 一處（store.py），並同步更新 `TERM_TYPE_PRIMARY_SET`；改完跑 `pytest tests/ -k glossary`。
 
 #### 1.8.4.2 抽取端結構性拒收（extractor 層，整條拒收，不截斷）
 
@@ -297,6 +299,68 @@ def validate_term_claim(
 - **C 審校側拆分**：`glossary-review --apply` 對 verdict=keep 且 source 命中 `xxx(yyy)` 的既有條目，內層命中源文時重鍵為 `source=xxx` + `target=yyy`（保留原 target/型別/別名/白名單標記）；`inner` 已存在則直接丟棄污染條目。dry-run 不改庫。
 - **共享函式**：`split_parenthetical_source(source, source_text) -> tuple[str,str] | None`（`store.py`，正則 `^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$`）。
 - **驗收**：`tests/test_glossary_agents.py::TestParentheticalCleanup`（`test_split_parenthetical_source` / `test_extractor_splits_parenthetical_source` / `test_extractor_keeps_parenthetical_when_inner_not_in_source` / `test_review_split_parenthetical_apply` / `test_review_split_parenthetical_dry_run_no_db_change`）。
+
+#### 1.8.4.7 語言對規則引擎 + 人機分工（2026-08-27，task `08-26-term-write-boundary-sanitize` v2）
+
+> 背景：v1 salvage（`_sanitize_term_target` 拆段搶救純中文段）已退役——「把猜測寫進 SSOT = 污染」。
+> v2 定案（主上裁決 Q1=A 通用 schema 只填 ja→zh-TW / Q2=A 空 target=source_only / Q3=C+A glossary-set+refine / Q4=A 移除 LLM reviewer）：
+> 規則引擎**只驗證不改寫**；內容品質由人工 + `glossary-refine`。
+> 哲學：不期待一次 LLM run 99% 正確；系統只保證 **100% 規則上錯誤被攔截**。
+
+##### 1. Scope / Trigger
+- 觸發：任何改動 glossary target 寫入/校驗、`glossary-*` CLI、review 流程、target 生產者 prompt 的工作。
+
+##### 2. Signatures
+- `LanguagePairRules`（frozen dataclass，`store.py`）：`pair` / `forbidden_scripts` / `forbidden_chars` / `annotation_regexes`
+- `LANGUAGE_PAIR_RULES: dict[str, LanguagePairRules]`——**規則=資料**；現僅填 `ja->zh-TW`（`ja->zh` 別名相容 config `target_lang="zh"`）；ENG→zh_TW / zh_CN→zh_TW / zh_TW→JAP 日後加 dict entry 即擴
+- `validate_target_for_pair(target: str, rules: LanguagePairRules) -> str | None`——純 predicate：None=valid；非 None=`"<rule>:<detail>"` 機器可讀原因。**不回傳替代 target、不拆段**
+- `review_term_verdict(term, pair="ja->zh-TW", source_evidence=None) -> tuple[str, str]`——規則化 verdict（取代 LLM reviewer）：`("keep"|"noise", reason)`
+- `GlossaryStore(db_path, pair="ja->zh-TW")`
+- CLI：`glossary-set <epub> <source> <target>`（手動填/改 target，過規則驗證，違規 Exit 2 不寫）；`glossary-refine <epub> <source> [--dry-run|--apply]`（重用 glossary prompt + `_term_chapter_context` 章節上下文重譯單條目；apply 前過完整 `validate_term_input`）
+
+##### 3. Contracts
+- **寫入路徑全表**（非空 target 一律過 pair 規則）：`validate_term_input`（raise）/ `upsert_term`（回 `"rejected"`）/ `analyzer.normalize_chapter_evidence`（skip 該條）/ `set_term_field`+`resolve_term`（人工顯式覆寫，仍過 `_validate_target_write`：長度+控制字元+pair 規則）
+- **空 target**：僅 `origin="manual"` 允許 → `status="source_only"`；`glossary-set`/`glossary-refine` 填入後轉 `ok`；非 manual 空 target 拒收
+- **source 控制字元檢查與 target 空否脫鉤**——永遠執行
+- **`$target_rules` prompt 變數**：`render()` 從 `LANGUAGE_PAIR_RULES` 生成注入（見 `prompts-conventions.md` §6）；4 生產者（extractor / analyzer fields / vote-merge / history・refiner）模板**不得硬編碼語言規則**
+- **分層**：store（核心）**不得 import 消費者模組**（extractor）——structural predicate（`_is_structural_reject`/`_SENTENCE_FINAL`）以 store 為 SSOT，extractor 反向消費（F4 教訓）
+
+##### 4. Validation & Error Matrix
+
+| 條件 | 結果 |
+|---|---|
+| target 含假名 `[ぁ-んァ-ヶ]` | `forbidden_script:[ぁ-んァ-ヶ]` → reject |
+| target 含 `々` | `forbidden_char:々` → reject |
+| 括註內含假名/々 | annotation_regex → reject |
+| 單獨「ー」 | 豁免 → valid |
+| 空 target + manual | valid → `source_only` |
+| set/refine 違規 target | CLI Exit 2 報錯不寫 |
+| review 任一規則違反 | verdict=noise（帶原因）→ retire；全過 → keep（人工 keep=1 白名單仍無條件保留） |
+
+##### 5. Good/Base/Bad Cases
+- Good：`冰箱`、`部室（社團室）`、`小夏帆`、`ー`
+- Bad（state 實證 7 條）：`媒體（マスコミ）`、`サラリーマン（上班族）`、`ハーレム／後宮`、`食衣病毒（通稱「服食ウイルス」）`、`莉々子`、`与野莉々子`、`研討課／ゼミ`
+
+##### 6. Tests Required
+- `tests/test_glossary.py`：negative fixtures 7 條全 reject；正例+空 target valid；`set_term_field`/`resolve_term` 拒 dirty target；`review_term_verdict` 規則判定；`test_producer_prompts_have_target_rules`
+- `tests/test_cli.py::TestGlossaryCliBoundary`：glossary-set 寫入+驗證失敗；refine dry-run/apply；apply 違規 Exit 2；review verdict
+- `tests/test_glossary_agents.py`：analyzer 規則拒收（`normalize_chapter_evidence`）
+
+##### 7. Wrong vs Correct
+
+#### Wrong
+```python
+# v1 salvage：拆段搶救——把「猜測」寫進 SSOT
+seg = first_non_kana(re.split(r"[／（）()]", target))  # 媒體（マスコミ）→媒體（猜的）
+term = replace(term, target=seg)                       # 猜測污染入庫
+```
+#### Correct
+```python
+# v2：只驗證不改寫
+reason = validate_target_for_pair(target, rules)
+if reason:
+    return "rejected"  # 或 raise / skip；原值不動，人工可用 glossary-refine 補救
+```
 
 ---
 
@@ -334,7 +398,8 @@ def validate_term_claim(
 | 條件 | 行為 |
 |---|---|
 | `field == "gender"` 且 value 非 `男/女/未知` | `ValueError("invalid_gender:<value>")` → CLI Exit 2 |
-| `field` 非 `target/reading/type/gender/note` | `ValueError("invalid_field:<field>")` → CLI Exit 2 |
+| `field == "target"` 且 value 違反語言對不變量（含日文假名/々/含日文括註、超長、控制字元） | `ValueError("invalid_term_target_rule:...")` / `("invalid_term_target_length:...")` / `("invalid_term_control_char")` → CLI Exit 2（不寫入；與 `resolve_term` 共用 `_validate_target_write`，08-26-term-write-boundary-sanitize v2 #1） |
+| `field` 非 `target/reading/type/type_secondary/gender/note` | `ValueError("invalid_field:<field>")` → CLI Exit 2 |
 | source 不存在 | 回 `False` → CLI Exit 1「术语不存在」 |
 | gender 快捷 flag 多個 / 與 `--field/--value` 并存 | CLI 層 Exit 2（互斥檢查） |
 | 無快捷且缺 `--field`/`--value` | CLI 層 Exit 2 |
@@ -1434,7 +1499,9 @@ glossary-keep *All.epub ハーレム乱交 幼い子供達
 glossary-review *All.epub
 ```
 
-## 11. target 假名閘門 + source 原形約束（2026-08-26，事故驅動）
+## 11. target 假名閘門 + source 原形約束（2026-08-26，事故驅動）【DEPRECATED by 08-26-term-write-boundary-sanitize】
+
+> **DEPRECATED**：本節描述的「雙軌白名單拒收」（type=`口癖` 可保留日文 target，其餘含假名拒收）已於 task `08-26-term-write-boundary-sanitize` 退役。現為**寫入邊界規則校驗**（`validate_target_for_pair`，資料驅動 `LANGUAGE_PAIR_RULES`）：所有寫路徑（analyzer 直寫 / extractor / refiner / manual）的髒 target 一律 reject（回機器可讀原因，`upsert_term` 回 `"rejected"`）；**只驗證不改寫、不拆段，無任何日文寫法例外**。舊 `KEEP_JAPANESE_TYPES` / `_gate_term` / `rules.json` 閘門代碼已移除。本節保留作事故脈絡（因果倒置案例），新契約見 §1.8.4.1 的 target 校驗 SSOT。
 
 ### 1. Scope / Trigger
 - 事故：extractor 把日文簡稱擴寫入庫（`リモコン → target テレビリモコン`），reviewer 反把譯者正確譯文（電視遙控器）標為違例——因果倒置。
@@ -1442,13 +1509,13 @@ glossary-review *All.epub
 
 ### 2. Signatures
 - `trans_novel/glossary/store.py`：
-  - `KEEP_JAPANESE_TYPES = frozenset({"口癖"})` — 保留日文 target 的類型白名單
-  - `_contains_kana(text) -> bool` — 正則 `[ぁ-んァ-ンヴ]`，**刻意不含長音符「ー」**
+  - ~~`KEEP_JAPANESE_TYPES = frozenset({"口癖"})`~~【已移除 by 08-26-term-write-boundary-sanitize】— 原「保留日文 target 的類型白名單」雙軌設計已退役；現 `validate_target_for_pair` 對所有 type 一視同仁校驗，含假名/々即 reject，無白名單例外。
+  - `_contains_kana(text) -> bool` — 正則 `[ぁ-んァ-ンヴ]`，**刻意不含長音符「ー」**；現供 `validate_target_for_pair` 的 script 檢測使用（不再用於拒收白名單）。
 - prompt 約束三處：GLOSSARY_EXTRACTOR_SYSTEM source 欄位＋抽取原則、analyzer terms source 欄位
 
 ### 3. Contracts
 - source：必須為章源文【字面出現】的單一原形 token；禁展開簡稱（例：リモコン≠テレビリモコン）、禁前綴修飾、禁括號/斜杠拼接別稱
-- target：必須台灣繁體中文慣用譯法；僅 `type ∈ KEEP_JAPANESE_TYPES` 可含假名
+- target：必須台灣繁體中文慣用譯法；**含假名（JAP/ZH 混寫）或 々 由 `validate_target_for_pair` 在寫入邊界 reject**（回機器可讀原因；只驗證不改寫、不拆段）——無白名單例外（舊「type=口癖 可含假名」已移除）。
 - 錯誤形態：`validate_term_input` raise `ValueError("invalid_term_target_kana_not_whitelisted:...")`，與函數既有錯誤形態一致；呼叫端（extractor.py）`except → continue`，管線不中斷
 
 ### 4. Validation & Error Matrix
@@ -1459,7 +1526,7 @@ glossary-review *All.epub
 
 ### 5. Good/Base/Bad Cases
 - Good：`{"source":"リモコン","target":"電視遙控器"}` 通過
-- Base：`{"source":"セックス","target":"セックス","type":"口癖"}` 通過（白名單內）
+- ~~Base：`{"source":"セックス","target":"セックス","type":"口癖"}` 通過（白名單內）~~【已退役】純假名 target 現由 `validate_target_for_pair` 回 `forbidden_script` → `upsert_term` 回 `"rejected"`，不再因 `type=口癖` 放行。
 - Bad：`{"source":"リモコン","target":"テレビリモコン","type":"物品"}` 拒收（事故重現案例）
 
 ### 6. Tests Required
@@ -1570,3 +1637,109 @@ repair.py：生成物，內嵌動作表；--apply 前必先 dry-run（預設即 
 - merge_alias 主條目缺失 → alias 條目仍為原 status（不被 retire）
 - set_aliases 移除歧義 alias 後，審計重跑該 source 不再雙重匹配
 - rules.json 變體白名單生效：「台」不出現在任何簡繁混雜違例清單
+
+---
+
+## 13. SSOT 寫入閘門：污染條目隔離（08-26-glossary-write-gate，事故驅動）
+
+> 事故：extractor 把污染條目（target 含簡體/々/括號註釋、source 為整句誤當術語）
+> 直接寫入 SSOT 生效狀態，沿翻譯→審校→ReviewFixer 三路徑放大成數百段錯誤。
+> §11 只攔「假名 target / 超長 source」（raise 拒收），但簡體/々/括號註釋漏網。
+> 本節在 SSOT 入庫邊界加**確定性隔離閘門**：污染條目不進 `ok`，改標 `conflict`
+> 並於 note 附機器可讀標記，原始 source/target 照存待人工複審（符合 LLM 輸出保護
+> 原則的 glossary 例外精神——只約束 SSOT 鍵位，不截斷描述性欄位）。
+
+### 1. Scope / Trigger
+
+- 觸發：任何改動 `validate_term_claim` / `_gate_term` / `rules.json` / 抽取 prompt 的工作。
+- 與 §11 分工：**§11 = raise 拒收**（kana target 非白名單、source 超長）；**§13 = 隔離標記**
+  （簡體 target / 々 / 括號註釋 / 句長 source 標記）。兩者互補，不重疊。
+
+### 2. Signatures
+
+- `trans_novel/glossary/store.py`：
+  - `_gate_term(source, target, *, term_type="", note="") -> tuple[str, str]` — 回傳
+    `("ok", "")` 或 `("conflict", "[gate:xxx]...")`。
+  - `_load_glossary_rules()` / `_GLOSSARY_RULES` — 載入 `.opencode/skills/glossary-audit/rules.json`
+    （與 §12 同一份單一事實來源）；缺檔時回退內嵌 `_BUILTIN_GLOSSARY_RULES`。
+  - `_is_cjk_ideograph(ch)` / `_contains_kana`（§11）輔助判定。
+- 閘門**僅掛在 `validate_term_claim` 收斂邊界**（extractor/refiner/manual 三路徑皆經此），
+  **不放 `upsert_term`**——seed_glossary 直接 `upsert_term` 日文專名（target==source，無 kana）
+  會被 `target_simp`/`target_script` 誤傷成 conflict，破壞既有 seed 行為（2026-08-26 實測
+  `綾小路→绫小路` 被 `target_simp` 誤標、`フランス書院` 被 `target_script` 誤標）。
+
+### 3. Contracts
+
+- 污染條目 → `status='conflict'` + `note` 前綴機器可讀標記；**原始 source/target 原樣寫入**（不 raise、不截斷）。
+- 合規條目 → 行為與現狀完全一致（零迴歸），`status` 不受閘門影響；污染條目即使
+  同 source/target 已存在，也必須由 `ok` 轉 `conflict`，不可因 upsert 的同 target
+  合併分支繼續生效。
+- 標記格式（可多個並存，空格分隔）：
+  - `[gate:source_form]` — source 含禁用標點 / 超過 max_len（與 §11 超長 source 同源規則，§11 raise 優先）
+  - `[gate:target_shape]` — target 含 annotation_regex / 禁用標點 / 超過 max_len
+  - `[gate:target_script]` — target 含 `source_script_regex`（々 / 假名）；`type ∈ KEEP_JAPANESE_TYPES` 跳過（與 §11 白名單一致）
+  - `[gate:target_simp]` — zhconv 轉繁後與原 target 不同（簡體/變體）；命中 `variant_whitelist` 不標
+  - `[gate:target_degen]` — target 命中 `degen_regex`
+- 規則值（禁用標點、regex、max_len、variant_whitelist、degen_regex）全部來自 `rules.json`，
+  **禁止在 store.py 硬編碼第二份**（單一事實來源，對齊 §12.3）。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|------|------|
+| §11 已 raise（kana target 非白名單 / source 超長） | 閘門不達（validate_term_input 先拋） |
+| target 含 々 / 假名 且 type ∉ 白名單 | conflict + `[gate:target_script]` |
+| target 含 `（...）` 括號註釋 | conflict + `[gate:target_shape]` |
+| target 為簡體（zhconv 轉繁改變，非白名單） | conflict + `[gate:target_simp]` |
+| target 命中 degen_regex | conflict + `[gate:target_degen]` |
+| source 含禁用標點 / 超過 max_len | conflict + `[gate:source_form]` |
+| 全部通過 | ok，note 不改動 |
+
+### 5. Good/Base/Bad Cases
+
+- **Good**：`{"source":"与野","target":"与野"}` → conflict + `[gate:target_simp]`（簡體），原值照存
+- **Base**：`{"source":"波多江","target":"波多江"}` → ok（繁體專名，無 kana）
+- **Bad**：`{"source":"柊木","target":"靜音"}` 被誤標 conflict — 不應發生（零迴歸斷言）
+
+### 6. Tests Required
+
+- `tests/test_glossary.py`：
+  - `_gate_term` 單元：五種標記各自觸發；合規回 `("ok","")`
+  - 經 `validate_term_claim(writer="manual")` 入庫：污染 → `get_term().status=="conflict"` 且 source/target 原樣；合規 → `status=="ok"` 且 note 不動
+  - 先以既有 `ok` 條目模擬存量污染，再經同 target 的 claim/upsert：必須轉
+    `conflict` 並保留 `[gate:...]` 標記（不能只保護新 insert）
+  - 冪等：同 target 二次入庫，conflict 仍 conflict、ok 仍 ok（不誤翻）
+  - 與 §11 不重疊：kana 非白名單 → `validate_term_claim` raise（非 conflict）
+
+### 7. Wrong vs Correct
+
+#### Wrong（閘門位置錯）
+
+```python
+# 把 _gate_term 掛在 upsert_term 頂端——seed_glossary 的日文專名
+# （target==source，無 kana）被 target_simp/target_script 誤標 conflict，
+# 破壞既有 seed 行為，92 個既有測試迴歸。
+def upsert_term(self, term, ...):
+    gated, note = _gate_term(term.source, term.target, ...)
+    if gated == "conflict":
+        term = replace(term, status="conflict", note=note)
+    ...
+```
+
+#### Correct
+
+```python
+# 閘門只在 validate_term_claim 收斂邊界（extractor/refiner/manual 三路徑），
+# seed_glossary 直接 upsert 不受影響。
+def validate_term_claim(self, term, writer, ...):
+    validated = self.validate_term_input(term, ...)
+    gated, note = _gate_term(validated.source, validated.target, ...)
+    if gated == "conflict":
+        validated = replace(validated, status="conflict", note=note)
+    return validated
+```
+
+> **Gotcha**：zhconv 對日文漢字（如 `绫小路`）會轉出台灣繁體變體，導致 `target_simp`
+> 誤報——這正是 §12 強調 `variant_whitelist` 的原因。store 閘門**不內建白名單**，
+> 直接吃 `rules.json` 的 `variant_whitelist`；換書換語向只改配置，不動程式。
+> 若某書 variant_whitelist 不足導致專名誤標，擴 rules.json 而非在 store 加例外。
