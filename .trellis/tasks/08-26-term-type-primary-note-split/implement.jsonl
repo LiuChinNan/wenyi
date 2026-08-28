@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 層開發前檢查清單與品質關卡入口"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 契約、upsert/validate 語意，改 GlossaryTerm/store 必讀"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 模板慣例（Template 占位、緩存契約、禁未轉義 $），改 prompts.py 必讀"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出不得因長度/欄位丟棄；本任務根因即 parse 端丟棄 type_primary"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "sqlite3 遷移/_add_col_if_missing 慣例"}
+{"file": ".trellis/tasks/08-26-term-type-primary-note-split/design.md", "reason": "本任務技術設計：回退規則、建構點清單、prompt 決策"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "既存 type 白名單 SSOT 契約 §1.8.4（TERM_TYPE_ORDER/$term_types/normalize 語意）——本任務需演進此契約，重點讀 §1.8.4 節"}

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 品質檢查入口"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "驗證 glossary 契約未被破壞"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "驗證無新增 LLM 輸出丟棄路徑"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "lint/test 品質標準"}
+{"file": ".trellis/tasks/08-26-term-type-primary-note-split/prd.md", "reason": "驗收標準對照"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "驗證 SSOT 單一來源原則未被破壞（禁止 prompt 第二份清單），重點讀 §1.8.4 節"}
