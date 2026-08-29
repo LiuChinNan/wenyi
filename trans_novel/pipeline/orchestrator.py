@@ -19,6 +19,7 @@ agents / ingest / glossary / assemble / ThreadPoolExecutor，也不直接读写�
 
 from __future__ import annotations
 
+import os
 import random
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -38,6 +39,21 @@ from ..glossary.store import GlossaryStore
 from ..ingest.models import Chapter, Segment
 from ..llm.errors import EmptyContentError
 from ..llm.factory import build_client
+from ..nlp import (
+    MANUAL_DICT_FILE,
+    NER_BLACKLIST_FILE,
+    HanLPRunner,
+    UnsupportedLanguageError,
+    analyzer_id_for,
+    apply_pos_overlay,
+    load_corrections,
+    load_manual_dicts,
+    nlp_digest_for,
+    reviewed_surfaces,
+    resolve_dict_state,
+    load_ner_blacklist,
+    ner_blacklist_identity_suffix,
+)
 from ..llm.usage import usage_delta
 from .annotations import AnnotationService
 from .finalization import AssemblyService, ReportService
@@ -113,17 +129,27 @@ class Orchestrator:
         self.translator = Translator(self._runtime.client, config)
 
     # ── 公开入口 ──────────────────────────────────────────────────────────
-    def prepare(self, input_path: str, *, progress: ProgressFn | None = None) -> RunStore:
-        """解析输入并定位状态目录；首次运行时在书级锁内完成初始化。"""
-        return self._preparation.prepare(input_path, progress=progress)
+    def prepare(
+        self,
+        input_path: str,
+        *,
+        nlp: bool = False,
+        progress: ProgressFn | None = None,
+    ) -> RunStore:
+        """解析输入并定位状态目录；首次运行时在书级锁内完成初始化。
+
+        ``nlp=True`` 時在準備完成後用 HanLP 逐章標註源文（tok/pos/ner）。
+        """
+        return self.prepare_for_translation(input_path, nlp=nlp, progress=progress)
 
     @_record_run_metrics("prepare", ["prepare", "understanding"])
     def prepare_for_translation(
         self,
-        input_path: str,
-        *,
-        progress: ProgressFn | None = None,
-    ) -> RunStore:
+         input_path: str,
+         *,
+         nlp: bool = False,
+         progress: ProgressFn | None = None,
+     ) -> RunStore:
         """完成全部译前准备并停止，不翻译正文。
 
         包括文档解析、语言识别、风格/初始术语分析，以及配置开启时的
@@ -153,6 +179,11 @@ class Orchestrator:
             finally:
                 self._runtime.flush_usage(store, scope="prepare")
             self._runtime.capture_metrics_state(store)
+            if nlp:
+                source_lang = (
+                    store.load_manifest().get("source_lang") or self.config.source_lang
+                )
+                self._run_nlp_annotate(store, store.load_chapters(), source_lang, progress)
         return store
 
     @_record_run_metrics(
@@ -208,6 +239,7 @@ class Orchestrator:
             book_synopsis=book_synopsis,
             only_chapter=only_chapter,
             progress=progress,
+            digest_fn=lambda ch: self._nlp_digest_map(store, ch),
         )
 
     def _review_chapter(
@@ -1098,3 +1130,194 @@ class Orchestrator:
             out_path=out_path,
             pdf_engine=pdf_engine,
         )
+
+    def _resolve_ner_dict_state(
+        self, store: RunStore
+    ) -> tuple[
+        dict[tuple[str, ...], tuple[str, ...]],
+        dict[tuple[str, ...], list[str]],
+        dict[tuple[str, ...], tuple[str, ...]],
+        str,
+        set[str],
+    ]:
+        """T06 唯一注入 API：三通道白名單 + NER 黑名單合流 + 複合 identity。
+
+        回傳 ``(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity,
+        ner_blacklist)``；merge/identity 邏輯由 ledger 純函數
+        ``resolve_dict_state`` 所有（見 ``trans_novel.nlp.ledger``）。
+        """
+        ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = resolve_dict_state(
+            store.nlp_corrections_path, store.run_dir
+        )
+        blacklist = load_ner_blacklist(os.path.join(store.run_dir, NER_BLACKLIST_FILE))
+        blk_suffix = ner_blacklist_identity_suffix(blacklist)
+        if blk_suffix:
+            dict_identity = f"{dict_identity}{blk_suffix}" if dict_identity else blk_suffix[1:]
+        return ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, blacklist
+
+    def _run_nlp_annotate(
+        self,
+        store: RunStore,
+        chapters: list[Chapter],
+        source_lang: str,
+        progress: ProgressFn | None,
+    ) -> None:
+        """用 HanLP 逐章標註源文（tok/pos/ner）並落盤 nlp/ch{N}.nlp.json。
+
+        不支援語言或缺依賴時記錄事件並跳過（不失敗）。
+        """
+        try:
+            ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, ner_blacklist = (
+                self._resolve_ner_dict_state(store)
+            )
+            runner = HanLPRunner(
+                source_lang,
+                nlp_config=self.config.nlp,
+                dict_identity=dict_identity,
+                dict_tags=ner_dict_tags,
+                tok_dict=tok_dict,
+                pos_dict_tags=pos_dict_tags,
+                ner_blacklist=ner_blacklist,
+            )
+            stats = runner.run_document(chapters, store, progress=progress)
+        except UnsupportedLanguageError:
+            store.log_event(
+                "nlp_parse_completed",
+                chapters=0,
+                skipped_lang=source_lang,
+            )
+            return
+        except (ImportError, OSError, RuntimeError) as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type=type(error).__name__,
+            )
+            return
+        except ValueError as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type="ValueError",
+                error=str(error),
+            )
+            raise
+        store.log_event(
+            "nlp_parse_completed",
+            chapters=stats["chapters"],
+            segments=stats["segments"],
+        )
+
+    def apply_nlp_annotate(
+        self,
+        store: RunStore,
+        *,
+        progress: ProgressFn | None = None,
+    ) -> dict:
+        """``prepare-nlp --apply``（A2）：只重標 manual dict 影響的章節。
+
+        回傳 ``{"affected": list[int], "surfaces": set[str]}``。
+        """
+        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
+        surfaces = reviewed_surfaces(manual["ner"])
+        if not surfaces:
+            return {"affected": [], "surfaces": set()}
+        manifest = store.load_manifest()
+        affected: list[int] = []
+        for item in manifest.get("chapters", []):
+            ci = int(item["index"])
+            try:
+                chapter = store.load_chapter(ci)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if any(surface in seg.source for seg in chapter.segments for surface in surfaces):
+                affected.append(ci)
+        if not affected:
+            return {"affected": [], "surfaces": surfaces}
+        source_lang = manifest.get("source_lang") or self.config.source_lang
+        chapters = [store.load_chapter(ci) for ci in affected]
+        self._run_nlp_annotate(store, chapters, source_lang, progress)
+        return {"affected": affected, "surfaces": surfaces}
+
+    def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
+        """计算一章的 per-stance 翻译输入戳记（segment.index → nlp_digest）。
+
+        T04 REDESIGN（prd 契约 6）：``nlp_digest[i] = sha256(analyzer_id +
+        overlay 后标注[i-N..i])``，N = ``pipeline.rolling_context_segments``
+        （既有 config，默认 6）。窗口含自己 + 前 N 段标注——标注第 k 段变
+        → digest[k..k+N] 变、digest[k-1] 不变（只 +N 语意，主上裁示）。
+
+        overlay 输入使用 ``apply_pos_overlay``：POS corrections 变 → overlay 变
+        → digest 变 → 重译窗口。NER 不走 overlay；其修正已由 T06 的 HanLP
+        ``dict_tags`` 重跑写入 raw sidecar，进而通过 sidecar 的 ``ner`` 数据
+        参与戳记计算。
+
+        回传 None = 本章无有效 sidecar（digest 机制不启动，沿用 target
+        续跑既有行为）。修正档损坏（SSOT 破坏）→ 抛出 ValueError。
+        """
+        _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
+        if aid is None:
+            return None
+        if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
+            return None
+        sidecar = store.load_nlp_chapter(chapter.index)
+        if not isinstance(sidecar, dict):
+            return None
+        text_segs = chapter.text_segments
+        corrections = load_corrections(store.nlp_corrections_path)
+        overlay = apply_pos_overlay(
+            sidecar,
+            corrections,
+            threshold=self.config.nlp.confidence_upper,
+            text_segment_indices=[s.index for s in text_segs],
+        )
+        rows_by_index = {seg.get("index"): seg for seg in (overlay.get("segments") or [])}
+        rows = [
+            {
+                "tok": (rows_by_index.get(s.index) or {}).get("tok") or [],
+                "pos": (rows_by_index.get(s.index) or {}).get("pos") or [],
+                "ner": (rows_by_index.get(s.index) or {}).get("ner") or [],
+            }
+            for s in text_segs
+        ]
+        n = max(0, int(self.config.pipeline.rolling_context_segments))
+        digest_map: dict[int, str] = {}
+        for pos, seg in enumerate(text_segs):
+            digest = nlp_digest_for(aid, rows, pos, n)
+            if digest is not None:
+                digest_map[seg.index] = digest
+        return digest_map
+
+    def _load_overlay_annotations(
+        self,
+        store: RunStore,
+        ci: int,
+        *,
+        chapter_obj: Chapter | None = None,
+    ) -> list[dict] | None:
+        """载入 overlay 后 sidecar segments（仅 POS，NER 已 dict 修正落 sidecar）。
+
+        沿 ``_load_lexical_evidence`` 模式：``nlp_chapter_is_valid`` 校验 →
+        ``load_nlp_chapter`` → ``apply_pos_overlay``（REDESIGN：只套 POS）→
+        回传 overlay 后 segments 列表。无 sidecar / 无效 / 不支援语言 → None。
+        """
+        _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
+        if aid is None:
+            return None
+        if not store.nlp_chapter_is_valid(ci, analyzer_id=aid, chapter_obj=chapter_obj):
+            return None
+        sidecar = store.load_nlp_chapter(ci)
+        if not isinstance(sidecar, dict):
+            return None
+        chapter = chapter_obj or store.load_chapter(ci)
+        text_segs = chapter.text_segments
+        corrections = load_corrections(store.nlp_corrections_path)
+        overlay = apply_pos_overlay(
+            sidecar,
+            corrections,
+            threshold=self.config.nlp.confidence_upper,
+            text_segment_indices=[s.index for s in text_segs],
+        )
+        return overlay.get("segments") or []

@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING, Any
 from ..glossary.extractor import TranslatedSegmentEvidence
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import strip_ruby_markers
-from ..ingest.models import Segment
+from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
@@ -33,18 +33,23 @@ if TYPE_CHECKING:
 ProgressFn = Callable[[int, int, str], None]
 
 
-def _resume_batches(segments, max_chars: int) -> list[list]:
+def _resume_batches(segments, max_chars: int, retainable=None) -> list[list]:
     """按字符预算分批后，再沿“已完成/待翻译”边界切开。
 
     用户调整批次预算时，新的批次可能同时包含已有译文和空译文。若直接重跑
     该混合批次会覆盖已确认内容；按完成状态分组可只补译缺失段。
+
+    ``retainable`` 可选（T04 REDESIGN）：传入时「完成」判定改为
+    ``retainable(segment)``（nlp_digest 戳记匹配），否则沿用 target 非空。
     """
     batches: list[list] = []
     for raw_batch in batch_segments(segments, max_chars):
         current: list = []
         current_done: bool | None = None
         for segment in raw_batch:
-            done = bool(segment.target and segment.target.strip())
+            done = bool(retainable(segment)) if retainable is not None else bool(
+                segment.target and segment.target.strip()
+            )
             if current and done != current_done:
                 batches.append(current)
                 current = []
@@ -70,6 +75,7 @@ class TranslationService:
         book_synopsis: str,
         only_chapter: int | None = None,
         progress: ProgressFn | None = None,
+        digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None,
     ) -> RunStore:
         """恢复语言和上下文，依次翻译章节并持续保存用量与进度。
 
@@ -91,7 +97,7 @@ class TranslationService:
             targets = store.pending_chapters()
             progress_chapters = [chapter["index"] for chapter in manifest.get("chapters", [])]
 
-        total, done = self.progress_counts(store, progress_chapters)
+        total, done = self.progress_counts(store, progress_chapters, digest_fn)
         translation_history, source_corpus = self.load_translation_inputs(store)
         annotation_context_registry = store.load_annotation_contexts()
         store.log_event(
@@ -116,6 +122,7 @@ class TranslationService:
                         progress=progress,
                         done=done,
                         total=total,
+                        digest_map=digest_fn(store.load_chapter(ci)) if digest_fn else None,
                     )
                     store.save_context(context.to_dict())
                     self._runtime.flush_usage(store, scope="chapter")
@@ -178,21 +185,36 @@ class TranslationService:
                 target=target,
             )
 
-    def progress_counts(self, store: RunStore, chapter_indices: list[int]) -> tuple[int, int]:
+    def progress_counts(
+        self,
+        store: RunStore,
+        chapter_indices: list[int],
+        digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None,
+    ) -> tuple[int, int]:
         """按全书批次检查点计算进度，续跑从已有译文数量开始显示。
 
         只有整批译文齐全时才计入 done；不完整批次会整体重跑，提前计入其中
-        个别已有段会导致完成数重复累加。
+        个别已有段会导致完成数重复累加。``digest_fn`` 提供时按 nlp_digest
+        戳记判定可保留段（T04 REDESIGN）。
         """
         total = 0
         done = 0
         for ci in chapter_indices:
-            segments = store.load_chapter(ci).text_segments
+            chapter = store.load_chapter(ci)
+            segments = chapter.text_segments
             total += len(segments)
+            digest_map = digest_fn(chapter) if digest_fn else None
+
+            def _retainable(seg: Segment) -> bool:
+                has_target = bool(seg.target and seg.target.strip())
+                if digest_map is None:
+                    return has_target
+                return has_target and seg.meta.get("nlp_digest") == digest_map.get(seg.index)
+
             for batch in _resume_batches(
-                segments, self._runtime.config.segment.max_chars_per_batch
+                segments, self._runtime.config.segment.max_chars_per_batch, retainable=_retainable
             ):
-                if all(segment.target and segment.target.strip() for segment in batch):
+                if all(_retainable(segment) for segment in batch):
                     done += len(batch)
         return total, done
 
@@ -211,6 +233,7 @@ class TranslationService:
         progress: ProgressFn | None = None,
         done: int = 0,
         total: int = 0,
+        digest_map: dict[int, str] | None = None,
     ) -> int:
         """翻译、润色和抽取单章并落盘，返回更新后的完成段数。"""
         chapter = store.load_chapter(ci)
@@ -225,7 +248,19 @@ class TranslationService:
             annotation_context_registry,
         )
 
-        batches = _resume_batches(text_segs, self._runtime.config.segment.max_chars_per_batch)
+        # T04 REDESIGN：nlp_digest 戳记感知续跑。digest_map 有效时，仅「target
+        # 非空 AND 戳记匹配」的段视为可保留，否则重译（含其后 N 句窗口）。
+        def _retainable(seg: Segment) -> bool:
+            has_target = bool(seg.target and seg.target.strip())
+            if digest_map is None:
+                return has_target
+            return has_target and seg.meta.get("nlp_digest") == digest_map.get(seg.index)
+
+        batches = _resume_batches(
+            text_segs,
+            self._runtime.config.segment.max_chars_per_batch,
+            retainable=_retainable,
+        )
         label = self.chapter_progress_label(chapter.title, ci)
         # prepare() 的最后一个标签通常是“解析文档…”。续跑首批可能先恢复术语，
         # 若不在章首刷新，整个模型请求期间都会错误地显示成仍在解析源文件。
@@ -247,7 +282,13 @@ class TranslationService:
             batch_start = seg_base
             glossary_key = store.batch_glossary_key(batch_start, len(b))
             existing_targets = [s.target for s in b if s.target and s.target.strip()]
-            if len(existing_targets) == len(b):
+            if digest_map is None and len(existing_targets) == len(b):
+                skip = True
+            elif digest_map is not None and all(_retainable(s) for s in b):
+                skip = True
+            else:
+                skip = False
+            if skip:
                 # 该批上次已在原位、原上下文中译完 → 复用，重建滚动上下文后跳过
                 self._annotations.align_annotations_after_batch(
                     ci,
@@ -323,6 +364,8 @@ class TranslationService:
             )
             for s, t in zip(b, targets):
                 s.target = t
+                if digest_map is not None:
+                    s.meta["nlp_digest"] = digest_map.get(s.index)
             # 增量持久化译文，下次中断从此批之后续跑。
             store.save_chapter(chapter)
             # 只处理当前批次触及的注释逻辑段。多个注释段严格按原文顺序
