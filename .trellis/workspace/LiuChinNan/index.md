@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 28
+- **Total Sessions**: 29
 - **Last Active**: 2026-08-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~619 | Active |
+| `journal-1.md` | ~642 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 29 | 2026-08-29 | 調校 analyzer 術語收錄準則：裁決需求測試 | `4fa3f2a`, `7b2e576`, `a5b68c2` | `feat-v0.4.1` |
 | 28 | 2026-08-29 | 術語 type 指南 + 燒盡二輪修復 | HEAD | `feat-v0.4.1` |
 | 27 | 2026-08-28 | tier 語義重定義與三組 sampling 分工 | `c02276c` | `feat-v0.4.1` |
 | 26 | 2026-08-28 | 修復語言對鍵正規化與書級雙語政策 | `8a2bb2c` | `feat-v0.4.1` |

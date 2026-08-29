@@ -617,3 +617,26 @@ _TERM_TYPE_GUIDE 26 類型描述注入三模板（虛構產物→SETTING）；Em
 ### Status
 
 [OK] **Completed**
+
+
+## Session 29: 調校 analyzer 術語收錄準則：裁決需求測試
+
+**Date**: 2026-08-29
+**Task**: 調校 analyzer 術語收錄準則：裁決需求測試
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 v5_bad term.json ch4 噪音（21 條中 8 條日常詞）與漏抓（はうあーゆー/ヤマトナデシコ 誤譯）。改 prompts.py 三常數：ANALYZER_CHAPTER_SYSTEM terms 任務框改收錄/排除準則（收錄測試=譯者是否需裁決，非罕見度；必收新增音寫外語/易誤判人名文化套語/變形發音模式）、_ANALYZER_ENTITY_FIELDS note 欄加音寫還原要求、_ANALYZER_FILL_RULE 加寧缺毋濫。spec 記 glossary-guidelines §14。pytest 1257 passed、ruff 乾淨。待驗：重跑 ch4 逐章分析驗證。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4fa3f2a` | (see git log) |
+| `7b2e576` | (see git log) |
+| `a5b68c2` | (see git log) |
+
+### Status
+
+[OK] **Completed**
