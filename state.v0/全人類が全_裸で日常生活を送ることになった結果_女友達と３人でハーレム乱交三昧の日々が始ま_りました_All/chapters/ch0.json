@@ -1,0 +1,94 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": "全人類過著全裸日常生活的結果，與女友人三人的後宮群交無間日子就此展開（上卷）",
+      "anchor": "tn2_0",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "2433ec3f03bba4a9373c9d976352e5e41f5d439c6403e27a257384b9bed324ae"
+      }
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": "鵠",
+      "anchor": "tn2_1",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ae5901fc4e8db48ffdc953e0df2e0626f9a0a8b69053b4520125c743303d8779"
+      }
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": "封面插圖 睦月堂",
+      "anchor": "tn2_2",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "a8ab49cadbbb2b85f5ab1450d81140f3e6ff4d22d556cb0f6bdb5bf204415dbc"
+      }
+    }
+  ],
+  "href": "OEBPS/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:2",
+    "source_digest": "本章確立「全人類全裸」之初始設定，主角與三位女友於社會階序崩解後，將生理赤裸轉譯為日常親密慣例。敘事聚焦三人邊界消融與互動重構，透過首次輪番交歡奠定「三人行」關係結構。作為上卷起點，本章精煉推進從「生存適應」至「慾望常態化」之轉折，確立情感依賴與性事循環的基礎動能，為全書日常展開提供鑑別度高的結構起點。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全裸",
+          "target": "全裸",
+          "reading": "ぜんら",
+          "type": "世界觀設定",
+          "note": "標題核心前提，定義本書近未來日常基準與角色物理狀態"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交無間",
+          "reading": "はーれむらんこうざんみ",
+          "type": "劇情主題",
+          "note": "直述核心官能模式，對應書名中的群交日常與R-18定位"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠（作者）",
+          "reading": "はつ",
+          "type": "創作者",
+          "note": "標題頁署名，推測為作者筆名"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂（插畫）",
+          "reading": "むつきどう",
+          "type": "創作者",
+          "note": "封面插畫家署名"
+        },
+        {
+          "source": "（上）",
+          "target": "上卷",
+          "reading": "じょう",
+          "type": "出版資訊",
+          "note": "標示本冊為系列上卷"
+        }
+      ],
+      "style_note": "本章僅為書名頁與版權資訊（封面題簽），無實際敘事文本、對話或心理描寫。未觸發【全书风格基准】所述之第一人稱敘事節奏、吐槽語域或感官描寫循環。屬元文本/出版結構，不構成敘事風格偏差。"
+    },
+    "backtranslation_issues": []
+  }
+}

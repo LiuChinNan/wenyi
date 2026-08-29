@@ -1,0 +1,472 @@
+{
+  "chapter": 1,
+  "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+  "source_digest": "7f1bab190254f6c2fd57c389bdedf1a913f01210aa62de6081d37c22ba03045e",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "【",
+        "間章",
+        "　",
+        "朝か",
+        "ら元",
+        "気",
+        "なやつ",
+        "ら"
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "N",
+        "P",
+        "ADJN",
+        "AX",
+        "N",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　",
+          "TIME",
+          2,
+          3
+        ]
+      ]
+    },
+    {
+      "index": 1,
+      "tok": [
+        "【",
+        "第",
+        "五",
+        "章",
+        "　アニ",
+        "研",
+        "のふた",
+        "り"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "NPR",
+        "P",
+        "NUM",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　アニ",
+          "ORGANIZATION",
+          4,
+          5
+        ]
+      ]
+    },
+    {
+      "index": 2,
+      "tok": [
+        "【",
+        "第",
+        "六",
+        "章",
+        "　羽根",
+        "田女",
+        "史",
+        "と",
+        "の実",
+        "地研",
+        "修"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "NPR",
+        "NPR",
+        "P",
+        "P",
+        "N",
+        "N",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　羽根田女",
+          "PERSON",
+          4,
+          6
+        ]
+      ]
+    },
+    {
+      "index": 3,
+      "tok": [
+        "【",
+        "第",
+        "七",
+        "章",
+        "　解",
+        "交",
+        "の",
+        "会"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "N",
+        "P",
+        "N",
+        "PUR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 4,
+      "tok": [
+        "【",
+        "第",
+        "八",
+        "章",
+        "　忘れ",
+        "て",
+        "はいけな",
+        "いこ",
+        "と"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "VB",
+        "P",
+        "VB2",
+        "N",
+        "PUR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 5,
+      "tok": [
+        "【",
+        "第",
+        "九",
+        "章",
+        "　最",
+        "高",
+        "のセー",
+        "ブデー",
+        "タ"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "ADJN",
+        "P",
+        "N",
+        "N",
+        "PUR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 6,
+      "tok": [
+        "【",
+        "エピローグ",
+        "　柊",
+        "木静",
+        "音ルー",
+        "ト"
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "NPR",
+        "NPR",
+        "N",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　柊木静",
+          "PERSON",
+          2,
+          4
+        ]
+      ]
+    },
+    {
+      "index": 7,
+      "tok": [
+        "【",
+        "エピローグ",
+        "　与",
+        "野莉々",
+        "子ルー",
+        "ト"
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "NPR",
+        "NPR",
+        "N",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　与野莉々",
+          "PERSON",
+          2,
+          4
+        ]
+      ]
+    },
+    {
+      "index": 8,
+      "tok": [
+        "【",
+        "エピローグ",
+        "　Ｏ",
+        "Ｌさ",
+        "んルー",
+        "ト"
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "NPR",
+        "NPR",
+        "NPR",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "エピローグ　ＯＬさんルー",
+          "ARTIFACT",
+          1,
+          5
+        ]
+      ]
+    },
+    {
+      "index": 9,
+      "tok": [
+        "【",
+        "書き下ろし",
+        "ＳＳ",
+        "　エピロー",
+        "グ　",
+        "柊木",
+        "静",
+        "音＆",
+        "与野莉",
+        "々子ル",
+        "ー"
+      ],
+      "pos": [
+        "PUL",
+        "NPR",
+        "N",
+        "N",
+        "NPR",
+        "NPR",
+        "PU",
+        "NPR",
+        "NPR",
+        "N",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "グ　柊木",
+          "PERSON",
+          4,
+          6
+        ],
+        [
+          "音＆与野莉",
+          "PERSON",
+          7,
+          9
+        ]
+      ]
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "エピローグ",
+        "occurrence_count": 3
+      },
+      {
+        "surface": "間章",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "なやつ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　アニ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "のふた",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　羽根",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "田女",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "の実",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "地研",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　解",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "いこ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "のセー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ブデー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　柊",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "木静",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "音ルー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　与",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "野莉々",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "子ルー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　Ｏ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "Ｌさ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "んルー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "書き下ろし",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ＳＳ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　エピロー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "グ　",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "柊木",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "音＆",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "与野莉",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "々子ル",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": [
+      {
+        "surface": "　",
+        "label": "TIME",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　アニ",
+        "label": "ORGANIZATION",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　羽根田女",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　柊木静",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　与野莉々",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "エピローグ　ＯＬさんルー",
+        "label": "ARTIFACT",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "グ　柊木",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "音＆与野莉",
+        "label": "PERSON",
+        "occurrence_count": 1
+      }
+    ]
+  }
+}

@@ -1,0 +1,203 @@
+{
+  "index": 1,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【第一章　全裸生活、始まりました】",
+      "kind": "text",
+      "target": "第一章　全裸生活，開了",
+      "anchor": "tn3_0",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "【第一章　全裸生活、始まりました】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "28b2e53543ecc344a8e163325839271346fd5cd8737c689c54c3c26b8f186fa9",
+          "placements": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "91e13085dd99e668e9e6d319fe8fe2836e0897199a2a20e0ed0ea3dd51fbb1be"
+      }
+    },
+    {
+      "index": 1,
+      "source": "【第二章　柊木さんと与野を自宅へ誘おう】",
+      "kind": "text",
+      "target": "第二章　邀請柊木さんと与野到我家",
+      "anchor": "tn3_1",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 20,
+          "items": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 20,
+              "source_text": "【第二章　柊木さんと与野を自宅へ誘おう】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "315289a66fd42ca44e5dddc96f9f78e7199ebfe0a366e543c8ad447a0a425798",
+          "placements": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 16,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "66151f4f73162c4c42306a50adb541e6b9d6ffd0ae5edc8fb44e5d0cba5c6c7c"
+      }
+    },
+    {
+      "index": 2,
+      "source": "【第三章　ふたりとの思い出】",
+      "kind": "text",
+      "target": "第三章　與兩人的回憶",
+      "anchor": "tn3_2",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 14,
+          "items": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 14,
+              "source_text": "【第三章　ふたりとの思い出】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "4a5e88ff29b2cfe4b09d88c61f1c3ccdbaf063e936f65bd37b53d9fa3fe0491f",
+          "placements": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 10,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "6fdaf2a95d61a4228d3017838e1b308f36dbce0811f31c1858ec960693ae5b10"
+      }
+    },
+    {
+      "index": 3,
+      "source": "【第四章　暴かれた夜這い】",
+      "kind": "text",
+      "target": "第四章　被大幹後的夜爬",
+      "anchor": "tn3_3",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 13,
+          "items": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 13,
+              "source_text": "【第四章　暴かれた夜這い】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "4d790c112de2e91a22d97dbb4371a8d144573696217e5b32049c8a1abb9420f6",
+          "placements": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "adb5b2dd9961ecf28ff193cba3017fe61921b7585e987f32413a983e57a7d232"
+      }
+    },
+    {
+      "index": 4,
+      "source": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+      "kind": "text",
+      "target": "原創ＳＳ　去自然公園玩吧！",
+      "anchor": "tn3_4",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 19,
+          "items": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 19,
+              "source_text": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "ae3ee2a3551adfbe3016bdae9050f483f8559a418f77c779031c3ce56c45f48b",
+          "placements": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 13,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "3b7898eec3544e2d639d151377346e6c53923c2848b2f6e328a0027e3bd25ce2"
+      }
+    }
+  ],
+  "href": "OEBPS/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:3",
+    "backtranslation_issues": []
+  }
+}

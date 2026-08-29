@@ -18,7 +18,9 @@ from .store import (
     GlossaryOccurrenceMatcher,
     GlossaryStore,
     GlossaryTerm,
+    _is_structural_reject,
     source_matches_text,
+    split_parenthetical_source,
 )
 
 
@@ -29,6 +31,51 @@ def _text(value: object, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
+
+
+def render_nlp_annotations(lexical_evidence: dict | None) -> str:
+    """把章級 NLP 詞彙證據序列化為注入段；無資料時回空串（byte 相同退化）。
+
+    注入段含標頭與換行，由模板佔位直接拼接；空串時輸出與未開 NLP 完全一致。
+
+    **A2（2026-08-16 主上裁示）**：extractor 只吃 ``*_reviewed`` 組——
+    ``entities_reviewed`` / ``nouns_reviewed``（reviewed = manual dict ner
+    條目 surface，由 ``_load_lexical_evidence`` 拆分）；``*_noreview`` 退
+    待辦（``lexicon --side new`` 顯示），**不注入 prompt**。舊兩組形狀
+    （``entities`` / ``nouns``）向後相容照舊渲染。
+    """
+    if not isinstance(lexical_evidence, dict):
+        return ""
+    if "entities_reviewed" in lexical_evidence or "nouns_reviewed" in lexical_evidence:
+        nouns = lexical_evidence.get("nouns_reviewed") or []
+        entities = lexical_evidence.get("entities_reviewed") or []
+    else:
+        nouns = lexical_evidence.get("nouns") or []
+        entities = lexical_evidence.get("entities") or []
+    lines: list[str] = []
+    if nouns:
+        items = "、".join(
+            f"{item.get('surface')}({item.get('occurrence_count', 0)})"
+            for item in nouns
+            if isinstance(item, dict) and item.get("surface")
+        )
+        if items:
+            lines.append(f"高频名词（源文）：{items}")
+    if entities:
+        items = "、".join(
+            f"{item.get('surface')}/{item.get('label')}({item.get('occurrence_count', 0)})"
+            for item in entities
+            if isinstance(item, dict) and item.get("surface")
+        )
+        if items:
+            lines.append(f"命名实体（源文）：{items}")
+    if not lines:
+        return ""
+    return (
+        "【源文 NLP 標註（tok+pos+ner 聚合，供參考：源文名詞與實體）】\n"
+        + "\n".join(lines)
+        + "\n\n"
+    )
 
 
 @dataclass(frozen=True)
@@ -82,9 +129,21 @@ class GlossaryExtractor(Agent):
         ]
 
     def extract(
-        self, source_text: str, target_text: str, existing: list[GlossaryTerm]
+        self,
+        source_text: str,
+        target_text: str,
+        existing: list[GlossaryTerm],
+        *,
+        nlp_annotations: str | None = None,
+        style: str = "",
     ) -> list[GlossaryTerm]:
-        """从一组原译文中抽取有效术语，并清洗模型返回的字段类型。"""
+        """从一组原译文中抽取有效术语，并清洗模型返回的字段类型。
+
+        ``nlp_annotations`` 為已序列化的源文 NLP 注入段（prepare --nlp 產出）；
+        None 或空串時輸出與未開 NLP 完全一致。
+        ``style`` 為书级风格简报（含分级/语域/角色表），供把握全书称呼习惯；
+        空串時不注入，向后兼容旧调用方。
+        """
         system = prompts.render("glossary_extractor_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "glossary_extractor_user",
@@ -93,13 +152,31 @@ class GlossaryExtractor(Agent):
             glossary=prompts.render_glossary(existing),
             source=source_text,
             target=target_text,
+            nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入，避免高頻名詞誘餌炸量；NLP 改由用戶手動 review tokenizer
+            style=style,
         )
-        raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
+        raw = self._ask_json(system, user, tier="cheap", key="terms", default=[])
         terms: list[GlossaryTerm] = []
         for d in self.dict_items(raw):
             source = _text(d.get("source"))
             target = _text(d.get("target"))
+            # A（08-26-glossary-parenthetical-cleanup）：source 形如 `xxx(yyy)` 先拆，
+            # 內層 xxx 須命中源文（mapping source first），否則不拆。outer 可補空 target。
+            _split = split_parenthetical_source(source, source_text)
+            if _split is not None:
+                source, _outer = _split
+                if not target:
+                    target = _outer
             if not source or not target:
+                continue
+            # R2 結構性拒收：整句 / 超長 source 直接丟棄，不進 deterministic 驗證。
+            if _is_structural_reject(source):
+                continue
+            # deterministic 驗證：source 必須命中源文、target 必須命中譯文，
+            # 防止模型憑空捏造術語污染 glossary SSOT；未命中直接 reject。
+            if not source_matches_text(source, source_text):
+                continue
+            if not source_matches_text(target, target_text):
                 continue
             raw_aliases = d.get("aliases")
             aliases = raw_aliases if isinstance(raw_aliases, list) else []
@@ -109,10 +186,14 @@ class GlossaryExtractor(Agent):
                     source=source,
                     target=target,
                     reading=_text(d.get("reading")),
-                    type=_text(d.get("type"), "术语"),
+                    # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
+                    # 值過白名單由 validate_term_claim 歸一化。type_secondary 直接讀。
+                    type=_text(d.get("type_primary")) or _text(d.get("type")) or "TERM",
+                    type_secondary=_text(d.get("type_secondary")),
                     gender="" if gender == "未知" else gender,
                     aliases=[alias for a in aliases if (alias := _text(a))],
                     note=_text(d.get("note")),
+                    provenance="auto",
                 )
             )
         return terms
@@ -177,7 +258,7 @@ class GlossaryExtractor(Agent):
             tgt=self.tgt,
             candidates_json=json.dumps(candidates, ensure_ascii=False, indent=2),
         )
-        raw = self._ask_json(system, user, tier="fast", key="terms", default=[])
+        raw = self._ask_json(system, user, tier="cheap", key="terms", default=[])
         resolved = {
             source: target
             for item in self.dict_items(raw)
@@ -208,6 +289,8 @@ class GlossaryExtractor(Agent):
         history: Iterable[TranslatedSegmentEvidence] = (),
         before: tuple[int, int] | None = None,
         source_corpus: str | None = None,
+        nlp_annotations: str | None = None,
+        style: str = "",
     ) -> dict[str, int]:
         """抽取术语并入库；新术语优先沿用其首次历史译法。
 
@@ -217,6 +300,10 @@ class GlossaryExtractor(Agent):
 
         传入 ``source_corpus`` 时，抽取提示词只注入在全书源文中累计出现至少
         两次的既有术语。低频术语仍保留在数据库中，只是不再反复占用抽取上下文。
+
+        ``nlp_annotations`` 為源文 NLP 注入段（prepare --nlp 產出），
+        穿透給 ``extract``；None 時不注入。
+        ``style`` 為书级风格简报，穿透給 ``extract``；空串時不注入。
         """
         all_existing = store.all_terms()
         existing = (
@@ -224,7 +311,16 @@ class GlossaryExtractor(Agent):
             if source_corpus is not None
             else all_existing
         )
-        terms = self.extract(source_text, target_text, existing)
+        # 只注入本批源文命中的既有术语：与 translator 的章级裁剪同机制，
+        # 避免全量表（可 >100k 字元）随书增长主导每次抽取请求的 prompt。
+        existing = GlossaryStore.terms_in(existing, source_text)
+        terms = self.extract(
+            source_text,
+            target_text,
+            existing,
+            nlp_annotations="",  # R4v2：停用 NLP 注入（見 extract()）
+            style=style,
+        )
         occurrences = (
             self._first_occurrences(terms, store, history, before) if before is not None else {}
         )
@@ -240,6 +336,15 @@ class GlossaryExtractor(Agent):
         for t in terms:
             evidence = occurrences.get(t.source)
             t.first_chapter = evidence.chapter if evidence is not None else chapter
+            try:
+                t = store.validate_term_claim(
+                    t,
+                    writer="extractor",
+                    expected_source=t.source,
+                    source_evidence=source_text,
+                )
+            except ValueError:
+                continue
             result = store.upsert_term(t, chapter=chapter)
             summary[result] = summary.get(result, 0) + 1
         return summary

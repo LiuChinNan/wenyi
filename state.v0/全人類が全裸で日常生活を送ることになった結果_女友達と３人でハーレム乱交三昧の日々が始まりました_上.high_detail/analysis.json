@@ -1,0 +1,130 @@
+{
+  "content_rating": "R-18+",
+  "genre": "都市奇幻／後宮戀愛喜劇／日常系",
+  "tone": "輕鬆日常帶微喜劇，兼具社會觀察與細膩感官描寫",
+  "style_guide": "",
+  "narration": "第一人稱限知視角，現在時與過去時交錯（場景用現在/過動，背景用過去）",
+  "narrative_technique": {
+    "point_of_view": "第一人稱男性主敘",
+    "focalization": "male close focalization with occasional shifts to female interiority during tactile exchange",
+    "narrative_distance": "very close (scene), moderate (expository)",
+    "scene_vs_summary": "明確區分：宏觀設定與社會反應採壓縮摘要，室內互動與性徵接觸採高解析度場景戲劇化",
+    "sensory_detail": "tactile, thermal, visual, auditory, proprioceptive",
+    "diction": "現代口語為主，夾雜政令與學術用語；性描寫採具象生理詞彙與委婉語並行",
+    "sentence_rhythm": "長短句交錯，對話明快，內心獨白流暢，性場景多用短句與疊詞模擬呼吸節奏",
+    "interiority": "high",
+    "beats": "action → sensation → appraisal → reaction"
+  },
+  "pacing": "段落密度中等；說明段較長且連貫，互動段多斷句與對話交替；性場景節奏由緩漸急，依賴句號與省略號控制停頓與張力。",
+  "register": "當代口語為主（文白夾雜度低），政令/電視廣播採標準書面語，私空間對話採親暱口語；整體偏向台灣輕小說/R-18出版慣用語域。",
+  "dialogue_style": "男性敘事者用語直接略帶自嘲；柊木使用「あたし／えへへ／すっごく」等柔和帶點輕佻的口吻；与野使用「アタシ／いーって／オメーら」等直率活潑、略帶男子氣概的語調。稱呼習慣：敘事者以姓氏＋さん或名字呼稱，性場景轉為親暱/省略稱呼。",
+  "rhetoric": "隱喻密度中等，核心以「吞噬／分解」隱喻社會規範的崩解；心理描寫採「感官觸發→認知評估→情緒反應」的認知語言學路徑；善用對比（社會尷尬 vs 身體真實）、擬聲詞（びゅる、ちゅっ）強化身體寫實感。",
+  "characters": [
+    {
+      "source": "波多江（俺）",
+      "reading": "はたえ",
+      "target": "波多江",
+      "gender": "男",
+      "sexual_excitation_cues": "visual, tactile, thermal, auditory, proprioceptive, social, contextual",
+      "sexual_inhibition_cues": "social, contextual, thermal, cognitive, spatial",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "Low in public; emerges as casual curiosity/physical readiness during private proximity.",
+        "responsive_desire": "High; triggered by tactile contact, situational normality of nudity, and partner's verbal/physical encouragement.",
+        "objects_of_desire": "女性夥伴（柊木、与野）的身體曲線與觸感，以及自身生理反應的具象化",
+        "desire_cues": "visual, tactile, thermal, auditory, relational, contextual, cognitive",
+        "subjective_sexual_arousal": "以「気持ちいい／熱い／硬い」等主觀感受與輕微羞恥交織，透過呼吸停頓與省略號呈現",
+        "physiological_sexual_arousal": "半勃起→全勃起→顫動／發燙／精液射出，以動態比喻（びくんびくんと震える、溶けそう）獨立於意識描寫"
+      },
+      "note": "自稱「俺」，語氣從容、觀察型略帶自嘲；對話句式簡潔，性場景中會以省略號與短促感嘆詞表現生理反應的直觀性。"
+    },
+    {
+      "source": "柊木さん",
+      "reading": "ひいらぎ",
+      "target": "柊木",
+      "gender": "女",
+      "sexual_excitation_cues": "tactile, visual, thermal, auditory, relational, cognitive",
+      "sexual_inhibition_cues": "social, contextual, spatial",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "Moderate; manifests as affectionate curiosity and gentle teasing even without immediate stimulation.",
+        "responsive_desire": "High; quickly escalates through prolonged tactile engagement and vocal affirmation.",
+        "objects_of_desire": "男性生理特徵（硬度、熱度、動態反應）與伴侶的回應聲息",
+        "desire_cues": "tactile, thermal, auditory, relational, cognitive, contextual",
+        "subjective_sexual_arousal": "以愛憐與觀察者的愉悅為主，語氣輕柔帶笑，享受主導節奏的掌控感",
+        "physiological_sexual_arousal": "指尖溫度、掌心包覆力度、唇舌貼合的濕潤感與呼吸同步性"
+      },
+      "note": "自稱「あたし／あたい」，口癖「えへへ／すっごく／ねえ」，語調溫柔帶點輕佻與知性氣息；敬語使用隨意，親密時轉為貼近的語氣詞。"
+    },
+    {
+      "source": "与野",
+      "reading": "よの",
+      "target": "与野",
+      "gender": "女",
+      "sexual_excitation_cues": "auditory, tactile, visual, thermal, social, contextual",
+      "sexual_inhibition_cues": "social, contextual, cognitive, spatial",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "Low in this excerpt; primarily action-oriented and domestic.",
+        "responsive_desire": "Emerges through sudden interruption and situational awareness; potential for assertive/physical expression.",
+        "objects_of_desire": "伴侶互動的真實感與打破常規的即興反應",
+        "desire_cues": "auditory, visual, contextual, social, relational",
+        "subjective_sexual_arousal": "直接、明快，以驚呼與直率質問掩飾初見的尷尬或躍動感",
+        "physiological_sexual_arousal": "未詳述，但暗示於突然介入的動態與空間緊張感中"
+      },
+      "note": "自稱「アタシ」，口癖「いーって／オメーら／うおっ」，語調直率活潑、略帶男子氣概與行動派特質；對話節奏快，常用命令形與語氣詞強調主動性。"
+    },
+    {
+      "source": "大海渡幸代",
+      "reading": "おおみやわつゆきよ",
+      "target": "大海渡幸代",
+      "gender": "女",
+      "sexual_excitation_cues": "visual, thermal, contextual",
+      "sexual_inhibition_cues": "social, contextual, spatial, cognitive",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "Minimal; professional demeanor dominates.",
+        "responsive_desire": "Triggered by academic/analytical context rather than interpersonal intimacy in this excerpt.",
+        "objects_of_desire": "研究對象與社會常態的重建",
+        "desire_cues": "visual, contextual, cognitive, status",
+        "subjective_sexual_arousal": "以理性與從容掩飾公共場合的裸露感，維持學術權威形象",
+        "physiological_sexual_arousal": "未著墨，側重姿態端正與肢體語言的克制"
+      },
+      "note": "自稱「私」，語調標準書面語夾雜學術術語，鏡頭前保持冷靜與專業感；對比私人空間的親暱語氣，凸顯公領域與私領域的敘事張力。"
+    }
+  ],
+  "terms": [
+    {
+      "source": "服食ウイルス",
+      "reading": "ふくしょくウイルス",
+      "target": "服食病毒",
+      "type": "術語/核心設定",
+      "note": "字面義為「吞噬衣物的病毒」，台灣譯法保留「服食」維持輕小說設定感，避免過度學術化。"
+    },
+    {
+      "source": "公然わいせつ罪",
+      "reading": "こうぜんわいせつざい",
+      "target": "公然猥褻罪",
+      "type": "法律術語",
+      "note": "台灣法務部標準譯名，政令與社會規範段落統一使用。"
+    },
+    {
+      "source": "秦嘉山大学",
+      "reading": "はたかやまだいがく",
+      "target": "秦嘉山大學",
+      "type": "組織/地名",
+      "note": "虛構學府名稱，首現可標音「哈塔凱山」或維持漢字譯法；建議採「秦嘉山大學」符合台灣高校命名習慣。"
+    },
+    {
+      "source": "波多江",
+      "reading": "はたえ",
+      "target": "波多江",
+      "type": "人名",
+      "note": "男主姓氏，第一人稱敘事者，台灣譯名保留漢字原味。"
+    },
+    {
+      "source": "全裸生活",
+      "reading": "ぜんらせいかつ",
+      "target": "全裸生活",
+      "type": "核心設定/標題",
+      "note": "貫穿全書的基礎情境詞，譯法簡明，不額外加註。"
+    }
+  ],
+  "book_synopsis": "本作以「衣物分解病毒」廢除公然猥褻罪為世界觀樞紐，全裸從異常重編為社會常態。主角波多江秀一於公共忍耐與私域摩擦間，完成「性愛即生活基建」的認知重設；柊木的溫柔迂迴與與野的直率主動，於同居壓縮場域中由慾望錯位收斂為「輪替共享」的性默契。大海渡幸代之標準書面語與私密口語反差，精準映射公私領域的表演張力。全書主線不追求單一摯愛或衣物復甦，而是將三人組的多角親密儀式化，確立無界線互動的穩態。關鍵伏筆繫於學期初遇的外籍生搭訕與隱性夜這軌跡，將於信任試煉中揭示關係重構的邏輯閉環。整體基調屬輕喜劇包裹的社會學實驗，以「感官觸發→認知評估→情緒反應」的認知語言學路徑驅動敘事，句讀節奏嚴格對應生理張力。譯者須鎖定「規範崩解→邊界遊走→親密常態化」的邏輯鏈，維持角色語域之公私對稱與性場景之停頓控制，避免將初期界線測試誤判為長期情感衝突。"
+}

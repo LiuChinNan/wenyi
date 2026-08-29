@@ -1,0 +1,229 @@
+[
+  {
+    "issue_id": "r1-review-00001",
+    "chapter": 2,
+    "index": 32,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00002",
+    "chapter": 2,
+    "index": 71,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00003",
+    "chapter": 2,
+    "index": 119,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00018",
+    "chapter": 3,
+    "index": 1,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00019",
+    "chapter": 3,
+    "index": 36,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00020",
+    "chapter": 3,
+    "index": 45,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00021",
+    "chapter": 3,
+    "index": 78,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00038",
+    "chapter": 4,
+    "index": 31,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00039",
+    "chapter": 4,
+    "index": 74,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00066",
+    "chapter": 5,
+    "index": 326,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00067",
+    "chapter": 5,
+    "index": 337,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00068",
+    "chapter": 5,
+    "index": 348,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00069",
+    "chapter": 5,
+    "index": 369,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00070",
+    "chapter": 5,
+    "index": 372,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00071",
+    "chapter": 5,
+    "index": 374,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00072",
+    "chapter": 5,
+    "index": 383,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00073",
+    "chapter": 5,
+    "index": 384,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00074",
+    "chapter": 5,
+    "index": 385,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00075",
+    "chapter": 5,
+    "index": 387,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00076",
+    "chapter": 5,
+    "index": 391,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00077",
+    "chapter": 5,
+    "index": 393,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00078",
+    "chapter": 5,
+    "index": 398,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00079",
+    "chapter": 5,
+    "index": 399,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00080",
+    "chapter": 5,
+    "index": 401,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00081",
+    "chapter": 5,
+    "index": 413,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00095",
+    "chapter": 6,
+    "index": 350,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00096",
+    "chapter": 6,
+    "index": 356,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00097",
+    "chapter": 6,
+    "index": 386,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00107",
+    "chapter": 7,
+    "index": 0,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00108",
+    "chapter": 7,
+    "index": 48,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00109",
+    "chapter": 7,
+    "index": 102,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_ids": [
+      "r1-review-00088"
+    ],
+    "chapter": 6,
+    "index": 18,
+    "segment_ref": "ch6:text18:seg18",
+    "status": "failed",
+    "reason": "malformed_json"
+  }
+]

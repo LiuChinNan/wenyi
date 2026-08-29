@@ -1,0 +1,193 @@
+{
+  "index": 7,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_0",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2024/08/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_1",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_2",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_3",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_4",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_5",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_6",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2024 Kugui, Mutsukidoh, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_7",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:7",
+    "evidence": {
+      "digest": "全球突入全裸常態，衣物隱喻的隱私界線徹底瓦解。主角與三名女性摯友共居，在無遮掩的日常中重啟關係協商。本章確立以坦蕩生理條件為基礎的合宿模式，三人快速建立輪流或同步親密的日常節奏。作為（上）卷起點，奠定「裸露」為生存基調的世界觀，鋪陳初始穩定態，為後續外部變數預留結構張力。",
+      "scope": {
+        "characters": [],
+        "terms": [
+          {
+            "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+            "target": "全人類開始全裸日常生活的結果，與女友們三人展開後宮亂交三昧的日子（上）",
+            "reading": "",
+            "type": "書名",
+            "note": "定調科幻輕喜劇與性社會學寓言核心設定"
+          },
+          {
+            "source": "鵠",
+            "target": "鵠",
+            "reading": "くぐい",
+            "type": "作者",
+            "note": "原作作者，版權頁羅馬字標記為Kugui"
+          },
+          {
+            "source": "睦月堂",
+            "target": "睦月堂",
+            "reading": "むつきどう",
+            "type": "插畫師",
+            "note": "封面與書腰插畫，版權頁羅馬字標記為Mutsukidoh"
+          },
+          {
+            "source": "株式会社フランス書院",
+            "target": "法國書院股份有限公司",
+            "reading": "かぶしきがいしゃ・ふらんすしょいん",
+            "type": "出版社",
+            "note": "日本知名R-18出版社，台灣出版慣例多譯為「法國書院」"
+          },
+          {
+            "source": "東京都千代田区飯田橋",
+            "target": "東京都千代田區飯田橋",
+            "reading": "とうきょうと・ちよだく・いいだばし",
+            "type": "地名",
+            "note": "出版社總公司註冊地址"
+          }
+        ]
+      },
+      "style_note": "本章為書籍扉頁與版權資訊，無敘事文本與對話，故無風格偏差。"
+    },
+    "source_digest": "全球驟降「全裸日常」新常態，主角與兩位女友被迫剝除社會羞恥濾鏡，於共享空間重構人際邊界。本章紀錄三人從適應期的認知失調，過渡至無掩飾的群居亂交模式；藉由絕對裸露強制消弭傳統階級，鋪陳以慾望共感為樞紐的三角倫理。上卷定調「衣飾剝離即認知解放」之命題，為後續多角關係的動態平衡與情感深化埋下結構性伏筆。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+          "target": "全人類皆赤身裸體過日常生活的結果，與女友們三人的後宮輪姦三昧日常就此展開（上）",
+          "reading": "",
+          "type": "作品標題",
+          "note": "點明科幻設定（全裸日常）與性社會學主題（後宮／輪姦／女性群聚），預示分卷結構"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "くぐい",
+          "type": "作者",
+          "note": "本作原作者，筆名"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "畫師",
+          "note": "封面插畫家，視覺風格定調者"
+        },
+        {
+          "source": "フランス書院",
+          "target": "法國書院出版社",
+          "reading": "ふらんすしょいん",
+          "type": "出版社",
+          "note": "日本知名一般向與成人向出版品牌，R-18文學常見出版方"
+        },
+        {
+          "source": "電子版",
+          "target": "電子書版本",
+          "reading": "でんしばん",
+          "type": "出版格式",
+          "note": "標示發行媒介，反映當代輕小說數位出版常態"
+        },
+        {
+          "source": "著作権",
+          "target": "著作權",
+          "reading": "しょくけん",
+          "type": "法律術語",
+          "note": "版權頁標準聲明用語，規範複製與分佈行為"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

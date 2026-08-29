@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 import os
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from trans_novel.llm.json_parser import parse_json_loose, parse_json_result
@@ -49,6 +51,14 @@ class TestResolveTier(unittest.TestCase):
         self.assertIs(resolve_tier(tiers3, "cheap"), strong)
         # 未知档 → 落 strong
         self.assertIs(resolve_tier(tiers, "unknown"), strong)
+
+    def test_next_tier_below(self):
+        from trans_novel.llm.tiers import next_tier_below
+
+        self.assertEqual(next_tier_below("strong"), "cheap")
+        self.assertEqual(next_tier_below("cheap"), "fast")
+        self.assertEqual(next_tier_below("fast"), "fast")  # 到底则停
+        self.assertEqual(next_tier_below("unknown"), "cheap")  # 未知档视同 strong
 
 
 class TestFakeClient(unittest.TestCase):
@@ -286,6 +296,11 @@ class TestProviderRequestKwargs(unittest.TestCase):
             self.messages,
             reasoning_style="openrouter",
         )
+        qwen = build_request_kwargs(
+            tier,
+            self.messages,
+            reasoning_style="qwen",
+        )
 
         self.assertEqual(deepseek["reasoning_effort"], "medium")
         self.assertEqual(
@@ -304,6 +319,10 @@ class TestProviderRequestKwargs(unittest.TestCase):
                 "reasoning": {"effort": "medium"},
                 "thinking": {"budget": 8192},
             },
+        )
+        self.assertEqual(
+            qwen["extra_body"]["chat_template_kwargs"],
+            {"enable_thinking": True, "reasoning_effort": "medium"},
         )
 
     def test_generic_compatible_endpoint_explicitly_disables_reasoning(self):
@@ -341,6 +360,14 @@ class TestProviderRequestKwargs(unittest.TestCase):
                 reasoning_style="openrouter",
             )["extra_body"],
             {"reasoning": {"enabled": False}},
+        )
+        self.assertEqual(
+            build_request_kwargs(
+                tier,
+                self.messages,
+                reasoning_style="qwen",
+            )["extra_body"],
+            {"chat_template_kwargs": {"enable_thinking": False}},
         )
 
     def test_generic_compatible_endpoint_can_only_use_raw_overrides(self):
@@ -467,6 +494,674 @@ class TestProviderFactory(unittest.TestCase):
         self.assertEqual(compatible.reasoning_style, "deepseek")
         self.assertEqual(ollama.reasoning_style, "openai")
         self.assertEqual(vllm.reasoning_style, "openrouter")
+
+
+class TestOutputTruncationDetection(unittest.TestCase):
+    """截断检测：finish_reason=length → 抛 OutputTruncationError + 事件，不进 json 解析。"""
+
+    def _client(self, cfg_max_tokens=None):
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleClient,
+        )
+
+        llm = {
+            "provider": "openai-compatible",
+            "base_url": "https://example.test/v1",
+            "tiers": {"strong": {"model": "m"}},
+        }
+        if cfg_max_tokens is not None:
+            llm["max_tokens"] = cfg_max_tokens
+        cfg = Config.from_dict({"llm": llm})
+        return OpenAICompatibleClient(cfg.llm)
+
+    def _fake_response(
+        self,
+        finish_reason="length",
+        completion_tokens=8192,
+        content='{"a": 1}',
+        reasoning="",
+    ):
+        usage = SimpleNamespace(
+            prompt_tokens=100,
+            completion_tokens=completion_tokens,
+            total_tokens=100 + completion_tokens,
+        )
+        choice = SimpleNamespace(
+            finish_reason=finish_reason,
+            message=SimpleNamespace(content=content, reasoning=reasoning),
+        )
+        return SimpleNamespace(choices=[choice], usage=usage)
+
+    def _fake_sdk(self, response):
+        class _Completions:
+            def create(self, **kwargs):
+                return response
+
+        return SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
+
+    def test_truncated_raises_and_emits_event_and_skips_json_repair(self):
+        from trans_novel.llm.errors import OutputTruncationError
+
+        client = self._client()
+        events = []
+        client.set_event_sink(lambda event, **data: events.append((event, data)))
+        fake_sdk = self._fake_sdk(self._fake_response())
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with patch(
+                "trans_novel.llm.base.parse_json_loose",
+                side_effect=AssertionError("截断应在 json 解析前被拦截"),
+            ):
+                with self.assertRaises(OutputTruncationError) as ctx:
+                    client.complete_json(
+                        [{"role": "user", "content": "x"}],
+                        tier="strong",
+                        stage="Polisher",
+                    )
+
+        self.assertEqual(ctx.exception.reason, "output_truncated")
+        self.assertEqual(ctx.exception.completion_tokens, 8192)
+        self.assertIn("max_tokens", str(ctx.exception))
+        self.assertIn("output_truncated", str(ctx.exception))
+        self.assertTrue(
+            any(event == "llm_truncated" for event, _ in events),
+            "截断时应发出 llm_truncated 事件",
+        )
+        truncated = next(data for event, data in events if event == "llm_truncated")
+        self.assertEqual(truncated["stage"], "Polisher")
+        self.assertEqual(truncated["tier"], "strong")
+        self.assertEqual(truncated["finish_reason"], "length")
+        self.assertEqual(truncated["completion_tokens"], 8192)
+
+    def test_truncation_is_not_retried(self):
+        from trans_novel.llm.errors import OutputTruncationError
+
+        client = self._client()
+        fake_sdk = self._fake_sdk(self._fake_response())
+        calls = {"n": 0}
+        original_create = fake_sdk.chat.completions.create
+
+        def counting_create(**kwargs):
+            calls["n"] += 1
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = counting_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with self.assertRaises(OutputTruncationError):
+                client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(calls["n"], 1, "截断是配置问题，不应重试")
+
+    def test_non_truncated_returns_content(self):
+        client = self._client()
+        fake_sdk = self._fake_sdk(self._fake_response(finish_reason="stop"))
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, '{"a": 1}')
+
+    def test_max_tokens_falls_back_to_global_default(self):
+        client = self._client(cfg_max_tokens=100000)
+        captured = {}
+        response = self._fake_response(finish_reason="stop")
+        fake_sdk = self._fake_sdk(response)
+        original_create = fake_sdk.chat.completions.create
+
+        def capturing_create(**kwargs):
+            captured.update(kwargs)
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = capturing_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(captured["max_tokens"], 100000)
+
+    def test_explicit_max_tokens_takes_priority_over_global(self):
+        client = self._client(cfg_max_tokens=100000)
+        captured = {}
+        response = self._fake_response(finish_reason="stop")
+        fake_sdk = self._fake_sdk(response)
+        original_create = fake_sdk.chat.completions.create
+
+        def capturing_create(**kwargs):
+            captured.update(kwargs)
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = capturing_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            client.complete(
+                [{"role": "user", "content": "x"}],
+                max_tokens=100,
+            )
+
+        self.assertEqual(captured["max_tokens"], 100)
+
+
+class TestEmptyContentDetection(unittest.TestCase):
+    """空响应侦测：finish_reason=stop 且 content=\"\" 但 reasoning>0 → 抛 EmptyContentError。"""
+
+    def _client(self, cfg_max_tokens=None):
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleClient,
+        )
+
+        llm = {
+            "provider": "openai-compatible",
+            "base_url": "https://example.test/v1",
+            "tiers": {"strong": {"model": "m"}},
+        }
+        if cfg_max_tokens is not None:
+            llm["max_tokens"] = cfg_max_tokens
+        cfg = Config.from_dict({"llm": llm})
+        return OpenAICompatibleClient(cfg.llm)
+
+    def _fake_response(self, finish_reason="stop", content="", reasoning=""):
+        usage = SimpleNamespace(
+            prompt_tokens=100,
+            completion_tokens=500,
+            total_tokens=600,
+        )
+        choice = SimpleNamespace(
+            finish_reason=finish_reason,
+            message=SimpleNamespace(content=content, reasoning=reasoning),
+        )
+        return SimpleNamespace(choices=[choice], usage=usage)
+
+    def _fake_sdk(self, response):
+        class _Completions:
+            def create(self, **kwargs):
+                return response
+
+        return SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
+
+    def test_empty_content_with_reasoning_raises_and_not_retried(self):
+        from trans_novel.llm.errors import EmptyContentError
+
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content="", reasoning="思考了很多")
+        )
+        calls = {"n": 0}
+        original_create = fake_sdk.chat.completions.create
+
+        def counting_create(**kwargs):
+            calls["n"] += 1
+            return original_create(**kwargs)
+
+        fake_sdk.chat.completions.create = counting_create
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            with self.assertRaises(EmptyContentError) as ctx:
+                client.complete([{"role": "user", "content": "x"}])
+
+        self.assertEqual(ctx.exception.reason, "empty_content")
+        self.assertEqual(ctx.exception.reasoning_len, len("思考了很多"))
+        self.assertEqual(calls["n"], 1, "空响应不触发 tenacity 重试")
+
+    def test_empty_content_without_reasoning_returns_empty(self):
+        # content 空且 reasoning 也空 → 不拦，维持原行为（返回空串）。
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content="", reasoning="")
+        )
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, "")
+
+    def test_non_empty_content_with_reasoning_returns_content(self):
+        # 正常路径：content 非空（即使有 reasoning）不受影响。
+        client = self._client()
+        fake_sdk = self._fake_sdk(
+            self._fake_response(finish_reason="stop", content='{"a": 1}', reasoning="思考")
+        )
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            result = client.complete([{"role": "user", "content": "x"}])
+        self.assertEqual(result, '{"a": 1}')
+
+
+class TestSamplingConfigPassthrough(unittest.TestCase):
+    """採樣參數透傳：config 解析 + 請求 payload 路由 + 家族門禁。"""
+
+    messages = [{"role": "user", "content": "x"}]
+
+    # ── config 解析 ───────────────────────────────────────────────────────
+    def test_valid_sampling_passes_for_compatible(self):
+        from trans_novel.config import Config
+
+        cfg = Config.from_dict(
+            {
+                "llm": {
+                    "provider": "openai-compatible",
+                    "base_url": "https://example.test/v1",
+                    "sampling": {
+                        "temperature": 1.0,
+                        "top_p": 0.95,
+                        "top_k": 20,
+                        "min_p": 0.0,
+                        "presence_penalty": 0.0,
+                        "repetition_penalty": 1.0,
+                    },
+                    "tiers": {"strong": {"model": "m"}},
+                }
+            }
+        )
+        self.assertEqual(cfg.llm.sampling.temperature, 1.0)
+        self.assertEqual(cfg.llm.sampling.top_k, 20)
+
+    def test_out_of_range_temperature_raises(self):
+        from trans_novel.config import Config
+
+        with self.assertRaises(ValueError):
+            Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "openai-compatible",
+                        "base_url": "https://example.test/v1",
+                        "sampling": {"temperature": 3.0},
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+
+    def test_non_finite_sampling_values_raise(self):
+        from trans_novel.config import Config
+
+        for value in (float("nan"), float("inf")):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                Config.from_dict(
+                    {
+                        "llm": {
+                            "provider": "openai-compatible",
+                            "base_url": "https://example.test/v1",
+                            "sampling": {"repetition_penalty": value},
+                            "tiers": {"strong": {"model": "m"}},
+                        }
+                    }
+                )
+
+    def test_unknown_sampling_key_raises(self):
+        from trans_novel.config import Config
+
+        with self.assertRaises(ValueError):
+            Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "openai-compatible",
+                        "base_url": "https://example.test/v1",
+                        "sampling": {"nucleus": 0.5},
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+
+    def test_non_compatible_extended_key_raises(self):
+        from trans_novel.config import Config
+
+        with self.assertRaises(ValueError):
+            Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "deepseek",
+                        "sampling": {"top_k": 20},
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+
+    def test_underscore_compatible_provider_allows_extended_key(self):
+        # factory 也接受 openai_compatible，家族门禁必须使用同一规范化语义。
+        from trans_novel.config import Config
+
+        cfg = Config.from_dict(
+            {
+                "llm": {
+                    "provider": "openai_compatible",
+                    "base_url": "https://example.test/v1",
+                    "sampling": {"top_k": 20},
+                    "tiers": {"strong": {"model": "m"}},
+                }
+            }
+        )
+        self.assertEqual(cfg.llm.sampling.top_k, 20)
+
+    def test_non_compatible_chat_template_raises(self):
+        from trans_novel.config import Config
+
+        with self.assertRaises(ValueError):
+            Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "openai",
+                        "chat_template": "x.jinja",
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+
+    def test_chat_template_missing_file_raises(self):
+        from trans_novel.config import Config
+
+        with self.assertRaises(ValueError):
+            Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "openai-compatible",
+                        "base_url": "https://example.test/v1",
+                        "chat_template": "/nonexistent/path.jinja",
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+
+    def test_chat_template_file_loaded(self):
+        import os
+        import tempfile
+
+        from trans_novel.config import Config
+
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.jinja")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{{ messages }}")
+            cfg = Config.from_dict(
+                {
+                    "llm": {
+                        "provider": "openai-compatible",
+                        "base_url": "https://example.test/v1",
+                        "chat_template": p,
+                        "tiers": {"strong": {"model": "m"}},
+                    }
+                }
+            )
+            self.assertEqual(cfg.llm.chat_template_content, "{{ messages }}")
+
+    def test_tier_options_sampling_extracted(self):
+        from trans_novel.config import Config
+
+        cfg = Config.from_dict(
+            {
+                "llm": {
+                    "provider": "openai-compatible",
+                    "base_url": "https://example.test/v1",
+                    "tiers": {
+                        "strong": {
+                            "model": "m",
+                            "options": {"sampling": {"temperature": 0.7, "top_k": 20}},
+                        }
+                    },
+                }
+            }
+        )
+        self.assertEqual(cfg.llm.tiers["strong"].sampling.temperature, 0.7)
+        self.assertEqual(cfg.llm.tiers["strong"].sampling.top_k, 20)
+        # sampling 已从 options 抽取，不污染 provider 专属 options
+        self.assertNotIn("sampling", cfg.llm.tiers["strong"].options)
+
+    # ── 請求 payload 路由 ─────────────────────────────────────────────────
+    def _compatible_tier(self, **opts):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleTierOptions,
+        )
+
+        return ResolvedTier(
+            model="m",
+            options=OpenAICompatibleTierOptions(thinking=False, **opts),
+        )
+
+    def test_global_sampling_routes_top_level_and_extra_body(self):
+        from trans_novel.config import SamplingConfig
+        from trans_novel.llm.providers.openai_compatible import build_request_kwargs
+
+        kwargs = build_request_kwargs(
+            self._compatible_tier(),
+            self.messages,
+            global_sampling=SamplingConfig(
+                temperature=1.0,
+                top_p=0.95,
+                top_k=20,
+                min_p=0.0,
+                presence_penalty=0.0,
+                repetition_penalty=1.0,
+            ),
+        )
+        self.assertEqual(kwargs["temperature"], 1.0)
+        self.assertEqual(kwargs["top_p"], 0.95)
+        self.assertEqual(kwargs["presence_penalty"], 0.0)
+        self.assertEqual(kwargs["extra_body"]["top_k"], 20)
+        self.assertEqual(kwargs["extra_body"]["min_p"], 0.0)
+        self.assertEqual(kwargs["extra_body"]["repetition_penalty"], 1.0)
+
+    def test_tier_sampling_overrides_global(self):
+        from trans_novel.config import SamplingConfig
+        from trans_novel.llm.providers.openai_compatible import build_request_kwargs
+
+        kwargs = build_request_kwargs(
+            self._compatible_tier(),
+            self.messages,
+            global_sampling=SamplingConfig(temperature=1.0, top_p=0.95),
+            tier_sampling=SamplingConfig(temperature=0.7, top_k=10),
+        )
+        self.assertEqual(kwargs["temperature"], 0.7)  # 覆盖
+        self.assertEqual(kwargs["top_p"], 0.95)  # 来自全域
+        self.assertEqual(kwargs["extra_body"]["top_k"], 10)
+
+    def test_no_sampling_fields_when_unconfigured(self):
+        from trans_novel.llm.providers.openai_compatible import build_request_kwargs
+
+        kwargs = build_request_kwargs(self._compatible_tier(), self.messages)
+        for key in (
+            "temperature",
+            "top_p",
+            "presence_penalty",
+            "frequency_penalty",
+            "top_k",
+            "min_p",
+            "repetition_penalty",
+        ):
+            self.assertNotIn(key, kwargs)
+            self.assertNotIn(key, kwargs.get("extra_body", {}))
+
+    def test_chat_template_content_routes_to_extra_body(self):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleTierOptions,
+            build_request_kwargs,
+        )
+
+        tier = ResolvedTier(
+            model="m",
+            options=OpenAICompatibleTierOptions(thinking=True, reasoning_effort="high"),
+        )
+        kwargs = build_request_kwargs(
+            tier,
+            self.messages,
+            chat_template_content="{{ messages }}",
+            reasoning_style="qwen",
+        )
+        self.assertEqual(kwargs["extra_body"]["chat_template"], "{{ messages }}")
+        # 與 chat_template_kwargs（思考方言）並存
+        self.assertIn("chat_template_kwargs", kwargs["extra_body"])
+
+    def test_client_passes_tier_sampling_from_config(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.openai_compatible import (
+            OpenAICompatibleClient,
+        )
+
+        cfg = Config.from_dict(
+            {
+                "llm": {
+                    "provider": "openai-compatible",
+                    "base_url": "https://example.test/v1",
+                    "sampling": {"temperature": 1.0, "top_p": 0.95},
+                    "tiers": {
+                        "strong": {
+                            "model": "m",
+                            "options": {"sampling": {"temperature": 0.7, "top_k": 20}},
+                        }
+                    },
+                }
+            }
+        )
+        client = OpenAICompatibleClient(cfg.llm)
+        captured = {}
+
+        class _Completions:
+            def create(self, **kwargs):
+                captured.update(kwargs)
+                usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1, total_tokens=2)
+                choice = SimpleNamespace(
+                    finish_reason="stop",
+                    message=SimpleNamespace(content="ok", reasoning=""),
+                )
+                return SimpleNamespace(choices=[choice], usage=usage)
+
+        fake_sdk = SimpleNamespace(chat=SimpleNamespace(completions=_Completions()))
+        with patch.object(client, "_ensure_client", return_value=fake_sdk):
+            client.complete([{"role": "user", "content": "x"}], tier="strong")
+
+        self.assertEqual(captured["temperature"], 0.7)  # tier 覆盖
+        self.assertEqual(captured["top_p"], 0.95)  # 来自全域
+        self.assertEqual(captured["extra_body"]["top_k"], 20)
+
+
+class TestStructuredOutputSchema(unittest.TestCase):
+    """JSON Schema 结构化输出：provider 能力分级与透传。"""
+
+    messages = [{"role": "user", "content": "x"}]
+    schema = {
+        "type": "object",
+        "properties": {"result": {"type": "string"}},
+        "required": ["result"],
+    }
+
+    def test_vllm_supports_schema_uses_json_schema_response_format(self):
+        from trans_novel.config import LLMConfig, TierConfig
+        from trans_novel.llm.providers.vllm import VLLMClient
+
+        client = VLLMClient(
+            LLMConfig(
+                provider="vllm",
+                tiers={"strong": TierConfig(model="m")},
+            )
+        )
+        kwargs = client._build_request_kwargs(
+            client.tiers["strong"],
+            self.messages,
+            json_mode=True,
+            max_tokens=None,
+            schema=self.schema,
+            stage="Translator",
+        )
+        self.assertEqual(
+            kwargs["response_format"],
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "Translator", "schema": self.schema},
+            },
+        )
+        # json_schema 分支不发 json_object，也不改 messages。
+        self.assertNotIn("json", kwargs["messages"][0]["content"].lower())
+
+    def test_openai_supports_schema_uses_json_schema_response_format(self):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.openai import (
+            OpenAITierOptions,
+            build_request_kwargs,
+        )
+
+        tier = ResolvedTier(model="m", options=OpenAITierOptions())
+        kwargs = build_request_kwargs(
+            tier, self.messages, json_mode=True, schema=self.schema, stage="Reviewer"
+        )
+        self.assertEqual(
+            kwargs["response_format"],
+            {
+                "type": "json_schema",
+                "json_schema": {"name": "Reviewer", "schema": self.schema},
+            },
+        )
+
+    def test_deepseek_unsupported_schema_downgrades_to_json_object_with_prompt(self):
+        from trans_novel.llm.providers._openai_compatible import ResolvedTier
+        from trans_novel.llm.providers.deepseek import (
+            DeepSeekTierOptions,
+            build_request_kwargs,
+        )
+
+        tier = ResolvedTier(model="m", options=DeepSeekTierOptions(thinking=False))
+        with self.assertLogs(
+            "trans_novel.llm.providers._openai_compatible", level="WARNING"
+        ) as logs:
+            kwargs = build_request_kwargs(tier, self.messages, json_mode=True, schema=self.schema)
+        self.assertEqual(kwargs["response_format"], {"type": "json_object"})
+        # schema 摘要被注入到 system/user 指令中。
+        blob = json.dumps(self.schema, ensure_ascii=False)
+        self.assertIn(blob, kwargs["messages"][0]["content"])
+        self.assertIn("schema", kwargs["messages"][0]["content"])
+        self.assertIn("已降级", logs.output[0])
+
+    def test_no_schema_request_body_identical_regardless_of_support(self):
+        from trans_novel.llm.providers._openai_compatible import base_request_kwargs
+
+        without = base_request_kwargs("m", self.messages, json_mode=True)
+        with_support = base_request_kwargs(
+            "m",
+            self.messages,
+            json_mode=True,
+            supports_json_schema=True,
+        )
+        self.assertEqual(without, with_support)
+        self.assertEqual(
+            without,
+            {
+                "model": "m",
+                "messages": [
+                    {"role": "system", "content": "Output must be valid json."},
+                    {"role": "user", "content": "x\n\nOutput must be valid json."},
+                ],
+                "stream": False,
+                "response_format": {"type": "json_object"},
+            },
+        )
+
+    def test_fake_client_records_schema(self):
+        client = FakeClient()
+        client.complete(self.messages, tier="strong", json_mode=True, schema=self.schema)
+        self.assertEqual(client.calls[0]["schema"], self.schema)
+        self.assertTrue(client.calls[0]["json_mode"])
+
+    def test_fake_client_schema_implicitly_enables_json_mode(self):
+        client = FakeClient(handler=lambda _messages, _tier, json_mode: "[]" if json_mode else "")
+
+        self.assertEqual(client.complete_json(self.messages, schema=self.schema), [])
+        self.assertTrue(client.calls[0]["json_mode"])
+
+
+class TestAgentAskJsonSchemaPassthrough(unittest.TestCase):
+    """Agent._ask_json 将 schema 透传给 complete_json。"""
+
+    def test_ask_json_passes_schema_to_client(self):
+        from trans_novel.agents.base import Agent
+        from trans_novel.config import Config
+        from trans_novel.llm.providers.fake import FakeClient
+
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "m"}}},
+                "source_lang": "ja",
+                "target_lang": "zh",
+            }
+        )
+        fake = FakeClient()
+        agent = Agent(fake, cfg)
+        schema = {"type": "object", "properties": {"a": {"type": "string"}}}
+        agent._ask_json("sys", "usr", tier="strong", schema=schema)
+        self.assertEqual(fake.calls[0]["schema"], schema)
 
 
 if __name__ == "__main__":

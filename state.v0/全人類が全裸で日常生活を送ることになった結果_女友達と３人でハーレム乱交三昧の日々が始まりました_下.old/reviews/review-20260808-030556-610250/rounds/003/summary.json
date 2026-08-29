@@ -1,0 +1,14 @@
+{
+  "review_round": 3,
+  "overlay_digest": "ce11e88f2b31dda003ddd70ce99e34d3a7a41afec130188610c42da4a6515f04",
+  "override_count": 153,
+  "issue_count": 33,
+  "conflict_count": 0,
+  "unresolved_conflict_count": 0,
+  "fallback_agent_count": 4,
+  "clean_streak_before": 0,
+  "blocked_issue_count": 32,
+  "clean_streak_after": 0,
+  "patch_count": 0,
+  "termination": "max_rounds"
+}

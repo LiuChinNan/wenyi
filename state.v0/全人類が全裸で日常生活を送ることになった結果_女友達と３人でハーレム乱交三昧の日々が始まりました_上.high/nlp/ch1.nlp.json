@@ -1,0 +1,251 @@
+{
+  "chapter": 1,
+  "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+  "source_digest": "a1a0fcf2f8872b498a3354ff9b465a1ed9515c02b459384a4cef5f6830c94d9d",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "【",
+        "第",
+        "一",
+        "章",
+        "　全",
+        "裸生",
+        "活",
+        "、始ま",
+        "りまし",
+        "た"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "N",
+        "N",
+        "PU",
+        "VB",
+        "AX",
+        "PUR"
+      ],
+      "ner": [],
+      "sentences": [
+        "【第一章　全裸生活、始まりました】"
+      ]
+    },
+    {
+      "index": 1,
+      "tok": [
+        "【",
+        "第",
+        "二",
+        "章",
+        "　柊",
+        "木さ",
+        "ん",
+        "と与",
+        "野",
+        "を自",
+        "宅",
+        "へ誘お",
+        "う"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "NPR",
+        "NPR",
+        "P",
+        "NPR",
+        "P",
+        "N",
+        "P",
+        "VB",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "　柊",
+          "PERSON",
+          4,
+          5
+        ],
+        [
+          "と与",
+          "PERSON",
+          7,
+          8
+        ]
+      ],
+      "sentences": [
+        "【第二章　柊木さんと与野を自宅へ誘おう】"
+      ]
+    },
+    {
+      "index": 2,
+      "tok": [
+        "【",
+        "第",
+        "三",
+        "章",
+        "　ふた",
+        "り",
+        "と",
+        "の思い",
+        "出"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "NUM",
+        "P",
+        "P",
+        "N",
+        "PUR"
+      ],
+      "ner": [],
+      "sentences": [
+        "【第三章　ふたりとの思い出】"
+      ]
+    },
+    {
+      "index": 3,
+      "tok": [
+        "【",
+        "第",
+        "四",
+        "章",
+        "　暴",
+        "か",
+        "れ",
+        "た夜這",
+        "い"
+      ],
+      "pos": [
+        "PUL",
+        "NUM",
+        "NUM",
+        "CL",
+        "VB",
+        "PASS",
+        "AXD",
+        "N",
+        "PUR"
+      ],
+      "ner": [],
+      "sentences": [
+        "【第四章　暴かれた夜這い】"
+      ]
+    },
+    {
+      "index": 4,
+      "tok": [
+        "【",
+        "書き下ろし",
+        "ＳＳ",
+        "　自",
+        "然公",
+        "園",
+        "で遊ぼ",
+        "う",
+        "！"
+      ],
+      "pos": [
+        "PUL",
+        "VB",
+        "NPR",
+        "NPR",
+        "NPR",
+        "P",
+        "VB",
+        "PU",
+        "PUR"
+      ],
+      "ner": [
+        [
+          "ＳＳ　自然公",
+          "LOCATION",
+          2,
+          5
+        ]
+      ],
+      "sentences": [
+        "【書き下ろしＳＳ　自然公園で遊ぼう！】"
+      ]
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "　全",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "裸生",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　柊",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "木さ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "と与",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "を自",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　ふた",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "の思い",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "た夜這",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ＳＳ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　自",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "然公",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": [
+      {
+        "surface": "　柊",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "と与",
+        "label": "PERSON",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ＳＳ　自然公",
+        "label": "LOCATION",
+        "occurrence_count": 1
+      }
+    ]
+  }
+}

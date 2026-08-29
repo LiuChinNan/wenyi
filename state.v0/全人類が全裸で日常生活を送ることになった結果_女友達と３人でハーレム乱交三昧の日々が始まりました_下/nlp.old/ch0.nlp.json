@@ -1,0 +1,188 @@
+{
+  "chapter": 0,
+  "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:b92a3d1073d6819c23857ae75e5e494d1e2418f60d6e71ae0d6a2ca6d82e8ece",
+  "source_digest": "29c688b0372bfb147e7ee6662f7944690bcc0dea13d2826b1629773a183368ae",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "全",
+        "人類",
+        "が",
+        "全裸",
+        "で",
+        "日常",
+        "生活",
+        "を",
+        "送る",
+        "こと",
+        "に",
+        "なっ",
+        "た",
+        "結果",
+        "、",
+        "女",
+        "友達",
+        "と",
+        "３",
+        "人",
+        "で",
+        "ハーレム",
+        "乱交",
+        "三昧",
+        "の",
+        "日々",
+        "が",
+        "始まり",
+        "ました",
+        "（",
+        "下",
+        "）"
+      ],
+      "pos": [
+        "Q",
+        "N",
+        "P",
+        "N",
+        "P",
+        "N",
+        "N",
+        "P",
+        "VB",
+        "N",
+        "P",
+        "VB",
+        "AXD",
+        "N",
+        "PU",
+        "N",
+        "N",
+        "P",
+        "NUM",
+        "CL",
+        "P",
+        "N",
+        "N",
+        "N",
+        "P",
+        "N",
+        "P",
+        "VB",
+        "AX",
+        "PUL",
+        "N",
+        "PUR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 1,
+      "tok": [
+        "鵠"
+      ],
+      "pos": [
+        "N"
+      ],
+      "ner": []
+    },
+    {
+      "index": 2,
+      "tok": [
+        "Cover",
+        " Illustratio",
+        "n　睦"
+      ],
+      "pos": [
+        "NPR",
+        "NPR",
+        "NPR"
+      ],
+      "ner": [
+        [
+          "Cover",
+          "ORGANIZATION",
+          0,
+          1
+        ],
+        [
+          "n　睦",
+          "ORGANIZATION",
+          2,
+          3
+        ]
+      ]
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "人類",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "全裸",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "日常",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "生活",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "こと",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "結果",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "友達",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ハーレム",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "乱交",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "三昧",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "日々",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "Cover",
+        "occurrence_count": 1
+      },
+      {
+        "surface": " Illustratio",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "n　睦",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": [
+      {
+        "surface": "Cover",
+        "label": "ORGANIZATION",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "n　睦",
+        "label": "ORGANIZATION",
+        "occurrence_count": 1
+      }
+    ]
+  }
+}

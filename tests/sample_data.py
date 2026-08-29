@@ -69,12 +69,13 @@ _CH2 = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def write_sample_epub(path: str) -> None:
+def write_sample_epub(path: str, *, title: str = "サンプル小説") -> None:
+    opf = _OPF.replace("サンプル小説", title)
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
         # mimetype 必须最先写且不压缩
         zf.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
         zf.writestr("META-INF/container.xml", _CONTAINER)
-        zf.writestr("OEBPS/content.opf", _OPF)
+        zf.writestr("OEBPS/content.opf", opf)
         zf.writestr("OEBPS/ch1.xhtml", _CH1)
         zf.writestr("OEBPS/ch2.xhtml", _CH2)
 
@@ -290,3 +291,56 @@ def write_inline_sample_epub(path: str) -> None:
         zf.writestr("OEBPS/content.opf", _INLINE_OPF)
         zf.writestr("OEBPS/ch1.xhtml", _INLINE_CH1)
         zf.writestr("OEBPS/image.jpg", b"inline-image")
+
+
+_MERGED_NAV = """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"
+      xmlns:epub="http://www.idpf.org/2007/ops"><body>
+<nav epub:type="toc"><ol>
+  <li><a href="body.xhtml#book-title">全人類が全裸で日常生活を送ることになった結果</a><ol>
+    <li><a href="body.xhtml#volume-1">上巻</a><ol>
+      <li><a href="body.xhtml#chapter-1">第一章　出会い</a></li>
+      <li><a href="body.xhtml#chapter-2">第二章　放課後</a></li>
+    </ol></li>
+    <li><a href="body.xhtml#volume-2">下巻</a><ol>
+      <li><a href="body.xhtml#chapter-3">第三章　再会</a></li>
+      <li><a href="body.xhtml#chapter-4">第四章　決意</a></li>
+    </ol></li>
+  </ol></li>
+</ol></nav></body></html>
+"""
+
+_MERGED_BODY = """<?xml version="1.0" encoding="UTF-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml"><head><title>Merged</title></head>
+<body>
+<h1 id="book-title">全人類が全裸で日常生活を送ることになった結果</h1><p>Book intro.</p>
+<h2 id="volume-1">上巻</h2><p>Volume 1 intro.</p>
+<h3 id="chapter-1">第一章　出会い</h3><p>Chapter 1 body.</p>
+<h3 id="chapter-2">第二章　放課後</h3><p>Chapter 2 body.</p>
+<h2 id="volume-2">下巻</h2><p>Volume 2 intro.</p>
+<h3 id="chapter-3">第三章　再会</h3><p>Chapter 3 body.</p>
+<h3 id="chapter-4">第四章　決意</h3><p>Chapter 4 body.</p>
+</body></html>
+"""
+
+
+def write_merged_nested_toc_epub(path: str) -> None:
+    """生成“书名(depth-0) → 卷(depth-1) → 章(depth-2)”三层的合并版 EPUB3 NAV。
+
+    镜像真实 ``_All.epub`` 的结构：depth-0 只有单个书名包装节点，其下为
+    卷层与章层。用于验证 ``TopLevelTocStrategy`` 在 depth-0 单边界时下探到
+    章层切分。
+    """
+    opf = """<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Merged</dc:title></metadata>
+<manifest>
+  <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+  <item id="body" href="body.xhtml" media-type="application/xhtml+xml"/>
+</manifest><spine><itemref idref="body"/></spine></package>"""
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("mimetype", "application/epub+zip", zipfile.ZIP_STORED)
+        zf.writestr("META-INF/container.xml", _CONTAINER)
+        zf.writestr("OEBPS/content.opf", opf)
+        zf.writestr("OEBPS/nav.xhtml", _MERGED_NAV)
+        zf.writestr("OEBPS/body.xhtml", _MERGED_BODY)

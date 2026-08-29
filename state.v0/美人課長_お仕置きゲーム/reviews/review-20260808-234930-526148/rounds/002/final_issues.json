@@ -1,0 +1,191 @@
+[
+  {
+    "index": 107,
+    "type": "mistranslation",
+    "detail": "原文「重箱の隅をつつくようなミスを課内で大声で指摘され」為主動語意的被動形式，隱含主語為神田，意為「神田因犯下細微疏失而遭在課內大聲訓斥」。譯文誤解主客關係與因果，翻成「泉因他揪出疏失而大聲訓斥」，邏輯完全顛倒。",
+    "suggestion": "時機終於眷顧而至。當日，神田又因犯下細微疏失而遭泉在課內大聲訓斥，隨後為了修正該失誤，泉核准了他的加班申請。",
+    "origin": "initial",
+    "candidate_id": "r2-ch2-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text107:seg107"
+    ],
+    "_chunk_id": "r2-ch2-base0-n137",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-7baee39f8f6fd77192e2",
+    "issue_id": "r2-review-00001"
+  },
+  {
+    "index": 125,
+    "type": "pronoun",
+    "detail": "原文「バーテンダー」依術語庫標註性別為女，譯文誤用男性代詞「他」。",
+    "suggestion": "將「他」改為「她」",
+    "origin": "initial",
+    "candidate_id": "r2-ch3-base111-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text125:seg125",
+      "glossary:92405900831dbe4f"
+    ],
+    "_chunk_id": "r2-ch3-base111-n143",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-eac36fbdd6607fdad68d",
+    "issue_id": "r2-review-00002"
+  },
+  {
+    "index": 228,
+    "type": "terminology",
+    "detail": "原文「タペストリー」術語庫固定譯法為「掛毯」，譯文作「壁毯」未遵照。",
+    "suggestion": "將「壁毯」改為「掛毯」",
+    "origin": "initial",
+    "candidate_id": "r2-ch3-base111-candidate3",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text228:seg228",
+      "glossary:6c6b533ccd2c0556"
+    ],
+    "_chunk_id": "r2-ch3-base111-n143",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-a1bb286ba64a76c0d0ca",
+    "issue_id": "r2-review-00003"
+  },
+  {
+    "index": 1,
+    "type": "mistranslation",
+    "detail": "「服を脱ぐのももどかしく」表達的是因慾望膨脹產生的焦躁與急切，譯文「來不及更衣」誤解為時間不足。",
+    "suggestion": "改為「連脫衣服都覺焦躁難耐」或「急切得連更衣都嫌慢」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text1:seg1"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-d5d4007eef6c21b76a26",
+    "issue_id": "r2-review-00004"
+  },
+  {
+    "index": 10,
+    "type": "terminology",
+    "detail": "原文「レズビアン」對應術語表固定譯法「女同志」，譯文完全省略該詞，僅譯「已公開出櫃」，資訊不全。",
+    "suggestion": "改為「已公開女同志身分的講師」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text10:seg10",
+      "glossary:d2e6daa3d152a4d7"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-8a95cda6ad7fb9859f0d",
+    "issue_id": "r2-review-00005"
+  },
+  {
+    "index": 32,
+    "type": "terminology",
+    "detail": "原文「自然薯」未依術語表譯出，譯文作「山芋」。",
+    "suggestion": "改為「自然薯」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate3",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text32:seg32",
+      "glossary:7a0b0e22e1cf2472"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-93f5dca84bf82f8a1f3a",
+    "issue_id": "r2-review-00006"
+  },
+  {
+    "index": 36,
+    "type": "terminology",
+    "detail": "原文「自然薯」未依術語表譯出，譯文作「山芋」。",
+    "suggestion": "改為「自然薯」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate4",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text36:seg36",
+      "glossary:7a0b0e22e1cf2472"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-786114d8d2f7e67b4c1d",
+    "issue_id": "r2-review-00007"
+  },
+  {
+    "index": 39,
+    "type": "terminology",
+    "detail": "原文「自然薯」未依術語表譯出，譯文作「山芋」。",
+    "suggestion": "改為「自然薯」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate5",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text39:seg39",
+      "glossary:7a0b0e22e1cf2472"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-18b1577a44403f7a8624",
+    "issue_id": "r2-review-00008"
+  },
+  {
+    "index": 44,
+    "type": "terminology",
+    "detail": "原文「自然薯」未依術語表譯出，譯文作「山芋」。",
+    "suggestion": "改為「自然薯」。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate6",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text44:seg44",
+      "glossary:7a0b0e22e1cf2472"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-f17f235189c264020df6",
+    "issue_id": "r2-review-00009"
+  },
+  {
+    "index": 46,
+    "type": "terminology",
+    "detail": "原文「自然薯」未依術語表譯出；「小水」譯文已符合備註規範。",
+    "suggestion": "僅將「山芋」改為「自然薯」；「尿液」依備註保留。",
+    "origin": "initial",
+    "candidate_id": "r2-ch4-base0-candidate7",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text46:seg46",
+      "glossary:7a0b0e22e1cf2472",
+      "glossary:82cdf886abd4016e"
+    ],
+    "_chunk_id": "r2-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 2,
+    "issue_key": "review-issue-6536365db1011d1b87b7",
+    "issue_id": "r2-review-00010"
+  }
+]

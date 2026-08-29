@@ -1,0 +1,163 @@
+{
+  "index": 7,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_0",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2024/08/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_1",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_2",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_3",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_4",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_5",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_6",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2024 Kugui, Mutsukidoh, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn9_7",
+      "resource_href": "OEBPS/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:9",
+    "source_digest": "本章揭開全人類強制全裸生活的社會常態，主角與兩名女友搬入同居，在毫無衣物遮蔽的日常中，三人關係迅速跨越友誼界線，正式踏入頻繁的三人行亂交節奏。世界觀的徹底重置消弭了傳統羞恥，使親密互動成為生活常規。本篇作為上卷開篇，奠定「全裸日常」與「ハーレム亂交」的核心設定，勾勒三人從心理適應到身體依戀的初始軌跡，為後續情感與慾望的深層交錯埋下伏筆。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類が全裸で日常生活を送ることになった結果",
+          "target": "全人類過著全裸日常生活的結果",
+          "reading": "れんじんるいが ぜんらで にちじょうせいかつをおくることになった けっか",
+          "type": "設定／標題",
+          "note": "貫穿全系列的核心世界觀前提，於標題中作為背景狀語出現"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交沉浸狀態",
+          "reading": "はーれむ らんこう ざんまい",
+          "type": "性狀態／標題",
+          "note": "描述三人共享性關係的持續性體驗，對應性脚本理論中的「共享型／群交型」互動模式"
+        },
+        {
+          "source": "（上）",
+          "target": "上卷",
+          "reading": "(うえ)",
+          "type": "出版資訊",
+          "note": "標示本作為上下卷結構之上冊"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "くぐい",
+          "type": "人名／作者",
+          "note": "本作品原作者"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "人名／繪師",
+          "note": "封面插畫師"
+        },
+        {
+          "source": "株式会社フランス書院",
+          "target": "法國書院股份有限公司",
+          "reading": "かぶしきがいしゃ ふらんだすしょいん",
+          "type": "組織／出版社",
+          "note": "發行本作品的出版社，日本知名出版機構"
+        },
+        {
+          "source": "飯田橋",
+          "target": "飯田橋",
+          "reading": "いいだばし",
+          "type": "地名",
+          "note": "東京都新宿區地標，出版社總址所在地"
+        },
+        {
+          "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+          "target": "複製、頒布、轉售等侵害著作權之行為依法禁止，違者將招致刑事及民事責任。",
+          "reading": "",
+          "type": "法律聲明／出版條款",
+          "note": "標準電子書版權警示語，無敘事功能"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

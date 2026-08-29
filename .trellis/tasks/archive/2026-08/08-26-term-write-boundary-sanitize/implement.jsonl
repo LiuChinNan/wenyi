@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 契約、validate_term_input/claim 語意，改寫入邊界前必讀"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護原則：淨化非截斷，描述性欄位不丟；本 task 僅淨化 SSOT 鍵 target"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "sqlite3 upsert 慣例"}
+{"file": ".trellis/tasks/08-26-term-write-boundary-sanitize/design.md", "reason": "淨化演算法與接線點"}
+{"file": ".opencode/skills/glossary-audit/rules.json", "reason": "既有規則資料參考（字形純度/形狀契約檢查項來源）"}

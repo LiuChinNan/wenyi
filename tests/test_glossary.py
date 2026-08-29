@@ -3,17 +3,27 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import tempfile
 import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 
+from trans_novel.agents import prompts as prompts_mod
+from trans_novel.agents.analyzer import Analyzer
 from trans_novel.glossary.store import (
-    TYPE_APPELLATION,
+    LANGUAGE_PAIR_RULES,
+    TERM_TYPE_PRIMARY_ORDER,
+    TERM_TYPE_PRIMARY_SET,
+    TYPE_APPELLATION_LEGACY,
     TYPE_PERSON,
+    TYPE_TERM,
     GlossaryStore,
     GlossaryTerm,
+    _contains_kana,
     source_matches_text,
+    validate_target_for_pair,
 )
 
 
@@ -44,6 +54,91 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(t.target, "绫小路")
         self.assertEqual(t.gender, "男")
 
+    def test_terms_active_excludes_retired(self):
+        """terms_active / load_active_readonly 排除 status='retired'（供翻译注入与审校扫描）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="alive", target="活", type=TYPE_TERM), chapter=0
+        )
+        self.store.upsert_term(
+            GlossaryTerm(source="dead", target="死", type=TYPE_TERM), chapter=0
+        )
+        self.store.retire_term("dead")
+        self.assertEqual({t.source for t in self.store.terms_active()}, {"alive"})
+        # all_terms 仍含 retired（供 glossary list / purge）
+        self.assertEqual({t.source for t in self.store.all_terms()}, {"alive", "dead"})
+        db_path = os.path.join(self.tmp.name, "g.db")
+        self.assertEqual(
+            {t.source for t in GlossaryStore.load_active_readonly(db_path)}, {"alive"}
+        )
+
+    def test_set_term_field_overrides(self):
+        """Q6（2026-08-15）：glossary set 顯式覆寫字段（不 COALESCE、不衝突）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", type=TYPE_PERSON, gender="男"),
+            chapter=0,
+        )
+        self.assertTrue(self.store.set_term_field("綾小路", "gender", "女"))
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.gender, "女")
+        # 覆寫 target 不觸發 conflict（upsert 語意不同：set 直接改）
+        self.assertTrue(self.store.set_term_field("綾小路", "target", "绫小路同学"))
+        assert (t2 := self.store.get_term("綾小路")) is not None
+        self.assertEqual(t2.target, "绫小路同学")
+        self.assertEqual(t2.status, "ok")
+
+    def test_set_term_field_validates_gender(self):
+        """gender 值域：男/女/未知；其他值 → ValueError（不寫入）。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", gender="男"), chapter=0
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_gender"):
+            self.store.set_term_field("綾小路", "gender", "其他")
+        with self.assertRaisesRegex(ValueError, "invalid_field"):
+            self.store.set_term_field("綾小路", "bogus", "x")
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.gender, "男")  # 未變
+
+    def test_set_term_field_missing_term_returns_false(self):
+        """source 不存在 → False（不寫入）。"""
+        self.assertFalse(self.store.set_term_field("不存在", "gender", "女"))
+
+    def test_set_term_field_validates_target_pair_rule(self):
+        """#1：glossary set --field target 走 pair validator，dirty target 拒收不寫入。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", type=TYPE_PERSON), chapter=0
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.set_term_field("綾小路", "target", "綾小路（あやの）")
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.target, "绫小路")  # 原值不變
+
+    def test_resolve_term_validates_target_pair_rule(self):
+        """#1：resolve_term（人工裁定）也過 pair validator，dirty target 拒收。"""
+        self.store.upsert_term(
+            GlossaryTerm(source="綾小路", target="绫小路", type=TYPE_PERSON), chapter=0
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.resolve_term("綾小路", "綾小路（あやの）")
+        t = self.store.get_term("綾小路")
+        assert t is not None
+        self.assertEqual(t.status, "ok")  # 未變
+
+    def test_validate_term_input_source_control_char_runs_with_empty_target(self):
+        """#2：source 控制字元檢查與 target 是否為空無關（source_only 也查）。"""
+        # 空 target（source_only）但 source 含控制字元 → 仍拒收
+        dirty = GlossaryTerm(
+            source="壞\x00名", target="", type="TERM", status="source_only"
+        )
+        with self.assertRaisesRegex(ValueError, "invalid_term_control_char"):
+            self.store.validate_term_input(dirty, origin="manual")
+        # 非空 target 但 source 含控制字元 → 同樣拒收
+        dirty2 = GlossaryTerm(source="壞\x00名", target="好譯", type="TERM")
+        with self.assertRaisesRegex(ValueError, "invalid_term_control_char"):
+            self.store.validate_term_input(dirty2, origin="manual")
+
     def test_terms_in_text_matches_alias(self):
         self.store.upsert_term(
             GlossaryTerm(source="綾小路", target="绫小路", aliases=["綾小路くん"])
@@ -63,6 +158,27 @@ class TestGlossary(unittest.TestCase):
             {"OpenAI", "ＡＢＣ"},
         )
 
+    def test_terms_in_skips_provisional_keeps_ok_and_conflict(self):
+        """orphan PROVISIONAL（抽样草稿）不注入；ok/conflict 照常注入。
+
+        书级 reduce FINAL 后，剩余 provisional = 未被书级确认的 orphan 草稿，
+        不得当有效译名注入翻译 prompt。all_terms 仍保留供 review。
+        """
+        self.store.upsert_term(GlossaryTerm(source="草稿君", target="草稿", status="provisional"))
+        self.store.upsert_term(GlossaryTerm(source="确认君", target="确认", status="ok"))
+        self.store.upsert_term(GlossaryTerm(source="冲突君", target="现译", status="conflict"))
+
+        hits = self.store.terms_in_text("草稿君 确认君 冲突君 出现了。")
+        self.assertEqual({t.source for t in hits}, {"确认君", "冲突君"})
+
+        # 直接走 terms_in（预取快照路径）同语意
+        hits2 = self.store.terms_in(self.store.all_terms(), "草稿君 确认君 冲突君 出现了。")
+        self.assertEqual({t.source for t in hits2}, {"确认君", "冲突君"})
+
+        # all_terms 仍保留 provisional（供 glossary list 检视 / resolve 收敛）
+        all_sources = {t.source for t in self.store.all_terms()}
+        self.assertIn("草稿君", all_sources)
+
     def test_ascii_source_match_respects_word_boundaries(self):
         self.assertTrue(source_matches_text("Ann", "Ann opened the door."))
         self.assertTrue(source_matches_text("ANN", "ann opened the door."))
@@ -77,7 +193,7 @@ class TestGlossary(unittest.TestCase):
             GlossaryTerm(
                 source="夏帆ちゃん",
                 target="小夏帆",
-                type=TYPE_APPELLATION,
+                type=TYPE_APPELLATION_LEGACY,
                 aliases=["夏帆"],
             )
         )
@@ -98,7 +214,7 @@ class TestGlossary(unittest.TestCase):
             GlossaryTerm(
                 source="夏帆ちゃん",
                 target="小夏帆",
-                type=TYPE_APPELLATION,
+                type=TYPE_APPELLATION_LEGACY,
                 aliases=["夏帆"],
             ),
         ]
@@ -158,6 +274,57 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(term.status, "ok")
         self.assertEqual(self.store.open_conflicts(), [])
 
+    def test_validate_term_input_rejects_invalid_fields_and_cleans_aliases(self):
+        with self.assertRaisesRegex(ValueError, "invalid_term_source_length"):
+            self.store.validate_term_input(GlossaryTerm(source="x" * 65, target="译名"))
+        with self.assertRaisesRegex(ValueError, "invalid_term_control_char"):
+            self.store.validate_term_input(GlossaryTerm(source="原\x00文", target="译名"))
+
+        term = self.store.validate_term_input(
+            GlossaryTerm(
+                source="堀北",
+                target="堀北",
+                aliases=["堀北", "堀北", "堀北\x00", "x" * 65, "堀北さん"],
+            ),
+            source_text="堀北在教室。",
+            origin="extractor",
+        )
+
+        self.assertEqual(term.aliases, ["堀北", "堀北さん"])
+
+    def test_validate_term_claim_normalizes_out_of_whitelist_type(self):
+        # R1（08-25-glossary-extract-gates）：白名单外 type（幻觉值）归一到「术语」，
+        # 不丢整条有效术语；白名单内 type 保持不变。
+        normalized = self.store.validate_term_claim(
+            GlossaryTerm(source="x動作", target="译", type="動作"),
+            writer="extractor",
+            expected_source="x動作",
+            source_evidence="x動作出现。",
+        )
+        self.assertEqual(normalized.type, TYPE_TERM)
+
+        # 大写/异形幻觉值同样归一
+        hallucinated = self.store.validate_term_claim(
+            GlossaryTerm(source="y招", target="译", type="METAPHER"),
+            writer="extractor",
+            expected_source="y招",
+            source_evidence="y招出现。",
+        )
+        self.assertEqual(hallucinated.type, TYPE_TERM)
+
+        # 白名单内 type 原样保留
+        kept = self.store.validate_term_claim(
+            GlossaryTerm(source="z人物", target="译", type=TYPE_PERSON),
+            writer="extractor",
+            expected_source="z人物",
+            source_evidence="z人物出现。",
+        )
+        self.assertEqual(kept.type, TYPE_PERSON)
+
+        # SSOT 顺序集合与 frozenset 一致，且「TERM」必在新词表白名单内
+        self.assertEqual(set(TERM_TYPE_PRIMARY_ORDER), set(TERM_TYPE_PRIMARY_SET))
+        self.assertIn(TYPE_TERM, TERM_TYPE_PRIMARY_SET)
+
     def test_concurrent_upserts_make_one_atomic_conflict_decision(self):
         path = os.path.join(self.tmp.name, "concurrent.db")
         initial = GlossaryStore(path)
@@ -183,40 +350,346 @@ class TestGlossary(unittest.TestCase):
         finally:
             check.close()
 
+    def test_opening_store_removes_legacy_translation_memory_table(self):
+        self.store.close()
+        with closing(sqlite3.connect(self.store.db_path)) as conn:
+            conn.execute(
+                """CREATE TABLE translation_memory (
+                    source_hash TEXT PRIMARY KEY,
+                    source_text TEXT NOT NULL,
+                    target_text TEXT NOT NULL
+                )"""
+            )
+            conn.execute("INSERT INTO translation_memory VALUES ('hash', 'source', 'target')")
+            conn.commit()
+
+        self.store = GlossaryStore(self.store.db_path)
+        row = self.store.conn.execute(
+            """SELECT 1 FROM sqlite_master
+               WHERE type='table' AND name='translation_memory'"""
+        ).fetchone()
+        self.assertIsNone(row)
+
     def test_stats(self):
         self.store.upsert_term(GlossaryTerm(source="A", target="甲"))
         s = self.store.stats()
         self.assertEqual(s, {"terms": 1, "open_conflicts": 0})
 
-    def test_all_terms_preserves_insert_order_not_type_source_sort(self):
-        """入库先后决定 all_terms 顺序，避免新词插队打乱 prompt 前缀缓存。"""
-        # 故意先插「乙」(type 术语)，再插「甲」(type 人物)：字母/类型序会变成 甲,乙。
-        self.store.upsert_term(
-            GlossaryTerm(source="乙", target="Yi", type="术语"),
-            chapter=0,
+    def test_validate_term_input_rejects_kana_target(self):
+        # v2（08-26-term-write-boundary-sanitize）：target 含日文/混寫直接拒收，
+        # 不淨化、不猜測。リモコン 展開成 テレビリモコン → 含假名 → 拒收。
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.validate_term_input(
+                GlossaryTerm(source="リモコン", target="テレビリモコン", type="物品")
+            )
+
+    def test_validate_term_input_rejects_pure_kana_even_for_speech_type(self):
+        # 硬規（v2）：target 不得含日文/混寫，無白名單例外；純假名「うん」拒收。
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.validate_term_input(
+                GlossaryTerm(source="うん", target="うん", type="口癖")
+            )
+
+    def test_validate_term_input_rejects_mixed_target(self):
+        # 混寫 target（含假名括註）整條拒收，不淨化為括號內中文。
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.validate_term_input(
+                GlossaryTerm(
+                    source="ちんこ",
+                    target="ちんこ（陰莖）",
+                    type="BODY_PART",
+                    type_secondary="speech_habit",
+                )
+            )
+
+    def test_validate_term_input_rejects_mixed_target_any_secondary(self):
+        # type_secondary 非受控子類型同樣拒收（硬規無例外）。
+        with self.assertRaisesRegex(ValueError, "invalid_term_target_rule"):
+            self.store.validate_term_input(
+                GlossaryTerm(
+                    source="チンコ",
+                    target="チンコ（陰莖）",
+                    type="BODY_PART",
+                    type_secondary="clothing",
+                )
+            )
+
+    def test_validate_target_for_pair_negative_fixtures(self):
+        # state 實證 7 條污染 fixture 全部 reject（v2：拒收而非猜測淨化）。
+        rules = LANGUAGE_PAIR_RULES["ja->zh-TW"]
+        fixtures = [
+            "媒體（マスコミ）",
+            "サラリーマン（上班族）",
+            "ハーレム／後宮",
+            "食衣病毒（通稱「服食ウイルス」）",
+            "莉々子",
+            "与野莉々子",
+            "研討課／ゼミ",
+        ]
+        for raw in fixtures:
+            self.assertIsNotNone(
+                validate_target_for_pair(raw, rules), raw
+            )
+
+    def test_validate_target_for_pair_positive(self):
+        # 純中文 / 空 target（source_only）/ 長音符「ー」豁免 均 valid。
+        rules = LANGUAGE_PAIR_RULES["ja->zh-TW"]
+        for raw in ["冰箱", "部室（社團室）", "小夏帆", "ー", ""]:
+            self.assertIsNone(validate_target_for_pair(raw, rules), raw)
+
+    def test_upsert_term_rejects_invalid_target(self):
+        # upsert_term 對違規 target 直接回 "rejected"，不寫入。
+        r = self.store.upsert_term(
+            GlossaryTerm(source="媒體", target="媒體（マスコミ）", type="TERM")
         )
-        self.store.upsert_term(
-            GlossaryTerm(source="甲", target="Jia", type=TYPE_PERSON),
-            chapter=0,
+        self.assertEqual(r, "rejected")
+        self.assertIsNone(self.store.get_term("媒體"))
+
+    def test_upsert_term_source_only_empty_target(self):
+        # 空 target 合法（source_only 條目），status 寫入 source_only。
+        r = self.store.upsert_term(
+            GlossaryTerm(source="X僅源", target="", status="source_only", type="TERM")
         )
-        self.assertEqual(
-            [term.source for term in self.store.all_terms()],
-            ["乙", "甲"],
+        self.assertEqual(r, "inserted")
+        t = self.store.get_term("X僅源")
+        self.assertIsNotNone(t)
+        self.assertEqual(t.status, "source_only")
+        self.assertEqual(t.target, "")
+
+    def test_validate_term_input_allows_plain_chinese_target(self):
+        term = self.store.validate_term_input(
+            GlossaryTerm(source="遙控器", target="遙控器", type="物品")
         )
-        # 人工改定译法（或同 target 合并字段）不得改变入库位置。
-        self.assertTrue(self.store.resolve_term("乙", "Yi-updated"))
-        terms = self.store.all_terms()
-        self.assertEqual([term.source for term in terms], ["乙", "甲"])
-        self.assertEqual(terms[0].target, "Yi-updated")
-        # 新词只能追加在末尾。
+        self.assertEqual(term.target, "遙控器")
+
+    def test_contains_kana_edge_cases(self):
+        # 平假名 / 片假名 / ヴ 命中
+        self.assertTrue(_contains_kana("テレビリモコン"))
+        self.assertTrue(_contains_kana("おっぱい"))
+        self.assertTrue(_contains_kana("ヴァイス"))
+        # 長音符「ー」單獨不出現其它假名時不誤判
+        self.assertFalse(_contains_kana("ー"))
+        self.assertFalse(_contains_kana("部室（社團室）"))
+        self.assertFalse(_contains_kana("原子筆"))
+
+    def test_glossary_term_type_secondary_roundtrip(self):
+        # INSERT 写入 type_secondary，from_row 还原。
         self.store.upsert_term(
-            GlossaryTerm(source="丙", target="Bing", type=TYPE_PERSON),
+            GlossaryTerm(
+                source="冷蔵庫",
+                target="冰箱",
+                type="ITEM",
+                type_secondary="家電",
+            ),
             chapter=1,
         )
-        self.assertEqual(
-            [term.source for term in self.store.all_terms()],
-            ["乙", "甲", "丙"],
+        got = self.store.get_term("冷蔵庫")
+        self.assertIsNotNone(got)
+        self.assertEqual(got.type, "ITEM")
+        self.assertEqual(got.type_secondary, "家電")
+
+    def test_upsert_term_normalizes_legacy_type_to_term(self):
+        # P1-4a：白名單外 type（舊中文 enum/幻覺 enum）归一到 TYPE_TERM（SSOT _normalize_term_type）。
+        self.store.upsert_term(
+            GlossaryTerm(source="組織", target="組織", type="组织")
         )
+        self.assertEqual(self.store.get_term("組織").type, "TERM")
+        # 空 type 亦归 TYPE_TERM
+        self.store.upsert_term(GlossaryTerm(source="空", target="空", type=""))
+        self.assertEqual(self.store.get_term("空").type, "TERM")
+        # 合法 type 原样保留
+        self.store.upsert_term(GlossaryTerm(source="冷蔵庫", target="冰箱", type="ITEM"))
+        self.assertEqual(self.store.get_term("冷蔵庫").type, "ITEM")
+
+    def test_upsert_term_final_replaces_type(self):
+        # P1-4b：provisional 抽樣熱身 type=TERM，書級最終 type=ITEM → 落庫 ITEM。
+        self.store.upsert_term(
+            GlossaryTerm(source="ゼミ", target="研讨课", type="TERM", status="provisional")
+        )
+        self.store.upsert_term(
+            GlossaryTerm(source="ゼミ", target="研讨课", type="CONCEPT", status="ok"),
+            replace_provisional=True,
+        )
+        self.assertEqual(self.store.get_term("ゼミ").type, "CONCEPT")
+
+    def test_render_glossary_includes_type_secondary(self):
+        # P2-1：render_glossary 渲染 type + type_secondary（下游 LLM 消費子類型）。
+        out = prompts_mod.render_glossary([
+            GlossaryTerm(source="冷蔵庫", target="冰箱", type="ITEM", type_secondary="家電"),
+            GlossaryTerm(source="ゼミ", target="研讨课", type="CONCEPT"),
+        ])
+        self.assertIn("ITEM", out)
+        self.assertIn("子類型:家電", out)  # 子類型渲染
+        self.assertIn("CONCEPT", out)
+
+    def test_from_row_missing_type_secondary_column_is_tolerated(self):
+        # 旧 glossary.db（无 type_secondary 列）开起后 from_row 不炸，默认空串。
+        path = os.path.join(self.tmp.name, "legacy.db")
+        store = GlossaryStore(path)
+        store.upsert_term(
+            GlossaryTerm(source="ゼミ", target="研讨课", type="CONCEPT"), chapter=1
+        )
+        store.close()
+        # 用裸连接只 SELECT 旧列集合（缺 type_secondary），模拟旧 db 的 row
+        conn = sqlite3.connect(path)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            "SELECT source, target, reading, type, gender, aliases, "
+            "first_chapter, note, status, provenance, keep "
+            "FROM glossary WHERE source='ゼミ'"
+        ).fetchone()
+        conn.close()
+        term = GlossaryTerm.from_row(row)
+        self.assertEqual(term.type_secondary, "")
+        self.assertEqual(term.type, "CONCEPT")
+
+    def test_glossary_extractor_prompt_constrains_source_and_target(self):
+        text = prompts_mod.GLOSSARY_EXTRACTOR_SYSTEM.template
+        # source 原形禁展開約束（含事故範例）
+        self.assertIn("リモコン", text)
+        self.assertIn("テレビリモコン", text)
+        self.assertIn("单一原形 token", text)
+        # target 台灣繁體中文 + 白名單保留日文（僅口癖可保留日文寫法）
+        self.assertIn("台湾繁体中文", text)
+        self.assertIn("口癖", text)
+
+    def test_analyzer_prompt_constrains_terms_source(self):
+        # 書級與逐章 analyzer 共用 _ANALYZER_ENTITY_FIELDS，terms source 禁展開約束應存在
+        self.assertIn("リモコン", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("テレビリモコン", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("单一原文 token", prompts_mod.ANALYZER_SYSTEM.template)
+        self.assertIn("テレビリモコン", prompts_mod.ANALYZER_CHAPTER_SYSTEM.template)
+
+
+    # ── 語域指令（style_brief 推導）──────────────────────────────────────────
+    def test_derive_register_command_colloquial(self):
+        # style_brief 透過 _derive_register_command 推導語域指令；用 stub 避免
+        # 建構需要 config 的 Analyzer 實例（本測試只驗證簡報行為）。
+        stub = _StyleBriefStub()
+        brief = stub.style_brief(
+            {"tone": "輕鬆吐槽的喜劇語氣", "genre": "校園喜劇"}
+        )
+        self.assertIn("語域指令", brief)
+        self.assertIn("口語俗語", brief)
+        self.assertIn("禁書面", brief)
+
+    def test_derive_register_command_empty_when_unknown(self):
+        # tone/genre 皆空 → 不加語域指令行（向後相容）
+        stub = _StyleBriefStub()
+        brief = stub.style_brief({})
+        self.assertNotIn("語域指令", brief)
+
+    def test_translator_prompt_has_register_instruction(self):
+        text = prompts_mod.TRANSLATOR_SYSTEM.template
+        self.assertIn("术语与用词须符合", text)
+        self.assertIn("$tgt_label 日常俗语", text)
+        self.assertIn("禁书面/文言腔", text)
+
+    def test_extractor_prompt_has_register_selection_rule(self):
+        text = prompts_mod.GLOSSARY_EXTRACTOR_SYSTEM.template
+        self.assertIn("书级风格简报", text)
+        self.assertIn("勿选书面译法", text)
+
+    def test_review_term_verdict_rule_based(self):
+        # R3（v2）：target 違規 / type 白名單外 → noise；否則 keep。
+        from trans_novel.glossary.store import review_term_verdict
+
+        ok = GlossaryTerm(source="冰箱", target="冰箱", type="TERM")
+        self.assertEqual(review_term_verdict(ok, "ja->zh"), ("keep", ""))
+        # target 含日文 → noise（带机器可读原因）
+        bad = GlossaryTerm(source="媒體", target="媒體（マスコミ）", type="TERM")
+        verdict, reason = review_term_verdict(bad, "ja->zh")
+        self.assertEqual(verdict, "noise")
+        self.assertIn("target", reason)
+        # type 白名單外 → noise
+        bad_type = GlossaryTerm(source="X", target="某", type="幻覺類型")
+        self.assertEqual(review_term_verdict(bad_type, "ja->zh")[0], "noise")
+        # 空 target（source_only）合法 → keep
+        so = GlossaryTerm(source="Y", target="", status="source_only", type="TERM")
+        self.assertEqual(review_term_verdict(so, "ja->zh"), ("keep", ""))
+
+    def test_review_term_verdict_thickened_checks(self):
+        # R5（v2 加厚）：source 結構性/控制字元、target 長度/規則、source_evidence 發生性。
+        from trans_novel.glossary.store import review_term_verdict
+
+        # source 含句末標點（結構性拒收）→ noise
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="壞名。", target="好譯", type="TERM"), "ja->zh"
+            )[0],
+            "noise",
+        )
+        # source 含控制字元 → noise
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="壞\x00名", target="好譯", type="TERM"), "ja->zh"
+            )[0],
+            "noise",
+        )
+        # target 含控制字元 → noise
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="好名", target="好譯\x01", type="TERM"), "ja->zh"
+            )[0],
+            "noise",
+        )
+        # source_evidence 提供但 source 不在書中 → noise（發生性校驗）
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="書中沒出現", target="好譯", type="TERM"),
+                "ja->zh",
+                source_evidence="這是一段正常的原文文字。",
+            )[0],
+            "noise",
+        )
+        # source_evidence 命中 → keep
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="正常", target="好譯", type="TERM"),
+                "ja->zh",
+                source_evidence="這是一段正常的原文文字。",
+            ),
+            ("keep", ""),
+        )
+        # source_evidence 為空/None → 跳過發生性校驗（不誤殺）
+        self.assertEqual(
+            review_term_verdict(
+                GlossaryTerm(source="書中沒出現", target="好譯", type="TERM"),
+                "ja->zh",
+                source_evidence="",
+            )[0],
+            "keep",
+        )
+
+    def test_producer_prompts_have_target_rules(self):
+        # Phase D：生產者模板 $target_rules 已注入並替換。
+        # analyzer_system 已改為語言無關（僅 $target_rules，無硬編日文例「莉々子」）。
+        for name in [
+            "glossary_extractor_system",
+            "analyzer_system",
+            "analyzer_chapter_system",
+            "vote_merge_term_system",
+            "glossary_history_system",
+            "glossary_refine_system",
+        ]:
+            out = prompts_mod.render(name, src="ja", tgt="zh")
+            self.assertNotIn("$target_rules", out, name)  # 已替換
+            self.assertIn("日文假名", out, name)  # 注入的語言對規則含禁用語
+            # analyzer_system / analyzer_chapter_system 共用 _ANALYZER_ENTITY_FIELDS，
+            # 已改為語言無關（僅 $target_rules，無硬編日文例「莉々子」）。
+            if name in ("analyzer_system", "analyzer_chapter_system"):
+                self.assertNotIn("莉々子", out, name)
+            else:
+                self.assertIn("莉々子", out, name)  # dirty→拒收 例
+
+
+class _StyleBriefStub:
+    """最小化 stub：僅提供 style_brief 所需的 dict_items，避免建構需 config 的 Analyzer。"""
+
+    dict_items = staticmethod(Analyzer.dict_items)
+
+    def style_brief(self, analysis):
+        return Analyzer.style_brief(self, analysis)
 
 
 if __name__ == "__main__":

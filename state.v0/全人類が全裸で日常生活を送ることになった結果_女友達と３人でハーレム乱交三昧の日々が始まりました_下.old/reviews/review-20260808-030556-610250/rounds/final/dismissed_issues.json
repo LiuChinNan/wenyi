@@ -1,0 +1,303 @@
+[
+  {
+    "candidate_id": "r1-ch3-base287-candidate3",
+    "index": 352,
+    "type": "mistranslation",
+    "detail": "主语误译。原文无主语句承前省略，结合第64段可知发声者实为叙述者“俺”，译文误增“他”将主语错换为龍田川",
+    "suggestion": "我不由自主地漏出了一声。",
+    "reason": "结合第62-66段上下文，叙述者原以为龍田川在无视二人，此时龍田川突然发出「あれ？」的声响。故第65段「声が漏れてしまった」的主语实为龍田川，原译「他」准确无误，候选误判主语归属。",
+    "evidence_refs": [
+      "ch3:text352:seg352",
+      "ch3:text349:seg349",
+      "ch3:text351:seg351"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch4-base420-candidate0",
+    "index": 450,
+    "type": "terminology",
+    "detail": "原文‘同期’，对照表固定译法为‘同届生’，译文未遵守",
+    "suggestion": "将‘同期’改为‘同届生’",
+    "reason": "译文实际已采用“同届生”，初审误报未遵守。",
+    "evidence_refs": [
+      "ch4:text450:seg450",
+      "glossary:0ba8b412c1a3a40d"
+    ],
+    "chapter": 4,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch4-base420-candidate1",
+    "index": 458,
+    "type": "terminology",
+    "detail": "原文‘教え子’，对照表固定译法为‘后辈’，译文未遵守",
+    "suggestion": "将‘学生’改为‘后辈’",
+    "reason": "术语库注释明确说明师生语境中译文作“学生”，且贴合原文“教え子”语义与上下文，基线译法正确。",
+    "evidence_refs": [
+      "ch4:text458:seg458",
+      "glossary:31a9435b92c7df9a"
+    ],
+    "chapter": 4,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base418-candidate1",
+    "index": 478,
+    "type": "terminology",
+    "detail": "原文腰未采用对照表固定译法",
+    "suggestion": "将“腰肢”改为“腰胯”",
+    "reason": "术语库未将“腰”列为需统一替换的固定术语，“腰肢”为常规文学译法且上下文通顺，无需强制改为“腰胯”。",
+    "evidence_refs": [
+      "ch5:text478:seg478"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base418-candidate3",
+    "index": 501,
+    "type": "terminology",
+    "detail": "原文薬未采用对照表固定译法",
+    "suggestion": "将“避孕药”改为“麻醉剂”",
+    "reason": "术语库注释已明确说明“本批依语境明确译为‘避孕药’”，属设定内特批译法，非误译。",
+    "evidence_refs": [
+      "ch5:text501:seg501",
+      "glossary:bcff2c6f93b451c0"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate0",
+    "index": 568,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "术语库明确标注「黒髪ロング」对应译文为「黑发长发」，原译“黑发长发学姐”符合规范，候选建议的“黑长直”无依据。",
+    "evidence_refs": [
+      "ch5:text568:seg568",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate2",
+    "index": 580,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "同candidate0，术语库规定为「黑发长发」，原译正确。",
+    "evidence_refs": [
+      "ch5:text580:seg580",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate3",
+    "index": 590,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "同candidate0，术语库规定为「黑发长发」，原译正确。",
+    "evidence_refs": [
+      "ch5:text590:seg590",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch6-base459-candidate1",
+    "index": 564,
+    "type": "terminology",
+    "detail": "原文「イく」对照表固定译法为“射”，译文作“射精”。",
+    "suggestion": "我想就这样在最后射……",
+    "reason": "对照表限定“射”为女性高潮动作译法；此处主语为男主，原文「イく」指男性射精，译文“射精”准确且符合男性语境，不适用女性专用术语规则。",
+    "evidence_refs": [
+      "ch6:text564:seg564",
+      "glossary:c7cad4d7b0f4aa92"
+    ],
+    "chapter": 6,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r2-ch3-base287-candidate0",
+    "index": 352,
+    "type": "mistranslation",
+    "detail": "原文“思わず、声が漏れてしまった”主语为“我”（指自己脱口说出上一段的“あれ？”），译文误增“他还是”并改变主语，完全偏离原意",
+    "suggestion": "改为“（我）忍不住脱口而出。”或“我不小心漏出了声音。”",
+    "reason": "结合上下文（第64段「あれ？」及第66段「俺がちらりと目を向けた先の、龍田川」），此处「声が漏れてしまった」的主语实为龍田川。译文增补“他”不仅符合叙事逻辑，也准确还原了“原以为他无视，结果他却没忍住发出声音”的反转语境，并非误译。",
+    "evidence_refs": [
+      "ch3:text352:seg352",
+      "ch3:text351:seg351",
+      "ch3:text353:seg353"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base287-candidate1",
+    "index": 359,
+    "type": "terminology",
+    "detail": "对照表明确规定“二次元”应译为“二维”，译文未遵守固定译法",
+    "suggestion": "将“二次元”改为“二维”",
+    "reason": "此处「二次元」指代ACG文化中的“二次元角色/纸片人”，非几何学意义上的“二维”。若直译为“二维”将严重偏离轻小说语境且造成阅读障碍。术语库的机械规定在此语境下不适用，保留“二次元”为标准译法。",
+    "evidence_refs": [
+      "ch3:text359:seg359"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate0",
+    "index": 203,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“巨乳”",
+    "suggestion": "丰满的双乳",
+    "reason": "术语库固定译法非绝对事实。语境中‘大きなおっぱい’译为‘巨乳’更贴合前置修饰语，机械统一为‘双乳’反显生硬，保留基线。",
+    "evidence_refs": [
+      "ch4:text203:seg203"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate1",
+    "index": 247,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "硕大的双乳",
+    "reason": "同上。此处‘硕大的乳房’与后文动作描写衔接自然，符合中文阅读习惯，无需强制替换。",
+    "evidence_refs": [
+      "ch4:text247:seg247"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate2",
+    "index": 250,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "双乳",
+    "reason": "同上。‘揉弄起她的乳房’语感流畅，固定译法在此处不适用，保留基线。",
+    "evidence_refs": [
+      "ch4:text250:seg250"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate3",
+    "index": 255,
+    "type": "terminology",
+    "detail": "原文喘ぎ声对照表固定译法为“微喘”，译文作“轻喘”",
+    "suggestion": "微喘",
+    "reason": "原文为‘小さな喘ぎ声’，侧重声音轻弱而非呼吸频率，‘轻喘’译法准确且符合情境，‘微喘’反而偏题，保留基线。",
+    "evidence_refs": [
+      "ch4:text255:seg255"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate4",
+    "index": 268,
+    "type": "terminology",
+    "detail": "原文特殊性癖对照表固定译法为“特殊性癖”，译文遗漏“特殊”作“性癖”",
+    "suggestion": "特殊性癖",
+    "reason": "基线译文已完整包含‘特殊的’（‘特殊的性癖’），候选指出的遗漏与事实不符。",
+    "evidence_refs": [
+      "ch4:text268:seg268"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch5-base0-candidate2",
+    "index": 130,
+    "type": "terminology",
+    "detail": "对照表固定译法为“主教学楼”，译文作“本校舍”",
+    "suggestion": "主教学楼",
+    "reason": "术语库中无“本校舎”条目，译文“本校舍”准确对应原文语境，无需强行统一或修改。",
+    "evidence_refs": [
+      "ch5:text130:seg130"
+    ],
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch7-base160-candidate3",
+    "index": 177,
+    "type": "terminology",
+    "detail": "未遵守对照表“おちん×ん→阴茎”的固定译法，译文“那话儿”未采用指定术语。",
+    "suggestion": "你也没这么急着碰阴茎啊。",
+    "reason": "候选指出Index 17存在术语问题，但该段原文为「し、してないが!?」，译文为“没、没有腻歪！？”，并不包含“おちん×ん”或相关描述，候选索引或内容有误。",
+    "evidence_refs": [
+      "ch7:text177:seg177"
+    ],
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r3-ch3-base0-candidate0",
+    "index": 1,
+    "type": "terminology",
+    "detail": "原文「校舎」对照表固定译法为「主教学楼」，译文作「教学楼」",
+    "suggestion": "外观与其他主教学楼并无太大差异。",
+    "reason": "术语表 note 明确指出‘本批译文中译作“教学楼”’，且原文语境泛指其他教学楼，译文处理准确，无需改为‘主教学楼’。",
+    "evidence_refs": [
+      "ch3:text1:seg1",
+      "glossary:2ae29839a92625ef"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base0-candidate5",
+    "index": 69,
+    "type": "terminology",
+    "detail": "原文「女友達」对照表固定译法为「女友」，译文作「女性朋友」",
+    "suggestion": "他口中的“女友”，指的自然是柊木和与野。",
+    "reason": "译文‘女性朋友’已符合术语表 note‘译作“女性朋友”以明确非恋爱关系’的指示，无需改为‘女友’。",
+    "evidence_refs": [
+      "ch3:text69:seg69",
+      "glossary:4e52e1abfdcd23b8"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base0-candidate6",
+    "index": 83,
+    "type": "terminology",
+    "detail": "原文「女友達」对照表固定译法为「女友」，译文作「女性朋友」",
+    "suggestion": "还有那几位女友之外，你居然还有别的友人啊。”",
+    "reason": "译文‘女性朋友’已符合术语表 note‘译作“女性朋友”以明确非恋爱关系’的指示，无需改为‘女友’。",
+    "evidence_refs": [
+      "ch3:text83:seg83",
+      "glossary:4e52e1abfdcd23b8"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch9-base0-candidate0",
+    "index": 30,
+    "type": "terminology",
+    "detail": "对照表规定‘三年ぶり’固定译为‘整整三年后’，译文漏译了‘整整’",
+    "suggestion": "将‘三年后’改为‘整整三年后’",
+    "reason": "原文「三年ぶり」在此处作状语修饰动词，译为“三年后”语意通顺准确。术语表通常不对此类通用时间副词短语设定全局强制译法；且前文seg23译为“整整三年后”是因原文有「実に」修饰以强调时长，本段并无该修饰语，强行统一添加“整整”反而生硬累赘。故驳回。",
+    "evidence_refs": [
+      "ch9:text30:seg30",
+      "ch9:text23:seg23"
+    ],
+    "chapter": 9,
+    "review_round": 3
+  }
+]

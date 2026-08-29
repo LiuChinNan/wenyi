@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import tempfile
 import unittest
@@ -133,7 +134,7 @@ def _config(state_dir: str):
                 "provider": "fake",
                 "tiers": {"strong": {"model": "p"}, "cheap": {"model": "f"}},
             },
-            "pipeline": {"review": True, "polish": True},
+            "pipeline": {"review": True, "backtranslate_sample": 0.0},
             "paths": {"state_dir": state_dir},
         }
     )
@@ -183,7 +184,7 @@ class TestAssembleText(unittest.TestCase):
             self.assertEqual(os.path.dirname(out), os.path.join(d, "output"))
             with open(out, encoding="utf-8") as f:
                 content = f.read()
-            self.assertIn("润0", content)  # 译文已写入
+            self.assertIn("译0", content)  # 译文已写入
 
     def test_about_page_is_not_written_when_opf_cannot_reference_it(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -213,7 +214,7 @@ class TestAssembleText(unittest.TestCase):
 
             with (
                 patch(
-                    "trans_novel.assemble.epub_writer.os.replace",
+                    "trans_novel.assemble.writer.os.replace",
                     side_effect=OSError("replace failed"),
                 ),
                 self.assertRaisesRegex(OSError, "replace failed"),
@@ -257,7 +258,7 @@ class TestAssembleText(unittest.TestCase):
             doc = load_document(out, "ja", "zh")
             self.assertGreaterEqual(len(doc.chapters), 2)
             alltext = "".join(s.source for c in doc.chapters for s in c.text_segments)
-            self.assertIn("润", alltext)
+            self.assertIn("译", alltext)
 
 
 class TestAssembleEpub(unittest.TestCase):
@@ -369,59 +370,6 @@ id="ref-1">1</a></sup> world</p></body></html>"""
         self.assertEqual(reference_parent.name, "sup")
         self.assertEqual(paragraph.get_text().replace("1", ""), target)
         self.assertIsNone(rendered.select_one("[data-tn-annotation-id]"))
-
-    def test_epub_render_restores_css_superscript_annotation_wrapper(self):
-        target = "巴门尼德留下了一份遗产。"
-        template = """<html><body><p data-tn-id="tn1_0">Parmenides left a legacy.<span
-class="superscript" data-tn-annotation-id="ann-0"><a class="nounder"
-href="intro.html#intronotes_1" id="intronotes1">1</a></span></p></body></html>"""
-        segment = Segment(
-            index=0,
-            source="Parmenides left a legacy.",
-            target=target,
-            anchor="tn1_0",
-            meta={
-                "epub_annotations": {
-                    "version": 1,
-                    "source_length": len("Parmenides left a legacy."),
-                    "items": [
-                        {
-                            "id": "ann-0",
-                            "mode": "point",
-                            "source_start": len("Parmenides left a legacy."),
-                            "source_end": len("Parmenides left a legacy."),
-                            "source_text": "",
-                            "marker_text": "1",
-                        }
-                    ],
-                    "target_digest": hashlib.sha256(target.encode()).hexdigest(),
-                    "placements": [
-                        {
-                            "id": "ann-0",
-                            "target_start": len(target),
-                            "target_end": len(target),
-                            "status": "aligned",
-                            "method": "model",
-                        }
-                    ],
-                }
-            },
-        )
-
-        rendered = BeautifulSoup(_render_segments_html(template, [segment]), "html.parser")
-
-        marker = rendered.select_one("span.superscript")
-        self.assertIsInstance(marker, Tag)
-        assert isinstance(marker, Tag)
-        link = marker.find("a")
-        self.assertIsInstance(link, Tag)
-        assert isinstance(link, Tag)
-        self.assertEqual(link.get("href"), "intro.html#intronotes_1")
-        self.assertEqual(link.get("id"), "intronotes1")
-        paragraph = rendered.find("p")
-        self.assertIsInstance(paragraph, Tag)
-        assert isinstance(paragraph, Tag)
-        self.assertEqual(paragraph.get_text().replace("1", ""), target)
 
     def test_epub_render_restores_range_annotation_around_target_phrase(self):
         source_phrase = "border tunnel"
@@ -581,63 +529,6 @@ data-tn-annotation-id="ann-0" href="notes.xhtml#note-1">border tunnel
         self.assertEqual(paragraph.get_text().replace("〔＊1〕", ""), target)
         self.assertNotIn("border tunnel", paragraph.get_text())
         self.assertIsNone(rendered.select_one("[data-tn-annotation-id]"))
-
-    def test_epub_render_separates_multiple_fallback_markers_with_a_comma(self):
-        target = "正文内容。"
-        template = (
-            '<html><body><p data-tn-id="tn1_0">Foo'
-            '<a data-tn-annotation-id="ann-0" href="notes.xhtml#n1">11</a>'
-            " bar"
-            '<a data-tn-annotation-id="ann-1" href="notes.xhtml#n2">12</a>'
-            " baz.</p></body></html>"
-        )
-        segment = Segment(
-            index=0,
-            source="Foo bar baz.",
-            target=target,
-            anchor="tn1_0",
-            meta={
-                "epub_annotations": {
-                    "version": 1,
-                    "source_length": len("Foo bar baz."),
-                    "items": [
-                        {
-                            "id": "ann-0",
-                            "mode": "point",
-                            "source_start": 3,
-                            "source_end": 3,
-                            "source_text": "",
-                            "marker_text": "11",
-                        },
-                        {
-                            "id": "ann-1",
-                            "mode": "point",
-                            "source_start": 7,
-                            "source_end": 7,
-                            "source_text": "",
-                            "marker_text": "12",
-                        },
-                    ],
-                    # 过期摘要强制两条注释都降级为段末回退标记。
-                    "target_digest": "stale",
-                    "placements": [],
-                }
-            },
-        )
-
-        rendered = BeautifulSoup(
-            _render_segments_html(template, [segment]),
-            "html.parser",
-        )
-
-        paragraph = rendered.find("p")
-        self.assertIsInstance(paragraph, Tag)
-        assert isinstance(paragraph, Tag)
-        links = paragraph.find_all("a")
-        self.assertEqual([link.get_text() for link in links], ["11", "12"])
-        # 两个降级标记之间必须有顿号分隔，否则连写成无法轨读的 "1112"。
-        self.assertIn("11、12", paragraph.get_text())
-        self.assertNotIn("1112", paragraph.get_text())
 
     def test_epub_render_keeps_untranslated_annotation_at_source_position(self):
         html = """<html><body><p>Before<sup><a class="noteref"
@@ -1194,7 +1085,7 @@ Isaac Asimov<br/><br/>Tales of the Black Widowers<br/>
                 html = z.read("OEBPS/ch1.xhtml").decode("utf-8")
                 about = z.read("OEBPS/trans-novel-about.xhtml").decode("utf-8")
                 opf = BeautifulSoup(z.read("OEBPS/content.opf"), "xml")
-            self.assertIn("润0", html)  # 译文已替换
+            self.assertIn("译0", html)  # 译文已替换
             self.assertNotIn("data-tn-id", html)  # 占位标记已清除
             self.assertNotIn("綾小路は教室", html)  # 原文已被替换
             self.assertIn("关于此翻译", about)
@@ -1271,7 +1162,7 @@ class TestTitleTranslation(unittest.TestCase):
                     ),
                     self.assertRaisesRegex(RuntimeError, "invalid number"),
                 ):
-                    orchestrator._translation.translate_titles(store, glossary)
+                    orchestrator._translate_titles(store, glossary)
             finally:
                 glossary.close()
 
@@ -1423,41 +1314,21 @@ class TestTitleTranslation(unittest.TestCase):
     def test_rewrite_nav_and_ncx_labels(self):
         from trans_novel.assemble.writer import _rewrite_toc
 
-        toc_path = "toc.xhtml"
-        entries = [
-            {
-                "toc_path": toc_path,
-                "node_index": 0,
-                "raw_href": "ch1.xhtml",
-                "title_translated": "第一章译名",
-                "title": "第一章",
-            }
-        ]
         nav = (
             b'<html xmlns:epub="http://www.idpf.org/2007/ops"><body>'
             b'<nav epub:type="toc"><ol>'
             b'<li><a href="ch1.xhtml">\xe7\xac\xac\xe4\xb8\x80\xe7\xab\xa0</a></li>'
             b"</ol></nav></body></html>"
         )
-        out = _rewrite_toc(nav, entries, is_ncx=False, toc_path=toc_path)
+        out = _rewrite_toc(nav, {"ch1.xhtml": "第一章译名"}, is_ncx=False)
         self.assertIn("第一章译名", out.decode("utf-8"))
 
-        ncx_path = "toc.ncx"
-        ncx_entries = [
-            {
-                "toc_path": ncx_path,
-                "node_index": 0,
-                "raw_href": "text/ch1.xhtml#x",
-                "title_translated": "第一章译名",
-                "title": "第一章",
-            }
-        ]
         ncx = (
             b'<?xml version="1.0"?><ncx><navMap><navPoint>'
             b"<navLabel><text>old</text></navLabel>"
             b'<content src="text/ch1.xhtml#x"/></navPoint></navMap></ncx>'
         )
-        out2 = _rewrite_toc(ncx, ncx_entries, is_ncx=True, toc_path=ncx_path)
+        out2 = _rewrite_toc(ncx, {"ch1.xhtml": "第一章译名"}, is_ncx=True)
         dec = out2.decode("utf-8")
         self.assertIn("第一章译名", dec)
         self.assertNotIn(">old<", dec)
@@ -1479,6 +1350,39 @@ class TestReport(unittest.TestCase):
             self.assertNotIn("low_confidence_terms", report)
             self.assertNotIn("chapters_reviewed", s)
             self.assertNotIn("review_issues", report)
+
+
+class TestConsistency(unittest.TestCase):
+    def test_consistency_reports_issues(self):
+        from trans_novel.agents.consistency import ConsistencyChecker
+
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store, cfg = _run(txt, os.path.join(d, "state"))
+
+            def handler(messages, tier, json_mode):
+                if "一致性审查员" in messages[0]["content"]:
+                    return json.dumps(
+                        {
+                            "issues": [
+                                {
+                                    "type": "terminology",
+                                    "detail": "X 译法不一致",
+                                    "where": "第1章",
+                                }
+                            ]
+                        },
+                        ensure_ascii=False,
+                    )
+                return "{}"
+
+            g = GlossaryStore(store.glossary_path)
+            checker = ConsistencyChecker(FakeClient(handler=handler), cfg)
+            issues = checker.check(store, g)
+            g.close()
+            self.assertEqual(len(issues), 1)
+            self.assertEqual(issues[0]["type"], "terminology")
 
 
 if __name__ == "__main__":

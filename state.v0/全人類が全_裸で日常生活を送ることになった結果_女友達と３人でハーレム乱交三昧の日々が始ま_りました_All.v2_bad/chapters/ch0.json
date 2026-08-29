@@ -1,0 +1,87 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_0",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_1",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_2",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:2",
+    "source_digest": "本章為系列奠基篇，確立「全人類強制全裸」的世界觀重置。男主與三位女友同居，衣著規範消失致使傳統社交界線崩解，三人關係由日常陪伴轉向無遮蔽的坦蕩。隨全裸成為新常態，互動自然過渡至無保留的群交節奏，正式啟動三女後宮的性生活常態。本章奠定「羞恥感稀釋、性行為日常化」的認知基座，明確區隔於後續劇情推進，純粹聚焦設定落地與初始關係確立。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類が全裸で日常生活を送ることになった結果",
+          "target": "全人類皆以裸體度日的結果",
+          "reading": "ぜんじんるいがぜんはだでにちじょうせいかつをおくることになったけっか",
+          "type": "世界觀設定／前提條件",
+          "note": "本作核心科幻日常設定，剝除衣物符號後重構社會互動與官能喜劇的基礎框架。"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮亂交三昧",
+          "reading": "はーれむらんこうざんまい",
+          "type": "類型標籤／主題設定",
+          "note": "成人向輕小說行銷語彙，點明多角關係與高頻官能互動的敘事節奏預期。"
+        },
+        {
+          "source": "（上）",
+          "target": "（上卷）",
+          "reading": "（じょう）",
+          "type": "卷冊標示",
+          "note": "表示本作為系列作第一階段，後續將接續下卷或獨立完結篇。"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "こっくり／くるり（推測）",
+          "type": "作者",
+          "note": "本作原作者，負責標題設境與敘事腳本設計。"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "插畫家",
+          "note": "封面插畫作者，負責將全裸後宮設定轉化為視覺官能意象。"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

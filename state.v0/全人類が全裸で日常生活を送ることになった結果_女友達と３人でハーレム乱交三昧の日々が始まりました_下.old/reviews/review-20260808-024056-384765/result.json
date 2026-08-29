@@ -1,0 +1,13 @@
+{
+  "review_id": "review-20260808-024056-384765",
+  "status": "running",
+  "termination": "not_started",
+  "reviewed_content_digest": "8c880140c3951f19949f419944dd9e087604b5b7726cfc12f8999e8d49e93793",
+  "started_at": "2026-08-08T02:40:56.384765+08:00",
+  "summary": {
+    "issue_count": 0,
+    "change_count": 0
+  },
+  "issues": [],
+  "changes": []
+}

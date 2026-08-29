@@ -1,0 +1,1307 @@
+[
+  {
+    "patch_id": "patch-r01-8f87689d0622991d",
+    "round": 1,
+    "segment_ref": "ch3:text1:seg1",
+    "chapter": 3,
+    "index": 1,
+    "before_hash": "50dfc43fb396cc9650f599f55ca6ef7827b924bcc98e715ccb73047dcd351b81",
+    "before": "我们大学里有一栋被称为“部室楼”的建筑。这栋楼设有供校内社团和同好会使用的活动室，外观与其他教学楼并无太大差异。",
+    "after": "我们校园里有一栋被称为“部室楼”的建筑。这栋楼设有供校内社团和同好会使用的活动室，外观与其他教学楼并无太大差异。",
+    "issue_ids": [
+      "r1-review-00001"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-89bb7eb66a167c21",
+    "round": 1,
+    "segment_ref": "ch3:text36:seg36",
+    "chapter": 3,
+    "index": 36,
+    "before_hash": "f21f09521ab8e674fed9b64974193680db838b78a0d146e91aa61db7b2051f98",
+    "before": "哪怕是青梅竹马，我还是头一回见到她裸露的身体。正如“幼儿体型”给人的印象那样，她的胸前颇为娇小，仅有少许柔和的起伏。出人意料的是，她竟然长了阴毛。当她坐在钢管椅上时，下腹部那片乌黑的毛发清晰可见。",
+    "after": "哪怕是青梅竹马，我还是头一回见到她裸露的身体。正如“幼儿体型”给人的印象那样，她的双乳颇为娇小，仅有少许柔和的起伏。出人意料的是，她竟然长了阴毛。当她坐在钢管椅上时，下腹部那片乌黑的毛发清晰可见。",
+    "issue_ids": [
+      "r1-review-00002"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-de011ab49ef005b2",
+    "round": 1,
+    "segment_ref": "ch3:text67:seg67",
+    "chapter": 3,
+    "index": 67,
+    "before_hash": "c811b00cfd83307ca28be330468f5f13198b781a14ebb644f431e272705934c8",
+    "before": "“后来过了一阵子，你好像交了女朋友，就再没怎么往这儿来了吧？”",
+    "after": "“后来过了一阵子，你好像交了女友，就再没怎么往这儿来了吧？”",
+    "issue_ids": [
+      "r1-review-00003"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-27b7c364caec38fa",
+    "round": 1,
+    "segment_ref": "ch3:text288:seg288",
+    "chapter": 3,
+    "index": 288,
+    "before_hash": "04538d21abf5f5b0d714f82538211424db4340f62665c88aeeee1a03612cd6b6",
+    "before": "太、太糟糕了！这画面也太糟糕了！",
+    "after": "太、太带劲了！这画面也太带劲了！",
+    "issue_ids": [
+      "r1-review-00006"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-3c7e0dd4afac739e",
+    "round": 1,
+    "segment_ref": "ch3:text343:seg343",
+    "chapter": 3,
+    "index": 343,
+    "before_hash": "b1106a0f2a61b38de001729f7467d5224793316dc58f94a1d151f9d569c733d3",
+    "before": "啵、啵……吧嗒、啵呜……",
+    "after": "啾、啾……吧嗒、啾呜……",
+    "issue_ids": [
+      "r1-review-00007"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-a42540fe48616086",
+    "round": 1,
+    "segment_ref": "ch3:text349:seg349",
+    "chapter": 3,
+    "index": 349,
+    "before_hash": "440d5bb1e20c9e670fe414b38a5273c0bf433a4c9be418288d90b7de7bde3369",
+    "before": "以龍田川那家伙的性子，明明刚才还在调侃梅屋敷的幼女体型，此刻多半也根本没把我们的性行为当回事，只是埋头盯着电脑罢了。",
+    "after": "以龍田川那家伙的性子，明明刚才还在调侃梅屋敷的幼女体型，此刻多半也根本没把我们的交合当回事，只是埋头盯着电脑罢了。",
+    "issue_ids": [
+      "r1-review-00008"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-1ddea270beebbdea",
+    "round": 1,
+    "segment_ref": "ch3:text374:seg374",
+    "chapter": 3,
+    "index": 374,
+    "before_hash": "f1ba0965a6ddece0be0a501bbf3b765d641d939ea992c63b3bb6e30522044862",
+    "before": "你是看到梅屋敷在跟我做爱，意识到是ＮＴＲ情境才兴奋起来的，对吧？",
+    "after": "你是看到梅屋敷在跟我交合，意识到是ＮＴＲ情境才兴奋起来的，对吧？",
+    "issue_ids": [
+      "r1-review-00009"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-7e09e1cebf42f8fc",
+    "round": 1,
+    "segment_ref": "ch3:text394:seg394",
+    "chapter": 3,
+    "index": 394,
+    "before_hash": "835b0654dd88ea6e2c65d9b04a22133f4774c84de0ab60e404931d7682c08004",
+    "before": "多亏刚才的口交，她的阴户早已湿透。接下来只需小心翼翼地将阴茎探入，她的贞操就全是我的了。",
+    "after": "多亏刚才的口交，她的阴户早已湿透。接下来只需小心翼翼地将阴茎探入，她的贞洁就全是我的了。",
+    "issue_ids": [
+      "r1-review-00010"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-b785b055928c041a",
+    "round": 1,
+    "segment_ref": "ch3:text439:seg439",
+    "chapter": 3,
+    "index": 439,
+    "before_hash": "731caa26d444ac644ce06a54e0924c7b1a6e3959f70b0277f9f6c4ca472d5e93",
+    "before": "“谢谢你，波多江同学……真温柔呢。”，",
+    "after": "“谢谢你，波多江同学……真温柔呢。”",
+    "issue_ids": [
+      "r1-review-00011"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-20375df12260354d",
+    "round": 1,
+    "segment_ref": "ch3:text470:seg470",
+    "chapter": 3,
+    "index": 470,
+    "before_hash": "bdc55512d891eb91011488d6856e66f130798e8a84cc56f96fc9892cd0d6aba6",
+    "before": "  袭向腹部的快感令人头脑发麻，再也无法思考其他任何事情。",
+    "after": "袭向下半身的快感令人头脑发麻，再也无法思考其他任何事情。",
+    "issue_ids": [
+      "r1-review-00012"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-867672e71467fa95",
+    "round": 1,
+    "segment_ref": "ch4:text147:seg147",
+    "chapter": 4,
+    "index": 147,
+    "before_hash": "3352c864283c62d4965fc488566f56e5a82821be6a8a6bba07713cf496f6a4fa",
+    "before": "明明刚跟梅屋敷完事，那话儿好不容易才平息下来，可跟羽根田老师长时间共处，果然还是起了反应。",
+    "after": "明明刚跟梅屋敷完事，阴茎好不容易才平息下来，可跟羽根田老师长时间共处，果然还是起了反应。",
+    "issue_ids": [
+      "r1-review-00015"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-c959fda86372e5e2",
+    "round": 1,
+    "segment_ref": "ch4:text158:seg158",
+    "chapter": 4,
+    "index": 158,
+    "before_hash": "dc07f9c2c3dcd3150060b84595c10407a8ac774dbd14b030b2b6ff1b1d6e21e4",
+    "before": "“嗯……原来如此。不仅是同龄的柊木和与野，连我都惹得她动情了呀。青春年少、性欲旺盛的年轻人，可真是辛苦呢。”",
+    "after": "“嗯……原来如此。不仅是同龄的柊木和与野，连我都能让他兴奋了吗？青春年少、性欲旺盛的年轻人，可真是辛苦呢。”",
+    "issue_ids": [
+      "r1-review-00016"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-50c17a8937e88b42",
+    "round": 1,
+    "segment_ref": "ch4:text192:seg192",
+    "chapter": 4,
+    "index": 192,
+    "before_hash": "c3755cd42d77ce90d63a8fe64aaa5919abe16bffc87bc32b2b01769ce898940c",
+    "before": "“跟我做爱，纯粹是为了处理性欲。你就把它当成上次在教室里让你做过的自慰的延伸就好。”",
+    "after": "“跟我做爱，纯粹是为了解决性欲。你就把它当成上次在教室里让你做过的自慰的延伸就好。”",
+    "issue_ids": [
+      "r1-review-00017"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-1bd85f199c9b0e62",
+    "round": 1,
+    "segment_ref": "ch4:text203:seg203",
+    "chapter": 4,
+    "index": 203,
+    "before_hash": "3568eeb2ed63f0f3139773c4d54a5f2d3a575ce9472a8262c023629ce0480d07",
+    "before": "丰满的巨乳、丰腴柔软的腰腹，还有摸起来似乎手感极佳的白皙肌肤。",
+    "after": "丰满的双乳、丰腴柔软的腰腹，还有摸起来似乎手感极佳的白皙肌肤。",
+    "issue_ids": [
+      "r1-review-00018"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-ca6503361f8f40fe",
+    "round": 1,
+    "segment_ref": "ch4:text255:seg255",
+    "chapter": 4,
+    "index": 255,
+    "before_hash": "0079e53f4d599db5a3d639225ed9b4bf7458680ebe18332fbf5ad5f22ec56f14",
+    "before": "羽根田老师面色不改，垂眸注视着被揉弄的乳房。但我可没错过她乳头渐渐挺立硬胀的过程。尽管她依旧面无表情、心思难测，身体却反应分明。我用拇指肚“啵”地轻弹了一下乳头，她不禁泄出一声轻喘。",
+    "after": "羽根田老师面色不改，垂眸注视着被揉弄的乳房。但我可没错过她乳头渐渐挺立硬胀的过程。尽管她依旧面无表情、心思难测，身体却反应分明。我用拇指肚轻捏了一下乳头，她不禁泄出一声微喘。",
+    "issue_ids": [
+      "r1-review-00019",
+      "r1-review-00020"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-157b2889a0dce6c0",
+    "round": 1,
+    "segment_ref": "ch4:text313:seg313",
+    "chapter": 4,
+    "index": 313,
+    "before_hash": "41bbfce6ec24af00ccb332ed6670b21c25a5e8df0b45c38b2175f9bfe8855d15",
+    "before": "羽根田老师将手撑在旁边的书架上，摆出一副将臀部朝我挺起的姿势。",
+    "after": "羽根田老师将手撑在旁边的书架上，摆出一副将屁股朝我挺起的姿势。",
+    "issue_ids": [
+      "r1-review-00021"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-96b5c8e75502370b",
+    "round": 1,
+    "segment_ref": "ch4:text316:seg316",
+    "chapter": 4,
+    "index": 316,
+    "before_hash": "28b078c8062cbb9b500f3e2495786653c63fee214e62d254b4531ddace73510c",
+    "before": "我将掌心贴上那紧致饱满、肉感十足的臀部。",
+    "after": "我将掌心贴上那紧致饱满、肉感十足的屁股。",
+    "issue_ids": [
+      "r1-review-00022"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-fe84e21c2c2360bf",
+    "round": 1,
+    "segment_ref": "ch4:text327:seg327",
+    "chapter": 4,
+    "index": 327,
+    "before_hash": "6874471dfef4808ef776116cce1be4d46222aad2adcc37300872ef382a3920d4",
+    "before": "平日似乎常使用成人玩具的羽根田老师，比起未曾经历人事的柊木与与野，并未流露出多少痛楚。",
+    "after": "平日似乎常使用成人玩具的羽根田老师，比起贞洁的柊木与与野，并未流露出多少痛楚。",
+    "issue_ids": [
+      "r1-review-00023"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-2e53efe80b2f9feb",
+    "round": 1,
+    "segment_ref": "ch4:text340:seg340",
+    "chapter": 4,
+    "index": 340,
+    "before_hash": "d1562e9c62c52161240bc0ddaf210a3eca709c20953309a61a996efaabe669b1",
+    "before": "“啊……羽根田老师的身体，真的太火辣了……怎么会这么性感啊……”",
+    "after": "“啊……羽根田老师的身体，真的太羞人了……怎么会这么羞人呢……”",
+    "issue_ids": [
+      "r1-review-00024"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-806866a55ff57a8b",
+    "round": 1,
+    "segment_ref": "ch4:text352:seg352",
+    "chapter": 4,
+    "index": 352,
+    "before_hash": "790474bbbb20d5348c9432745717db640dad49ac32ff7ac9f39dddfa5e930314",
+    "before": "羽根田老师几乎没发出什么呻吟，但她正逐渐沉溺其中的情态，已从阴户的湿润程度清晰地传递过来。",
+    "after": "羽根田老师几乎没发出什么微喘，但她正逐渐沉溺其中的情态，已从阴户的湿润程度清晰地传递过来。",
+    "issue_ids": [
+      "r1-review-00025"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-8fe32b6b4d63db25",
+    "round": 1,
+    "segment_ref": "ch4:text422:seg422",
+    "chapter": 4,
+    "index": 422,
+    "before_hash": "2d8810ec2fa9a61f9d67e9ef6569f476680a62a5327410931e34635ab2e44a12",
+    "before": "“啊，我是文学部的学生……在羽根田老师的研讨班里。“",
+    "after": "“啊，我是文学部的学生……在羽根田老师的研讨班里。”",
+    "issue_ids": [
+      "r1-review-00026"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-977737cabf4969da",
+    "round": 1,
+    "segment_ref": "ch4:text430:seg430",
+    "chapter": 4,
+    "index": 430,
+    "before_hash": "eb2322ed2deaf1a6419405789eb984f047ec2898616ba2198bd4b5023bf6a9f4",
+    "before": "“那你们胸前那团污渍，又是怎么回事？！“",
+    "after": "“那你们胸脯那团污渍，又是怎么回事？！“",
+    "issue_ids": [
+      "r1-review-00027"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-3f285049a7c87c17",
+    "round": 1,
+    "segment_ref": "ch4:text437:seg437",
+    "chapter": 4,
+    "index": 437,
+    "before_hash": "5e4e2d3808c3089a5b58808ec2847e5d39802f773efc9fe41f5f993a7fbb9ba8",
+    "before": "“嗯……比起那些，幸代。你也看到了，我胸前弄脏了。像你这么细致讲究的人，随身带点口袋纸巾之类的东西吧？方便的话，借我两张行吗？“",
+    "after": "“嗯……比起那些，幸代。你也看到了，我胸脯弄脏了。像你这么细致讲究的人，随身带点口袋纸巾之类的东西吧？方便的话，借我两张行吗？”",
+    "issue_ids": [
+      "r1-review-00028"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-4f636a2d0cd89bbf",
+    "round": 1,
+    "segment_ref": "ch4:text444:seg444",
+    "chapter": 4,
+    "index": 444,
+    "before_hash": "a841c7e542e3a4a766bfd90ae2fe569d3d379d3ced0d483cef88c401625c20c3",
+    "before": "大海渡教授说罢转过身去，一边轻晃着线条优美、小巧挺翘的臀部，一边隐入了深处的书架之间。",
+    "after": "大海渡教授说罢转过身去，一边轻晃着线条优美、小巧挺翘的屁股，一边隐入了深处的书架之间。",
+    "issue_ids": [
+      "r1-review-00029"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-97b7f74af3e9334a",
+    "round": 1,
+    "segment_ref": "ch4:text450:seg450",
+    "chapter": 4,
+    "index": 450,
+    "before_hash": "939b1fbc09532dcdcdc7593090e17e9c825da14d88f0cc1b2e568206497da711",
+    "before": "“而且，她还是我的同期。虽然不在同一个学部，但我们在同一个社团。从学生时代就是老友了，如今还在同一所大学当研究员……嘛，正所谓老交情。“",
+    "after": "“而且，她还是我的同届生。虽然不在同一个学部，但我们在同一个社团。从学生时代就是老友了，如今还在同一所大学当研究员……嘛，正所谓老交情。\"",
+    "issue_ids": [
+      "r1-review-00030"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-43919608dd804795",
+    "round": 1,
+    "segment_ref": "ch5:text20:seg20",
+    "chapter": 5,
+    "index": 20,
+    "before_hash": "8d952d221c47874d6cf6d800d5cc151e87866553af51c7dd30eb16368b0077b3",
+    "before": "“噗噜噜”一声，射出的精液并未留在阴户里，而是尽数洒落在柊木的小腹上。",
+    "after": "“噗噜噜”一声，射出的精液并未留在阴道里，而是尽数洒落在柊木的小腹上。",
+    "issue_ids": [
+      "r1-review-00031"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-600e9c2b4427158e",
+    "round": 1,
+    "segment_ref": "ch5:text60:seg60",
+    "chapter": 5,
+    "index": 60,
+    "before_hash": "7505e1ae799151f4fbcf0cecef3f14e9e54ee5cba62ffcfa582870b2bee7a00e",
+    "before": "我保持仰卧姿势，清晰地感受到阴茎湿漉漉地划开阴户肉壁的触感。",
+    "after": "我保持仰卧姿势，清晰地感受到阴茎湿漉漉地划开阴户嫩肉的触感。",
+    "issue_ids": [
+      "r1-review-00032"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-087825adff9c792d",
+    "round": 1,
+    "segment_ref": "ch5:text61:seg61",
+    "chapter": 5,
+    "index": 61,
+    "before_hash": "fab201fc8aca9beced21ecd5cafa34e7c666f1db38d074cd42e235984053f831",
+    "before": "柔软的肉壁将阴茎牢牢裹紧，直接将与野炽热的体温传导至我的身体。",
+    "after": "柔软的阴户嫩肉将阴茎牢牢裹紧，直接将与野炽热的体温传导至我的身体。",
+    "issue_ids": [
+      "r1-review-00033"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-5b556fe315e74258",
+    "round": 1,
+    "segment_ref": "ch5:text94:seg94",
+    "chapter": 5,
+    "index": 94,
+    "before_hash": "40c9426cc4e17235e8b499f4c5a465e2d5b99a7051dc89c45357df4ebaf1bd5b",
+    "before": "时间是正午。地点是校园内的食堂。",
+    "after": "时间是正午。地点是校园内的餐厅。",
+    "issue_ids": [
+      "r1-review-00034"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-f3d7a2522150bc4b",
+    "round": 1,
+    "segment_ref": "ch5:text130:seg130",
+    "chapter": 5,
+    "index": 130,
+    "before_hash": "da39a04bbf0be4fcbefc943362f0fdfa376e2610bff7416532cf22b085af41e6",
+    "before": "听着从本校舍方向响起的上课铃，我吃完了乌冬面，合掌致谢。",
+    "after": "听着从主教学楼方向响起的上课铃，我吃完了乌冬面，合掌致谢。",
+    "issue_ids": [
+      "r1-review-00035"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-c077e7078352b5ca",
+    "round": 1,
+    "segment_ref": "ch5:text162:seg162",
+    "chapter": 5,
+    "index": 162,
+    "before_hash": "2a11e5216fe14ffbd08acdc91ea809f0cbf6cb9e6eb9f848f940f73dc470db29",
+    "before": "抱着这般典型的学生式认真劲，我离开食堂，来到图书馆。自习区摆满了桌椅，每逢考前，这儿往往拥挤到连个位子都难求。但今天自习区人影稀疏，空桌倒是不少。",
+    "after": "抱着这般典型的学生式认真劲，我离开餐厅，来到图书馆。自习室摆满了桌椅，每逢考前，这儿往往拥挤到连个位子都难求。但今天自习室人影稀疏，空桌倒是不少。",
+    "issue_ids": [
+      "r1-review-00036",
+      "r1-review-00037"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-faef155c1ae5e821",
+    "round": 1,
+    "segment_ref": "ch5:text164:seg164",
+    "chapter": 5,
+    "index": 164,
+    "before_hash": "4e41eb93ea04f3204cb44433922a83e005386f03589a13ada675d38ec77fa211",
+    "before": "单人座虽有空位，但既然整个自习区都不怎么挤，倒也罢了。单人座左右皆有隔板，压迫感强，总叫人觉得微喘不过气。因此，哪怕是一个人，只要旁边有空位，我更愿意在双人桌自习。",
+    "after": "单人座虽有空位，但既然整个自习室都不怎么挤，倒也罢了。单人座左右皆有隔板，压迫感强，总叫人觉得微喘不过气。因此，哪怕是一个人，只要旁边有空位，我更愿意在双人桌自习。",
+    "issue_ids": [
+      "r1-review-00038"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-41dc1a84ca5eae85",
+    "round": 1,
+    "segment_ref": "ch5:text209:seg209",
+    "chapter": 5,
+    "index": 209,
+    "before_hash": "53fd0b462a87b7f1b927a14acba26e8bd4784319a9e9c9802b5aadb6f94e387c",
+    "before": "食堂外楼梯下的空旷角落。在那儿摆出站姿后入姿势的，是一对情侣的身影。",
+    "after": "餐厅外楼梯下的空旷角落。在那儿摆出站姿后入姿势的，是一对情侣的身影。",
+    "issue_ids": [
+      "r1-review-00039"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-2197f9a03731f0f9",
+    "round": 1,
+    "segment_ref": "ch5:text229:seg229",
+    "chapter": 5,
+    "index": 229,
+    "before_hash": "a9a68bc407faab0b5a8c8cebabe30d320cf056ad44a45ccdb27fbff854b15ebb",
+    "before": "她们大一入学时就认识我，自然也知道我青梅竹马的龙田川和梅屋敷。看来她们也认为，这次多半是那两个家伙叫我出去的。",
+    "after": "她们大一入学时就认识我，自然也知道我青梅竹马的龍田川和梅屋敷。看来她们也认为，这次多半是那两个家伙叫我出去的。",
+    "issue_ids": [
+      "r1-review-00040"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-a4e04aa108688dd4",
+    "round": 1,
+    "segment_ref": "ch5:text255:seg255",
+    "chapter": 5,
+    "index": 255,
+    "before_hash": "04394f990d9ee8bbc44b2f107008f65bf5324162a86e1f0f91e6b647b876c4d6",
+    "before": "“……你，对性爱感兴趣吗？”",
+    "after": "“……你，对情事感兴趣吗？”",
+    "issue_ids": [
+      "r1-review-00041"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-2c08adfbec589de6",
+    "round": 1,
+    "segment_ref": "ch5:text257:seg257",
+    "chapter": 5,
+    "index": 257,
+    "before_hash": "bae7ef5d9e19ed5603f66d1550f464d8688342dd10845d48b2b2ab2054806709",
+    "before": "当然，男人对性爱感兴趣是理所当然。可她为何偏偏来问我呢？还是问我这个仅仅在食堂前偶然撞见她交合的男生。",
+    "after": "当然，男人对情事感兴趣是理所当然。可她为何偏偏来问我呢？还是问我这个仅仅在餐厅前偶然撞见她情事的男生。",
+    "issue_ids": [
+      "r1-review-00042"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-26f6ead98bffe3b6",
+    "round": 1,
+    "segment_ref": "ch5:text258:seg258",
+    "chapter": 5,
+    "index": 258,
+    "before_hash": "a79d62435a29709893adfe01af2dea9051dbafdfdf95d4146ee775aeba1ad9fa",
+    "before": "眼前的女子确实很美，但正因如此，她竟能如此轻描淡写地吐出“性爱”二字，反倒显得可疑。况且，就算她拿与女性的性爱来勾引我，很遗憾，我也没有心动的理由。",
+    "after": "眼前的女子确实很美，但正因如此，她竟能如此轻描淡写地吐出“情事”二字，反倒显得可疑。况且，就算她拿与女性的情事来勾引我，很遗憾，我也没有心动的理由。",
+    "issue_ids": [
+      "r1-review-00043"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-967c6e6f0ec1c83d",
+    "round": 1,
+    "segment_ref": "ch5:text261:seg261",
+    "chapter": 5,
+    "index": 261,
+    "before_hash": "b0a4f9eda2a67b80ab0aa5babd2baddcf94b649555b4cdf642f21ef8c34ccfef",
+    "before": "“哎呀。是对性爱不感兴趣吗？还是说……你是同性恋？”",
+    "after": "“哎呀。是对情事不感兴趣吗？还是说……你是同性恋？”",
+    "issue_ids": [
+      "r1-review-00044"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-d211de138ed90fb6",
+    "round": 1,
+    "segment_ref": "ch5:text262:seg262",
+    "chapter": 5,
+    "index": 262,
+    "before_hash": "48990aea611b993c1f53bc4f29a62616c07a364622f08335895c0eacbe2e946f",
+    "before": "“都不是。我对性爱非常感兴趣，而且我是异性恋。”",
+    "after": "“都不是。我对情事非常感兴趣，而且我是异性恋。”",
+    "issue_ids": [
+      "r1-review-00045"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-e1b281799f55b65a",
+    "round": 1,
+    "segment_ref": "ch5:text267:seg267",
+    "chapter": 5,
+    "index": 267,
+    "before_hash": "f9151874271a811205e74565536b351bfb394eee65f4069cb9e56918dffd2288",
+    "before": "但面对陌生女子如此直白的性爱暗示，我不愿做个轻易动摇的男人。",
+    "after": "但面对陌生女子如此直白的情事暗示，我不愿做个轻易动摇的男人。",
+    "issue_ids": [
+      "r1-review-00046"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-9ed94eb2ecbd6090",
+    "round": 1,
+    "segment_ref": "ch5:text273:seg273",
+    "chapter": 5,
+    "index": 273,
+    "before_hash": "dcd754cf9cfb2534f51bc6ad181e852efee2b87f75c72db86d5535f659b09e7a",
+    "before": "“我可以去校园里到处宣扬，说你在偷看我交合吗？”",
+    "after": "“我可以去校园里到处宣扬，说你在偷看我情事吗？\"",
+    "issue_ids": [
+      "r1-review-00047"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-e913ce5184687307",
+    "round": 1,
+    "segment_ref": "ch5:text276:seg276",
+    "chapter": 5,
+    "index": 276,
+    "before_hash": "48a15abeff9bdbe1215362cbc7507d74ce43d92eac438471456055cbad27efb3",
+    "before": "我偷看了她交合……不对，毕竟那是……",
+    "after": "我偷看了她情事……不对，毕竟那是……",
+    "issue_ids": [
+      "r1-review-00048"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-09898255f231e2ae",
+    "round": 1,
+    "segment_ref": "ch5:text289:seg289",
+    "chapter": 5,
+    "index": 289,
+    "before_hash": "8899aab17bae625a15346b2d49e5d105c224480fcf7f8ffd88306eda13440795",
+    "before": "她大概是那种说做就会做的人。所以我若选择无视，她必然真会在校内四处散播关于我的流言。",
+    "after": "她大概是那种说做就会做的人。所以我若选择无视，她必然真会在校园里四处散播关于我的流言。",
+    "issue_ids": [
+      "r1-review-00049"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-e41ac302f7b95409",
+    "round": 1,
+    "segment_ref": "ch5:text326:seg326",
+    "chapter": 5,
+    "index": 326,
+    "before_hash": "feede96d8ec326c83c7c8de91c91aed4874f167bbe4122fa615bab02f035a9eb",
+    "before": "那是喘息声。",
+    "after": "那是微喘。",
+    "issue_ids": [
+      "r1-review-00050"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-35ae795cf204a769",
+    "round": 1,
+    "segment_ref": "ch5:text337:seg337",
+    "chapter": 5,
+    "index": 337,
+    "before_hash": "eeaa215b378a2adce87bc7bc2367d3d59ad7e5ae1ba86cf2f64653e8619a9595",
+    "before": "渐渐地，少女们娇喘的声音愈发清晰。靠近这片区域后，不仅女子的声音萦绕耳畔，连男性粗重的喘息声也传了过来。咚的一声，阴茎有了反应，挺立翘起。",
+    "after": "渐渐地，少女们微喘的声音愈发清晰。靠近这片区域后，不仅女子的声音萦绕耳畔，连男性粗重的喘息声也传了过来。咚的一声，阴茎有了反应，挺立翘起。",
+    "issue_ids": [
+      "r1-review-00051"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-fabefc15ee18529a",
+    "round": 1,
+    "segment_ref": "ch5:text369:seg369",
+    "chapter": 5,
+    "index": 369,
+    "before_hash": "ccc31d6c4ea05046d6a913c355ec99210e20641621c306b9e0be6da171547cf9",
+    "before": "璃忧小姐用掌心摸索到阴茎，便带着几分怜爱，开始上下揉弄起来。",
+    "after": "璃忧小姐用掌心摸索到阴茎，便带着几分怜爱，开始上下撸动起来。",
+    "issue_ids": [
+      "r1-review-00052"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-58e5c6e5b52afded",
+    "round": 1,
+    "segment_ref": "ch5:text561:seg561",
+    "chapter": 5,
+    "index": 561,
+    "before_hash": "c2009c126e090ec1bc2a9b8aab0d55e69040f64ab2cdaffb4878ffe90bc1804b",
+    "before": "感受着被温暖与柔软包裹的触感，我终究没能忍住，射了出来。精液伴着“噗叽噗叽”的湿润声，尽数灌入正服用避孕药的麻花辫女孩的阴户里。",
+    "after": "感受着被温暖与柔软包裹的触感，我终究没能忍住，射了出来。精液伴着“噗叽噗叽”的湿润声，尽数灌入正服用避孕药的麻花辫女孩的阴道内。",
+    "issue_ids": [
+      "r1-review-00053"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-f1f1db6175335ab5",
+    "round": 1,
+    "segment_ref": "ch5:text567:seg567",
+    "chapter": 5,
+    "index": 567,
+    "before_hash": "81012f13862875d1d6fc66448f780515012be0c86d2f35ae18c997cdbc0402b9",
+    "before": "“哇～小弟弟，翘得老高呢～”",
+    "after": "“哇～阴茎，翘得老高呢～”",
+    "issue_ids": [
+      "r1-review-00054"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-30696365d60b9003",
+    "round": 1,
+    "segment_ref": "ch5:text568:seg568",
+    "chapter": 5,
+    "index": 568,
+    "before_hash": "e54c3817490aecda92c14571b836d07df77e099cab2cda593c637060edb2c258",
+    "before": "刚才右手还埋在我双乳里的黑发长发学姐，正蹲在我脚边，探头打量着我的阴茎。",
+    "after": "刚才我的右手还埋在她双乳里的黑发长发学姐，正蹲在我脚边，探头打量着我的阴茎。",
+    "issue_ids": [
+      "r1-review-00055"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-8be39b9af51bacd7",
+    "round": 1,
+    "segment_ref": "ch5:text579:seg579",
+    "chapter": 5,
+    "index": 579,
+    "before_hash": "256ec200dc785539f54716094f7992488c9f15ee7b5e656c8151948c6747be40",
+    "before": "“嘿嘿，太好了！”",
+    "after": "“诶嘿嘿，太好了！”，",
+    "issue_ids": [
+      "r1-review-00056"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-71ee150b59ec70fd",
+    "round": 1,
+    "segment_ref": "ch5:text587:seg587",
+    "chapter": 5,
+    "index": 587,
+    "before_hash": "56c80ddcab54631b7adb43d1298fd85127614d746343db0fcf6d610273e83273",
+    "before": "“呵呵，小弟弟变得干干净净了呢？”",
+    "after": "“呵呵，阴茎变得干干净净了呢？”",
+    "issue_ids": [
+      "r1-review-00057"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-ceaee4d5ce3527d8",
+    "round": 1,
+    "segment_ref": "ch5:text597:seg597",
+    "chapter": 5,
+    "index": 597,
+    "before_hash": "d1abb38b45955e42dccc57b9c3a71c725e61d6d9b346bce30d0e1220f65bed74",
+    "before": "“呵呵，好嘞。先生射精的表情，可要让我好好看哦。”",
+    "after": "“呵呵，好嘞。先生射的表情，可要让我好好看哦。”",
+    "issue_ids": [
+      "r1-review-00058"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-4122365f6920a673",
+    "round": 1,
+    "segment_ref": "ch5:text608:seg608",
+    "chapter": 5,
+    "index": 608,
+    "before_hash": "4bda6ecb56b3652c2d5feaabf59773de069c2575422fc119e211d53898cf51c5",
+    "before": "我早已忘却了时间感，混在一众学生中间，继续着这场仿佛望不到尽头的情事……",
+    "after": "我早已忘却了时间感，混在一众学生中间，继续着这场仿佛望不到尽头的交合……",
+    "issue_ids": [
+      "r1-review-00059"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-2e5328b00c0ee917",
+    "round": 1,
+    "segment_ref": "ch6:text18:seg18",
+    "chapter": 6,
+    "index": 18,
+    "before_hash": "58e5f15d702f02202f55b3b70faa3cecba6da25321b06e9c7fdd1efcdb44a36f",
+    "before": "我现在所处的地方，是图书馆的讨论室。平时同个研讨会的成员们讨论课题，常借用这间屋子。",
+    "after": "我现在所处的地方，是图书馆的谈话区。平时同个研讨会的成员们讨论课题，常借用这间屋子。",
+    "issue_ids": [
+      "r1-review-00060"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-7f8dbf84d8aee8ad",
+    "round": 1,
+    "segment_ref": "ch6:text47:seg47",
+    "chapter": 6,
+    "index": 47,
+    "before_hash": "9e3f2efd6fc6e7dd0a0ce7f8a4109e38c433c808ef88fc735fa2a7eceb840a94",
+    "before": "她从岩石上站起身，朝我这边走来。无论是浑圆的双乳、纵向的肚脐、收紧的细腰，还是宛如雕像般的完美身材比例，全都极具魅力。",
+    "after": "她从岩石上站起身，朝我这边走来。无论是浑圆的双乳、纵向的肚脐、收紧的腰胯，还是宛如雕像般的完美身材比例，全都极具魅力。",
+    "issue_ids": [
+      "r1-review-00061"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-a2fe835cde8fd8d7",
+    "round": 1,
+    "segment_ref": "ch6:text57:seg57",
+    "chapter": 6,
+    "index": 57,
+    "before_hash": "f86c6d6bdeba67e7c6bd1e8d3866b867016f350651c9042facff2aef64c02800",
+    "before": "话音刚落，璃忧小姐便干脆利落地转过身去。她迈着轻盈的步伐离去，只留下那线条优美、饱满挺翘的臀部在轻轻摇曳。",
+    "after": "话音刚落，璃忧小姐便干脆利落地转过身去。她迈着轻盈的步伐离去，只留下那线条优美、饱满挺翘的屁股在轻轻摇曳。",
+    "issue_ids": [
+      "r1-review-00062"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-19729689a7f35d6f",
+    "round": 1,
+    "segment_ref": "ch6:text61:seg61",
+    "chapter": 6,
+    "index": 61,
+    "before_hash": "e769f684a1a35c78d908aa88ca24745cbaafed3d4f9c1c838bfc72572dff2774",
+    "before": "没有了那些沉迷乱交的人群，这才发觉广场并没有想象中那么大。大概是大家为了反复交合而紧密贴合在一起，所以倒也不觉得狭窄吧。",
+    "after": "没有了那些沉迷乱交的人群，这才发觉场地并没有想象中那么大。大概是大家为了反复交合而紧密贴合在一起，所以倒也不觉得狭窄吧。",
+    "issue_ids": [
+      "r1-review-00063"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-e83a0cb18498622f",
+    "round": 1,
+    "segment_ref": "ch6:text101:seg101",
+    "chapter": 6,
+    "index": 101,
+    "before_hash": "faad327c719c9066342b3daae2a1d549c46bc857e03eb34c7c6675f412b0fec0",
+    "before": "更何况，为防止我逃跑，柊木已将手绕至我脑后，牢牢将我扣住。",
+    "after": "更何况，为防止我逃跑，柊木已将手绕至我脑后，牢牢将我锁死。",
+    "issue_ids": [
+      "r1-review-00064"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-828122b6d04f55f5",
+    "round": 1,
+    "segment_ref": "ch6:text131:seg131",
+    "chapter": 6,
+    "index": 131,
+    "before_hash": "7e141a3110eb96e390f36d7d961cef6b061fa806f0579a42e4c9e5c0752b0f6c",
+    "before": "指尖探入阴道深处，温润的触感随之传来。湿润的阴肉紧紧裹住指尖，向内挤压。",
+    "after": "指尖探入阴道深处，温润的触感随之传来。湿润的阴户嫩肉紧紧裹住指尖，向内挤压。",
+    "issue_ids": [
+      "r1-review-00065"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-443fffc90daf3ae6",
+    "round": 1,
+    "segment_ref": "ch6:text218:seg218",
+    "chapter": 6,
+    "index": 218,
+    "before_hash": "67cbb13a76dfef1f4fec54bf9b858ec5c5397d4ba8f41f39e0554dabb1a362f0",
+    "before": "回想起来倒也的确如此，以往和眼前的女孩们交合时，我的状态本该也是这样坚硬挺立。明明是自己身体的变化，我直到方才都彻底忘在了脑后。",
+    "after": "回想起来倒也的确如此，以往和眼前的女孩们交合时，我的状态本该也是这样硬邦邦。明明是自己身体的变化，我直到方才都彻底忘在了脑后。",
+    "issue_ids": [
+      "r1-review-00066"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-6ae989426efafcdf",
+    "round": 1,
+    "segment_ref": "ch6:text307:seg307",
+    "chapter": 6,
+    "index": 307,
+    "before_hash": "b1bad9b13cc30aa18631bc7821dcc7ec7a020574c36923ac4dd3f1564ec143e1",
+    "before": "这简直就像堂堂正正地宣告要同时交往两人。说实话，我甚至早已做好了被她们如火般怒斥一顿的觉悟。",
+    "after": "这简直就像堂堂正正地宣告要劈腿。说实话，我甚至早已做好了被她们如火般怒斥一顿的觉悟。",
+    "issue_ids": [
+      "r1-review-00067"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-3b50c25d3f29ed33",
+    "round": 1,
+    "segment_ref": "ch6:text386:seg386",
+    "chapter": 6,
+    "index": 386,
+    "before_hash": "76d988d31d7a0f44acf7b8467825bd47d8467bdad4acb29ed3f7788cbd8f0427",
+    "before": "喔啦喔啦。快射出来吧，波多江。",
+    "after": "来来来。快射出来吧，波多江。",
+    "issue_ids": [
+      "r1-review-00068"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-13996aea064bd85d",
+    "round": 1,
+    "segment_ref": "ch6:text496:seg496",
+    "chapter": 6,
+    "index": 496,
+    "before_hash": "c763bdb9d4745c6f722f0cb7e4bfc20c2873606a6e8ff342cef70d41e85179da",
+    "before": "我一边将阴茎靠近背对背重叠的两人，一边说道。",
+    "after": "我一边将阴茎靠近上下交叠、阴户正对我的两人，一边说道。",
+    "issue_ids": [
+      "r1-review-00069"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-f1f526e431d704ca",
+    "round": 1,
+    "segment_ref": "ch6:text556:seg556",
+    "chapter": 6,
+    "index": 556,
+    "before_hash": "c8ac3380308514ad96457885b340b6710d9601ce78eeb85ffdb762b222311570",
+    "before": "“秀一。”",
+    "after": "“秀一君。”",
+    "issue_ids": [
+      "r1-review-00070"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-978d6beb98c2f1d1",
+    "round": 1,
+    "segment_ref": "ch6:text564:seg564",
+    "chapter": 6,
+    "index": 564,
+    "before_hash": "36a6fbf56dfea1050a4ce54b56e2d141263084c84bfe52ae2013c921420d449b",
+    "before": "“我想就这样在最后射精……因为我想和你们两人一起达到高潮。",
+    "after": "“我想就这样在最后射精……因为我想和你们两人一起达到高潮。”",
+    "issue_ids": [
+      "r1-review-00071"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-28720249d45806c6",
+    "round": 1,
+    "segment_ref": "ch6:text622:seg622",
+    "chapter": 6,
+    "index": 622,
+    "before_hash": "c862a9d2bf1eaeb1d114c532513866e186ee098a19dc0ee62b621f2e37ba97f6",
+    "before": "我懂那种感觉。或者更准确地说，我自己也差点变成那样。当时我的心智差不多已经被彻底洗脑了。",
+    "after": "我懂那种感觉。或者更准确地说，我自己也差点变成那样。当时我的心智差不多也快要被洗脑了。",
+    "issue_ids": [
+      "r1-review-00072"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-5d92bff1cf8b7e0b",
+    "round": 1,
+    "segment_ref": "ch6:text637:seg637",
+    "chapter": 6,
+    "index": 637,
+    "before_hash": "95777b65128206e9a18547e87a6fac70a789e491945257af9d24e083580389f8",
+    "before": "正后方就是教学楼，眼前的广场也常常被某个社团用来搞活动。",
+    "after": "正后方就是主教学楼，眼前的场地也常常被某个社团用来搞活动。",
+    "issue_ids": [
+      "r1-review-00073"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-eed8dc88e4328735",
+    "round": 1,
+    "segment_ref": "ch6:text638:seg638",
+    "chapter": 6,
+    "index": 638,
+    "before_hash": "125fab85af9a6e6437f98d4f02c92ca9a2c1adb7d905bd044bce9e6383428790",
+    "before": "璃忧小姐无视了我这慌乱的模样，开始吧嗒吧嗒地揉弄起来。她的上半身完全贴着我，馥郁的香气萦绕鼻尖。",
+    "after": "璃忧小姐无视了我这慌乱的模样，开始吧嗒吧嗒地手交起来。她的上半身完全贴着我，馥郁的香气萦绕鼻尖。",
+    "issue_ids": [
+      "r1-review-00074"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-619ecbb607419082",
+    "round": 1,
+    "segment_ref": "ch6:text650:seg650",
+    "chapter": 6,
+    "index": 650,
+    "before_hash": "42b9bf7dc68ebc6b5b9adf8e58575d9aba333c8a5f7dc0c16311371363f8341c",
+    "before": "那乳白色的液体，悉数被吞进涂着口红的璃忧小姐口中。",
+    "after": "那白浊液体，悉数被吞进涂着口红的璃忧小姐口中。",
+    "issue_ids": [
+      "r1-review-00075"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-ac0e75b7b2cdb062",
+    "round": 1,
+    "segment_ref": "ch6:text651:seg651",
+    "chapter": 6,
+    "index": 651,
+    "before_hash": "45cba4c4bec56727844ce02eace206bb0d966bea6b2124909c03a27eb6c86ace",
+    "before": "正当我浑身战栗着射精时，背后教学楼传来了有人走出的动静。",
+    "after": "正当我浑身战栗着射精时，背后主教学楼传来了有人走出的动静。",
+    "issue_ids": [
+      "r1-review-00076"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-24c4394638d6adaf",
+    "round": 1,
+    "segment_ref": "ch6:text656:seg656",
+    "chapter": 6,
+    "index": 656,
+    "before_hash": "8316e08440a5fc18b8af782fa0cda88c5310ee464aabf4e2756324de8ec011f4",
+    "before": "从教学楼走出来的两名女大学生只是匆匆瞥了坐在长椅上的我们一眼，便径直走了过去。在全裸生活也持续了这么久之后，仅仅因为阴茎勃起就大惊小怪的情况已经很少了。",
+    "after": "从主教学楼走出来的两名女大学生只是匆匆瞥了坐在长椅上的我们一眼，便径直走了过去。在全裸生活也持续了这么久之后，仅仅因为阴茎勃起就大惊小怪的情况已经很少了。",
+    "issue_ids": [
+      "r1-review-00077"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-44abb7cfc44428dd",
+    "round": 1,
+    "segment_ref": "ch6:text677:seg677",
+    "chapter": 6,
+    "index": 677,
+    "before_hash": "978cb41b1d7ecde0a791441a06b5fb5ceb81bda7c6d556351681e454663193a6",
+    "before": "圆润的双乳、纤细收束的腰身，一切都毫无遮掩地展露在外。沐浴在灿烂阳光下的身姿，宛如女神般耀眼。",
+    "after": "圆润的双乳、纤细收束的腰胯，一切都毫无遮掩地展露在外。沐浴在灿烂阳光下的身姿，宛如女神般耀眼。",
+    "issue_ids": [
+      "r1-review-00078"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-9390d56756b2e79c",
+    "round": 1,
+    "segment_ref": "ch7:text166:seg166",
+    "chapter": 7,
+    "index": 166,
+    "before_hash": "7bc1814158d18857ce0f966d6e9802f17f0d2f3fb34d8bc6eff6032e78e8d801",
+    "before": "“嘿嘿，晚饭都吃完啦，现在没问题了吧？”",
+    "after": "“诶嘿嘿，晚饭都吃完啦，现在没问题了吧？\"",
+    "issue_ids": [
+      "r1-review-00083"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-2af0265890eba3a4",
+    "round": 1,
+    "segment_ref": "ch7:text220:seg220",
+    "chapter": 7,
+    "index": 220,
+    "before_hash": "2c8cd9ecdafba43a80cbceedc606fd322d5acfcf6e8cb5c0de1070b1626b296b",
+    "before": "“舔、舔……呵呵～。快点，再多射一点哦～”",
+    "after": "“舔、舔……诶嘿嘿～。快点，再多射一点哦～”",
+    "issue_ids": [
+      "r1-review-00084"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-14842b4602d6af57",
+    "round": 1,
+    "segment_ref": "ch8:text35:seg35",
+    "chapter": 8,
+    "index": 35,
+    "before_hash": "8573d7c25e7204478af91c4b1e2b1a7a321dcbc265b56dc5c2dcf4eaf21b8d33",
+    "before": "“怎么说呢……不管是自己穿，还是看别人穿，都透着股说不出的别扭……”",
+    "after": "“怎么说呢……不管是自己穿，还是看别人穿，都透着股说不出的异样……”",
+    "issue_ids": [
+      "r1-review-00085"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-b3f79510667bc213",
+    "round": 1,
+    "segment_ref": "ch8:text36:seg36",
+    "chapter": 8,
+    "index": 36,
+    "before_hash": "cb894bfb307ecdd7e93fb6776a0c30fbbe51c9b4a87598b79475d5fe7a8a4aa4",
+    "before": "“诶呵呵～是啊。怎么说呢，反正我从来没穿过这么奇怪的衣裳，感觉特别有趣呢。”",
+    "after": "“诶嘿嘿～是啊。怎么说呢，反正我从来没穿过这么奇怪的衣裳，感觉特别有趣呢。”",
+    "issue_ids": [
+      "r1-review-00086"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-9743e9dc471a45a6",
+    "round": 1,
+    "segment_ref": "ch8:text38:seg38",
+    "chapter": 8,
+    "index": 38,
+    "before_hash": "ec4c8d7dea2eac846f15243927c5f72e3517152a0bf37972e0d59c1013fafd89",
+    "before": "“而且，女孩子现在总算能用这种打扮来装饰自己了，真让人开心。虽然这件可能有些过于简陋……怎么样，秀一？”",
+    "after": "“而且，女孩子现在总算能用这种打扮来装饰自己了，真让人开心。虽然这件可能有些过于简陋……怎么样，秀一君？”",
+    "issue_ids": [
+      "r1-review-00087"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-7cf04a1b19ce703d",
+    "round": 1,
+    "segment_ref": "ch8:text40:seg40",
+    "chapter": 8,
+    "index": 40,
+    "before_hash": "1c40a4bbeb5f5b6f78f53b4f4a83e0498d3bed20bc2f500ab62d87d2f4fc8820",
+    "before": "“诶呵呵，被夸奖了呢。啊！对了！莉々子也发信息来啦！她说她们那边也领到了配发的制服！秀一，要看看照片吗？”",
+    "after": "“诶嘿嘿，被夸奖了呢。啊！对了！莉々子也发信息来啦！她说她们那边也领到了配发的制服！秀一君，要看看照片吗？”",
+    "issue_ids": [
+      "r1-review-00088"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-3142c69f80b73cab",
+    "round": 1,
+    "segment_ref": "ch8:text43:seg43",
+    "chapter": 8,
+    "index": 43,
+    "before_hash": "59ea7479b50a86ce4a6114af7f0a98118d87c66359a03ee9a66baae446d38303",
+    "before": "尽管大伙儿乍一看都像是退回到了原始时代，透着股强烈的违和感，但这应当只是暂时的。",
+    "after": "尽管大伙儿乍一看都像是退回到了原始时代，透着股强烈的异样，但这应当只是暂时的。",
+    "issue_ids": [
+      "r1-review-00089"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-d23c73109e24cf47",
+    "round": 1,
+    "segment_ref": "ch8:text48:seg48",
+    "chapter": 8,
+    "index": 48,
+    "before_hash": "962caf9c2bcba4095cbbeb2f2f12484ecdd52d3ebac7627e1dfeab0fabc3690e",
+    "before": "我朝那位笑着嘟囔“诶呵呵，莉々子穿起来也很合身呢，真可爱”的静音，轻轻伸出手去。",
+    "after": "我朝那位笑着嘟囔“诶嘿嘿，莉々子穿起来也很合身呢，真可爱”的静音，轻轻伸出手去。",
+    "issue_ids": [
+      "r1-review-00090"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-5903b58fe81a9e9f",
+    "round": 1,
+    "segment_ref": "ch8:text52:seg52",
+    "chapter": 8,
+    "index": 52,
+    "before_hash": "51e315832408b9945c5569664e4a1c94d0533d8d11be1ad78e7f1a505516eb43",
+    "before": "“嗯？秀一？呀啊——”",
+    "after": "“嗯？秀一君？呀啊——”",
+    "issue_ids": [
+      "r1-review-00091"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-943ed3ac34d5812c",
+    "round": 1,
+    "segment_ref": "ch8:text60:seg60",
+    "chapter": 8,
+    "index": 60,
+    "before_hash": "962cb5bfda3215d350bb058bcf030881c471065827160c35710bc96bc0937ca2",
+    "before": "“嗯……秀一的手好大……”",
+    "after": "“嗯……秀一君的手好大……”",
+    "issue_ids": [
+      "r1-review-00092"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-506857fd68da7695",
+    "round": 1,
+    "segment_ref": "ch8:text65:seg65",
+    "chapter": 8,
+    "index": 65,
+    "before_hash": "5f84ea8a3070a6352f833430d978123e3a2437a17bc6e08139dd66de969d2c18",
+    "before": "“诶呵呵……秀一的阴茎胀大了，我能感觉到哦？”",
+    "after": "“诶嘿嘿……秀一君的阴茎胀大了，我能感觉到哦？”,",
+    "issue_ids": [
+      "r1-review-00093"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-b9374623ca00a05c",
+    "round": 1,
+    "segment_ref": "ch8:text70:seg70",
+    "chapter": 8,
+    "index": 70,
+    "before_hash": "64b3a5945a70ccedce3e05b27de25dbdd36bbc0eaccbb9c17296499b1b405dd1",
+    "before": "“秀一……”",
+    "after": "“秀一君……”",
+    "issue_ids": [
+      "r1-review-00094"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-c4aab37fbb344ec1",
+    "round": 1,
+    "segment_ref": "ch9:text7:seg7",
+    "chapter": 9,
+    "index": 7,
+    "before_hash": "8512b08d83810780fa9eb871f84eae6cb80f694ed98e2b58048b6e989680567e",
+    "before": "看电视时，信息综艺节目的资深主持人也会一本正经地指责政府与科学家：“可是啊，就算病毒不活化了，在绝对不能断言对人体无害的阶段就开始喷洒，我个人觉得还是有些问题呢。”而嘉宾评论员也仿佛想表达“反正详细解说也传达不到大家那里似的”，只是浮现出含糊的笑容便作罢。",
+    "after": "看电视时，资讯综艺节目的资深主持人也会一本正经地指责政府与科学家：“可是啊，就算病毒不活化了，在绝对不能断言对人体无害的阶段就开始喷洒，我个人觉得还是有些问题呢。”而客座评论员也仿佛想表达“反正详细解说也传达不到大家那里似的”，只是浮现出含糊的笑容便作罢。",
+    "issue_ids": [
+      "r1-review-00095",
+      "r1-review-00096"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-bce7e9ea70ae0462",
+    "round": 1,
+    "segment_ref": "ch9:text24:seg24",
+    "chapter": 9,
+    "index": 24,
+    "before_hash": "e545284882b3b49f997d06ae3e3bce49cfc900a9b96b3a6348fe7a67e5df9bde",
+    "before": "“好厉害。真的是衣服啊。唉，稍等。因为一直到现在都是裸身，反而觉得这样穿衣服超有违和感的。”",
+    "after": "“好厉害。真的是衣服啊。唉，稍等。因为一直到现在都是裸身，反而觉得这样穿衣服超有异样的。”",
+    "issue_ids": [
+      "r1-review-00097"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-9e6866a0bfb2f8f8",
+    "round": 1,
+    "segment_ref": "ch9:text30:seg30",
+    "chapter": 9,
+    "index": 30,
+    "before_hash": "f60aebca8c054c9258c0e7ee61dafd35f770eaa41d5fc640c152376c6833aacc",
+    "before": "“等等等等。三年后第一次把胳膊伸进袖子里，感动就只有这些吗？”",
+    "after": "“等等等等。整整三年后第一次把胳膊伸进袖子里，感动就只有这些吗？”",
+    "issue_ids": [
+      "r1-review-00098"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-c47ff6624afe9e62",
+    "round": 1,
+    "segment_ref": "ch9:text120:seg120",
+    "chapter": 9,
+    "index": 120,
+    "before_hash": "416bc2e6c48a18f44811667c8735991df903741c0fa7ff73e0128c215d677f4b",
+    "before": "“嗯，嗯……我也……快到了……。……别射在里面啊。听说会有影响的。”",
+    "after": "“嗯，嗯……我也……快要射了……。……别射在里面啊。听说会有影响的。”",
+    "issue_ids": [
+      "r1-review-00099"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-f42d137b88eefe1d",
+    "round": 1,
+    "segment_ref": "ch9:text127:seg127",
+    "chapter": 9,
+    "index": 127,
+    "before_hash": "165ce082b2ca4a00592139fb3ab5dd8c870836279cf0f42b153d026f60defc69",
+    "before": "刚经历过高潮的莉々子虽气息微弱，却仍扭动身子转向我。",
+    "after": "刚射完的莉々子虽气息微弱，却仍扭动身子转向我。",
+    "issue_ids": [
+      "r1-review-00100"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-8038c3216721f187",
+    "round": 1,
+    "segment_ref": "ch9:text128:seg128",
+    "chapter": 9,
+    "index": 128,
+    "before_hash": "6b6960b2151599231904d74e0783e74f428c54aca2e37f245a7205a9df067f52",
+    "before": "莉々子用右手撸动我的阴茎，同时将握着纸巾的左手递到龟头前方。",
+    "after": "莉々子用右手撸动我的阴茎，同时将握着纸巾的左手递到尿道口前方。",
+    "issue_ids": [
+      "r1-review-00101"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-be90614f47827be6",
+    "round": 1,
+    "segment_ref": "ch10:text29:seg29",
+    "chapter": 10,
+    "index": 29,
+    "before_hash": "cbe2f9c872c3e57692eeb3f9d5b04c904beb61a2d7dd8a4f95e5baacb6162020",
+    "before": "当然，同时也用目光交合着她纤细的全裸身躯。",
+    "after": "当然，同时也仔细端详着她纤细的全裸身躯。",
+    "issue_ids": [
+      "r1-review-00102"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-352eab0f96722948",
+    "round": 1,
+    "segment_ref": "ch11:text279:seg279",
+    "chapter": 11,
+    "index": 279,
+    "before_hash": "4881025cd9a40138d5e952359e4907a5100b77e69324e395c71f5e75aa2e7d79",
+    "before": "“终究还是做了。对这两个人……孕育新生命的交合。”",
+    "after": "“终究还是做了。对这两个人……孕育交合。”",
+    "issue_ids": [
+      "r1-review-00105"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r01-d01906190ff18dc1",
+    "round": 1,
+    "segment_ref": "ch11:text300:seg300",
+    "chapter": 11,
+    "index": 300,
+    "before_hash": "e9bc4783c8fc49ec996206df590be409f62b4559926746d2e780fdbe97c36ed5",
+    "before": "但到了夜晚，又会像这样再度褪去衣物，紧紧相拥。",
+    "after": "但到了夜晚，又会像这样再度全裸，紧紧相拥。",
+    "issue_ids": [
+      "r1-review-00106"
+    ],
+    "status": "provisional"
+  }
+]

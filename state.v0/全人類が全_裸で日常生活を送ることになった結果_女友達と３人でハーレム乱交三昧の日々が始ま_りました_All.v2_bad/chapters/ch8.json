@@ -1,0 +1,94 @@
+{
+  "index": 8,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_0",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_1",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_2",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:11",
+    "source_digest": "承接上卷，全裸社會常態化促使主角與兩名女友跨越初始衝擊，三人關係正式過渡至穩定交織的後宮共生階段。隱私界限消弭迫使角色直面身心裸露的真實，情感依附與肉體需求在日常共享中逐步熔接，徹底瓦解心理防線。本章以生活化互動為軸，確立輪替與共處的親密節奏，標誌敘事從「適應奇觀」轉向「體制內化」的關鍵轉折，為後續三人常態定調。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類が全裸で日常生活を送ることになった結果",
+          "target": "全人類皆以裸體度日的結果",
+          "reading": "ぜんにんげいがぜんらでにちじょうせいかつをおくることになったけっか",
+          "type": "書名／世界觀設定",
+          "note": "科幻前提與日常反差的核心設定，奠定全書『全裸』社會規範與視覺刺激基準"
+        },
+        {
+          "source": "女友達と３人でハーレム乱交三昧の日々が始まりました",
+          "target": "與女友伴三人展開後宮亂交三昧的日常",
+          "reading": "じょのうたつとさんにんでハーレムらんこうざんみのひびのがはじまりました",
+          "type": "書名／主題標語",
+          "note": "點出三人組（主角與兩位女幼馴染）的性互動模式；『３人』暗示主從／平行關係構圖，『乱交三昧』標示成人向節奏"
+        },
+        {
+          "source": "（下）",
+          "target": "下",
+          "reading": "した",
+          "type": "卷次標記",
+          "note": "續集下卷標示，承接上卷劇情推進與角色關係深化"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "くつ",
+          "type": "作者名",
+          "note": "本作輕小說作家，署名簡潔符合業界慣例"
+        },
+        {
+          "source": "Cover Illustration",
+          "target": "封面插畫",
+          "reading": "カバーイラスト",
+          "type": "出版標記",
+          "note": "標準英文出版術語，標示視覺負責單位；排版上常置於扉頁上方或中央"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "がつどう",
+          "type": "插畫家／企劃名",
+          "note": "本書插畫負責人或相關企劃名稱；與書名共同構成視覺定調"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

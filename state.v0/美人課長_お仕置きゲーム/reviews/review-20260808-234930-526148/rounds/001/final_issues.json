@@ -1,0 +1,812 @@
+[
+  {
+    "index": 56,
+    "type": "terminology",
+    "detail": "原文「男根」譯為「陰莖」，違背術語庫規定（男根→男根），且與同章第47段譯法不一致。",
+    "suggestion": "將「陰莖」改為「男根」",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text56:seg56",
+      "glossary:3359aea398de8312",
+      "ch2:text47:seg47"
+    ],
+    "_chunk_id": "r1-ch2-base0-n68",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-aebf7549dd8b7cd3b20b",
+    "issue_id": "r1-review-00001"
+  },
+  {
+    "index": 59,
+    "type": "mistranslation",
+    "detail": "原文明確指出「高さは六十センチで、幅は人が座れるほど」，譯文誤將數值對應至「寬」，導致高寬顛倒。",
+    "suggestion": "將「窗櫺寬約六十公分，足容人坐臥」改為「窗櫺高約六十公分，寬度足容人坐臥」",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base0-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text59:seg59"
+    ],
+    "_chunk_id": "r1-ch2-base0-n68",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-0d1e463b0069147fb196",
+    "issue_id": "r1-review-00002"
+  },
+  {
+    "index": 72,
+    "type": "terminology",
+    "detail": "術語表規定固定譯為「前列腺液」，基線譯文誤作「男性前液」。",
+    "suggestion": "將「男性前液」改為「前列腺液」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base68-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text72:seg72",
+      "glossary:091480b94f399179"
+    ],
+    "_chunk_id": "r1-ch2-base68-n17",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-ad57ec8bbeba3894eadd",
+    "issue_id": "r1-review-00003"
+  },
+  {
+    "index": 84,
+    "type": "terminology",
+    "detail": "術語表規定固定譯為「男根」，基線譯文誤作「陰莖」。",
+    "suggestion": "將「陰莖」改為「男根」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base68-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text84:seg84",
+      "glossary:3359aea398de8312"
+    ],
+    "_chunk_id": "r1-ch2-base68-n17",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-1badcb80e21f6ee0d8cc",
+    "issue_id": "r1-review-00004"
+  },
+  {
+    "index": 89,
+    "type": "terminology",
+    "detail": "原文「泉」為姓氏，術語庫明確指定固定譯法為「泉」。譯文誤作「美佳」，未遵循對照表。",
+    "suggestion": "將「美佳」改為「泉」",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base89-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text89:seg89",
+      "glossary:5d2d0d8422767fc3"
+    ],
+    "_chunk_id": "r1-ch2-base89-n4",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-b01c8e8d792cd4c91166",
+    "issue_id": "r1-review-00005"
+  },
+  {
+    "index": 91,
+    "type": "terminology",
+    "detail": "原文「中途入社」對應術語庫固定譯法「中途入社」。譯文「中途進公司」偏離對照表規範。",
+    "suggestion": "將「中途進公司」改為「中途入社」",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base89-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text91:seg91",
+      "glossary:a80997a5ca002c64"
+    ],
+    "_chunk_id": "r1-ch2-base89-n4",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-c5681a3946c990beae02",
+    "issue_id": "r1-review-00006"
+  },
+  {
+    "index": 95,
+    "type": "terminology",
+    "detail": "原文「泉」未依對照表固定譯法譯出，譯文作「美佳」。",
+    "suggestion": "改為「泉」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base93-candidate0",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "泉",
+      "canonical_source": "泉",
+      "key": "term:glossary:泉",
+      "proposed_value": "泉"
+    },
+    "evidence_refs": [
+      "ch2:text95:seg95",
+      "glossary:5d2d0d8422767fc3"
+    ],
+    "_chunk_id": "r1-ch2-base93-n9",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-2327f4827d10fbe4dc91",
+    "issue_id": "r1-review-00007"
+  },
+  {
+    "index": 96,
+    "type": "mistranslation",
+    "detail": "「どんな会員制なのか」譯為「具體的會員資格」，語意偏離原文「是何種會員制」。",
+    "suggestion": "改為「究竟是何種會員制」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base93-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text96:seg96"
+    ],
+    "_chunk_id": "r1-ch2-base93-n9",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-0e0d4f61f295c976a534",
+    "issue_id": "r1-review-00008"
+  },
+  {
+    "index": 98,
+    "type": "missing",
+    "detail": "「お目当ての」未譯出，遺漏「目標／指定」之意。",
+    "suggestion": "改為「尚未搜尋到目標網頁」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base93-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text98:seg98"
+    ],
+    "_chunk_id": "r1-ch2-base93-n9",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-ba7e912b96344f1b92f3",
+    "issue_id": "r1-review-00009"
+  },
+  {
+    "index": 107,
+    "type": "mistranslation",
+    "detail": "慣用語「重箱の隅をつつく」意為「吹毛求疵／過度挑剔」，譯文直譯為「如重箱角落般微末的」未能準確傳達原意，語感亦顯生硬。",
+    "suggestion": "吹毛求疵的細微疏失",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base102-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text107:seg107"
+    ],
+    "_chunk_id": "r1-ch2-base102-n17",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-deb32b9a2575540318f6",
+    "issue_id": "r1-review-00010"
+  },
+  {
+    "index": 116,
+    "type": "terminology",
+    "detail": "原文「フェティッシュバー」對照表規定譯為「戀物癖酒吧」，譯文作「戀物酒吧」未遵從固定譯法。",
+    "suggestion": "戀物癖酒吧",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base102-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text116:seg116"
+    ],
+    "_chunk_id": "r1-ch2-base102-n17",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-176a36a9005d0555b137",
+    "issue_id": "r1-review-00011"
+  },
+  {
+    "index": 117,
+    "type": "terminology",
+    "detail": "原文「ペニス」對照表規定譯為「陰莖」，譯文作「肉莖」未遵從固定譯法。",
+    "suggestion": "陰莖",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base102-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text117:seg117"
+    ],
+    "_chunk_id": "r1-ch2-base102-n17",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-6def74db236ab1d23129",
+    "issue_id": "r1-review-00012"
+  },
+  {
+    "index": 119,
+    "type": "terminology",
+    "detail": "原文「ペニス」依對照表應譯為「陰莖」，译文誤作「肉莖」",
+    "suggestion": "將「肉莖」改為「陰莖」",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base119-candidate0",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "ペニス",
+      "canonical_source": "ペニス",
+      "key": "term:glossary:ペニス",
+      "proposed_value": "陰莖"
+    },
+    "evidence_refs": [
+      "ch2:text119:seg119",
+      "glossary:0f740be26da5d6a4",
+      "ch2:text62:seg62",
+      "ch4:text21:seg21"
+    ],
+    "_chunk_id": "r1-ch2-base119-n18",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-855d69b3606f0b7c78ba",
+    "issue_id": "r1-review-00013"
+  },
+  {
+    "index": 141,
+    "type": "terminology",
+    "detail": "原文「才媛」應依對照表譯為「才媛」，譯文誤作「才女」。",
+    "suggestion": "才媛",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text141:seg141",
+      "glossary:6077b1a8dbaaf43d"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-09e33febd93e8e6852b6",
+    "issue_id": "r1-review-00014"
+  },
+  {
+    "index": 187,
+    "type": "terminology",
+    "detail": "原文「ブロンズ像」應依對照表譯為「青銅雕像」，譯文誤作「青銅裸婦雕像」。",
+    "suggestion": "青銅雕像",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text187:seg187",
+      "glossary:d0ef52efbf7fc63d"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-3baacab502b68dcc1867",
+    "issue_id": "r1-review-00015"
+  },
+  {
+    "index": 191,
+    "type": "terminology",
+    "detail": "原文「ゲット」應依對照表統一譯為「取得」，譯文誤作「取回」。",
+    "suggestion": "請取得",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text191:seg191",
+      "glossary:fa94b80fdbec2959"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-17cbb4bba136a1464c11",
+    "issue_id": "r1-review-00016"
+  },
+  {
+    "index": 202,
+    "type": "terminology",
+    "detail": "原文「ゲット」應依對照表統一譯為「取得」，譯文誤作「拿下」。",
+    "suggestion": "速攻取得！",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate3",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text202:seg202",
+      "glossary:fa94b80fdbec2959"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-95494c6815080195b953",
+    "issue_id": "r1-review-00017"
+  },
+  {
+    "index": 210,
+    "type": "terminology",
+    "detail": "原文「男根」應依對照表保留「男根」，譯文誤作「陰莖」。",
+    "suggestion": "挺立的男根",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate4",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text210:seg210",
+      "glossary:3359aea398de8312"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-848e525858d1c4281b19",
+    "issue_id": "r1-review-00018"
+  },
+  {
+    "index": 211,
+    "type": "terminology",
+    "detail": "原文「マ×コ」應依對照表譯為「唇齒」，譯文誤作「肉穴」。",
+    "suggestion": "美佳黏膩的唇齒",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base137-candidate5",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text211:seg211",
+      "glossary:eb94b0ace07ec3de"
+    ],
+    "_chunk_id": "r1-ch2-base137-n126",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-e502b920e7ac052286c2",
+    "issue_id": "r1-review-00019"
+  },
+  {
+    "index": 274,
+    "type": "terminology",
+    "detail": "原文「淫乱女」對應術語庫譯法「淫婦」，譯文作「淫蕩女」未遵守。",
+    "suggestion": "將「淫蕩女」改為「淫婦」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch2-base263-candidate0",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "淫乱女",
+      "canonical_source": "淫乱女",
+      "key": "term:glossary:淫乱女",
+      "proposed_value": "淫婦"
+    },
+    "evidence_refs": [
+      "ch2:text274:seg274",
+      "glossary:83e058f032dd41d3"
+    ],
+    "_chunk_id": "r1-ch2-base263-n23",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-b20d8b5240c2900a18bf",
+    "issue_id": "r1-review-00020"
+  },
+  {
+    "index": 277,
+    "type": "terminology",
+    "detail": "原文「淫乱」為術語「淫乱女」之別名，對照表指定譯法為「淫婦」，譯文作「淫蕩女」未遵守且增譯「女」字。",
+    "suggestion": "將「淫蕩女」改為「淫婦」。",
+    "origin": "agent",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "淫乱",
+      "canonical_source": "淫乱女",
+      "key": "term:glossary:淫乱女",
+      "proposed_value": "淫婦"
+    },
+    "evidence_refs": [
+      "ch2:text277:seg277",
+      "glossary:83e058f032dd41d3"
+    ],
+    "_chunk_id": "r1-ch2-base263-n23",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-00009c4716dbfda30c4a",
+    "issue_id": "r1-review-00021"
+  },
+  {
+    "index": 86,
+    "type": "terminology",
+    "detail": "原文「バーテンダー」譯作「酒保」，應依術語表統一為「調酒師」（實際位於第85段）",
+    "suggestion": "調酒師",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text86:seg86",
+      "glossary:92405900831dbe4f"
+    ],
+    "_chunk_id": "r1-ch3-base0-n111",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-b79b7157deb2b8d476d7",
+    "issue_id": "r1-review-00022"
+  },
+  {
+    "index": 100,
+    "type": "terminology",
+    "detail": "原文「カウンター」譯作「櫃檯」，應依術語表統一為「吧台」",
+    "suggestion": "吧台",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base0-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text100:seg100",
+      "glossary:194068e0300b74bb"
+    ],
+    "_chunk_id": "r1-ch3-base0-n111",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-0906251f6350646abe2b",
+    "issue_id": "r1-review-00023"
+  },
+  {
+    "index": 108,
+    "type": "terminology",
+    "detail": "原文「マゾ」譯作「受虐狂」，應依術語表標準譯法統一為「受虐」",
+    "suggestion": "受虐",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base0-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text108:seg108",
+      "glossary:68aae399ea617068"
+    ],
+    "_chunk_id": "r1-ch3-base0-n111",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-c9f58c9b5b3b5cf4445c",
+    "issue_id": "r1-review-00024"
+  },
+  {
+    "index": 190,
+    "type": "terminology",
+    "detail": "原文「絶頂」未依術語庫目標譯法翻譯，為求前後文一致應統一用詞。",
+    "suggestion": "將「次級高潮」改為「次級絕頂」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base111-candidate2",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "絶頂",
+      "canonical_source": "絶頂",
+      "key": "term:glossary:絶頂",
+      "proposed_value": "絕頂"
+    },
+    "evidence_refs": [
+      "ch3:text190:seg190",
+      "glossary:806f419e08fe6c7b"
+    ],
+    "_chunk_id": "r1-ch3-base111-n143",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-dc24eeae88d5b1281081",
+    "issue_id": "r1-review-00025"
+  },
+  {
+    "index": 195,
+    "type": "terminology",
+    "detail": "原文「絶頂」未依術語庫目標譯法翻譯，為求前後文一致應統一用詞。",
+    "suggestion": "將「高潮」改為「絕頂」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base111-candidate3",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "絶頂",
+      "canonical_source": "絶頂",
+      "key": "term:glossary:絶頂",
+      "proposed_value": "絕頂"
+    },
+    "evidence_refs": [
+      "ch3:text195:seg195",
+      "glossary:806f419e08fe6c7b"
+    ],
+    "_chunk_id": "r1-ch3-base111-n143",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-1dfcc06fbd4268b49f59",
+    "issue_id": "r1-review-00026"
+  },
+  {
+    "index": 258,
+    "type": "terminology",
+    "detail": "原文「タペストリー」對照表固定譯法為「掛毯」，譯文誤作「壁毯」，應依對照表修正。",
+    "suggestion": "改為「掛毯」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base254-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text258:seg258",
+      "glossary:6c6b533ccd2c0556"
+    ],
+    "_chunk_id": "r1-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-89ae813f5c03d9ab84a2",
+    "issue_id": "r1-review-00027"
+  },
+  {
+    "index": 260,
+    "type": "terminology",
+    "detail": "原文「ラブホテル」對照表固定譯法為「汽車旅館」，譯文誤作「親密酒店」，應依對照表修正。",
+    "suggestion": "改為「汽車旅館」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base254-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text260:seg260",
+      "glossary:fc4a9f7534fc7efd"
+    ],
+    "_chunk_id": "r1-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-3d022cde1db69cec6ac0",
+    "issue_id": "r1-review-00028"
+  },
+  {
+    "index": 279,
+    "type": "terminology",
+    "detail": "原文「ホック」對照表固定譯法為「鉤扣」，譯文誤作「鉤環」，應依對照表修正。",
+    "suggestion": "改為「鉤扣」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base254-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text279:seg279",
+      "glossary:dc7a743c986c1fbe"
+    ],
+    "_chunk_id": "r1-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-d93a604ff0139a2219b4",
+    "issue_id": "r1-review-00029"
+  },
+  {
+    "index": 357,
+    "type": "terminology",
+    "detail": "原文「飛沫」對照表固定譯法為「飛濺」，譯文誤作「飛沫」，應依對照表修正。",
+    "suggestion": "改為「飛濺」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base254-candidate3",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text357:seg357",
+      "glossary:2a377b6c93f12a8a"
+    ],
+    "_chunk_id": "r1-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-489b9fc4a7b7d8a582c1",
+    "issue_id": "r1-review-00030"
+  },
+  {
+    "index": 366,
+    "type": "terminology",
+    "detail": "原文「窄まり」對照表固定譯法為「緊窄的門戶」，譯文誤作「緊窄門戶」，應依對照表補足「的」字。",
+    "suggestion": "改為「緊窄的門戶」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base254-candidate4",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text366:seg366",
+      "glossary:04b879c54580d9a4"
+    ],
+    "_chunk_id": "r1-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-9b4f512c54ea599dd17a",
+    "issue_id": "r1-review-00031"
+  },
+  {
+    "index": 441,
+    "type": "terminology",
+    "detail": "原文「蜜」與「雌汁」皆未依對照表標準譯出。",
+    "suggestion": "將「雌蜜」改為「愛液」；將「雌汁」改為「母狗愛液」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text441:seg441",
+      "glossary:28356e5b196b0603",
+      "glossary:ea8a74d754c8dcdf"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-d35cbdf50f36d5677cf6",
+    "issue_id": "r1-review-00032"
+  },
+  {
+    "index": 445,
+    "type": "terminology",
+    "detail": "原文「達した」未依對照表譯為「達成」。",
+    "suggestion": "將「抵達了。」改為「達成。」",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text445:seg445",
+      "glossary:a3e604f7aed2cc6c"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-c5498d9395daa789fa58",
+    "issue_id": "r1-review-00033"
+  },
+  {
+    "index": 446,
+    "type": "terminology",
+    "detail": "原文「飛沫」未依對照表譯為「飛濺」。",
+    "suggestion": "將「津液」改為「飛濺」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate2",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text446:seg446",
+      "glossary:2a377b6c93f12a8a"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-f0dd5af8b756968eb65b",
+    "issue_id": "r1-review-00034"
+  },
+  {
+    "index": 448,
+    "type": "terminology",
+    "detail": "原文「お姉様」未依對照表譯為「姐姐」。",
+    "suggestion": "將「姐姐大人」改為「姐姐」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate3",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text448:seg448",
+      "glossary:b4d48cef2a689f4e"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-9a2edb819290c0c8e03e",
+    "issue_id": "r1-review-00035"
+  },
+  {
+    "index": 454,
+    "type": "terminology",
+    "detail": "原文「お姉様」未依對照表譯為「姐姐」。",
+    "suggestion": "將「姐姐大人」改為「姐姐」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate4",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text454:seg454",
+      "glossary:b4d48cef2a689f4e"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-f6e659a530787b5dd6e1",
+    "issue_id": "r1-review-00036"
+  },
+  {
+    "index": 459,
+    "type": "terminology",
+    "detail": "原文「お姉様」未依對照表譯為「姐姐」。",
+    "suggestion": "將「姐姐大人」改為「姐姐」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate5",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text459:seg459",
+      "glossary:b4d48cef2a689f4e"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-ab33aa031fe8fff18a51",
+    "issue_id": "r1-review-00037"
+  },
+  {
+    "index": 461,
+    "type": "terminology",
+    "detail": "原文「唾液」未依對照表譯為「唾液」。",
+    "suggestion": "將「津液」改為「唾液」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate6",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text461:seg461",
+      "glossary:be9aba9fe162fef7"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-cdc4f1fe44942c56f0f2",
+    "issue_id": "r1-review-00038"
+  },
+  {
+    "index": 462,
+    "type": "terminology",
+    "detail": "原文「お姉様」未依對照表譯為「姐姐」。",
+    "suggestion": "將「姐姐大人」改為「姐姐」。",
+    "origin": "initial",
+    "candidate_id": "r1-ch3-base394-candidate7",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text462:seg462",
+      "glossary:b4d48cef2a689f4e"
+    ],
+    "_chunk_id": "r1-ch3-base394-n72",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-858bdde07789daf2a048",
+    "issue_id": "r1-review-00039"
+  },
+  {
+    "index": 41,
+    "type": "mistranslation",
+    "detail": "原文「叫ぶ」明確指高聲叫喊，譯文「呢喃」語意過輕，與前後文劇烈癢痛及快感反應嚴重不符，應予修正。",
+    "suggestion": "將「呢喃」改為「叫喊」",
+    "origin": "initial",
+    "candidate_id": "r1-ch4-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text41:seg41"
+    ],
+    "_chunk_id": "r1-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-7c710c2d3288ed5fbf1e",
+    "issue_id": "r1-review-00040"
+  },
+  {
+    "index": 46,
+    "type": "terminology",
+    "detail": "原文「絶頂」為術語表指定譯詞「絕頂」，譯文「頂點」未遵循規範且語感偏硬，應統一修正。",
+    "suggestion": "將「頂點」改為「絕頂」",
+    "origin": "initial",
+    "candidate_id": "r1-ch4-base0-candidate1",
+    "consistency": {},
+    "evidence_refs": [
+      "ch4:text46:seg46"
+    ],
+    "_chunk_id": "r1-ch4-base0-n54",
+    "chapter": 4,
+    "stage": "review_agent",
+    "review_round": 1,
+    "issue_key": "review-issue-1de05bcf2adffbbabc31",
+    "issue_id": "r1-review-00041"
+  }
+]

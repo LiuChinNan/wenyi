@@ -1,0 +1,101 @@
+[
+  {
+    "index": 61,
+    "type": "terminology",
+    "detail": "原文「男根」對照表固定譯法為「男根」，译文使用「陰莖」未遵守。",
+    "suggestion": "陰莖 → 男根",
+    "candidate_id": "r3-ch2-base0-candidate0",
+    "chapter": 2,
+    "review_round": 3
+  },
+  {
+    "index": 141,
+    "type": "mistranslation",
+    "detail": "原文「深酔い」指酩酊大醉或爛醉如泥，译文「微醺」程度過輕，未能準確傳達原意。",
+    "suggestion": "將「微醺」改為「酩酊大醉」或「爛醉如泥」。",
+    "candidate_id": "r3-ch3-base111-candidate0",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」依對照表固定譯法應為「肉唇」，译文誤作「陰唇」。",
+    "suggestion": "將「陰唇」改為「肉唇」。",
+    "candidate_id": "r3-ch3-base111-candidate1",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」依對照表固定譯法應為「肉唇」，译文誤作「陰唇」。",
+    "suggestion": "將「陰唇」改為「肉唇」。",
+    "candidate_id": "r3-ch3-base111-candidate2",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 316,
+    "type": "terminology",
+    "detail": "原文「淫液」對照表規定譯法為「雌蜜」，译文未遵守。",
+    "suggestion": "滲出大量雌蜜。",
+    "candidate_id": "r3-ch3-base254-candidate0",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 378,
+    "type": "terminology",
+    "detail": "原文「小水」對照表規定譯法為「尿漬」，译文作「尿液」未遵守。",
+    "suggestion": "灑出幾道黏稠的尿漬。",
+    "candidate_id": "r3-ch3-base254-candidate1",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 383,
+    "type": "mistranslation",
+    "detail": "原文僅言「体液」，译文將之具體化為「淚水與唾液」，改變原意。",
+    "suggestion": "體液從口、雌穴與肛門這三處孔竅中不斷淌落。",
+    "candidate_id": "r3-ch3-base254-candidate2",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 390,
+    "type": "terminology",
+    "detail": "原文「ズブロッカ」對照表規定譯法為「茲布洛卡」，译文混用片假名「茲布ロッカ」為誤。",
+    "suggestion": "茲布洛卡",
+    "candidate_id": "r3-ch3-base254-candidate3",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 393,
+    "type": "terminology",
+    "detail": "原文「お姉様」對照表規定譯法為「姐姐」，译文作「姐姐大人」與對照表不符。",
+    "suggestion": "姐姐",
+    "candidate_id": "r3-ch3-base254-candidate4",
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "index": 15,
+    "type": "terminology",
+    "detail": "原文「小水」對照表指定譯為「尿漬」，译文作「尿液」",
+    "suggestion": "依對照表改為「尿漬」",
+    "candidate_id": "r3-ch4-base0-candidate0",
+    "chapter": 4,
+    "review_round": 3
+  },
+  {
+    "index": 46,
+    "type": "terminology",
+    "detail": "原文「小水」對照表指定譯為「尿漬」，译文作「尿液」",
+    "suggestion": "依對照表改為「尿漬」",
+    "candidate_id": "r3-ch4-base0-candidate1",
+    "chapter": 4,
+    "review_round": 3
+  }
+]

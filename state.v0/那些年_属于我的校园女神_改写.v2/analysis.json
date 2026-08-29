@@ -1,0 +1,1281 @@
+{
+  "content_rating": "R-18+（含明確性愛描寫、多角關係、直白生理術語與情感張力）",
+  "genre": "青春校園／戀愛後宮／純愛erotica／第一人称回顧體",
+  "tone": "細膩抒情與直白感官交織、帶懷舊校園濾鏡的男性視角獨白",
+  "style_guide": "",
+  "narration": "第一人称限知視角（男主角「我／小杰」），主軸為現在進行式與過去回憶交錯；focalization 以男主身體感知與心理投射為主，narrative_distance 在高潮段極近（意識流／感官聚焦），日常段中等（社會關係觀察）。",
+  "pacing": "長中短句交錯（約 6:3:1），鋪陳段多用複合句與分詞結構堆疊氛圍，高潮段採密集短句與單音節詞彙製造呼吸感；段落密度高，常以分隔符或場景轉換斷開，符合網路文學分段習慣但需於紙本化時合併過密碎段。",
+  "register": "書面文學語域與親密口語交織，文白程度約 7:3；性描寫段落偏直白／臨牀與詩意隱喻並存，日常對話簡潔帶校園青春語感。",
+  "dialogue_style": "對話量少且多被喘息／呻吟中斷；稱呼以姓名／暱稱（依彤、穎兒、小熙、小杰）為主，偶帶輕微敬語或親暱口語；語氣詞少，以斷句與標點傳達情緒張力。",
+  "rhetoric": "比喻密度中高，偏好「古典／純淨」意象與「直白／生理」詞彙的碰撞；心理描寫採「內感受（interoceptive）與空間感知（proprioceptive）」雙軌，強調溫度、濕潤度、肌肉收縮與權力腳本的認知轉譯；sensory_detail 以 tactile（觸覺／摩擦力／溫差）、visual（視覺／服裝與肢體比例）、auditory（呼吸／水聲／樂音）為主。",
+  "characters": [
+    {
+      "source": "杨辰",
+      "target": "楊辰",
+      "reading": "",
+      "gender": "男",
+      "note": "優等生角色，語氣溫和理性，多用陳述句與客觀判斷，無明顯口癖。本章僅作為詩雅的情感參照與主角嫉妒的觸發點，未直接參與性描寫。",
+      "human": "人類／中國人",
+      "age": "設定17-18歲，外貌端正樸實",
+      "sexual_excitation_cues": "本章無直接性描寫，僅作為情感錨點與詩雅的心理投射對象。",
+      "sexual_inhibition_cues": "學業優先的自願性抑制，選擇與詩雅暫別。",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "本章未顯著展現。",
+        "responsive_desire": "情感連結穩定，作為詩雅的安全港意象存在。",
+        "objects_of_desire": "凌詩雅（情感伴侶）。",
+        "desire_cues": "不適用（本章未互動）。",
+        "subjective_sexual_arousal": "不適用。",
+        "physiological_sexual_arousal": "不適用。"
+      },
+      "illustrate_reference": {
+        "hair": "length: medium, texture: straight, color: black, finish: natural",
+        "face": "五官端正清秀，氣質溫和書卷，眼神清澈",
+        "makeup & style": "無，乾淨整潔",
+        "outfit & style": "標準校服或樸素便服，線條簡潔",
+        "body": "身高約178cm，體態勻稱挺拔，肩背平直",
+        "skin": "白皙乾淨",
+        "pube_hair": "整齊",
+        "breast detail": "不適用",
+        "vulva": "不適用",
+        "accessories": "無"
+      },
+      "first_chapter": 4
+    },
+    {
+      "source": "梓柔",
+      "target": "梓柔",
+      "reading": "",
+      "gender": "女",
+      "note": "僅於旁白提及，性格推測溫柔含蓄，作為穎兒之外的感情線對比項。本章未實際登場互動。",
+      "human": "人類",
+      "age": "高中生（推測與主角同齡或稍長）",
+      "sexual_excitation_cues": "不明（僅於旁白提及作為對比對象）",
+      "sexual_inhibition_cues": "不明",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "不明",
+        "responsive_desire": "不明",
+        "objects_of_desire": "不明",
+        "desire_cues": "不明",
+        "subjective_sexual_arousal": "不明",
+        "physiological_sexual_arousal": "不明"
+      },
+      "illustrate_reference": {
+        "hair": "不明",
+        "face": "不明",
+        "makeup & style": "不明",
+        "outfit & style": "不明",
+        "body": "不明",
+        "skin": "不明",
+        "pube_hair": "不明",
+        "breast detail": "不明",
+        "vulva": "不明",
+        "accessories": "不明"
+      },
+      "first_chapter": 13
+    },
+    {
+      "source": "张曦",
+      "target": "張曦",
+      "reading": "",
+      "gender": "男",
+      "note": "語氣略帶輕浮，目光直白，本章僅作為背景窺視者功能，具精準鑑別度之普通男生意向。",
+      "human": "人類",
+      "age": "18歲／外觀18歲",
+      "sexual_excitation_cues": "視覺(依彤身材曲線)。刺激發生於視覺區。效果：窺視慾與直白注視。肉體反應：目光停留、體態微前傾。",
+      "sexual_inhibition_cues": "同儕競爭與禮貌距離。效果：目光猥瑣但未越界。肉體反應：眼神游移。",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "中；青春期對校花外貌的基礎吸引。",
+        "responsive_desire": "低；本章僅作為背景視線存在。",
+        "objects_of_desire": "丁依彤",
+        "desire_cues": "視覺曲線刺激。效果：短暫注視。肉體反應：目光直白。",
+        "subjective_sexual_arousal": "直觀外貌吸引，無深層心理投射。",
+        "physiological_sexual_arousal": "輕微生理反應，未具體描寫。"
+      },
+      "illustrate_reference": {
+        "hair": "長度：短髮，質地：普通，色調：黑，光澤：普通",
+        "face": "五官普通，帶輕浮感",
+        "makeup & style": "無",
+        "outfit & style": "校服/運動裝",
+        "body": "勻稱",
+        "skin": "健康",
+        "pube_hair": "不明",
+        "breast detail": "男性胸膛",
+        "vulva": "不適用",
+        "accessories": "無"
+      },
+      "first_chapter": 16
+    },
+    {
+      "source": "宋明志",
+      "target": "宋明志",
+      "reading": "sòng míng zhì",
+      "gender": "男",
+      "note": "素笙未婚夫，成績優秀且不愛社交的學生，本章僅於背景與提及中出現，象徵現實婚姻腳本的穩定性。",
+      "human": "人類",
+      "age": "約22歲",
+      "sexual_excitation_cues": "不明（本章僅被提及為未婚夫/新郎）",
+      "sexual_inhibition_cues": "不明",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "不明",
+        "responsive_desire": "不明",
+        "objects_of_desire": "童素笙",
+        "desire_cues": "不明",
+        "subjective_sexual_arousal": "不明",
+        "physiological_sexual_arousal": "不明"
+      },
+      "illustrate_reference": {
+        "hair": "不明",
+        "face": "不明",
+        "makeup & style": "不明",
+        "outfit & style": "新郎西裝",
+        "body": "不明",
+        "skin": "不明",
+        "pube_hair": "不明",
+        "breast detail": "不明",
+        "vulva": "不明",
+        "accessories": "新郎襟花/領結"
+      },
+      "first_chapter": 23
+    },
+    {
+      "source": "文梓柔",
+      "target": "文梓柔",
+      "reading": "wén zǐ róu",
+      "gender": "女",
+      "note": "本章僅被提及用於對比小熙性格（暗藏小心思），未直接互動。",
+      "human": "人類",
+      "age": "約18歲",
+      "sexual_excitation_cues": "不明（本章僅被提及用於性格對比）",
+      "sexual_inhibition_cues": "不明",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "不明",
+        "responsive_desire": "不明",
+        "objects_of_desire": "不明",
+        "desire_cues": "不明",
+        "subjective_sexual_arousal": "不明",
+        "physiological_sexual_arousal": "不明"
+      },
+      "illustrate_reference": {
+        "hair": "不明",
+        "face": "不明",
+        "makeup & style": "不明",
+        "outfit & style": "不明",
+        "body": "不明",
+        "skin": "不明",
+        "pube_hair": "不明",
+        "breast detail": "不明",
+        "vulva": "不明",
+        "accessories": "不明"
+      },
+      "first_chapter": 23
+    },
+    {
+      "source": "丁依彤",
+      "target": "丁依彤",
+      "reading": "ディン・イートン (Dīng Yītóng)",
+      "gender": "女",
+      "note": "冰山校花設定，本章僅以酣睡呼吸聲與旁白評價出現，作為氛圍烘托與男主心理對照（經驗參考）。語氣冷靜簡潔特徵於本章未直接展現。",
+      "human": "人類/高中生",
+      "age": "18歲左右",
+      "sexual_excitation_cues": "不明（本章僅背景提及與酣睡狀態）",
+      "sexual_inhibition_cues": "不明",
+      "sexual_desire_and_arousal": {
+        "spontaneous_desire": "不明",
+        "responsive_desire": "不明",
+        "objects_of_desire": "不明",
+        "desire_cues": "不明",
+        "subjective_sexual_arousal": "不明",
+        "physiological_sexual_arousal": "不明"
+      },
+      "illustrate_reference": {
+        "hair": "不明",
+        "face": "不明",
+        "makeup & style": "不明",
+        "outfit & style": "不明",
+        "body": "不明",
+        "skin": "不明",
+        "pube_hair": "不明",
+        "breast detail": "不明",
+        "vulva": "不明",
+        "accessories": "不明"
+      },
+      "first_chapter": 36
+    }
+  ],
+  "terms": [
+    {
+      "source": "那些年",
+      "target": "那些年",
+      "reading": "あの頃",
+      "type": "時間意象／敘事框架",
+      "note": "呼應青春懷舊主題，建立第一人称回顧體時間軸。",
+      "first_chapter": 0
+    },
+    {
+      "source": "校园女神",
+      "target": "校園女神",
+      "reading": "がくえんめこうじん",
+      "type": "角色群像／設定標籤",
+      "note": "指代依彤、穎兒、小熙三位女主角，承載男性視角的理想化投射與權力腳本。",
+      "first_chapter": 0
+    },
+    {
+      "source": "改写",
+      "target": "改寫",
+      "reading": "かいしゅう",
+      "type": "文本屬性／編輯標記",
+      "note": "標示本章為修訂版本，暗示敘事視角或情節密度較原版有所調整。",
+      "first_chapter": 0
+    },
+    {
+      "source": "onethree",
+      "target": "onethree",
+      "reading": "ワンズリー",
+      "type": "作者筆名／出版標記",
+      "note": "日語圈常見數字筆名，音譯或保留原文皆可，此處保留原文以符合作者品牌識別。",
+      "first_chapter": 0
+    },
+    {
+      "source": "那些年，属于我的校园女神(改写)",
+      "target": "那些年，屬於我的校園女神（改寫）",
+      "reading": "那些年，屬於我的校園女神（改寫）",
+      "type": "作品標題",
+      "note": "系列主標題，括號內標示修訂版本，反映網路文學迭代特性。",
+      "first_chapter": 1
+    },
+    {
+      "source": "漫展",
+      "target": "動漫展覽",
+      "reading": "不明",
+      "type": "活動／場所",
+      "note": "青少年文化消費場景，本章作為梓柔走光與性焦慮觸發的關鍵情境。",
+      "first_chapter": 2
+    },
+    {
+      "source": "JK制服",
+      "target": "女高中生成衣／制服",
+      "reading": "不明",
+      "type": "衣物／符號",
+      "note": "女子高中生制服，象徵青春、純潔與被觀看性，本章為梓柔漫展造型與走光危機的核心。",
+      "first_chapter": 2
+    },
+    {
+      "source": "白虎穴",
+      "target": "無毛陰戶",
+      "reading": "不明",
+      "type": "生理術語／俗語",
+      "note": "象徵純潔與無瑕，強化校花「未開發」的視覺與觸覺隱喻，契合性社會學中的「處女膜政治」。",
+      "first_chapter": 2
+    },
+    {
+      "source": "蓓蕾",
+      "target": "乳頭",
+      "reading": "不明",
+      "type": "隱喻／生理詞",
+      "note": "詩意與臨床交織的詞彙，用於描寫依彤與穎兒的乳頭特徵，強化古典純淨意象。",
+      "first_chapter": 2
+    },
+    {
+      "source": "肉棒",
+      "target": "陰莖",
+      "reading": "不明",
+      "type": "生理術語／口語",
+      "note": "直白臨牀詞，體現本章性描寫偏重直白感官的語域特徵，與全書基準的文白比例形成對比。",
+      "first_chapter": 2
+    },
+    {
+      "source": "宿舍泼水节",
+      "target": "宿舍潑水節",
+      "reading": "シヤクシ・パスイ・フェス",
+      "type": "情境比喻",
+      "note": "類比泰國潑水節，指宿舍內因潑水遊戲轉化為濕身窺視與性張力爆發的微型場域。",
+      "first_chapter": 3
+    },
+    {
+      "source": "公交车剧情",
+      "target": "公交車劇情",
+      "reading": "ギョウカシャ・ケジ",
+      "type": "关键事件",
+      "note": "小傑初體驗的關鍵節點，指交通擁擠下無防備貼合所引發的性格轉折與后宫线基礎。",
+      "first_chapter": 3
+    },
+    {
+      "source": "绿茶婊",
+      "target": "綠茶婊",
+      "reading": "グリーンティ・ビャオ",
+      "type": "社交標籤",
+      "note": "指表面純真實則善於運用人脈與外貌優勢獲取關注者，本章用於描述穎兒的雙極口碑。",
+      "first_chapter": 3
+    },
+    {
+      "source": "忠犬",
+      "target": "忠犬",
+      "reading": "チュウケン",
+      "type": "角色腳本",
+      "note": "指陪伴型男性角色，強調守護、警戒與不越界的陪伴行為，小傑在漫展對梓柔的定位。",
+      "first_chapter": 3
+    },
+    {
+      "source": "乐岛KTV",
+      "target": "樂島KTV",
+      "reading": "",
+      "type": "地名",
+      "note": "學校附近主要聚會場所，本章核心事件發生地",
+      "first_chapter": 4
+    },
+    {
+      "source": "迷奸粉",
+      "target": "迷姦粉",
+      "reading": "",
+      "type": "物品／藥物",
+      "note": "溶解於飲料中，用於削弱意識與抑制防禦的關鍵情節道具",
+      "first_chapter": 4
+    },
+    {
+      "source": "理科班",
+      "target": "理科班",
+      "reading": "",
+      "type": "組織／設定",
+      "note": "以升學導向為主的學生分班，構成詩雅與主角的社交場域",
+      "first_chapter": 4
+    },
+    {
+      "source": "丁市长",
+      "target": "丁市長",
+      "reading": "",
+      "type": "專名／頭銜",
+      "note": "全市第二大權貴，丁依彤之父，主角用於反制張曦的權力符號",
+      "first_chapter": 4
+    },
+    {
+      "source": "百褶短裙",
+      "target": "百褶短裙",
+      "reading": "",
+      "type": "服飾",
+      "note": "詩雅今日裝扮，強化知性與青春感，便於裙底窺視情節推進",
+      "first_chapter": 4
+    },
+    {
+      "source": "抹胸毛衣",
+      "target": "抹胸毛衣",
+      "reading": "",
+      "type": "服飾狀態",
+      "note": "V領毛衣受外力拉扯後形成的裸露狀態，觸發主角視覺與觸覺刺激",
+      "first_chapter": 4
+    },
+    {
+      "source": "少女椒乳",
+      "target": "少女椒乳",
+      "reading": "",
+      "type": "術語／隱喻",
+      "note": "指青春期發育成熟、形態挺拔如未熟青椒的乳房，強調彈性與純潔感",
+      "first_chapter": 4
+    },
+    {
+      "source": "处子",
+      "target": "處子",
+      "reading": "",
+      "type": "狀態／術語",
+      "note": "未經性行為的少女，本章強調其體香與初夜意象",
+      "first_chapter": 4
+    },
+    {
+      "source": "玉兔",
+      "target": "玉兔（第8號颱風）",
+      "reading": "",
+      "type": "自然現象／情節推動設定",
+      "note": "年度第8號颱風，迫使團體取消出海計畫，轉而聚集別墅室內，催化國王遊戲與近距離互動。",
+      "first_chapter": 5
+    },
+    {
+      "source": "考斯特小巴",
+      "target": "考斯特商務中巴",
+      "reading": "",
+      "type": "交通工具",
+      "note": "租用接送團體至木花島的車輛，提供封閉空間與視線交錯的初始張力場。",
+      "first_chapter": 5
+    },
+    {
+      "source": "国王游戏",
+      "target": "國王遊戲",
+      "reading": "",
+      "type": "遊戲機制／設定",
+      "note": "本章核心互動規則，決定觸碰順序、權力關係（國王／女僕）與懲罰獎賞，推動情節與角色腳本轉換。",
+      "first_chapter": 6
+    },
+    {
+      "source": "app",
+      "target": "APP（遊戲應用程式）",
+      "reading": "",
+      "type": "系統設定",
+      "note": "驅動遊戲進程、發布指令與音樂提示的數位載體，提供規則合法性與節奏控制。",
+      "first_chapter": 6
+    },
+    {
+      "source": "白虎",
+      "target": "白虎",
+      "reading": "",
+      "type": "生理術語",
+      "note": "指代女性無陰毛的體徵，強調依彤的純淨、未被開發的性象徵與「大家閨秀」的保養腳本。",
+      "first_chapter": 6
+    },
+    {
+      "source": "真空",
+      "target": "真空（不穿戴胸罩）",
+      "reading": "",
+      "type": "服裝術語",
+      "note": "指未穿戴胸罩的狀態，本章三位女生皆為此狀態，降低摩擦隔層以放大觸覺與視覺刺激。",
+      "first_chapter": 6
+    },
+    {
+      "source": "老汉推车",
+      "target": "老漢推車",
+      "reading": "",
+      "type": "性行為隱喻／遊戲動作",
+      "note": "模擬後入式抽插動作，本章用於臀部觸碰遊戲環節，強調姿勢與力度控制。",
+      "first_chapter": 6
+    },
+    {
+      "source": "丁香小舌",
+      "target": "丁香小舌",
+      "reading": "dīngxiāng xiǎoshé",
+      "type": "文學修辭／身體隱喻",
+      "note": "詩意化稱謂，指代少女的舌頭，強調嬌小柔軟、芳香感與古典美學。",
+      "first_chapter": 7
+    },
+    {
+      "source": "椒乳",
+      "target": "椒乳／椒鹽之乳",
+      "reading": "jiāorǔ",
+      "type": "古典身體術語",
+      "note": "文學/輕小說常用詞，形容未完全發育成熟、形狀如尖椒般挺拔小巧的乳房，對應林穎兒體型。",
+      "first_chapter": 7
+    },
+    {
+      "source": "知识才艺大赛",
+      "target": "知識才藝大賽",
+      "reading": "",
+      "type": "組織賽事",
+      "note": "四年一度之校際比賽，全女生陣容，本章敘事主軸之一",
+      "first_chapter": 8
+    },
+    {
+      "source": "跆拳道",
+      "target": "跆拳道",
+      "reading": "",
+      "type": "體育項目",
+      "note": "傅若昕所習武術，解釋其體態、腿線與體能優勢，強化成熟姐姐腳本。",
+      "first_chapter": 8
+    },
+    {
+      "source": "别墅",
+      "target": "別墅",
+      "reading": "",
+      "type": "地點",
+      "note": "前情回憶場景，承载群像關係轉折與性經驗初體驗",
+      "first_chapter": 8
+    },
+    {
+      "source": "凌诗雅",
+      "target": "凌詩雅",
+      "reading": "",
+      "type": "人物",
+      "note": "僅於辦公室場景提及之隊員，無實際互動",
+      "first_chapter": 8
+    },
+    {
+      "source": "XX大学",
+      "target": "XX大學",
+      "reading": "",
+      "type": "組織",
+      "note": "傅若昕就讀之高等教育機構，標註學姐身份",
+      "first_chapter": 8
+    },
+    {
+      "source": "宋逸书",
+      "target": "宋逸書",
+      "reading": "",
+      "type": "人物",
+      "note": "文科班成績優異之男生，擅長社交與讚美，帶出群像反應",
+      "first_chapter": 8
+    },
+    {
+      "source": "李峰",
+      "target": "李峰",
+      "reading": "",
+      "type": "人物",
+      "note": "體育教師，本章權力腳本受挫與猥瑣窺視之代表",
+      "first_chapter": 8
+    },
+    {
+      "source": "谢凯",
+      "target": "謝凱",
+      "reading": "",
+      "type": "人物",
+      "note": "語文資深教師，蘇惜妍的辦公室前輩，代表傳統權威與潛在的職場性騷擾視角。",
+      "first_chapter": 8
+    },
+    {
+      "source": "乳贴",
+      "target": "乳貼",
+      "reading": "",
+      "type": "物品",
+      "note": "保守著裝與隱私防護物件，撕除動作象徵防禦卸下與初次展露的儀式感。",
+      "first_chapter": 8
+    },
+    {
+      "source": "私房照片",
+      "target": "私房照片",
+      "reading": "",
+      "type": "概念",
+      "note": "攝影類型，穎兒用以安排男主與梓柔單獨相處之藉口",
+      "first_chapter": 8
+    },
+    {
+      "source": "台球馆",
+      "target": "檯球館",
+      "reading": "",
+      "type": "地點",
+      "note": "本章主要場景，提供私密與公開交疊的博弈空間。",
+      "first_chapter": 9
+    },
+    {
+      "source": "黑八",
+      "target": "黑八",
+      "reading": "",
+      "type": "專有名詞",
+      "note": "檯球遊戲中最終目標球，象徵勝負關鍵與脫衣懲罰的觸發點。",
+      "first_chapter": 9
+    },
+    {
+      "source": "真空上阵",
+      "target": "真空上陣",
+      "reading": "",
+      "type": "慣用語",
+      "note": "下水後未著內衣的狀態，使服裝直接接觸肌膚，放大觸覺與熱覺刺激。",
+      "first_chapter": 9
+    },
+    {
+      "source": "禁欲气质",
+      "target": "禁慾氣質",
+      "reading": "",
+      "type": "描述語",
+      "note": "用於詩雅的外表設定，與實際肉體曲線形成強烈反差腳本。",
+      "first_chapter": 9
+    },
+    {
+      "source": "密室逃脱",
+      "target": "密室逃脫",
+      "reading": "",
+      "type": "場景／遊戲設定",
+      "note": "沉浸式換裝解謎空間，本章核心舞台，用於製造封閉情境與親密接觸契機",
+      "first_chapter": 10
+    },
+    {
+      "source": "JK校服",
+      "target": "JK制服",
+      "reading": "",
+      "type": "物品／服裝設定",
+      "note": "日本女高中生制服，此處指短裙、襯衫、毛衣搭配，強化少女意象與視覺暴露面積",
+      "first_chapter": 10
+    },
+    {
+      "source": "绝对领域",
+      "target": "絕對領域",
+      "reading": "",
+      "type": "術語／萌屬性",
+      "note": "指短裙與長襪／絲襪之間裸露的大腿部位，本章為視覺與觸覺刺激的核心焦點",
+      "first_chapter": 10
+    },
+    {
+      "source": "软垫池",
+      "target": "軟球池",
+      "reading": "",
+      "type": "物品／場景道具",
+      "note": "填滿海綿與軟球的安全緩衝池，用於承接跌倒與製造失重擁抱情境",
+      "first_chapter": 10
+    },
+    {
+      "source": "红楼梦",
+      "target": "紅樓夢",
+      "reading": "",
+      "type": "文學作品／情境道具",
+      "note": "古典名著，本章作為性喚起文本與認知映射媒介，節選第六回雲雨情段落。",
+      "first_chapter": 11
+    },
+    {
+      "source": "金瓶梅",
+      "target": "金瓶梅",
+      "reading": "",
+      "type": "文學作品／情境道具",
+      "note": "古典情色小說，本章核心閱讀文本，以直白淫詞與男主觸覺同步，強化認知-感官轉譯。",
+      "first_chapter": 11
+    },
+    {
+      "source": "大毛几",
+      "target": "大毛幾",
+      "reading": "",
+      "type": "方言口語專名",
+      "note": "書中對男性生殖器的粗俗稱呼，用於打破文學少女純潔腳本，製造認知反差刺激。",
+      "first_chapter": 11
+    },
+    {
+      "source": "汉服",
+      "target": "漢服",
+      "reading": "",
+      "type": "服裝／情趣道具",
+      "note": "仙女風紗質漢服，本章作為真空穿著的視覺與觸覺媒介，象徵古典美學與情色場景的疊加。",
+      "first_chapter": 11
+    },
+    {
+      "source": "JK衬衫",
+      "target": "JK襯衫",
+      "reading": "",
+      "type": "服裝／日常設定",
+      "note": "日系女高中生襯衫，本章初期穿著，象徵校園純愛基準，與漢服形成氣質轉換對比。",
+      "first_chapter": 11
+    },
+    {
+      "source": "杨梅酒",
+      "target": "楊梅酒",
+      "reading": "",
+      "type": "飲品／情境道具",
+      "note": "男主母親自釀低度果酒，用於破冰與微醪氛圍鋪墊，促進肌膚泛紅與心理防線鬆動。",
+      "first_chapter": 11
+    },
+    {
+      "source": "VR",
+      "target": "VR",
+      "reading": "",
+      "type": "科技設定／情節設定",
+      "note": "虛擬實境設備，前文提及梓柔曾以此觀看《金瓶梅》內容，本章呼應以建立文本與現實的連結。",
+      "first_chapter": 11
+    },
+    {
+      "source": "催情药酒",
+      "target": "催情藥酒",
+      "reading": "不明",
+      "type": "藥物／設定",
+      "note": "降低快感閾值、延長應激反應的輔助道具，解釋角色連續高潮與遲滯清醒的生理機制。",
+      "first_chapter": 12
+    },
+    {
+      "source": "钢琴女神",
+      "target": "鋼琴女神",
+      "reading": "不明",
+      "type": "稱號／人設標籤",
+      "note": "丁依彤的社會身份象徵，與性慾場景形成「高雅／世俗」認知衝突，推動羞恥腳本的轉譯。",
+      "first_chapter": 12
+    },
+    {
+      "source": "浴衣",
+      "target": "浴衣",
+      "reading": "ゆかた",
+      "type": "服飾",
+      "note": "溫泉旅館免費提供，材質透氣素雅，本章用於襯托雙女主下水前的古典色氣與更衣儀式感。",
+      "first_chapter": 13
+    },
+    {
+      "source": "六峰山",
+      "target": "六峰山",
+      "reading": "",
+      "type": "地名",
+      "note": "故事發生的自然場景，礦洞遺址提供避雨與封閉空間，強化野外危機與感官放大的敘事氛圍。",
+      "first_chapter": 15
+    },
+    {
+      "source": "木栈道",
+      "target": "木棧道",
+      "reading": "",
+      "type": "地形設施",
+      "note": "破舊搖晃的登山步道，因久未維護而突然斷裂，推動劇情轉折。",
+      "first_chapter": 15
+    },
+    {
+      "source": "文体经费",
+      "target": "文體經費",
+      "reading": "",
+      "type": "組織/設定",
+      "note": "班級文化與體育活動專款，本章中因林穎兒主導而傾向娛樂項目。",
+      "first_chapter": 15
+    },
+    {
+      "source": "正义女神老师",
+      "target": "正義女神老師",
+      "reading": "zhèng yì nǚ shén lǎo shī",
+      "type": "稱號",
+      "note": "學生對蘇惜妍維護校園公平、反霸凌形象的尊稱，反映其社會腳本中的保護者角色。",
+      "first_chapter": 17
+    },
+    {
+      "source": "X大",
+      "target": "X大學",
+      "reading": "X dà",
+      "type": "組織/地名",
+      "note": "若昕師姐所在大學，代表更高階的校園純粹性與青春理想，承載宣傳片與學姐光環。",
+      "first_chapter": 17
+    },
+    {
+      "source": "蓝风铃香气",
+      "target": "藍風鈴香氣",
+      "reading": "lán fēng líng xiāng qì",
+      "type": "意象/設定",
+      "note": "若昕師姐的個人氣味標記，承載清新、高雅與懷舊觸發功能，具嗅覺喚醒作用。",
+      "first_chapter": 17
+    },
+    {
+      "source": "招新宣传片",
+      "target": "招新宣傳片",
+      "reading": "zhāo xīn xuān chuán piàn",
+      "type": "物品/媒介",
+      "note": "X大製播的影像文件，作為本章轉場與學姐現實形象重疊的觸發媒介。",
+      "first_chapter": 17
+    },
+    {
+      "source": "陶浩",
+      "target": "陶浩",
+      "reading": "táo hào",
+      "type": "人名/學生",
+      "note": "校外惡霸兼地下賭球頭目，詩雅的堂哥，代表校園暴力與階級交錯的社會背景。",
+      "first_chapter": 17
+    },
+    {
+      "source": "诗雅",
+      "target": "詩雅",
+      "reading": "shī yǎ",
+      "type": "人名/學生",
+      "note": "理科女學霸，陶浩的堂妹，象徵學業菁英與複雜家族背景的對比。",
+      "first_chapter": 17
+    },
+    {
+      "source": "筋膜枪",
+      "target": "筋膜槍",
+      "reading": "",
+      "type": "物品／道具",
+      "note": "R-18文學常見道具，文末暗示用於私密處刺激，強化臨床與科技介入肉體的風格",
+      "first_chapter": 18
+    },
+    {
+      "source": "直女",
+      "target": "直女",
+      "reading": "",
+      "type": "社會標籤／性格設定",
+      "note": "當代網路用語，此處指丁依彤純粹、不擅長性別曖昧、性格直接單純的初始狀態，作為本章腳本轉換的對比基準",
+      "first_chapter": 18
+    },
+    {
+      "source": "啦啦队",
+      "target": "啦啦隊",
+      "reading": "",
+      "type": "組織／活動",
+      "note": "校園青春場景符號，用於回溯小杰初次窺視依彤裙下春光的認知原型，強化視覺慾望的連續性",
+      "first_chapter": 18
+    },
+    {
+      "source": "蜜臀",
+      "target": "蜜臀",
+      "reading": "Mì tún",
+      "type": "Erotica專有名詞",
+      "note": "指豐潤具彈性的臀部，直白感官詞彙，符合純愛erotica語域。",
+      "first_chapter": 19
+    },
+    {
+      "source": "玉峰",
+      "target": "玉峰",
+      "reading": "Yù fēng",
+      "type": "Erotica專有名詞",
+      "note": "指女性乳房，偏古典詩意隱喻，與直白生理詞彙碰撞使用。",
+      "first_chapter": 19
+    },
+    {
+      "source": "同桌的你",
+      "target": "同桌的你",
+      "reading": "Tóng zhuō de nǐ",
+      "type": "歌曲／文化符碼",
+      "note": "校園民谣代表作，本章用於營造懷舊青春濾鏡與純愛氛圍。",
+      "first_chapter": 19
+    },
+    {
+      "source": "冰山校花",
+      "target": "冰山校花",
+      "reading": "中文原文（無假名）",
+      "type": "人物設定",
+      "note": "丁依彤標籤，強調清冷氣質與高貴身份的反差萌",
+      "first_chapter": 20
+    },
+    {
+      "source": "书香世家",
+      "target": "書香世家",
+      "reading": "中文原文（無假名）",
+      "type": "背景設定",
+      "note": "梓柔的家庭背景，解釋其文靜書卷氣質與烹飪笨拙的來源",
+      "first_chapter": 20
+    },
+    {
+      "source": "校服",
+      "target": "制服／校服",
+      "reading": "ふくしょう",
+      "type": "物品／服飾",
+      "note": "本章核心意象，白色上衣具半透明感，象徵純潔與若隱若現的性吸引力",
+      "first_chapter": 21
+    },
+    {
+      "source": "圣女峰",
+      "target": "聖女峰",
+      "reading": "せいじょほう",
+      "type": "隱喻／專有名詞",
+      "note": "作者對梓柔乳房的詩意稱謂，強調無瑕、神聖與純潔意象",
+      "first_chapter": 21
+    },
+    {
+      "source": "小穴",
+      "target": "小穴",
+      "reading": "しょうけつ",
+      "type": "性學術語／直白詞彙",
+      "note": "R-18文學習慣用語，本章刻意用於Dirty Talk中製造純潔與露骨的認知反差",
+      "first_chapter": 21
+    },
+    {
+      "source": "处子之血",
+      "target": "處子之血／破處之血",
+      "reading": "しょし no ち",
+      "type": "文化符碼／設定",
+      "note": "象徵第一次的純粹性與儀式感，與雪白床單形成視覺對比",
+      "first_chapter": 21
+    },
+    {
+      "source": "密室",
+      "target": "密室",
+      "reading": "みつしつ",
+      "type": "地點／場景",
+      "note": "前情提及的互動空間，本章轉至梓柔專屬臥房，強化私密性與儀式感",
+      "first_chapter": 21
+    },
+    {
+      "source": "汉服社",
+      "target": "漢服社",
+      "reading": "ふーさんしゃ",
+      "type": "組織／社團",
+      "note": "梓柔重要活躍場域，強調古典美學與傳統文化氛圍",
+      "first_chapter": 21
+    },
+    {
+      "source": "傅若昕",
+      "target": "傅若昕",
+      "reading": "fù ruò xīn",
+      "type": "人物",
+      "note": "本章主視角之一，江南名門之後，武術與古典氣質兼具的學姐，展現疼痛恐懼與背德自渰的性腳本轉換。",
+      "first_chapter": 22
+    },
+    {
+      "source": "梓柔",
+      "target": "梓柔",
+      "reading": "zǐ róu",
+      "type": "人物",
+      "note": "文學少女設定，小杰當前性愛對象，展現從清純到淫靡、從被動到主動呼喚的腳本轉換。",
+      "first_chapter": 22
+    },
+    {
+      "source": "微信",
+      "target": "微信",
+      "reading": "wēi xìn",
+      "type": "通訊軟體",
+      "note": "小杰與依彤、穎兒進行文字性腳本互動的媒介，展現數位時代的親密越界。",
+      "first_chapter": 22
+    },
+    {
+      "source": "小黄片",
+      "target": "黃色影片",
+      "reading": "xiǎo huáng piàn",
+      "type": "術語/文化符碼",
+      "note": "對比小杰實際性體驗的媒介符號，強調真實觸碰與情感連結的昇華感。",
+      "first_chapter": 22
+    },
+    {
+      "source": "小杰爸爸",
+      "target": "小杰爸爸",
+      "reading": "xiǎo jiē bà ba",
+      "type": "稱呼/性腳本詞",
+      "note": "梓柔在高潮時的本能呼喚，反映年齡差、支配/臣服腳本與歸屬感的交疊。",
+      "first_chapter": 22
+    },
+    {
+      "source": "傅家",
+      "target": "傅家",
+      "reading": "fù jiā",
+      "type": "組織/背景",
+      "note": "江南世家，奠定傅若昕古典優雅、矜持與對疼痛敏感階級腳本的社會背景。",
+      "first_chapter": 22
+    },
+    {
+      "source": "白月光",
+      "target": "白月光",
+      "reading": "bái yuè guāng",
+      "type": "心理隱喻",
+      "note": "象徵純潔、不可觸及且深植心底的理想化女性形象，本章投射於素笙。",
+      "first_chapter": 23
+    },
+    {
+      "source": "1.5 飞",
+      "target": "1.5 飛（網絡文學平台）",
+      "reading": "いちかごー りゅう",
+      "type": "專有名詞／平台",
+      "note": "指代發布該作品的網絡文學平台，屬作者附註與敘事外資訊。",
+      "first_chapter": 24
+    },
+    {
+      "source": "兑水",
+      "target": "稀釋酒／調和飲料",
+      "reading": "だいすい",
+      "type": "物品／飲食",
+      "note": "婚禮敬酒環節以果汁／白開水兑和酒類，降低酒精濃度，為後續醉酒情節鋪墊。",
+      "first_chapter": 24
+    },
+    {
+      "source": "春梦",
+      "target": "春夢",
+      "reading": "しゅうむ",
+      "type": "心理／性學術語",
+      "note": "性心理概念，本章作為現實與夢境重疊的觸媒，驅動男主背德慾望與女主潛意識響應。",
+      "first_chapter": 24
+    },
+    {
+      "source": "背德感",
+      "target": "背德感",
+      "reading": "はくとくかん",
+      "type": "性社會學／心理學",
+      "note": "道德倫理衝突下的性興奮腳本，純潔人設與淫靡行為的認知反差強化erotica張力。",
+      "first_chapter": 24
+    },
+    {
+      "source": "蜜穴",
+      "target": "蜜穴",
+      "reading": "",
+      "type": "生理／性描寫術語",
+      "note": "指陰道，強調其濕潤、珍貴與深邃感，符合本書純愛erotica語境與男性視角的詩意直白混合。",
+      "first_chapter": 25
+    },
+    {
+      "source": "花心",
+      "target": "花心（陰蒂）",
+      "reading": "",
+      "type": "生理／性描寫術語",
+      "note": "指陰蒂區域，本書常以此喻指最敏感帶，配合頂壓與撥弄描寫強化快感定位。",
+      "first_chapter": 25
+    },
+    {
+      "source": "背德刺激",
+      "target": "背德刺激",
+      "reading": "",
+      "type": "心理／性社會學術語",
+      "note": "指因違反倫理或社會規範（如已婚與弟弟、嫂子與妹夫）而產生的認知性興奮，本章核心腳本驅動力。",
+      "first_chapter": 25
+    },
+    {
+      "source": "宋明志",
+      "target": "宋明志",
+      "reading": "",
+      "type": "人物專名",
+      "note": "素笙新婚丈夫，本章作為背德腳本中的對照軸與嫉妒觸媒，僅以照片與對話形式存在。",
+      "first_chapter": 25
+    },
+    {
+      "source": "小熙",
+      "target": "童小熙",
+      "reading": "",
+      "type": "人物專名",
+      "note": "素笙妹妹／主角女友，本章作為情境觸媒與醉酒狀態的旁觀者，強化關係張力。",
+      "first_chapter": 25
+    },
+    {
+      "source": "婚纱礼服",
+      "target": "婚紗禮服",
+      "reading": "",
+      "type": "物品／情境符號",
+      "note": "象徵聖潔、婚姻契約與視覺反差，撕裂狀態暗示腳本越界與神女形象的落地。",
+      "first_chapter": 25
+    },
+    {
+      "source": "Sweet Swimming",
+      "target": "Sweet Swimming（甜游泳）",
+      "reading": "swiːt swɪmɪŋ",
+      "type": "章節標題／期代稱",
+      "note": "標誌泳裝期開始，預示身體展露、權力流動與夏日情慾腳本轉換",
+      "first_chapter": 26
+    },
+    {
+      "source": "水上乐园",
+      "target": "水上樂園",
+      "reading": "すいじょうらえん (すいじょうらえん)",
+      "type": "地點／場景",
+      "note": "本章核心互動空間，具備坡度池與水柱按摩區，提供私密性與感官刺激媒介",
+      "first_chapter": 27
+    },
+    {
+      "source": "坡度池",
+      "target": "坡度池",
+      "reading": "はばしりいけ",
+      "type": "設施／設定",
+      "note": "水深一至兩米的漸進式水池，適合不同進度的游泳訓練，亦提供水柱按摩區",
+      "first_chapter": 27
+    },
+    {
+      "source": "火烈鸟泳圈",
+      "target": "火烈鳥泳圈",
+      "reading": "ひれんちょうえいけん",
+      "type": "物品",
+      "note": "粉色浮力輔助工具，本章結尾用於承托小熙上身，強化親密體位",
+      "first_chapter": 27
+    },
+    {
+      "source": "按摩区域",
+      "target": "按摩區域",
+      "reading": "あんまくりく",
+      "type": "設施／設定",
+      "note": "池底配置高壓噴頭的區塊，水流垂直向上衝擊，為本章性喚醒的關鍵觸媒",
+      "first_chapter": 27
+    },
+    {
+      "source": "巴赫",
+      "target": "巴赫",
+      "reading": "ばく",
+      "type": "專名／文化符碼",
+      "note": "古典音樂家，象徵小熙舞台氣質與純淨典雅的審美錨點",
+      "first_chapter": 27
+    },
+    {
+      "source": "三点式",
+      "target": "三點式比基尼",
+      "reading": "",
+      "type": "衣物/設定",
+      "note": "指露出程度較高的比基尼泳衣，本章中為依彤借出之物，觸發蘇老師的羞恥與視覺刺激。",
+      "first_chapter": 28
+    },
+    {
+      "source": "死库水",
+      "target": "死庫水／傳統水著",
+      "reading": "",
+      "type": "衣物/宅文化用語",
+      "note": "源自日文スクール水着，指日本傳統連身泳裝，本章用於交代前情（詩雅篇），強化男主宅文化視角。",
+      "first_chapter": 28
+    },
+    {
+      "source": "江南水乡",
+      "target": "江南水鄉",
+      "reading": "Jiāngnán shuǐxiāng",
+      "type": "地理意象",
+      "note": "奠定蘇老師氣質的詩意背景，呼應「清雅／古典」隱喻系統",
+      "first_chapter": 29
+    },
+    {
+      "source": "比基尼",
+      "target": "比基尼泳衣",
+      "reading": "bǐjīní",
+      "type": "服裝／物品",
+      "note": "本章核心道具，系帶設計強化「揭開防線」的儀式感與貞潔符號",
+      "first_chapter": 29
+    },
+    {
+      "source": "苏惜妍",
+      "target": "蘇惜妍",
+      "reading": "Sū Xīyán",
+      "type": "人物專名",
+      "note": "本章女主角，「惜妍」二字呼應其珍貴／處女／被呵護的命名腳本",
+      "first_chapter": 29
+    },
+    {
+      "source": "张曦",
+      "target": "張曦",
+      "reading": "Zhāng Xī",
+      "type": "人物專名",
+      "note": "本章外部張力來源，象徵世俗男性視姦腳本與權力壓迫",
+      "first_chapter": 29
+    },
+    {
+      "source": "不平等条约",
+      "target": "不平等條約",
+      "reading": "",
+      "type": "隱喻／情節設定",
+      "note": "指小杰因照片誘因簽下的「請玩密室」等互動條件，奠定三人權力與親密關係的起點。",
+      "first_chapter": 30
+    },
+    {
+      "source": "空姐服",
+      "target": "空服員制服",
+      "reading": "",
+      "type": "服裝／道具",
+      "note": "丁依彤所穿，貼身剪裁與粗糙內襯直接摩擦真空狀態的敏感帶，推動保守腳本與生理反應的衝突。",
+      "first_chapter": 30
+    },
+    {
+      "source": "校园活动周",
+      "target": "校園活動周",
+      "reading": "xiào yuán huó dòng zhōu",
+      "type": "學校活動/組織",
+      "note": "年度重點校園節慶，具送舊迎新與社團展演功能，本章核心場景設定",
+      "first_chapter": 31
+    },
+    {
+      "source": "动漫社",
+      "target": "動漫社",
+      "reading": "dòng màn shè",
+      "type": "學生社團",
+      "note": "梓柔跨社團參與據點，展現現代流行文化與古典氣質的融合",
+      "first_chapter": 31
+    },
+    {
+      "source": "诗词社",
+      "target": "詩詞社",
+      "reading": "shī cí shè",
+      "type": "學生社團",
+      "note": "梓柔擔任社長，具文學門檻，本章與話劇社跨域合作的策劃主體",
+      "first_chapter": 31
+    },
+    {
+      "source": "话剧社",
+      "target": "話劇社",
+      "reading": "huà jù shè",
+      "type": "學生社團",
+      "note": "與詩詞社聯合主辦舞台，提供本章「公開表演／隱秘刺激」的戲劇性空間",
+      "first_chapter": 31
+    },
+    {
+      "source": "民国学生装",
+      "target": "民國學生裝",
+      "reading": "mín guó xué shēng zhuāng",
+      "type": "服裝/時代設定",
+      "note": "本章核心視覺符號，斜扣剪裁與緊身設計強化曲線呈現與情慾隱喻",
+      "first_chapter": 31
+    },
+    {
+      "source": "跳蛋",
+      "target": "跳蛋／震動器",
+      "reading": "tiào dàn",
+      "type": "成人用品/道具",
+      "note": "圓潤光滑、可調節頻率的核心道具，引發電流般麻痺快感與處女穴口敏感反應。",
+      "first_chapter": 31
+    },
+    {
+      "source": "处女蜜穴",
+      "target": "處女蜜穴",
+      "reading": "chǔ nǚ mì xuè",
+      "type": "生理文學詞",
+      "note": "指涉初次性經驗的女性陰道，強調緊緻、粉嫩與神經敏感度高",
+      "first_chapter": 31
+    },
+    {
+      "source": "三点一线",
+      "target": "三點一線",
+      "reading": "sān diǎn yī xiàn",
+      "type": "生活模式/慣用語",
+      "note": "形容梓柔規律封閉的日常動線（家／圖書館／廣播站／社團），凸顯其不食人間煙火的距離感",
+      "first_chapter": 31
+    },
+    {
+      "source": "活春宫",
+      "target": "活春宮",
+      "reading": "",
+      "type": "比喻／情境詞",
+      "note": "形容公眾視野下裸露交歡的狀態，強化暴露羞恥與背德刺激腳本。",
+      "first_chapter": 33
+    },
+    {
+      "source": "防窥膜",
+      "target": "防窺膜",
+      "reading": "",
+      "type": "車輛配件／情境設定",
+      "note": "提供隱私邊界，促成車廂內的性腳本轉換與安全感建立。",
+      "first_chapter": 33
+    },
+    {
+      "source": "黑丝",
+      "target": "黑丝／黑色丝袜",
+      "reading": "へきし／ブラックタイツ",
+      "type": "服饰设定",
+      "note": "视觉与触觉核心意象，强化腿部曲线、摩擦感与阶级反差，贯穿车内与引擎盖场景。",
+      "first_chapter": 34
+    },
+    {
+      "source": "车震",
+      "target": "车震／车内性行为",
+      "reading": "しゃしん／カーセックス",
+      "type": "场景／行为术语",
+      "note": "本章核心情境，提供空间压迫感、隐秘性与体位转换的物理基础，催化阶级权力脚本。",
+      "first_chapter": 34
+    },
+    {
+      "source": "老板键",
+      "target": "老板键／座椅调节键",
+      "reading": "ボスボタン",
+      "type": "物品／设定",
+      "note": "推动空间转换的关键道具，隐喻权力让渡与空间重构，使副驾后座转化为性爱场域。",
+      "first_chapter": 34
+    },
+    {
+      "source": "一泊二食",
+      "target": "日式溫泉旅館住宿套餐",
+      "reading": "いちはくにじ (ihakuni ji)",
+      "type": "文化/用語",
+      "note": "指住宿一晚含兩餐的溫泉體驗模式，男主藉此聯想日式影視中的情色空間腳本。",
+      "first_chapter": 35
+    },
+    {
+      "source": "水滴乳",
+      "target": "飽滿下垂感的水滴狀胸型",
+      "reading": "shuǐ dī rǔ",
+      "type": "體態專名",
+      "note": "形容豐滿圓潤、自然下垂呈水滴狀的成熟乳房，對應丁依彤體型。",
+      "first_chapter": 35
+    },
+    {
+      "source": "温泉",
+      "target": "溫泉",
+      "reading": "おんせん (ōsen)",
+      "type": "場景/設定",
+      "note": "本章標題核心與背景空間，象徵放鬆與親密關係過渡的隱喻場域。",
+      "first_chapter": 36
+    },
+    {
+      "source": "日式浴衣",
+      "target": "日式浴衣",
+      "reading": "ゆかた (yukata)",
+      "type": "服飾/道具",
+      "note": "前開襟束腰款，材質單薄如睡衣。本章核心親密互動媒介，真空穿著強化觸覺與視覺刺激，推動節奏轉換。",
+      "first_chapter": 36
+    },
+    {
+      "source": "狐狸面具",
+      "target": "日式狐狸面具",
+      "reading": "きつねの仮面 (kitsune no kamen)",
+      "type": "道具/象徵",
+      "note": "彈性折疊材質、開孔狹窄。用於遮蔽視覺以放大想像與羞恥/期待，推動性腳本中的「隱匿與被窺視」遊戲。",
+      "first_chapter": 36
+    },
+    {
+      "source": "冰肌玉骨",
+      "target": "冰肌玉骨",
+      "reading": "ひょうきぎょこつ (hyōki gokotsu)",
+      "type": "修辭/感官設定",
+      "note": "形容肌膚溫涼滑膩的觸覺基準，對應純欲美學，將古典意象轉譯為直觀生理感知。",
+      "first_chapter": 36
+    },
+    {
+      "source": "命根子",
+      "target": "命根子",
+      "reading": "いのちの根本 (inochi no konpon)",
+      "type": "俗語/身體部位",
+      "note": "象徵男性主權與生理敏感極點，握手時的刺激轉化點，呼應權勢腳本與神經反射。",
+      "first_chapter": 36
+    },
+    {
+      "source": "纯欲",
+      "target": "純欲",
+      "reading": "じゅんよく (jun'yoku)",
+      "type": "美學/心理腳本",
+      "note": "核心風格標籤，結合純真與慾望，驅動認知評價與生理反應，界定本章性張力基調。",
+      "first_chapter": 36
+    }
+  ],
+  "style_notes": [],
+  "book_synopsis": "本作為第一人稱回顧體校園erotica，以「記憶重編」為元敘事樞紐，透過onethree文本重構解構青春女神的理想化投射。主線由男主角小杰的「怯懦仰望」走向「慾望主體化」，於公車觸碰、國王遊戲、密室機關與背德婚禮等場域試煉中，完成從性幻想符號至現實權力對等的認知躍遷。五位核心女性（依彤、穎兒、梓柔、小熙、蘇師）分別承載禁慾破冰、純慾催化、文學啟蒙、生死共歷與師生界線等弧光；關係推進摒棄慣性發糖，轉而依賴「濕身／幽閉／盲探／遠控」等感官觸媒，將權力腳本轉譯為內感受與空間感知的雙軌重組。核心謎底乃「情欲祛魅」後的自我和解，關鍵伏筆嵌於App規則、藥效催化與婚禮夜的倫理裂縫，最終收束於多角情慾的認知閉環。全書基調遊走於懷舊濾鏡與臨床直白之間，以心理距離的動態調控與高熵感官密度，確立「青春情慾解構」之鑑別度，譯時需緊扣認知轉譯與權力位階的細微位移。"
+}

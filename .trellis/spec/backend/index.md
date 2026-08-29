@@ -1,0 +1,127 @@
+# Backend Development Guidelines
+
+> Best practices for backend development in this project.
+
+---
+
+## Overview
+
+This directory contains guidelines for backend development. Each file documents the project's **actual conventions** (not ideals), with `file:line` anchors and real code snippets from the codebase.
+
+---
+
+## Guidelines Index
+
+| Guide | Description | Status |
+|-------|-------------|--------|
+| [Directory Structure](./directory-structure.md) | Module organization and file layout | Ready |
+| [Database Guidelines](./database-guidelines.md) | sqlite3 stdlib + JSON state persistence | Ready |
+| [Glossary Guidelines](./glossary-guidelines.md) | `validate_term_input` 契約、oracle 駁回範圍、R-18 源文錨定意圖、**v12 corrections.json 迴路**（**REDESIGN 結構 B + NER dict_tags + nlp_digest**）、**A2 人工修正通道**（**2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + reviewed A 案 + lexicon 四組，extractor 只吃 `*_reviewed`**）、**§7 prepare 逐章證據管線 + glossary provenance（2026-08-20：digest 存 `source_digest`、逐章分析存 `chapter_analysis`、PROVISIONAL/FINAL/manual 語意、`upsert_term(replace_provisional=)`）+ §7.8 主上自調 ANALYZER 欄位不可刪（human/age/sexual/illustrate_reference）**、**§10 注入側裁剪契約 + retired/merged 生命週期 + 術語策展命令簽名（review v2/merge/keep，2026-08-25）** | Ready |
+| [Error Handling](./error-handling.md) | Exception hierarchy, protocol errors, CLI exit codes, **输出截断（finish_reason 前置拦截 + max_tokens 优先级链 + Qwen 方言 gotcha，2026-08-20）**、**Polisher 索引输出契约 `{"i","text"}` 校验矩阵 + 恢复分级（2026-08-25）**、**EmptyContentError 恢復契約 + 協議校驗分層（響應級 raise / 條目級丟棄，2026-08-25）** | Ready |
+| [Polish Pipeline](./polish-pipeline.md) | **段級 `polished` 旗標 + 譯後獨立潤色遍（2026-08-25）**：翻譯/潤色解耦（polish 失敗永不丟譯文）、None=遺留段向後相容、章末順序與滾動上下文同步 gotcha、run_polish 三態 + `--full` | Ready |
+| [Sampling Config](./sampling-config.md) | **採樣參數透傳 vLLM（2026-08-25）**：`llm.sampling` 七鍵範圍校驗、tier 逐鍵覆蓋、OpenAI 標準/vLLM 擴展分路（頂層 vs extra_body）、家族門禁 fail-fast、Qwen3.5 模型卡基準值、chat_template 已知限制 | Ready |
+| [Structured Output](./structured-output.md) | **JSON Schema 結構化輸出（2026-08-25）**：`schema` kwarg 契約（complete/complete_json/_ask_json）、provider 能力表（vllm/openai 文法約束、gemini response_schema 子集、其餘降級 prompt）、禁 `guided_json`/strict mode、能力閘門前置 | Ready |
+| [LLM Output Preservation](./llm-output-preservation.md) | **禁止因長度丟棄 LLM 輸出（除 glossary SSOT 鍵）**；證據層只守 source 命中 + 控制字符 + schema 白名單（2026-08-21 修復 `analyzer._valid_claim` 長度閘） | Ready |
+| [Chapter Bible Reconcile](./chapter-bible-reconcile.md) | **逐章 evidence 增量归并回 book-scope bible（option C，2026-08-21）**：`_reconcile_bible` 共用核心 + digest 門控 + append-only + 下一章 `known_context` 讀歸并結果；歸并層不丢 LLM 輸出 | Ready |
+| [Canonical De-Alias & Vote Merge](./canonical-dealias.md) | **canonical 歸一 + MAJOR VOTING（2026-08-22）**：canonical.json SSOT（manual 永遠贏 + retryable）+ 逐 key 計票（嵌套葉鍵）+ digest 命中零 LLM（terms 復用）+ F1 conflicts 合併 + F2 glossary 同步時序 + R6 口癖/敬語開關（drop_speech_marks）+ CLI canonical list/edit | Ready |
+| [Logging Guidelines](./logging-guidelines.md) | Rich console + per-book JSONL event log | Ready |
+| [Quality Guidelines](./quality-guidelines.md) | ruff, pytest, naming, required patterns | Ready |
+| [Prompts Conventions](./prompts-conventions.md) | `render()` 占位注入约定（常驻/语言条件块）、**safe_substitute 不递归陷阱**、persona 身份句就地替换（禁前置） | Ready |
+| [Flow Diagrams](./flow-diagrams.md) | prepare-nlp/review-nlp 命令家族流程圖 + **REDESIGN（nlp_digest 失效重譯 + NER dict_tags 通道 + corrections 結構 B）** + **架構 C 模型層（2026-08-15：每 phase 不同模型 + 三通道白名單 `nlp_dict.manual.json` + glossary set）** + **A2 人工修正通道（2026-08-16：fix-nlp `--idx/--to/--tag` 重造 + apply-nlp source replace 渲染 + prepare-nlp --apply 增量 + reviewed A 案 + lexicon 四組）** + **契約 3b NER 黑名單通道（2026-08-16：`ner_blacklist.csv` + `dict_blacklist` 注入 + `\|blk:` identity 段 + cache 污染 gotcha）** + **nlp-util 檢視命令（2026-08-17：`--grep` 原文子字串檢索可跨 tok 邊界 / 可重複 `--pos` case-insensitive / `--skip-reviewed` occurrence 級跳過已審核段 / EAW 對齊顯示器，取代 `--pul`）** + **段內切句移除（2026-08-17：`sentences=[source]`、EOS 整棵退役）** + **F1/F2（2026-08-18：fix-nlp `--extra` + `<X-NER type=... attr=...>` 渲染格式 + analyzer/summarizer/translator 消費 `source_annotated` inline 註標，與 T09 互斥 + `strip_inline_ner` 泄漏安全網）** + v12 corrections.json 契約 + 已定型 NLP sidecar 契約（v3 圖保留 appendix） | Ready |
+| [Layout Clues & Full Reflow](./layout-clues-reflow.md) | **排版線索分層 L0-L5 + zh-TW 全書重排契約**（2026-08-13 主上裁示；`\u3000`=`<br/>`、`…`=語氣單位；不變契約/消費端契約/主上原話出處索引） | Ready |
+
+---
+
+## Pre-Development Checklist
+
+> 在 backend 層寫程式碼前，先確認以下事項（依序檢查，任一未過先補）：
+
+1. **讀本 index 相關指南**：至少讀與本次改動最相關的 1-2 個指南全文（含
+   file:line 錨點與 Common Mistakes），不要只靠記憶。
+2. **確認資料契約**：改動是否觸及 glossary.db / sidecar / corrections /
+   manifest？查 `glossary-guidelines.md`（§1 validate_term_input 契約 + §6
+   corrections 迴路）與 `flow-diagrams.md`（sidecar [定] 契約 +
+   corrections 契約）。
+   **SSOT 治理**：glossary.db 只由 extractor/refine/resolve/seed 寫入；
+   corrections.json 是標注修正 SSOT（不觸 glossary store）；sidecar = 只讀
+   raw baseline（寫入者僅 HanLP runner；POS overlay 消費端純函數不落盤，V1
+   不遷移）。
+   **REDESIGN（2026-08-13）**：corrections.json 結構 B——頂層 `pos` +
+   `ner_dict_tags` 取代 v12 `kind`；**NER 修正走 HanLP `dict_tags`**（`pipe.tasks
+   ["ner/..."].dict_tags` 注入，時機 = prepare-nlp 重跑，仍由 HanLP runner 寫
+   sidecar）；**無 NER overlay**（dict_tags 已落 sidecar `ner[]`，overlay 僅 POS，
+   refine.py:493）——任何「overlay 套 POS+NER」語 = 歷史 v12 快照，不得作現行
+   實作依據（見 flow-diagrams.md v12 補充歷史框）；   **`nlp_digest`** per-stance 失效重譯（`segments[].meta.nlp_digest`，
+   窗口 = 既有 `pipeline.rolling_context_segments`（預設 6，不新增
+   `retranslate_context_sentences`），只重譯窗口 k..k+N，避免全書重翻）。
+   **契約 2**：per-stance 標注（tok/pos/ner）要跟 source 一起喂 LLM translator
+   （增進正確率，T09 `$nlp_annotations`）——標注是拿來消費的，不是存檔。
+   **A2（2026-08-16）標注消費通道**：人工修正入口 = `fix-nlp --idx/--to/--tag`
+   （ja tok/pos 通道移除）；待辦檢視 = `lexicon --side new`（2026-08-17 取代
+   `--list-new`）；extractor 只吃 lexical_evidence 四組的
+   `*_reviewed`（`entities_reviewed/nouns_reviewed`，reviewed SSOT = manual
+   dict occurrences，`source_annotated` 由 `apply-nlp` 渲染不覆寫 source）；
+   `*_noreview` 退待辦（`lexicon --side new` + `ner_candidates.csv`）。詳見
+   `flow-diagrams.md`「JA NER 修正架構 A2」段。
+   **book 參數契約（2026-08-18 對齊源檔路徑）**：主上工作流必然用 epub 檔名
+   跑（同樣工作流）——lexicon/fix-nlp/apply-nlp 三命令 book 參數 = 源檔路徑
+   （與 prepare-nlp/nlp-util 相同「書參數契約非資料夾」），一律走
+   `_runstore_for`（cli.py:231-240）：`_require_input_file` 驗證檔案存在
+   （不存在 → Exit 1「输入文件不存在」），再從 epub metadata title / PDF 檔名
+   → slugify 推 `state/<目錄>`。`""`/`.`/`..` 非檔案 → 同樣「输入文件不存在」
+   Exit 1（路徑逃逸自然被拒）。目錄名直查契約已移除。新命令一律沿用。
+   **analyzer_id 複合身分**：**五態**——① `"<mtl>"`（EOS 停用、dict 空、MTL
+   整包）② +`eos:` ③ +`dict:` ④ 並存；**⑤ `phase:<tok>|<pos>|<ner>`（架構 C
+   per-phase 模型，2026-08-15）**——缺省 phase 以 `-` 表示；全 null per-phase
+   dict → 維持 MTL 格式（與 legacy byte 相同）。EOS 開關 / NER dict / per-phase
+   模型任一變 → analyzer_id 變 → sidecar 判無效重跑（失效語意軸）。
+   改動前先讀 `flow-diagrams.md`「REDESIGN」段 7 契約 +「架構 C 模型層」段
+   （2026-08-15：config `nlp.models` 兩形狀、三通道白名單 `nlp_dict.manual.json`
+   （書根目錄，2026-08-17 遷移出 `nlp/` 產物目錄）、
+   Q9 舊檔直接刪、glossary set `--female/--male/--unknown`）+「JA NER 修正架構
+   A2」段（2026-08-16：fix-nlp `--idx/--to/--tag` 重造、`apply-nlp` source
+   replace 渲染、`prepare-nlp --apply` 增量、reviewed A 案、lexicon 四組）。
+3. **確認持久化模式**：JSON 原子寫（`write_json_atomic` / `os.replace`）+
+   `.run.lock` 跨進程鎖；sqlite3 僅用於術語庫（見 `database-guidelines.md`）。
+4. **確認錯誤處理**：`ValueError` 錯誤碼規格（`error_record` 脫敏 whitelist）、
+    重試僅 408/409/429/5xx + 網路/超時、Agent `_ask_json` 失敗回退預設值
+    （見 `error-handling.md`）。**輸出截斷**：`finish_reason=="length"` 必須在
+    取 content / `json_repair` 修復**之前**攔截（`llm_truncated` 事件 +
+    `OutputTruncationError`，不重試）；max_tokens 優先級鏈 = 顯式 → 全局
+    `llm.max_tokens` → tier → 服務端預設，新增 provider 必須實作同一鏈。
+5. **確認 logging 禁令**：模組層禁止 `logging.basicConfig`/`setLevel`/`addHandler`
+   （見 `logging-guidelines.md`）。
+6. **確認命名與風格**：snake_case / PascalCase / `__all__`；中文 docstring
+   （見 `directory-structure.md` §Naming + `quality-guidelines.md`）。
+
+## Quality Check
+
+> **2026-08-17 更新**：段內切句與 EOS 身分段已退役；讀取舊規格中的
+> `token_eos` / `eos:` 時，以 `08-17-nlp-util-grep-context` 現行契約覆蓋。
+
+> 程式碼寫完後，依序驗證（見 `quality-guidelines.md`）：
+
+1. **ruff**：`uv run ruff check .` 全綠（line-length 100；E501 豁免中文 prompt 字面量）。
+2. **pytest**：`uv run pytest` 全綠；新增行為要有對應測試（含 fake LLM /
+   契約 parse 失敗路徑）。
+3. **跨層一致性**：改動跨層時檢查資料流契約（Document→Chapter→Segment；
+   sidecar↔corrections↔glossary 的 SSOT 關係）。
+4. **向後相容**：無 sidecar 書 / 舊 `aggregate` key 檔 / 既有 glossary 通道行為
+   ——舊 `aggregate` key nlp 檔**判無效並觸發重標註**（不靜默消費、不當有效
+   sidecar 讀）；glossary extractor 通道行為不退化。
+
+---
+
+## How These Guidelines Were Filled
+
+For each guideline file:
+
+1. **Actual conventions** — documented from real codebase evidence, not ideals
+2. **Code examples** — with `file:line` anchors pointing to real source files
+3. **Forbidden patterns** — listed in "Common Mistakes" sections, grounded in evidence
+
+The goal is to help AI assistants and new team members understand how THIS project works.
+
+---
+
+**Language**: All documentation is written in **Chinese** (code identifiers, file names, and commands remain in English). This overrides the template default; the codebase uses Chinese docstrings, comments, and user-visible strings throughout.

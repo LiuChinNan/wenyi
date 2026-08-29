@@ -69,13 +69,13 @@ notarization。macOS 仍可能隔离下载的程序；确认校验和无误后�
 
 ## 输入与输出
 
-- 输入格式：EPUB、FB2、TXT、Markdown、HTML、PDF、DOCX、SRT。
-- 书籍默认输出：源文件旁 `output/` 下的单语版 `<书名>.zh.epub`（`.docx` 输入默认改为 `<书名>.zh.docx`）；双语版 `*.zh-bi.*` 按需开启。
-- `--format epub|txt|html|markdown|pdf|docx`：书籍导出格式；未指定时 `.docx`→`docx`，其它书籍→`epub`。该选项不适用于 SRT。
+- 输入格式：EPUB、FB2、TXT、Markdown、HTML、PDF。
+- 默认输出：源文件所在目录 `output/` 中的单语版 `<书名>.zh.epub`；双语版 `<书名>.zh-bi.epub` 需按需开启。
+- `--format txt|html|markdown|pdf`：改为导出指定格式；所有输入默认仍生成 EPUB。
 - EPUB 输入会尽量按原 XHTML 模板回填译文，保留样式、图片、目录和锚点。
 - 双语版按段展示译文与原文，原文默认淡化；设置 `output.bilingual_preserve_source_style: true` 可改为继承书籍正文样式。排列顺序由 `output.bilingual_order` 控制。
 - EPUB 默认在书末附加“关于此翻译”说明，可通过 `output.about_page: false` 关闭。
-- 书籍状态位于 `state/<书名>/`，含章节中间结果、术语 SQLite 库、用量和报告。字幕运行使用独立目录树 `state/srt/`（见 [SRT 字幕](#srt-字幕)）。
+- 状态文件位于 `state/`，包含章节中间结果、术语 SQLite 库和报告。
 
 ### 实验性 PDF 支持
 
@@ -90,9 +90,7 @@ export MINERU_API_KEY=...
 uv run trans-novel translate book.pdf
 ```
 
-MinerU 转换生成的 HTML 会保存到
-`state/<书名>/source/<源文件 SHA-256>/converted.html`。按内容隔离缓存，可避免
-初始化中断后把另一份 PDF 的转换结果误用于当前文件。
+MinerU 转换生成的 HTML 会保存到 `state/<书名>/source/converted.html`。
 后续运行会直接复用该文件，也可人工修正后再续跑。
 
 #### PDF 导出
@@ -117,85 +115,6 @@ uv run trans-novel assemble book.html --format pdf --pdf-engine fpdf2
 `TRANS_NOVEL_PDF_FONT` 指定 TTF、OTF 或 TTC 字体文件。此方案也适用于
 Windows。
 
-## DOCX（Word）
-
-`translate book.docx` 走完整书籍 Orchestrator（术语、润色、审校、`state/<slug>/` 续跑）。
-
-**结构**
-
-- 段落与标题样式（`Heading 1`–`9` / outline）；一级标题切章。
-- 简易表格按单元格重建（首版不支持合并单元格 / 嵌套表）。
-- Word 自动编号（`numPr`）按组重建为 List Number / List Bullet（按源 list id 分段重开）。
-- 目录一类正文已含 `1. 标题` 可见序号的行**不再**套自动编号，避免双重序号。
-
-**样式**
-
-- 保留加粗 / 斜体 / 下划线 / 颜色 / 字号，以及段落对齐与底纹。
-- 整段同质：导出直接套用，**不**额外调模型。
-- 段内混排：译后对每个有意义的跨度单独定位（仿 EPUB 注释标记）；加粗/颜色等属性从原文 item **继承**。单个跨度失败只比例回退该跨度，不整段作废。
-- 仅 font/size 差异不参与对齐（噪音）。
-- **已译中文**统一**宋体**（不沿用原文西文字体）；**未翻译原文**与双语原文侧不套宋体。
-- 模板 Heading 主题蓝会去掉，除非原文写了显式颜色。
-
-**输出**
-
-- 默认：`output/<stem>.zh.docx`（标题大纲可供 Word 导航窗格）。可用 `--format epub` 等覆盖。
-
-```bash
-uv run trans-novel translate book.docx
-uv run trans-novel translate book.docx --bilingual
-uv run trans-novel translate book.docx --format epub
-```
-
-## SRT 字幕
-
-`translate` 会按扩展名自动分流 `.srt`。字幕路径比书籍管线更轻：
-
-- 滑窗 20 条、重叠 10，最多 100 路并发 strong 档调用；
-- 无术语库、润色或全书审校；
-- `--chapter`、`--polish`、`--review`、`--format` 在不适用时会被忽略或拒绝；
-- 默认写出单语 `output/<stem>.zh.srt`；加 `--bilingual` 可生成 `.zh-bi.srt`。
-
-```bash
-uv run trans-novel translate movie.srt
-uv run trans-novel translate movie.srt --bilingual
-uv run trans-novel translate movie.srt --no-mono --bilingual
-```
-
-再次对同一源文件执行即可续跑；已缓存的
-`state/srt/<slug>/batches/` 会跳过。目录布局：
-
-```text
-state/srt/<slug>/
-  manifest.json    # 源身份、字幕条数、滑窗配置
-  cues.jsonl       # 每行一条：index / timestamp / source / target / status
-  batches/         # 模型原始批次结果，供续跑
-  usage.json       # 跨 resume 累计 token
-  events.jsonl     # 运行事件与 LLM 重试观察
-```
-
-字幕路径不会生成 `glossary.db` 或 `reviews/`。包代码在 `trans_novel.srt`
-（store + translate），读写分别在 `ingest.srt_reader` 与 `assemble.srt_writer`。
-
-## 单次运行指标
-
-`state/<书名>/usage.json` 继续保存这本书跨续跑累计的 token 总账。`translate`、
-`prepare`、`review`、`assemble` 和 `report` 会各自生成一份
-`state/<书名>/run_metrics/<run-id>.json`，记录：
-
-- 输入文件 SHA-256、配置、程序包和 Git 提交的指纹；
-- 指定章节、输出格式、PDF 引擎等本次调用参数；
-- 本次请求的阶段、成功或失败状态，以及各阶段墙钟耗时；
-- 仅由本次命令新增的模型调用数与 token；
-- 命令结束时已完成的章节数和正文段数。
-
-每次续跑都会新建一条记录，因此不同分支的全新运行可以公平比较，不会把历史
-成本混在一起。账本不保存完整源文件路径或书籍正文；敏感配置值会被遮蔽，失败
-时也只记录异常类型。
-
-新 manifest 使用 `source_sha256`，不再保存源文件绝对路径。若同名状态目录记录的
-哈希与当前输入不一致，Wenyi 会拒绝续跑；旧版本生成的 manifest 需要重新建立。
-
 ## 常用命令
 
 ```bash
@@ -205,11 +124,10 @@ uv run trans-novel translate book.epub --chapter 3
 uv run trans-novel translate book.epub --format txt
 uv run trans-novel prepare book.epub
 uv run trans-novel translate book.pdf
-uv run trans-novel translate movie.srt
 
-# 覆盖配置中的润色与最终审校开关
-uv run trans-novel translate book.epub --polish --review
-uv run trans-novel translate book.epub --no-polish --no-review
+# 覆盖配置中的最终审校、内联润色与一致性 QA 开关
+uv run trans-novel translate book.epub --review --polish --qa
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa
 
 # 同时生成单语和双语版 / 仅生成双语版
 uv run trans-novel translate book.epub --bilingual
@@ -227,17 +145,23 @@ uv run trans-novel translate book.epub
 uv run trans-novel status book.epub
 ```
 
-更改润色设置不会自动重跑已经完成的翻译批次。Review 不同：每次执行
-`review` 都会全量重审完整译文，并创建新的时间戳只读审校目录。只有需要从头翻译时
-才应使用新的状态目录或清理对应状态。
+已完成的翻译批次不会自动重跑。Review 不同：每次执行 `review` 都会全量重审完整
+译文（或配合 `--chapter N` 只审指定章节），并创建新的时间戳只读审校目录。若上次
+审校后正文被改动（例如执行过 `polish`），CLI 会依据 content digest 判断旧审校已
+过期并提示。只有需要从头翻译时才应使用新的状态目录或清理对应状态。
 
 ## 独立阶段与术语管理
 
 ```bash
 uv run trans-novel review book.epub
+uv run trans-novel review book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3 --mode expand
+uv run trans-novel polish book.epub --chapter 3 --mode drill
 uv run trans-novel glossary list book.epub
 uv run trans-novel glossary conflicts book.epub
 uv run trans-novel glossary resolve book.epub "原文术语" "指定译名"
+uv run trans-novel qa book.epub
 uv run trans-novel report book.epub
 uv run trans-novel assemble book.epub
 ```
@@ -251,6 +175,20 @@ uv run trans-novel assemble book.epub
 `state/<书名>/reviews/review-<时间戳>/`。同一份用量增量还会且只会计入一次
 本书累计 `usage.json`；`report.json` 只保存简短的只读审校摘要。
 
-`report` 汇总当前翻译状态和只读 Review 结果，不会修改正文；`assemble` 可在
-不重新调用模型的情况下重新导出已有译文。若另一个终端仍在翻译，导出会读取
-调用时已经落盘的一致快照，不必等到整本书结束；之后新完成的批次需再次导出才会进入成品。
+`review --chapter N` 把工作项限定到第 N 章，但证据索引仍覆盖全书，跨章术语与
+上下文照常可用。每次运行记录 `scope: {"chapter": N}`，并在
+`content_digests.subject` 保存被审章节摘要、在 `content_digests.context` 保存全书
+摘要。若上次审校后正文被改动（例如执行过 `polish`），subject digest 不再匹配，CLI
+会提示证据过期。
+
+独立 `polish` 命令会带 before/after 快照把译文写回一章状态。它一次只处理一章（`--chapter N`），
+并保持段拓扑不变——段数、index、anchor、source 全部不动，只改写每个段的
+`target` 文字。三种模式共用同一个等长契约：`polish`（默认）在不改原意的前提下
+提升文学性流畅度；`expand` 在段内用换行分隔的新段补充概念与细节（成稿 EPUB 中
+渲染为 `<br>`）；`drill` 剃刀式收紧冗余与过度概念，但不删段。每次运行前会把整章
+快照写入 `state/<书名>/polishes/polish-<时间戳>/before/`（回滚源），并记录
+after 快照与 content digest。模型输出未通过校验时错误上抛、run 标记 failed，
+正文不会写入。
+
+`qa` 和 `report` 默认只汇总问题，不会修改正文；`assemble` 可在不重新调用模型
+的情况下重新导出已有译文。

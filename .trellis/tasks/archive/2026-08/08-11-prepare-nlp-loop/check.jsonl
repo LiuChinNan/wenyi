@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查各 package 規範"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名/必要模式——程式碼品質驗收"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "REDESIGN 契約（corrections 頂層 pos/ner_dict_tags、NER dict_tags 注入、nlp_digest、migration fail-fast）——驗證資料契約與 REDESIGN 合規"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規（JSON 原子寫、sqlite3 僅術語庫）——驗證資料層合規"}

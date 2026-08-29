@@ -1,0 +1,34 @@
+{
+  "index": 0,
+  "title": "Notices",
+  "segments": [
+    {
+      "index": 0,
+      "source": "那些年，属于我的校园女神（改写）",
+      "kind": "heading",
+      "target": "那些年，屬於我的校園女神（改寫）",
+      "anchor": "tn0_0",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "onethree",
+      "kind": "heading",
+      "target": "onethree",
+      "anchor": "tn0_1",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/Cover.html",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/epub3toc.xhtml:0",
+    "source_digest": "本章仅含标题与作者信息，未提供具体正文内容。因原文缺失，暂无法提取关键情节推进、登场人物处境及重要信息转折。请补充完整章节原文以便生成准确梗概。",
+    "backtranslation_issues": []
+  }
+}

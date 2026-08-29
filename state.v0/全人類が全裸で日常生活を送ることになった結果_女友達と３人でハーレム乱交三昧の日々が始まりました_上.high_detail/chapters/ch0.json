@@ -1,0 +1,46 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "source_digest": "本章確立「全人類無條件全裸」的世界觀常態，衣物消失迫使社交與性界線重編。主角與三位女友於無遮蔽的日常接觸中，迅速跨越心理防線，將三人亂交轉化為生活基調。作為（上）篇起點，本章聚焦裸身常態對親密關係的催化機制，呈現主角在性接觸頻繁卻無情感重擔的處境下，完成「性愛即日常」的認知重設，為後續多角互動定調。"
+  }
+}

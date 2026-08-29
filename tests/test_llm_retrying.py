@@ -138,7 +138,7 @@ def test_transient_error_retries_once_and_records_wait_event():
 
     assert client.complete([{"role": "user", "content": "x"}], stage="Translator") == "ok"
     assert stub.completions.calls == 2
-    assert [event["event"] for event in events] == ["llm_retry_wait"]
+    assert [event["event"] for event in events] == ["llm_retry_wait", "llm_response"]
     assert events[0]["reason"] == "http_502"
     assert events[0]["failed_attempt"] == 1
     assert events[0]["next_attempt"] == 2

@@ -1,0 +1,540 @@
+{
+  "chapter": 12,
+  "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA|dict:b92a3d1073d6819c23857ae75e5e494d1e2418f60d6e71ae0d6a2ca6d82e8ece",
+  "source_digest": "133c3812c942d32011baaa2f69d9c55d0a20b61450846546cdd5a33a90cef63c",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "全",
+        "人類",
+        "が",
+        "全裸",
+        "で",
+        "日常",
+        "生活",
+        "を",
+        "送る",
+        "こと",
+        "に",
+        "なっ",
+        "た",
+        "結果",
+        "、",
+        "女",
+        "友達",
+        "と",
+        "３",
+        "人",
+        "で",
+        "ハーレム",
+        "乱交",
+        "三昧",
+        "の",
+        "日々",
+        "が",
+        "始まり",
+        "ました",
+        "（",
+        "下",
+        "）"
+      ],
+      "pos": [
+        "Q",
+        "N",
+        "P",
+        "N",
+        "P",
+        "N",
+        "N",
+        "P",
+        "VB",
+        "N",
+        "P",
+        "VB",
+        "AXD",
+        "N",
+        "PU",
+        "N",
+        "N",
+        "P",
+        "NUM",
+        "CL",
+        "P",
+        "N",
+        "N",
+        "N",
+        "P",
+        "N",
+        "P",
+        "VB",
+        "AX",
+        "PUL",
+        "N",
+        "PUR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 1,
+      "tok": [
+        "2024",
+        "/",
+        "10",
+        "/",
+        "01",
+        " 　",
+        "電",
+        "子版"
+      ],
+      "pos": [
+        "NUM",
+        "PU",
+        "NUM",
+        "PU",
+        "NUM",
+        "N",
+        "N",
+        "N"
+      ],
+      "ner": []
+    },
+    {
+      "index": 2,
+      "tok": [
+        "著　",
+        "者"
+      ],
+      "pos": [
+        "N",
+        "NPR"
+      ],
+      "ner": []
+    },
+    {
+      "index": 3,
+      "tok": [
+        "カバー",
+        "イラスト",
+        "　睦",
+        "月"
+      ],
+      "pos": [
+        "N",
+        "N",
+        "NPR",
+        "N"
+      ],
+      "ner": [
+        [
+          "　睦月",
+          "ARTIFACT",
+          2,
+          4
+        ]
+      ]
+    },
+    {
+      "index": 4,
+      "tok": [
+        "発　",
+        "行　",
+        "株式",
+        "会社フラ",
+        "ンス"
+      ],
+      "pos": [
+        "N",
+        "NPR",
+        "NPR",
+        "NPR",
+        "N"
+      ],
+      "ner": [
+        [
+          "行　株式会社フランス",
+          "ORGANIZATION",
+          1,
+          5
+        ]
+      ]
+    },
+    {
+      "index": 5,
+      "tok": [
+        "東京",
+        "都",
+        "千代田",
+        "区",
+        "飯田橋",
+        "３",
+        "－",
+        "３",
+        "－",
+        "１"
+      ],
+      "pos": [
+        "NPR",
+        "CL",
+        "NPR",
+        "CL",
+        "NPR",
+        "NUM",
+        "SYM",
+        "NUM",
+        "SYM",
+        "NUM"
+      ],
+      "ner": [
+        [
+          "東京都千代田区飯田橋３－３－１",
+          "LOCATION",
+          0,
+          10
+        ]
+      ]
+    },
+    {
+      "index": 6,
+      "tok": [
+        "複製",
+        "・",
+        "頒布",
+        "・",
+        "転売",
+        "等",
+        "、",
+        "著作",
+        "権",
+        "を",
+        "侵害",
+        "する",
+        "行為",
+        "は",
+        "法律",
+        "で",
+        "禁じ",
+        "られて",
+        "おり",
+        "、",
+        "違反",
+        "した",
+        "場合",
+        "は",
+        "刑事",
+        "罰",
+        "および",
+        "民事",
+        "罰",
+        "を",
+        "招来",
+        "する",
+        "こと",
+        "に",
+        "なり",
+        "ます",
+        "。"
+      ],
+      "pos": [
+        "N",
+        "PU",
+        "N",
+        "PU",
+        "N",
+        "P",
+        "PU",
+        "N",
+        "N",
+        "P",
+        "VB",
+        "VB0",
+        "N",
+        "P",
+        "N",
+        "P",
+        "VB",
+        "PASS",
+        "VB2",
+        "PU",
+        "VB",
+        "VB0",
+        "N",
+        "P",
+        "N",
+        "N",
+        "CONJ",
+        "N",
+        "N",
+        "P",
+        "VB",
+        "VB0",
+        "N",
+        "P",
+        "VB",
+        "AX",
+        "PU"
+      ],
+      "ner": []
+    },
+    {
+      "index": 7,
+      "tok": [
+        "(",
+        "c",
+        ")",
+        "2024",
+        " Kugu",
+        "i",
+        ", Mutsukid",
+        "o",
+        "h, Printe",
+        "d in ",
+        "J"
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "PUR",
+        "NUM",
+        "NPR",
+        "PU",
+        "NPR",
+        "PU",
+        "NPR",
+        "NPR",
+        "PU"
+      ],
+      "ner": [
+        [
+          " Kugu",
+          "ARTIFACT",
+          4,
+          5
+        ],
+        [
+          ", Mutsukid",
+          "ARTIFACT",
+          6,
+          7
+        ],
+        [
+          "h, Printe",
+          "ARTIFACT",
+          8,
+          9
+        ],
+        [
+          "d in ",
+          "LOCATION",
+          9,
+          10
+        ]
+      ]
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "こと",
+        "occurrence_count": 2
+      },
+      {
+        "surface": "2024",
+        "occurrence_count": 2
+      },
+      {
+        "surface": "人類",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "全裸",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "日常",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "生活",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "結果",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "友達",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ハーレム",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "乱交",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "三昧",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "日々",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "10",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "01",
+        "occurrence_count": 1
+      },
+      {
+        "surface": " 　",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "子版",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "著　",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "カバー",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "イラスト",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "　睦",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "発　",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "行　",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "株式",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "会社フラ",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "ンス",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "東京",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "千代田",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "飯田橋",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "複製",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "頒布",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "転売",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "著作",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "行為",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "法律",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "場合",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "刑事",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "民事",
+        "occurrence_count": 1
+      },
+      {
+        "surface": " Kugu",
+        "occurrence_count": 1
+      },
+      {
+        "surface": ", Mutsukid",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "h, Printe",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "d in ",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": [
+      {
+        "surface": "　睦月",
+        "label": "ARTIFACT",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "行　株式会社フランス",
+        "label": "ORGANIZATION",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "東京都千代田区飯田橋３－３－１",
+        "label": "LOCATION",
+        "occurrence_count": 1
+      },
+      {
+        "surface": " Kugu",
+        "label": "ARTIFACT",
+        "occurrence_count": 1
+      },
+      {
+        "surface": ", Mutsukid",
+        "label": "ARTIFACT",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "h, Printe",
+        "label": "ARTIFACT",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "d in ",
+        "label": "LOCATION",
+        "occurrence_count": 1
+      }
+    ]
+  }
+}

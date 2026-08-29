@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from ...config import LLMConfig, ReasoningStyle
+from ...config import LLMConfig, ReasoningStyle, SamplingConfig
 from ..base import Messages
 from ._openai_compatible import (
     OpenAICompatibleBaseClient,
@@ -45,7 +45,32 @@ def _reasoning_body(
         extra_body["reasoning"] = (
             {"effort": options.reasoning_effort} if options.thinking else {"enabled": False}
         )
+    elif reasoning_style == "qwen":
+        ct: dict[str, Any] = {"enable_thinking": options.thinking}
+        # 推理预算档位必须随 enable_thinking 一起下发给 vLLM 的 qwen3
+        # chat_template_kwargs，否则 vLLM 用最高档（默认）狂烧 thinking
+        # token 不吐答案（长文直接表现为 timeout/空响应）。
+        if options.thinking and options.reasoning_effort:
+            ct["reasoning_effort"] = options.reasoning_effort
+        extra_body["chat_template_kwargs"] = ct
     return kwargs, extra_body
+
+
+# 採樣標準欄位走請求頂層；其餘（top_k/min_p/repetition_penalty）走 extra_body。
+_SAMPLING_TOP_LEVEL = {"temperature", "top_p", "presence_penalty", "frequency_penalty"}
+
+
+def _merge_sampling(
+    global_sampling: SamplingConfig | None,
+    tier_sampling: SamplingConfig | None,
+) -> dict[str, Any]:
+    """合併採樣參數：tier options.sampling 逐鍵覆蓋 llm.sampling（全域）。"""
+    merged: dict[str, Any] = {}
+    if global_sampling is not None:
+        merged.update(global_sampling.model_dump(exclude_none=True))
+    if tier_sampling is not None:
+        merged.update(tier_sampling.model_dump(exclude_none=True))
+    return merged
 
 
 def build_request_kwargs(
@@ -55,14 +80,36 @@ def build_request_kwargs(
     json_mode: bool = False,
     max_tokens: int | None = None,
     reasoning_style: ReasoningStyle = "none",
+    tier_sampling: SamplingConfig | None = None,
+    global_sampling: SamplingConfig | None = None,
+    chat_template_content: str | None = None,
+    schema: dict[str, Any] | None = None,
+    supports_json_schema: bool = False,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """按配置的思考方言组装通用兼容端点请求参数。"""
-    kwargs = base_request_kwargs(tier_config.model, messages, json_mode=json_mode)
+    kwargs = base_request_kwargs(
+        tier_config.model,
+        messages,
+        json_mode=json_mode,
+        schema=schema,
+        supports_json_schema=supports_json_schema,
+        stage=stage,
+    )
     reasoning_kwargs, extra_body = _reasoning_body(
         tier_config.options,
         reasoning_style,
     )
     kwargs.update(reasoning_kwargs)
+    # 採樣參數透傳：tier options.sampling 逐鍵覆蓋 llm.sampling
+    for key, value in _merge_sampling(global_sampling, tier_sampling).items():
+        if key in _SAMPLING_TOP_LEVEL:
+            kwargs[key] = value
+        else:
+            extra_body[key] = value
+    if chat_template_content is not None:
+        # 與 chat_template_kwargs（思考方言）並存於 extra_body，互不覆蓋
+        extra_body["chat_template"] = chat_template_content
     if tier_config.options.request_overrides:
         extra_body = deep_merge(
             extra_body,
@@ -118,12 +165,24 @@ class OpenAICompatibleClient(OpenAICompatibleBaseClient[OpenAICompatibleTierOpti
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """构造当前兼容端点档位的最终请求参数。"""
+        tier_sampling = None
+        if tier_name and tier_name in self.cfg.tiers:
+            tier_sampling = self.cfg.tiers[tier_name].sampling
         return build_request_kwargs(
             tier_config,
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
             reasoning_style=self.reasoning_style,
+            tier_sampling=tier_sampling,
+            global_sampling=self.cfg.sampling,
+            chat_template_content=self.cfg.chat_template_content,
+            schema=schema,
+            supports_json_schema=self.supports_json_schema,
+            stage=stage,
         )

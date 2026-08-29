@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤碼 snake_case 穩定性約定與恢復分級現狀"}
+{"file": ".trellis/tasks/08-24-float-index-dup-halve/prd.md", "reason": "本任務需求與行為驗收"}

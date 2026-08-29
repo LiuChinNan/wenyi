@@ -57,8 +57,13 @@ class LLMClient(ABC):
         json_mode: bool = False,
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> str:
-        """返回模型回复的纯文本；stage 仅用于用量归因。"""
+        """返回模型回复的纯文本；stage 仅用于用量归因。
+
+        schema 给出时隐式开启 json_mode（合法 JSON 结构约束），具体 provider
+        决定是否以文法级 json_schema 强制，或降级为 json_object + prompt 提示。
+        """
         raise NotImplementedError
 
     def complete_json(
@@ -68,9 +73,15 @@ class LLMClient(ABC):
         tier: str = "strong",
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> Any:
-        """要求 JSON 输出并解析。"""
+        """要求 JSON 输出并解析。schema 透传给 complete。"""
         text = self.complete(
-            messages, tier=tier, json_mode=True, max_tokens=max_tokens, stage=stage
+            messages,
+            tier=tier,
+            json_mode=True,
+            max_tokens=max_tokens,
+            stage=stage,
+            schema=schema,
         )
         return parse_json_loose(text)

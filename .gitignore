@@ -11,6 +11,8 @@ state/
 *.zh.epub
 *.zh.txt
 *.txt
+opencode.json
+git_commit_msg
 
 # 输入书籍 / 生成产物（勿入库）
 output/

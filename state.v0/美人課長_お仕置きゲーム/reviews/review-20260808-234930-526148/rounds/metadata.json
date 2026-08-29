@@ -1,0 +1,19 @@
+{
+  "source_path": "/Users/cnliu/project_cn/github.work.wenyi/美人課長 お仕置きゲーム_(河北レイナ)_(ja)__RankNA_ID119154082_21b3a4540a9c8b6b1971efa299d3d94c.epub",
+  "title": "美人課長 お仕置きゲーム",
+  "source_lang": "ja",
+  "target_lang": "zh_TW",
+  "chapter_count": 6,
+  "total_segments": 818,
+  "config": {
+    "review_concurrency": 1,
+    "review_output_retries": 2,
+    "review_agent_loop": true,
+    "review_agent_tier": "strong",
+    "review_agent_max_evidence_rounds": 2,
+    "review_conflict_arbitration": true,
+    "review_fix_loop": true,
+    "review_fix_max_rounds": 2,
+    "review_clean_confirmations": 2
+  }
+}

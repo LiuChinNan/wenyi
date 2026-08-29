@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層——Agent._ask_json 失敗回退、ledger/overlay 錯誤處理契約"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "state/<book>/nlp/ 側車與 ledger 產物位置 + 模組邊界"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 契約——ledger 不觸 glossary store；upsert 衝突裁定模式參考"}
+{"file": ".trellis/tasks/08-10-T03-glossary-llm-loop/research/pos-llm-fix-design.md", "reason": "v9 完整設計：主上 6 步規格 + Oracle 契約修正（ledger SSOT/occurrence/V1 schema）+ 實測事實"}

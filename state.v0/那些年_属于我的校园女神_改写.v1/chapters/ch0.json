@@ -1,0 +1,33 @@
+{
+  "index": 0,
+  "title": "Notices",
+  "segments": [
+    {
+      "index": 0,
+      "source": "那些年，属于我的校园女神（改写）",
+      "kind": "heading",
+      "target": null,
+      "anchor": "tn0_0",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "onethree",
+      "kind": "heading",
+      "target": null,
+      "anchor": "tn0_1",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/Cover.html",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/epub3toc.xhtml:0",
+    "source_digest": "本章以回憶視角切入，敘事者重返學生時代，勾勒對「校園女神」的仰望與暗戀情態。標題「改寫」點明記憶重構的主軸，褪去浪漫濾鏡後，女神形象由神壇回歸日常，暗示兩人性關係與情感認知的潛在轉折。全章奠定懷舊與自我解構基調，為後續現實交鋒與情感落塵鋪陳伏筆。"
+  }
+}

@@ -1,0 +1,569 @@
+[
+  {
+    "index": 0,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「朝から元気なやつら → 一大早就活力满满的家伙们」",
+    "suggestion": "将“一大早就精力旺盛的家伙们”改为“一大早就活力满满的家伙们”",
+    "candidate_id": "r2-ch2-base0-candidate0",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 32,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「チ×ポ → 阴茎」",
+    "suggestion": "将“那话儿”改为“阴茎”",
+    "candidate_id": "r2-ch2-base0-candidate1",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 37,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「チ×ポ → 阴茎」",
+    "suggestion": "将“那话儿”改为“阴茎”",
+    "candidate_id": "r2-ch2-base0-candidate2",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 52,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「おっぱい → 双乳」",
+    "suggestion": "将“胸口”改为“双乳”",
+    "candidate_id": "r2-ch2-base0-candidate3",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 71,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「チ×コ → 阴茎」",
+    "suggestion": "将“下面”改为“阴茎”",
+    "candidate_id": "r2-ch2-base0-candidate4",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 119,
+    "type": "terminology",
+    "detail": "未遵守对照表固定译法「おっぱい → 双乳」",
+    "suggestion": "将“乳房”改为“双乳”",
+    "candidate_id": "r2-ch2-base0-candidate5",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 169,
+    "type": "terminology",
+    "detail": "原文「喘ぎ声」对照表固定译法为“微喘”，译文使用了“喘息”，未遵守对照表。",
+    "suggestion": "将“喘息”改为“微喘”。",
+    "candidate_id": "r2-ch2-base133-candidate0",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 352,
+    "type": "mistranslation",
+    "detail": "原文“思わず、声が漏れてしまった”主语为“我”（指自己脱口说出上一段的“あれ？”），译文误增“他还是”并改变主语，完全偏离原意",
+    "suggestion": "改为“（我）忍不住脱口而出。”或“我不小心漏出了声音。”",
+    "candidate_id": "r2-ch3-base287-candidate0",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 359,
+    "type": "terminology",
+    "detail": "对照表明确规定“二次元”应译为“二维”，译文未遵守固定译法",
+    "suggestion": "将“二次元”改为“二维”",
+    "candidate_id": "r2-ch3-base287-candidate1",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 390,
+    "type": "mistranslation",
+    "detail": "原文“きて”在性交语境中指“插入/进来”，译文“快点”语义模糊，丢失了动作的指向性与认知图式",
+    "suggestion": "改为“嗯……快点进来……”或“嗯……进来吧……”",
+    "candidate_id": "r2-ch3-base287-candidate2",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 499,
+    "type": "terminology",
+    "detail": "对照表固定译法为“被绿”的一方，译文作“上位者（偷情者）”未遵守",
+    "suggestion": "将“上位者（偷情者）”改为“被绿”的一方",
+    "candidate_id": "r2-ch3-base446-candidate0",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 507,
+    "type": "terminology",
+    "detail": "对照表固定译法为“解决性欲”，译文作“满足了欲望”未遵守",
+    "suggestion": "将“满足了欲望”改为“解决性欲”}],",
+    "candidate_id": "r2-ch3-base446-candidate1",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 203,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“巨乳”",
+    "suggestion": "丰满的双乳",
+    "candidate_id": "r2-ch4-base129-candidate0",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 247,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "硕大的双乳",
+    "candidate_id": "r2-ch4-base129-candidate1",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 250,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "双乳",
+    "candidate_id": "r2-ch4-base129-candidate2",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 255,
+    "type": "terminology",
+    "detail": "原文喘ぎ声对照表固定译法为“微喘”，译文作“轻喘”",
+    "suggestion": "微喘",
+    "candidate_id": "r2-ch4-base129-candidate3",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 268,
+    "type": "terminology",
+    "detail": "原文特殊性癖对照表固定译法为“特殊性癖”，译文遗漏“特殊”作“性癖”",
+    "suggestion": "特殊性癖",
+    "candidate_id": "r2-ch4-base129-candidate4",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 270,
+    "type": "pronoun",
+    "detail": "原文私（羽根田自称）误译为“您”，导致主客指代颠倒",
+    "suggestion": "我啊，确实得承认自己这身子不算漂亮吧。",
+    "candidate_id": "r2-ch4-base129-candidate5",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 302,
+    "type": "mistranslation",
+    "detail": "原文「フェラチオをしてもらっていた」明确表示叙述者（俺）是接受方，译文“接受了我的口交”主客体颠倒，误将口交动作主体归为叙述者。",
+    "suggestion": "将“接受了我的口交”改为“接受她的口交”或“曾接受口交”。",
+    "candidate_id": "r2-ch4-base276-candidate0",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 422,
+    "type": "terminology",
+    "detail": "对照表规定“ゼミ”应译为“研讨会”，译文作“研讨班”",
+    "suggestion": "研讨班 → 研讨会",
+    "candidate_id": "r2-ch4-base420-candidate0",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 450,
+    "type": "terminology",
+    "detail": "对照表规定“同期”应译为“同届生”，译文作“同期”",
+    "suggestion": "同期 → 同届生",
+    "candidate_id": "r2-ch4-base420-candidate1",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 458,
+    "type": "terminology",
+    "detail": "对照表规定“教え子”应译为“后辈”，译文作“学生”",
+    "suggestion": "学生 → 后辈",
+    "candidate_id": "r2-ch4-base420-candidate2",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 60,
+    "type": "terminology",
+    "detail": "对照表固定译法为“阴户嫩肉”，译文作“阴户肉壁”",
+    "suggestion": "阴户嫩肉",
+    "candidate_id": "r2-ch5-base0-candidate0",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 94,
+    "type": "terminology",
+    "detail": "对照表固定译法为“餐厅”，译文作“食堂”",
+    "suggestion": "餐厅",
+    "candidate_id": "r2-ch5-base0-candidate1",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 130,
+    "type": "terminology",
+    "detail": "对照表固定译法为“主教学楼”，译文作“本校舍”",
+    "suggestion": "主教学楼",
+    "candidate_id": "r2-ch5-base0-candidate2",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 326,
+    "type": "terminology",
+    "detail": "喘ぎ声对照表固定译法为“微喘”，译文作“喘息声”未遵守",
+    "suggestion": "那是微喘声。",
+    "candidate_id": "r2-ch5-base285-candidate0",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 369,
+    "type": "terminology",
+    "detail": "シゴき对照表固定译法为“撸动”，译文作“揉弄”未遵守",
+    "suggestion": "开始上下撸动起来。",
+    "candidate_id": "r2-ch5-base285-candidate1",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 567,
+    "type": "terminology",
+    "detail": "原文“おちん×ん”对照表固定译法为“阴茎”，译文作“小弟弟”未遵守。",
+    "suggestion": "改为“阴茎”。",
+    "candidate_id": "r2-ch5-base563-candidate0",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 568,
+    "type": "mistranslation",
+    "detail": "原文“俺の右手をおっぱいに埋めていた”指学姐将“我”的右手埋在她双乳中，译文主客体颠倒，误作“学姐的右手埋在我双乳里”（与男性主角生理特征及原句逻辑不符）。",
+    "suggestion": "改为“刚才将我的右手埋在她双乳里的黑发长发学姐”。",
+    "candidate_id": "r2-ch5-base563-candidate1",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 586,
+    "type": "missing",
+    "detail": "漏译原文“繋がっていて”（此处指接吻/亲密交缠），仅译出“瘫软在地”，缺失前序亲密互动信息。",
+    "suggestion": "改为“刚才还在亲密交缠并瘫倒在地的麻花辫女孩”。",
+    "candidate_id": "r2-ch5-base563-candidate2",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 587,
+    "type": "terminology",
+    "detail": "原文“おちん×ん”未遵守对照表固定译法“阴茎”，译文作“小弟弟”。",
+    "suggestion": "改为“阴茎”。",
+    "candidate_id": "r2-ch5-base563-candidate3",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 602,
+    "type": "terminology",
+    "detail": "原文“黒髪ロング”对照表固定译法为“黑发长发”，译文作“黑长直”未遵守，且与第5段译法不一致。",
+    "suggestion": "改为“黑发长发学姐”。",
+    "candidate_id": "r2-ch5-base563-candidate4",
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "index": 18,
+    "type": "terminology",
+    "detail": "原文“談話スペース”在对照表中已明确固定译法为“谈话区”，译文误作“讨论室”未遵守",
+    "suggestion": "将“讨论室”改为“谈话区”",
+    "candidate_id": "r2-ch6-base0-candidate0",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 212,
+    "type": "terminology",
+    "detail": "对照表明确「柊木さん」固定译法为「柊木」，译文增译「小姐」未遵守",
+    "suggestion": "柊木受惊般猛地低下头。",
+    "candidate_id": "r2-ch6-base144-candidate0",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 218,
+    "type": "terminology",
+    "detail": "对照表明确「ガチガチ」固定译法为「硬邦邦」，译文作「坚硬」未遵守",
+    "suggestion": "我的状态本该也是这样硬邦邦地挺立。",
+    "candidate_id": "r2-ch6-base144-candidate1",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 274,
+    "type": "terminology",
+    "detail": "对照表明确「柊木さん」固定译法为「柊木」，译文作「柊木小姐」未遵守",
+    "suggestion": "当我真切意识到柊木和与野的存在时",
+    "candidate_id": "r2-ch6-base144-candidate2",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 350,
+    "type": "terminology",
+    "detail": "对照表规定“キングサイズのベッド”应译作“特大号双人床”，译文漏译“双人”。",
+    "suggestion": "改为“特大号双人床”。",
+    "candidate_id": "r2-ch6-base312-candidate0",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 386,
+    "type": "terminology",
+    "detail": "对照表规定“オラオラ”应译作“来来来”，译文音译为“喔啦喔啦”未遵守。",
+    "suggestion": "改为“来来来”。",
+    "candidate_id": "r2-ch6-base312-candidate1",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 424,
+    "type": "mistranslation",
+    "detail": "“釣り鐘”意为吊钟/钟形，译文误作地质学名词“钟乳”（stalactite）。",
+    "suggestion": "改为“如吊钟般”或“如钟形般”。",
+    "candidate_id": "r2-ch6-base312-candidate2",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 496,
+    "type": "mistranslation",
+    "detail": "原文前文（[26]-[27]）明确交代两人是上下重叠（与野仰面躺下，柊木紧贴趴伏在上），且阴户同向朝外。译文“背对背重叠”与原文姿势及上下文矛盾。",
+    "suggestion": "将“背对背重叠”改为“上下重叠”。",
+    "candidate_id": "r2-ch6-base459-candidate0",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 638,
+    "type": "mistranslation",
+    "detail": "原文‘シコシコ’为手部上下套弄的拟态词，译文‘吧嗒吧嗒’多用于敲击或脚步声，不符合此处手交的语境",
+    "suggestion": "开始上下套弄起来。",
+    "candidate_id": "r2-ch6-base620-candidate0",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 651,
+    "type": "terminology",
+    "detail": "原文‘校舎’在对照表中固定译法为‘主教学楼’，译文未遵守该术语规范",
+    "suggestion": "背后主教学楼传来了有人走出的动静。",
+    "candidate_id": "r2-ch6-base620-candidate1",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 670,
+    "type": "mistranslation",
+    "detail": "原文‘皮肉っぽい’指带有讽刺或讥讽意味，译文‘似有若无’属增译且偏离原意",
+    "suggestion": "她唇角漾起一抹略带讽刺的戏谑笑意，开口说道。",
+    "candidate_id": "r2-ch6-base620-candidate2",
+    "chapter": 6,
+    "review_round": 2
+  },
+  {
+    "index": 4,
+    "type": "terminology",
+    "detail": "原文「お尻」对照表固定译法为「屁股」，译文作「臀部」未遵守。",
+    "suggestion": "臀部 → 屁股",
+    "candidate_id": "r2-ch7-base0-candidate0",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 42,
+    "type": "terminology",
+    "detail": "原文「あたしたち」对照表固定译法为「我们」，译文作「咱们」未遵守。",
+    "suggestion": "咱们 → 我们",
+    "candidate_id": "r2-ch7-base0-candidate1",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 81,
+    "type": "terminology",
+    "detail": "原文「鈴口」对照表固定译法为「尿道口」，译文误作「唇间的」。",
+    "suggestion": "将唇间的精液一并咽下 → 将尿道口的精液吮吸咽下",
+    "candidate_id": "r2-ch7-base0-candidate2",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 102,
+    "type": "terminology",
+    "detail": "原文「女史」对照表固定译法为「女士」，译文误作「老友」。",
+    "suggestion": "老友 → 女士",
+    "candidate_id": "r2-ch7-base0-candidate3",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 164,
+    "type": "mistranslation",
+    "detail": "“勃起してしまう”译为“起反应”弱化了原文明确的生理术语，不符合认知语言学对身体状态精确对应的要求。",
+    "suggestion": "果然还是会勃起。",
+    "candidate_id": "r2-ch7-base160-candidate0",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 170,
+    "type": "terminology",
+    "detail": "未遵守对照表“チ×コ→阴茎”的固定译法，译文“秀一那家伙”偏离了原文对“阴茎”的明确指涉。",
+    "suggestion": "你最近是不是摸秀一的阴茎摸得有点太多了？",
+    "candidate_id": "r2-ch7-base160-candidate1",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 174,
+    "type": "terminology",
+    "detail": "未遵守对照表“チ×コ→阴茎”的固定译法，译文“那根东西”为口语化替代，未采用指定术语。",
+    "suggestion": "我也想摸阴茎啊，喂！",
+    "candidate_id": "r2-ch7-base160-candidate2",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 177,
+    "type": "terminology",
+    "detail": "未遵守对照表“おちん×ん→阴茎”的固定译法，译文“那话儿”未采用指定术语。",
+    "suggestion": "你也没这么急着碰阴茎啊。",
+    "candidate_id": "r2-ch7-base160-candidate3",
+    "chapter": 7,
+    "review_round": 2
+  },
+  {
+    "index": 38,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "怎么样，秀一君？",
+    "candidate_id": "r2-ch8-base0-candidate0",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 40,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "秀一君，要看看照片吗？",
+    "candidate_id": "r2-ch8-base0-candidate1",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 43,
+    "type": "terminology",
+    "detail": "原文“違和感”对照表固定译法为“异样”，译文作“违和感”未遵守。",
+    "suggestion": "透着股强烈的异样。",
+    "candidate_id": "r2-ch8-base0-candidate2",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 52,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "嗯？秀一君？呀啊——",
+    "candidate_id": "r2-ch8-base0-candidate3",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 60,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "嗯……秀一君的手好大……",
+    "candidate_id": "r2-ch8-base0-candidate4",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 65,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "诶嘿嘿……秀一君的阴茎胀大了，我能感觉到哦？",
+    "candidate_id": "r2-ch8-base0-candidate5",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 70,
+    "type": "terminology",
+    "detail": "原文“秀一くん”对照表固定译法为“秀一君”，译文漏译“君”。",
+    "suggestion": "秀一君……",
+    "candidate_id": "r2-ch8-base0-candidate6",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 81,
+    "type": "terminology",
+    "detail": "原文“お尻”对照表固定译法为“屁股”，译文作“臀肉”未遵守。",
+    "suggestion": "屁股与腰胯相贴，发出“啪嗒”一声轻响。",
+    "candidate_id": "r2-ch8-base0-candidate7",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 97,
+    "type": "terminology",
+    "detail": "原文“お尻”对照表固定译法为“屁股”，译文作“臀肉”未遵守。",
+    "suggestion": "再无半点拘束，屁股与腰胯“啪啪啪”地猛烈撞击。",
+    "candidate_id": "r2-ch8-base0-candidate8",
+    "chapter": 8,
+    "review_round": 2
+  },
+  {
+    "index": 133,
+    "type": "mistranslation",
+    "detail": "原文“驚くばかりだった”意为“总是感到惊讶/惊叹”，译文“心头一紧”偏向紧张或担忧，偏离了原文强调的诧异与惊叹之情。",
+    "suggestion": "那过于猛烈的势头总让我惊叹不已。",
+    "candidate_id": "r2-ch9-base0-candidate0",
+    "chapter": 9,
+    "review_round": 2
+  },
+  {
+    "index": 199,
+    "type": "terminology",
+    "detail": "喘ぎ声 对照表固定译法为“微喘”，译文作“呻吟”未遵守",
+    "suggestion": "我不禁溢出了微喘。",
+    "candidate_id": "r2-ch11-base143-candidate0",
+    "chapter": 11,
+    "review_round": 2
+  },
+  {
+    "index": 262,
+    "type": "terminology",
+    "detail": "お尻 对照表固定译法为“屁股”，译文作“臀部”未遵守",
+    "suggestion": "就在静音的屁股“啪”地一声格外用力地砸向我腰部的瞬间。",
+    "candidate_id": "r2-ch11-base143-candidate1",
+    "chapter": 11,
+    "review_round": 2
+  }
+]

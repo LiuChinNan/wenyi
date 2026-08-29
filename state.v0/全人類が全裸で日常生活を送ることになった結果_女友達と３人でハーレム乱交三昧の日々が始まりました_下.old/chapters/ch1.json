@@ -1,0 +1,374 @@
+{
+  "index": 1,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【間章　朝から元気なやつら】",
+      "kind": "text",
+      "target": "【间章 一大早就活力满满的家伙们】",
+      "anchor": "tn3_0",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 14,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 14,
+              "source_text": "【間章　朝から元気なやつら】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "3f8c2dce0ca370fc480ac0debaa19e184ada795196a937950d7f41e4f0183738",
+          "placements": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 17,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "【第五章　アニ研のふたり】",
+      "kind": "text",
+      "target": "【第五章 动漫社的两人】",
+      "anchor": "tn3_1",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 13,
+          "items": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 13,
+              "source_text": "【第五章　アニ研のふたり】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "eec9ffe1b5e1901076b54273b5c5972374ed98b19d7298a9b7a8b570c8d4b8b8",
+          "placements": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 12,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 2,
+      "source": "【第六章　羽根田女史との実地研修】",
+      "kind": "text",
+      "target": "【第六章 与羽根田女士的实地研修】",
+      "anchor": "tn3_2",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "【第六章　羽根田女史との実地研修】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "caf80b73d141b4a8c89a74d311514c11d8507906b64b45449a580f3112b6d4a1",
+          "placements": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 17,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 3,
+      "source": "【第七章　解交の会】",
+      "kind": "text",
+      "target": "【第七章 告别会】",
+      "anchor": "tn3_3",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "【第七章　解交の会】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "7fe18ee6b8b8c3ca7930c13ffeb252a8fbb088bcbdef40fc5c63a06787fe55db",
+          "placements": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 9,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 4,
+      "source": "【第八章　忘れてはいけないこと】",
+      "kind": "text",
+      "target": "【第八章 绝不能忘记的事】",
+      "anchor": "tn3_4",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 16,
+          "items": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 16,
+              "source_text": "【第八章　忘れてはいけないこと】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "1c60850735ec39af32780c2aec82c6cf779919329fd00a3eb75c33e849eddee5",
+          "placements": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 13,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 5,
+      "source": "【第九章　最高のセーブデータ】",
+      "kind": "text",
+      "target": "【第九章 最棒的存档】",
+      "anchor": "tn3_5",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn3_5_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【第九章　最高のセーブデータ】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "da6593d29d569bb973a99c2aed2685848e34ad3f10c82f070da57e29bbfe4bd7",
+          "placements": [
+            {
+              "id": "tn3_5_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 6,
+      "source": "【エピローグ　柊木静音ルート】",
+      "kind": "text",
+      "target": "【尾声 柊木静音路线】",
+      "anchor": "tn3_6",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn3_6_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【エピローグ　柊木静音ルート】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "105267dcae6194ca92a6ecd42d469980a490a6394e2b5e930d2d7a28292adca5",
+          "placements": [
+            {
+              "id": "tn3_6_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 7,
+      "source": "【エピローグ　与野莉々子ルート】",
+      "kind": "text",
+      "target": "【尾声 与野莉々子路线】",
+      "anchor": "tn3_7",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 16,
+          "items": [
+            {
+              "id": "tn3_7_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 16,
+              "source_text": "【エピローグ　与野莉々子ルート】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "f1761e2604ecdc5bfa596fd6e791cbb947df318e52251fca460bfd1c6ce601a0",
+          "placements": [
+            {
+              "id": "tn3_7_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 12,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 8,
+      "source": "【エピローグ　ＯＬさんルート】",
+      "kind": "text",
+      "target": "【尾声 OL小姐路线】",
+      "anchor": "tn3_8",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn3_8_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【エピローグ　ＯＬさんルート】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "b1eec293d7a42ef2d97b42641056022637d127110b03289bf238780d0cdb2a67",
+          "placements": [
+            {
+              "id": "tn3_8_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 9,
+      "source": "【書き下ろしＳＳ　エピローグ　柊木静音＆与野莉々子ルート】",
+      "kind": "text",
+      "target": "【原创短篇 SS 尾声 柊木静音＆与野莉々子路线】",
+      "anchor": "tn3_9",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 29,
+          "items": [
+            {
+              "id": "tn3_9_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 29,
+              "source_text": "【書き下ろしＳＳ　エピローグ　柊木静音＆与野莉々子ルート】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "9067ba42e463c0052d2f90b22e9f05703867147edf134f7b39d96a27678a1b00",
+          "placements": [
+            {
+              "id": "tn3_9_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 25,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "href": "item/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:1",
+    "source_digest": "本卷以晨间群像开场，聚焦动漫社两人的日常互动。随后剧情转入职场线，主角随羽根田前辈参与实地研修，在告别与反思中领悟羁绊珍贵。故事以“存档”为隐喻，分设柊木静音、与野莉々子及OL三条专属结局路线，最终于原创短篇中实现双人路线交汇。全书通过多线叙事与分支选择，串联青春日常、职场成长与情感归宿，呈现多重人生可能。",
+    "backtranslation_issues": []
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "海とお嬢様と　黒髪清楚な美少女に「お姉ちゃんを孕ませて」とお願いされて",
+      "kind": "text",
+      "target": "“海、大小姐與被黑髮清純少女請求‘替姐姐孕育子嗣’”",
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "XPJbox",
+      "kind": "text",
+      "target": "XPJbox",
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "source_digest": "本章以海滨为舞台，围绕大小姐与主角展开。一位黑发清纯少女向主角提出请求，希望他能让自己姐姐怀上孩子。这一意外委托打破平静日常，使主角陷入情感与伦理的两难境地。随着少女倾诉真心，姐姐的现实处境与三人关系逐渐明朗，故事迎来情感转折，为后续羁绊深化埋下关键伏笔。",
+    "backtranslation_issues": []
+  }
+}

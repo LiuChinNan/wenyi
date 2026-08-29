@@ -1,0 +1,143 @@
+{
+  "index": 1,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【第一章　全裸生活、始まりました】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn3_0",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "【第一章　全裸生活、始まりました】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "【第二章　柊木さんと与野を自宅へ誘おう】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn3_1",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 20,
+          "items": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 20,
+              "source_text": "【第二章　柊木さんと与野を自宅へ誘おう】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 2,
+      "source": "【第三章　ふたりとの思い出】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn3_2",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 14,
+          "items": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 14,
+              "source_text": "【第三章　ふたりとの思い出】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 3,
+      "source": "【第四章　暴かれた夜這い】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn3_3",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 13,
+          "items": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 13,
+              "source_text": "【第四章　暴かれた夜這い】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 4,
+      "source": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn3_4",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 19,
+          "items": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 19,
+              "source_text": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "href": "item/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:1",
+    "source_digest": "主角被迫啟動全裸共處日常，為釐清界線將柊木與與野邀至家中。私密空間壓縮觸發雙人回憶，卻於夜間意外揭曉長期隱藏的夜這軌跡。裸露由單向展演轉為關係重組觸媒；夜半曝光迫使三人直面慾望錯位與信任重構。寫真SS移師自然公園，公私場域轉換測試新平衡，曖昧界線於此破立。"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "index": 8,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_0",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_1",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_2",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:11",
+    "source_digest": "本章為續篇，承接全人類強制全裸的日常前提。主角與兩名女友的關係由初期的適應期，過渡至無縫接軌的三人閉環親密模式。全裸環境徹底消解身體與心理界線，性行為常態化嵌合於起居作息；角色於反覆交疊的感官互動中完成認知脫敏，確立以習慣與平等為軸的三人後宮節奏。本章聚焦關係重構後的心理適應機制，將「透明社會下的親密日常」從獵奇轉化為結構性常態，為全書奠定穩態基調。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類が全裸で日常生活を送ることになった結果",
+          "target": "全人類過著全裸日常生活的結果",
+          "reading": "ぜんにんるいがぜん裸でにっじょうせいかつをおくることになったけっか",
+          "type": "作品標題/世界觀設定",
+          "note": "系列核心前提，已於前序確立；本章為下卷標題頁。"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交沉浸狀態",
+          "reading": "はーれむらんこうざみ",
+          "type": "性脚本/情境术语",
+          "note": "標題核心詞，標示本章性互動結構為「多對多/共享型」，強調沉浸與日常化。"
+        },
+        {
+          "source": "（下）",
+          "target": "（下）",
+          "reading": "（した）",
+          "type": "卷次標記",
+          "note": "標示本短篇為下卷或後半部。"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "こく",
+          "type": "作者名/笔名",
+          "note": "本書作者。"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "畫師/出版社品牌",
+          "note": "封面插畫繪者，同時為日本知名成人文學出版社品牌名。"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

@@ -1,0 +1,189 @@
+# 提示词模板约定（agents/prompts.py）
+
+> 模块 `trans_novel/agents/prompts.py` 的 prompt 渲染约定与陷阱。
+> 证据来源：`prompts.py:33-71`（常量化语用块）、`prompts.py:967-981`（`render()`）。
+
+---
+
+## 1. 渲染机制（契约）
+
+`render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str`（`prompts.py:967`）：
+
+- 取 `_DEFAULTS[name]`（`Template` 字符串），按 `src` 注入语言相关默认值，再 `tmpl.safe_substitute(**kwargs)`（`prompts.py:981`）。
+- `render()` 已 `setdefault` 的占位（`prompts.py:971-980`，调用方可同名 kwarg 覆盖）：
+  - `src_label` / `tgt_label` ← `langprofile.label(...)`（如 `ja→"日文"`、`zh_TW→"台灣繁體中文"`）
+  - `lang_guidance` / `term_guidance` ← `langprofile.translate_guidance(src)` / `term_guidance(src)`
+  - `punct_rule` ← `PUNCT_RULE`
+  - `pragmatic` ← `PRAGMATIC_FAITHFULNESS`（语言无关，常驻）
+  - `ja_pragmatic` ← `JA_PRAGMATIC if src == "ja" else ""`（**仅日文时非空**）
+  - `review_evidence_tools` / `nlp_annotations` / `ner_instruction`
+
+**新增常驻块**：定义模块常量 → 在 `render()` 里 `setdefault` → 模板里用 `$placeholder` 引用。
+**新增语言条件块**（如仅日文）：`kwargs.setdefault("ja_xxx", JA_XXX if src == "ja" else "")`——
+非目标语言注入空串，块即消失（见 `prompts.py:977`）。
+
+---
+
+## 2. 陷阱：safe_substitute 不递归（CRITICAL）
+
+`Template.safe_substitute` 是**单遍**替换。任何被注入为占位**值**的常量，
+若其内部仍含 `$src_label` / `$tgt_label` / 任意 `$placeholder`，
+这些内层占位**不会被解析**，会以字面量残留进渲染结果。
+
+#### Wrong
+```python
+JA_PRAGMATIC = "仅当源语言为 $src_label 时适用：..."   # 含 $src_label
+# render():
+kwargs.setdefault("ja_pragmatic", JA_PRAGMATIC)
+# 渲染 ja 时输出里出现字面 "$src_label"，未被替换
+```
+
+#### Correct
+```python
+# 常量内部用字面语言名（"日文"/"源语言"）或不含任何 $ 占位
+JA_PRAGMATIC = "日语专属语用机制（仅当源语言为日文时适用）：..."   # prompts.py:56-71
+# 若常量必须随语言变化：注入前用 langprofile.label(src) 预先解析成具体字符串，
+# 或把 $src_label/$tgt_label 留在模板正文（由外层 setdefault 解析），不在常量内用占位。
+```
+
+**验证**：`render(name, src="ja")` 结果不得含裸 `$src_label`/`$tgt_label`/`$placeholder`；
+写 render 冒烟测试断言无残留。
+
+---
+
+## 3. 约定：persona 身份句就地替换，勿前置
+
+每个 persona system prompt 开头**恰好一句**身份句
+（形如「你是一位…」「你是精通…」「你是守序中立陣營的回译译者…」）。
+
+- **扩充身份**：在原有短语上**就地替换**（如 `認知語言學教授` →
+  含 `$src_label`/`$tgt_label` 语用学、对比语言学、文学语感的扩展列表）。
+- **禁止前置独立身份块**：曾尝试 PREPEND 一个 `$identity_preamble` 块，
+  导致开头出现两段「你是一位…」（`dd42b9c` 引入，`f588117` 回退）。
+  回退原因：persona 已有身份句，再前置会重复开头、破坏单句契约。
+
+**验证**（每次改 persona 开头必跑）：
+```python
+markers = ["你是一位", "你是精通", "你是一位精通"]
+t = render(name, src="ja")
+assert sum(t.count(m) for m in markers) == 1   # 恰好一句身份句（回译者用「你是守序…」另算）
+assert "$identity_preamble" not in t
+assert "認知語言學教授" not in t               # 旧短语已清
+```
+
+---
+
+## 4. 验收矩阵
+
+| 条件 | 期望 | 测试点 |
+|------|------|--------|
+| `render(name, src="ja")` | 含 `現代日文語用學`、语用保真块、`敵（とも）`（JA 标记） | 直接断言子串 |
+| `render(name, src="en")` | **不含** JA 专属标记（`敵（とも）`/`マンション`/`義理チョコ`） | `ja_pragmatic==""` 生效 |
+| 任意 persona `src="ja"` | 身份句恰好 1 句；无 `$src_label`/`$tgt_label` 残留 | 见 §3 |
+| 输出 JSON 契约不变 | translator `{"translations":[...]}`、polisher `{"polished":[...]}` 等 | 回归既有契约 |
+
+---
+
+## 5. 约定：双语填写政策 + 投票归并语言裁决（2026-08-24）
+
+> 背景：`state/` 实测（target_lang=zh_TW 的日文源书）逐章证据描述栏位混入日文散文
+> （最重 ch5/ch13 假名占比 >50%），归并后 character.json 24% 假名。
+> 根因有二：① `_ANALYZER_FILL_RULE` 语言约束太弱、埋在 user 尾端，被日文主导输入压过；
+> ② **MAJOR VOTING 是语言盲的**——同义的中/日两版被当不同候选值逐值计票，
+> 日文版可靠多数票胜出。指令存在但输给计票机制。
+
+### Convention: 双语政策抽共用常量，串接进模板本体
+
+**What**：语言约束文本抽成模块常量（如 `_ANALYZER_BILINGUAL_POLICY`，
+prompts.py），内容**只用 `$src_label` / `$tgt_label` 占位符，严禁硬编码具体语言名**
+（「日文」「台灣繁體中文」等）——模板须对任意 src/tgt 组合成立。
+
+**Why（与 §2 不矛盾，注意区分注入路径）**：
+- 常量经**字符串串接进 `Template(...)` 本体**（`_ANALYZER_FILL_RULE = (... + _ANALYZER_BILINGUAL_POLICY)`）
+  → 占位符随外层 `safe_substitute` 正常解析 ✅
+- 常量经 **kwargs 注入为占位值**（§2 情形）→ 内层占位不解析，字面残留 ❌
+
+### Convention: 投票/归并 system 必须带【語言裁決】规则
+
+**What**：所有对 LLM 输出做投票/多数归并的模板
+（`MERGE_CHARACTER_SYSTEM` 规则5、`VOTE_MERGE_CHARACTER_SYSTEM` 规则7、
+`VOTE_MERGE_TERM_SYSTEM` 规则5）必须含语言裁决规则：
+
+> 同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；
+> 若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版；
+> source/reading 欄位與引用原文語句除外。
+
+**Why**：计票按字面字符串比较，无法识别中日同义；不加此规则，上游漂移会被
+多数票放大固化进 bible（下游 `render_rich_side_info` 再注入翻译 prompt，污染全链）。
+
+**边界**：只靠 prompt 约束，**禁止加语言检测丢弃闸**（守
+`llm-output-preservation.md`）；schema 内英文栏位说明应改中文，消除混语言信号
+（模型会镜像 schema 说明的语言）。
+
+### Common Mistake: 只改 user 端 fill rule，不改 system
+
+**Symptom**：语言指令明明写了，输出仍漂。
+**Cause**：约束埋在长 user prompt 尾端，权重低于 system + 输入语言惯性。
+**Fix**：双语政策同时进 system（`ANALYZER_CHAPTER_SYSTEM` 等）与 user 尾端；
+新增归并规则时编号接续既有条目，勿打乱。
+
+---
+
+## 6. 约定：target 语言规则走 `$target_rules` 变量注入（2026-08-27）
+
+> 背景：规则引擎 v2（`LANGUAGE_PAIR_RULES`，见 `glossary-guidelines.md` §1.8.4.7）落地时，
+> 曾在 `_ANALYZER_ENTITY_FIELDS` 模板硬编码「不得含日文假名、々」——
+> `render(..., src="en")` 时该日文规则仍残留，违反「模板须对任意 src/tgt 成立」的既有约定（§5）。
+
+### Convention: 语言规则由 `render()` 从规则数据生成注入
+
+**What**：target 语言不变式（禁假名/々/括註含源文等）**不得写进模板正文**；
+模板只放 `$target_rules` 占位，由 `render()` 从 `trans_novel/glossary/store.py`
+的 `LANGUAGE_PAIR_RULES[pair]` 经 `_target_rules_text()` 生成人类可读规则句后注入。
+
+**Why**：① 模板对任意 src/tgt 组合成立（src="en" 时不含日文规则）；
+② 规则单一事实来源——改 `LANGUAGE_PAIR_RULES` 一处，prompt 注入与写入库校验同步生效。
+
+**Example**：
+```python
+# Wrong：模板硬编码语言规则
+_ANALYZER_ENTITY_FIELDS = "... target 不得含日文假名、々 ..."   # src=en 时仍残留
+# Correct：模板只留占位，render() 注入
+_ANALYZER_ENTITY_FIELDS = "... $target_rules ..."
+kwargs.setdefault("target_rules", _target_rules_text())
+```
+
+**边界**：`_target_rules_text()` 生成的是**已解析的具体字符串**，2026-08-28 起语言名一律经
+`langprofile` label 解析代入（对应 `$src_label`/`$tgt_label`），不得硬编码「日文」「台灣繁體中文」
+等语言名；注入为占位值的常量内部不得再含 `$` 占位——string.Template 单趟替换，
+替换值内的 `$tgt_label` 不会二次展开。
+
+**验证**：`render(name, src="en")` 结果不得含「日文假名」「々」等语言专属规则字样；
+4 个 target 生产者模板（extractor / analyzer fields / vote-merge / history・refiner）
+断言含 `$target_rules` 注入（`tests/test_glossary.py::test_producer_prompts_have_target_rules`）。
+
+### Common Mistake: 用原始 tgt code 直接查 `LANGUAGE_PAIR_RULES`
+
+**症状**：`LANGUAGE_PAIR_RULES.get(f"{src}->{tgt}")`——config `target_lang="zh_TW"`（底线）
+组出 `"ja->zh_TW"`，dict 键为 `"ja->zh-TW"` → `rules=None` → 写入闸**静默失效** +
+`$target_rules` 渲染 fallback「本语言对暂无额外禁用规则」，kana 禁令从未进 prompt
+（2026-08-28 v6 实证：31/235 条日文 target 过闸、书级 scope 全日文）。
+**正解**：一律 `get_pair_rules(pair)`（键正规化，通用任意语言对；禁止新增写死键，
+见 `glossary-guidelines.md` §1.8.4.7）。
+
+### Convention: 双语填写政策须 system 与 user 双端都有
+
+**背景（2026-08-28 事故）**：`_ANALYZER_BILINGUAL_POLICY` 只在 `ANALYZER_USER` 尾端
+（经 `_ANALYZER_FILL_RULE`，位于 ~8KB 源文样章**之后**）；`ANALYZER_SYSTEM`
+（3129 字、高注意力位置）没有 → 源文主导输入带走模型，书级 scope
+（tone/narration/pacing/register/dialogue_style/rhetoric）全日文。非 info overload。
+**正解**：描述栏位语言政策串接进 system（`ANALYZER_SYSTEM` 已补）；user 尾端保留双保险。
+新增 analyzer 类模板时 system/user 两端都要有政策。
+
+---
+
+## 7. 关联
+
+- 语言标签/指南来源：`trans_novel/agents/langprofile.py`（`label` / `translate_guidance` / `term_guidance`）。
+- 输出截断/JSON 修复：`error-handling.md`；
+  LLM 输出保护（除 glossary SSOT 键外不得因长度丢弃）：`llm-output-preservation.md`。

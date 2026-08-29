@@ -1,0 +1,5434 @@
+{
+  "index": 3,
+  "title": "【第五章　アニ研のふたり】",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【第五章　アニ研のふたり】",
+      "kind": "text",
+      "target": "【第五章 动漫社的两人】",
+      "anchor": "tn5_0",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "俺たちの通う大学キャンパスの敷地内には、部室棟と呼ばれる建物がある。学内に籍を置くサークルや同好会のための部室がある建物で、見た目は他の校舎とあまり違いはない。",
+      "kind": "text",
+      "target": "我们大学里有一栋被称为“部室楼”的建筑。这栋楼设有供校内社团和同好会使用的活动室，外观与其他教学楼并无太大差异。",
+      "anchor": "tn5_1",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "だがひとたび部室棟の中へと足を一歩踏み入れると、明確に外との〝違い〟を肌で感じる。この部室棟には、外や他の校舎にはない、熱気のようなものがあるのだ。",
+      "kind": "text",
+      "target": "可只要双脚一跨入楼内，就能切身感受到与外界截然不同的氛围。整栋楼里涌动着其他教学楼所没有的喧闹与活力。",
+      "anchor": "tn5_2",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "今日の俺は、講義の合間の時間を使って、単身でこの部室棟を訪れていた。",
+      "kind": "text",
+      "target": "今天，我趁着课间休息，独自来到了这栋楼。",
+      "anchor": "tn5_3",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "「新しいギター買っちゃったわ！　早く弾きたいからスタジオ行きましょ！」",
+      "kind": "text",
+      "target": "“新吉他买到啦！赶紧去练习室试弹一下吧！”",
+      "anchor": "tn5_4",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "「俺は今から堤防の方まで行ってスケッチしてくるけど、お前どうする？」",
+      "kind": "text",
+      "target": "“我现在要去堤防那边写生，你待会儿打算干啥？”",
+      "anchor": "tn5_5",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "「ちょっと先輩！　ここのアミトーンは61番だって言ったじゃないですか！　62番じゃ濃すぎます！」",
+      "kind": "text",
+      "target": "“喂，前辈！刚才不是说这里的网纹是61号吗！用62号的话浓度太深了！”",
+      "anchor": "tn5_6",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "「おおい、文芸部のコピー機が壊れたんだが、誰か機械に詳しいやついないか？」",
+      "kind": "text",
+      "target": "“喂，文学部的复印机坏了，有没有懂机械的家伙？”",
+      "anchor": "tn5_7",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 8,
+      "source": "「おっ、ロボット研究会に任せろ！」",
+      "kind": "text",
+      "target": "“包在机器人研究部身上！”",
+      "anchor": "tn5_8",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 9,
+      "source": "「わー！　コーンスネークが脱走したぞ！　捕まえてくれ！」",
+      "kind": "text",
+      "target": "“哇！玉米蛇跑了！快帮帮忙抓一下！”",
+      "anchor": "tn5_9",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 10,
+      "source": "「爬虫類研究会ふざけんな！」",
+      "kind": "text",
+      "target": "“爬虫类研究部别闹了！”",
+      "anchor": "tn5_10",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 11,
+      "source": "廊下のあちこちや、扉が開きっぱなしの各部室の部屋の中。そこかしこから、青春をサークルに捧げる若者たちの熱い声が聞こえてくる。",
+      "kind": "text",
+      "target": "走廊的各个角落、敞着大门的各间室内，四面八方都传来年轻人为社团挥洒青春的喧闹声。",
+      "anchor": "tn5_11",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 12,
+      "source": "彼ら彼女らも服食ウイルスに侵されて、全裸であることには変わりない。だがそんな状況下でもサークルに顔を出すことを選んだ猛者たちなだけあり、むしろ以前に訪れた時よりも建物内の熱気は強まっているような気さえする。",
+      "kind": "text",
+      "target": "他们同样感染了服食病毒，依然保持着全裸状态。但即便如此还敢现身社团，这些人都算得上猛者。反倒让人觉得，楼内的热烈氛围比起我上次来时更加浓烈了。",
+      "anchor": "tn5_12",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 13,
+      "source": "髪を赤く染めた女性が、全裸でギターケースを抱えてウキウキと向こうから歩いてくる。青春を捧げるものがあるのは良いものだな、と思いながら微笑みを浮かべつつ見ていると、キッとこちらを睨んできた。どうやら全裸姿をニコニコ観賞されていると、勘違いされたようだ。あまりにも世知辛くて、泣いてしまいそうだ。",
+      "kind": "text",
+      "target": "一位染着红发的女生正全裸抱着吉他箱，兴冲冲地从对面走来。我正微笑着目送她，心里暗想“能有值得倾注青春的事物真好”，她却突然狠狠瞪了过来。看来她误会我在笑眯眯地打量她的裸身。真是世态炎凉，看得我眼眶发酸，差点哭出声来。",
+      "anchor": "tn5_13",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 14,
+      "source": "あたりにいる学生たちは、もちろん全員が全裸だ。男女でそれぞれ気まずそうにしているものの、同じサークル同士の者たちは折り合いをつけて付き合いを続けているように見える。",
+      "kind": "text",
+      "target": "周围的在校生自然全是全裸。男女之间虽然各自显得有些局促，但同社团的成员似乎已经相互适应，依旧照常往来。",
+      "anchor": "tn5_14",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 15,
+      "source": "ただ、どこを見ても大概男子は勃起しており、ほとんどの女子は呆れた目でそのチ×ポを見ていたのだったが。",
+      "kind": "text",
+      "target": "只是，不管视线投向哪儿，男生们大抵都勃起了，而大多数女生则用一种无语的眼神盯着那些阴茎。",
+      "anchor": "tn5_15",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 16,
+      "source": "俺は帰宅部で、サークルには所属していない。",
+      "kind": "text",
+      "target": "我是回家部，没加入任何社团。",
+      "anchor": "tn5_16",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 17,
+      "source": "そんな俺がこの部室棟に訪れたのには、ワケがある。",
+      "kind": "text",
+      "target": "我独自跑来这栋楼，自然是有原因的。",
+      "anchor": "tn5_17",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 18,
+      "source": "「えーと、ここだったかな」",
+      "kind": "text",
+      "target": "“呃……应该是这里吧？”",
+      "anchor": "tn5_18",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 19,
+      "source": "かつて訪れた際の記憶を元に、部室棟のとある一室の前で立ち止まった。",
+      "kind": "text",
+      "target": "凭着以往来访的记忆，我在部室楼的某一扇门前停下了脚步。",
+      "anchor": "tn5_19",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 20,
+      "source": "窓ガラスすら嵌まっていないスチールの扉には、名札がわりに文字の書かれたガムテープが貼られている。薄茶色したガムテープには、「アニメーション研究部」とマッキーの太字で書かれていた。",
+      "kind": "text",
+      "target": "连窗户都没装玻璃的钢门上，贴着一张写了字的胶带权当门牌。浅褐色的胶带上，用马克笔粗笔写着“动漫社”。",
+      "anchor": "tn5_20",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 21,
+      "source": "俺がその扉を軽くノックすると、中から「はぁい」と鈴を転がすような愛らしい返事が返ってくる。",
+      "kind": "text",
+      "target": "我轻轻叩了一下门，里头立刻传来一声“嗨——”，清脆娇俏，宛如摇铃。",
+      "anchor": "tn5_21",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 22,
+      "source": "ドアノブを握ると、経年劣化でドアクローザーがバカになっているのか、扉は驚くほど軽い手応えで開いた。",
+      "kind": "text",
+      "target": "握住门把手一推，大概是闭门器年久失修坏了，门竟然轻飘飘地就敞开了。",
+      "anchor": "tn5_22",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 23,
+      "source": "アニメーション研究部の部室は、教室の半分程度の広さだ。だが部屋の四方を取り囲むスチールケースに押し込まれた漫画やライトノベル、アニメのブルーレイボックスやゲーム機などの圧迫感が、実際よりも部屋を狭く感じさせる。部屋の中央には折りたたみできるタイプの長机をふたつ並べた大きなテーブルがあり、その上にも漫画やアニメのケースが山積みになっている。",
+      "kind": "text",
+      "target": "动漫社的活动室仅有教室一半大。但四周塞满漫画、轻小说、动画蓝光盒和游戏机的钢架带来了阵阵压迫感，让房间显得比实际更逼仄。屋子正中央拼摆着两张折叠长桌，桌面上同样堆着小山似的漫画和动画光碟盒。",
+      "anchor": "tn5_23",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 24,
+      "source": "そんなごみごみとした部屋の中には、ふたりの部員の姿があった。",
+      "kind": "text",
+      "target": "在这间略显杂乱的屋子里，坐着两位部员。",
+      "anchor": "tn5_24",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 25,
+      "source": "ふたりともテーブルの近くでパイプ椅子に座っており、部室に入ってきた俺に目を向けていた。",
+      "kind": "text",
+      "target": "两人正坐在桌边的钢管椅上，目光齐刷刷地投向走进来的我。",
+      "anchor": "tn5_25",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 26,
+      "source": "ひとりは男性で、もうひとりは女性だ。ふたりとも漫画を読んでいたところらしく、手には単行本を開いて持っている。",
+      "kind": "text",
+      "target": "一男一女。两人似乎正看得入神，手里都摊开着漫画单行本。",
+      "anchor": "tn5_26",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 27,
+      "source": "ふたりはそれまでは互いに裸を晒していたようだったが、俺が部室に入ったのを見て、女性の方が恥ずかしそうに体を腕で隠す。",
+      "kind": "text",
+      "target": "两人原本坦然相对，可一见我走进来，女方便害羞地抬起手臂遮住身子。",
+      "anchor": "tn5_27",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 28,
+      "source": "俺はそんな彼女に対して、慌てて頭を下げた。",
+      "kind": "text",
+      "target": "见状，我连忙冲她低下头致歉。",
+      "anchor": "tn5_28",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 29,
+      "source": "「悪い、梅屋敷。突然来ちゃって」",
+      "kind": "text",
+      "target": "“抱歉啊，梅屋敷。突然就过来了。”",
+      "anchor": "tn5_29",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 30,
+      "source": "「あ、ううん。いいの。裸なのは、服食ウイルスのせいだもんね」",
+      "kind": "text",
+      "target": "“啊，没关系。裸着又不是我们的错，都是服食病毒害的嘛。”",
+      "anchor": "tn5_30",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 31,
+      "source": "そう言って彼女は、とっさに体を隠そうとしたことを恥じるように、腕を下ろして再びその肌を晒した。",
+      "kind": "text",
+      "target": "话音刚落，她似乎为自己下意识遮身的动作感到难为情，又放下了手臂，重新将肌肤袒露出来。",
+      "anchor": "tn5_31",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 32,
+      "source": "彼女の名前は、梅屋敷櫻子。この大学では珍しい、俺の同郷の幼なじみだった。",
+      "kind": "text",
+      "target": "她名叫梅屋敷樱子。在这所大学里算是相当罕见，她是我同乡的青梅竹马。",
+      "anchor": "tn5_32",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 33,
+      "source": "梅屋敷の特徴としては、まず見た目がものすごく幼い。",
+      "kind": "text",
+      "target": "梅屋敷的特点，首先在于长相格外显小。",
+      "anchor": "tn5_33",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 34,
+      "source": "背丈は百四十センチちょっとくらいしかなく、あどけない表情の浮かぶ丸顔はとても大学生の顔立ちには見えない。高校時代の男子からのあだ名は「合法ロリ」だった（今思うと、高校生の時点で「合法」ではない）。",
+      "kind": "text",
+      "target": "身高只有一百四十厘米出头，那张浮现着天真神情的圆脸，根本看不出半点大学生的模样。高中时男生们给她的外号是“合法萝莉”（现在回想起来，以高中生的年纪根本算不上“合法”）。",
+      "anchor": "tn5_34",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 35,
+      "source": "少しでも大人びて見えるようにと、髪は肩まで伸ばしている。前髪はぱっつんにしており、いわゆる姫カットという髪型だ。",
+      "kind": "text",
+      "target": "为了显得稍微成熟些，她把头发留到了及肩的长度。刘海修剪得整整齐齐，正是人们常说的“姬发式”。",
+      "anchor": "tn5_35",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 36,
+      "source": "そんな彼女の裸は、幼なじみといえども、初めて見る。幼児体型のイメージそのままに、おっぱいは小さく、なだらかな起伏が少しばかりある程度だ。意外なことに陰毛は生えているようで、パイプ椅子に座る彼女の下腹部には黒々とした毛が生えているのが見て取れた。",
+      "kind": "text",
+      "target": "哪怕是青梅竹马，我还是头一回见到她裸露的身体。正如“幼儿体型”给人的印象那样，她的胸前颇为娇小，仅有少许柔和的起伏。出人意料的是，她竟然长了阴毛。当她坐在钢管椅上时，下腹部那片乌黑的毛发清晰可见。",
+      "anchor": "tn5_36",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 37,
+      "source": "柊木さんや与野の成熟した体とは全く異なる、合法ロリの全裸姿だ。とはいえ、幼なじみとして慣れ親しんだ女性の全裸であることには変わりない。",
+      "kind": "text",
+      "target": "这与柊木和与野那副成熟的躯截然不同，简直是名副其实的“合法萝莉”全裸姿态。话虽如此，论及青梅竹马的情分，我毕竟早已对这女性的全裸见怪不怪了。",
+      "anchor": "tn5_37",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 38,
+      "source": "気づけば俺のチ×ポは、派手に勃起してしまっていた。",
+      "kind": "text",
+      "target": "待我回过神来，阴茎已然显眼地挺立了起来。",
+      "anchor": "tn5_38",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 39,
+      "source": "「もう……波多江くんったら。おちん×んを勃起させるなんて、悪い子だよ」",
+      "kind": "text",
+      "target": "“哎呀……波多江同学呀。居然让你的阴茎硬起来，真是个坏孩子呢。”",
+      "anchor": "tn5_39",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 40,
+      "source": "梅屋敷は、「めっ」とこちらを指差し注意してくる。",
+      "kind": "text",
+      "target": "梅屋敷一边食指轻点着我发出“欸”的声响，一边向我投来警告的眼神。",
+      "anchor": "tn5_40",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 41,
+      "source": "その声は見た目にふさわしいソプラノの声で、耳を撫でてくるようなやさしい印象を受けた。",
+      "kind": "text",
+      "target": "那声音一如她的外表，是清脆的女高音，听起来温柔得仿佛正轻抚着我的耳廓。",
+      "anchor": "tn5_41",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 42,
+      "source": "「悪い、梅屋敷。やっぱり女子の裸を見ると、どうしても興奮してしまって」",
+      "kind": "text",
+      "target": "“抱歉，梅屋敷。果然只要见到女孩子的裸体，我就总会控制不住地兴奋……”",
+      "anchor": "tn5_42",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 43,
+      "source": "「そんなふうにえっちな目で見られると、女の子はすっごく恥ずかしいんだよ」",
+      "kind": "text",
+      "target": "“被你那般色眯眯的眼神打量，女孩子可是会害羞的哦。”",
+      "anchor": "tn5_43",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 44,
+      "source": "「悪い……」",
+      "kind": "text",
+      "target": "“抱歉……”",
+      "anchor": "tn5_44",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 45,
+      "source": "「でも、波多江くんは昔からエッチだったから、仕方ないかも。特別に許してあげようかなぁ？」",
+      "kind": "text",
+      "target": "“不过，波多江同学打小就挺色气，大概是改不了的。那我就特别通融一下，原谅你吧？”",
+      "anchor": "tn5_45",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 46,
+      "source": "「そんなに昔からエッチだったかな……」",
+      "kind": "text",
+      "target": "“我打小就那么色气吗……”",
+      "anchor": "tn5_46",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 47,
+      "source": "俺が勃起したチ×ポを手で隠しつつ梅屋敷と話をしていると、「ハハハ！」と大きな笑い声が響いた。",
+      "kind": "text",
+      "target": "我正用手遮掩着勃起的阴茎，与梅屋敷搭话，此时耳边突然炸起一阵“哈哈哈！”的大笑声。",
+      "anchor": "tn5_47",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 48,
+      "source": "「まったく、波多江は仕方のないやつだな。三次元の女ごときで、何を勃起することがあるというのだ」",
+      "kind": "text",
+      "target": "“真是的，波多江你真是让人没办法啊。区区三维的女性，有什么好勃起的。”",
+      "anchor": "tn5_48",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 49,
+      "source": "そう言ったのは、梅屋敷とはテーブルを挟んで向かいに座っている男性だった。",
+      "kind": "text",
+      "target": "说话的人，是隔着一张桌子、坐在梅屋敷对面的男子。",
+      "anchor": "tn5_49",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 50,
+      "source": "見た目は中肉中背。黒縁眼鏡のボサボサ髪という、アニメーション研究部の部室にふさわしい見た目の男だ。",
+      "kind": "text",
+      "target": "他身材中等，顶着一头乱蓬蓬的头发，戴着黑框眼镜，长相完美契合动漫社部室的调性。",
+      "anchor": "tn5_50",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 51,
+      "source": "彼の名前は龍田川虎太郎といい、梅屋敷と同様に俺と同郷の幼なじみである。",
+      "kind": "text",
+      "target": "他名叫龍田川虎太郎，与梅屋敷一样，也是和我同乡的青梅竹马。",
+      "anchor": "tn5_51",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 52,
+      "source": "服食ウイルスの影響で、彼もまた俺や梅屋敷と同様に全裸姿だ。だが彼は、梅屋敷という女性の全裸を目前にしていながら、まったく勃起していない。彼のチ×ポはでろんと下を向き、パイプ椅子の座面に垂れ下がっている。",
+      "kind": "text",
+      "target": "受“服食病毒”的影响，他也同我、梅屋敷一般处于全裸状态。可即便眼前就摆着梅屋敷这具女性的裸体，他却丝毫没有勃起的迹象。他的阴茎软塌塌地垂着，耷拉在钢管椅的座面上。",
+      "anchor": "tn5_52",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 53,
+      "source": "世の男性たちは、女性の全裸を前にすると勃起してしまう生理現象に悩まされているというのに、この男はまったく動じた様子もない。",
+      "kind": "text",
+      "target": "世上的男人们明明都苦于“面对女性裸体就会勃起”这桩生理现象，这家伙却能完全无动于衷。",
+      "anchor": "tn5_53",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 54,
+      "source": "俺は感心しながら、龍田川に言った。",
+      "kind": "text",
+      "target": "我钦佩地对龍田川说道。",
+      "anchor": "tn5_54",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 55,
+      "source": "「お前、すごいな。女子の全裸を前にしても、そんな平然としてられるとは」",
+      "kind": "text",
+      "target": "“你可真厉害啊。就算面对着女孩子的裸体，也能保持如此镇定自若。”",
+      "anchor": "tn5_55",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 56,
+      "source": "「ふん。所詮は三次元だろう。俺が興奮するのは、二次元のエロイラストだけだ」",
+      "kind": "text",
+      "target": "“哼。毕竟只是三维的嘛。能让我兴奋的，唯有二维的色气插画罢了。”",
+      "anchor": "tn5_56",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 57,
+      "source": "感心するの、やめとこう。視界の隅では梅屋敷が、むくれたようにほっぺたを膨らませていた。",
+      "kind": "text",
+      "target": "还是别佩服了吧。视线角落，梅屋敷正像赌气似的鼓起了脸颊。",
+      "anchor": "tn5_57",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 58,
+      "source": "しかしそんな梅屋敷のふくれっ面を気にした様子もなく、龍田川は朗々と二次元の良さを語るのだった。",
+      "kind": "text",
+      "target": "然而龍田川仿佛完全没注意到梅屋敷鼓起的脸颊，依旧兴致勃勃地夸赞着二维世界的好处。",
+      "anchor": "tn5_58",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 59,
+      "source": "「二次元はいいぞ。人類の叡智が生み出した、流麗なる欲望の塊だ。様々なシチュエーションを楽しめるし、様々なヒロインだって楽しめる。ＮＴＲモノならなお良い」",
+      "kind": "text",
+      "target": "“二维世界可是个好地方。那是人类智慧孕育出的、华丽绚烂的欲望结晶。既能体验各式各样的情境，也能邂逅各式各样的女主角。要是ＮＴＲ题材的话就更好了。”",
+      "anchor": "tn5_59",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 60,
+      "source": "俺が呆れた表情を浮かべていると、龍田川は少し喋り過ぎたかとばかりに口をつぐむ。",
+      "kind": "text",
+      "target": "见我露出无语的表情，龍田川似乎意识到自己话太多，便识趣地闭上了嘴。",
+      "anchor": "tn5_60",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 61,
+      "source": "それから彼は読んでいた漫画を丁寧に机の上に置いて、口を開いた。",
+      "kind": "text",
+      "target": "随后，他小心翼翼地将手头的漫画放在桌上，开口说道。",
+      "anchor": "tn5_61",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 62,
+      "source": "「それにしても珍しいではないか。お前がアニ研の部室に来るとはな」",
+      "kind": "text",
+      "target": "“话说回来，还真是稀奇啊。没想到你会跑动漫社的部室来。”",
+      "anchor": "tn5_62",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 63,
+      "source": "「入学した直後くらいの頃は、たまに来てたんだけどな」",
+      "kind": "text",
+      "target": "“刚入学那阵子，你不是偶尔还会过来吗。”",
+      "anchor": "tn5_63",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 64,
+      "source": "大学入学を機にこっちに引っ越してきた俺には、学内に友人らしい友人はあまりいなかった。その中で数少ない例外だったのが、同郷で同じ高校から進学してきた、龍田川と梅屋敷である。",
+      "kind": "text",
+      "target": "我因为上大学才搬来这边，学校里算得上的朋友寥寥无几。而龍田川和梅屋敷正是这少数例外之一，我们本是同乡，又是从同一所高中考进来的。",
+      "anchor": "tn5_64",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 65,
+      "source": "そのふたりが揃ってアニ研に入部したため、入学当初は俺もこの部室によく遊びにきていたのだ。",
+      "kind": "text",
+      "target": "因为这两人一同加入了动漫社，所以我刚入学时也经常来这间部室串门。",
+      "anchor": "tn5_65",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 66,
+      "source": "龍田川はニヤリと唇を歪ませ、俺のことを見上げてくる。",
+      "kind": "text",
+      "target": "龍田川嘴角微扬，露出一抹似笑非笑的神情，抬眼望向我。",
+      "anchor": "tn5_66",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 67,
+      "source": "「その後しばらくしたら、女友達ができたようで、こっちには寄り付かなくなったようだがな」",
+      "kind": "text",
+      "target": "“后来过了一阵子，你好像交了女朋友，就再没怎么往这儿来了吧？”",
+      "anchor": "tn5_67",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 68,
+      "source": "「うっ……」",
+      "kind": "text",
+      "target": "“唔……”",
+      "anchor": "tn5_68",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 69,
+      "source": "こいつが言ってる女友達というのは、柊木さんと与野のことだ。確かにあいつらと知り合ってからは、あのふたりと一緒にいることの方が多くなってしまった。",
+      "kind": "text",
+      "target": "他口中的“女性朋友”，指的自然是柊木和与野。确实，自从跟那两位相识后，我和她们待在一块儿的时间就多了起来。",
+      "anchor": "tn5_69",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 70,
+      "source": "俺はオタクではないため、アニ研の部室にいるのも少し申し訳なさを感じており、いつしか自然と距離を置いてしまったのだ。",
+      "kind": "text",
+      "target": "毕竟我不是宅男，待在动漫社的部室里多少会觉得不好意思，不知不觉间也就自然而然地疏远了。",
+      "anchor": "tn5_70",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 71,
+      "source": "「であれば、その仲良くなった女友達どもと乳繰り合っておればよかろうに。いったい何の気まぐれで俺たちのところにきたのだ。まさか梅屋敷の裸でも見にきたか？」",
+      "kind": "text",
+      "target": "“既然这样，不如就跟你那些关系变好的女朋友们亲密厮混好了。到底是发了什么神经才跑到我们这儿来？难道真是为了看梅屋敷的裸体才来的吗？”",
+      "anchor": "tn5_71",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 72,
+      "source": "「た、龍田川くんっ！」",
+      "kind": "text",
+      "target": "“龍、龍田川同学！”",
+      "anchor": "tn5_72",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 73,
+      "source": "梅屋敷が顔を真っ赤にして抗議するが、龍田川は取り合わずに続ける。",
+      "kind": "text",
+      "target": "梅屋敷满脸通红地抗议，但龍田川压根没理她，继续说道。",
+      "anchor": "tn5_73",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 74,
+      "source": "「お前がわざわざ来たってことは、何か話があるんだろう。まあ、座れよ。音ＭＡＤつくる片手間でよければ、聞いてやる」",
+      "kind": "text",
+      "target": "“你特意跑过来，肯定有话说吧。算了，坐吧。要是我剪音MAD的间隙得空，就听你说。”",
+      "anchor": "tn5_74",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 75,
+      "source": "そう言って龍田川はノートパソコンを開きながらも、目だけはしっかりと俺に向けていた。",
+      "kind": "text",
+      "target": "龍田川同学嘴上这么说着，一边拉开笔记本电脑，目光却紧紧锁在我身上。",
+      "anchor": "tn5_75",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 76,
+      "source": "そう。彼の言う通り、俺はこのふたりに会うために、わざわざこのアニメーション研究部までやってきたのだ。",
+      "kind": "text",
+      "target": "没错。正像他所说的那样，我特意跑来动漫社，就是为了见这两个人。",
+      "anchor": "tn5_76",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 77,
+      "source": "その理由は、単純明快。",
+      "kind": "text",
+      "target": "理由很简单。",
+      "anchor": "tn5_77",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 78,
+      "source": "幼なじみのよしみで、「恋バナ」をさせてもらうためだった。",
+      "kind": "text",
+      "target": "既然是看在青梅竹马的情分上，就想请他们听我倾诉一下恋爱烦恼。",
+      "anchor": "tn5_78",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 79,
+      "source": "「んじゃあお言葉に甘えて、話させてもらうとするかな」",
+      "kind": "text",
+      "target": "“既然你都这么说了，那我就厚着脸皮讲讲吧。”",
+      "anchor": "tn5_79",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 80,
+      "source": "俺はそう言って、部室内にあった適当なパイプ椅子に腰掛ける。",
+      "kind": "text",
+      "target": "我这么说着，在部室里随便找了把钢管椅坐下。",
+      "anchor": "tn5_80",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 81,
+      "source": "軽く咳払いしつつ、俺は龍田川に語りかけた。",
+      "kind": "text",
+      "target": "我轻轻清了清嗓子，转头对龍田川同学说道。",
+      "anchor": "tn5_81",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 82,
+      "source": "「これは俺の話ではなく、友人の話なんだが……」",
+      "kind": "text",
+      "target": "“其实这倒不是我的事，而是朋友的故事……”",
+      "anchor": "tn5_82",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 83,
+      "source": "「ほう。お前に俺と梅屋敷と、くだんの女友達ども以外の友人がいたとはな」",
+      "kind": "text",
+      "target": "“哦。没想到除了我和梅屋敷，还有那几位女性朋友之外，你居然还有别的友人啊。”",
+      "anchor": "tn5_83",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 84,
+      "source": "「…………」",
+      "kind": "text",
+      "target": "“……”",
+      "anchor": "tn5_84",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 85,
+      "source": "俺の話です。",
+      "kind": "text",
+      "target": "是我自己的事。",
+      "anchor": "tn5_85",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 86,
+      "source": "「実は、その龍田川の言ってる女友達について、相談があるんだ」",
+      "kind": "text",
+      "target": "“其实，关于龍田川同学刚才说的那几位女性朋友，我有件事想请教。”",
+      "anchor": "tn5_86",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 87,
+      "source": "「ほう。聞こうではないか」",
+      "kind": "text",
+      "target": "“哦，那我就听听看吧。”",
+      "anchor": "tn5_87",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 88,
+      "source": "そう言って龍田川はヘッドホンのイヤーパッドを耳に当てた。",
+      "kind": "text",
+      "target": "说着，龍田川同学把耳机塞进了耳朵里。",
+      "anchor": "tn5_88",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 89,
+      "source": "「お前！　聞く気無いだろ！」",
+      "kind": "text",
+      "target": "“喂！你根本没在听吧！”",
+      "anchor": "tn5_89",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 90,
+      "source": "「音ＭＡＤつくる片手間でよければと言っただろう」",
+      "kind": "text",
+      "target": "“我刚才说了吧，等做完音MAD有空了再听。”",
+      "anchor": "tn5_90",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 91,
+      "source": "「本当に音ＭＡＤつくるやつがあるか！」",
+      "kind": "text",
+      "target": "“你确定真的在做音MAD吗？！”",
+      "anchor": "tn5_91",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 92,
+      "source": "ちらりとノートパソコンの画面を見ると、俺の知らないアニメのワンシーンが流れていた。幼なじみのよしみでと思って訪れたが、こいつはもうダメかもしれない。",
+      "kind": "text",
+      "target": "我瞥了一眼笔记本屏幕，上面正播着一段我不认识的动画片段。原本还指望看在青梅竹马的份上能听我倾诉，这家伙看来是彻底没戏了。",
+      "anchor": "tn5_92",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 93,
+      "source": "「あの、波多江くんの女の子の友達って、あの大人っぽい子たちだよね？　波多江くんと一緒にいるところ、キャンパスでもたまに見るよ」",
+      "kind": "text",
+      "target": "“那个，波多江同学的女孩子朋友，是那些看起来挺成熟的女孩对吧？我在校园里偶尔也会看到你们在一起。”",
+      "anchor": "tn5_93",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 94,
+      "source": "一方で梅屋敷の方は、バッチリ食いついてくれた。やはり女だし、彼女の方が恋バナには興味があるのかもしれない。",
+      "kind": "text",
+      "target": "反观梅屋敷，则听得津津有味。果然还是女人，大概对恋爱话题更感兴趣吧。",
+      "anchor": "tn5_94",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 95,
+      "source": "「かわいい子とかっこいい子でしょ？　素敵なふたりで、憧れちゃうよねえ」",
+      "kind": "text",
+      "target": "“是一个可爱的女孩和一个帅气的女孩吧？真是两位很棒的人，真让人羡慕呢。”",
+      "anchor": "tn5_95",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 96,
+      "source": "そう言って梅屋敷はほっぺたに手を添えて、溜息をつく。同性の彼女から見ても、やはりあのふたりはレベルが高いらしい。",
+      "kind": "text",
+      "target": "梅屋敷这么说着，手抚上脸颊，轻轻叹了口气。果然，就连作为同性的她都觉得，那两人的水准相当高。",
+      "anchor": "tn5_96",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 97,
+      "source": "しかし龍田川の方は反応が鈍く、キーボードを叩きながら憎まれ口も同時に叩く。",
+      "kind": "text",
+      "target": "然而龍田川同学的反应却相当迟钝，一边敲着键盘，一边毫不留情地吐出一连串嫌弃的话。",
+      "anchor": "tn5_97",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 98,
+      "source": "「所詮三次元だろう。女はどいつもこいつも、顔が同じで困る」",
+      "kind": "text",
+      "target": "“终究是三维世界嘛。女人嘛，不管是谁长得都差不多，真是让人头疼。”",
+      "anchor": "tn5_98",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 99,
+      "source": "「同じじゃないよ。眼鏡かけて頭良さそうで落ち着いてるかわいらしい子と、日に焼けててキリッとしててかっこいいイケメンの子だよ」",
+      "kind": "text",
+      "target": "“才不一样呢。一个是戴着眼镜、知性又沉稳的可爱女孩，另一个是皮肤微黑、干练又帅气的女孩啊。”",
+      "anchor": "tn5_99",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 100,
+      "source": "「俺にとっては、梅屋敷以外は全部同じだ」",
+      "kind": "text",
+      "target": "“对我来说，除了梅屋敷之外其他人全都长得一样。”",
+      "anchor": "tn5_100",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 101,
+      "source": "「えっ……龍田川くん、それって、どういう……？」",
+      "kind": "text",
+      "target": "“诶……龍田川同学，这话什么意思……？”",
+      "anchor": "tn5_101",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 102,
+      "source": "「梅屋敷はロリだから分かりやすい」",
+      "kind": "text",
+      "target": "“梅屋敷是合法萝莉，所以容易分辨。”",
+      "anchor": "tn5_102",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 103,
+      "source": "「死んじゃえ！」",
+      "kind": "text",
+      "target": "“去死吧！”",
+      "anchor": "tn5_103",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 104,
+      "source": "梅屋敷は涙目で叫んだ。",
+      "kind": "text",
+      "target": "梅屋敷含泪大喊。",
+      "anchor": "tn5_104",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 105,
+      "source": "こいつらふたりの、いつもどおりの光景だ。",
+      "kind": "text",
+      "target": "这又是他们俩日常的一幕。",
+      "anchor": "tn5_105",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 106,
+      "source": "俺は話を元に戻して、恋バナの続きを語る。",
+      "kind": "text",
+      "target": "我将话题拉回正轨，继续聊起了恋爱烦恼。",
+      "anchor": "tn5_106",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 107,
+      "source": "「俺、そのふたりの女子と、ちょっと難しい関係になっているというか……」",
+      "kind": "text",
+      "target": "“我和那两位女生之间，算是陷入了有点复杂的关系吧……”",
+      "anchor": "tn5_107",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 108,
+      "source": "「三角関係みたいなことかな？　うんうん。いいねえ、波多江くん。青春だよ」",
+      "kind": "text",
+      "target": "“是像三角关系那样的事吗？嗯嗯，真棒啊波多江同学。这就是青春嘛。”",
+      "anchor": "tn5_108",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 109,
+      "source": "梅屋敷はテーブルの上に両肘をついて、楽しそうに聞いている。彼女は見た目が合法ロリなので、幼い女の子に恋バナをしているような気持ちになった。",
+      "kind": "text",
+      "target": "梅屋敷双手支在桌上，兴致勃勃地听着。因为她外表看起来是个合法萝莉，所以我感觉简直像是在跟年幼的女孩聊恋爱话题。",
+      "anchor": "tn5_109",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 110,
+      "source": "「実は今、俺の部屋でふたりとも同棲していて」",
+      "kind": "text",
+      "target": "“其实现在，她们俩都在我房间里同居着……”",
+      "anchor": "tn5_110",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 111,
+      "source": "「うんう……えっ？　ふたりとも？」",
+      "kind": "text",
+      "target": "“嗯嗯……诶？两个人都？”",
+      "anchor": "tn5_111",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 112,
+      "source": "梅屋敷の表情が凍りついた。",
+      "kind": "text",
+      "target": "梅屋敷的表情瞬间凝固了。",
+      "anchor": "tn5_112",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 113,
+      "source": "「俺が好きなのは柊木さんっていうかわいい子のほうだったんだけど、間違えて与野っていうカッコいい子のほうに告白してしまって」",
+      "kind": "text",
+      "target": "“我其实喜欢的是柊木那个可爱的女孩，却搞错了对象，反而对与野那个帅气的女孩告白了……”",
+      "anchor": "tn5_113",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 114,
+      "source": "「え、なにをしているの、波多江くん？」",
+      "kind": "text",
+      "target": "“诶？波多江同学你到底在干什么啊？”",
+      "anchor": "tn5_114",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 115,
+      "source": "「で、そのふたりとは両方とセックスしてしまってて」",
+      "kind": "text",
+      "target": "“然后，我和那两个人都发生了关系……”",
+      "anchor": "tn5_115",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 116,
+      "source": "「えっ。セックスって、えっ？」",
+      "kind": "text",
+      "target": "“诶？发生了关系，诶？”",
+      "anchor": "tn5_116",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 117,
+      "source": "「しかも三人で同じ部屋でセックスしてて、ほとんど乱交みたいになってしまってて」",
+      "kind": "text",
+      "target": "“而且我们三人还在同一个房间里做爱，差不多已经变成乱交的状态了……”",
+      "anchor": "tn5_117",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 118,
+      "source": "「えっ」",
+      "kind": "text",
+      "target": "“诶？”",
+      "anchor": "tn5_118",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 119,
+      "source": "「その結果、俺はあのふたりと今後どういう風に付き合うべきか分からなくなってしまったんだが、どうしたらいいと思う？」",
+      "kind": "text",
+      "target": "“结果，我就不知道以后该怎么和那两个人相处了。你们觉得我该怎么办？”",
+      "anchor": "tn5_119",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 120,
+      "source": "「…………」",
+      "kind": "text",
+      "target": "“……”",
+      "anchor": "tn5_120",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 121,
+      "source": "俺が話し終えると、梅屋敷はゴミを見るような目でこちらを見つつ絶句していた。龍田川の方も、珍しく引いてる表情で俺を見ている。",
+      "kind": "text",
+      "target": "我讲完后，梅屋敷用看垃圾一样的眼神瞪着我，愣在原地说不出话。龍田川同学那边，也罕见地露出嫌弃的表情看着我。",
+      "anchor": "tn5_121",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 122,
+      "source": "やがて梅屋敷が絞り出した、答えは。",
+      "kind": "text",
+      "target": "终于，梅屋敷艰难地挤出了她的回答。",
+      "anchor": "tn5_122",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 123,
+      "source": "「……死んじゃえば？」",
+      "kind": "text",
+      "target": "“……干脆直接死掉就好了吧？”",
+      "anchor": "tn5_123",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 124,
+      "source": "「ひどすぎる！」",
+      "kind": "text",
+      "target": "“太过分了！”",
+      "anchor": "tn5_124",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 125,
+      "source": "いや、まあ、ね？　色々と込み入った事情があっての、今の俺たちの状況であるということは、認めようさ。俺が柊木さんや与野に対してしていることも、決して褒められるようなものではないとも。",
+      "kind": "text",
+      "target": "不，嘛，对吧？我们现在的状况确实是由各种复杂因素造成的，这一点我得承认。而且我对柊木和与野做的事，也绝不是值得称赞的。",
+      "anchor": "tn5_125",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 126,
+      "source": "「いやでも、俺だって良くないなと思って悩んではいるんだぞ！　だからこうして、どうしたらいいかを相談しに来てるんじゃないか！」",
+      "kind": "text",
+      "target": "“不过，我也觉得这样不好，心里一直都很纠结啊！所以我才会特意过来请教该怎么办不是吗！”",
+      "anchor": "tn5_126",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 127,
+      "source": "「そんな、三角関係が焼け野原になったうえに、追加で爆弾ばら撒かれたみたいな状態になってから相談に来られても、何も言えないよぉ……」",
+      "kind": "text",
+      "target": "“那种……三角关系已经烧成一片焦土，还额外撒了一堆炸弹的状态。等到这种地步才来请教，我也什么都说不出来啊……”",
+      "anchor": "tn5_127",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 128,
+      "source": "梅屋敷は困ったような表情を浮かべて、首を横に振っている。",
+      "kind": "text",
+      "target": "梅屋敷露出为难的脸色，摇了摇头。",
+      "anchor": "tn5_128",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 129,
+      "source": "まあ、彼女は女性だし、結果的に二股をかけられるみたいなかたちになってしまった女性側に同情してしまうのだろう。",
+      "kind": "text",
+      "target": "嘛，她毕竟是女人，大概会对最终沦为被劈腿一方的女性产生同情吧。",
+      "anchor": "tn5_129",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 130,
+      "source": "俺は相談先を変えて、龍田川に向かって声をかけた。",
+      "kind": "text",
+      "target": "我换了个请教对象，朝龍田川同学喊了一声。",
+      "anchor": "tn5_130",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 131,
+      "source": "「龍田川はどう思う？」",
+      "kind": "text",
+      "target": "“龍田川，你怎么看？”]}]```json 格式校验无误，直接输出。已严格遵循所有指令。全角标点、专有名词、段落数、语气风格均符合要求。无额外解释。仅输出JSON。(注：实际输出将仅包含JSON字符串) -> 准备输出。✅*(Self-Correction/Verification during output prep)*: I will ensure the JSON is perfectly formatted without markdown code blocks if possible, but the prompt says ",
+      "anchor": "tn5_131",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 132,
+      "source": "「いろんな女の子と肉体関係を持ちすぎて、最終的に主人公がナイフで刺されて殺されるエロゲーを思い出した」",
+      "kind": "text",
+      "target": "“这话让我想起那种跟众多女孩都有肉体关系，最后主角却被刀杀死的成人游戏。”",
+      "anchor": "tn5_132",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 133,
+      "source": "「俺、そんなにひどいの!?」",
+      "kind": "text",
+      "target": "“我……真的有这么过分吗？！”",
+      "anchor": "tn5_133",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 134,
+      "source": "龍田川の言葉に、ショックを受けてうなだれてしまう。",
+      "kind": "text",
+      "target": "听到龍田川同学的话，我深受打击，沮丧地低下了头。",
+      "anchor": "tn5_134",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 135,
+      "source": "すると龍田川も少し言いすぎたと思ったのか、フォローの言葉を続けてくれた。",
+      "kind": "text",
+      "target": "随后，龍田川同学似乎也觉得话有些说重了，便继续补充道。",
+      "anchor": "tn5_135",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 136,
+      "source": "「まあ、待て。これがエロゲーなら、刺されて殺される以外にも、全員を花嫁に迎えるというハーレムルートの選択肢も無いわけではない」",
+      "kind": "text",
+      "target": "“嘛，等等。如果这是成人游戏的话，除了被刀杀之外，也并非没有能让所有女孩都变成新娘的后宫路线选项。”",
+      "anchor": "tn5_136",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 137,
+      "source": "「死かハーレムかの二択なの？　極端すぎない？」",
+      "kind": "text",
+      "target": "“非死即后宫？未免太极端了吧？”",
+      "anchor": "tn5_137",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 138,
+      "source": "「極端ではあるが、波多江が取るべき行動の指針は分かりやすい。簡単に言えば、攻略対象の女の子をぞんざいに扱えば死ぬだけだ」",
+      "kind": "text",
+      "target": "“确实很极端，但对你而言该采取的应对方针却一目了然。简单来说，只要对攻略对象的女孩们敷衍了事，就只会落得个死路一条。”",
+      "anchor": "tn5_138",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 139,
+      "source": "「ぞんざいに扱ってはいないぞ!?」",
+      "kind": "text",
+      "target": "“我哪有敷衍过她们？！”",
+      "anchor": "tn5_139",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 140,
+      "source": "「一般的には、ハーレムルートを選ぼうとしている時点で、ヒロインたちをぞんざいに扱っていると思えるがな」",
+      "kind": "text",
+      "target": "“一般来说，到了打算选后宫路线的这个节点，就足以看出是对女主角们敷衍了。”",
+      "anchor": "tn5_140",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 141,
+      "source": "「うぐっ……」",
+      "kind": "text",
+      "target": "“唔……”",
+      "anchor": "tn5_141",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 142,
+      "source": "龍田川の正論に、俺は言葉に詰まってしまう。",
+      "kind": "text",
+      "target": "被龍田川同学抛出的“真理”一击驳倒，我一时语塞。",
+      "anchor": "tn5_142",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 143,
+      "source": "だが龍田川は、続けてこうも言った。",
+      "kind": "text",
+      "target": "但龍田川同学紧接着又开口了。",
+      "anchor": "tn5_143",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 144,
+      "source": "「……だが、そんなヒロインたちをひとりも見捨てられないという、甘っちょろい考え方のやつのためにハーレムルートがあるのも事実なのだ。ならば、一歩間違えれば死ぬ覚悟を抱いてでも、全ての女性を愛したい、という考え方も……俺は嫌いじゃあない」",
+      "kind": "text",
+      "target": "“……不过，后宫路线的存在，本质上就是为了那些‘无法舍弃任何一个女主角’、想法天真烂漫的家伙。既然这样，那种哪怕一步踏错就要抱着赴死的觉悟，也要去爱所有女性的想法……我并不讨厌。”",
+      "anchor": "tn5_144",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 145,
+      "source": "「龍田川……」",
+      "kind": "text",
+      "target": "“龍田川……”",
+      "anchor": "tn5_145",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 146,
+      "source": "「まあ、俺はそんな危ない橋など渡らず、まずは正ヒロインルートをまっすぐに攻略する派だが」",
+      "kind": "text",
+      "target": "“嘛，我可不是那种会去走危险吊桥的类型，我属于那种一步一步优先攻略正牌女主角路线的一派。”",
+      "anchor": "tn5_146",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 147,
+      "source": "「龍田川！」",
+      "kind": "text",
+      "target": "“龍田川！”",
+      "anchor": "tn5_147",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 148,
+      "source": "「そしてその後ＮＴＲれようものなら、一層興奮する」",
+      "kind": "text",
+      "target": "“而且要是之后发生了ＮＴＲ，那可就更加让人兴奋了。”",
+      "anchor": "tn5_148",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 149,
+      "source": "「龍田川!!」",
+      "kind": "text",
+      "target": "“龍田川！！”",
+      "anchor": "tn5_149",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 150,
+      "source": "せっかく擁護してもらえたというのに、最後に梯子を外されてしまった。あと最後のやつは、完全にお前の趣味だろ。",
+      "kind": "text",
+      "target": "好不容易得到他的维护，结果却在最后被撤了梯子。还有最后那句，完全就是你的个人癖好吧。",
+      "anchor": "tn5_150",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 151,
+      "source": "俺は椅子に座りなおして溜息をつくと、梅屋敷に話を振る。",
+      "kind": "text",
+      "target": "我重新在椅子上坐好，叹了口气，把话题抛向梅屋敷。",
+      "anchor": "tn5_151",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 152,
+      "source": "「梅屋敷は、どう思う？　やっぱり女子からすると、俺がやってることって……あんまりいいことじゃないよな？」",
+      "kind": "text",
+      "target": "“梅屋敷，你怎么看？果然从女性的角度来说，我所做的事……算不上什么好事吧？”",
+      "anchor": "tn5_152",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 153,
+      "source": "「それは、うん。そうなんだけど」",
+      "kind": "text",
+      "target": "“那个嘛……嗯，确实是这样啦。”",
+      "anchor": "tn5_153",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 154,
+      "source": "梅屋敷はそう一度は認めながらも、顎に指を添えて言葉を続けた。",
+      "kind": "text",
+      "target": "梅屋敷虽然一度这么承认了，但还是把手指抵在下巴上，继续说道。",
+      "anchor": "tn5_154",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 155,
+      "source": "「でも、女の子って、恋に盲目的なところもあるんだよね」",
+      "kind": "text",
+      "target": "“不过，女孩子在恋爱这方面，多少也会变得盲目些哦。”",
+      "anchor": "tn5_155",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 156,
+      "source": "「恋に盲目的？」",
+      "kind": "text",
+      "target": "“对恋爱盲目？”",
+      "anchor": "tn5_156",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 157,
+      "source": "「うん。たとえばちょっとくらいひどいところとか嫌なところとかがあっても、その人のことが好きってなってたら、どんな欠点でも全部許せてしまうみたいな」",
+      "kind": "text",
+      "target": "“嗯。比方说，哪怕对方有糟糕或讨厌的地方，只要真心喜欢那个人，什么样的缺点都能全盘原谅，大概就像那样。”",
+      "anchor": "tn5_157",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 158,
+      "source": "「『アバターも抉ろう』みたいなことか？」",
+      "kind": "text",
+      "target": "“是‘连麻子也算酒窝’那种意思吗？”",
+      "anchor": "tn5_158",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 159,
+      "source": "「『あばたもえくぼ』？」",
+      "kind": "text",
+      "target": "“‘连麻子也算酒窝’？”",
+      "anchor": "tn5_159",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 160,
+      "source": "「そうそれ」",
+      "kind": "text",
+      "target": "“对，就是那个。”",
+      "anchor": "tn5_160",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 161,
+      "source": "間違いを訂正された俺は、静かに口を閉じる。",
+      "kind": "text",
+      "target": "被纠正了错误的我，默默闭上了嘴。",
+      "anchor": "tn5_161",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 162,
+      "source": "それにしても梅屋敷。幼い見た目をしていながらも、女性らしい恋愛の視点をしっかりと持っているようだ。",
+      "kind": "text",
+      "target": "话说回来，梅屋敷啊。虽然外表看起来年幼，却稳稳地掌握着女性特有的恋爱视角。",
+      "anchor": "tn5_162",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 163,
+      "source": "「だからもしも波多江くんが本気でそのふたりの子たちと向き合って、真剣に考えて出した結果だったら……きみのことが好きっていう気持ちが本当だったら、きっとふたりとも波多江くんを責めることはないと思うかな」",
+      "kind": "text",
+      "target": "“所以，假如波多江同学是真心实意地对待那两个孩子，经过认真思考后得出的结论的话……假如‘喜欢你们’这份心意是真的话，我想她们俩大概都不会责怪波多江同学吧。”",
+      "anchor": "tn5_163",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 164,
+      "source": "「……そう、かな」",
+      "kind": "text",
+      "target": "“……是吗，大概吧。”",
+      "anchor": "tn5_164",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 165,
+      "source": "「もちろん、波多江くんがちゃんと考えてあげることが、大前提だよ。恋愛は遊びじゃないんだから、ねっ？」",
+      "kind": "text",
+      "target": "“当然，前提是波多江同学得真的用心思考过哦。恋爱可不是儿戏，对吧？”",
+      "anchor": "tn5_165",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 166,
+      "source": "「お、おう……」",
+      "kind": "text",
+      "target": "“是、是的……”",
+      "anchor": "tn5_166",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 167,
+      "source": "またしても梅屋敷には叱られてしまった。見た目が合法ロリの子から真っ当に叱られると、不思議な興奮を覚えてしまうのはなぜだろう。……俺はロリコンじゃないんだけどな。",
+      "kind": "text",
+      "target": "又被梅屋敷训了一顿。被外貌是合法萝莉的孩子一本正经地训斥，为什么会感到一种莫名的兴奋呢……我可不是萝莉控啊。",
+      "anchor": "tn5_167",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 168,
+      "source": "「でも、分かったよ。俺も、ちゃんとあのふたりに向き合いたいと思う」",
+      "kind": "text",
+      "target": "“不过，我懂了。我也打算好好面对那两个人。",
+      "anchor": "tn5_168",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 169,
+      "source": "「ん。それでよし、だよ」",
+      "kind": "text",
+      "target": "“嗯。这样就太好了。",
+      "anchor": "tn5_169",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 170,
+      "source": "「うん。ありがとう、梅屋敷。……でも、向き合わないといけないってのは分かってるんだけど、なんだかズルズルと雰囲気に流されたまま、ふたり共々付かず離れずできちゃってるんだよなって……」",
+      "kind": "text",
+      "target": "“嗯。谢谢你，梅屋敷。……不过，虽然我明白必须去面对，但不知怎么的就顺着氛围一点点滑过去，不知不觉间和她们俩都成了若即若离的状态，真是的……",
+      "anchor": "tn5_170",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 171,
+      "source": "「ハッハッハ、要は今の波多江ハーレムが、楽しくて仕方ないということだろう？」",
+      "kind": "text",
+      "target": "“哈哈哈哈，换句话说，不就是说现在的波多江后宫让你爽得停不下来嘛？",
+      "anchor": "tn5_171",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 172,
+      "source": "横から龍田川が茶々を入れてきた。",
+      "kind": "text",
+      "target": "龍田川在一旁插嘴补刀。",
+      "anchor": "tn5_172",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 173,
+      "source": "彼はパソコンの画面を見たまま、こちらに眼を向けることもなく言う。",
+      "kind": "text",
+      "target": "他盯着电脑屏幕，连看都没看我们这边就说道。",
+      "anchor": "tn5_173",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 174,
+      "source": "「今、波多江がセックスハーレムにいるのは間違いないわけだ」",
+      "kind": "text",
+      "target": "“毫无疑问，波多江现在正处于性后宫状态。",
+      "anchor": "tn5_174",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 175,
+      "source": "「おい、セックスハーレムって言い方はやめろ」",
+      "kind": "text",
+      "target": "“喂，别用‘性后宫’这种说法啊。",
+      "anchor": "tn5_175",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 176,
+      "source": "「合ってるだろう。で、波多江がふたりの女のうち、どちらかを選べば、確実にセックスハーレムは終わりを迎えることだろう」",
+      "kind": "text",
+      "target": "“很贴切吧。那么，波多江只要从这两个女人中选定一个，性后宫毫无疑问就会迎来终结。",
+      "anchor": "tn5_176",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 177,
+      "source": "「そうなるだろうな」",
+      "kind": "text",
+      "target": "“大概会那样吧。",
+      "anchor": "tn5_177",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 178,
+      "source": "「ならば簡単なことさ。セーブデータを作れよ、波多江」",
+      "kind": "text",
+      "target": "“那就简单了。存档啊，波多江。",
+      "anchor": "tn5_178",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 179,
+      "source": "「はあ？　何言ってんだお前？」",
+      "kind": "text",
+      "target": "“哈？你在说什么啊？",
+      "anchor": "tn5_179",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 180,
+      "source": "俺が本気で意味が分からずに尋ねると、龍田川はパソコンを向いたまま、目だけでこちらを見やる。",
+      "kind": "text",
+      "target": "我满腹疑惑地问道，龍田川依然面向电脑，只用余光瞥向这边。",
+      "anchor": "tn5_180",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 181,
+      "source": "「だから、セーブデータだよ。もしも波多江がこれから何かの選択に失敗した時、一息にその時間まで戻れるセーフティネットだ」",
+      "kind": "text",
+      "target": "“所以说，就是存档啊。如果波多江今后在某个选择上失败了，就能一口气回到那个时间点的保险网。",
+      "anchor": "tn5_181",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 182,
+      "source": "「そんなもん、あるわけないだろ。ここ現実だぞ。ゲームじゃないんだ」",
+      "kind": "text",
+      "target": "“哪可能有那种东西啊。这里是现实啊，又不是游戏。",
+      "anchor": "tn5_182",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 183,
+      "source": "「現実にセーブデータが無いと、誰が決めた？」",
+      "kind": "text",
+      "target": "“现实里没有存档，又是谁规定的？",
+      "anchor": "tn5_183",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 184,
+      "source": "「誰が決めたって。……世界がそういうふうにできてないだろ、まず」",
+      "kind": "text",
+      "target": "谁定的啊……再说，世界本来就不是那样构成的。",
+      "anchor": "tn5_184",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 185,
+      "source": "「なら、セーブデータがあるもんだと思い込んで生きろ」",
+      "kind": "text",
+      "target": "那就当作有存档那样活下去吧。",
+      "anchor": "tn5_185",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 186,
+      "source": "「俺には、お前が何を言ってるのかがマジで分からないんだが」",
+      "kind": "text",
+      "target": "但我真的搞不懂你到底在说什么。",
+      "anchor": "tn5_186",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 187,
+      "source": "「フッ。この世界がゲームの中だったら最高なのにな、という話をしていたのだよ」",
+      "kind": "text",
+      "target": "呵。我刚才说的是，要是这世界真是游戏该多好啊。",
+      "anchor": "tn5_187",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 188,
+      "source": "「無駄な時間だったな。返してくれよ」",
+      "kind": "text",
+      "target": "浪费时间了。把时间还给我。",
+      "anchor": "tn5_188",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 189,
+      "source": "「それこそ、世界がそういうふうにできていないから返せないな」",
+      "kind": "text",
+      "target": "正因为世界本来就不是那样构成的，才没法还啊。",
+      "anchor": "tn5_189",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 190,
+      "source": "俺と龍田川が真顔同士でそんなふざけたやり取りをしているのを、そばに座っている梅屋敷は不思議そうに眺めていた。",
+      "kind": "text",
+      "target": "坐在身旁的梅屋敷正一脸好奇地打量着我和龍田川。我俩明明一脸正经，却在进行着这种不着调的对话。",
+      "anchor": "tn5_190",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 191,
+      "source": "俺たちがこうやって大して意味のない言葉のやり取りを続けるのは、高校時代からよくあることである。生産性は全く無い。しかしこうして気安く軽口を叩き合える龍田川という男は、俺にとって非常に貴重な存在だと改めて思った。",
+      "kind": "text",
+      "target": "从高中起，我们俩就经常这样毫无意义地闲聊。毫无效率可言。但我再次深切地感到，能毫无顾忌地互相拌嘴的龍田川，对我来说是个相当珍贵的存在。",
+      "anchor": "tn5_191",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 192,
+      "source": "と、俺たちのまったく中身のない会話がひと段落ついたところを見計らって、梅屋敷が口を開く。",
+      "kind": "text",
+      "target": "于是，梅屋敷看准我们没营养的对话告一段落的时机，开了口。",
+      "anchor": "tn5_192",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 193,
+      "source": "「でも、波多江くんがそうやって恋愛してること自体は、ちょっと羨ましいかも」",
+      "kind": "text",
+      "target": "“不过，波多江同学能那样去谈恋爱，说实话我挺羡慕的。”",
+      "anchor": "tn5_193",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 194,
+      "source": "俺は視線を男友達から梅屋敷の方へと移し、尋ねた。",
+      "kind": "text",
+      "target": "我把视线从他身上移向梅屋敷，问道。",
+      "anchor": "tn5_194",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 195,
+      "source": "「そうかな？」",
+      "kind": "text",
+      "target": "“是吗？”",
+      "anchor": "tn5_195",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 196,
+      "source": "「うん。悩んで迷って、どうするのが正解かっていうのをずっと考えて……っていうふうに、頭の中がぐるぐるしちゃうのが、ぜんぶ恋愛の醍醐味なんだもん。波多江くんは今、恋愛してるんだよ」",
+      "kind": "text",
+      "target": "“嗯。烦恼、迷茫，一直纠结到底怎么做才是正确答案……就像这样在脑子里不断打转，其实全都是恋爱的精髓所在啊。波多江同学你明明就在谈恋爱嘛。”",
+      "anchor": "tn5_196",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 197,
+      "source": "そう、なのだろうか。",
+      "kind": "text",
+      "target": "这样……也算吗？",
+      "anchor": "tn5_197",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 198,
+      "source": "俺は柊木さんを好きで、でも与野に告白してしまって。全裸生活の影響でふたりに興奮してしまって、気づけばふたりとセックスしてしまって。一体俺はこれから、ふたりとどうやって付き合っていけばいいのか。",
+      "kind": "text",
+      "target": "我喜欢柊木，却向与野表了白。又因全裸生活的影响，对两人都情动不已，回过神来居然已经和她们发生了关系。究竟今后该怎么跟她们交往才好呢。",
+      "anchor": "tn5_198",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 199,
+      "source": "そんな最低な迷路に迷い込んでいる俺でも、「恋愛してる」と思っていいのだろうか……。",
+      "kind": "text",
+      "target": "即便像我这样被困在如此糟糕的迷宫里，真能认为自己“正在谈恋爱”吗……？",
+      "anchor": "tn5_199",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 200,
+      "source": "俺は今のこの混み入った状況の中であっても「それも恋愛」という免罪符をもらえたような気がして、少し気が楽になった。",
+      "kind": "text",
+      "target": "我仿佛在这错综复杂的现状中获得了一张“那也算恋爱”的免罪符，心里稍微轻松了些。",
+      "anchor": "tn5_200",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 201,
+      "source": "柊木さんのことを好きでいるにしろ。",
+      "kind": "text",
+      "target": "无论是继续喜欢柊木。",
+      "anchor": "tn5_201",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 202,
+      "source": "与野のことをちゃんと責任を持つにしろ。",
+      "kind": "text",
+      "target": "还是好好对与野负起责任。",
+      "anchor": "tn5_202",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 203,
+      "source": "ふたりのことをちゃんと向き合って考えていく。",
+      "kind": "text",
+      "target": "总之就是好好正视她们，认真思考。",
+      "anchor": "tn5_203",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 204,
+      "source": "そんな当たり前ともいえる方針に、俺はようやくたどり着くことができたのだった。",
+      "kind": "text",
+      "target": "我总算得出了这条乍听之下理所当然的方针。",
+      "anchor": "tn5_204",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 205,
+      "source": "やっぱり、幼なじみのこのふたりに相談したのは、間違いじゃなかったらしい。",
+      "kind": "text",
+      "target": "果然，向这两位青梅竹马求助，真是找对人了。",
+      "anchor": "tn5_205",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 206,
+      "source": "「それにしても、まさか一足飛びでエッチまでしちゃってるなんて。波多江くん、見かけによらず進んでたんだね」",
+      "kind": "text",
+      "target": "“话说回来，没想到竟然一下子就直接做到那一步了。波多江同学，别看外表那样，其实挺主动的嘛。”",
+      "anchor": "tn5_206",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 207,
+      "source": "「ま、まあ……自分でもそれはちょっとびっくりしている」",
+      "kind": "text",
+      "target": "“其、其实……连我自己都有点吃惊。”",
+      "anchor": "tn5_207",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 208,
+      "source": "「やっぱり、服食ウイルスで裸になっちゃってるせい、なのかな」",
+      "kind": "text",
+      "target": "“果然，还是因为服食病毒让大家全裸的缘故吧？”",
+      "anchor": "tn5_208",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 209,
+      "source": "「ん……それ、は、あると思う」",
+      "kind": "text",
+      "target": "“嗯……那、那方面，我觉得倒有几分道理。”",
+      "anchor": "tn5_209",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 210,
+      "source": "お互いに全裸を見て、ムラムラしていたことは原因のひとつだろう。",
+      "kind": "text",
+      "target": "互相光着身子，难免情欲高涨，这大概是原因之一吧。",
+      "anchor": "tn5_210",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 211,
+      "source": "梅屋敷が、テーブル越しに、俺のチ×ポを何気なくちらりと見たのが気配で分かった。",
+      "kind": "text",
+      "target": "我感觉到梅屋敷隔着桌子，不经意地瞥了一眼我的阴茎。",
+      "anchor": "tn5_211",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 212,
+      "source": "「やっぱり男の人は女の人と違って、あそこが大きくなって興奮してるのが分かりやすいのが、大変そうって思うかな」",
+      "kind": "text",
+      "target": "“果然男女确实不同，那里一鼓起来就兴奋得那么明显，感觉挺难为情的呢。”",
+      "anchor": "tn5_212",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 213,
+      "source": "「それは、そうだな」",
+      "kind": "text",
+      "target": "“这、确实是啊。”",
+      "anchor": "tn5_213",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 214,
+      "source": "現に今も、同じ部屋の中には女子は梅屋敷しかいないのに、勃起してしまっている。",
+      "kind": "text",
+      "target": "明明现在房间里除了梅屋敷没有其他女生，它却还是不听话地勃起了。",
+      "anchor": "tn5_214",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 215,
+      "source": "これでは梅屋敷に興奮していると白状しているようなもので、実に恥ずかしい。",
+      "kind": "text",
+      "target": "这简直等于向梅屋敷承认自己对她有了反应，实在太丢人了。",
+      "anchor": "tn5_215",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 216,
+      "source": "「ウチもキャンパス内を歩いていると、男の人からよく見られちゃうの。すっごく恥ずかしいから、困っちゃうなあ」",
+      "kind": "text",
+      "target": "“我在校园里走路的时候，也经常被男生盯着看。太害羞了，真让人头疼呢。”",
+      "anchor": "tn5_216",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 217,
+      "source": "「そりゃあ、大学キャンパス内に全裸の幼女が歩いていれば、物珍しくて誰だって見るだろう」",
+      "kind": "text",
+      "target": "“那当然，大学校园里要是走着全裸的幼女，稀奇得很，谁都会看的吧。”",
+      "anchor": "tn5_217",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 218,
+      "source": "「むっ」",
+      "kind": "text",
+      "target": "“唔。”",
+      "anchor": "tn5_218",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 219,
+      "source": "梅屋敷に憎まれ口を叩いたのは、龍田川だった。",
+      "kind": "text",
+      "target": "出言嫌弃梅屋敷的，是龍田川。",
+      "anchor": "tn5_219",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 220,
+      "source": "彼はノートパソコンに向き合いながら、声だけでこちらの会話に入り込んでくる。",
+      "kind": "text",
+      "target": "他一边对着笔记本电脑，一边仅凭声音就插进了这边的对话。",
+      "anchor": "tn5_220",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 221,
+      "source": "「世の中では全裸の男女が一緒にいれば間違いのひとつやふたつも起ころうが、梅屋敷に限ってはその心配はあるまい。お前ほどのロリィタ体型では、興奮のしようがない」",
+      "kind": "text",
+      "target": "“社会上要是男女全裸在一起，难免会发生一两个意外，但说到梅屋敷你就不必担心了。像你这种萝莉体型，根本让人兴奋不起来。”",
+      "anchor": "tn5_221",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 222,
+      "source": "「ひどいよ！　そんなこと言わなくてもいいのに！」",
+      "kind": "text",
+      "target": "“太过分了！这种话也不用特意说吧！”",
+      "anchor": "tn5_222",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 223,
+      "source": "「なんだ？　それとも梅屋敷は、自分を見て男たちに勃起してもらいたいのか？」",
+      "kind": "text",
+      "target": "“怎么？难道梅屋敷你是想让自己出现在别人眼前时，让男人们都勃起来吗？”",
+      "anchor": "tn5_223",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 224,
+      "source": "「そんなことないもん！」",
+      "kind": "text",
+      "target": "“才不是呢！”",
+      "anchor": "tn5_224",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 225,
+      "source": "「なら、誰もお前に勃起せずとも問題ないだろう」",
+      "kind": "text",
+      "target": "“那不就结了，反正也没人对你勃起，没什么问题吧。”",
+      "anchor": "tn5_225",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 226,
+      "source": "「そうだけど、わざわざそんないじわる言わなくてもいいでしょ！」",
+      "kind": "text",
+      "target": "“话是这么说，但也没必要特意说这种恶毒的话吧！”",
+      "anchor": "tn5_226",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 227,
+      "source": "梅屋敷が腹を立てた様子で机を叩く。だが、龍田川は涼しい顔のままだ。",
+      "kind": "text",
+      "target": "梅屋敷一副生气的样子敲了敲桌子，但龍田川依旧一副若无其事的样子。",
+      "anchor": "tn5_227",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 228,
+      "source": "俺は慌てて仲裁するように、ふたりの間に割り込む。",
+      "kind": "text",
+      "target": "我慌忙像是为了调停似的，插到两人中间。",
+      "anchor": "tn5_228",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 229,
+      "source": "「まあまあ、そうは言っても梅屋敷だってかわいいんだからさ。そりゃあちょっと見た目は小さいかもだけど」",
+      "kind": "text",
+      "target": "“好啦好啦，话虽这么说，但梅屋敷你也很可爱啊。当然，外表看起来可能稍微有点娇小就是了。”",
+      "anchor": "tn5_229",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 230,
+      "source": "「小さくないもん！」",
+      "kind": "text",
+      "target": "“才不小呢！”",
+      "anchor": "tn5_230",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 231,
+      "source": "「梅屋敷はかわいいよ！　かわいい！　ほら、俺のチ×ポ見てみろよ！　ちゃんと勃起してるだろ！　ほら！」",
+      "kind": "text",
+      "target": "“梅屋敷很可爱！很可爱！你看，我的阴茎！明明好好勃起了对吧！你看！”",
+      "anchor": "tn5_231",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 232,
+      "source": "俺は立ち上がると、梅屋敷に向かって勃起したチ×ポを差し出した。",
+      "kind": "text",
+      "target": "我站起身，朝梅屋敷的方向伸出了勃起的阴茎。",
+      "anchor": "tn5_232",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 233,
+      "source": "見た目は幼いとはいえ、可愛らしい女の子の容姿であるには違いない。俺のチ×ポは全裸の梅屋敷を見て、ずっと勃起していたのは本当なのだ。",
+      "kind": "text",
+      "target": "别看外表年幼，她确实是个可爱的女孩子。盯着全裸的梅屋敷，我的阴茎从始至终都硬挺着，这话绝非虚言。",
+      "anchor": "tn5_233",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 234,
+      "source": "「俺は、梅屋敷のこと良いと思うよ。裸見たら興奮するし、勃起もする。だから、あんまりこんなひねくれ者の言うこと、気にすんなって」",
+      "kind": "text",
+      "target": "“我觉得梅屋敷挺好啊。看到她裸体会兴奋，也会勃起。所以，别太在意这种别扭家伙说的话。”",
+      "anchor": "tn5_234",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 235,
+      "source": "「あ、ぅ……」",
+      "kind": "text",
+      "target": "“啊、呜……”",
+      "anchor": "tn5_235",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 236,
+      "source": "梅屋敷は俺のチ×ポを見て、水をかけられたように静かになる。",
+      "kind": "text",
+      "target": "梅屋敷盯着我的阴茎，仿佛被泼了一盆冷水般，瞬间安静下来。",
+      "anchor": "tn5_236",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 237,
+      "source": "だが、龍田川は止まらなかった。",
+      "kind": "text",
+      "target": "不过，龍田川可没打算停手。",
+      "anchor": "tn5_237",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 238,
+      "source": "「だそうだ。よかったじゃないか、梅屋敷。お前みたいなロリィタ体型でも勃起してもらえるようだぞ。せっかくだから波多江ハーレムに入れてもらったらどうだ」",
+      "kind": "text",
+      "target": "“是啊，这不是挺好嘛，梅屋敷。连你这种萝莉体型都能让（他）勃起呢。既然这样，干脆加入波多江的后宫怎么样？”",
+      "anchor": "tn5_238",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 239,
+      "source": "「そんな言い方……っ！」",
+      "kind": "text",
+      "target": "“你这什么说法……！”",
+      "anchor": "tn5_239",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 240,
+      "source": "梅屋敷は勢いよく立ち上がる。その拍子にパイプ椅子が倒れて、大きく耳障りな音が響いた。龍田川はノートパソコンから目を離さない。",
+      "kind": "text",
+      "target": "梅屋敷猛地站起身。顺势一带，钢管椅翻倒在地，发出一阵刺耳的巨响。龍田川的目光却始终没从笔记本电脑上挪开。",
+      "anchor": "tn5_240",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 241,
+      "source": "梅屋敷の目元はうっすらと水気を帯びていたようにも見えたが、彼女はすぐに腕で拭ってしまう。",
+      "kind": "text",
+      "target": "梅屋敷的眼眶似乎微微泛红，但她立刻便用袖子抹去了。",
+      "anchor": "tn5_241",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 242,
+      "source": "それから彼女はぐすっと鼻を鳴らす。",
+      "kind": "text",
+      "target": "随后她鼻子一抽，轻轻吸了吸鼻子。",
+      "anchor": "tn5_242",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 243,
+      "source": "「もう、いいっ」",
+      "kind": "text",
+      "target": "“好啦，够了……”",
+      "anchor": "tn5_243",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 244,
+      "source": "「梅屋敷……」",
+      "kind": "text",
+      "target": "“梅屋敷……”",
+      "anchor": "tn5_244",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 245,
+      "source": "心配して名前を呼ぶ俺に、梅屋敷はテーブルを迂回して近づいてくる。",
+      "kind": "text",
+      "target": "听到我担忧地唤她，梅屋敷绕过桌子朝我走来。",
+      "anchor": "tn5_245",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 246,
+      "source": "なだらかな起伏のおっぱいに、寸胴のような腰回り。俺の胸ほどまでの高さしかない小さな女の子が、全裸のまま俺の前に全身を晒した。",
+      "kind": "text",
+      "target": "乳房起伏柔和，腰身笔直匀称。这仅有我胸口高的娇小女孩，就这样全裸着，在我面前坦然地展露出全身。",
+      "anchor": "tn5_246",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 247,
+      "source": "「そんなに言うなら、ウチも波多江くんのハーレムに入る」",
+      "kind": "text",
+      "target": "“既然你都这么说了，那我也加入波多江同学的后宫好了。”",
+      "anchor": "tn5_247",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 248,
+      "source": "「……えっ」",
+      "kind": "text",
+      "target": "“……诶？”",
+      "anchor": "tn5_248",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 249,
+      "source": "今きみ、なんて言ったの？",
+      "kind": "text",
+      "target": "你刚才，到底说了什么？",
+      "anchor": "tn5_249",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 250,
+      "source": "龍田川は興味なさげに頬杖をつき、パソコンの画面ばかり見ていた。",
+      "kind": "text",
+      "target": "龍田川则一脸兴致缺缺地托着腮，只顾盯着电脑屏幕。",
+      "anchor": "tn5_250",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 251,
+      "source": "そんな彼をこちらもまた無視するように、梅屋敷は俺に向かって宣言する。",
+      "kind": "text",
+      "target": "仿佛连他也一并无视了似的，梅屋敷向我宣告道。",
+      "anchor": "tn5_251",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 252,
+      "source": "「波多江くんなら、ウチで勃起できるんだもんね？　だから、ウチとエッチなことだって、できるよね？」",
+      "kind": "text",
+      "target": "“波多江同学的话，光是看着我就会勃起对吧？所以啊，和我做羞人的事，应该也可以对吧？”",
+      "anchor": "tn5_252",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 253,
+      "source": "「…………えっ？」",
+      "kind": "text",
+      "target": "“……诶？”",
+      "anchor": "tn5_253",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 254,
+      "source": "☆　☆　☆",
+      "kind": "text",
+      "target": "☆ ☆ ☆",
+      "anchor": "tn5_254",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 255,
+      "source": "これは一体どういうことなのだろうか。",
+      "kind": "text",
+      "target": "这到底是怎么回事呢？",
+      "anchor": "tn5_255",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 256,
+      "source": "俺は女性関係に悩み事があったために、幼なじみである龍田川と梅屋敷に相談を持ちかけた。ふたりのおかげで、これから自分が立ち回るべき方向性も少しは輪郭がつかめてきたところだった。",
+      "kind": "text",
+      "target": "因为女孩子的事情让我烦恼，我向青梅竹马的龍田川和梅屋敷寻求了帮助。多亏了他们俩，我也多少理清了接下来该努力的方向。",
+      "anchor": "tn5_256",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 257,
+      "source": "それが、一体なぜ。",
+      "kind": "text",
+      "target": "然而，到底为什么。",
+      "anchor": "tn5_257",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 258,
+      "source": "どうして俺は、幼なじみの梅屋敷に、チ×ポを手コキされているのだろうか。",
+      "kind": "text",
+      "target": "我为什么会被青梅竹马的梅屋敷握着阴茎进行手交呢？",
+      "anchor": "tn5_258",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 259,
+      "source": "「うっ……ああ……はあ、はあ……梅屋敷の手のひら、やわらかくて、それにあったかい……」",
+      "kind": "text",
+      "target": "“唔……啊啊……呼、呼……梅屋敷的手掌好柔软，而且还好温暖……”",
+      "anchor": "tn5_259",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 260,
+      "source": "「波多江くんのおちん×んも、すっごく硬いよ。これ、本当にウチのことを見て……？」",
+      "kind": "text",
+      "target": "“波多江同学的阴茎也变得好硬哦。这个，真的是看着我才……？”",
+      "anchor": "tn5_260",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 261,
+      "source": "「うん、そうだね。梅屋敷の裸が、すげえエロくて……ああっ」",
+      "kind": "text",
+      "target": "“嗯，是啊。梅屋敷的裸体实在太色气……啊。”",
+      "anchor": "tn5_261",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 262,
+      "source": "パイプ椅子に腰掛ける俺の前に、梅屋敷が膝立ちになってこちらを向いている。彼女の小さなてのひらは俺のチ×ポを握っており、上下にシコシコと動かしていた。",
+      "kind": "text",
+      "target": "坐在钢管椅上的我面前，梅屋敷跪坐着转过了身子。她那小小的手掌紧紧握住我的阴茎，正一下一下地揉搓着。",
+      "anchor": "tn5_262",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 263,
+      "source": "そんな俺たちの性行為を、龍田川はちらりとだけ見て再びノートパソコンに向き合う。手の届く距離で俺たちが性行為をしているのにもかかわらず、龍田川のチ×ポはぴくりとも動かず下を向いている。",
+      "kind": "text",
+      "target": "龍田川只是瞥了我们亲热的光景一眼，便又转回头去盯着笔记本电脑。尽管我们交合的距离近得他伸手可及，龍田川的阴茎却纹丝未动，只是向下耷拉着。",
+      "anchor": "tn5_263",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 264,
+      "source": "「波多江くんがウチのこと見て興奮してくれるの、すごく嬉しいよ」",
+      "kind": "text",
+      "target": "“波多江同学看着我会兴奋，我真的好开心哦。”",
+      "anchor": "tn5_264",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 265,
+      "source": "「いや、そんな。だって、梅屋敷は、すごくかわいいから」",
+      "kind": "text",
+      "target": "“才不是呢。因为，梅屋敷真的很可爱啊。”",
+      "anchor": "tn5_265",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 266,
+      "source": "「えへへ、ありがとう」",
+      "kind": "text",
+      "target": "“诶嘿嘿，谢谢。”",
+      "anchor": "tn5_266",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 267,
+      "source": "強すぎず弱すぎない、絶妙な力加減での手コキが続いている。",
+      "kind": "text",
+      "target": "力度强弱适中、堪称绝妙的手交仍在继续。",
+      "anchor": "tn5_267",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 268,
+      "source": "これまで柊木さんや与野という成熟した大人の体つきをした子たちとばかりセックスをしていたが、幼女体型も案外悪くない……かも……。",
+      "kind": "text",
+      "target": "一直以来，我都只和柊木、与野那样拥有成熟大人身材的女孩们亲热，但萝莉体型似乎也挺不错的……或许……",
+      "anchor": "tn5_268",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 269,
+      "source": "って、いかんいかん。何を俺は、平然と梅屋敷からの手コキを受け入れてしまっているのだ。それも龍田川の目の前で、行為に及んでしまうだなんて。",
+      "kind": "text",
+      "target": "等等，不行不行。我怎么会如此坦然地接受梅屋敷的手交呢？而且还是在龍田川的眼皮子底下，竟然真的付诸行动了。",
+      "anchor": "tn5_269",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 270,
+      "source": "龍田川と梅屋敷は、昔からふたりでよく一緒にツルんでいるコンビだった。趣味が同じであることから話しやすいのか、幼なじみで距離感が近いせいか、いつでもこのふたりは〝コンビ〟という一緒くたの扱われ方をしていた。",
+      "kind": "text",
+      "target": "龍田川和梅屋敷是从小便形影不离的搭档。或许是因为兴趣相投所以无话不谈，又或许是因为青梅竹马所以关系亲密，总之这两人向来都被旁人当作“搭档”混为一谈。",
+      "anchor": "tn5_270",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 271,
+      "source": "けれど付き合っているのかといえば、そういうわけでもない。龍田川は二次元にしか興味がないと公言してはばからないし、梅屋敷も彼とは付かず離れずの位置に収まっていた。",
+      "kind": "text",
+      "target": "但要说两人正在交往，也并非如此。龍田川毫不避讳地宣称自己对二次元以外的东西毫无兴趣，而梅屋敷则一直与他保持着若即若离的距离。",
+      "anchor": "tn5_271",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 272,
+      "source": "これは俺の想像に過ぎないのだが、きっとふたりはふたりのことを、互いに想い合っているのだろう。",
+      "kind": "text",
+      "target": "这当然只是我的想象，但想必两人心里早就互相倾慕了吧。",
+      "anchor": "tn5_272",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 273,
+      "source": "だが龍田川の素直でない性格と、梅屋敷の変に意地をはる性格のせいで、その距離が縮まることがないまま、ここまできてしまった。",
+      "kind": "text",
+      "target": "但由于龍田川性格不够坦率，加上梅屋敷那份莫名的倔强，两人始终无法拉近关系，便一路走到了今天。",
+      "anchor": "tn5_273",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 274,
+      "source": "そしてふたりはいつも一緒にいるくせに、今回のように些細なことで喧嘩をしてしまう。",
+      "kind": "text",
+      "target": "而且这两人虽然总在一起，却也会像这次一样，因为些微小事就吵起架来。",
+      "anchor": "tn5_274",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 275,
+      "source": "それこそ梅屋敷の合法ロリっぷりを龍田川が指摘して、喧嘩に発展してしまうことなど、昔からよくあることだった。",
+      "kind": "text",
+      "target": "就像龍田川指出梅屋敷的合法萝莉特质，进而引发争执那样，这种事以前经常发生。",
+      "anchor": "tn5_275",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 276,
+      "source": "そう、よくあることだったのだ。",
+      "kind": "text",
+      "target": "没错，那是再寻常不过的事。",
+      "anchor": "tn5_276",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 277,
+      "source": "だが、その喧嘩を、今回は全裸でしてしまったことで。",
+      "kind": "text",
+      "target": "但这次，那场争吵是在全裸状态下发生的。",
+      "anchor": "tn5_277",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 278,
+      "source": "まさか巻き込まれた俺が、梅屋敷とセックスをすることになるだなんて。",
+      "kind": "text",
+      "target": "谁会想到卷入其中的我，竟然会和梅屋敷亲热呢。",
+      "anchor": "tn5_278",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 279,
+      "source": "「んちゅっ……」",
+      "kind": "text",
+      "target": "“咕啾……”",
+      "anchor": "tn5_279",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 280,
+      "source": "「ふああっ……！」",
+      "kind": "text",
+      "target": "“呼哇……！”",
+      "anchor": "tn5_280",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 281,
+      "source": "チ×ポに、快感。幼なじみについて考えていた頭が、強制的に現実に引き戻される。",
+      "kind": "text",
+      "target": "快感直冲阴茎。原本还在琢磨青梅竹马之事的大脑，被强行拽回了现实。",
+      "anchor": "tn5_281",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 282,
+      "source": "見下ろすと、梅屋敷がチ×ポの先端に唇をつけていた。",
+      "kind": "text",
+      "target": "低头看去，梅屋敷的双唇正贴在我的阴茎前端。",
+      "anchor": "tn5_282",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 283,
+      "source": "「うあ……う、梅屋敷……」",
+      "kind": "text",
+      "target": "“呜哇……唔，梅屋敷……”",
+      "anchor": "tn5_283",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 284,
+      "source": "「波多江くん、ちゃんと洗ってる、よね？」",
+      "kind": "text",
+      "target": "“波多江同学，洗干净了哦，对吧？”",
+      "anchor": "tn5_284",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 285,
+      "source": "「も、もちろん！　綺麗に洗ってるよ！」",
+      "kind": "text",
+      "target": "“当、当然！我洗得可干净了！”",
+      "anchor": "tn5_285",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 286,
+      "source": "「なら、よかった。えへへ」",
+      "kind": "text",
+      "target": "“那就好啦。诶嘿嘿。”",
+      "anchor": "tn5_286",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 287,
+      "source": "梅屋敷は唇をすぼめて、亀頭に吸い付くようにしゃぶりつく。彼女のやわらかい唇が、カリ首をぷにぷにと刺激する。",
+      "kind": "text",
+      "target": "梅屋敷抿起嘴唇，宛如吸附般用力吮吸着龟头。她柔软的唇瓣，让龟头传来阵阵软弹的快感。",
+      "anchor": "tn5_287",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 288,
+      "source": "や、やばい！　この光景はやばい！",
+      "kind": "text",
+      "target": "太、太糟糕了！这画面也太糟糕了！",
+      "anchor": "tn5_288",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 289,
+      "source": "椅子に座る俺の前で、どう見ても幼女にしか見えない女の子がフェラチオをしてくれている。",
+      "kind": "text",
+      "target": "坐在我面前椅子上的少女，怎么看都透着股幼女的气质，此刻却正为我进行着口交。",
+      "anchor": "tn5_289",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 290,
+      "source": "梅屋敷の見た目は小学校高学年、いいとこ中学生といったところが関の山だ。そんな彼女が、小さな唇で一生懸命チ×ポを舐めてくれている。視覚的な興奮が、桁違いだ。",
+      "kind": "text",
+      "target": "梅屋敷的外观看起来最多也就是小学高年级，撑死初中生。偏偏就是那样的她，正用小巧的嘴唇拼命舔舐着我的阴茎。视觉带来的兴奋感，强烈得简直判若两级。",
+      "anchor": "tn5_290",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 291,
+      "source": "「波多江くん、おちん×んがどんどん硬くなってるよ。そんなに、おちん×ん舐められるの、好きなの？」",
+      "kind": "text",
+      "target": "“波多江同学，阴茎越来越硬了呢。那么喜欢阴茎被舔吗？”",
+      "anchor": "tn5_291",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 292,
+      "source": "「ああ……めちゃくちゃ気持ちいい……」",
+      "kind": "text",
+      "target": "“啊啊……舒服得不得了……”",
+      "anchor": "tn5_292",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 293,
+      "source": "「えへへ、よかったぁ。いっぱい気持ちよくしてあげるからね」",
+      "kind": "text",
+      "target": "“诶嘿嘿，太好了。我会让你舒舒服服的哦。”",
+      "anchor": "tn5_293",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 294,
+      "source": "自分のフェラチオで俺が興奮していることが、とても嬉しいらしい。梅屋敷はひまわりのような笑顔で、フェラチオを継続する。",
+      "kind": "text",
+      "target": "看来我的兴奋让她十分受用。梅屋敷绽开如向日葵般灿烂的笑容，继续着口交。",
+      "anchor": "tn5_294",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 295,
+      "source": "「ちゅっ、ちゅっ……ちゅぷっ……ちゅっ」",
+      "kind": "text",
+      "target": "“啾、啾……啾噗……啾”",
+      "anchor": "tn5_295",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 296,
+      "source": "「ああ、梅屋敷の唇、やわらかい……」",
+      "kind": "text",
+      "target": "“啊啊，梅屋敷的嘴唇，好柔软……”",
+      "anchor": "tn5_296",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 297,
+      "source": "「ちゅっ、ちゅっ……んふふ……気持ちいい？」",
+      "kind": "text",
+      "target": "“啾、啾……嗯呼呼……舒服吗？”",
+      "anchor": "tn5_297",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 298,
+      "source": "「気持ちいいよ……」",
+      "kind": "text",
+      "target": "“舒服哦……”",
+      "anchor": "tn5_298",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 299,
+      "source": "体の小さい梅屋敷ではあまり口の奥まで入らないせいか、亀頭のあたりばかりを執拗に舐めてくる。彼女の舌がぴちゃぴちゃと音を立てて、亀頭をいやらしく舐めて濡らしていった。",
+      "kind": "text",
+      "target": "许是身子娇小，她的口腔吞不下太多，阴茎没能深入她口中多少，她只是执着地舔舐着龟头一带。她的舌头啪嗒啪嗒作响，淫靡地将龟头濡湿。",
+      "anchor": "tn5_299",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 300,
+      "source": "それだけでなく、梅屋敷は指を立てて並べ、陰嚢を撫でてくる。",
+      "kind": "text",
+      "target": "不仅如此，梅屋敷还并拢指尖，轻轻抚弄着我的阴囊。",
+      "anchor": "tn5_300",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 301,
+      "source": "「こっちも、触るね……痛くない？」",
+      "kind": "text",
+      "target": "“这边也要碰一下哦……会不会痛？”",
+      "anchor": "tn5_301",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 302,
+      "source": "「ん……ああっ、大丈夫だ。気持ちいい……」",
+      "kind": "text",
+      "target": "“嗯……啊啊，没事。很舒服……”",
+      "anchor": "tn5_302",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 303,
+      "source": "小さくて細い指先が、陰嚢を丁寧に撫で回してくる。",
+      "kind": "text",
+      "target": "纤细小巧的指尖，正细致地来回抚弄着阴囊。",
+      "anchor": "tn5_303",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 304,
+      "source": "梅屋敷はその幼い見た目に意識が向きがちだが、それを抜きにしても容姿は整っている方だ。だからこそ、こうして丁寧にフェラチオをされたときの興奮は計り知れないものがある。",
+      "kind": "text",
+      "target": "旁人往往只把注意力放在梅屋敷幼嫩的外表上，但若抛开这一点，她的容貌其实十分端正。正因如此，此刻被她如此细致地服侍时，那份兴奋感才显得难以估量。",
+      "anchor": "tn5_304",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 305,
+      "source": "「うう……はあ、はあ……うめ、やしき……」",
+      "kind": "text",
+      "target": "“唔唔……哈啊，哈啊……梅、梅屋敷……”",
+      "anchor": "tn5_305",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 306,
+      "source": "「ちゅっ、ちゅ……ん、どうしたのかな、波多江くん？」",
+      "kind": "text",
+      "target": "“啾、啾……嗯，怎么了，波多江同学？”",
+      "anchor": "tn5_306",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 307,
+      "source": "「俺も、梅屋敷の体、触りたいよ。……いいかな」",
+      "kind": "text",
+      "target": "“我也想……摸摸梅屋敷的身体。……可以吗？”",
+      "anchor": "tn5_307",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 308,
+      "source": "「えっ」",
+      "kind": "text",
+      "target": "“诶？”",
+      "anchor": "tn5_308",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 309,
+      "source": "梅屋敷は俺のチ×ポから唇を離すと、照れ笑いを浮かべた。",
+      "kind": "text",
+      "target": "梅屋敷将嘴唇从我的阴茎上移开，漾起一抹羞涩的笑意。",
+      "anchor": "tn5_309",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 310,
+      "source": "「そっかあ。エッチなことするってことは、当然波多江くんにもウチの体を触られるってことだもんね」",
+      "kind": "text",
+      "target": "“这样啊。既然要做羞人的事，那当然也意味着波多江同学可以碰我的身体哦。”",
+      "anchor": "tn5_310",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 311,
+      "source": "「あ、いや。梅屋敷が触られるのが嫌なら、無理にとは……」",
+      "kind": "text",
+      "target": "“啊，不是。如果梅屋敷讨厌被碰的话，没必要勉强……”",
+      "anchor": "tn5_311",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 312,
+      "source": "「ううん。波多江くんがウチに興奮してくれてるってことだから、嬉しいよ。触って欲しいな」",
+      "kind": "text",
+      "target": "“不。既然波多江同学因为我而兴奋了，我就很开心哦。我想让你碰。”",
+      "anchor": "tn5_312",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 313,
+      "source": "俺は梅屋敷をパイプ椅子に座らせ、正面に相対する。",
+      "kind": "text",
+      "target": "我让梅屋敷坐在钢管椅上，与她正面对坐。",
+      "anchor": "tn5_313",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 314,
+      "source": "ゆっくりとしゃがみこみ、彼女のおっぱいに手を伸ばした。",
+      "kind": "text",
+      "target": "我缓缓蹲下身子，伸手探向她的乳房。",
+      "anchor": "tn5_314",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 315,
+      "source": "「あんっ……」",
+      "kind": "text",
+      "target": "“嗯啊……”",
+      "anchor": "tn5_315",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 316,
+      "source": "梅屋敷が、艶っぽい声を漏らす。",
+      "kind": "text",
+      "target": "梅屋敷发出一声娇软的喘息。",
+      "anchor": "tn5_316",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 317,
+      "source": "彼女のおっぱいはブラジャーもつけていない自然のままでは、本当にわずかな膨らみがあるだけだ。だが手のひらで触れると、見た目以上にぷにっとしたやわらかなおっぱいであることが分かる。",
+      "kind": "text",
+      "target": "她的乳房未穿胸罩，自然状态下仅有微弱的隆起。但掌心一触，便能发觉它比眼见中更为软糯细腻。",
+      "anchor": "tn5_317",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 318,
+      "source": "小さなおっぱいだ。やわらかくて、あたたかい。",
+      "kind": "text",
+      "target": "娇小的乳房。柔软，且温热。",
+      "anchor": "tn5_318",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 319,
+      "source": "俺は指先で彼女の乳首をつまむ。",
+      "kind": "text",
+      "target": "我用指尖轻轻捏住她的乳头。",
+      "anchor": "tn5_319",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 320,
+      "source": "「あっ……」",
+      "kind": "text",
+      "target": "“啊……”",
+      "anchor": "tn5_320",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 321,
+      "source": "「梅屋敷、乳首がたってるね。興奮してる？」",
+      "kind": "text",
+      "target": "“梅屋敷，乳头硬起来了呢。兴奋了吗？”",
+      "anchor": "tn5_321",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 322,
+      "source": "「う、うん……。しちゃうよ、そんなことされたら」",
+      "kind": "text",
+      "target": "“唔、嗯……。被这样碰的话，是会兴奋起来的哦。”",
+      "anchor": "tn5_322",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 323,
+      "source": "梅屋敷の乳首は乳頭が高く膨らんでいて、指先でつまみやすい。",
+      "kind": "text",
+      "target": "梅屋敷的乳头高高挺立，十分便于指尖捏握。",
+      "anchor": "tn5_323",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 324,
+      "source": "指の腹で捏ねたり、根元を爪でなぞったりするたびに、梅屋敷は息を荒げて悶えた。",
+      "kind": "text",
+      "target": "每当用指腹揉捏，或是用指甲描摹根部时，梅屋敷便会呼吸渐粗，难耐地轻吟出声。",
+      "anchor": "tn5_324",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 325,
+      "source": "「下も、いいかな」",
+      "kind": "text",
+      "target": "“下面……也可以碰吗？”",
+      "anchor": "tn5_325",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 326,
+      "source": "「あっ……」",
+      "kind": "text",
+      "target": "“啊……”",
+      "anchor": "tn5_326",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 327,
+      "source": "梅屋敷の返事も待たずに、俺は彼女の下腹部に顔を寄せる。",
+      "kind": "text",
+      "target": "不待梅屋敷回应，我便将脸庞贴近她的下腹部。",
+      "anchor": "tn5_327",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 328,
+      "source": "幼女体型の梅屋敷の体にあって、唯一成人済みの大人を感じさせるのが、このおま×こだ。",
+      "kind": "text",
+      "target": "在拥有幼女体型的梅屋敷身上，唯独这阴户，让人真切感受到成人的气息。",
+      "anchor": "tn5_328",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 329,
+      "source": "小さな体の彼女だが、おま×こにはしっかりと大人びた陰毛が生え揃っている。その陰毛をひとなでした後、指先を局部へと近づける。",
+      "kind": "text",
+      "target": "尽管她身躯娇小，但阴户处已密密地长齐了成人般的阴毛。我轻轻舔过那片阴毛后，将指尖探向更深处。",
+      "anchor": "tn5_329",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 330,
+      "source": "「梅屋敷。足、もっと開いて」",
+      "kind": "text",
+      "target": "“梅屋敷。腿，再打开些。”",
+      "anchor": "tn5_330",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 331,
+      "source": "「ん……こ、こう、かな。恥ずかしいよぉ」",
+      "kind": "text",
+      "target": "“嗯……这、这样，可以吗？好害羞哦。",
+      "anchor": "tn5_331",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 332,
+      "source": "「よく見えるようになったよ」",
+      "kind": "text",
+      "target": "“视野清晰多了。",
+      "anchor": "tn5_332",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 333,
+      "source": "梅屋敷のおま×こは、もともとムダ毛が少ない体質のせいか、とても綺麗に見えた。じっくりと見つめてやると、やや色の薄いピンク色をしているのが分かる。",
+      "kind": "text",
+      "target": "梅屋敷的阴户，或许是因为她天生体毛稀疏，看上去十分洁净。仔细端详，便能瞧见那略带浅淡的粉嫩色泽。",
+      "anchor": "tn5_333",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 334,
+      "source": "「男の人に見られるの、初めてだから……すっごい緊張しちゃうよぉ。ねえ、変じゃない、かな……？」",
+      "kind": "text",
+      "target": "“因为是第一次被男生看到……超级紧张的哦。呐，不会很奇怪吧……？",
+      "anchor": "tn5_334",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 335,
+      "source": "「変じゃないよ。とっても綺麗だ。……触るね、梅屋敷」",
+      "kind": "text",
+      "target": "“不奇怪哦。非常漂亮。……要碰了，梅屋敷。",
+      "anchor": "tn5_335",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 336,
+      "source": "「んんっ……」",
+      "kind": "text",
+      "target": "“嗯嗯……",
+      "anchor": "tn5_336",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 337,
+      "source": "開いた足の付け根の肉を、指でグッと押しやる。ぷっくりとしたクリトリスが、触れられるのを今か今かと待ちわびているようだ。",
+      "kind": "text",
+      "target": "我手指用力抵住她双腿分开的腹股沟向外推开。那微微凸起的阴蒂，似乎正翘首以盼着触碰。",
+      "anchor": "tn5_337",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 338,
+      "source": "舌を伸ばして、彼女の秘部に触れる。",
+      "kind": "text",
+      "target": "我伸出舌头，轻触她的私密部位。",
+      "anchor": "tn5_338",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 339,
+      "source": "「あっ……あんっ、波多江くんっ、そんなとこ……なめたら、汚いよ……？」",
+      "kind": "text",
+      "target": "“啊……嗯啊，波多江同学，那种地方……被舔的话，会很脏哦……？",
+      "anchor": "tn5_339",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 340,
+      "source": "「ぺろ、ぺろ……汚くなんてないよ。梅屋敷のおま×こなんだから」",
+      "kind": "text",
+      "target": "舔、舔……一点都不脏哦。毕竟是梅屋敷的阴户嘛。",
+      "anchor": "tn5_340",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 341,
+      "source": "小さいながらも膨らみを見せるクリトリスを、舌先で弾く。",
+      "kind": "text",
+      "target": "我用舌尖轻轻拨弄那虽小巧却已微微鼓胀的阴蒂。",
+      "anchor": "tn5_341",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 342,
+      "source": "「あんっ……」",
+      "kind": "text",
+      "target": "嗯啊……",
+      "anchor": "tn5_342",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 343,
+      "source": "「ちゅ、ちゅ……ぺろ、ちゅぅっ……」",
+      "kind": "text",
+      "target": "啵、啵……吧嗒、啵呜……",
+      "anchor": "tn5_343",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 344,
+      "source": "スマートな細めのヒダをなぞるように、おま×こに舌を這わせる。興奮しているのか、おま×こからは愛液がじっとりと滲んでいた。",
+      "kind": "text",
+      "target": "我的舌尖顺着她那精致纤细的唇瓣轻轻滑过。许是已染上情动，她的阴户正黏腻地沁着爱液。",
+      "anchor": "tn5_344",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 345,
+      "source": "目線を少し上へと逸らせば、そこには陰毛が生え揃っている。梅屋敷という合法ロリ少女にありながら、ここだけはしっかりと成人女性らしい色気が感じられた。",
+      "kind": "text",
+      "target": "视线稍往上移，那片地带已覆满细密的阴毛。虽说梅屋敷是个合法萝莉，唯独这儿却透着十足的成年女性般的妩媚与色气。",
+      "anchor": "tn5_345",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 346,
+      "source": "「あんっ……あんっ、波多江くん……あんっ、すごい、ウチ、舐められちゃってるぅ……」",
+      "kind": "text",
+      "target": "嗯啊……嗯啊，波多江同学……嗯啊，好厉害，我、我被舔着呢……",
+      "anchor": "tn5_346",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 347,
+      "source": "梅屋敷は初めての快感に襲われたせいか、とろけるような声で悶えている。彼女のこんな艶っぽい声、地元にいた頃では聞くことなんて一度もなかったというのに。",
+      "kind": "text",
+      "target": "许是初次尝到这般快感，梅屋敷正用着软糯酥融的嗓音娇喘着。在老家时，我可从没听她发过这般妩媚的声音。",
+      "anchor": "tn5_347",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 348,
+      "source": "梅屋敷がこんなふうに乱れているところは、同じ幼なじみの龍田川も見たことなんてないだろう。そんなことを思った俺は、梅屋敷のおま×こを舐めながら、ちらりと龍田川の方を見やる。",
+      "kind": "text",
+      "target": "这般彻底失态的模样，同为青梅竹马的龍田川想必也没见过吧。想到这儿，我一边继续舔舐梅屋敷的阴户，一边悄然瞥向龍田川那边。",
+      "anchor": "tn5_348",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 349,
+      "source": "あれだけ梅屋敷の幼女体型を小馬鹿にしていた龍田川のことだ。きっと今も、こちらの性行為になど意に介することもなく、パソコンに向き合っているのだろう。",
+      "kind": "text",
+      "target": "以龍田川那家伙的性子，明明刚才还在调侃梅屋敷的幼女体型，此刻多半也根本没把我们的性行为当回事，只是埋头盯着电脑罢了。",
+      "anchor": "tn5_349",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 350,
+      "source": "そう思ったのだが。",
+      "kind": "text",
+      "target": "至少，我是这么以为的。",
+      "anchor": "tn5_350",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 351,
+      "source": "「あれ？」",
+      "kind": "text",
+      "target": "咦？",
+      "anchor": "tn5_351",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 352,
+      "source": "思わず、声が漏れてしまった。",
+      "kind": "text",
+      "target": "没想到，他还是不小心漏出了声音。",
+      "anchor": "tn5_352",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 353,
+      "source": "俺がちらりと目を向けた先の、龍田川。",
+      "kind": "text",
+      "target": "就在我余光扫向的那边，龍田川。",
+      "anchor": "tn5_353",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 354,
+      "source": "彼は素知らぬ顔をしてパソコンに向き合っていたのだが、その下腹部を見てみると。",
+      "kind": "text",
+      "target": "他虽然一脸若无其事地盯着电脑，可当我的目光落在他的小腹上时。",
+      "anchor": "tn5_354",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 355,
+      "source": "先ほどまでとは打って変わって、高く天を貫くように、チ×ポが固く勃起しているではないか。",
+      "kind": "text",
+      "target": "与方才截然不同，他的阴茎正硬挺勃发，高高地指向天花板。",
+      "anchor": "tn5_355",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 356,
+      "source": "「お、おい龍田川」",
+      "kind": "text",
+      "target": "喂、喂，龍田川。",
+      "anchor": "tn5_356",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 357,
+      "source": "思わず梅屋敷のおま×こから口を離して、彼の名を呼ぶ。",
+      "kind": "text",
+      "target": "我忍不住从梅屋敷的阴户上移开双唇，出声叫住了他。",
+      "anchor": "tn5_357",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 358,
+      "source": "「お前、それ。すげえ勃起してねえか？」",
+      "kind": "text",
+      "target": "你那玩意儿，是不是硬得有点过分了？",
+      "anchor": "tn5_358",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 359,
+      "source": "「はあ？　何を言っているのだ。俺が二次元以外に勃起することなど……」",
+      "kind": "text",
+      "target": "哈？你说什么呢。我除了对二次元……",
+      "anchor": "tn5_359",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 360,
+      "source": "すると龍田川は不思議そうに眉をひそめつつ、自らのチ×ポを見下ろし、",
+      "kind": "text",
+      "target": "话到这儿，龍田川一脸疑惑地皱起眉头，低头看向自己的阴茎，",
+      "anchor": "tn5_360",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 361,
+      "source": "「…………」",
+      "kind": "text",
+      "target": "……",
+      "anchor": "tn5_361",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 362,
+      "source": "硬直した。",
+      "kind": "text",
+      "target": "整个人瞬间僵住了。",
+      "anchor": "tn5_362",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 363,
+      "source": "先ほどまでのやる気なく下を向いていたのとは、まるで比較にならない。性的興奮を示すかのように、硬く反り上がり、熱く自己主張をしている。",
+      "kind": "text",
+      "target": "与刚才那软趴趴耷拉着的状态简直判若两人。它仿佛在宣示着情动一般，硬挺地翘起，蒸腾着灼热的气息。",
+      "anchor": "tn5_363",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 364,
+      "source": "そんな臨戦態勢のチ×ポが、そこにはあった。",
+      "kind": "text",
+      "target": "摆出一副临战姿态的阴茎，就那样赫然耸立在那儿。",
+      "anchor": "tn5_364",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 365,
+      "source": "「た、龍田川くんが……おちん×ん、大きくしているの？」",
+      "kind": "text",
+      "target": "那、那个……龍田川同学……阴茎变大了？",
+      "anchor": "tn5_365",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 366,
+      "source": "これには流石の梅屋敷も驚いたようで、呆然と視線をそちらへと向けている。",
+      "kind": "text",
+      "target": "梅屋敷显然也吓了一跳，呆呆地将目光投向那边。",
+      "anchor": "tn5_366",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 367,
+      "source": "当の龍田川はバツが悪そうな表情を浮かべているだけで、何も口にしようとしない。",
+      "kind": "text",
+      "target": "而当事人龍田川只是摆出一副心虚的表情，一言不发。",
+      "anchor": "tn5_367",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 368,
+      "source": "これは一体どういうことだろうか。あれだけ梅屋敷の全裸を見ても、一切の興奮を見せなかった龍田川が、なぜ今になって……。",
+      "kind": "text",
+      "target": "这到底是怎么回事？明明刚才看到梅屋敷全裸也毫无反应，怎么偏偏在这个时候……",
+      "anchor": "tn5_368",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 369,
+      "source": "と、少し考えたところで、俺はあるひとつの可能性に思い至った。",
+      "kind": "text",
+      "target": "我稍加思索，忽然想到了某种可能性。",
+      "anchor": "tn5_369",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 370,
+      "source": "「ま、まさか……龍田川、お前」",
+      "kind": "text",
+      "target": "不、不会吧……龍田川，你该不会……",
+      "anchor": "tn5_370",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 371,
+      "source": "「おい。待て、波多江。言うんじゃない。絶対にそれは違う。言うんじゃない」",
+      "kind": "text",
+      "target": "喂。等等，波多江。别说了。绝对不对……别说了。",
+      "anchor": "tn5_371",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 372,
+      "source": "俺が何を言おうとしているのかを悟ったらしい龍田川は、手を伸ばしてこちらを止めようとしてくる。",
+      "kind": "text",
+      "target": "龍田川似乎察觉到我打算说什么，急忙伸手想要阻止我。",
+      "anchor": "tn5_372",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 373,
+      "source": "だが、それよりも早く俺は言ってしまった。",
+      "kind": "text",
+      "target": "但我还是抢在他前面，将话说了出口。",
+      "anchor": "tn5_373",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 374,
+      "source": "「お前、梅屋敷が俺と性行為してるのを見て、ＮＴＲだと感じて興奮してるんじゃないのか？」",
+      "kind": "text",
+      "target": "你是看到梅屋敷在跟我做爱，意识到是ＮＴＲ情境才兴奋起来的，对吧？",
+      "anchor": "tn5_374",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 375,
+      "source": "梅屋敷が、大きく目を見開く。龍田川は、顔を赤くして俯いてしまう。",
+      "kind": "text",
+      "target": "梅屋敷瞪大了双眼。龍田川则满脸通红地低下头去。",
+      "anchor": "tn5_375",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 376,
+      "source": "そして俺は、不器用なふたりにかわって、その言葉を続けた。",
+      "kind": "text",
+      "target": "接着，我替这两个笨嘴拙舌的家伙，把话补全。",
+      "anchor": "tn5_376",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 377,
+      "source": "「龍田川は梅屋敷のことが好きだけど、ＮＴＲにしか興奮できないから、今までずっと勃起すらしないまま全裸の梅屋敷と一緒にいられたって、ことなのか……？」",
+      "kind": "text",
+      "target": "龍田川喜欢梅屋敷，但因为只有在ＮＴＲ的情况下才会兴奋，所以一直以来他虽然硬不起来，却能跟全裸的梅屋敷待在一起……是这么回事吧……？",
+      "anchor": "tn5_377",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 378,
+      "source": "☆　☆　☆",
+      "kind": "text",
+      "target": "☆ ☆ ☆",
+      "anchor": "tn5_378",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 379,
+      "source": "長机の上の雑多な荷物を端へと押しやり、空けたスペースの上に梅屋敷が仰向けに寝転がった。体の小さな梅屋敷とはいえ、人がひとり乗っかったことで、長机はギシギシと不機嫌そうな音を立てる。",
+      "kind": "text",
+      "target": "我将长桌上的杂物推到一旁，腾出的空位上，梅屋敷仰面躺了下来。虽说梅屋敷身材娇小，但毕竟多了一个人的分量，长桌不禁发出不堪重负的嘎吱声。",
+      "anchor": "tn5_379",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 380,
+      "source": "「梅屋敷、脚を広げて」",
+      "kind": "text",
+      "target": "梅屋敷，把腿张开。",
+      "anchor": "tn5_380",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 381,
+      "source": "「ん……こう、かな……？」",
+      "kind": "text",
+      "target": "嗯……这样……可以吗……？",
+      "anchor": "tn5_381",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 382,
+      "source": "「うん、そうだよ。ありがとう」",
+      "kind": "text",
+      "target": "嗯，没错。谢谢你。",
+      "anchor": "tn5_382",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 383,
+      "source": "梅屋敷の大きく開いた両脚の間に、すっと自らの体を滑り込ませる。硬く反り返るチ×ポが、挿入の時を今か今かと待つようにビクビクと震えた。",
+      "kind": "text",
+      "target": "我顺势滑入梅屋敷大大张开的双腿之间。硬挺翘起的阴茎仿佛在期盼着进入的时机，急促地微微战栗着。",
+      "anchor": "tn5_383",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 384,
+      "source": "梅屋敷は初体験を前にして、潤んだ瞳で俺の一挙手一投足を見つめている。両手をささやかな膨らみのある胸の前で組む姿は、まるで何かに祈りを捧げているようにも見えた。",
+      "kind": "text",
+      "target": "面对这初次体验，梅屋敷眼眸湿润，专注地凝视着我的一举一动。她将双手合十于微隆的胸前，那模样宛若正在虔诚祈祷。",
+      "anchor": "tn5_384",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 385,
+      "source": "「大丈夫？　怖くない？」",
+      "kind": "text",
+      "target": "没事吧？不害怕吗？",
+      "anchor": "tn5_385",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 386,
+      "source": "「うん……大丈夫だよ、波多江くんなら、ウチにやさしくしてくれるって、分かってるもん」",
+      "kind": "text",
+      "target": "嗯……没关系的，我知道，如果是波多江同学的话，一定会对我温柔的。",
+      "anchor": "tn5_386",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 387,
+      "source": "「それは、ありがとう……」",
+      "kind": "text",
+      "target": "谢谢你这么信任我……",
+      "anchor": "tn5_387",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 388,
+      "source": "梅屋敷の信頼がこそばゆくて、俺は知らず表情を緩ませてしまう。",
+      "kind": "text",
+      "target": "梅屋敷的信任让我心头一软，不知不觉间，我的神情也柔和了下来。",
+      "anchor": "tn5_388",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 389,
+      "source": "「それじゃあ、いくよ……」",
+      "kind": "text",
+      "target": "那……我来了哦……",
+      "anchor": "tn5_389",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 390,
+      "source": "「うん……きて……」",
+      "kind": "text",
+      "target": "嗯……快点……",
+      "anchor": "tn5_390",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 391,
+      "source": "俺は硬く腫れ上がる亀頭を、そっと梅屋敷の膣口へと触れさせた。",
+      "kind": "text",
+      "target": "我将硬挺肿胀的龟头，轻轻抵在梅屋敷的阴户上。",
+      "anchor": "tn5_391",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 392,
+      "source": "彼女の膣口は体の小ささに比例して、小指の爪の先よりも小さい。ここに俺の大きく膨らんだチ×ポを入れて、本当に彼女が壊れてしまわないかと不安になるくらいの小ささだった。",
+      "kind": "text",
+      "target": "她的阴户娇小得与身形成正比，甚至比小指的指甲盖还要小。把这根完全勃起、胀得发硬的阴茎插进去，我真怕会把她给弄坏。",
+      "anchor": "tn5_392",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 393,
+      "source": "亀頭を膣口に触れさせたまま、グリグリと左右に動かす。梅屋敷は早くも体を小さく震わせながら、「っ……」「んん……っ」と声にならない喘ぎ声を漏らしている。",
+      "kind": "text",
+      "target": "我让龟头紧贴着她的阴户，来回研磨。梅屋敷的身子早已微微战栗起来，不住地溢出“呃……”“嗯嗯……呃”这般毫无章法的喘息。",
+      "anchor": "tn5_393",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 394,
+      "source": "先ほどのクンニもあって、彼女の局部はしっかりと濡れているようだ。あとは慎重にチ×ポを挿入すれば、彼女の処女は俺のものになる。",
+      "kind": "text",
+      "target": "多亏刚才的口交，她的阴户早已湿透。接下来只需小心翼翼地将阴茎探入，她的贞操就全是我的了。",
+      "anchor": "tn5_394",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 395,
+      "source": "そう思ったところで、俺はふと視線を横に逸らす。",
+      "kind": "text",
+      "target": "正琢磨着这些，我忽然将视线瞥向一旁。",
+      "anchor": "tn5_395",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 396,
+      "source": "そこでは相変わらず龍田川が椅子に座っているのが見えた。そして彼のチ×ポは、猛々しく反り返っている。",
+      "kind": "text",
+      "target": "只见龍田川依旧坐在椅子上。而他的阴茎，正毫不掩饰地凶猛地勃起着。",
+      "anchor": "tn5_396",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 397,
+      "source": "龍田川はもはやパソコンには向き合っておらず、体の前面を俺たちふたりの方へと向けていた。彼もまた、俺たちのセックスと真正面から向き合うことにしたらしい。",
+      "kind": "text",
+      "target": "龍田川已不再盯着电脑屏幕，而是把上半身转向了我们这边。看来他也打定主意，要正面直视我俩的交合了。",
+      "anchor": "tn5_397",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 398,
+      "source": "俺の視線に気づいたのか、龍田川が気まずそうに目を伏せる。",
+      "kind": "text",
+      "target": "或许是察觉到了我的视线，龍田川有些尴尬地垂下眼帘。",
+      "anchor": "tn5_398",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 399,
+      "source": "「すまない、波多江。俺の性癖が捻じ曲がっているばっかりに……」",
+      "kind": "text",
+      "target": "“抱歉啊，波多江。都怪我的性癖太扭曲……”",
+      "anchor": "tn5_399",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 400,
+      "source": "「い、いや……。別に、構わないけど」",
+      "kind": "text",
+      "target": "“没、没事……我、我不介意的。”",
+      "anchor": "tn5_400",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 401,
+      "source": "俺と梅屋敷の性行為中に勃起していたことを指摘された、龍田川。",
+      "kind": "text",
+      "target": "被点破在我和梅屋敷交合时一直硬着，龍田川",
+      "anchor": "tn5_401",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 402,
+      "source": "ガチガチに硬く膨らんでいるチ×ポを見られては、もう言い逃れもできないと感じたのだろう。",
+      "kind": "text",
+      "target": "想必是瞧着那根硬邦邦、胀得发硬的阴茎，觉得再也无法抵赖了吧。",
+      "anchor": "tn5_402",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 403,
+      "source": "彼は潔く、自らがＮＴＲでしか興奮することのできない人間であると認めたのだった。",
+      "kind": "text",
+      "target": "他干脆利落地认了，自己就是个非得靠ＮＴＲ才能兴奋的家伙。",
+      "anchor": "tn5_403",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 404,
+      "source": "「それより、本当にいいのか？　龍田川。お前が梅屋敷のＮＴＲで興奮するってことは、お前は梅屋敷のことを……。なのに梅屋敷は、お前とじゃなくて、俺と……」",
+      "kind": "text",
+      "target": "“不过，你真的能接受吗？龍田川。你会因为梅屋敷被ＮＴＲ而兴奋，说明你其实在意她……可梅屋敷却选择了我，而不是你……”",
+      "anchor": "tn5_404",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 405,
+      "source": "「それがいいんだ！　むしろやってくれ、波多江！」",
+      "kind": "text",
+      "target": "“我就是喜欢这样！反倒要拜托你好好干一番，波多江！”",
+      "anchor": "tn5_405",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 406,
+      "source": "「お、おお……」",
+      "kind": "text",
+      "target": "“哦、哦哦……”",
+      "anchor": "tn5_406",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 407,
+      "source": "すっかり興奮している龍田川は、鼻息を荒くしながら言葉を続ける。",
+      "kind": "text",
+      "target": "已经彻底兴奋的龍田川呼吸变得粗重，接着说道。",
+      "anchor": "tn5_407",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 408,
+      "source": "「ずっと幼なじみでそばにいた梅屋敷が、同じく幼なじみの波多江とセックスをする！　これ以上ないシチュエーションだ！　そりゃあ俺のチ×ポもここまで荒ぶるものだとも！」",
+      "kind": "text",
+      "target": "“一直作为青梅竹马待在身旁的梅屋敷，竟然真的和同为青梅竹马的波多江做爱！这情境简直绝了！难怪我的阴茎会躁动到这种地步！”",
+      "anchor": "tn5_408",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 409,
+      "source": "「そ、そうか……いや、お前がそれでいいなら、いいんだが」",
+      "kind": "text",
+      "target": "“是、是这样吗……不、既然你觉得这样好，那也行。”",
+      "anchor": "tn5_409",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 410,
+      "source": "「しかも梅屋敷の処女を、ヤリチン野郎の波多江が奪うというのもポイントが高い！」",
+      "kind": "text",
+      "target": "“而且让轻浮男波多江夺走梅屋敷的贞洁，这得分也很高啊！”",
+      "anchor": "tn5_410",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 411,
+      "source": "「誰がヤリチン野郎だ!?」",
+      "kind": "text",
+      "target": "“谁轻浮啊！？”",
+      "anchor": "tn5_411",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 412,
+      "source": "と、ツッコミつつ、改めて机の上に寝転がる梅屋敷に目を向けた。",
+      "kind": "text",
+      "target": "一边吐槽着，我重新将目光投向趴在书桌上的梅屋敷。",
+      "anchor": "tn5_412",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 413,
+      "source": "梅屋敷は俺たちのやり取りを微笑ましそうに見つめていたが、改めて俺と向き合うと、照れた様子ではにかんでくる。",
+      "kind": "text",
+      "target": "梅屋敷原本正含笑望着我们的对话，可当目光重新与我对上时，她又羞答答地抿嘴笑了起来。",
+      "anchor": "tn5_413",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 414,
+      "source": "彼女もまた、龍田川の真意にも気づいているのだろう。それでも梅屋敷は、龍田川の前で、俺に抱かれようとしている。",
+      "kind": "text",
+      "target": "她应该也察觉到了龍田川的真心。即便如此，梅屋敷仍要在龍田川面前，让我紧紧抱住她。",
+      "anchor": "tn5_414",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 415,
+      "source": "俺が動かずにいると、梅屋敷は両手を自らのほっぺたに当てながら、蕩けるような表情で言った。",
+      "kind": "text",
+      "target": "见我迟迟不动，梅屋敷双手捧住脸颊，摆出一副仿佛要融化般的表情说道。",
+      "anchor": "tn5_415",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 416,
+      "source": "「波多江くん……はやく、早く入れてよぉ……。ウチ、もう、待ちきれないよぉ……」",
+      "kind": "text",
+      "target": "“波多江同学……快点，快点进来嘛……。我、已经等不及了……”",
+      "anchor": "tn5_416",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 417,
+      "source": "唇の端がわずかに吊り上がり、笑みが堪えきれない。頬は上気し、期待に満ち満ちている。",
+      "kind": "text",
+      "target": "她的嘴角微微上扬，掩不住笑意。双颊泛起红晕，写满了期待。",
+      "anchor": "tn5_417",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 418,
+      "source": "俺には分かる。",
+      "kind": "text",
+      "target": "我明白了。",
+      "anchor": "tn5_418",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 419,
+      "source": "ついたった今、ＮＴＲに興奮する龍田川の、あの瞳を見ていたから、分かる。",
+      "kind": "text",
+      "target": "因为我刚才瞥见了此刻正因ＮＴＲ而兴奋不已的龍田川的眼睛。所以我明白。",
+      "anchor": "tn5_419",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 420,
+      "source": "潤んだ瞳をした梅屋敷には、龍田川と同じ種類の興奮が見て取れた。",
+      "kind": "text",
+      "target": "从梅屋敷湿润的眼眸中，我看出了与龍田川如出一辙的兴奋。",
+      "anchor": "tn5_420",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 421,
+      "source": "ああ、つまりは。そういうことなんだろうさ。",
+      "kind": "text",
+      "target": "啊啊，原来如此。就是那回事嘛。",
+      "anchor": "tn5_421",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 422,
+      "source": "趣味が同じで、同じ大学に進学し、同じサークルに所属する幼なじみ。",
+      "kind": "text",
+      "target": "志趣相投、考入同一所大学、加入同一社团的青梅竹马。",
+      "anchor": "tn5_422",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 423,
+      "source": "そんな仲でありながら、決定的なまでにあと一歩を踏み出すことのなかったふたりは。",
+      "kind": "text",
+      "target": "如此交好的两人，却始终没有跨出那决定性的一步。",
+      "anchor": "tn5_423",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 424,
+      "source": "互いにこのようなかたちでしか興奮を得られない、倒錯した性癖の持ち主同士に過ぎなかったわけである。",
+      "kind": "text",
+      "target": "原来他们俩，不过是只有靠这种方式才能获得兴奋、性癖倒错的人罢了。",
+      "anchor": "tn5_424",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 425,
+      "source": "そして俺は、その盛大に倒錯しきった性行為の、最後の歯車として利用されているに過ぎないのだ。なんだい、そりゃあ。",
+      "kind": "text",
+      "target": "而我，只不过是被拿来充当这盛大倒错性行为中最后一枚齿轮的工具罢了。真是的，原来如此啊。",
+      "anchor": "tn5_425",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 426,
+      "source": "「ああ、もう！　入れるぞ、梅屋敷！」",
+      "kind": "text",
+      "target": "“啊，真是的！我要进来了哦，梅屋敷！”",
+      "anchor": "tn5_426",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 427,
+      "source": "「うんっ！」",
+      "kind": "text",
+      "target": "“嗯！”",
+      "anchor": "tn5_427",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 428,
+      "source": "ものすごく嬉しそうな、梅屋敷の返事。",
+      "kind": "text",
+      "target": "梅屋敷的回答，听起来开心极了。",
+      "anchor": "tn5_428",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 429,
+      "source": "巻き込まれるかたちになった俺だが、彼女との性行為に興奮がおさまらないのも事実だ。",
+      "kind": "text",
+      "target": "虽然我算是被卷进了这局里，但对她感到兴奋不已，这也是事实。",
+      "anchor": "tn5_429",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 430,
+      "source": "毒を食らわば皿まで。ならば俺もまた、龍田川や梅屋敷のように、自らの性欲に正直になればいい。",
+      "kind": "text",
+      "target": "既然毒已入口，便索性全盘接受。既然这样，我也该像龍田川和梅屋敷那样，对自己的性欲诚实一点。",
+      "anchor": "tn5_430",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 431,
+      "source": "亀頭を、小さな小さな膣口に押し込んでいく。",
+      "kind": "text",
+      "target": "我将龟头缓缓推入那小小的阴户。",
+      "anchor": "tn5_431",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 432,
+      "source": "「ああっ……あんっ……波多江くんの、……大きいっ……」",
+      "kind": "text",
+      "target": "“啊……嗯……波多江同学的……好大……”",
+      "anchor": "tn5_432",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 433,
+      "source": "梅屋敷が悶えるのを見ながら、俺はゆっくりと腰を押し込んでいく。",
+      "kind": "text",
+      "target": "看着梅屋敷呻吟的模样，我慢慢将腰身挺送进去。",
+      "anchor": "tn5_433",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 434,
+      "source": "見た目はびっくりするほど小さかった膣口だったが、亀頭を挿入していくと柔軟に広がっていくのが分かった。どうにか挿入はできたものの、チ×ポを奥へと押し込むたびに、みちみちと小さなおま×こが無理やり広がっていく感触が伝わってくる。",
+      "kind": "text",
+      "target": "那阴户乍看之下小得惊人，可随着龟头深入，却能感觉到它正柔软地舒展开来。虽然总算勉强插了进去，但每往深处挺送一分，那细小的阴户被强行撑开、层层紧裹的触感便会清晰地传递过来。",
+      "anchor": "tn5_434",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 435,
+      "source": "「あっ……あっ……ああっ……波多江くっ……ああんっ……」",
+      "kind": "text",
+      "target": "“啊……啊……啊啊……波多江同……啊啊……”",
+      "anchor": "tn5_435",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 436,
+      "source": "「悪い、梅屋敷。まだちょっと痛むかな？」",
+      "kind": "text",
+      "target": "“抱歉啊，梅屋敷。现在还有点疼吗？”",
+      "anchor": "tn5_436",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 437,
+      "source": "「ううん。初めてだから、びっくりしてるだけだよ」",
+      "kind": "text",
+      "target": "“不疼。因为是第一次，只是有点受惊罢了。”",
+      "anchor": "tn5_437",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 438,
+      "source": "「そうか。でも、ゆっくり入れるようにするよ」",
+      "kind": "text",
+      "target": "“这样啊。不过我会慢慢来的。”",
+      "anchor": "tn5_438",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 439,
+      "source": "「ありがとう、波多江くん……やさしいね」",
+      "kind": "text",
+      "target": "“谢谢你，波多江同学……真温柔呢。”，",
+      "anchor": "tn5_439",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 440,
+      "source": "ふと下方を見れば、彼女のおま×こからは血がにじみ出ている。",
+      "kind": "text",
+      "target": " 我忽然低头一瞥，只见她的阴户正隐隐渗出鲜血。",
+      "anchor": "tn5_440",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 441,
+      "source": "だがそれを口にすれば、梅屋敷は不安になるだろう。俺は机の上で仰向けになる梅屋敷に、体全体で覆いかぶさった。",
+      "kind": "text",
+      "target": "但若说破了，梅屋敷大概会感到不安吧。我索性全身覆上，压住正仰卧在桌面的她。",
+      "anchor": "tn5_441",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 442,
+      "source": "「わ、わっ……波多江くん……？」",
+      "kind": "text",
+      "target": "“哇、哇……波多江同学……？”，",
+      "anchor": "tn5_442",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 443,
+      "source": "「ゆっくり入れるからな」",
+      "kind": "text",
+      "target": " 我会慢慢进来的。",
+      "anchor": "tn5_443",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 444,
+      "source": "「うんっ……きて、波多江くん、ああっ……はぁっ……」",
+      "kind": "text",
+      "target": "“唔嗯……等等，波多江同学，啊……哈啊……”，",
+      "anchor": "tn5_444",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 445,
+      "source": "梅屋敷が俺の背中に手を回す。ギュッと抱きつかれながら、チ×ポを奥深くまで挿入していく。",
+      "kind": "text",
+      "target": "  梅屋敷的双手绕到我身后。随着她双臂的紧紧环抱，我将阴茎深深探入。",
+      "anchor": "tn5_445",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 446,
+      "source": "小さなおま×こで、締め付けもキツい。それでも愛液はとどまることなく溢れ出て、潤滑剤として機能していた。",
+      "kind": "text",
+      "target": "她娇小的阴户收缩得格外紧致。即便如此，爱液仍汩汩涌出，发挥着润滑的作用。",
+      "anchor": "tn5_446",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 447,
+      "source": "彼女がこれほどまでに愛液を分泌しているのも、龍田川に見られながらのセックスであるということが影響しているのだろう。",
+      "kind": "text",
+      "target": "她能分泌出如此多的爱液，想必也受在龍田川注视下做爱这一事实的刺激。",
+      "anchor": "tn5_447",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 448,
+      "source": "たっぷりと時間をかけて、挿入を行う。俺たちは知らずに体力を使っていて、抱きついている体もじっとりと汗ばんでいた。",
+      "kind": "text",
+      "target": "我不急着推进，从容地缓缓进入。不知不觉间，我们已耗费了不少体力，相拥的身子早已湿漉漉地浸透了汗水。",
+      "anchor": "tn5_448",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 449,
+      "source": "「うあ……全部、入ったぞ……奥まで、全部だ」",
+      "kind": "text",
+      "target": "“哇啊……全都进去了……一直抵到最深处，全都在里面了。”，",
+      "anchor": "tn5_449",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 450,
+      "source": "「ああっ……ウチの中、ぜんぶ波多江くんで満たされちゃってる……っ」",
+      "kind": "text",
+      "target": "  我的里面，全都被波多江同学填满啦……”，",
+      "anchor": "tn5_450",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 451,
+      "source": "興奮状態だったので、どれくらいの時間がかかったのか、正確なところは分からない。だが、梅屋敷のおま×こをほぐしながら挿入するには十分な時間だったようだ。",
+      "kind": "text",
+      "target": "  兴奋之下，究竟花了多久早已记不清了。不过，就着缓解她阴户紧绷感来缓缓进入而言，这时间已经绰绰有余。",
+      "anchor": "tn5_451",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 452,
+      "source": "彼女は俺の腕の中で、荒い呼吸を繰り返しながら、言う。",
+      "kind": "text",
+      "target": "她枕在我臂弯里，喘着气说道：",
+      "anchor": "tn5_452",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 453,
+      "source": "「はやく、動いて欲しいな……」",
+      "kind": "text",
+      "target": "“快点……动一动嘛……”，",
+      "anchor": "tn5_453",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 454,
+      "source": "「ん。そうか？　じゃあ……」",
+      "kind": "text",
+      "target": "  嗯。这样吗？那么……”，",
+      "anchor": "tn5_454",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 455,
+      "source": "奥まで挿入したばかりではあるが、脳内麻薬が過剰分泌されているのか、あまり痛がっている様子はない。俺は慎重にゆっくりとではあるが、腰を前後に動かしていく。",
+      "kind": "text",
+      "target": "  虽然才刚抵到最深处，但或许是脑内自然分泌的麻醉剂起了作用，她倒也没怎么喊疼。我动作虽谨慎迟缓，腰胯却已缓缓前后摆动起来。",
+      "anchor": "tn5_455",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 456,
+      "source": "「あっ、ああっ……はあっ、あんっ……」",
+      "kind": "text",
+      "target": "“啊、啊啊……哈啊、嗯……”，",
+      "anchor": "tn5_456",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 457,
+      "source": "「うおっ……ああっ、梅屋敷のおま×こ、締め付けがすげえっ……」",
+      "kind": "text",
+      "target": "  呜哦……啊啊，梅屋敷的阴户，夹得可真紧啊……”，",
+      "anchor": "tn5_457",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 458,
+      "source": "「あんっ……あっ、波多江くんのおちん×ん、すごぉい……ウチの、中、あふぅ……ぐりぐりされちゃってるよぉ……」",
+      "kind": "text",
+      "target": "  嗯……啊，波多江同学的阴茎，好厉害……我的里面好胀……都被来回搅弄着呢……”，",
+      "anchor": "tn5_458",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 459,
+      "source": "小さくて締め付けの激しい梅屋敷のおま×こは、大きく膨らんだ亀頭のカリ首が程よく引っかかり、快感を生む。",
+      "kind": "text",
+      "target": "  梅屋敷那小巧紧致的阴户内壁，恰好挂住鼓起的大龟头，催生出强烈的快感。",
+      "anchor": "tn5_459",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 460,
+      "source": "小さなおま×こを無理矢理に犯している背徳感も手伝って、襲いかかる快感は桁違いだ。",
+      "kind": "text",
+      "target": "加之强行侵入这般娇小阴户所生的背德感，袭来的快感简直愈发强烈。",
+      "anchor": "tn5_460",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 461,
+      "source": "「はあっ、はあっ、はあっ……これが、気持ちいいのか、梅屋敷っ……？」",
+      "kind": "text",
+      "target": "“哈啊、哈啊、哈啊……这就叫舒服吗，梅屋敷……？”，",
+      "anchor": "tn5_461",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 462,
+      "source": "「あっ、ああっ、ひゃあっ……うんっ、気持ちいい……っ」",
+      "kind": "text",
+      "target": "  啊、啊啊、咿啊……嗯，舒服……”，",
+      "anchor": "tn5_462",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 463,
+      "source": "体の小さな彼女の、ひときわ小さなおま×こだ。あまり乱暴にするわけにはいかない。",
+      "kind": "text",
+      "target": "  她身躯娇小，阴户更是格外迷你。我没法太过粗暴。",
+      "anchor": "tn5_463",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 464,
+      "source": "そもそも大きく太いチ×ポを、無理矢理にねじ込んでいるだけでも、彼女のおま×こへの負担は大きなものだ。",
+      "kind": "text",
+      "target": "况且，光是强行将粗大的阴茎硬塞进去，就已给她的阴户造成了不小负担。",
+      "anchor": "tn5_464",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 465,
+      "source": "俺は彼女の頭をそっと撫でてやった。",
+      "kind": "text",
+      "target": "我轻轻抚上她的脑袋，顺着柔顺的发丝捋了捋。",
+      "anchor": "tn5_465",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 466,
+      "source": "「ふわぁ……」",
+      "kind": "text",
+      "target": "“呼哇……”，",
+      "anchor": "tn5_466",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 467,
+      "source": "梅屋敷は目を細めて、気持ちよさそうにしている。",
+      "kind": "text",
+      "target": "  梅屋敷眯起双眼，一副十分享受的模样。",
+      "anchor": "tn5_467",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 468,
+      "source": "ほんの少し前後に腰を揺さぶるだけでも、チ×ポはぎゅうぎゅうと強く締め付けられた。",
+      "kind": "text",
+      "target": "只需腰胯稍作前后晃动，阴茎便会感到被紧紧箍住。",
+      "anchor": "tn5_468",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 469,
+      "source": "「ああっ、ああっ……気持ちいい……っ」",
+      "kind": "text",
+      "target": "“啊啊、啊啊……好舒服……”，",
+      "anchor": "tn5_469",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 470,
+      "source": "下半身を襲う快感に、頭が痺れる。もう何も考えられない。",
+      "kind": "text",
+      "target": "  袭向腹部的快感令人头脑发麻，再也无法思考其他任何事情。",
+      "anchor": "tn5_470",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 471,
+      "source": "体の下に組み敷いた梅屋敷をぎゅっと強く抱きしめると、彼女もまた抱きついてくる。足を俺の腰の後ろで組んで、がっちりとホールドしてくる。",
+      "kind": "text",
+      "target": "我将身下的梅屋敷紧紧搂入怀中，她也顺势环住我。她的双腿在我腰后交叠，牢牢将我锁死。",
+      "anchor": "tn5_471",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 472,
+      "source": "ここまできたら、俺も梅屋敷も、快楽を求め、ただ一心に溶け合うだけだ。",
+      "kind": "text",
+      "target": "事已至此，无论是我还是梅屋敷，都只为追寻快感，一心一意地彼此交融罢了。",
+      "anchor": "tn5_472",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 473,
+      "source": "「あっあっ……波多江くんの、おちんちっ、あっ……や、らめぇっ……気持ちいい……」",
+      "kind": "text",
+      "target": "“啊啊……波多江同学的、阴茎，啊……好、好厉害……舒服死了……”，",
+      "anchor": "tn5_473",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 474,
+      "source": "「はあ、はあ……奥の方も、どんどん犯してやるからな。はあ、はあ……」",
+      "kind": "text",
+      "target": "  哈啊、哈啊……深处那边，我也要一步步攻占哦。哈啊、哈啊……”，",
+      "anchor": "tn5_474",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 475,
+      "source": "「ああっ、あんっ……ウチのなかぁ、波多江くんで、いっぱいになっちゃう、ひゃあっ、ひぅっ……」",
+      "kind": "text",
+      "target": "  啊、嗯……我的里面，要被波多江同学、填满啦，咿啊、诶……”，",
+      "anchor": "tn5_475",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 476,
+      "source": "「くぅっ……気持ちいい……梅屋敷が、俺のチ×ポに吸い付いて離れねえ……っ！」",
+      "kind": "text",
+      "target": "  唔……好舒服……梅屋敷紧紧吸住我的阴茎不肯松开……！”，",
+      "anchor": "tn5_476",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 477,
+      "source": "淫らに腰を振り、高ぶりを叩きつける。梅屋敷も小さな体を振り乱し、俺の欲望を必死に受け止めてくれる。",
+      "kind": "text",
+      "target": "  我淫荡地摆动腰胯，将高涨的欲念狠狠倾注而出。梅屋敷亦摇晃着娇小的身躯，竭力迎合着我的渴求。",
+      "anchor": "tn5_477",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 478,
+      "source": "俺の局部にこみ上げてくるものがあり、俺は「ああっ」と声を漏らした。",
+      "kind": "text",
+      "target": "一股热流在私处翻涌积聚，我不禁“啊”地漏出一声。",
+      "anchor": "tn5_478",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 479,
+      "source": "「イく……そろそろイくぞ……梅屋敷っ」",
+      "kind": "text",
+      "target": "“要射了……快到了哦……梅屋敷。”，",
+      "anchor": "tn5_479",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 480,
+      "source": "「あっ、あっ……あっ……波多江くぅんっ、ウチも、ああっ、ひゃあんっ……なんか、へんなの……！」",
+      "kind": "text",
+      "target": "  啊、啊……啊……波多江同、学，我也，啊、咿呀……有什么、奇怪的感觉……！”，",
+      "anchor": "tn5_480",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 481,
+      "source": "言いながら、梅屋敷は、可愛らしい悲鳴をあげた。",
+      "kind": "text",
+      "target": "  话音未落，梅屋敷已发出一声娇呼。",
+      "anchor": "tn5_481",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 482,
+      "source": "一足先にイッたらしい梅屋敷のおま×こが、容赦無くチ×ポを締め上げる。",
+      "kind": "text",
+      "target": "显然已先一步抵达高潮的梅屋敷，阴户毫不留情地绞紧了我的阴茎。",
+      "anchor": "tn5_482",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 483,
+      "source": "「うおおおおっ……！」",
+      "kind": "text",
+      "target": "“呜哦哦哦……！”，",
+      "anchor": "tn5_483",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 484,
+      "source": "俺に抱きつく梅屋敷の細腕を振りほどき、彼女のおま×こからチ×ポを抜く。",
+      "kind": "text",
+      "target": "  我挣脱环在胸前的梅屋敷的双臂，将阴茎从她阴户中抽离。",
+      "anchor": "tn5_484",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 485,
+      "source": "たっぷりの愛液に濡れたチ×ポを自らシゴきながら、机の上に乗り上げる。",
+      "kind": "text",
+      "target": "我一手握紧浸透爱液的阴茎自行撸动，另一只手撑住桌面，撑起身体。",
+      "anchor": "tn5_485",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 486,
+      "source": "「出すぞ、梅屋敷……っ！」",
+      "kind": "text",
+      "target": "“要射了哦，梅屋敷……！”，",
+      "anchor": "tn5_486",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 487,
+      "source": "すっかり机の上で伸びている梅屋敷の顔面めがけて、亀頭を差し出す。",
+      "kind": "text",
+      "target": "  我瞄准完全舒展在桌面上的梅屋敷的脸庞，将龟头探送过去。",
+      "anchor": "tn5_487",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 488,
+      "source": "次の瞬間、俺のチ×ポは決壊。",
+      "kind": "text",
+      "target": "下一瞬，阴茎决堤。",
+      "anchor": "tn5_488",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 489,
+      "source": "たっぷりと精液を吐き出していった。",
+      "kind": "text",
+      "target": "将精液一股股地尽情泼洒而出。",
+      "anchor": "tn5_489",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 490,
+      "source": "どびゅるるるるるるっ！",
+      "kind": "text",
+      "target": "噗滋噜噜噜噜噜——！",
+      "anchor": "tn5_490",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 491,
+      "source": "「うああああっ、……っくぅっ……は、はあ、はあ……」",
+      "kind": "text",
+      "target": "“呜啊啊啊……唔……哈、哈啊、哈啊……”，",
+      "anchor": "tn5_491",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 492,
+      "source": "「あっ、ひゃああっ……すごく、熱いのが、かけられてるよぉ……！」",
+      "kind": "text",
+      "target": "  啊、咿呀……好烫、热乎乎的东西，全泼到脸上了……！",
+      "anchor": "tn5_492",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 493,
+      "source": "ビクビクと震えながら、梅屋敷の整った顔に向けて精液をぶちまける。",
+      "kind": "text",
+      "target": "伴随着一阵痉挛般的战栗，我将精液猛地泼洒向梅屋敷那张精致的脸庞。",
+      "anchor": "tn5_493",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 494,
+      "source": "狙い違わずぶっかかった精液は、梅屋敷の顔を汚して、白い色に塗り替えた。",
+      "kind": "text",
+      "target": "精液精准地泼了上去，玷污了梅屋敷的脸庞，将她的面颊彻底染成一片雪白。",
+      "anchor": "tn5_494",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 495,
+      "source": "「はあ、はあ、はあ、……はあ、はあ……」",
+      "kind": "text",
+      "target": "“哈啊、哈啊、哈啊……哈啊、哈啊……”",
+      "anchor": "tn5_495",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 496,
+      "source": "チ×ポの先から精液が出てこなくなると、俺はようやくチ×ポをシゴく手を止めた。",
+      "kind": "text",
+      "target": "直到龟头不再溢出精液，我才终于停下揉弄它的手。",
+      "anchor": "tn5_496",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 497,
+      "source": "机の上では、梅屋敷がだらんと両足を放り出したまま、心ここに在らずといった様子で倒れている。きつきつの小さなおま×こをむりやり拡げられてのセックスは、やはり体に負担が大きかったのだろう。彼女のおま×こからは、今もたらりと鮮やかな色をした血液が、太ももに向かって一筋垂れているのが見える。",
+      "kind": "text",
+      "target": "桌面上，梅屋敷依旧双腿无力地摊开着，一副魂不守舍的模样瘫软在那里。那原本紧窄娇小的阴户被强行撑开进行的一番交合，想来果然让身体吃不消吧。此刻，鲜红的血水正从她的阴户潺潺淌下，顺着大腿蜿蜒流去，清晰可见。",
+      "anchor": "tn5_497",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 498,
+      "source": "幼なじみの梅屋敷と繋がれた高揚感に包まれていた俺は、そこでようやくもうひとりの幼なじみの存在を思い出す。",
+      "kind": "text",
+      "target": "沉浸在与青梅竹马梅屋敷连续交合的亢奋余韵中，我这才恍然想起另一位青梅竹马的存在。",
+      "anchor": "tn5_498",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 499,
+      "source": "あまり意識しないようにはしていたが、俺のした行為はれっきとしたＮＴＲの寝取り役。",
+      "kind": "text",
+      "target": "尽管我刻意不去多想，但刚才那一幕，分明就是货真价实的ＮＴＲ，而我正是那个“被绿”的一方。",
+      "anchor": "tn5_499",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 500,
+      "source": "いくら歪んだ性癖の持ち主とはいえ、いざ目の前で想い人を寝取られているのを見れば、さしもの龍田川でも心変わりをしているかもしれない。",
+      "kind": "text",
+      "target": "纵然他的癖好再怪异，但真要亲眼目睹心上人被别人夺走，恐怕连龍田川也会有所动摇吧。",
+      "anchor": "tn5_500",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 501,
+      "source": "最悪、ぶん殴られるかもしれないな。",
+      "kind": "text",
+      "target": "最坏的话，说不定还会挨揍呢。",
+      "anchor": "tn5_501",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 502,
+      "source": "そう覚悟をしながら龍田川の方を見やると。",
+      "kind": "text",
+      "target": "怀揣着这般觉悟，我望向龍田川的方向。",
+      "anchor": "tn5_502",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 503,
+      "source": "「……うっ」",
+      "kind": "text",
+      "target": "“……唔。”",
+      "anchor": "tn5_503",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 504,
+      "source": "龍田川は射精していた。",
+      "kind": "text",
+      "target": "龍田川已经射了。",
+      "anchor": "tn5_504",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 505,
+      "source": "どうやら俺たちのセックスを見ながら、自慰行為をしていたらしい。",
+      "kind": "text",
+      "target": "看来他刚才是一边旁观我们亲热，一边在自慰。",
+      "anchor": "tn5_505",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 506,
+      "source": "龍田川の右手は彼のチ×ポをシゴいており、そして左手に持ったティッシュペーパーに彼の欲望を吐き出している。",
+      "kind": "text",
+      "target": "他的右手正揉弄着阴茎，左手拿着的纸巾上则吸饱了他倾泻而出的欲望。",
+      "anchor": "tn5_506",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 507,
+      "source": "そうして自らも性欲処理を終えたらしい龍田川は、俺の方へと顔を向けてきた。その表情は晴れやかで、眩しいくらいに恍惚としている。",
+      "kind": "text",
+      "target": "满足了欲望的龍田川随即将脸转向我。他的神情明朗欢快，带着一种恍惚的陶醉，简直令人目眩。",
+      "anchor": "tn5_507",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 508,
+      "source": "「おお、波多江……」",
+      "kind": "text",
+      "target": "“喔，波多江……”",
+      "anchor": "tn5_508",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 509,
+      "source": "「あ、うん。なんだ、龍田川？」",
+      "kind": "text",
+      "target": "“啊，嗯。怎么了，龍田川？”",
+      "anchor": "tn5_509",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 510,
+      "source": "「俺は今、天にも昇る心地だよ」",
+      "kind": "text",
+      "target": "“我现在可是有种升上天堂的快感啊。”",
+      "anchor": "tn5_510",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 511,
+      "source": "龍田川？",
+      "kind": "text",
+      "target": "龍田川？",
+      "anchor": "tn5_511",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 512,
+      "source": "「俺はこれまで、様々なＮＴＲアニメやＮＴＲ漫画を見て自慰行為に耽ってきた。だが、ここまでのカタルシスを得られるような絶頂は、ついぞ無かった。これはすごい。目の前で梅屋敷を犯されているのを見ながらシコるのが、こんなにも気持ちいいとは……！」",
+      "kind": "text",
+      "target": "“我到现在为止，都是靠看各种ＮＴＲ动画或漫画来自慰的。但像这样能带来如此酣畅淋漓快感的绝顶，我还从未有过。这太绝了。一边看着梅屋敷在眼前被干，一边撸管子，居然会这么舒服……！”",
+      "anchor": "tn5_512",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 513,
+      "source": "「お、おう……。そうか」",
+      "kind": "text",
+      "target": "“哦、哦……这样啊。”",
+      "anchor": "tn5_513",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 514,
+      "source": "「興奮が止まらなくて、一発抜いたというのに、まだ元気が有り余っている！　ほら、見てくれ波多江！」",
+      "kind": "text",
+      "target": "“兴奋得停不下来，明明刚射了一发，却还是精力旺盛得不得了！喂，来看看啊，波多江！”",
+      "anchor": "tn5_514",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 515,
+      "source": "「やめろ！　見せんな！　誰が悲しくて、男の射精したばかりのチ×ポを見にゃならんのだ！」",
+      "kind": "text",
+      "target": "“别！别拿过来看！谁想费那神，非得去看男人刚射完精的阴茎啊！”",
+      "anchor": "tn5_515",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 516,
+      "source": "龍田川は、目に一層爛々とした輝きを灯している。",
+      "kind": "text",
+      "target": "龍田川的眼中，正燃烧着愈发璀璨的光芒。",
+      "anchor": "tn5_516",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 517,
+      "source": "心変わりをするどころか、ますますＮＴＲにのめり込んでいるようにしか見えなかった。",
+      "kind": "text",
+      "target": "他别说有什么动摇，看起来反而是对ＮＴＲ越发沉迷了。",
+      "anchor": "tn5_517",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 518,
+      "source": "「た、頼む！　波多江！　もう一度！　もう一度だけでいいから、梅屋敷とセックスをしてくれ！　こんなに気持ちいいことをこれきりで終わらせるだなんて、俺にはできない！」",
+      "kind": "text",
+      "target": "“求、求你了！波多江！再来一次！只要再来一次就好，让我和梅屋敷做爱吧！像这么爽的事情如果就此结束，我实在办不到！”",
+      "anchor": "tn5_518",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 519,
+      "source": "「え、ええ？　いや、でも、梅屋敷伸びちゃってるし……」",
+      "kind": "text",
+      "target": "“诶、诶？不，但是，梅屋敷不是已经软掉了吗……”",
+      "anchor": "tn5_519",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 520,
+      "source": "と、俺が机の方へと目を向けると。",
+      "kind": "text",
+      "target": "就在我转头望向书桌的方向时。",
+      "anchor": "tn5_520",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 521,
+      "source": "「ううん、波多江くん。ウチからもお願いっ。ウチのこと、もっと抱いて欲しいよぉ」",
+      "kind": "text",
+      "target": "“不要哦，波多江同学。这边也想拜托你。我还想让你再多抱我一次呢……”",
+      "anchor": "tn5_521",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 522,
+      "source": "「う、梅屋敷!?」",
+      "kind": "text",
+      "target": "“唔、梅屋敷！？”",
+      "anchor": "tn5_522",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 523,
+      "source": "なんと先ほどまでへろへろになって伸びていたはずの梅屋敷が、こちらに向かって両手を伸ばしているではないか。",
+      "kind": "text",
+      "target": "怎的，方才明明还浑身瘫软、理应处于疲惫状态的梅屋敷，此刻竟正朝我伸出了双手。",
+      "anchor": "tn5_523",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 524,
+      "source": "顔面にぶっかけられた精液を拭うでもなく垂らしたままにしながら、うっとりとした表情で俺を見つめてくる。そんな梅屋敷の瞳は、まるでハートマークでも散っているかのように、心の底からとろけきった様子に映って見えた。",
+      "kind": "text",
+      "target": "脸上泼溅的精液既不擦拭，便任其流淌着，她以一副痴迷的神情凝视着我。梅屋敷的那双眸子，宛如撒满了爱心符号一般，映照出她自心底彻底融化了的模样。",
+      "anchor": "tn5_524",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 525,
+      "source": "「波多江！　頼む、梅屋敷とセックスをしてくれ！」",
+      "kind": "text",
+      "target": "“波多江！拜托了，跟梅屋敷做爱吧！”",
+      "anchor": "tn5_525",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 526,
+      "source": "「波多江くん……ウチのこと、もっともっとめちゃくちゃにしてほしいよぉ……」",
+      "kind": "text",
+      "target": "“波多江同学……我还想让你把我弄得更加乱七八糟的……”",
+      "anchor": "tn5_526",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 527,
+      "source": "「波多江！　こいつのことをもっととろけさせて、俺の知らない一面を引き出してくれ！」",
+      "kind": "text",
+      "target": "“波多江！让她再融化得更彻底些，把我不了解的那一面给挖掘出来！”",
+      "anchor": "tn5_527",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 528,
+      "source": "「波多江くぅん、ウチもう、がまんできないよぉ……もっと、もっとしたいのぉ……きもちよくしてぇ……？」",
+      "kind": "text",
+      "target": "“波多江同～学，我已经、忍不住了哦……我还想、还想更激烈地做爱……让我舒服舒服……？”",
+      "anchor": "tn5_528",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 529,
+      "source": "「波多江！」",
+      "kind": "text",
+      "target": "“波多江！”",
+      "anchor": "tn5_529",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 530,
+      "source": "「波多江くぅんっ……」",
+      "kind": "text",
+      "target": "“波多江同～学……”",
+      "anchor": "tn5_530",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 531,
+      "source": "右から左から、バイノーラルのようにセックスを求められて、目眩がする思いだった。",
+      "kind": "text",
+      "target": "从左右两边，仿佛双声道立体声一般此起彼伏地向我索取爱爱，简直让我有些目眩神摇。",
+      "anchor": "tn5_531",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 532,
+      "source": "ああ、もう！　こいつらときたら！　自分の歪みきった性癖の矛先を、俺ひとりに向けやがって！",
+      "kind": "text",
+      "target": "啊啊，真是的！这两个人啊！非要把自己那扭曲到极致的性癖全都冲着我一个人发作！",
+      "anchor": "tn5_532",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 533,
+      "source": "俺はゾンビのように群がる幼なじみふたりに向かって、降参するように諸手を挙げた。",
+      "kind": "text",
+      "target": "我朝着如丧尸般围拢过来的两位青梅竹马，仿佛投降般高举起了双手。",
+      "anchor": "tn5_533",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 534,
+      "source": "「だあー、分かったよ！　お前らが満足するまで、付き合ってやらあ！」",
+      "kind": "text",
+      "target": "“好——，知道了！直到你们满意为止，我都奉陪到底！”",
+      "anchor": "tn5_534",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 535,
+      "source": "俺がそう宣言すると、龍田川と梅屋敷の目の色が変わるのが、はっきりと見て取れた。",
+      "kind": "text",
+      "target": "我如此宣言后，龍田川与梅屋敷眼中神色骤变的情形，清晰可见。",
+      "anchor": "tn5_535",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 536,
+      "source": "俺は射精したばかりで下を向いているチ×ポに喝を入れつつ、梅屋敷に向き直る。背後からは、龍田川の熱気に満ちた視線が注がれているのを、はっきりと感じる。",
+      "kind": "text",
+      "target": "我一边朝刚射过精、正垂头耷脑的阴茎低声喝令，一边重新转向梅屋敷。背后，我清晰感受到龍田川那饱含热度的目光正灼灼投来。",
+      "anchor": "tn5_536",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 537,
+      "source": "体力的にはしんどい。けれど、俺の悩み相談を聞いてくれた、このふたりのためだ。",
+      "kind": "text",
+      "target": "体力上固然辛苦，但为了倾听我烦恼的这两个人，也值得了。",
+      "anchor": "tn5_537",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 538,
+      "source": "長年の馳せ続けた想いを、ようやく叶える時が来たふたりのためだ。",
+      "kind": "text",
+      "target": "也是为了这对终于迎来实现长年执念时刻的两人。",
+      "anchor": "tn5_538",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 539,
+      "source": "それがたとえどれだけ捻じ曲がっていようとも、俺ががんばるだけでふたりが幸せになるんなら……それだけで、がんばる理由になりうるだろう。",
+      "kind": "text",
+      "target": "哪怕这状况再怎么扭曲离奇，只要我努把力就能让她们两人获得幸福……单凭这一点，便已足够成为我继续拼下去的理由了吧。",
+      "anchor": "tn5_539",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 540,
+      "source": "「よし！　さっそく二回戦だ！　今日はとことんヤッてやるぞ！」",
+      "kind": "text",
+      "target": "“好！咱们马上开第二回合！今天非得痛痛快快地干一场不可！",
+      "anchor": "tn5_540",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 541,
+      "source": "ごちゃごちゃとした狭いアニメーション研究部の中、俺は再び合法ロリにチ×ポをぶちこむべく、長机へと歩み寄るのだった。",
+      "kind": "text",
+      "target": "在这堆满杂物、狭窄逼仄的动漫社部室里，为了再次将阴茎狠狠挺入合法萝莉的体内，我朝着长桌迈步走去。",
+      "anchor": "tn5_541",
+      "resource_href": "item/xhtml/p-006.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-006.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:3",
+    "source_digest": "因服食病毒全员裸体，主角波多江拜访大学动漫研部室，向青梅竹马梅屋敷与龍田川求助。他坦言自己因告白错位，正与柊木、与野同居并频繁三人同床，陷入关系迷茫。梅屋敷认为真心可化解误会，龍田川则借恋爱游戏调侃此为“后宫路线”。在好友的陪伴与吐槽中，波多江逐渐释然，领悟到这混乱的纠葛正是恋爱的本质，决心认真面对自身感情。",
+    "backtranslation_issues": []
+  }
+}

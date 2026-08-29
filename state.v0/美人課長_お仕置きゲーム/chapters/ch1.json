@@ -1,0 +1,121 @@
+{
+  "index": 1,
+  "title": "コンテンツ1",
+  "segments": [
+    {
+      "index": 0,
+      "source": "１　オフィスで『残業奉仕』と『下着置きゲーム』",
+      "kind": "text",
+      "target": "１ 辦公室裡的“加班侍奉”與“內衣放置遊戲”",
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-003.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 23,
+          "items": [
+            {
+              "id": "tn2_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 23,
+              "source_text": "１　オフィスで『残業奉仕』と『下着置きゲーム』",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "52bb9779675fe739c7b2415fc35e9b5ebb8916108f38779f9f63d697dcc0ac3c",
+          "placements": [
+            {
+              "id": "tn2_0_annotation_0",
+              "mode": "range",
+              "target_start": 22,
+              "target_end": 22,
+              "status": "fallback",
+              "method": "paragraph_end"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "２　封印していた『レズビアンＳＭ』",
+      "kind": "text",
+      "target": "２ 曾封存的“女同志ＳＭ”",
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-003.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn2_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "２　封印していた『レズビアンＳＭ』",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "1e175d4deacfd926ef9ff108b4edf733a42583181a638a3d166d1c951c15e44c",
+          "placements": [
+            {
+              "id": "tn2_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 13,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 2,
+      "source": "３　転落のオーガズム",
+      "kind": "text",
+      "target": "３ 淪落的高潮",
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-003.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn2_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "３　転落のオーガズム",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "88fd5672f675b5a0ad2e92350888d9ef076f1c73a7b589fe30d6c4b41048886a",
+          "placements": [
+            {
+              "id": "tn2_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 7,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "href": "item/xhtml/p-003.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "spine-fallback",
+    "source_digest": "本章以办公室为背景，借“加班侍奉”与“内衣放置游戏”展开女主与女同事间的职场暧昧与权力试探。随着互动深入，曾被刻意封存的“女同SM关系”记忆与情感被重新唤醒，两人在支配与顺从的张力中逐渐卸下防备。最终，主角在心理防线的崩溃与地位的“坠落”中迎来高潮，完成从抗拒到彻底沉沦的情感转折，暗示两人羁绊将突破职场界限。",
+    "backtranslation_issues": []
+  }
+}

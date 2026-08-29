@@ -1,0 +1,1415 @@
+{
+  "index": 1,
+  "title": "Table of Contents",
+  "segments": [
+    {
+      "index": 0,
+      "source": "Table of Contents",
+      "kind": "heading",
+      "target": "目錄",
+      "anchor": "tn1_0",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "4d11dcad8c293af71eb4074d10a85450d0121970998b7fc755c031845134490d"
+      }
+    },
+    {
+      "index": 1,
+      "source": "Table of Contents",
+      "kind": "text",
+      "target": "目錄",
+      "anchor": "tn1_1",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn1_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "Table of Contents",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "4c9dda33d3e13f31629a9c9f61d62dc84fe8158a5dcc84b56c5c83da00fef678",
+          "placements": [
+            {
+              "id": "tn1_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 2,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "5e77a6c85e5f18c9d556a01b2e53694b9e3074ef52fdac75823d57892e0bd7cb"
+      }
+    },
+    {
+      "index": 2,
+      "source": "【那些年，属于我的校园女神(改写)】(1) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（1）作者：onethree",
+      "anchor": "tn1_2",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】(1) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "a67f23f91da025535a0e914ab8991a5475c19c2decd591f28d98ad7f96fa320c",
+          "placements": [
+            {
+              "id": "tn1_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 32,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "76ccc1972388c845861db72d397b4649cb8c06de707f0546eb470927e753b834"
+      }
+    },
+    {
+      "index": 3,
+      "source": "【那些年，属于我的校园女神(改写)】(2–3) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（2–3）作者：onethree",
+      "anchor": "tn1_3",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 35,
+          "items": [
+            {
+              "id": "tn1_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 35,
+              "source_text": "【那些年，属于我的校园女神(改写)】(2–3) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "9c3e5d39296a2c15cfb97aa48c65eba45afdc425b24fa35747d589863b5dcfed",
+          "placements": [
+            {
+              "id": "tn1_3_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 34,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "fdde5f22df8166261fa101467d4e570ef75225a30965773551cedd012f5059b9"
+      }
+    },
+    {
+      "index": 4,
+      "source": "【那些年，属于我的校园女神(改写)】(4–5) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（4–5）作者：onethree",
+      "anchor": "tn1_4",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 35,
+          "items": [
+            {
+              "id": "tn1_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 35,
+              "source_text": "【那些年，属于我的校园女神(改写)】(4–5) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "a7fdb4bacdcb395f70e70c069cccb741074637259fb41dbfc97702b192ded9db",
+          "placements": [
+            {
+              "id": "tn1_4_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 34,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "c30aaa60bd698af3e25952af9d8e00413749ef22a9be5a41b6bb8704abb9c413"
+      }
+    },
+    {
+      "index": 5,
+      "source": "【那些年，属于我的校园女神(改写)】(6–7) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（6–7）作者：onethree",
+      "anchor": "tn1_5",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 35,
+          "items": [
+            {
+              "id": "tn1_5_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 35,
+              "source_text": "【那些年，属于我的校园女神(改写)】(6–7) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "4dfd4f295dcc62fbd324c02a283583564a71b4b0daaef18847d2d0946cf1fddd",
+          "placements": [
+            {
+              "id": "tn1_5_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 34,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "e7258a78aa9d0f95fe67a2b67f9d79976118d270117d2e0ec777026b9177f986"
+      }
+    },
+    {
+      "index": 6,
+      "source": "【那些年，属于我的校园女神(改写)】(7) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（7）作者：onethree",
+      "anchor": "tn1_6",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_6_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】(7) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "41c087eaffa219b724da6f862c683650a4d9178f7d7731b05d873eb60c030c54",
+          "placements": [
+            {
+              "id": "tn1_6_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 32,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "c5f313d256979134bb953c02f99c24c13f1185fb130a1e13c357f246ecd1c2d7"
+      }
+    },
+    {
+      "index": 7,
+      "source": "【那些年，属于我的校园女神(改写)】(8–11)作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（8–11）作者：onethree",
+      "anchor": "tn1_7",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 35,
+          "items": [
+            {
+              "id": "tn1_7_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 35,
+              "source_text": "【那些年，属于我的校园女神(改写)】(8–11)作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "89df15a38305cba41d1855fc7b8ecfad97ae4518e92a4ba68555778723c12299",
+          "placements": [
+            {
+              "id": "tn1_7_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 35,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "df9c748aab56b658cf76198551fb0407fbe329478b5444be1d379103166b0c06"
+      }
+    },
+    {
+      "index": 8,
+      "source": "【那些年，属于我的校园女神(改写)】(10) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（10）作者：onethree",
+      "anchor": "tn1_8",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_8_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(10) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "8ce5870bd4d12786bb5f7c975086573cd8fcd75f7583918b336e62fcba58bda9",
+          "placements": [
+            {
+              "id": "tn1_8_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "589c3abe0b4d02d17f3711df1d67c40bbf53bb5b3a2c199c6fb68488fcf3b1a4"
+      }
+    },
+    {
+      "index": 9,
+      "source": "【那些年，属于我的校园女神(改写)】(11) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（11）作者：onethree",
+      "anchor": "tn1_9",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_9_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(11) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "16a44adbc81be2b385e324756c8db4ebf489e723f63701c3228b76d1b8f55865",
+          "placements": [
+            {
+              "id": "tn1_9_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "dc6bdcbf934c4625644a3dd8e8162403b2827332a854b9243dd195d0834cab21"
+      }
+    },
+    {
+      "index": 10,
+      "source": "【那些年，属于我的校园女神(改写)】(12–13) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（12–13）作者：onethree",
+      "anchor": "tn1_10",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_10_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(12–13) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "10db217b18f0545fe50eb4909416b4456c7534c5a79229832864ae561fb61c2e",
+          "placements": [
+            {
+              "id": "tn1_10_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "831b9336b2440fc3a8e92f7bc1cacda074b7637d20e5af5c98b1fa1d1ead9508"
+      }
+    },
+    {
+      "index": 11,
+      "source": "【那些年，属于我的校园女神(改写)】(14–16) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（14–16）作者：onethree",
+      "anchor": "tn1_11",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_11_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(14–16) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "3ece6956be2caf1320469a8ddf9355b5d44e6da815eade46319af52253ddcc44",
+          "placements": [
+            {
+              "id": "tn1_11_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "35f0982872274c449b69dc763a073d7289e9e6ee911130c3a29fbcf53c3d6507"
+      }
+    },
+    {
+      "index": 12,
+      "source": "【那些年，属于我的校园女神(改写)】(9) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（9）作者：onethree",
+      "anchor": "tn1_12",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_12_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】(9) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "ade9867b32b66f6d4fdb2441d233842e1110faafef25416b82231b15bc4bf5f4",
+          "placements": [
+            {
+              "id": "tn1_12_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 32,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "17c2a00ebe101d685c82a50a1d4a0122c28362a44959c4d1dd5bfd5d31f84115"
+      }
+    },
+    {
+      "index": 13,
+      "source": "【那些年，属于我的校园女神(改写)】(15) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（15）作者：onethree",
+      "anchor": "tn1_13",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_13_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(15) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "43b9841b7d4cba05b50852288f98163ecc5a68859b318b2edc1ce7b13b2e0d7f",
+          "placements": [
+            {
+              "id": "tn1_13_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "7e2b3fd96b8b42869c262cf1b0f194f70377984088eb7fd28653f39bfb855b8a"
+      }
+    },
+    {
+      "index": 14,
+      "source": "【那些年，属于我的校园女神(改写)】(16) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（16）作者：onethree",
+      "anchor": "tn1_14",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_14_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(16) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "12ecc1dbcf7fa1211da083f8f8ec423ed86ceedc0f558c229d1dc59451780c3f",
+          "placements": [
+            {
+              "id": "tn1_14_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "3f45cbc53e00eab03e3177e6e98abd5d14880009cd7f812d6a64b8c400ee4a91"
+      }
+    },
+    {
+      "index": 15,
+      "source": "【那些年，属于我的校园女神(改写)】(17–20) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（17–20）作者：onethree",
+      "anchor": "tn1_15",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_15_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(17–20) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "d75b0346e4071f0885ed9c130360e08ecfff967e97340f645f448e93633199a1",
+          "placements": [
+            {
+              "id": "tn1_15_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "280e02690b4d406999d362c925c7e2624d756d34a12710c88a2b555b4b6fb15d"
+      }
+    },
+    {
+      "index": 16,
+      "source": "【那些年，属于我的校园女神(改写)】(18) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（18）作者：onethree",
+      "anchor": "tn1_16",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_16_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(18) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "aca660d92a30764e189be7c1e2dc61711fcb07af3999257e8e888ce65dc41360",
+          "placements": [
+            {
+              "id": "tn1_16_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "f389b3a188cfad4ff710c793e73c68837adaaa4007e9adfc774e3992628c13ee"
+      }
+    },
+    {
+      "index": 17,
+      "source": "【那些年，属于我的校园女神(改写)】(19–20) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（19–20）作者：onethree",
+      "anchor": "tn1_17",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_17_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(19–20) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "b8f8350236a72e9517636ee6e00039dac7ecc6b93e89c17ba7082c87f168078c",
+          "placements": [
+            {
+              "id": "tn1_17_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "a2ec4dcf2affafa629dd3e383d1331883857427d6276abbead04eaf653acb2ca"
+      }
+    },
+    {
+      "index": 18,
+      "source": "【那些年，属于我的校园女神(改写)】(21–22) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（21–22）作者：onethree",
+      "anchor": "tn1_18",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_18_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(21–22) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "33be061d91eb7c8656cda4070f54bc60f1a3297e2ae4f9c3a3c5eeff5527b8ab",
+          "placements": [
+            {
+              "id": "tn1_18_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "63ec9459367052e23edf2ecae724819c718a738bcab71991899e464d94e71500"
+      }
+    },
+    {
+      "index": 19,
+      "source": "【那些年，属于我的校园女神(改写)】(22) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（22）作者：onethree",
+      "anchor": "tn1_19",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_19_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(22) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "15aed0a68c3516104069ce8cb6a9e4f54aec077cdc981a3fea0dd73e7495c229",
+          "placements": [
+            {
+              "id": "tn1_19_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "8dc68bcb64822f32e4345c6827aeb2f09cc723f7c91701109ddcd389e518ec21"
+      }
+    },
+    {
+      "index": 20,
+      "source": "【那些年，属于我的校园女神(改写)】(23–24) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（23–24）作者：onethree",
+      "anchor": "tn1_20",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_20_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(23–24) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "d774472dc43fed5bd7b2f9d59010dbe68ff467accb1d982a95b4c741d51cfe54",
+          "placements": [
+            {
+              "id": "tn1_20_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "9c98effdbe81975929910557eac0106090c999e754321b7161686b1828444c42"
+      }
+    },
+    {
+      "index": 21,
+      "source": "【那些年，属于我的校园女神(改写)】(24) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（24）作者：onethree",
+      "anchor": "tn1_21",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_21_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(24) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "26911c2f0a9cd5fb1395571366bc38434f4c42433bd1f7115a5b9638710c46ff",
+          "placements": [
+            {
+              "id": "tn1_21_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "0503a36a30da631b5456d8d96df7ab079559448b3ff977600926ede42d2a818a"
+      }
+    },
+    {
+      "index": 22,
+      "source": "【那些年，属于我的校园女神(改写)】(25–26) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（25–26）作者：onethree",
+      "anchor": "tn1_22",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_22_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(25–26) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "f472dc57a666624187932555336f262be59c58a9ab7ed86182add93c74fa539e",
+          "placements": [
+            {
+              "id": "tn1_22_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "0c87210b4c3911243707263b459b7ebf15cbe08ff443f673220463ef5dc644a7"
+      }
+    },
+    {
+      "index": 23,
+      "source": "【那些年，属于我的校园女神(改写)】(27–28) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（27–28）作者：onethree",
+      "anchor": "tn1_23",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_23_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(27–28) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "d5fa15ad2a4c0b6c28bb5a8960af6dd9969e34b21e7211955063c3de0b4e08f1",
+          "placements": [
+            {
+              "id": "tn1_23_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "f852880cdb3a0b5bc987ad32e93b0f8521193f316c31da552a2f08c259796d98"
+      }
+    },
+    {
+      "index": 24,
+      "source": "【那些年，属于我的校园女神(改写)】(28) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（28）作者：onethree",
+      "anchor": "tn1_24",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_24_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(28) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "e946479c96134e959e3cdf47a02591c16140c0de9edd6140779cd8f587c0a97f",
+          "placements": [
+            {
+              "id": "tn1_24_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "c5de682d69536ffa740aa71814e686f0f398fd0adcd467ebfcd7056ef112d335"
+      }
+    },
+    {
+      "index": 25,
+      "source": "【那些年，属于我的校园女神(改写)】(29–30) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（29–30）作者：onethree",
+      "anchor": "tn1_25",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_25_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(29–30) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "3fac4bfa62f78bc18f2e68d333a97bdd81fe1e4e9aa670196d84ff673dc2e405",
+          "placements": [
+            {
+              "id": "tn1_25_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "1852d2797eb85c37e6e67ce07b60a2bccc7136a333e3a44d1698e8683c55789b"
+      }
+    },
+    {
+      "index": 26,
+      "source": "【那些年，属于我的校园女神(改写)】(30) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（30）作者：onethree",
+      "anchor": "tn1_26",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_26_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】(30) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "7dc897fc18bb240504564ef3c86e3c1a7bef70be515da17a203987c445ac53b0",
+          "placements": [
+            {
+              "id": "tn1_26_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "be157cbeb30b89496a9679e2c2ee891ce573396727fdf32901f06c8346a26d73"
+      }
+    },
+    {
+      "index": 27,
+      "source": "【那些年，属于我的校园女神(改写)】(31–34) 作者:onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（31–34）作者：onethree",
+      "anchor": "tn1_27",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 37,
+          "items": [
+            {
+              "id": "tn1_27_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 37,
+              "source_text": "【那些年，属于我的校园女神(改写)】(31–34) 作者:onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "d3b6d9f277517dc45025ab130e220c5acf81aeaae8f20e326453cb9405405ed4",
+          "placements": [
+            {
+              "id": "tn1_27_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "3a962793b44d048568d206df44363adecd487fc6ad19bc228c222de667fd5b72"
+      }
+    },
+    {
+      "index": 28,
+      "source": "【那些年，属于我的校园女神(改写)】（33）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（33）作者：onethree",
+      "anchor": "tn1_28",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_28_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】（33）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "105f8d16d53a31ca41535b168cf3922250a031ec2525abf99a3e830d4e73991c",
+          "placements": [
+            {
+              "id": "tn1_28_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "a7cfbc6f295d664944f52b2c5e4eea17bb81c0e86d99a58bd636ed410870e15b"
+      }
+    },
+    {
+      "index": 29,
+      "source": "【那些年，属于我的校园女神(改写)】（34）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（34）作者：onethree",
+      "anchor": "tn1_29",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_29_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】（34）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "b8cd3911c9e2c6c892b2b8b1332131f93e83fd6c340f3a3cf95da5340f4794fb",
+          "placements": [
+            {
+              "id": "tn1_29_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "5b50c4fe43c7006b0503909f73fa0eae5ed22698ee56494378946e7e19410cef"
+      }
+    },
+    {
+      "index": 30,
+      "source": "【那些年，属于我的校园女神(改写)】（35–37）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（35–37）作者：onethree",
+      "anchor": "tn1_30",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 36,
+          "items": [
+            {
+              "id": "tn1_30_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 36,
+              "source_text": "【那些年，属于我的校园女神(改写)】（35–37）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "21daa1dd8069439696d56041d79c24ab89fab5ccd14eb3c3b281d121cb0c628c",
+          "placements": [
+            {
+              "id": "tn1_30_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "45846f1203f2e988f82b6576ffb60be2d1c6a2bd1adbca99b380f64fd4dcf5b8"
+      }
+    },
+    {
+      "index": 31,
+      "source": "【那些年，属于我的校园女神(改写)】（38–40）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（38–40）作者：onethree",
+      "anchor": "tn1_31",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 36,
+          "items": [
+            {
+              "id": "tn1_31_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 36,
+              "source_text": "【那些年，属于我的校园女神(改写)】（38–40）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "3f8d5bbd92a2a7c4998f3547feff37737e31cb9c4f9db99c14d8ebaee57d21ce",
+          "placements": [
+            {
+              "id": "tn1_31_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "b1085b57f479d54f22e686799edc7e57abb502aff58e5ee822052ed5bf52beb2"
+      }
+    },
+    {
+      "index": 32,
+      "source": "【那些年，属于我的校园女神(改写)】（39–40）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（39–40）作者：onethree",
+      "anchor": "tn1_32",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 36,
+          "items": [
+            {
+              "id": "tn1_32_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 36,
+              "source_text": "【那些年，属于我的校园女神(改写)】（39–40）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "7fee9e010db659b00803cee2f70d58d649f319ce29da9e9fb173bbcf2aafaa7c",
+          "placements": [
+            {
+              "id": "tn1_32_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "4c3f9df8b0bd90ac4b3be1accac8665ca8d2c00d5f5d35890bf618eb4165b38a"
+      }
+    },
+    {
+      "index": 33,
+      "source": "【那些年，属于我的校园女神(改写)】（41–42）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（41–42）作者：onethree",
+      "anchor": "tn1_33",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 36,
+          "items": [
+            {
+              "id": "tn1_33_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 36,
+              "source_text": "【那些年，属于我的校园女神(改写)】（41–42）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "74540ac6d08e4c10c125722b656a85e83eca3b7f9cec47f8861544d03643061c",
+          "placements": [
+            {
+              "id": "tn1_33_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "df4351b58baad6e23692e02317b5fbc7e3e4f152d2c555ac8ecd5e1050e91826"
+      }
+    },
+    {
+      "index": 34,
+      "source": "【那些年，属于我的校园女神(改写)】（42）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（42）作者：onethree",
+      "anchor": "tn1_34",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 33,
+          "items": [
+            {
+              "id": "tn1_34_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 33,
+              "source_text": "【那些年，属于我的校园女神(改写)】（42）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "7355cb0969f66759b93b06a7ab1977bb69ac3d70a6337854d4887aae82335109",
+          "placements": [
+            {
+              "id": "tn1_34_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 33,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "b72533c7c12e24828091a3b2530533cd692d00fa4e13a64afc956f79feac722a"
+      }
+    },
+    {
+      "index": 35,
+      "source": "【那些年，属于我的校园女神(改写)】（43–44）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（43–44）作者：onethree",
+      "anchor": "tn1_35",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 36,
+          "items": [
+            {
+              "id": "tn1_35_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 36,
+              "source_text": "【那些年，属于我的校园女神(改写)】（43–44）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "7663fe2a422887c048037f56eab7b5726781fa852d473d54bfe7820ff888024a",
+          "placements": [
+            {
+              "id": "tn1_35_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 36,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "dd2a48f722ef131769f36b1b655c84fe1e6e406be45413b6031d535cc9e416e7"
+      }
+    },
+    {
+      "index": 36,
+      "source": "【那些年，属于我的校园女神(改写)】（45完）作者：onethree",
+      "kind": "text",
+      "target": "【那些年，屬於我的校園女神（改寫）】（45完）作者：onethree",
+      "anchor": "tn1_36",
+      "resource_href": "OEBPS/TOC.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 34,
+          "items": [
+            {
+              "id": "tn1_36_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 34,
+              "source_text": "【那些年，属于我的校园女神(改写)】（45完）作者：onethree",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "396b07787a4bccdb41efc39ac41dbec151fca718cea8b5bf0bb86cce025a6327",
+          "placements": [
+            {
+              "id": "tn1_36_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 34,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "f4f4ab2bd54474d6cea5910ea72d6e33316d0b4e86e965ca65998ccfa9c6bd4c"
+      }
+    }
+  ],
+  "href": "OEBPS/TOC.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/epub3toc.xhtml:1",
+    "source_digest": "本節為全書改版結構索引，以四十五則編號重組敘事軸線。主角對「校園女神」的認知經作者onethree的章節併整與順序重編，由碎片化仰望重構為遞進式情感共鳴。全節無單點情節推演，而係將青春／R-18情境的鬆散片段凝鍊為關係演變的總覽圖譜；末則標註「完」，確立角色權力位階的對等翻轉與敘事閉環，為全篇認知重構的錨點。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "那些年，属于我的校园女神(改写)",
+          "target": "那些年，屬於我的校園女神（改寫）",
+          "reading": "那些年，屬於我的校園女神（改寫）",
+          "type": "作品標題",
+          "note": "系列主標題，括號內標示修訂版本，反映網路文學迭代特性。"
+        },
+        {
+          "source": "onethree",
+          "target": "onethree（作者筆名）",
+          "reading": "ワン・スリー / オン・スリー",
+          "type": "人名/作者",
+          "note": "日語圈常見數字筆名，音譯或保留原文皆可，此處保留原文以符合作者品牌識別。"
+        }
+      ],
+      "style_note": ""
+    },
+    "backtranslation_issues": []
+  }
+}

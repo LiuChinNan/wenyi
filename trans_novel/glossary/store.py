@@ -16,18 +16,233 @@ import sqlite3
 import tempfile
 import time
 import unicodedata
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-# 术语类型
-TYPE_PERSON = "人物"
-TYPE_TERM = "术语"
-TYPE_APPELLATION = "称谓"
-TYPE_HONORIFIC = "敬称"
-TYPE_SPEECH = "口癖"
-TYPE_FIXED_EXPR = "固定表达"
+# 术语主要类型 SSOT（新词表，2026-08-26 取代旧中文 TERM_TYPE_ORDER）。
+# 命名实体 → OntoNotes 5.0 NER 类型；非 NER 词汇 → 受控 enum。
+# 旧中文类型（人物/地名/组织/术语/招式/称谓/敬称/口癖/固定表达）为 legacy 值，
+# 读取时容忍不炸（from_row），新写入一律此词表；白名单外归一到 TYPE_TERM。
+TERM_TYPE_PRIMARY_ORDER = (
+    # OntoNotes 5.0 NER 类型
+    "PERSON", "GPE", "ORG", "LOCATION", "FAC", "LOC",
+    "WORK_OF_ART", "EVENT", "NORP", "PRODUCT", "LANGUAGE",
+    "DATE", "TIME", "CARDINAL", "ORDINAL", "PERCENT", "MONEY", "QUANTITY",
+    # 非 NER 受控 enum
+    "TERM", "CONCEPT", "SETTING", "BODY_PART", "ACTION", "STATE", "TITLE", "ITEM",
+)
+TERM_TYPE_PRIMARY_SET: frozenset[str] = frozenset(TERM_TYPE_PRIMARY_ORDER)
 
-_SOURCE_ONLY_TYPES = {TYPE_APPELLATION, TYPE_HONORIFIC, TYPE_SPEECH, TYPE_FIXED_EXPR}
+# 泛型归一到此值（取代旧「术语」）；属新词表，白名单内。
+TYPE_TERM = "TERM"
+
+# 角色类型（新词表命名实体）。
+TYPE_PERSON = "PERSON"
+
+# legacy 中文类型常量（DEPRECATED by 2026-08-26 新词表）：仅保留供旧资料
+# 读取与匹配向后兼容（_SOURCE_ONLY_TYPES 旧列相容），
+# 新代码与 prompt 不得再引入第二份中文清单。
+TYPE_APPELLATION_LEGACY = "称谓"
+TYPE_HONORIFIC_LEGACY = "敬称"
+TYPE_SPEECH_LEGACY = "口癖"
+TYPE_FIXED_EXPR_LEGACY = "固定表达"
+
+_SOURCE_ONLY_TYPES = {
+    TYPE_APPELLATION_LEGACY, TYPE_HONORIFIC_LEGACY,
+    TYPE_SPEECH_LEGACY, TYPE_FIXED_EXPR_LEGACY,
+}
+
+_MAX_TERM_LEN = 64
+
+# R2（08-25-glossary-extract-gates）：抽取端結構性拒收。
+# 整句 / 超長 source 直接整條拒收，不截斷（遵循 LLM-OUTPUT-PRESERVATION 的
+# glossary SSOT 鍵例外先例：_MAX_TERM_LEN 是既有的長度上限先例）。
+# 由 extractor 與 review_term_verdict 共用（extractor 反向 import 本 predicate，
+# 避免 store↔extractor 循環依賴，F4 2026-08-26）。
+_SENTENCE_FINAL = ("。", "！", "？", "…", "!", "?", "｡")
+
+
+def _is_structural_reject(source: str) -> bool:
+    """整句或超長 source 視為結構無效，整條拒收（不截斷）。"""
+    text = source.rstrip()
+    if not text:
+        return True
+    if text.endswith(_SENTENCE_FINAL):
+        return True
+    if len(text) > _MAX_TERM_LEN:
+        return True
+    return False
+
+
+# target 硬规：必须为台湾繁体中文译法，不得含日文（含假名即结构性错误）。
+# 写入边界只校验语言对不变量（LANGUAGE_PAIR_RULES），违规直接拒收——绝不
+# 启发式改写（salvage 已废弃，08-26-term-write-boundary-sanitize v2）。
+
+
+def _has_control_char(text: str) -> bool:
+    """判断文本是否含控制字符（C0/C1），防模型输出写入不可见字符。"""
+    return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _contains_kana(text: str) -> bool:
+    """判断文本是否含日文假名（平假名/片假名，含 ヴ）。
+
+    刻意不含长音符「ー」：中文破折号/外来语中文写法可能误伤，且单独「ー」
+    无假名语义（design.md 决策 1）。
+    """
+    return bool(re.search(r"[ぁ-んァ-ンヴ]", text))
+
+
+@dataclass(frozen=True)
+class LanguagePairRules:
+    """语言对 target 不变量（资料驱动，非硬编码）。
+
+    本轮回填 ``ja->zh-TW``；其它语言对（eng/zh-CN->zh-TW、zh-TW->ja）日後加
+    dict 条目即可，结构已支援。``forbidden_scripts`` 为字元类正则（如假名区间）；
+    ``forbidden_chars`` 为精确禁用字符（如 々）；``annotation_regexes`` 为括註
+    形态正则（括註内含禁用语言即拒收）。
+    """
+
+    pair: str
+    forbidden_scripts: tuple[str, ...] = ()
+    forbidden_chars: tuple[str, ...] = ()
+    annotation_regexes: tuple[str, ...] = ()
+    note: str = ""
+
+
+# 语言对 target 不变量 SSOT（08-26-term-write-boundary-sanitize v2）。
+# 仅 ja->zh 回填；其它对日後加数据即可（结构已支援）。
+# 同一条规则同时挂 "ja->zh-TW"（设计文档键名）与 "ja->zh"（本专案实际
+# config.target_lang="zh" 推导出的语言对键），避免接线时键名不匹配导致
+# 规则被静默跳过。
+_JA_ZH_RULES = LanguagePairRules(
+    pair="ja->zh",
+    forbidden_scripts=(r"[ぁ-んァ-ヶ]",),
+    forbidden_chars=("々",),
+    annotation_regexes=(r"[（(][^）)]*[ぁ-んァ-ヶ々][^）)]*[)）]",),
+    note="target 必须为台湾繁体中文译法，不得含日文假名、々 或含日文的括註。",
+)
+LANGUAGE_PAIR_RULES: dict[str, LanguagePairRules] = {
+    "ja->zh-TW": _JA_ZH_RULES,
+    "ja->zh": _JA_ZH_RULES,
+}
+
+
+def _normalize_pair_key(pair: str | None) -> str | None:
+    """通用語言對鍵正規化（大小寫/底線不敏感）。
+
+    把 ``src->tgt`` 雙方鍵各自 ``strip().lower().replace("_", "-")`` 後以
+    ``->`` 重新拼接；無 ``->`` 分隔或空值回傳 None。這讓 ``ja->zh-tw`` /
+    ``JA->zh_tw`` / ``ja->zh-TW`` 都命中同一把 SSOT 鑰匙，且未來任何新語言
+    對（如 ``en->fr``）皆能正確查詢，不須為特定對寫死鑰匙。
+    """
+    if not pair:
+        return None
+    parts = pair.strip().split("->")
+    if len(parts) != 2:
+        return None
+    return "->".join(p.strip().lower().replace("_", "-") for p in parts)
+
+
+def get_pair_rules(pair: str | None) -> LanguagePairRules | None:
+    """查詢語言對 target 不變量規則（通用鍵正規化，無 over-fit）。
+
+    正規化雙方鍵後比對 ``LANGUAGE_PAIR_RULES`` SSOT；該語言對無規則資料
+    （含 ``None``、無 ``->`` 分隔、未登記對）一律回傳 None，不拋錯。
+    ``LANGUAGE_PAIR_RULES`` 資料本身不動（SSOT 鍵保持原樣），此處對查詢鍵
+    與各 dict 鍵皆做正規化後比對，故底線/大小寫變體皆能命中。
+    """
+    if not pair:
+        return None
+    key = _normalize_pair_key(pair)
+    if key is None:
+        return None
+    for rule_key, rules in LANGUAGE_PAIR_RULES.items():
+        if _normalize_pair_key(rule_key) == key:
+            return rules
+    return None
+
+
+def validate_target_for_pair(
+    target: str, rules: LanguagePairRules | None
+) -> str | None:
+    """校验 target 是否符合语言对不变量；None=valid，非 None=机器可读 rejection reason。
+
+    纯 predicate，不回传替代 target（绝不启发式改写）。空 target 直接 valid
+    （source_only 条目，跳過 target 规则）。``rules`` 为 None（该语言对无规则数据）
+    时一律 valid。
+    """
+    if not target:
+        return None
+    if rules is None:
+        return None
+    for script in rules.forbidden_scripts:
+        if re.search(script, target):
+            return f"forbidden_script:{script}"
+    for ch in rules.forbidden_chars:
+        if ch in target:
+            return f"forbidden_char:{ch}"
+    for anno in rules.annotation_regexes:
+        if re.search(anno, target):
+            return f"annotation_japanese:{anno}"
+    return None
+
+
+def review_term_verdict(
+    term: GlossaryTerm, pair: str = "ja->zh-TW", source_evidence: str | None = None
+) -> tuple[str, str]:
+    """术语审校确定性 verdict：('keep'|'noise', reason)。
+
+    规则（08-26-term-write-boundary-sanitize v2 R3 + R5）：逐条确定性检查，
+    pass → keep；任一 fail → noise（带机器可读原因）。检查项：
+    1. source 字段级：长度（_MAX_TERM_LEN）/ 控制字符 / 结构性拒收（句末标点等，
+       与 extractor 同源 ``_is_structural_reject``）；
+    2. target 非空时：长度 / 控制字符 / 语言对不变量（validate_target_for_pair）；
+    3. type 不在白名单 → noise；
+    4. source_evidence 提供且非空时，source 须命中源文（发生性校验）。
+    空 target（source_only）合法 → 跳过 target 规则。人工白名单（keep=1）由调用方
+    在外部无条件判 keep，此处不处理。
+    """
+    # 1) source 字段级校验（与 extractor 同源规则）
+    if not (0 < len(term.source) <= _MAX_TERM_LEN):
+        return "noise", f"source_length:{len(term.source)}"
+    if _has_control_char(term.source):
+        return "noise", "source_control_char"
+    if _is_structural_reject(term.source):
+        return "noise", "source_structural"
+    # 2) target 校验
+    if term.target:
+        if not (0 < len(term.target) <= _MAX_TERM_LEN):
+            return "noise", f"target_length:{len(term.target)}"
+        if _has_control_char(term.target):
+            return "noise", "target_control_char"
+        if _is_structural_reject(term.target):
+            return "noise", "target_structural"
+        reason = validate_target_for_pair(term.target, get_pair_rules(pair))
+        if reason is not None:
+            return "noise", f"target_rule:{reason}"
+    # 3) type 白名单
+    if term.type not in TERM_TYPE_PRIMARY_SET and term.type not in _SOURCE_ONLY_TYPES:
+        return "noise", f"type_not_whitelisted:{term.type}"
+    # 4) source 发生性（有证据时）
+    if source_evidence and not source_matches_text(term.source, source_evidence):
+        return "noise", "source_not_in_evidence"
+    return "keep", ""
+
+
+def _normalize_term_type(raw: str) -> str:
+    """把 type 归一到白名单（SSOT，08-26-term-type-primary-note-split）。
+
+    新词表（TERM_TYPE_PRIMARY_SET）与向后兼容的特殊类型（_SOURCE_ONLY_TYPES：
+    称谓/敬称/口癖/固定表达，匹配逻辑依赖）原样保留；其余（幻覺 enum、旧中文
+    enum、legacy 残留、空值）一律归 TYPE_TERM。这是 primary-type 的唯一归一化
+    规则：validate_term_claim 与 upsert_term 共用，使 analyzer 直写路径
+    （绕过 validate_term_claim）亦受其覆盖。
+    """
+    normalized = (raw or "").strip()
+    if normalized in TERM_TYPE_PRIMARY_SET or normalized in _SOURCE_ONLY_TYPES:
+        return normalized
+    return TYPE_TERM
 
 
 @dataclass
@@ -36,11 +251,16 @@ class GlossaryTerm:
     target: str
     reading: str = ""
     type: str = TYPE_TERM
+    type_secondary: str = ""
     gender: str = ""
     aliases: list[str] = field(default_factory=list)
     first_chapter: int | None = None
     note: str = ""
     status: str = "ok"
+    provenance: str = "unknown"
+    # 人工白名单标记（glossary-review 审校时无条件判 keep）；不入 upsert 写入路径，
+    # 仅由 ``set_keep`` 管理，避免常规抽取/合并流程洗掉人工标记。
+    keep: bool = False
 
     @classmethod
     def from_row(cls, row: sqlite3.Row) -> GlossaryTerm:
@@ -50,11 +270,14 @@ class GlossaryTerm:
             target=row["target"],
             reading=row["reading"] or "",
             type=row["type"] or TYPE_TERM,
+            type_secondary=row["type_secondary"] if "type_secondary" in row.keys() else "",
             gender=row["gender"] or "",
             aliases=json.loads(row["aliases"] or "[]"),
             first_chapter=row["first_chapter"],
             note=row["note"] or "",
             status=row["status"] or "ok",
+            provenance=row["provenance"] if "provenance" in row.keys() else "unknown",
+            keep=bool(row["keep"]) if "keep" in row.keys() else False,
         )
 
 
@@ -69,6 +292,7 @@ CREATE TABLE IF NOT EXISTS glossary (
     first_chapter INTEGER,
     note          TEXT,
     status        TEXT DEFAULT 'ok',
+    provenance    TEXT DEFAULT 'unknown',
     updated_at    REAL
 )
 """
@@ -141,6 +365,29 @@ def source_matches_text(source: str, text: str) -> bool:
     return key in normalized_text
 
 
+_PAREN_SPLIT = re.compile(r"^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$")
+
+
+def split_parenthetical_source(
+    source: str, source_text: str
+) -> tuple[str, str] | None:
+    """清理被污染源：`xxx(yyy)` 形如「原文標籤(譯文標籤)」塞進 source。
+
+    僅當內層 ``xxx`` 真的命中源文（mapping source first）才拆，回傳
+    ``(inner, outer)``；否則回 ``None``（合法括號術語不動）。用於提取前哨
+    （A）與審校側拆分（C）。
+    """
+    m = _PAREN_SPLIT.match((source or "").strip())
+    if not m:
+        return None
+    inner, outer = m.group(1).strip(), m.group(2).strip()
+    if not inner or not outer:
+        return None
+    if not source_matches_text(inner, source_text):
+        return None
+    return inner, outer
+
+
 def term_match_sources(term: GlossaryTerm) -> list[str]:
     """返回术语在源文中的允许匹配写法。
 
@@ -211,16 +458,44 @@ class GlossaryOccurrenceMatcher:
 
 
 class GlossaryStore:
-    def __init__(self, db_path: str):
-        """打开术语数据库并初始化当前版本的表结构。"""
+    def __init__(self, db_path: str, pair: str = "ja->zh-TW"):
+        """打开术语数据库并初始化当前版本的表结构。
+
+        ``pair`` 为语言对键（如 ``"ja->zh-TW"``），用于解析 target 不变量规则
+        （LANGUAGE_PAIR_RULES）。仅回填 ja->zh-TW；其它对无规则数据时跳过校验。
+        """
         self.db_path = db_path
+        self.pair = pair
         self.conn = sqlite3.connect(db_path)
         self.conn.row_factory = sqlite3.Row
         # 并发写等待，避免 Web 编辑与翻译 worker 同写时报 "database is locked"
         self.conn.execute("PRAGMA busy_timeout = 5000")
         self.conn.execute("PRAGMA journal_mode = WAL")
         self.conn.executescript(_SCHEMA)
+        # 向后兼容：旧 glossary.db 若无 provenance 列则新增。
+        self._add_column_if_missing()
         self.conn.commit()
+
+    def _add_column_if_missing(self) -> None:
+        """在旧 glossary.db 上补充缺失列（向后兼容）。"""
+        self._add_col_if_missing("provenance", "TEXT DEFAULT 'unknown'")
+        self._add_col_if_missing("reading", "TEXT")
+        self._add_col_if_missing("type", "TEXT")
+        self._add_col_if_missing("gender", "TEXT")
+        self._add_col_if_missing("aliases", "TEXT")
+        self._add_col_if_missing("first_chapter", "INTEGER")
+        # 人工白名单标记：1=审校时无条件判 keep（glossary-review --keep 写入）。
+        self._add_col_if_missing("keep", "INTEGER DEFAULT 0")
+        self._add_col_if_missing("note", "TEXT")
+        self._add_col_if_missing("type_secondary", "TEXT")
+        self._add_col_if_missing("updated_at", "REAL")
+
+    def _add_col_if_missing(self, col: str, definition: str) -> None:
+        """条件性新增单列，列已存在则忽略。"""
+        try:
+            self.conn.execute(f"ALTER TABLE glossary ADD COLUMN {col} {definition}")
+        except sqlite3.OperationalError:
+            pass
 
     def close(self) -> None:
         """关闭底层 SQLite 连接。"""
@@ -276,18 +551,173 @@ class GlossaryStore:
             finally:
                 conn.close()
 
+    @classmethod
+    def load_active_readonly(cls, db_path: str) -> list[GlossaryTerm]:
+        """load_terms_readonly 的变体：过滤掉 status='retired' 的停用条目。
+
+        用于只读快照场景下取「活跃」术语（翻译注入 / 审校扫描），避免噪音/
+        已合并条目泄漏进翻译或重复审校。
+        """
+        return [t for t in cls.load_terms_readonly(db_path) if t.status != "retired"]
+
     # ── 术语 ──────────────────────────────────────────────────────────────
     def get_term(self, source: str) -> GlossaryTerm | None:
         """按原文精确查询术语；不存在时返回 None。"""
         row = self.conn.execute("SELECT * FROM glossary WHERE source = ?", (source,)).fetchone()
         return GlossaryTerm.from_row(row) if row else None
 
-    def upsert_term(self, term: GlossaryTerm, chapter: int | None = None) -> str:
-        """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'。
+    def validate_term_input(
+        self,
+        term: GlossaryTerm,
+        *,
+        source_text: str | None = None,
+        target_text: str | None = None,
+        origin: str = "manual",
+    ) -> GlossaryTerm:
+        """验证并规范化准备写入 glossary.db 的术语；不合法抛 ValueError。
+
+        集中所有 writer（extractor / refiner）的入库前防御：长度上限、
+        控制字符拒绝、alias 去重；``origin="extractor"`` 时 alias 必须命中
+        源文（避免把模型捏造的别名写进 SSOT）。type/gender 不做白名单强制，
+        避免误杀既有合法数据。
+        """
+        if not (0 < len(term.source) <= _MAX_TERM_LEN):
+            raise ValueError(f"invalid_term_source_length:{len(term.source)}")
+        # source 控制字符检查：永遠執行，與 target 是否為空無關（#2 修復：
+        # 舊實作把 source 控制字元檢查放在 target 非空分支內，導致空 target
+        # 條目（source_only）可夾帶控制字元過關）。
+        if _has_control_char(term.source):
+            raise ValueError("invalid_term_control_char")
+        # target 语言对不变量校验（08-26-term-write-boundary-sanitize v2）。
+        # 空 target：仅 manual 路径允许（source_only 条目），extractor/refiner
+        # 仍须非空；违规直接拒收，绝不启发式改写。
+        target = term.target
+        if not target:
+            if origin != "manual":
+                raise ValueError("invalid_term_target_length:0")
+            # source_only 条目：跳过 target 规则，status 标 source_only。
+            if term.status == "ok":
+                term = replace(term, status="source_only")
+        else:
+            if not (0 < len(target) <= _MAX_TERM_LEN):
+                raise ValueError(f"invalid_term_target_length:{len(target)}")
+            if _has_control_char(target):
+                raise ValueError("invalid_term_control_char")
+            reason = validate_target_for_pair(target, get_pair_rules(self.pair))
+            if reason is not None:
+                raise ValueError(f"invalid_term_target_rule:{reason}")
+
+        cleaned: list[str] = []
+        seen: set[str] = set()
+        for alias in term.aliases:
+            a = alias.strip()
+            if not a or len(a) > _MAX_TERM_LEN or a in seen:
+                continue
+            if _has_control_char(a):
+                continue
+            if (
+                origin == "extractor"
+                and source_text is not None
+                and not (source_matches_text(a, source_text) or term.source in a)
+            ):
+                continue
+            seen.add(a)
+            cleaned.append(a)
+        return replace(term, aliases=cleaned)
+
+    def validate_term_claim(
+        self,
+        term: GlossaryTerm,
+        *,
+        writer: str,
+        expected_source: str | None = None,
+        source_evidence: str | None = None,
+        target_evidence: str | None = None,
+    ) -> GlossaryTerm:
+        """集中化术语声明准入：字段校验 + identity binding + 发生性证据 + alias 规则。
+
+        这是 extractor/refiner/manual 三条写入路径的统一入口，内部最终调用
+        ``validate_term_input`` 作为最后一道闸。
+
+        Parameters
+        ----------
+        term: 待写入的术语声明。
+        writer: 来源标识，取值 "extractor" | "refiner" | "manual"。
+        expected_source: 期望的 source（PK），用于 identity binding。extractor/refiner
+            必须提供，防止模型输出换掉 source；manual 可选。
+        source_evidence: 源文证据文本。extractor 必须提供，用于 source 发生性校验；
+            refiner/manual 不校验发生性。
+        target_evidence: 译文证据文本。extractor 必须提供，用于 target 发生性校验；
+            refiner/manual 不校验发生性。
+
+        Raises
+        ------
+        ValueError: 任一校验不通过，错误码与 ``validate_term_input`` 一致。
+        """
+        # 0) type 归一到白名单（R1，08-25-glossary-extract-gates）：幻覺 type 归一到 TYPE_TERM。
+        #    SSOT 规则见 _normalize_term_type（upsert_term 亦调用，analyzer 直写路径同受其覆盖）。
+        term = replace(term, type=_normalize_term_type(term.type))
+
+        # 1) writer 合法性
+        if writer not in ("extractor", "refiner", "manual"):
+            raise ValueError(f"invalid_writer:{writer}")
+
+        # 2) identity binding：extractor/refiner 必须显式声明 expected_source 且与 term.source 一致
+        if writer in ("extractor", "refiner"):
+            if expected_source is None:
+                raise ValueError("missing_expected_source")
+            if expected_source != term.source:
+                raise ValueError("source_mismatch")
+
+        # 3) 发生性证据：仅 extractor 校验 source 是否真实出现在证据文本中
+        #    target 发生性由 extract() 的 deterministic gate 负责（检查模型原始输出）；
+        #    历史对齐后的 target 可能不在当前批次译文中，不在此处复核。
+        if writer == "extractor":
+            if source_evidence is None:
+                raise ValueError("missing_evidence_text")
+            if not source_matches_text(term.source, source_evidence):
+                raise ValueError("source_not_in_evidence")
+
+        # 4) 统一走 validate_term_input 做字段级校验（长度、控制字符、alias 清洗）
+        #    origin 映射：extractor -> "extractor"，refiner -> "refiner"，manual -> "manual"
+        origin_map = {"extractor": "extractor", "refiner": "refiner", "manual": "manual"}
+        validated = self.validate_term_input(
+            term,
+            source_text=source_evidence if writer == "extractor" else None,
+            target_text=None,  # validate_term_input 当前不使用 target_text
+            origin=origin_map[writer],
+        )
+        return validated
+
+    def upsert_term(
+        self,
+        term: GlossaryTerm,
+        chapter: int | None = None,
+        *,
+        replace_provisional: bool = False,
+    ) -> str:
+        """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'|'replaced'。
 
         同 source 已存在且 target 不同时保留当前译法，把新译法作为候选记录，
         避免自动提取结果在无人确认时改写术语表。
+
+        ``replace_provisional=True``（书级最终 scope 同步）：仅当既有条目为
+        抽样热身写入的 ``status='provisional'`` 时，才全量覆写其
+        target/reading/gender/aliases/first_chapter/note 并把状态转 ``ok``
+        （PROVISIONAL → FINAL）；对 status=ok/conflict 的人工/已核准条目
+        绝不覆写 target——不同则记冲突（sacrosanct）。
         """
+        # 写库前校验 target 语言对不变量（08-26-term-write-boundary-sanitize v2）。
+        # 空 target 合法（source_only 条目）；违规直接拒收，绝不启发式改写。
+        # 覆盖所有写路径（analyzer 直写 / extractor / refiner / manual）。
+        if term.target:
+            reason = validate_target_for_pair(term.target, get_pair_rules(self.pair))
+            if reason is not None:
+                return "rejected"
+        # type 归一到白名单（SSOT 见 _normalize_term_type）；analyzer 直写路径绕过
+        # validate_term_claim，故在此兜底，三处写入路径共用同一规则（P1-4a）。
+        if _normalize_term_type(term.type) != term.type:
+            term = replace(term, type=_normalize_term_type(term.type))
         try:
             # 锁在读取 existing 之前取得，保证两个连接不会同时基于旧快照决策。
             self.conn.execute("BEGIN IMMEDIATE")
@@ -296,35 +726,76 @@ class GlossaryStore:
             if existing is None:
                 self.conn.execute(
                     """INSERT INTO glossary
-                       (source,target,reading,type,gender,aliases,first_chapter,note,
-                        status,updated_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       (source,target,reading,type,type_secondary,gender,aliases,
+                        first_chapter,note,status,provenance,updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         term.source,
                         term.target,
                         term.reading,
                         term.type,
+                        term.type_secondary,
+                        term.gender,
+                        json.dumps(term.aliases, ensure_ascii=False),
+                        term.first_chapter if term.first_chapter is not None else chapter,
+                        term.note,
+                        term.status,
+                        term.provenance,
+                        now,
+                    ),
+                )
+                result = "inserted"
+            elif existing.status == "provisional" and replace_provisional:
+                # 书级最终 scope 覆写抽样热身占位（PROVISIONAL → FINAL）。
+                self.conn.execute(
+                    """UPDATE glossary SET target=?, reading=?, type=?, type_secondary=?, gender=?,
+                        aliases=?, first_chapter=?, note=?, status=?, updated_at=?
+                        WHERE source=?""",
+                    (
+                        term.target,
+                        term.reading,
+                        term.type,
+                        term.type_secondary,
                         term.gender,
                         json.dumps(term.aliases, ensure_ascii=False),
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
                         term.status,
                         now,
+                        term.source,
                     ),
                 )
-                result = "inserted"
+                result = "replaced"
+            elif replace_provisional:
+                # FINAL 同步不可改写人工/已核准条目。target 不同时仅记录冲突；
+                # target 相同时也不合并 metadata，避免静默改掉人工字段。
+                if existing.target != term.target:
+                    self._log_conflict(term.source, existing.target, term.target, chapter)
+                    self.conn.execute(
+                        "UPDATE glossary SET status='conflict', updated_at=? WHERE source=?",
+                        (now, term.source),
+                    )
+                    result = "conflict"
+                else:
+                    result = "unchanged"
             elif existing.target == term.target:
-                # 合并别名 / 补全字段，不算冲突
+                # 常规 writer 合并别名 / 补全字段，不算冲突。
                 merged_aliases = sorted(set(existing.aliases) | set(term.aliases))
                 self.conn.execute(
                     """UPDATE glossary SET reading=COALESCE(NULLIF(?,''),reading),
                        gender=COALESCE(NULLIF(?,''),gender), aliases=?,
-                       note=COALESCE(NULLIF(?,''),note), updated_at=? WHERE source=?""",
+                       first_chapter=CASE WHEN ? THEN ? ELSE first_chapter END,
+                       note=COALESCE(NULLIF(?,''),note),
+                       status=CASE WHEN ?='conflict' THEN 'conflict' ELSE status END,
+                       updated_at=? WHERE source=?""",
                     (
                         term.reading,
                         term.gender,
                         json.dumps(merged_aliases, ensure_ascii=False),
+                        replace_provisional,
+                        term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
+                        term.status,
                         now,
                         term.source,
                     ),
@@ -353,14 +824,60 @@ class GlossaryStore:
             (source, existing_target, proposed_target, chapter, time.time()),
         )
 
+    def _validate_target_write(self, target: str) -> None:
+        """人工覆写 target 前的共用校验：长度 / 控制字符 / 语言对规则。违规抛 ValueError。
+
+        供 ``resolve_term`` 与 ``set_term_field(target=...)`` 复用，确保所有非空
+        target 写路径都过 pair validator（#1 不變式）。空 target 由调用方决定语义，
+        此处跳过。机器可读错误码与 ``validate_term_input`` 一致。
+        """
+        if not target:
+            return
+        if not (0 < len(target) <= _MAX_TERM_LEN):
+            raise ValueError(f"invalid_term_target_length:{len(target)}")
+        if _has_control_char(target):
+            raise ValueError("invalid_term_control_char")
+        reason = validate_target_for_pair(target, get_pair_rules(self.pair))
+        if reason is not None:
+            raise ValueError(f"invalid_term_target_rule:{reason}")
+
     def resolve_term(self, source: str, target: str) -> bool:
         """人工裁定最终译法并恢复正常状态，返回术语是否存在。"""
+        # 人工显式覆写仍须过 target 规则与长度/控制字符检查（#1）。
+        self._validate_target_write(target)
         cur = self.conn.execute(
-            "UPDATE glossary SET target=?, status='ok', updated_at=? WHERE source=?",
+            "UPDATE glossary SET target=?, status='ok', provenance='human', updated_at=? WHERE source=?",
             (target, time.time(), source),
         )
         self.conn.commit()
         return cur.rowcount > 0
+
+    def set_term_field(self, source: str, field: str, value: str) -> bool:
+        """人工显式覆写术语字段（Q6 2026-08-15：glossary set 命令）。
+
+        与 ``upsert_term`` 的 COALESCE 语意不同：set 是**显式覆写**
+        （不合并、不冲突、不 COALESCE）——主上裁示 ``glossary set TERM
+        --gender 女`` 直接改字段。gender 值域 ``男/女/未知``（Q6 定案）。
+        返回术语是否存在（False = 无此术语，未写入）。
+        """
+        if field == "gender" and value not in ("男", "女", "未知"):
+            raise ValueError(f"invalid_gender:{value}")
+        if field not in ("target", "reading", "type", "type_secondary", "gender", "note"):
+            raise ValueError(f"invalid_field:{field}")
+        # target 字段：人工覆写仍须过 pair validator 与长度/控制字符检查（#1）。
+        if field == "target":
+            self._validate_target_write(value)
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            cur = self.conn.execute(
+                f"UPDATE glossary SET {field}=?, provenance='human', updated_at=? WHERE source=?",
+                (value, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
 
     def all_terms(self) -> list[GlossaryTerm]:
         """按入库顺序（rowid）返回全部术语。
@@ -374,15 +891,149 @@ class GlossaryStore:
         rows = self.conn.execute("SELECT * FROM glossary ORDER BY rowid").fetchall()
         return [GlossaryTerm.from_row(r) for r in rows]
 
+    def terms_active(self) -> list[GlossaryTerm]:
+        """返回未停用（status != 'retired'）的全部术语，供翻译注入与审校扫描。
+
+        retired 为软删除的噪音/已合并条目，不应再注入翻译 prompt，也不应在
+        glossary-review / glossary-merge 中重复审校。provisional 草稿保留
+        （由 terms_in 与各消费方自行决定是否注入）。
+        """
+        rows = self.conn.execute(
+            "SELECT * FROM glossary WHERE status != 'retired' ORDER BY type, source"
+        ).fetchall()
+        return [GlossaryTerm.from_row(r) for r in rows]
+
+    def delete_term(self, source: str) -> bool:
+        """删除指定原文术语（purge 用）。返回是否有行被删。"""
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            self.conn.execute("DELETE FROM glossary WHERE source=?", (source,))
+            rowcount = self.conn.total_changes
+            self.conn.commit()
+            return rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def set_keep(self, source: str, kept: bool) -> bool:
+        """设置人工白名单标记（keep=1/0）；返回是否有行被改（False = 无此术语）。
+
+        白名单是 glossary-review 审校的人工覆盖 SSOT：标记持久化在库中，
+        后续每次审校自动生效，无需重复传参。仅此方法与 ``--unkeep`` 写入。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            cur = self.conn.execute(
+                "UPDATE glossary SET keep=?, updated_at=? WHERE source=?",
+                (1 if kept else 0, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def retire_term(self, source: str, note_append: str | None = None) -> bool:
+        """把指定原文术语标记为停用（status='retired'），不物理删除。
+
+        供 glossary-review --apply 与 glossary-merge --apply 使用：噪音/被合并
+        条目标记停用而非删除，保留历史译法与人工复核可能。``note_append`` 给定时
+        追加到现有 note（换行连接）。返回是否有行被改（False = 无此术语）。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            existing = self.get_term(source)
+            if existing is None:
+                self.conn.rollback()
+                return False
+            new_note = existing.note
+            if note_append:
+                new_note = f"{existing.note}\n{note_append}" if existing.note else note_append
+            cur = self.conn.execute(
+                "UPDATE glossary SET status='retired', note=?, updated_at=? WHERE source=?",
+                (new_note, time.time(), source),
+            )
+            self.conn.commit()
+            return cur.rowcount > 0
+        except Exception:
+            self.conn.rollback()
+            raise
+
+    def merge_absorb(
+        self,
+        canonical_source: str,
+        *,
+        aliases: list[str] | None = None,
+        reading: str | None = None,
+        note_append: str | None = None,
+        target: str | None = None,
+    ) -> bool:
+        """canonical 条目吸收合并成员的独有别名/reading/note；target 冲突仅记冲突不覆写。
+
+        供 glossary-merge --apply 使用：canonical 保留当前 target（若 LLM 建议
+        target 不同则记 term_conflicts 待人工裁决，不直接覆写），吸收成员独有
+        aliases（追加去重）、缺失的 reading、以及合并理由 note 片段。返回是否有
+        行被改（False = 无此 canonical 条目）。不物理删除任何条目。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            existing = self.get_term(canonical_source)
+            if existing is None:
+                self.conn.rollback()
+                return False
+            now = time.time()
+            new_aliases = list(existing.aliases)
+            for a in aliases or []:
+                a = (a or "").strip()
+                if (
+                    a
+                    and a not in new_aliases
+                    and len(a) <= _MAX_TERM_LEN
+                    and not _has_control_char(a)
+                ):
+                    new_aliases.append(a)
+            new_reading = existing.reading or (reading or "")
+            new_note = existing.note
+            if note_append:
+                new_note = (
+                    f"{existing.note}\n{note_append}" if existing.note else note_append
+                )
+            # target 冲突：记 term_conflicts，不覆写 canonical target
+            if target is not None and target and target != existing.target:
+                self._log_conflict(canonical_source, existing.target, target, None)
+            self.conn.execute(
+                "UPDATE glossary SET reading=?, aliases=?, note=?, updated_at=? "
+                "WHERE source=?",
+                (
+                    new_reading,
+                    json.dumps(new_aliases, ensure_ascii=False),
+                    new_note,
+                    now,
+                    canonical_source,
+                ),
+            )
+            self.conn.commit()
+            return True
+        except Exception:
+            self.conn.rollback()
+            raise
+
     @staticmethod
     def terms_in(terms: list[GlossaryTerm], text: str) -> list[GlossaryTerm]:
         """从给定术语列表里筛出 source 或任一别名在 text 中出现的项。
 
         与 terms_in_text 同义，但接受预取的术语快照，避免逐批重复查库（章内术语表不变）。
+
+        跳过 ``status='provisional'`` 的草稿（抽样热身写入、尚未经书级 reduce
+        确认的占位）；``ok``（已确认）与 ``conflict``（保留现译待裁决）照常
+        注入。provisional 草稿仍留在 ``all_terms()`` 供 ``glossary list``
+        检视与人工 ``resolve`` 收敛。
         """
         out: list[GlossaryTerm] = []
         normalized_text = _match_text(text)
         for term in terms:
+            if term.status == "provisional":
+                continue
             # 称谓/口癖/固定表达是带语气或场景的派生写法，不能因为 alias
             # 命中裸名就把派生译法注入到普通称呼处。
             keys = term_match_sources(term)

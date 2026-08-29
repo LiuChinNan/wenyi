@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "check 用：品質守則、lint/測試驗證標準"}
+{"file": ".trellis/tasks/08-10-honorific-keepstyle-fix/research/honorific-chain.md", "reason": "check 用：證據鏈與測量基準，驗證修復符合診斷"}
+{"file": ".trellis/tasks/08-10-honorific-keepstyle-fix/design.md", "reason": "check 用：設計契約，確認實作符合"}
+{"file": ".trellis/tasks/08-10-honorific-keepstyle-fix/prd.md", "reason": "check 用：驗收標準來源"}

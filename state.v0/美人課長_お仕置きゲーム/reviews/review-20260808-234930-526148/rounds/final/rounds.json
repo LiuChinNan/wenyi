@@ -1,0 +1,50 @@
+[
+  {
+    "review_round": 1,
+    "overlay_digest": "5f500239be83210dd4c463bf429ce6517f6f3f8a4b995d1601049402d55b13cb",
+    "override_count": 0,
+    "issue_count": 41,
+    "conflict_count": 0,
+    "unresolved_conflict_count": 0,
+    "fallback_agent_count": 0,
+    "clean_streak_before": 0,
+    "blocked_issue_count": 0,
+    "clean_streak_after": 0,
+    "patch_count": 41,
+    "fix_failure_count": 0,
+    "candidate_overlay_digest": "ec18477d85c2a64b623dc625f8dd2a4bed21b0050bc0eabedc6ed3fb001e5e0e",
+    "applicable_patch_count": 41,
+    "fix_round": 1
+  },
+  {
+    "review_round": 2,
+    "overlay_digest": "ec18477d85c2a64b623dc625f8dd2a4bed21b0050bc0eabedc6ed3fb001e5e0e",
+    "override_count": 41,
+    "issue_count": 10,
+    "conflict_count": 0,
+    "unresolved_conflict_count": 0,
+    "fallback_agent_count": 0,
+    "clean_streak_before": 0,
+    "blocked_issue_count": 0,
+    "clean_streak_after": 0,
+    "patch_count": 10,
+    "fix_failure_count": 0,
+    "candidate_overlay_digest": "d8408386c72b46edb1399e3e92909b6bcf12d9feb714f9b3d3805e04207ad6ec",
+    "applicable_patch_count": 10,
+    "fix_round": 2
+  },
+  {
+    "review_round": 3,
+    "overlay_digest": "d8408386c72b46edb1399e3e92909b6bcf12d9feb714f9b3d3805e04207ad6ec",
+    "override_count": 49,
+    "issue_count": 5,
+    "conflict_count": 0,
+    "unresolved_conflict_count": 0,
+    "fallback_agent_count": 0,
+    "clean_streak_before": 0,
+    "blocked_issue_count": 0,
+    "clean_streak_after": 0,
+    "patch_count": 0,
+    "termination": "max_rounds"
+  }
+]

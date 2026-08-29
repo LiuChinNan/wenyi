@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——review 命令 + fake LLM 測試品質驗收"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約——_ask_json parse 失敗回退路徑驗證"}
+{"file": ".trellis/tasks/archive/2026-08/08-11-T05-nlp-lexicon/prd.md", "reason": "T05 corrections 資料層 REDESIGN 契約：頂層 pos + ner_dict_tags、upsert_ner_dict_tag（identity=tuple(tokens)、重複 key 衝突規則）——T08 寫入 API 合規驗證"}
+{"file": ".trellis/tasks/08-11-prepare-nlp-loop/prd.md", "reason": "meta REDESIGN 定稿契約（SSOT，契約 1-7）——T08 NER 產 ner_dict_tags 是否符契約 3 驗證"}
+{"file": ".trellis/tasks/08-11-prepare-nlp-loop/design.md", "reason": "meta REDESIGN 落地點（design.md:90-168）與 child tasks 介面（design.md:448-488）——跨子任務一致性"}
+{"file": "trans_novel/nlp/refine.py", "reason": "驗證 T08 不得沿用 PosNerRefiner._validate_fixes 的 NER 分支（refine.py:190-252 舊 kind=ner 形狀），NER dict_tags 驗證走 REDESIGN 最小規則"}

@@ -1,0 +1,19 @@
+{
+  "source_path": "/Users/cnliu/project_cn/github.ai.translate.wenyi/全人類が全裸で日常生活を送ることになった結果、女友達_(鵠 , 睦月堂)_(ja)__RankNA_ID119844961_1f9faa9070b44c282e82331a06320e44.epub",
+  "title": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+  "source_lang": "ja",
+  "target_lang": "zh",
+  "chapter_count": 13,
+  "total_segments": 3642,
+  "config": {
+    "review_concurrency": 1,
+    "review_output_retries": 2,
+    "review_agent_loop": true,
+    "review_agent_tier": "strong",
+    "review_agent_max_evidence_rounds": 2,
+    "review_conflict_arbitration": true,
+    "review_fix_loop": true,
+    "review_fix_max_rounds": 2,
+    "review_clean_confirmations": 2
+  }
+}

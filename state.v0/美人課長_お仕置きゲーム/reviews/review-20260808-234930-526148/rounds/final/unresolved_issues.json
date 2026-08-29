@@ -1,0 +1,116 @@
+[
+  {
+    "index": 61,
+    "type": "terminology",
+    "detail": "原文「男根」術語庫明確規定固定譯法為「男根」，當前譯文誤用「陰莖」，未遵照術語規範。",
+    "suggestion": "陰莖 → 男根",
+    "origin": "initial",
+    "candidate_id": "r3-ch2-base0-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch2:text61:seg61",
+      "glossary:3359aea398de8312"
+    ],
+    "_chunk_id": "r3-ch2-base0-n137",
+    "chapter": 2,
+    "stage": "review_agent",
+    "review_round": 3,
+    "issue_key": "review-issue-8d7d340eb971ca824055",
+    "issue_id": "r3-review-00001"
+  },
+  {
+    "index": 141,
+    "type": "mistranslation",
+    "detail": "原文「深酔い」指醉意深重或酩酊大醉，譯文「微醺」程度過輕，未能準確對應原意。",
+    "suggestion": "將「微醺」改為「酩酊大醉」或「醉意深濃」。",
+    "origin": "initial",
+    "candidate_id": "r3-ch3-base111-candidate0",
+    "consistency": {},
+    "evidence_refs": [
+      "ch3:text141:seg141"
+    ],
+    "_chunk_id": "r3-ch3-base111-n143",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 3,
+    "issue_key": "review-issue-69c0c9d4bb4fccb537ae",
+    "issue_id": "r3-review-00002"
+  },
+  {
+    "index": 316,
+    "type": "terminology",
+    "detail": "原文「淫液」屬於「淫蜜」之別名，依對照表規定應統一譯為「雌蜜」。",
+    "suggestion": "滲出大量雌蜜。",
+    "origin": "initial",
+    "candidate_id": "r3-ch3-base254-candidate0",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "淫液",
+      "canonical_source": "淫蜜",
+      "key": "term:glossary:淫蜜",
+      "proposed_value": "雌蜜"
+    },
+    "evidence_refs": [
+      "ch3:text316:seg316",
+      "ch3:text280:seg280",
+      "glossary:969f18ed2427e8d9"
+    ],
+    "_chunk_id": "r3-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 3,
+    "issue_key": "review-issue-82dbca0132d6efd02d2a",
+    "issue_id": "r3-review-00003"
+  },
+  {
+    "index": 383,
+    "type": "mistranslation",
+    "detail": "译文將「体液」具體化為「淚水與唾液」，無法涵蓋「雌穴」與「肛門」分泌之物，屬解剖學誤譯。",
+    "suggestion": "體液從口、雌穴與肛門這三處孔竅中不斷淌落。",
+    "origin": "initial",
+    "candidate_id": "r3-ch3-base254-candidate2",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "体液",
+      "canonical_source": "体液",
+      "key": "term:体液",
+      "proposed_value": "體液"
+    },
+    "evidence_refs": [
+      "ch3:text383:seg383",
+      "ch3:text343:seg343"
+    ],
+    "_chunk_id": "r3-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 3,
+    "issue_key": "review-issue-5f6982b55ac19c72aa1c",
+    "issue_id": "r3-review-00004"
+  },
+  {
+    "index": 393,
+    "type": "terminology",
+    "detail": "译文擅自增譯「大人」。",
+    "suggestion": "姐姐",
+    "origin": "initial",
+    "candidate_id": "r3-ch3-base254-candidate4",
+    "consistency": {
+      "kind": "term",
+      "subject_source": "お姉様",
+      "canonical_source": "お姉様",
+      "key": "term:glossary:お姉様",
+      "proposed_value": "姐姐"
+    },
+    "evidence_refs": [
+      "ch3:text393:seg393",
+      "ch3:text353:seg353",
+      "glossary:b4d48cef2a689f4e"
+    ],
+    "_chunk_id": "r3-ch3-base254-n140",
+    "chapter": 3,
+    "stage": "review_agent",
+    "review_round": 3,
+    "issue_key": "review-issue-862570f89df080684ae3",
+    "issue_id": "r3-review-00005"
+  }
+]

@@ -1,0 +1,6 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "術語庫層規範，閘門改動須遵守"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 修改措辭規範"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "禁止因長度丟棄 LLM 輸出；閘門僅結構性拒收"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "驗證錯誤回報形態須對齊 Agent 契約"}
+{"file": ".trellis/tasks/08-26-glossary-extract-gate-refactor/research/diagnosis-evidence.md", "reason": "事故實證與 file:line 根因"}

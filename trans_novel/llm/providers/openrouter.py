@@ -36,9 +36,17 @@ def build_request_kwargs(
     *,
     json_mode: bool = False,
     max_tokens: int | None = None,
+    schema: dict[str, Any] | None = None,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """把档位选项转换成 OpenRouter reasoning 请求体。"""
-    kwargs = base_request_kwargs(tier_config.model, messages, json_mode=json_mode)
+    kwargs = base_request_kwargs(
+        tier_config.model,
+        messages,
+        json_mode=json_mode,
+        schema=schema,
+        stage=stage,
+    )
     extra_body = {
         "reasoning": (
             {"effort": tier_config.options.reasoning_effort}
@@ -77,6 +85,9 @@ class OpenRouterClient(OpenAICompatibleBaseClient[OpenRouterTierOptions]):
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """构造当前 OpenRouter 档位的最终请求参数。"""
         return build_request_kwargs(
@@ -84,4 +95,6 @@ class OpenRouterClient(OpenAICompatibleBaseClient[OpenRouterTierOptions]):
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            schema=schema,
+            stage=stage,
         )

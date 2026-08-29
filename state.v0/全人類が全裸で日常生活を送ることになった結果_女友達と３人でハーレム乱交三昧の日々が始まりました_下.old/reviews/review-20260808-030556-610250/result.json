@@ -1,0 +1,1923 @@
+{
+  "review_id": "review-20260808-030556-610250",
+  "status": "completed",
+  "termination": "max_rounds",
+  "reviewed_content_digest": "8c880140c3951f19949f419944dd9e087604b5b7726cfc12f8999e8d49e93793",
+  "started_at": "2026-08-08T03:05:56.610250+08:00",
+  "finished_at": "2026-08-08T16:42:39.920039+08:00",
+  "summary": {
+    "initial_issue_count": 245,
+    "dismissed_issue_count": 22,
+    "pre_arbitration_issue_count": 33,
+    "arbitration_superseded_count": 0,
+    "issue_count": 65,
+    "conflict_count": 0,
+    "unresolved_conflict_count": 0,
+    "fallback_agent_count": 10,
+    "review_round_count": 3,
+    "fix_round_count": 2,
+    "patch_count": 156,
+    "change_count": 152,
+    "not_rereported_patch_count": 153,
+    "shadow_override_count": 153,
+    "blocked_issue_count": 32,
+    "clean_streak": 0
+  },
+  "issues": [
+    {
+      "issue_key": "review-issue-ad6cb1f0262538c9f712",
+      "chapter": 2,
+      "index": 32,
+      "type": "terminology",
+      "detail": "原文チ×ポ对照表已固定译为“阴茎”，译文改用“那话儿”未遵守对照表",
+      "suggestion": "将“那话儿”改为“阴茎”"
+    },
+    {
+      "issue_key": "review-issue-8110ed30d93b9d1b461c",
+      "chapter": 2,
+      "index": 71,
+      "type": "terminology",
+      "detail": "原文チ×コ对照表已固定译为“阴茎”，译文改用“下面”未遵守对照表",
+      "suggestion": "将“下面”改为“阴茎”"
+    },
+    {
+      "issue_key": "review-issue-f19c4309c22447f0d8ab",
+      "chapter": 2,
+      "index": 119,
+      "type": "terminology",
+      "detail": "原文おっぱい对照表已固定译为“双乳”，译文改用“乳房”未遵守对照表",
+      "suggestion": "将“乳房”改为“双乳”"
+    },
+    {
+      "issue_key": "review-issue-0f683935d423803baf42",
+      "chapter": 3,
+      "index": 1,
+      "type": "terminology",
+      "detail": "原文「校舎」对照表固定译法为“主教学楼”，译文作“教学楼”。",
+      "suggestion": "将“教学楼”改为“主教学楼”。"
+    },
+    {
+      "issue_key": "review-issue-6b6fcafa01d1c69cf1ab",
+      "chapter": 3,
+      "index": 36,
+      "type": "terminology",
+      "detail": "术语表固定译法为‘双乳’，译文作‘胸前’未统一。",
+      "suggestion": "她的双乳颇为娇小，仅有少许柔和的起伏。"
+    },
+    {
+      "issue_key": "review-issue-ad673451624e7fa9cc1c",
+      "chapter": 3,
+      "index": 36,
+      "type": "terminology",
+      "detail": "原文「おっぱい」对照表固定译法为“双乳”，译文作“胸前”。",
+      "suggestion": "将“胸前”改为“双乳”。"
+    },
+    {
+      "issue_key": "review-issue-52d5580e69aa60e05532",
+      "chapter": 3,
+      "index": 43,
+      "type": "terminology",
+      "detail": "术语表固定译法为‘羞人的’，译文作‘色眯眯的’未统一。",
+      "suggestion": "被你那般羞人的眼神打量，女孩子可是会害羞的哦。"
+    },
+    {
+      "issue_key": "review-issue-b8abb8fd7177162eccee",
+      "chapter": 3,
+      "index": 45,
+      "type": "terminology",
+      "detail": "原文「エッチ」对照表固定译法为“羞人的”，译文作“色气”。",
+      "suggestion": "将“色气”改为“羞人”。"
+    },
+    {
+      "issue_key": "review-issue-c49e1b1acff1acc6fad2",
+      "chapter": 3,
+      "index": 45,
+      "type": "terminology",
+      "detail": "术语表固定译法为‘羞人的’，译文作‘色气’未统一。",
+      "suggestion": "波多江同学打小就挺羞人，大概是改不了的。"
+    },
+    {
+      "issue_key": "review-issue-f23e79d9b993714535af",
+      "chapter": 3,
+      "index": 67,
+      "type": "terminology",
+      "detail": "原文‘女友達’译文作‘女朋友’，易混淆恋爱关系。术语表 note 指示应译作‘女性朋友’以明确非恋爱关系。",
+      "suggestion": "你好像有了女性朋友，就再没怎么往这儿来了吧？"
+    },
+    {
+      "issue_key": "review-issue-36aab9a6f33445f57034",
+      "chapter": 3,
+      "index": 78,
+      "type": "added",
+      "detail": "译文添加“既然是……就”关联词，偏离对照表固定译法“看在青梅竹马的情分上”。",
+      "suggestion": "将“既然是看在青梅竹马的情分上，就想请他们听我倾诉一下恋爱烦恼。”改为“看在青梅竹马的情分上，想请他们听我倾诉一下恋爱烦恼。”"
+    },
+    {
+      "issue_key": "review-issue-fc3197806a2791b5a54d",
+      "chapter": 3,
+      "index": 94,
+      "type": "terminology",
+      "detail": "术语表固定译法为‘恋爱烦恼’，译文作‘恋爱话题’未统一。",
+      "suggestion": "果然还是女人，大概对恋爱烦恼更感兴趣吧。"
+    },
+    {
+      "issue_key": "review-issue-94add5f957ced8b1afa9",
+      "chapter": 3,
+      "index": 109,
+      "type": "terminology",
+      "detail": "术语表固定译法为‘恋爱烦恼’，译文作‘恋爱话题’未统一。",
+      "suggestion": "所以我感觉简直像是在跟年幼的女孩聊恋爱烦恼。"
+    },
+    {
+      "issue_key": "review-issue-cfe5d3daff89d09ed2d8",
+      "chapter": 3,
+      "index": 352,
+      "type": "mistranslation",
+      "detail": "主语误译，原文‘声音漏出’的主语为叙述者（俺），译文误转为‘他（龍田川）’",
+      "suggestion": "我不由得脱口而出。"
+    },
+    {
+      "issue_key": "review-issue-c4a19e0875803ca3260b",
+      "chapter": 3,
+      "index": 412,
+      "type": "mistranslation",
+      "detail": "姿态误译，原文‘寝転がる’结合上下文（第92段‘仰向けに寝転がった’）指仰卧/平躺，译文‘趴在’与实际姿态矛盾",
+      "suggestion": "投向仰卧在书桌上的梅屋敷。"
+    },
+    {
+      "issue_key": "review-issue-8863494a60a7e63d2bed",
+      "chapter": 4,
+      "index": 20,
+      "type": "terminology",
+      "detail": "原文「おっぱい」对照表规定固定译法为“双乳”，译文作“乳房”未遵守。",
+      "suggestion": "丰满的乳房 → 丰满的双乳"
+    },
+    {
+      "issue_key": "review-issue-f2eaefa9163559668cd6",
+      "chapter": 4,
+      "index": 31,
+      "type": "terminology",
+      "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+      "suggestion": "将其改为“双乳”"
+    },
+    {
+      "issue_key": "review-issue-bb1f8491f037df2f801f",
+      "chapter": 4,
+      "index": 74,
+      "type": "terminology",
+      "detail": "原文腰对照表固定译法为“腰胯”，译文作“腰肢”；同句おっぱい亦未用对照表译法“双乳”",
+      "suggestion": "改为“双乳”与“腰胯”"
+    },
+    {
+      "issue_key": "review-issue-6a5412a4ba87161e6ffe",
+      "chapter": 4,
+      "index": 247,
+      "type": "terminology",
+      "detail": "原文“おっぱい”译文作“乳房”，未遵循术语库固定译法“双乳”。",
+      "suggestion": "将“乳房”改为“双乳”"
+    },
+    {
+      "issue_key": "review-issue-7ce6d3cbe78e6834b0fc",
+      "chapter": 4,
+      "index": 255,
+      "type": "terminology",
+      "detail": "原文“喘ぎ声”译文作“轻喘”，未遵循术语库固定译法“微喘”。",
+      "suggestion": "将“轻喘”改为“微喘”"
+    },
+    {
+      "issue_key": "review-issue-112d2a65020ff5587cf9",
+      "chapter": 4,
+      "index": 444,
+      "type": "terminology",
+      "detail": "术语表明确规定「お尻」统一译为“屁股”，译文“臀部”未遵守本批规范。",
+      "suggestion": "将“臀部”改为“屁股”。"
+    },
+    {
+      "issue_key": "review-issue-7566a94cc2b30e7fefba",
+      "chapter": 5,
+      "index": 21,
+      "type": "mistranslation",
+      "detail": "译文‘地平复气息’确为笔误，多录入一字导致语句不通。",
+      "suggestion": "将‘地平复气息’改为‘地平复气息’。"
+    },
+    {
+      "issue_key": "review-issue-6fa3c024a2ef9f6e0ffc",
+      "chapter": 5,
+      "index": 248,
+      "type": "terminology",
+      "detail": "原文‘つり目’对照表固定译法为‘媚眼’，译文作‘上挑眼尾’",
+      "suggestion": "将“上挑眼尾”改为“媚眼”"
+    },
+    {
+      "issue_key": "review-issue-379211736565ee17e7bc",
+      "chapter": 5,
+      "index": 257,
+      "type": "terminology",
+      "detail": "原文‘食堂’对照表固定译法为‘餐厅’，译文作‘食堂’",
+      "suggestion": "将“食堂”改为“餐厅”"
+    },
+    {
+      "issue_key": "review-issue-044ad06944a9e48322be",
+      "chapter": 5,
+      "index": 289,
+      "type": "terminology",
+      "detail": "原文「キャンパス内」对照表固定译法为“校园里”，译文作“校内”。",
+      "suggestion": "将“校内”改为“校园里”。"
+    },
+    {
+      "issue_key": "review-issue-e073f3272e6895a1c751",
+      "chapter": 5,
+      "index": 326,
+      "type": "terminology",
+      "detail": "喘ぎ声未遵循对照表固定译法（微喘），译文作‘喘息声’",
+      "suggestion": "那是微喘声。"
+    },
+    {
+      "issue_key": "review-issue-3d3ce84212cba07b11dc",
+      "chapter": 5,
+      "index": 337,
+      "type": "terminology",
+      "detail": "喘ぎ声未遵循对照表固定译法（微喘），译文作‘娇喘的声音’",
+      "suggestion": "渐渐地，少女们的微喘声愈发清晰。"
+    },
+    {
+      "issue_key": "review-issue-a06a5ea5d68a6c25cf79",
+      "chapter": 5,
+      "index": 348,
+      "type": "terminology",
+      "detail": "原文「セックス」对照表（情事词条别名）固定译法为“情事”，译文作“交合”。",
+      "suggestion": "将“交合”改为“情事”。"
+    },
+    {
+      "issue_key": "review-issue-a5169d6a62a0fa45595f",
+      "chapter": 5,
+      "index": 348,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’",
+      "suggestion": "只是单纯地、一心一意地反复进行情事。"
+    },
+    {
+      "issue_key": "review-issue-f797cdafa21d79fe739e",
+      "chapter": 5,
+      "index": 369,
+      "type": "terminology",
+      "detail": "シゴき未遵循对照表固定译法（撸动），译文作‘揉弄’",
+      "suggestion": "便带着几分怜爱，开始上下撸动起来。"
+    },
+    {
+      "issue_key": "review-issue-19795833a2a27aedf013",
+      "chapter": 5,
+      "index": 372,
+      "type": "terminology",
+      "detail": "原文「セックス」对照表固定译法为“情事”，译文作“做爱”。",
+      "suggestion": "将“做爱”改为“情事”。"
+    },
+    {
+      "issue_key": "review-issue-5ef255f16e50555a69fe",
+      "chapter": 5,
+      "index": 372,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘做爱’",
+      "suggestion": "就坦然地通过情事来发泄吧。"
+    },
+    {
+      "issue_key": "review-issue-93a6a70f322cb69aaaf3",
+      "chapter": 5,
+      "index": 374,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘性爱’",
+      "suggestion": "就该坦然地通过情事来宣泄哦。"
+    },
+    {
+      "issue_key": "review-issue-35719b870b8a0054b9e5",
+      "chapter": 5,
+      "index": 383,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘性爱’",
+      "suggestion": "要是没有情事这点小小的奖赏，岂不觉得郁闷？"
+    },
+    {
+      "issue_key": "review-issue-99422030b9b7d33f5c61",
+      "chapter": 5,
+      "index": 383,
+      "type": "terminology",
+      "detail": "原文「セックス」对照表固定译法为“情事”，译文作“性爱”。",
+      "suggestion": "将“性爱”改为“情事”。"
+    },
+    {
+      "issue_key": "review-issue-2d606b6c51de8cf4651c",
+      "chapter": 5,
+      "index": 384,
+      "type": "terminology",
+      "detail": "原文「セックス」对照表固定译法为“情事”，译文作“性行为”。",
+      "suggestion": "将“性行为”改为“情事”。"
+    },
+    {
+      "issue_key": "review-issue-e1fee499c53da4bb8d79",
+      "chapter": 5,
+      "index": 384,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘性行为’",
+      "suggestion": "大家一起通过情事，来宣泄累积起来的性欲……？"
+    },
+    {
+      "issue_key": "review-issue-3123e5a3b0c643b4c2ad",
+      "chapter": 5,
+      "index": 385,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘做’‘交合’‘发泄’",
+      "suggestion": "现在虽是成员们聚在一起进行情事，但将来的目标，是能在马路上也堂堂正正地进行情事。若是突然来了兴致，就能立刻就地发泄情事。"
+    },
+    {
+      "issue_key": "review-issue-5e1cba68441debb0c786",
+      "chapter": 5,
+      "index": 385,
+      "type": "terminology",
+      "detail": "原文三处「セックス」对照表固定译法均为“情事”，译文分别作“做”“交合”“发泄”。",
+      "suggestion": "统一将“做”“交合”“发泄”改为“情事”。"
+    },
+    {
+      "issue_key": "review-issue-0092004227d84de7e5d6",
+      "chapter": 5,
+      "index": 387,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’‘性爱’",
+      "suggestion": "我们为了替‘告别会’招新，才故意在显眼处进行情事，好让人们议论纷纷哦。就是为了寻找像你这样对情事感兴趣的人。"
+    },
+    {
+      "issue_key": "review-issue-d38040bdc76c02e8633c",
+      "chapter": 5,
+      "index": 391,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘做爱’",
+      "suggestion": "所以，即便说是进行情事，也必须能保持一定程度的理性，才能成为本会成员。"
+    },
+    {
+      "issue_key": "review-issue-e042545afd07d449e6a6",
+      "chapter": 5,
+      "index": 393,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘性爱’",
+      "suggestion": "我会观察那些对情事感兴趣的人，若觉得适合，便会邀请其入会。"
+    },
+    {
+      "issue_key": "review-issue-9ec738691519ec5ba89d",
+      "chapter": 5,
+      "index": 398,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’",
+      "suggestion": "在这里，只要双方同意，便可与任何人进行情事。"
+    },
+    {
+      "issue_key": "review-issue-7a3f4f2835c48b66666e",
+      "chapter": 5,
+      "index": 399,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’",
+      "suggestion": "本会成员们正进行着情事。"
+    },
+    {
+      "issue_key": "review-issue-a7b94d6017c37647851e",
+      "chapter": 5,
+      "index": 401,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’",
+      "suggestion": "不断重复着情事。"
+    },
+    {
+      "issue_key": "review-issue-3fe3992bd28824f8473e",
+      "chapter": 5,
+      "index": 413,
+      "type": "terminology",
+      "detail": "セックス未遵循对照表固定译法（情事），译文作‘交合’",
+      "suggestion": "可以开始情事了吗？可以的吧。"
+    },
+    {
+      "issue_key": "review-issue-0ea5784d83a3161f2cbd",
+      "chapter": 5,
+      "index": 415,
+      "type": "terminology",
+      "detail": "原文「あんっあんっ」属固定表达「あんあん」变体，对照表译法为“啊嗯、啊嗯”，译文作“嗯嗯”。",
+      "suggestion": "将“嗯嗯”改为“啊嗯”。"
+    },
+    {
+      "issue_key": "review-issue-9885975794dd8e146951",
+      "chapter": 5,
+      "index": 421,
+      "type": "mistranslation",
+      "detail": "「かたいかたい」直译为“硬邦邦的/好硬好硬”。结合下句「硬いのはおちん×んだけにして」，此处为璃忧调侃主角“别太紧绷，硬挺的部分只留给阴茎即可”。原译“放松放松”虽传达了意旨，但丢失了原文的字面对应与双关语感，且与后文逻辑衔接不够紧密。",
+      "suggestion": "“硬邦邦的！就让阴茎保持硬挺，好好享受情事吧！”"
+    },
+    {
+      "issue_key": "review-issue-b27a22e89006c64e6092",
+      "chapter": 5,
+      "index": 463,
+      "type": "mistranslation",
+      "detail": "「怖い目」指“凶狠、严厉或吓人”的眼神。结合上文璃忧的「そんな怖い目でこっち見ないの」（别用那么凶巴巴的眼神看人家），主角在此否认自己投以严厉/凶狠的目光。原译“害怕的”将施受方向与情感色彩完全反转，属明显误译。",
+      "suggestion": "“才、才没有凶巴巴地看着你……”"
+    },
+    {
+      "issue_key": "review-issue-f2c00332acb910f84918",
+      "chapter": 5,
+      "index": 563,
+      "type": "terminology",
+      "detail": "术语表明确规定「膣内」统一译为「阴道」，当前译文「体内」未遵循规范。",
+      "suggestion": "将“体内”改为“阴道”。"
+    },
+    {
+      "issue_key": "review-issue-e390be4412dd3ec922ce",
+      "chapter": 5,
+      "index": 597,
+      "type": "terminology",
+      "detail": "术语表明确规定「イく」统一译为「射」，当前译文「射精」未遵循规范。",
+      "suggestion": "将“射精”改为“射”。"
+    },
+    {
+      "issue_key": "review-issue-d86372a8d515184dde95",
+      "chapter": 6,
+      "index": 18,
+      "type": "terminology",
+      "detail": "原文「談話スペース」未采用术语表固定译名，当前译文为“讨论室”。",
+      "suggestion": "谈话区"
+    },
+    {
+      "issue_key": "review-issue-b07bcde48aaefbba434e",
+      "chapter": 6,
+      "index": 350,
+      "type": "terminology",
+      "detail": "未遵照对照表‘キングサイズのベッド → 特大号双人床’。",
+      "suggestion": "将‘特大号床’改为‘特大号双人床’。"
+    },
+    {
+      "issue_key": "review-issue-0001f2d7fece3ffc6282",
+      "chapter": 6,
+      "index": 356,
+      "type": "terminology",
+      "detail": "未遵照对照表‘喘ぎ声 → 微喘’。",
+      "suggestion": "将‘喘息’改为‘微喘’。"
+    },
+    {
+      "issue_key": "review-issue-b490780e4467447071d0",
+      "chapter": 6,
+      "index": 356,
+      "type": "terminology",
+      "detail": "原文喘ぎ声对照表固定译法为微喘，译文作喘息未遵守",
+      "suggestion": "我都会难为情地漏出微喘。"
+    },
+    {
+      "issue_key": "review-issue-5703d22ef5cee46a7443",
+      "chapter": 6,
+      "index": 386,
+      "type": "terminology",
+      "detail": "未遵照对照表‘オラオラ → 来来来’。",
+      "suggestion": "将‘喔啦喔啦’改为‘来来来’。"
+    },
+    {
+      "issue_key": "review-issue-aecf2d72f35e36e6bd61",
+      "chapter": 6,
+      "index": 391,
+      "type": "terminology",
+      "detail": "原文いいぜ对照表固定译法为行啊，译文作射吧未遵守",
+      "suggestion": "行啊，尽管多射出来好了。"
+    },
+    {
+      "issue_key": "review-issue-87cc367c5e28bb01829b",
+      "chapter": 6,
+      "index": 421,
+      "type": "terminology",
+      "detail": "原文シゴく对照表固定译法为揉弄，译文作摩挲未遵守",
+      "suggestion": "正用手轻轻揉弄着我的阴茎。"
+    },
+    {
+      "issue_key": "review-issue-2b38efed2369494872fe",
+      "chapter": 7,
+      "index": 0,
+      "type": "terminology",
+      "detail": "原文「最高のセーブデータ」对照表固定译法为“最棒的存档”，译文作“最佳存档”未遵守。",
+      "suggestion": "最佳存档 → 最棒的存档"
+    },
+    {
+      "issue_key": "review-issue-49703bb5753460c1723d",
+      "chapter": 7,
+      "index": 0,
+      "type": "terminology",
+      "detail": "对照表规定最高のセーブデータ应译为“最棒的存档”，译文作“最佳存档”未遵守固定译法",
+      "suggestion": "【第九章 最棒的存档】"
+    },
+    {
+      "issue_key": "review-issue-18336dfed098bf71363c",
+      "chapter": 7,
+      "index": 48,
+      "type": "mistranslation",
+      "detail": "原文ねえ为ない的口语形式，意为“没有/不剩”，译文“还有时间呢”意思完全相反",
+      "suggestion": "“看嘛看嘛。离研讨会开始没剩多少时间了，快点射出来吧～”"
+    },
+    {
+      "issue_key": "review-issue-c1aedd06f3d46fb9d8e5",
+      "chapter": 7,
+      "index": 102,
+      "type": "terminology",
+      "detail": "原文出现对照表固定词条女史，译文漏译未采用规定译法“女士”",
+      "suggestion": "“我有一位老友，名叫大海渡幸代女士。她正在这所大学负责服食病毒的研究。”"
+    },
+    {
+      "issue_key": "review-issue-2cd8410e2fa3d3935868",
+      "chapter": 8,
+      "index": 7,
+      "type": "mistranslation",
+      "detail": "散布译为发放药剂，原意指病毒/药剂在环境中的喷洒与扩散，发放偏向实物分发",
+      "suggestion": "开始喷洒"
+    },
+    {
+      "issue_key": "review-issue-5163ada4effb41687001",
+      "chapter": 8,
+      "index": 16,
+      "type": "terminology",
+      "detail": "对照表已固定‘腰’译法为‘腰胯’，译文作‘腰际’未遵守",
+      "suggestion": "腰胯"
+    },
+    {
+      "issue_key": "review-issue-a485d5193166e722cccc",
+      "chapter": 8,
+      "index": 113,
+      "type": "added",
+      "detail": "原文仅有‘くすぐったそうに笑みを返してくる’，译文凭空增译了‘轻声回应’",
+      "suggestion": "泛起一抹微痒般的娇羞笑意。"
+    }
+  ],
+  "changes": [
+    {
+      "chapter": 2,
+      "index": 0,
+      "suggested_target": "【间章 一大早就活力满满的家伙们】",
+      "issue_keys": [
+        "review-issue-82f7b8789794fab1f939"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 32,
+      "suggested_target": "满脸困惑的OL小姐，不知是不是出于羞怯，局促地来回磨蹭着大腿内侧。可这动作，分明就是在摩擦刺激着我夹在她腿间的阴茎。",
+      "issue_keys": [
+        "review-issue-6c13d9dcaf4e03aed5e2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 37,
+      "suggested_target": "再也按捺不住的我开始主动前后送胯，借着大腿的夹磨，一寸寸揉弄着阴茎。",
+      "issue_keys": [
+        "review-issue-390f42f535a6fb0afec6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 52,
+      "suggested_target": "被她双乳紧压着的车门“呲”地一声响，向两侧滑开。",
+      "issue_keys": [
+        "review-issue-42e088a3ed155ca7ddcc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 71,
+      "suggested_target": "“那个，虽然不太想直接说出口……但你的阴茎可是状况不小哦？\"",
+      "issue_keys": [
+        "review-issue-13a0025bf9398295678c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 119,
+      "suggested_target": "无视了困惑的我与抗议的与野，柊木一边让丰满的双乳随着步伐弹跳，一边咚咚咚地快步向前走去。",
+      "issue_keys": [
+        "review-issue-ae778453fd59ca0265af"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 169,
+      "suggested_target": "一边承受柊木的手交，一边被与野抚弄阴囊。汹涌的快感洪流让我忍不住溢出微喘，根本停不下来。",
+      "issue_keys": [
+        "review-issue-7942ced7860fde00a3fd"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 175,
+      "suggested_target": "被两名女性从左右紧紧贴住，同时享受手交与揉蛋，这本是天堂般的体验。可正因身处不能出声的环境，这感觉反倒瞬间化作地狱般的煎熬。",
+      "issue_keys": [
+        "review-issue-a0e1fdc33dab28048588"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 178,
+      "suggested_target": "大脑仿佛快要烧毁，我拼命抵抗着理智，双手却已伸向了她们的胸脯。",
+      "issue_keys": [
+        "review-issue-29ca4d89de331a6c3ff9"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 182,
+      "suggested_target": "一边享受着手交与揉蛋，我背抵墙壁，伸出双臂用力揉捏着她们的双乳。",
+      "issue_keys": [
+        "review-issue-59d2fed572a14efd62a4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 183,
+      "suggested_target": "柊木的双乳软糯绵软，与野的则紧实有型，揉捏起来格外带感。我满掌尽情感受着两人截然不同的触感，愈发兴奋难抑。",
+      "issue_keys": [
+        "review-issue-8878d4ad4e62d22d952d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 184,
+      "suggested_target": "柊木与与野也各自用空着的那只手掩住口唇，仿佛正竭力压抑着微喘。",
+      "issue_keys": [
+        "review-issue-d74c5998bbf1e2e998af"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 185,
+      "suggested_target": "即便如此，三人仍难以抗拒这股快感，在粗重的吐息间，不时漏出细碎的微喘。",
+      "issue_keys": [
+        "review-issue-2f2a3216b5caa4b9e163"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 202,
+      "suggested_target": "两人在原地轻盈转身，背对着我。紧接着，只见她们猛然将屁股向前挺出，下一秒……",
+      "issue_keys": [
+        "review-issue-b75609438ab54e3d8f82"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 204,
+      "suggested_target": "那两挺饱满浑圆的屁股。宛若诱人的蜜桃，紧紧地从左右两侧将阴茎夹裹其中。",
+      "issue_keys": [
+        "review-issue-170eae7fd689302320d3"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 205,
+      "suggested_target": "“太、太危险了……！这、这两人的屁股……那柔软度……径直传到了……阴茎上……！”",
+      "issue_keys": [
+        "review-issue-3852b8d089fc90f53283"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 206,
+      "suggested_target": "“嗯……这样用屁股贴上去，会很舒服……吗？波多江同学？”",
+      "issue_keys": [
+        "review-issue-1073220c57aa0be20d5a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 209,
+      "suggested_target": "柊木与与野就像在用屁股写字般，不停地摇曳扭动。",
+      "issue_keys": [
+        "review-issue-46d61d476892ed478da4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 212,
+      "suggested_target": "再加上亲眼目睹两人正为自己摇曳屁股的视觉刺激，我已彻底忍无可忍。",
+      "issue_keys": [
+        "review-issue-0bcfddc6f7d30d4653dd"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 217,
+      "suggested_target": "随后，精液如流星般划出弧线飞溅而去，在主教学楼后方小巷的地面上汇成一道白河。",
+      "issue_keys": [
+        "review-issue-1e564085170c3fc4d578"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 222,
+      "suggested_target": "“射精得相当够劲嘛。”",
+      "issue_keys": [
+        "review-issue-a7fea61baf6271a386cc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 246,
+      "suggested_target": "双乳起伏柔和，腰胯笔直匀称。这仅有我胸口高的娇小女孩，就这样全裸着，在我面前坦然地展露出全身。",
+      "issue_keys": [
+        "review-issue-172b27b61fb37bf629d3",
+        "review-issue-a52ce34dbdc14212de72"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 271,
+      "suggested_target": "但要说两人正在交往，也并非如此。龍田川毫不避讳地宣称自己对二维以外的东西毫无兴趣，而梅屋敷则一直与他保持着若即若离的距离。",
+      "issue_keys": [
+        "review-issue-40e307721aaa49b5084a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 314,
+      "suggested_target": "我缓缓蹲下身子，伸手探向她的双乳。",
+      "issue_keys": [
+        "review-issue-85263a73441c6bb7fdd2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 317,
+      "suggested_target": "她的双乳未穿胸罩，自然状态下仅有微弱的隆起。但掌心一触，便能发觉那对双乳比眼见中更为软糯细腻。",
+      "issue_keys": [
+        "review-issue-4370556160921da8a0a1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 318,
+      "suggested_target": "娇小的双乳。柔软，且温热。",
+      "issue_keys": [
+        "review-issue-57ad51f784079e1a6831"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 374,
+      "suggested_target": "你是看到梅屋敷在跟我交合，意识到是ＮＴＲ情境才兴奋起来的，对吧？",
+      "issue_keys": [
+        "review-issue-56791b7242a66c18a498"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 390,
+      "suggested_target": "嗯……进来……",
+      "issue_keys": [
+        "review-issue-59d437e16f6c45fa040a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 393,
+      "suggested_target": "我让龟头紧贴着她的阴户，来回研磨。梅屋敷的身子早已微微战栗起来，不住地溢出“呃……”“嗯嗯……呃”这般毫无章法的微喘。",
+      "issue_keys": [
+        "review-issue-eb0cc1cb7b351eb828fc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 394,
+      "suggested_target": "多亏刚才的口交，她的阴户早已湿透。接下来只需小心翼翼地将阴茎探入，她的贞洁就全是我的了。",
+      "issue_keys": [
+        "review-issue-d913359104a78d0ed151"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 411,
+      "suggested_target": "“谁轻浮男啊！？”",
+      "issue_keys": [
+        "review-issue-9cb2c0a70105e7424d14"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 425,
+      "suggested_target": "而我，只不过是被拿来充当这盛大倒错交合中最后一枚齿轮的工具罢了。真是的，原来如此啊。",
+      "issue_keys": [
+        "review-issue-62fd75b96974a94eb4e1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 429,
+      "suggested_target": "虽然我算是被卷进了这局里，但与她交合的兴奋感仍未平息，这也是事实。",
+      "issue_keys": [
+        "review-issue-63c334f41812dcda46cc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 460,
+      "suggested_target": "加之强行侵入这般娇小阴户所生的背德感，袭来的快感简直强烈得多。",
+      "issue_keys": [
+        "review-issue-41eceea0481f0239d52e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 485,
+      "suggested_target": "我一手握紧浸透爱液的阴茎自行撸动，同时跨上桌面。",
+      "issue_keys": [
+        "review-issue-e92de743f669f99f9305"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 507,
+      "suggested_target": "解决性欲的龍田川随即将脸转向我。他的神情明朗欢快，带着一种恍惚的陶醉，简直令人目眩。",
+      "issue_keys": [
+        "review-issue-54b6f5ef3473ac3051d8"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 518,
+      "suggested_target": "“求、求你了！波多江！再来一次！只要再来一次就好，请跟梅屋敷做一次吧！像这么爽的事情如果就此结束，我实在办不到！”",
+      "issue_keys": [
+        "review-issue-4118fb9334ef52d4216e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 147,
+      "suggested_target": "明明刚跟梅屋敷完事，阴茎好不容易才平息下来，可跟羽根田老师长时间共处，果然还是起了反应。",
+      "issue_keys": [
+        "review-issue-058693015567bb367d29"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 149,
+      "suggested_target": "毕竟她双乳丰满，那肉感十足的身段简直直挠男人心尖。就连那软糯的下腹，盯着看久了也会叫人涌起一把捏住的渴望。这般丰腴的体型或许确实挑人，但那种能直接让阴茎起反应的色气，却是无可否认的事实。",
+      "issue_keys": [
+        "review-issue-8e7fc0712fd3351a2339"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 150,
+      "suggested_target": "三十岁中期的年纪，作为年长女性，早已完全褪去青涩，透着成熟的韵味。",
+      "issue_keys": [
+        "review-issue-8403ff869ea31304d5c8"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 158,
+      "suggested_target": "“嗯……原来如此。不仅是同龄的柊木和与野，连我自己都忍不住动情了呀。青春年少、性欲旺盛的年轻人，可真是辛苦呢。”",
+      "issue_keys": [
+        "review-issue-e170aa1664d495f26fb1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 192,
+      "suggested_target": "“跟我做爱，纯粹是为了解决性欲。你就把它当成上次在教室里让你做过的自慰的延伸就好。”",
+      "issue_keys": [
+        "review-issue-006b57bb983dec894ce0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 269,
+      "suggested_target": "“羽根田老师，您本该多对自己有点自信才对……不过这话倒也不必说，请您多信赖男人们的粗俗的欲望吧！”",
+      "issue_keys": [
+        "review-issue-1d0d8741a720e2c19a37"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 270,
+      "suggested_target": "“嗯……我倒是承认自己并非拥有完美身材吧。”",
+      "issue_keys": [
+        "review-issue-67824d6f0238f2b36ea9"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 302,
+      "suggested_target": "方才虽然接受了她的口交却并未射精，所以在为她口交的同时，我的阴茎不禁变得饥渴难耐起来。",
+      "issue_keys": [
+        "review-issue-801ecdb50417e9e2b7c0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 327,
+      "suggested_target": "平日似乎常使用成人玩具的羽根田老师，比起贞洁的柊木与与野，并未流露出多少痛楚。",
+      "issue_keys": [
+        "review-issue-bd3fa8f48e3352db27c5"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 328,
+      "suggested_target": "阴道内的紧致感极强。仿佛生怕它溜走似的，阴户正牢牢绞紧我的阴茎。",
+      "issue_keys": [
+        "review-issue-b685ad1bfe64fecede7a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 338,
+      "suggested_target": "阴茎被阴户的肉壁紧紧绞住。腰胯每摆动一次，龟头便会“咕啾”一声摩擦阴户嫩肉，简直舒服得无以复加。",
+      "issue_keys": [
+        "review-issue-0bd827dcfaaf66ab1cd3"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 340,
+      "suggested_target": "“啊……羽根田老师的身体，真的太羞人了……怎么会这么羞人啊……”",
+      "issue_keys": [
+        "review-issue-bf6fff0e3a65b092c464"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 352,
+      "suggested_target": "羽根田老师几乎没发出什么微喘，但她正逐渐沉溺其中的情态，已从阴户的湿润程度清晰地传递过来。",
+      "issue_keys": [
+        "review-issue-4a090ff35db928a5adda"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 422,
+      "suggested_target": "“啊，我是文学部的学生……在羽根田老师的研讨会里。”",
+      "issue_keys": [
+        "review-issue-17bc4a3856f68e6a0081"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 450,
+      "suggested_target": "“而且，她还是我的同届生。虽然不在同一个学部，但我们在同一个社团。从学生时代就是老友了，如今还在同一所大学当研究员……嘛，正所谓老交情。”",
+      "issue_keys": [
+        "review-issue-89378934838627d126a8"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 458,
+      "suggested_target": "“所以，即便身处这异常的全裸生活之中，我也能如此从容，悠然自得地享受与后辈的做爱啊。”",
+      "issue_keys": [
+        "review-issue-da8390ff0da7e8302181"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 20,
+      "suggested_target": "“噗噜噜”一声，射出的精液并未留在阴道里，而是尽数洒落在柊木的小腹上。",
+      "issue_keys": [
+        "review-issue-9bd85be26111b5ca1ede"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 60,
+      "suggested_target": "我保持仰卧姿势，清晰地感受到阴茎湿漉漉地划开阴户嫩肉的触感。",
+      "issue_keys": [
+        "review-issue-7c5746dae8ab329cc1b1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 72,
+      "suggested_target": "龟头重重叩击着阴道深处的内壁。承受不住这般猛烈的冲击，与野仰起身子，苦苦忍耐着袭来的快感。",
+      "issue_keys": [
+        "review-issue-b7ae52bdd74baf99d59d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 94,
+      "suggested_target": "时间是正午。地点是校园内的餐厅。",
+      "issue_keys": [
+        "review-issue-b9253e27001c192ec27c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 162,
+      "suggested_target": "抱着这般典型的学生式认真劲，我离开餐厅，来到图书馆。自习室摆满了桌椅，每逢考前，这儿往往拥挤到连个位子都难求。但今天自习室人影稀疏，空桌倒是不少。",
+      "issue_keys": [
+        "review-issue-654e401f83a57d62ef1b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 164,
+      "suggested_target": "单人座虽有空位，但既然整个自习室都不怎么挤，倒也罢了。单人座左右皆有隔板，压迫感强，总叫人觉得微喘不过气。因此，哪怕是一个人，只要旁边有空位，我更愿意在双人桌自习。",
+      "issue_keys": [
+        "review-issue-f17689957cd3122511f7"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 178,
+      "suggested_target": "而最值得称道的，是她那完美无瑕的体态。饱满挺翘的双乳，纤细得盈盈一握的腰肢，以及圆润丰满的臀部。简直是一具堪称模特范本的理想娇躯。",
+      "issue_keys": [
+        "review-issue-d6e770eaf8dd93b722da"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 179,
+      "suggested_target": "在全裸生活的常态下，世间的姑娘们对于在人前暴露私密部位仍存有不少抵触。即便是像柊木和与野那样在我面前能坦然全裸的女性，到了人前也会羞怯地以手掌遮掩胸脯或私处。",
+      "issue_keys": [
+        "review-issue-595966cb90e1b25dd056"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 209,
+      "suggested_target": "餐厅外楼梯下的空旷角落。在那儿摆出站姿后入姿势的，是一对情侣的身影。",
+      "issue_keys": [
+        "review-issue-5419af4e654b72e45ae4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 255,
+      "suggested_target": "“……你，对情事感兴趣吗？\"",
+      "issue_keys": [
+        "review-issue-1378a81074abd8a6461e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 257,
+      "suggested_target": "当然，男人对情事感兴趣是理所当然。可她为何偏偏来问我呢？还是问我这个仅仅在食堂前偶然撞见她情事的男生。",
+      "issue_keys": [
+        "review-issue-55638de435dd7a6a2620"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 258,
+      "suggested_target": "眼前的女子确实很美，但正因如此，她竟能如此轻描淡写地吐出“情事”二字，反倒显得可疑。况且，就算她拿与女性的情事来勾引我，很遗憾，我也没有心动的理由。",
+      "issue_keys": [
+        "review-issue-1e97756a226973cb3b0c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 261,
+      "suggested_target": "“哎呀。是对情事不感兴趣吗？还是说……你是同性恋？”",
+      "issue_keys": [
+        "review-issue-5930a4858382e8b80190"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 262,
+      "suggested_target": "“都不是。我对情事非常感兴趣，而且我是异性恋。”",
+      "issue_keys": [
+        "review-issue-cd14b694acb9eebfa1da"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 267,
+      "suggested_target": "但面对陌生女子如此直白的情事暗示，我不愿做个轻易动摇的男人。",
+      "issue_keys": [
+        "review-issue-bf2c56c9aa36d5b52929"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 273,
+      "suggested_target": "“我可以去校园里到处宣扬，说你在偷看我情事吗？”",
+      "issue_keys": [
+        "review-issue-5545cdd09b725803290f"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 276,
+      "suggested_target": "我偷看了她情事……不对，毕竟那是……",
+      "issue_keys": [
+        "review-issue-0e3fe901c647529c111c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 326,
+      "suggested_target": "那是微喘声。",
+      "issue_keys": [
+        "review-issue-53bea5af06db4f1f85dc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 369,
+      "suggested_target": "璃忧小姐用掌心摸索到阴茎，便带着几分怜爱，开始上下撸动起来。",
+      "issue_keys": [
+        "review-issue-b97a5246cc5d74a8b061"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 438,
+      "suggested_target": "我正隐隐感到些许惋惜，她却将我的双手按向了自己的胸脯。",
+      "issue_keys": [
+        "review-issue-3154b7475b3d85c9fdde"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 499,
+      "suggested_target": "在我惊愕之际，璃忧小姐的双腿猛地交叠紧扣。我顿时被俗称的“交叠锁”牢牢固定住。双腿被璃忧小姐死死环住，我根本无法将阴茎从她的阴户中抽出。即便拼命想挣脱，璃忧小姐的双腿只会更用力地压住我的屁股。",
+      "issue_keys": [
+        "review-issue-fce969952efb0cb305e8"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 504,
+      "suggested_target": "璃忧小姐将我的脸按向她的胸脯。我索性把脸颊埋进她的双乳之中，再也无法用言语提出抗议。",
+      "issue_keys": [
+        "review-issue-b807f5bc88af8d606f60"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 561,
+      "suggested_target": "感受着被温暖与柔软包裹的触感，我终究没能忍住，射了出来。精液伴着“噗叽噗叽”的湿润声，尽数灌入正服用避孕药的麻花辫女孩的阴道里。",
+      "issue_keys": [
+        "review-issue-1ab61547a20f39de38cb"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 567,
+      "suggested_target": "“哇～阴茎，翘得老高呢～”",
+      "issue_keys": [
+        "review-issue-1ed701da2afb0dd34c9a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 568,
+      "suggested_target": "刚才将我的右手埋在她双乳里的黑发长发学姐，正蹲在我脚边，探头打量着我的阴茎。",
+      "issue_keys": [
+        "review-issue-53542b29fba458fbe1e0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 579,
+      "suggested_target": "“诶嘿嘿，太好了！”",
+      "issue_keys": [
+        "review-issue-f964119a7fdd7914c043"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 586,
+      "suggested_target": "我一边替单侧高马尾女孩进行手交，一边享受着两人联手口交的伺候。回过神来才发觉，刚才还在亲密交缠并瘫倒在地的麻花辫女孩竟已经恢复了体力。在稍远处，能看到她正与一名男同学面对面坐着，喘着粗气交合。",
+      "issue_keys": [
+        "review-issue-9c724a1b91a9eab0d9e0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 587,
+      "suggested_target": "“呵呵，阴茎变得干干净净了呢？”",
+      "issue_keys": [
+        "review-issue-d8b83f35207d0ee7c01d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 602,
+      "suggested_target": "我正以正常位摆动腰身，发觉黑发长发学姐与狼尾短发女孩已从身后抱了上来。她们丰满的双乳正软乎乎地贴压在我的背上。",
+      "issue_keys": [
+        "review-issue-229c484020d9fdbecf81"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 5,
+      "index": 608,
+      "suggested_target": "我早已忘却了时间感，混在一众学生中间，继续着这场仿佛望不到尽头的交合……",
+      "issue_keys": [
+        "review-issue-34c571758daa5293e19d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 18,
+      "suggested_target": "我现在所处的地方，是图书馆的谈话区。平时同个研讨会的成员们讨论课题，常借用这间屋子。",
+      "issue_keys": [
+        "review-issue-f4f8ca3639ddc6289230"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 47,
+      "suggested_target": "她从岩石上站起身，朝我这边走来。无论是浑圆的双乳、纵向的肚脐、收紧的腰胯，还是宛如雕像般的完美身材比例，全都极具魅力。",
+      "issue_keys": [
+        "review-issue-fc0e0ca55dc26cc7e696"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 57,
+      "suggested_target": "话音刚落，璃忧小姐便干脆利落地转过身去。她迈着轻盈的步伐离去，只留下那线条优美、饱满挺翘的屁股在轻轻摇曳。",
+      "issue_keys": [
+        "review-issue-00515b38bbe4e566b70f"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 61,
+      "suggested_target": "没有了那些沉迷乱交的人群，这才发觉场地并没有想象中那么大。大概是大家为了反复交合而紧密贴合在一起，所以倒也不觉得狭窄吧。",
+      "issue_keys": [
+        "review-issue-7c43b16bfbb7ea9e336f"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 101,
+      "suggested_target": "更何况，为防止我逃跑，柊木已将手绕至我脑后，牢牢将我锁死。",
+      "issue_keys": [
+        "review-issue-759176974a7ac59a7db6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 131,
+      "suggested_target": "指尖探入阴道深处，温润的触感随之传来。湿润的阴户嫩肉紧紧裹住指尖，向内挤压。",
+      "issue_keys": [
+        "review-issue-5f33315ab7db61c9fd4e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 212,
+      "suggested_target": "柊木受惊般猛地低下头。",
+      "issue_keys": [
+        "review-issue-6d37f7ea4e9dee305671"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 218,
+      "suggested_target": "回想起来倒也的确如此，以往和眼前的女孩们交合时，我的状态本该也是这样硬邦邦地挺立。明明是自己身体的变化，我直到方才都彻底忘在了脑后。",
+      "issue_keys": [
+        "review-issue-6c51fa68233daed91c1b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 274,
+      "suggested_target": "“在图书馆突然扑上来真是抱歉。可是，当我真切意识到柊木和与野的存在时，已经没法靠自己压抑下来了。阴茎硬邦邦地胀个不停，我也根本控制不住想和你们两个交合的冲动。\"",
+      "issue_keys": [
+        "review-issue-9217cae029180d547e62"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 307,
+      "suggested_target": "这简直就像堂堂正正地宣告自己要劈腿。说实话，我甚至早已做好了被她们如火般怒斥一顿的觉悟。",
+      "issue_keys": [
+        "review-issue-15aefa324bb317b59b21"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 350,
+      "suggested_target": "我仰面躺在特大号双人床上。",
+      "issue_keys": [
+        "review-issue-495c07846d9c75777992"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 386,
+      "suggested_target": "来来来。快射出来吧，波多江。",
+      "issue_keys": [
+        "review-issue-dd7fe1dc16090111ab9a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 424,
+      "suggested_target": "随着她身子微向前倾，丰满的**双乳**如吊钟般软垂，轻轻摇曳。",
+      "issue_keys": [
+        "review-issue-4b8940a54ece33c0e864"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 496,
+      "suggested_target": "我一边将阴茎靠近上下重叠的两人，一边说道。",
+      "issue_keys": [
+        "review-issue-a1609710cb07591d0442"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 556,
+      "suggested_target": "“秀一君。”",
+      "issue_keys": [
+        "review-issue-eab1855b75e4f6a3ec31"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 596,
+      "suggested_target": "而且，还特意留出了一个拳头宽的距离。这本是三人座的宽敞长椅，对方没打招呼就突然坐得这般近，难免让人心头一紧。",
+      "issue_keys": [
+        "review-issue-a045a8ed7e85f169beb3"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 614,
+      "suggested_target": "阴茎正精神抖擞地朝上挺立，尿道口一抽一抽地开合。被美女这样目不转睛地盯着，在这般情境下，我的兴奋感愈发高涨。",
+      "issue_keys": [
+        "review-issue-173e379881205676e1c2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 622,
+      "suggested_target": "我懂那种感觉。或者更准确地说，我自己也差点变成那样。当时我的心智简直快要被洗脑了。",
+      "issue_keys": [
+        "review-issue-b8056c463d901f4e3560"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 637,
+      "suggested_target": "正后方就是主教学楼，眼前的场地也常常被某个社团用来搞活动。",
+      "issue_keys": [
+        "review-issue-06675cf8d30758575085",
+        "review-issue-8e0d52242c2e8125ef0d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 638,
+      "suggested_target": "璃忧小姐无视了我这慌乱的模样，开始上下套弄起来。她的上半身完全贴着我，馥郁的香气萦绕鼻尖。",
+      "issue_keys": [
+        "review-issue-957def19996be012b6b7"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 650,
+      "suggested_target": "那白浊液体，悉数被吞进涂着口红的璃忧小姐口中。",
+      "issue_keys": [
+        "review-issue-175d08ae9cd1a5566285"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 651,
+      "suggested_target": "正当我浑身战栗着射精时，背后主教学楼传来了有人走出的动静。",
+      "issue_keys": [
+        "review-issue-92e9b39ae52307ffc895"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 656,
+      "suggested_target": "从主教学楼走出来的两名女大学生只是匆匆瞥了坐在长椅上的我们一眼，便径直走了过去。在全裸生活也持续了这么久之后，仅仅因为阴茎勃起就大惊小怪的情况已经很少了。",
+      "issue_keys": [
+        "review-issue-cf709e86e10c5fbcdc1b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 670,
+      "suggested_target": "她唇角漾起一抹略带讽刺的戏谑笑意，开口说道。",
+      "issue_keys": [
+        "review-issue-b499b817be20623fa1f0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 6,
+      "index": 677,
+      "suggested_target": "圆润的双乳、纤细收束的腰胯，一切都毫无遮掩地展露在外。沐浴在灿烂阳光下的身姿，宛如女神般耀眼。",
+      "issue_keys": [
+        "review-issue-0babfe96ed27320dfa86"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 4,
+      "suggested_target": "轻晃的双乳、随风拂动的阴毛。肚脐、屁股、阴户……",
+      "issue_keys": [
+        "review-issue-5f62f890768bd95d2afd"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 42,
+      "suggested_target": "“可是，这阴茎也算我们的呀？”",
+      "issue_keys": [
+        "review-issue-0dd33d7b86d053eeb530"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 81,
+      "suggested_target": "静音吸吮着龟头，将尿道口的精液吮吸咽下，这才终于松开口。",
+      "issue_keys": [
+        "review-issue-67d0f8ceb28ab3902da9"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 102,
+      "suggested_target": "“我有一位老友，名叫大海渡幸代女士。她正在这所大学负责服食病毒的研究。”",
+      "issue_keys": [
+        "review-issue-788cc2c6c6e4c669f372"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 164,
+      "suggested_target": "全裸生活也持续得够久了。但只要有正值青春的女子全裸待在身边，果然还是会勃起。",
+      "issue_keys": [
+        "review-issue-17440cb9a15511b9e7a7"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 166,
+      "suggested_target": "“诶嘿嘿，晚饭都吃完啦，现在没问题了吧？”",
+      "issue_keys": [
+        "review-issue-43b07bb7bbb7982a26a6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 170,
+      "suggested_target": "“等等静音，你最近是不是摸秀一的阴茎摸得有点太多了？”",
+      "issue_keys": [
+        "review-issue-d85009663f9716332e2d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 171,
+      "suggested_target": "“诶——哪有的事。莉々子你不也跟我摸阴茎差不多嘛。”",
+      "issue_keys": [
+        "review-issue-347d5b2e81b6d937206e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 174,
+      "suggested_target": "“就算不是特别的日子，我也想摸阴茎啊，喂！”",
+      "issue_keys": [
+        "review-issue-646d10e7d48689da5664"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 185,
+      "suggested_target": "对我这种反应，莉々子不服气地冷哼了一声。",
+      "issue_keys": [
+        "review-issue-808d24752c3a6d61a20c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 220,
+      "suggested_target": "“舔、舔……诶嘿嘿～。快点，再多射一点哦～”",
+      "issue_keys": [
+        "review-issue-41030c33a116aeec424b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 7,
+      "index": 228,
+      "suggested_target": "伴随着两人的惊呼声，我的阴茎正汩汩地涌出白浊液体。",
+      "issue_keys": [
+        "review-issue-b9e7f8e8b1dc1eb76d25"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 35,
+      "suggested_target": "“怎么说呢……不管是自己穿，还是看别人穿，都透着股说不出的异样……”",
+      "issue_keys": [
+        "review-issue-d6343dc36afc14909cce"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 36,
+      "suggested_target": "“诶嘿嘿～是啊。怎么说呢，反正我从来没穿过这么奇怪的衣裳，感觉特别有趣呢。”",
+      "issue_keys": [
+        "review-issue-08b14212f82d84b642d2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 38,
+      "suggested_target": "“而且，女孩子现在总算能用这种打扮来装饰自己了，真让人开心。虽然这件可能有些过于简陋……怎么样，秀一君？”",
+      "issue_keys": [
+        "review-issue-9cd2fdeb9a37be08419a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 40,
+      "suggested_target": "“诶嘿嘿，被夸奖了呢。啊！对了！莉々子也发信息来啦！她说她们那边也领到了配发的制服！秀一君，要看看照片吗？\"",
+      "issue_keys": [
+        "review-issue-999a94c4318e51a883f5",
+        "review-issue-d7e1686bb2b305e0742c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 43,
+      "suggested_target": "尽管大伙儿乍一看都像是退回到了原始时代，透着股强烈的异样，但这应当只是暂时的。",
+      "issue_keys": [
+        "review-issue-e1d8a5f252f7b5b9c9da"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 48,
+      "suggested_target": "我朝那位笑着嘟囔“诶嘿嘿，莉々子穿起来也很合身呢，真可爱”的静音，轻轻伸出手去。",
+      "issue_keys": [
+        "review-issue-db743f71b8118db60b3b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 49,
+      "suggested_target": "全裸生活时代已然落幕。不久之后，那个与从前别无二致的多彩时尚时代必将到来。",
+      "issue_keys": [
+        "review-issue-9f7d21f68cf22958a812"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 52,
+      "suggested_target": "“嗯？秀一君？呀啊——”",
+      "issue_keys": [
+        "review-issue-250c909053f6806469ff"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 60,
+      "suggested_target": "“嗯……秀一君的手好大……”",
+      "issue_keys": [
+        "review-issue-d27f7663277a8459527e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 65,
+      "suggested_target": "“诶嘿嘿……秀一君的阴茎胀大了，我能感觉到哦？”",
+      "issue_keys": [
+        "review-issue-77a8d82b24d0d119d443",
+        "review-issue-7ef53a1a4863ebdcd5bc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 70,
+      "suggested_target": "“秀一君……”",
+      "issue_keys": [
+        "review-issue-707d54b4c39c816612bb"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 81,
+      "suggested_target": "屁股与腰胯相贴，发出“啪嗒”一声轻响。这声音无论听多少次，都格外惹人愉悦。",
+      "issue_keys": [
+        "review-issue-30aaf36c62ecbc560f0b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 8,
+      "index": 97,
+      "suggested_target": "再无半点拘束，屁股与腰胯“啪啪啪”地猛烈撞击。",
+      "issue_keys": [
+        "review-issue-9d2894bcabd04e26792d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 9,
+      "index": 7,
+      "suggested_target": "看电视时，资讯综艺节目的资深主持人也会一本正经地指责政府与科学家：“可是啊，就算病毒不活化了，在绝对不能断言对人体无害的阶段就开始喷洒，我个人觉得还是有些问题呢。”而客座评论员也仿佛想表达“反正详细解说也传达不到大家那里似的”，只是浮现出含糊的笑容便作罢。",
+      "issue_keys": [
+        "review-issue-be4754e2b87f422f2cd2",
+        "review-issue-d1d821489f946ca52bd7"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 9,
+      "index": 24,
+      "suggested_target": "“好厉害。真的是衣服啊。唉，稍等。因为一直到现在都是裸身，反而觉得这样穿衣服超有异样的。”",
+      "issue_keys": [
+        "review-issue-b3b732d1fd73f7859d54"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 9,
+      "index": 120,
+      "suggested_target": "“嗯，嗯……我也……快射了……。……别射在里面啊。听说会有影响的。”",
+      "issue_keys": [
+        "review-issue-d3b255b8f8ba0a3d10b2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 9,
+      "index": 128,
+      "suggested_target": "莉々子用右手撸动我的阴茎，同时将握着纸巾的左手递到尿道口前方。",
+      "issue_keys": [
+        "review-issue-d76b807cde197ef5ef97"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 9,
+      "index": 133,
+      "suggested_target": "因为顾虑她的身体状况，一直没太多机会亲热。所以最近每次射精，那过于猛烈的势头总让我惊叹不已。",
+      "issue_keys": [
+        "review-issue-aa167b00ba0e2fc1b84f"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 10,
+      "index": 195,
+      "suggested_target": "我直起身，将阴茎从阴户中缓缓抽出。顿时，浓稠的白浊液体宛如拔掉软木塞般汩汩涌流而出。我再次真切地意识到，自己确实在OL小姐的阴道内射精了。",
+      "issue_keys": [
+        "review-issue-1011b96bb1438b0b8615"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 32,
+      "suggested_target": "莉々子进了出版社，在杂志编辑的岗位上干得相当开心。她的穿衣喜好也和服食病毒肆虐前一样，一直保持着夹克配牛仔裤的清爽体态。她依旧偏爱户外活动，如孩童般晒出小麦色的肌肤，绽放毫无拘束的笑容。",
+      "issue_keys": [
+        "review-issue-c1136d0acf4bfe1dcb03"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 37,
+      "suggested_target": "就在那张床上，我正仰面躺着，一边享受着静音的口交，一边被莉々子紧紧搂在怀里亲吻。",
+      "issue_keys": [
+        "review-issue-b523ddc036f9cbf3e1c4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 70,
+      "suggested_target": "我能清晰地感觉到，毫无安全套包裹的阴茎，正直接与莉々子那处娇嫩紧密摩擦。",
+      "issue_keys": [
+        "review-issue-8bc7d0951509296f1f2a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 80,
+      "suggested_target": "沾满爱液的阴道唇瓣欢悦地收缩缠绕，紧紧摩擦着鼓胀的龟头，美妙极了。",
+      "issue_keys": [
+        "review-issue-6a351bb1df32776844f9"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 100,
+      "suggested_target": "莉々子此前一直发出“嗯嗯”的微喘，但似乎终于触及了极限，溢出了宛如悲鸣般的叫声。",
+      "issue_keys": [
+        "review-issue-c1af1c82b67951b83cc0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 108,
+      "suggested_target": "无论是因服食病毒而无法佩戴避孕套的从前，还是如今已重新拥有衣物的现在，我们一直保持着无套交合的习惯。每当我自觉快要射精时，总会从容地将阴茎拔出，于体外完成释放。",
+      "issue_keys": [
+        "review-issue-efc9efe76f3930114ed9"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 116,
+      "suggested_target": "“行啊，秀一。",
+      "issue_keys": [
+        "review-issue-8929a757bfea603c167e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 188,
+      "suggested_target": "我将静音压在床上，四肢着地地覆到她身上。",
+      "issue_keys": [
+        "review-issue-6a4cc17056f994701efb"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 199,
+      "suggested_target": "手法虽略显粗鲁，却满溢着她对我的爱意，我不禁溢出了微喘。",
+      "issue_keys": [
+        "review-issue-d06892e7d5d6af6f9ac8"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 243,
+      "suggested_target": "阴道内满满充盈着爱液，滑腻的触感进一步提升了与阴户嫩肉间的润滑度，让我不由得口中不住地溢出微喘。",
+      "issue_keys": [
+        "review-issue-ba4454bbe8c5f2c13590"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 262,
+      "suggested_target": "就在静音的屁股“啪”地一声格外用力地砸向我腰部的瞬间。",
+      "issue_keys": [
+        "review-issue-78f67d53b2230156ffd4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 279,
+      "suggested_target": "“终究还是做了。对这两个人……孕育交合。”",
+      "issue_keys": [
+        "review-issue-edd97ded859a5d23e293"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 11,
+      "index": 290,
+      "suggested_target": "透过镜片探出的温柔眼眸，满含着能接纳我一切的包容力。",
+      "issue_keys": [
+        "review-issue-8744ff4450592d86be76"
+      ],
+      "review_result": "not_rereported"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+{
+  "index": 5,
+  "title": "コンテンツ1",
+  "segments": [
+    {
+      "index": 0,
+      "source": "美人課長 お仕置きゲーム",
+      "kind": "text",
+      "target": "美人課長 懲罰遊戲",
+      "anchor": "tn6_0",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2018/7/1　電子版発行",
+      "kind": "text",
+      "target": "2018/7/1 電子版發行",
+      "anchor": "tn6_1",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "東京都千代田区飯田橋３−３−１",
+      "kind": "text",
+      "target": "東京都千代田區飯田橋３−３−１",
+      "anchor": "tn6_2",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "著者　河北レイナ",
+      "kind": "text",
+      "target": "著者 河北玲奈",
+      "anchor": "tn6_3",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発行　株式会社フランス書院",
+      "kind": "text",
+      "target": "發行 株式會社法國書院",
+      "anchor": "tn6_4",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "本データを複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": "複製、傳播、轉賣等侵害本資料著作權之行為，均為法律所禁止；違反者將招致刑事及民事處罰。",
+      "anchor": "tn6_5",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "(c)2018 Reina Kawakita,Printed in Japan.",
+      "kind": "text",
+      "target": "(c)2018 河北玲奈，日本印刷。",
+      "anchor": "tn6_6",
+      "resource_href": "item/xhtml/p-007.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-007.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "spine-fallback",
+    "source_digest": "本章实为作品扉页，仅载明书名《美人课长 惩罚游戏》、作者河北レイナ及出版社法国书院等版权信息，未含叙事正文，故无情节推进与人物处境转折可述。",
+    "backtranslation_issues": []
+  }
+}

@@ -1,0 +1,302 @@
+{
+  "index": 1,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "第１部　美少女の妹と",
+      "kind": "text",
+      "target": "第1部 與美少女妹妹",
+      "anchor": "tn3_0",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "第１部　美少女の妹と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "a6b25565fe76c61aac9de5b8719fc860960717ba4087ee212b8bf3d29280ce26",
+          "placements": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "target_start": 10,
+              "target_end": 10,
+              "status": "fallback",
+              "method": "paragraph_end"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "第２部　人妻の姉と",
+      "kind": "text",
+      "target": "第2部 與人妻姐姐",
+      "anchor": "tn3_1",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 9,
+          "items": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 9,
+              "source_text": "第２部　人妻の姉と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "ea311987f9077306d75d2f754465696ce23a7edb3f16f6773825418abc02818c",
+          "placements": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 9,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 2,
+      "source": "第３部　帰宅後の妹と",
+      "kind": "text",
+      "target": "第3部 與歸家後的妹妹",
+      "anchor": "tn3_2",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "第３部　帰宅後の妹と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "bc4af617eed3f1cbfc9664f1004f68aa75dd887b5484248e70e10f864491ef3a",
+          "placements": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 11,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 3,
+      "source": "第４部　着物姿の姉と",
+      "kind": "text",
+      "target": "第4部 與身著和服的姐姐",
+      "anchor": "tn3_3",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "第４部　着物姿の姉と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "627e7eee21028985e1a7e5f9437cb960690ec17f0784d2818c3342ef807de51c",
+          "placements": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 12,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 4,
+      "source": "第５部　強情な妹と",
+      "kind": "text",
+      "target": "第5部 與倔強的妹妹",
+      "anchor": "tn3_4",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 9,
+          "items": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 9,
+              "source_text": "第５部　強情な妹と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "1da220663adc65764d937b997a8adcf6437487038ace8552e6dd1e71df2c3d3f",
+          "placements": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 10,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 5,
+      "source": "第６部　貞淑な姉と",
+      "kind": "text",
+      "target": "第6部 與貞淑的姐姐",
+      "anchor": "tn3_5",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 9,
+          "items": [
+            {
+              "id": "tn3_5_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 9,
+              "source_text": "第６部　貞淑な姉と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "1307cb1be239cc586be8be729a50dd1656685b05a9b61d189bad84340c4da29a",
+          "placements": [
+            {
+              "id": "tn3_5_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 10,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 6,
+      "source": "第７部　海と姉妹と",
+      "kind": "text",
+      "target": "第7部 海與姐妹",
+      "anchor": "tn3_6",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 9,
+          "items": [
+            {
+              "id": "tn3_6_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 9,
+              "source_text": "第７部　海と姉妹と",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "76b5c39cdf271f52322071b0f6d67642032a9733655220a8a5d954dd870e909a",
+          "placements": [
+            {
+              "id": "tn3_6_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 8,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 7,
+      "source": "第８部　これからずっと",
+      "kind": "text",
+      "target": "第8部 從此長久相伴",
+      "anchor": "tn3_7",
+      "resource_href": "item/xhtml/p-toc.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 11,
+          "items": [
+            {
+              "id": "tn3_7_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 11,
+              "source_text": "第８部　これからずっと",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "9580cc52d3479444a5c16c5c797cbec1411d3925b3a27afad270686d40f8d2d7",
+          "placements": [
+            {
+              "id": "tn3_7_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 10,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "href": "item/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:1",
+    "source_digest": "本章以主角与美少女妹妹及其已婚姐姐的互动为主线。通过归家日常、和服装扮等场景，刻画妹妹的倔强鲜活与姐姐的端庄贞淑。海边相聚成为情感转折点，三人羁绊在此升华。结尾以“从此长久相伴”作结，暗示主角将与姐妹延续温馨日常，迎来坚定而平和的未来。",
+    "backtranslation_issues": []
+  }
+}

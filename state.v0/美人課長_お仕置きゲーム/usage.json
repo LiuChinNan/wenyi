@@ -1,0 +1,150 @@
+{
+  "totals": {
+    "calls": 249,
+    "prompt_tokens": 1264061,
+    "completion_tokens": 1422846,
+    "total_tokens": 2686907,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 0,
+    "cache_hit_rate": 0.0
+  },
+  "by_tier": {
+    "cheap": {
+      "calls": 53,
+      "prompt_tokens": 298362,
+      "completion_tokens": 489724,
+      "total_tokens": 788086,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "strong": {
+      "calls": 141,
+      "prompt_tokens": 790481,
+      "completion_tokens": 659211,
+      "total_tokens": 1449692,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "fast": {
+      "calls": 55,
+      "prompt_tokens": 175218,
+      "completion_tokens": 273911,
+      "total_tokens": 449129,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  },
+  "by_stage": {
+    "language_detect": {
+      "calls": 1,
+      "prompt_tokens": 1007,
+      "completion_tokens": 281,
+      "total_tokens": 1288,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Analyzer": {
+      "calls": 1,
+      "prompt_tokens": 5501,
+      "completion_tokens": 6390,
+      "total_tokens": 11891,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Synopsizer": {
+      "calls": 7,
+      "prompt_tokens": 13698,
+      "completion_tokens": 17169,
+      "total_tokens": 30867,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Translator": {
+      "calls": 23,
+      "prompt_tokens": 96903,
+      "completion_tokens": 208294,
+      "total_tokens": 305197,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Polisher": {
+      "calls": 23,
+      "prompt_tokens": 72577,
+      "completion_tokens": 212475,
+      "total_tokens": 285052,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "GlossaryExtractor": {
+      "calls": 48,
+      "prompt_tokens": 161520,
+      "completion_tokens": 256742,
+      "total_tokens": 418262,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "AnnotationAligner": {
+      "calls": 6,
+      "prompt_tokens": 1680,
+      "completion_tokens": 11059,
+      "total_tokens": 12739,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "title_translate": {
+      "calls": 1,
+      "prompt_tokens": 5994,
+      "completion_tokens": 1876,
+      "total_tokens": 7870,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Reviewer": {
+      "calls": 45,
+      "prompt_tokens": 289551,
+      "completion_tokens": 473010,
+      "total_tokens": 762561,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "ReviewAgent": {
+      "calls": 42,
+      "prompt_tokens": 464863,
+      "completion_tokens": 117836,
+      "total_tokens": 582699,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "ReviewFixer": {
+      "calls": 51,
+      "prompt_tokens": 144643,
+      "completion_tokens": 112340,
+      "total_tokens": 256983,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "ConsistencyChecker": {
+      "calls": 1,
+      "prompt_tokens": 6124,
+      "completion_tokens": 5374,
+      "total_tokens": 11498,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  }
+}

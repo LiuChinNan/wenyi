@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/tasks/08-24-style-context-injection/research/style-context-dataflow.md", "reason": "資料流實測報告：所有改動縫隙的 file:line 依據"}
+{"file": ".trellis/spec/backend/index.md", "reason": "後端分層契約與規範入口（JSON SSOT、LLM 契約、輸出保護原則）"}

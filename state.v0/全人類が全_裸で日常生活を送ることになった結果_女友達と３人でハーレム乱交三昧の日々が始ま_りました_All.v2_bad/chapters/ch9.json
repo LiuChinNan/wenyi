@@ -1,0 +1,435 @@
+{
+  "index": 9,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【間章　朝から元気なやつら】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_0",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 14,
+          "items": [
+            {
+              "id": "tn13_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 14,
+              "source_text": "【間章　朝から元気なやつら】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "【第五章　アニ研のふたり】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_1",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 13,
+          "items": [
+            {
+              "id": "tn13_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 13,
+              "source_text": "【第五章　アニ研のふたり】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 2,
+      "source": "【第六章　羽根田女史との実地研修】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_2",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn13_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "【第六章　羽根田女史との実地研修】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 3,
+      "source": "【第七章　解交の会】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_3",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 10,
+          "items": [
+            {
+              "id": "tn13_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 10,
+              "source_text": "【第七章　解交の会】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 4,
+      "source": "【第八章　忘れてはいけないこと】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_4",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 16,
+          "items": [
+            {
+              "id": "tn13_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 16,
+              "source_text": "【第八章　忘れてはいけないこと】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 5,
+      "source": "【第九章　最高のセーブデータ】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_5",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn13_5_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【第九章　最高のセーブデータ】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 6,
+      "source": "【エピローグ　柊木静音ルート】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_6",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn13_6_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【エピローグ　柊木静音ルート】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 7,
+      "source": "【エピローグ　与野莉々子ルート】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_7",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 16,
+          "items": [
+            {
+              "id": "tn13_7_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 16,
+              "source_text": "【エピローグ　与野莉々子ルート】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 8,
+      "source": "【エピローグ　ＯＬさんルート】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_8",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 15,
+          "items": [
+            {
+              "id": "tn13_8_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 15,
+              "source_text": "【エピローグ　ＯＬさんルート】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 9,
+      "source": "【書き下ろしＳＳ　エピローグ　柊木静音＆与野莉々子ルート】",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn13_9",
+      "resource_href": "OEBPS/v1/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 29,
+          "items": [
+            {
+              "id": "tn13_9_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 29,
+              "source_text": "【書き下ろしＳＳ　エピローグ　柊木静音＆与野莉々子ルート】",
+              "marker_text": ""
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:12",
+    "source_digest": "此段為卷末收束序列，敘事自社團日常與羽根田女史研修，急轉至解交後的離散與記憶錨定。以「最佳存檔數據」為認知隱喻，剖析角色於命運岔路的情感固化機制。隨之展開柊木靜音、與野莉々子及ＯＬ三條獨立路線，最終由雙角色合成路線統合分支命運，完成從群像羈絆至個體歸宿的結構閉環，標誌多線敘事的終局演算與情感存證。",
+    "chapter_analysis": {
+      "characters": [
+        {
+          "source": "柊木静音",
+          "target": "柊木靜音",
+          "reading": "ひよき しずこ",
+          "gender": "女",
+          "note": "路線專章主角，稱謂採日系譯名慣例；性格與性腳本特徵待正文展開後補齊，推測具專屬情境依賴性喚醒模式。",
+          "human": "人類",
+          "age": "不明",
+          "sexual_excitation_cues": "不明（路線專章標題未載具體刺激情境）",
+          "sexual_inhibition_cues": "不明",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "不明",
+            "responsive_desire": "不明",
+            "objects_of_desire": "不明",
+            "desire_cues": "不明",
+            "subjective_sexual_arousal": "不明",
+            "physiological_sexual_arousal": "不明"
+          },
+          "illustrate_reference": {
+            "hair": "不明",
+            "face": "不明",
+            "makeup & style": "不明",
+            "outfit & style": "不明",
+            "body": "不明",
+            "hands": "不明",
+            "legs": "不明",
+            "skin": "不明",
+            "pube_hair": "不明",
+            "breast detail": "不明",
+            "vulva": "不明",
+            "accessories": "不明"
+          }
+        },
+        {
+          "source": "与野莉々子",
+          "target": "與野莉々子",
+          "reading": "よの りりこ",
+          "gender": "女",
+          "note": "路線專章主角，日文原名含疊字「々」，譯名保留以維持角色識別度；語氣與性互動模式待正文確認，推測與靜音形成對比性腳本。",
+          "human": "人類",
+          "age": "不明",
+          "sexual_excitation_cues": "不明（路線專章標題未載具體刺激情境）",
+          "sexual_inhibition_cues": "不明",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "不明",
+            "responsive_desire": "不明",
+            "objects_of_desire": "不明",
+            "desire_cues": "不明",
+            "subjective_sexual_arousal": "不明",
+            "physiological_sexual_arousal": "不明"
+          },
+          "illustrate_reference": {
+            "hair": "不明",
+            "face": "不明",
+            "makeup & style": "不明",
+            "outfit & style": "不明",
+            "body": "不明",
+            "hands": "不明",
+            "legs": "不明",
+            "skin": "不明",
+            "pube_hair": "不明",
+            "breast detail": "不明",
+            "vulva": "不明",
+            "accessories": "不明"
+          }
+        },
+        {
+          "source": "ＯＬさん",
+          "target": "ＯＬ小姐",
+          "reading": "おーえるさん",
+          "gender": "女",
+          "note": "以職業身分標籤命名，暗示社會角色與職場權力結構可能為性腳本核心；具體性格、稱謂習慣與口癖待正文確認。",
+          "human": "人類",
+          "age": "不明（推測約二十至三十餘歲）",
+          "sexual_excitation_cues": "不明（路線專章標題未載具體刺激情境）",
+          "sexual_inhibition_cues": "不明",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "不明",
+            "responsive_desire": "不明",
+            "objects_of_desire": "不明",
+            "desire_cues": "不明",
+            "subjective_sexual_arousal": "不明",
+            "physiological_sexual_arousal": "不明"
+          },
+          "illustrate_reference": {
+            "hair": "不明",
+            "face": "不明",
+            "makeup & style": "不明",
+            "outfit & style": "不明",
+            "body": "不明",
+            "hands": "不明",
+            "legs": "不明",
+            "skin": "不明",
+            "pube_hair": "不明",
+            "breast detail": "不明",
+            "vulva": "不明",
+            "accessories": "不明"
+          }
+        }
+      ],
+      "terms": [
+        {
+          "source": "間章",
+          "target": "間章／番外",
+          "reading": "かんしょう",
+          "type": "結構術語",
+          "note": "連接主線的過渡章節，多用於補充背景或角色日常"
+        },
+        {
+          "source": "アニ研",
+          "target": "動畫研",
+          "reading": "あにけん",
+          "type": "組織",
+          "note": "大學動畫研究社簡稱，推測為角色互動主要場景"
+        },
+        {
+          "source": "実地研修",
+          "target": "實地研修／實務實習",
+          "reading": "じつちけんしゅう",
+          "type": "學術活動",
+          "note": "與羽根田女史進行的教學實踐，暗示權力與指導關係"
+        },
+        {
+          "source": "解交の会",
+          "target": "解交會／畢業送別會",
+          "reading": "かいこうのかい",
+          "type": "活動",
+          "note": "象徵學期或關係階段的告別，常見於日系校園敘事"
+        },
+        {
+          "source": "セーブデータ",
+          "target": "存檔數據",
+          "reading": "せーぶでーた",
+          "type": "遊戲術語",
+          "note": "隱喻記憶、關係狀態或情感關鍵節點的保留機制"
+        },
+        {
+          "source": "ルート",
+          "target": "路線",
+          "reading": "るーと",
+          "type": "遊戲術語",
+          "note": "Visual Novel常見結構，指不同女主角的專屬劇情支線"
+        },
+        {
+          "source": "書き下ろしＳＳ",
+          "target": "全新短篇故事",
+          "reading": "かきおろしエスエス",
+          "type": "出版術語",
+          "note": "指為本冊特別撰寫的短篇（Short Story），非既有章節改編"
+        },
+        {
+          "source": "女史",
+          "target": "女史／女士",
+          "reading": "にし",
+          "type": "稱謂",
+          "note": "對有學識女性的尊稱，保留學術禮儀距離與社會地位暗示"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

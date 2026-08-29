@@ -1,0 +1,101 @@
+{
+  "index": 12,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_0",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2024/10/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_1",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_2",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_3",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_4",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_5",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_6",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2024 Kugui, Mutsukidoh, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn14_7",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:12",
+    "source_digest": "本卷（下）承接「全人類強制全裸」之世界觀常態化，聚焦男主與兩位女友組成的三人後宮。情節推進著重於無遮擋日常中情慾互動的深化與心理防備的消解，展現角色從初期尷尬至默契融合的過渡。全書以生活化場景描寫三人亂交的日常節奏，標誌該特殊社會結構下親密關係的穩定建立，為2024年10月發行之電子版下集。"
+  }
+}

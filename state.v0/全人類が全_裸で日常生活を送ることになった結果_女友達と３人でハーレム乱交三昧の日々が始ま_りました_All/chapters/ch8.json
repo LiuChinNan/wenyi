@@ -1,0 +1,94 @@
+{
+  "index": 8,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_0",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_1",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_2",
+      "resource_href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:11",
+    "source_digest": "本章（下）承接全裸世界設定，聚焦主角與三名女友從初期適應期邁入「親密常態化」階段。性愛失去衝擊性，無縫嵌入炊事、梳洗等日常動線；三人透過輪流與共處模式消弭傳統排他性，建立無階級的共生節奏。心理防線解構，角色將肉體交迭認知為生活背景音。末段以平穩的日常共眠為節點，標誌新常態的心理錨定完成，為後續生活切片奠定基調。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類",
+          "target": "全人類",
+          "reading": "ぜんじんるい",
+          "type": "設定/前提",
+          "note": "故事核心世界觀前提，奠定全裸日常之基礎"
+        },
+        {
+          "source": "全裸",
+          "target": "全裸",
+          "reading": "ぜんら",
+          "type": "設定/狀態",
+          "note": "日常生活之生理與社會狀態"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交無間",
+          "reading": "はーれむらんこうざまい",
+          "type": "術語/情境",
+          "note": "對應已累積知識譯名，指三人羣交之連續狀態"
+        },
+        {
+          "source": "（下）",
+          "target": "（下）",
+          "reading": "した",
+          "type": "卷標/結構",
+          "note": "下卷或第二部標示"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠（作者）",
+          "reading": "おう",
+          "type": "創作者",
+          "note": "本作出家"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "創作者",
+          "note": "插畫家"
+        }
+      ],
+      "style_note": "本章僅為標題與版權頁（封面/卷首），無實際敘事正文。相較於全書基準之第一人稱輕小說節奏、對話交錯與感官描寫，此頁純為世界觀前提陳述與卷次標示，屬結構性元文本，無敘事視角、語域或句式節奏之偏差。"
+    }
+  }
+}

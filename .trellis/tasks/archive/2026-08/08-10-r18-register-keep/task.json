@@ -1,0 +1,28 @@
+{
+  "id": "r18-register-keep",
+  "name": "r18-register-keep",
+  "title": "R-18 語域守恆修復（肉文直白度保護）",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-08-10",
+  "completedAt": "2026-08-11",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "08-10-r18-resume-nlp"
+  ],
+  "parent": "08-10-honorific-keepstyle-fix",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

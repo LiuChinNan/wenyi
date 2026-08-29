@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check 指引"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "REDESIGN 契約 SSOT（corrections 頂層 pos/ner_dict_tags、NER dict_tags 注入、nlp_digest per stance 失效機制、sidecar 契約）——本次修正的核心資料契約"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "JSON state 持久化正規（write_json_atomic 原子寫、sqlite3 僅術語庫）——corrections/migration 落盤與原子備份依循"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層與 CLI exit code 契約——legacy NER migration fail-fast 錯誤處理依循"}

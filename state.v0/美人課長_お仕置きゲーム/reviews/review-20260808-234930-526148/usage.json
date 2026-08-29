@@ -1,0 +1,60 @@
+{
+  "totals": {
+    "calls": 138,
+    "prompt_tokens": 899057,
+    "completion_tokens": 703186,
+    "total_tokens": 1602243,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 0,
+    "cache_hit_rate": 0.0
+  },
+  "by_tier": {
+    "strong": {
+      "calls": 93,
+      "prompt_tokens": 609506,
+      "completion_tokens": 230176,
+      "total_tokens": 839682,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "cheap": {
+      "calls": 45,
+      "prompt_tokens": 289551,
+      "completion_tokens": 473010,
+      "total_tokens": 762561,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  },
+  "by_stage": {
+    "Reviewer": {
+      "calls": 45,
+      "prompt_tokens": 289551,
+      "completion_tokens": 473010,
+      "total_tokens": 762561,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "ReviewAgent": {
+      "calls": 42,
+      "prompt_tokens": 464863,
+      "completion_tokens": 117836,
+      "total_tokens": 582699,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "ReviewFixer": {
+      "calls": 51,
+      "prompt_tokens": 144643,
+      "completion_tokens": 112340,
+      "total_tokens": 256983,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  }
+}

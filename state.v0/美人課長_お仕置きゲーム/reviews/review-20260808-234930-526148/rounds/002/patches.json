@@ -1,0 +1,142 @@
+[
+  {
+    "patch_id": "patch-r02-570e466476bdae61",
+    "round": 2,
+    "segment_ref": "ch2:text107:seg107",
+    "chapter": 2,
+    "index": 107,
+    "before_hash": "2be14cea9a69213b24a3d5512cd25483d9598ea8fe942bc781075102ccdb7e57",
+    "before": "時機終於眷顧而至。當日，泉又因他揪出課內吹毛求疵的細微疏失而大聲訓斥，隨後為了修正該失誤，核准了他的加班申請。",
+    "after": "時機終於眷顧而至。當日，神田又因犯下細微疏失而遭泉在課內大聲訓斥，隨後為了修正該失誤，泉核准了他的加班申請。",
+    "issue_ids": [
+      "r2-review-00001"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-665b22beed57fe3e",
+    "round": 2,
+    "segment_ref": "ch3:text125:seg125",
+    "chapter": 3,
+    "index": 125,
+    "before_hash": "ba975411abda8a6c921692effbd6ad5f40a65129d0ef0770f788b78694d1c629",
+    "before": "他補上一句“可別說出去哦”，便轉身返回崗位。",
+    "after": "她補上一句「可別說出去哦」，便轉身返回崗位。",
+    "issue_ids": [
+      "r2-review-00002"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-b5fb93dcd1a278b5",
+    "round": 2,
+    "segment_ref": "ch3:text228:seg228",
+    "chapter": 3,
+    "index": 228,
+    "before_hash": "892593bd9f4b365a43ce54d618cc0fe56614062a1df2447455b3d7077b5221ba",
+    "before": "然而，多數客人並不知曉那暗室——亦即以牆上壁毯隔出的獨立空間，以及冷凍庫中那幾乎未曾动用過的特備用冰。",
+    "after": "然而，多數客人並不知曉那暗室——亦即以牆上掛毯隔出的獨立空間，以及冷凍庫中那幾乎未曾动用過的特備用冰。",
+    "issue_ids": [
+      "r2-review-00003"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-98df0f88bd506a6a",
+    "round": 2,
+    "segment_ref": "ch4:text1:seg1",
+    "chapter": 4,
+    "index": 1,
+    "before_hash": "61f5c12616ce1529a043225d01ac9c428c7f94c550aa09afb44278de1bae7672",
+    "before": "乘計程車返抵公寓，美佳甚至來不及更衣，便自慰了數小時之久。",
+    "after": "乘計程車返抵公寓，美佳急切得連脫衣都嫌慢，便自慰了數小時之久。",
+    "issue_ids": [
+      "r2-review-00004"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-5a49cc9d3029171a",
+    "round": 2,
+    "segment_ref": "ch4:text10:seg10",
+    "chapter": 4,
+    "index": 10,
+    "before_hash": "9e9890fb5a6b9a88cd1a24f3a0543f433247a12c2a0b3dc2ec92165d45e0f82c",
+    "before": "留美期間，經濟學系亞裔學生本就罕見，主動與美佳攀談的學弟妹寥寥。然則，那位年長她十歲、已公開出櫃的講師，卻向這樣的美佳傳授了主動權，以及一種奇特――滿溢獵奇色彩的性愛。至今，她仍頻頻躡入美佳的夢境。",
+    "after": "留美期間，經濟學系亞裔學生本就罕見，主動與美佳攀談的學弟妹寥寥。然則，那位年長她十歲、已公開女同志身分的講師，卻向這樣的美佳傳授了主動權，以及一種奇特――滿溢獵奇色彩的性愛。至今，她仍頻頻躡入美佳的夢境。",
+    "issue_ids": [
+      "r2-review-00005"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-303113a075b84030",
+    "round": 2,
+    "segment_ref": "ch4:text32:seg32",
+    "chapter": 4,
+    "index": 32,
+    "before_hash": "de79c7c1f6337d4ff3336a16cb2f676d64f62df426f46814cfd7e96909767598",
+    "before": "她將剝淨皮的山芋折成兩截。",
+    "after": "她將剝淨皮的自然薯折成兩截。",
+    "issue_ids": [
+      "r2-review-00006"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-50410996d54c7196",
+    "round": 2,
+    "segment_ref": "ch4:text36:seg36",
+    "chapter": 4,
+    "index": 36,
+    "before_hash": "aaa43be17654145d4de27c8f248802d1435737a3731e850498d668780c574a4c",
+    "before": "她將餘下的一根探入後方的孔道。仿若排便般使勁撐開穴口，將潤濕黏膩的山芋旋轉推入。",
+    "after": "她將餘下的一根探入後方的孔道。仿若排便般使勁撐開穴口，將潤濕黏膩的自然薯旋轉推入。",
+    "issue_ids": [
+      "r2-review-00007"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-b378de76548870d4",
+    "round": 2,
+    "segment_ref": "ch4:text39:seg39",
+    "chapter": 4,
+    "index": 39,
+    "before_hash": "e5064580db4edc95678a9b5695a26b7f8b0d43093eff633b6f24292b755276a0",
+    "before": "她在前後兩處罪惡的孔穴間，濕黏地推移著那癢意濃烈的根源。山芋的汁液與美佳的雌蜜交融溢現，牽拉出瑩潤的細絲。",
+    "after": "她在前後兩處罪惡的孔穴間，濕黏地推移著那癢意濃烈的根源。自然薯的汁液與美佳的雌蜜交融溢現，牽拉出瑩潤的細絲。",
+    "issue_ids": [
+      "r2-review-00008"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-1e3a5ca3ffcfddee",
+    "round": 2,
+    "segment_ref": "ch4:text44:seg44",
+    "chapter": 4,
+    "index": 44,
+    "before_hash": "87a925fe75fb7ca186de9728d97e43c5d66e34814757dc1d0596fdfa0d220238",
+    "before": "自兩處孔穴滲落的山芋黏汁，令裸露的陰蒂微微腫脹。即便僅是輕微觸碰，快感亦會倏然竄上脊背。",
+    "after": "自兩處孔穴滲落的自然薯黏汁，令裸露的陰蒂微微腫脹。即便僅是輕微觸碰，快感亦會倏然竄上脊背。",
+    "issue_ids": [
+      "r2-review-00009"
+    ],
+    "status": "provisional"
+  },
+  {
+    "patch_id": "patch-r02-514dd8b49268da6f",
+    "round": 2,
+    "segment_ref": "ch4:text46:seg46",
+    "chapter": 4,
+    "index": 46,
+    "before_hash": "0e607597ba82392bcd9ec852bf80ff375d6632d3e3aa6258a1cdd4f19264f835",
+    "before": "她交替推移著兩根山芋，步步迎向絕頂。身軀隨之陣陣痙攣，失禁般淅淅瀝瀝洩出尿液。",
+    "after": "她交替推移著兩根自然薯，步步迎向絕頂。身軀隨之陣陣痙攣，失禁般淅淅瀝瀝洩出尿液。",
+    "issue_ids": [
+      "r2-review-00010"
+    ],
+    "status": "provisional"
+  }
+]

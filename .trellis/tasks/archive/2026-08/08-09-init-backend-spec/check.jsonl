@@ -1,0 +1,2 @@
+{"file": ".trellis/tasks/08-09-init-backend-spec/research/backend-conventions.md", "reason": "验收对照基准：检查 spec 内容是否与 recon 证据一致（AC5），锚点是否存在（AC3）"}
+{"file": ".trellis/spec/guides/index.md", "reason": "跨层思考指南：检查质量规范是否符合项目已有 guides 的思维模式"}

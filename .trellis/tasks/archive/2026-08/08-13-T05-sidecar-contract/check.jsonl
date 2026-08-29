@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名驗收"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "T05 契約核對——移除項與同構契約"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "錯誤處理契約核對"}

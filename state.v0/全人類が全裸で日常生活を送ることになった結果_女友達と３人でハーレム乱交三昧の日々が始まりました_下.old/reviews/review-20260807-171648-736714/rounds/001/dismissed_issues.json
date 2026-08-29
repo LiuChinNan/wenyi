@@ -1,0 +1,108 @@
+[
+  {
+    "candidate_id": "r1-ch2-base0-candidate0",
+    "index": 0,
+    "type": "terminology",
+    "detail": "译文使用“精力旺盛”，未严格遵循对照表固定译法“活力满满”",
+    "suggestion": "一大早就活力满满的家伙们",
+    "reason": "术语表查询未找到“元気”条目，缺乏固定译法依据。当前译文“精力旺盛”准确传达原文语义，无需强制修改。",
+    "evidence_refs": [
+      "ch2:text0:seg0"
+    ],
+    "chapter": 2,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base0-candidate1",
+    "index": 1,
+    "type": "terminology",
+    "detail": "原文“校舎”对照表固定译法为“主教学楼”，译文作“教学楼”。",
+    "suggestion": "将“教学楼”改为“主教学楼”。",
+    "reason": "术语 note 明确说明本批译文中译作“教学楼”；且原文“他の校舎”若直译为“其他主教学楼”语义重复不自然，保留原译更妥。",
+    "evidence_refs": [
+      "ch3:text1:seg1",
+      "glossary:2ae29839a92625ef"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base0-candidate4",
+    "index": 69,
+    "type": "terminology",
+    "detail": "原文“女友達”对照表固定译法为“女友”，译文作“女性朋友”。",
+    "suggestion": "将“女性朋友”改为“女友”。",
+    "reason": "译文“女性朋友”完全符合术语 note 中“译作‘女性朋友’以明确非恋爱关系”的说明，无需强制改为“女友”。",
+    "evidence_refs": [
+      "ch3:text69:seg69",
+      "glossary:4e52e1abfdcd23b8"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch4-base129-candidate6",
+    "index": 256,
+    "type": "terminology",
+    "detail": "原文「三十路も半ば」对应对照表「三十代半ば」的固定译法“三十出头”，译文作“三十过半”",
+    "suggestion": "三十出头",
+    "reason": "原文「三十路も半ば」指三十多岁过半，译文“三十过半”准确传意。术语表并无强制译为“三十出头”的规定，且“三十出头”通常指三十代前半，与原文半ば不符，保留基线。",
+    "evidence_refs": [
+      "ch4:text256:seg256"
+    ],
+    "chapter": 4,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base149-candidate3",
+    "index": 179,
+    "type": "terminology",
+    "detail": "秘部未采用对照表译法",
+    "suggestion": "隐私部位→私密部位",
+    "reason": "译文「隐私部位」语义准确且符合中文习惯，无需强行改为「私密部位」",
+    "evidence_refs": [
+      "ch5:text179:seg179"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base149-candidate4",
+    "index": 179,
+    "type": "terminology",
+    "detail": "胸元未采用对照表译法",
+    "suggestion": "胸口→胸脯",
+    "reason": "译文「胸口」准确对应原文「胸元」，「胸脯」略显生硬",
+    "evidence_refs": [
+      "ch5:text179:seg179"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base149-candidate7",
+    "index": 254,
+    "type": "terminology",
+    "detail": "食堂未采用对照表译法",
+    "suggestion": "食堂→餐厅",
+    "reason": "原文「食堂で昼食をとったあと」译文作「吃完午饭」属合理意译与省略，非术语误译",
+    "evidence_refs": [
+      "ch5:text254:seg254"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch6-base459-candidate3",
+    "index": 601,
+    "type": "mistranslation",
+    "detail": "原文“頬杖”指用手托腮，译文“手肘支在”动作对象错误，改变了人物姿态",
+    "suggestion": "将脸颊轻靠在交叠的膝头托着腮。",
+    "reason": "原文“頬杖”指用手托腮，译文“手肘支在交叠的膝头托着腮”准确还原了人物以手托腮时手肘自然落于膝上的物理姿态，表达通顺且符合语境，无需修改。",
+    "evidence_refs": [
+      "ch6:text601:seg601"
+    ],
+    "chapter": 6,
+    "review_round": 1
+  }
+]

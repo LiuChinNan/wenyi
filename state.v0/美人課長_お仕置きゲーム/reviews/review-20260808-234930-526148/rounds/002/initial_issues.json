@@ -1,0 +1,128 @@
+[
+  {
+    "index": 107,
+    "type": "mistranslation",
+    "detail": "原文「重箱の隅をつつくようなミスを課内で大声で指摘され」指神田因犯下細微疏失而遭泉訓斥，譯文誤譯為「泉因他揪出疏失而大聲訓斥」，主客關係與因果邏輯顛倒",
+    "suggestion": "當日，神田又因犯下細微疏失而遭泉在課內大聲訓斥，隨後泉為了讓他修正該失誤，核准了加班申請。",
+    "candidate_id": "r2-ch2-base0-candidate0",
+    "chapter": 2,
+    "review_round": 2
+  },
+  {
+    "index": 125,
+    "type": "pronoun",
+    "detail": "原文「バーテンダー」依對照表為女性，譯文誤用男性代詞「他」",
+    "suggestion": "將「他」改為「她」",
+    "candidate_id": "r2-ch3-base111-candidate0",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "candidate_id": "r2-ch3-base111-candidate1",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "candidate_id": "r2-ch3-base111-candidate2",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 228,
+    "type": "terminology",
+    "detail": "原文「タペストリー」未依對照表固定譯法譯出，譯文作「壁毯」",
+    "suggestion": "將「壁毯」改為「掛毯」",
+    "candidate_id": "r2-ch3-base111-candidate3",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 378,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」",
+    "suggestion": "將「尿液」改為「尿漬」",
+    "candidate_id": "r2-ch3-base254-candidate0",
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "index": 1,
+    "type": "mistranslation",
+    "detail": "「服を脱ぐのももどかしく」原意為心理上的焦躁與急切（因慾望膨脹而不耐），譯文「來不及更衣」誤解為時間不足。",
+    "suggestion": "改為「連脫衣服都覺焦躁難耐」或「急切得連更衣都嫌慢」。",
+    "candidate_id": "r2-ch4-base0-candidate0",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 10,
+    "type": "terminology",
+    "detail": "原文「レズビアン」對照表固定譯法為「女同志」，譯文完全省略該詞。",
+    "suggestion": "改為「已公開女同志身分的講師」。",
+    "candidate_id": "r2-ch4-base0-candidate1",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 15,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」。",
+    "suggestion": "依對照表改為「尿漬」，句末潤飾為「任尿漬沾染其身」。",
+    "candidate_id": "r2-ch4-base0-candidate2",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 32,
+    "type": "terminology",
+    "detail": "原文「自然薯」對照表固定譯法為「自然薯」，譯文作「山芋」。",
+    "suggestion": "依對照表改為「自然薯」。",
+    "candidate_id": "r2-ch4-base0-candidate3",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 36,
+    "type": "terminology",
+    "detail": "原文「自然薯」對照表固定譯法為「自然薯」，譯文作「山芋」。",
+    "suggestion": "依對照表改為「自然薯」。",
+    "candidate_id": "r2-ch4-base0-candidate4",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 39,
+    "type": "terminology",
+    "detail": "原文「自然薯」對照表固定譯法為「自然薯」，譯文作「山芋」。",
+    "suggestion": "依對照表改為「自然薯」。",
+    "candidate_id": "r2-ch4-base0-candidate5",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 44,
+    "type": "terminology",
+    "detail": "原文「自然薯」對照表固定譯法為「自然薯」，譯文作「山芋」。",
+    "suggestion": "依對照表改為「自然薯」。",
+    "candidate_id": "r2-ch4-base0-candidate6",
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "index": 46,
+    "type": "terminology",
+    "detail": "原文「自然薯」與「小水」未遵對照表，譯文分別作「山芋」與「尿液」。",
+    "suggestion": "依對照表統一改為「自然薯」與「尿漬」。",
+    "candidate_id": "r2-ch4-base0-candidate7",
+    "chapter": 4,
+    "review_round": 2
+  }
+]

@@ -1,0 +1,142 @@
+{
+  "index": 20,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_0",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2024/10/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_1",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_2",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_3",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_4",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_5",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_6",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2024 Kugui, Mutsukidoh, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_7",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:23",
+    "source_digest": "本章為該篇下卷，承接全球強制全裸之社會巨變，聚焦男主角與兩名女友的三人共同生活。敘事由初期衝擊轉向認知適應與關係常態化，三人透過輪替親密模式確立情感與支配平衡。在無衣界線的日常中，角色剝除禮教矜持，以高頻交互重塑生活節奏與心理防線。本章收束於三人默契的完全成熟，標誌全裸世代日常秩序與慾望生態的穩定成形。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "くぐい",
+          "type": "作者名",
+          "note": "本系列原作小說家"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "插畫家名",
+          "note": "負責封面與內頁插圖之畫師"
+        },
+        {
+          "source": "株式会社フランス書院",
+          "target": "法國書院股份有限公司",
+          "reading": "かぶしきがいしゃ ふらんすしょいん",
+          "type": "出版社",
+          "note": "日本知名成人向與官能文學出版機構"
+        },
+        {
+          "source": "複製・頒布・転売等",
+          "target": "複製、頒布、轉賣等",
+          "reading": "ふくしゃ・はんぷ・てんばい とう",
+          "type": "法律條款",
+          "note": "著作權保護聲明用語"
+        },
+        {
+          "source": "電子版発行",
+          "target": "電子版發行",
+          "reading": "でんしばん はっこう",
+          "type": "出版資訊",
+          "note": "標示2024年10月1日數位版上市"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

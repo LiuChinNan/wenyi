@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 分層契約與品質檢查入口"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護原則與 glossary store 例外先例（R2 結構閘門的合規依據）"}

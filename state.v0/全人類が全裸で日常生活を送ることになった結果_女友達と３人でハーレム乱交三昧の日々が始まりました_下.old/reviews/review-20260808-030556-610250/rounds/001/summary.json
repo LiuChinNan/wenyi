@@ -1,0 +1,17 @@
+{
+  "review_round": 1,
+  "overlay_digest": "21b021d635d6fabf20491315198c30a80be7ead41e97fd901d51830d1211edda",
+  "override_count": 0,
+  "issue_count": 137,
+  "conflict_count": 0,
+  "unresolved_conflict_count": 0,
+  "fallback_agent_count": 6,
+  "clean_streak_before": 0,
+  "blocked_issue_count": 32,
+  "clean_streak_after": 0,
+  "patch_count": 102,
+  "fix_failure_count": 32,
+  "candidate_overlay_digest": "12b5f625f4ffa6a64d9962ebd60d39207f8fd20243dc485da8f0887e8a491170",
+  "applicable_patch_count": 102,
+  "fix_round": 1
+}

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 验收门槛 + 命名/风格"}
+{"file": ".trellis/spec/backend/index.md", "reason": "跨层一致性 + 向后兼容 + 数据契约验收"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "A2 NER 契约 + reviewed SSOT"}
+{"file": ".trellis/tasks/08-18-feat-ner-extra-inline/research/ner_pipeline_recon.md", "reason": "实证基底：manual dict/CSV/source_annotated 写入点"}

@@ -9,14 +9,16 @@ import unicodedata
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from trans_novel.errors import error_record
+
 from ..config import Config
 from ..llm.base import LLMClient
 from ..llm.json_parser import parse_json_result
 from ..review.evidence import BookEvidenceIndex
 from ..review.run_store import ReviewRunStore, review_candidate_id
 from . import prompts
+from .reviewer import ISSUE_TYPES
 
-_ISSUE_TYPES = {"missing", "added", "mistranslation", "terminology", "pronoun"}
 _CONSISTENCY_KINDS = {"term", "pronoun", "fixed"}
 _MAX_ARBITRATION_PROPOSALS = 32
 _MAX_ARBITRATION_PAYLOAD_BYTES = 96_000
@@ -25,6 +27,10 @@ _ARBITRATION_SAMPLE_TEXT_LIMIT = 1500
 
 class ReviewLoopProtocolError(ValueError):
     """Agent Loop 返回了不符合动作协议的内容。"""
+
+    def __init__(self, reason: str):
+        super().__init__(f"Review 协议错误：{reason}")
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -197,67 +203,41 @@ class _ActionLoop:
             if "evidence_results" in resume_turns[-1]:
                 start_turn += 1
         self.debug.write_json(relative, trace)
-        cached_by_turn = {
-            turn["turn"]: turn for turn in resume_turns if isinstance(turn.get("turn"), int)
-        }
 
         try:
             for turn_number in range(start_turn, max(start_turn, max_rounds + 1) + 1):
                 sent_messages = [dict(message) for message in messages]
-                cached_turn = cached_by_turn.get(turn_number)
-                if cached_turn is not None:
-                    turn = cached_turn
-                    turn["messages"] = sent_messages
-                else:
-                    turn: dict[str, Any] = {
-                        "turn": turn_number,
-                        "messages": sent_messages,
-                        "status": "requesting",
-                    }
-                    trace["turns"].append(turn)
+                turn: dict[str, Any] = {
+                    "turn": turn_number,
+                    "messages": sent_messages,
+                    "status": "requesting",
+                }
+                trace["turns"].append(turn)
                 self.debug.write_json(relative, trace)
-                if cached_turn is not None and isinstance(cached_turn.get("raw_response"), str):
-                    raw = cached_turn["raw_response"]
-                    turn["status"] = "responded"
-                    turn["raw_response"] = raw
-                else:
-                    try:
-                        raw = self.client.complete(
-                            sent_messages,
-                            tier=self.config.pipeline.review_agent_tier,
-                            json_mode=True,
-                            stage=stage,
-                        )
-                    except Exception as error:
-                        turn["status"] = "failed"
-                        turn["error"] = {
-                            "type": type(error).__name__,
-                            "message": str(error),
-                        }
-                        self.debug.write_json(relative, trace)
-                        raise
-                    turn["status"] = "responded"
-                    turn["raw_response"] = raw
+                try:
+                    raw = self.client.complete(
+                        sent_messages,
+                        tier=self.config.pipeline.review_agent_tier,
+                        json_mode=True,
+                        stage=stage,
+                    )
+                except Exception as error:
+                    turn["status"] = "failed"
+                    turn["error"] = error_record(error)
+                    self.debug.write_json(relative, trace)
+                    raise
+                turn["status"] = "responded"
+                turn["raw_response"] = raw
                 self.debug.write_json(relative, trace)
 
-                # 仅当 raw 与 parsed 都来自同一缓存响应时才复用 parsed；
-                # 无 raw 的残留 parsed（手工篡改/损坏 trace）不得遮蔽新调用结果。
-                if (
-                    cached_turn is not None
-                    and isinstance(cached_turn.get("raw_response"), str)
-                    and isinstance(cached_turn.get("parsed"), dict)
-                ):
-                    data = cached_turn["parsed"]
-                    turn["parsed"] = data
-                    turn["json_repaired"] = bool(cached_turn.get("json_repaired"))
-                else:
-                    try:
-                        parsed = parse_json_result(raw)
-                    except ValueError as error:
-                        raise ReviewLoopProtocolError("malformed_json") from error
-                    data = parsed.value
-                    turn["parsed"] = data
-                    turn["json_repaired"] = parsed.repaired
+                # 用户分支：每次都重新解析 raw（不依赖缓存 turn）
+                try:
+                    parsed = parse_json_result(raw)
+                except ValueError as error:
+                    raise ReviewLoopProtocolError("malformed_json") from error
+                data = parsed.value
+                turn["parsed"] = data
+                turn["json_repaired"] = parsed.repaired
                 self.debug.write_json(relative, trace)
                 if not isinstance(data, dict):
                     raise ReviewLoopProtocolError("response_not_object")
@@ -365,7 +345,7 @@ class _ActionLoop:
             reason = (
                 str(error)
                 if isinstance(error, ReviewLoopProtocolError)
-                else f"{type(error).__name__}: {error}"
+                else error_record(error)["code"]
             )
             trace["status"] = "fallback"
             trace["fallback_reason"] = reason
@@ -584,7 +564,7 @@ class ReviewAgentLoop:
                 issue_type = issue.get("type")
                 detail = _text(issue.get("detail"))
                 suggestion = _text(issue.get("suggestion"))
-                if issue_type not in _ISSUE_TYPES or not detail or not suggestion:
+                if issue_type not in ISSUE_TYPES or not detail or not suggestion:
                     raise ReviewLoopProtocolError("invalid_new_issue")
                 kept.append(
                     {

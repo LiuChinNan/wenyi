@@ -1,0 +1,43 @@
+[
+  {
+    "candidate_id": "r1-ch2-base137-candidate6",
+    "index": 249,
+    "type": "terminology",
+    "detail": "けつ穴未依對照表譯為「後穴」，譯文誤作「肛門」",
+    "suggestion": "連後穴也鬆垮垮的嗎",
+    "reason": "術語庫未收錄「ケツ穴」，且譯文「肛門」語意準確、符合上下文語境，無需修改。",
+    "evidence_refs": [
+      "ch2:text249:seg249"
+    ],
+    "chapter": 2,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base111-candidate0",
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」譯文作「陰唇」，未遵照對照表固定譯法",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註釋明確記載「本批譯文確認為陰唇，與生理學及既有表體係一致」，顯示當前譯法已獲核准並符合語境，無需強行改回「肉唇」。",
+    "evidence_refs": [
+      "ch3:text167:seg167",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base111-candidate1",
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」譯文作「陰唇」，未遵照對照表固定譯法",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "同 candidate0，術語庫註釋已確認「陰唇」為本批採用譯法，保留基線。",
+    "evidence_refs": [
+      "ch3:text184:seg184",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  }
+]

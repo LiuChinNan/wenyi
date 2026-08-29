@@ -1,0 +1,96 @@
+{
+  "totals": {
+    "calls": 75,
+    "prompt_tokens": 231038,
+    "completion_tokens": 505454,
+    "total_tokens": 736492,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 0,
+    "cache_hit_rate": 0.0
+  },
+  "by_tier": {
+    "strong": {
+      "calls": 33,
+      "prompt_tokens": 129781,
+      "completion_tokens": 306330,
+      "total_tokens": 436111,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "fast": {
+      "calls": 37,
+      "prompt_tokens": 99865,
+      "completion_tokens": 193804,
+      "total_tokens": 293669,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "cheap": {
+      "calls": 5,
+      "prompt_tokens": 1392,
+      "completion_tokens": 5320,
+      "total_tokens": 6712,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  },
+  "by_stage": {
+    "Analyzer": {
+      "calls": 1,
+      "prompt_tokens": 4431,
+      "completion_tokens": 7613,
+      "total_tokens": 12044,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Synopsizer": {
+      "calls": 9,
+      "prompt_tokens": 28233,
+      "completion_tokens": 24695,
+      "total_tokens": 52928,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Translator": {
+      "calls": 16,
+      "prompt_tokens": 62180,
+      "completion_tokens": 140874,
+      "total_tokens": 203054,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Polisher": {
+      "calls": 16,
+      "prompt_tokens": 63170,
+      "completion_tokens": 157843,
+      "total_tokens": 221013,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "GlossaryExtractor": {
+      "calls": 28,
+      "prompt_tokens": 71632,
+      "completion_tokens": 169109,
+      "total_tokens": 240741,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "AnnotationAligner": {
+      "calls": 5,
+      "prompt_tokens": 1392,
+      "completion_tokens": 5320,
+      "total_tokens": 6712,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  }
+}

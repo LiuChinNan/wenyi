@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口——全範圍檢查規範"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT 治理（prepare-nlp-set/review 永不寫 glossary.db）——合規驗證"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名——set CLI + 文案防禦測試品質驗收"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "持久化正規——confirm 操作 glossary.db 零變動驗證"}

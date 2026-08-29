@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-dev checklist + 向后兼容 + 跨层一致性验收"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "A2 NER 架构 + T09 $nlp_annotations 上下文"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "REDESIGN T09 标注通道 + 架构 C 模型层 + JA NER 修正 A2"}
+{"file": ".trellis/tasks/08-18-feat-ner-extra-inline/research/ner_pipeline_recon.md", "reason": "source 注入点 + T09 抑制机制 + 等长契约实证"}

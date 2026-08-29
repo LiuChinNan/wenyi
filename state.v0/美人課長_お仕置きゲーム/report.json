@@ -1,0 +1,189 @@
+{
+  "summary": {
+    "chapters_total": 6,
+    "chapters_done": 6,
+    "terms": 213,
+    "open_conflicts": 16,
+    "backtranslation_issues": 0,
+    "empty_targets": 0
+  },
+  "open_conflicts": [
+    {
+      "id": 1,
+      "source": "ご主人様",
+      "existing_target": "主人",
+      "proposed_target": "「主人」",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786193608.080938
+    },
+    {
+      "id": 2,
+      "source": "ドラァグ・クイーン",
+      "existing_target": "变装皇后 / 女扮男装表演者",
+      "proposed_target": "變裝皇后",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786195327.875702
+    },
+    {
+      "id": 3,
+      "source": "オンナ",
+      "existing_target": "女色",
+      "proposed_target": "這女人",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786197513.808671
+    },
+    {
+      "id": 4,
+      "source": "窄まり",
+      "existing_target": "緊窄的門戶",
+      "proposed_target": "緊窄門戶",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786200524.583426
+    },
+    {
+      "id": 5,
+      "source": "お姉様",
+      "existing_target": "姐姐",
+      "proposed_target": "姐姐大人",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786201370.790148
+    },
+    {
+      "id": 6,
+      "source": "お姉様",
+      "existing_target": "姐姐",
+      "proposed_target": "姐姐大人",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786201954.6430452
+    },
+    {
+      "id": 7,
+      "source": "ドラァグ・クイーン",
+      "existing_target": "变装皇后 / 女扮男装表演者",
+      "proposed_target": "變裝皇后",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.635968
+    },
+    {
+      "id": 8,
+      "source": "セクシュアリティフリー",
+      "existing_target": "性向開放（Sexuality Free）",
+      "proposed_target": "性向開放",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.636083
+    },
+    {
+      "id": 9,
+      "source": "フォルサム・ストリート・フェアー",
+      "existing_target": "『福薩姆街嘉年華』",
+      "proposed_target": "‘福薩姆街嘉年華’",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.636534
+    },
+    {
+      "id": 10,
+      "source": "お姉様",
+      "existing_target": "姐姐",
+      "proposed_target": "姐姐大人",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.6369522
+    },
+    {
+      "id": 11,
+      "source": "ラブホテル",
+      "existing_target": "汽車旅館",
+      "proposed_target": "親密酒店",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.637142
+    },
+    {
+      "id": 12,
+      "source": "ニューハーフ",
+      "existing_target": "女形（ニューハーフ）",
+      "proposed_target": "女形",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.637206
+    },
+    {
+      "id": 13,
+      "source": "ヒップ",
+      "existing_target": "臀部",
+      "proposed_target": "腰臀",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.637266
+    },
+    {
+      "id": 14,
+      "source": "ホック",
+      "existing_target": "鉤扣",
+      "proposed_target": "鉤環",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786202190.637323
+    },
+    {
+      "id": 15,
+      "source": "『二丁目』",
+      "existing_target": "「二丁目」",
+      "proposed_target": "“二丁目”",
+      "chapter": 4,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786203684.300525
+    },
+    {
+      "id": 16,
+      "source": "絶頂",
+      "existing_target": "絕頂",
+      "proposed_target": "頂點",
+      "chapter": 4,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786203684.301281
+    }
+  ],
+  "backtranslation_issues": [],
+  "empty_targets": [],
+  "review": {
+    "review_id": "review-20260808-234930-526148",
+    "status": "completed",
+    "termination": "max_rounds",
+    "issue_count": 5,
+    "change_count": 49,
+    "read_only": true
+  },
+  "consistency_issues": [
+    {
+      "type": "punctuation",
+      "detail": "译文对话及术语引用处统一使用“”（双引号），与对照表规范（「」）及中文出版惯例不符，建议全篇统一替换为「」。",
+      "where": "コンテンツ1"
+    }
+  ]
+}

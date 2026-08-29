@@ -1,0 +1,2883 @@
+{
+  "index": 8,
+  "title": "第７部　海と姉妹と",
+  "segments": [
+    {
+      "index": 0,
+      "source": "第７部　海と姉妹と",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_0",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "電車の中で隣に座っている優希は、膝の上に大きな荷物を載せていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_1",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "さすがに今日は洋服で、膝までスリットの入ったワンピの上にシャツを羽織り、つばの広い帽子をかぶっている。ネックレスもシンプルだがたぶん本物の宝石で、いかにも海に向かうセレブといったファッションだった。スタイルのよさもあらためてよくわかる。今さらだが、こんなすごい美人を俺なんかが誘ってよかったのかと思ってしまう。高校生のときの俺、思い上がりすぎ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_2",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "で、その荷物は俺が持とうとか棚に上げようとか言ったんだけど、優希は頑なに拒否していた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_3",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "そして不機嫌でもあった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_4",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "「……愛歌も一緒なんですね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_5",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "「そりゃそうだよ〜。お兄様と妹は一心同体永久保証の間柄ですから。最後のときまでだいたい私が一緒にいると思って、お姉ちゃん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_6",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "反対側の隣では、愛歌ちゃんが俺の腕にもたれかかっている。こちらはキャップにＴシャツと、薄手のパーカーにハーフパンツという、いつになくラフな格好だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_7",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 8,
+      "source": "ただ、軽く着こなしているように見えるんだけど、Ｔシャツ一枚で俺の全身総額を超えてしまうブランドファッションなのは、さっき検索して確かめたけど。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_8",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 9,
+      "source": "自分でも卑屈すぎると思わないでもない。でも、彼女たちと出かけるのにあまりにも俺は見劣りしすぎているようで、なんだか悪い気になってしまうのだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_9",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 10,
+      "source": "「愛歌、先生に近すぎよ。お疲れのところを誘ってくださっているんだから、リラックスできるようにもっと離れなさい」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_10",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 11,
+      "source": "「お姉ちゃんこそ、くっつきすぎ。お兄様の体がしっとりしてきてます。風通しをよくしてあげて」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_11",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 12,
+      "source": "だってこんな美人姉妹に両方からイチャイチャされている男が、なんでおまえなんだよって目でみんなが見ているからな。そりゃしっとりもする。これから休日出勤と思われるサラリーマンのおじさんからはサムライみたいな殺気が感じられるし、高校生カップルの男のほうはこっちばかりチラ見して彼女に怒られてるし。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_12",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 13,
+      "source": "海までなんで行くのかと聞かれて普通に「電車」と答えてしまったけど、優希に頭を下げて車を出してもらえばよかったんだよな。言えば余裕で出してくれたはずなのに「わかりました」って二人とも素直すぎるんだよ。電車でデートに誘う男なんて会ったこともないだろうに。恥ずかしいなあ、俺。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_13",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 14,
+      "source": "「もう、せっかく先生が私を海に連れていってくださったのに、妹同伴だなんて」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_14",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 15,
+      "source": "「あーあ。お兄様とのデートは二人きりがよかったなあ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_15",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 16,
+      "source": "文句を言っているうちに面白くなってきたのか、姉妹はニヤニヤし始める。ぎゅうぎゅうと両側から体を寄せて。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_16",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 17,
+      "source": "そうか。俺をからかっているのか。二人とも可愛いし幸せだよ。でも、周りの連中が下車のときに俺を突き飛ばしたりしないように、ちゃんと守ってくれよな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_17",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 18,
+      "source": "そろそろ海が見えているというのに、俺たちはイチャイチャごっこと汗を拭くのに忙しくて景色を楽しむどころではなかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_18",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 19,
+      "source": "「わ、なんですかこれは。これでも海なんですかっ。すごくやる気のない色！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_19",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 20,
+      "source": "「砂浜も汚い……靴に変なのついたりしませんよね？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_20",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 21,
+      "source": "だから駅を降りて海についた途端、彼女たちは驚愕というより落胆をした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_21",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 22,
+      "source": "あのさ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_22",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 23,
+      "source": "毎年ドバイとかカリブや地中海の島巡りに行ってるなら最初にそう言っといてくれよ、ゴージャス姉妹！",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_23",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 24,
+      "source": "俺とは想定している光景が全然違うじゃないか。ドバイまで連れてって告白したら、そりゃＯＫに決まってるだろ。ハネムーンも超えてるもんな！",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_24",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 25,
+      "source": "あー、よかった、高校生のときはすっぽかされて。もっとえげつないフラれ方をするとこだった！",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_25",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 26,
+      "source": "「でも人が少なくていいですね。いい穴場です」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_26",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 27,
+      "source": "「静かで落ち着きますよね。お兄様についてきてよかったです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_27",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 28,
+      "source": "絶対、内心ではつまんねーと思ってるよな。なんてひねくれていたけど、砂浜で押し合いしたり、俺の持ってきたぺらぺらのレジャーシートで場所を取り合ったりする二人と遊んでいるうちに、なんだか俺も楽しくなってきた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_28",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 29,
+      "source": "一応、中に水着を着てきたという愛歌ちゃんが一瞬脱いで白ビキニを見せてくれたときは最高に盛り上がったし、散歩中のおじいちゃんまで足を止めたけど、優希に叱られてしょぼんとなって笑ったりもした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_29",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 30,
+      "source": "そして、優希が大事そうに抱えていた荷物がとうとう披露される。もうすぐ海の向こうからやってくる七福神でもお迎えするのかと思うくらい、豪華すぎるお重だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_30",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 31,
+      "source": "「わ、若い殿方はたくさん召し上がるかと思って！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_31",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 32,
+      "source": "ぽかんとなっている俺に、やりすぎに気づいたのか優希は赤くなる。愛歌ちゃんも、ため息をついていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_32",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 33,
+      "source": "「私、覚えてるよ。お姉ちゃんがべそべそ泣きながら『もったいないから食え』って小学生女児だった私に押しつけたあの日のお弁当と同じ。二尾の伊勢エビでハートを作ってるとこまでまるっきり同じ。初デートにこんなの持っていったら絶対にえげつないフラれ方してたよって安心してたのに、まるで成長していない……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_33",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 34,
+      "source": "「うぅ……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_34",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 35,
+      "source": "「いや、すげー美味そう。腹ぺこぺこだよ。食べていい？　いただきまーす！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_35",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 36,
+      "source": "一心不乱に箸を進めた。「うまいうまい」と言って食べた。実際めちゃめちゃうまかったし、海で食うおせち料理は最高だなって思った。わからないけど。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_36",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 37,
+      "source": "優希の機嫌も直って、冷やした抹茶をボトルから注いでくれる。たまに愛歌ちゃんも家で出してくれるから少しは高級食材の味も覚えたんだけど、優希のお弁当はまさに世界を詰め込んだって感じで、一つ一つを味わって感想を述べるだけでも教養と感性を問われるような、ハードルの高いお重だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_37",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 38,
+      "source": "それでも、優希はニコニコと俺の食べっぷりと、たどたどしい感想に目を細めていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_38",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 39,
+      "source": "「この京芋の煮物はもう少し味付けが濃いほうがお兄様の好みですけどね。あとトリュフの風味にまだ慣れてらっしゃらないから、包み焼きに入れるなら白より黒を少々ですよね。私ならそうして差し上げましたのに」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_39",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 40,
+      "source": "油断するとすぐ愛歌ちゃんとバチバチが始まってしまうので、俺は「二人とも本当に料理上手だからな」とまた冷や汗をかきながら愛想笑いする。本当に料理上手で気が利くし負けず嫌いな二人だよ。姉妹だよな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_40",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 41,
+      "source": "結局、とても三人で食べきれる量ではなかったので残りは俺がもらって帰ることにして、砂浜遊びを続行する。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_41",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 42,
+      "source": "俺が持ってきたビーチボールは風に流され、愛歌ちゃんがそのたびに全力疾走するのが気の毒なので中止。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_42",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 43,
+      "source": "砂浜の汚さ（そんなにひどくないと俺は思うが）にも慣れた二人は砂のお城を作り始め、デザインを任された俺の指示通りに見事な土木工事をしてくれる。城の周りに大きな流木で街を描き始めた愛歌ちゃんの体力に、さすがについていけなくて離れて見守っている隣で、同じように妹と海を眺めている優希の横顔の美しさに釘付けになる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_43",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 44,
+      "source": "「愛歌も大人みたいなことを言うようになったと思ったけど、ああやって夢中になって遊んでいる姿はまだまだ子どもですね。変な子。ふふっ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_44",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 45,
+      "source": "確かに愛歌ちゃんは若くて可愛い。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_45",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 46,
+      "source": "でも、俺たちも同じ時期があったよな。自分では大人のつもりでいたけど、時間が経てば経つだけ、やっぱり子どもだったと思えるんだ。普通の女の子のふりしたお嬢様の優希と、そんな優希にふさわしい男になろうと無理していた俺は、言うまでもなく。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_46",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 47,
+      "source": "もしもあの日ここで告白して、うまくいって付き合っていたとしても、きっと彼女は家を裏切れないし俺にもそんな力はない。お互いに「子どもだからしかたない」と諦めていたんじゃないかな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_47",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 48,
+      "source": "それでも俺は――優希をずっと引きずっていたと思うけど。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_48",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 49,
+      "source": "風が強くなってきた。愛歌ちゃんが「城壁はハートにします！」と宣言して、流木で大きな弧を描き始めた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_49",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 50,
+      "source": "もしかしたら今、優希も俺と同じことを考えているかもしれない。だったらいいなと思って、海の音にまぎれるようにつぶやいた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_50",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 51,
+      "source": "「好きだ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_51",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 52,
+      "source": "波が弾けて泡になって引いていく。愛歌ちゃんが砂浜にカーブを描いている。風に乗って、優希のつぶやきも返ってくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_52",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 53,
+      "source": "「私もです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_53",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 54,
+      "source": "思いがけない返答に俺は数秒固まった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_54",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 55,
+      "source": "いやいやいや。高校生のときに言ってじゃないか。まずは聞こえないふりするって。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_55",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 56,
+      "source": "即答って。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_56",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 57,
+      "source": "二人して真っ赤になる。潮風が頬に冷たい。気まずさに耐えかねて、俺は耳に手を当ててでっかい声で返した。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_57",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 58,
+      "source": "「えっ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_58",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 59,
+      "source": "優希も、赤い顔のまま同じポーズで答える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_59",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 60,
+      "source": "「は？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_60",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 61,
+      "source": "そして声を揃えて笑った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_61",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 62,
+      "source": "「完成です！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_62",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 63,
+      "source": "ハートの城郭都市の前で、勝利の旗のように愛歌ちゃんが流木を掲げる。早速みんなで記念の自撮りをすることにした。なんとか砂のお城とハートを一度に背景に収めようと、無理なアングルを探して俺たちは三人くっついたまま砂浜をうろうろして、転んで、お城をめちゃくちゃにしてまた笑った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_63",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 64,
+      "source": "「――今日はどうしても家じゃないとできない宿題がありますので。今夜のお兄様のお世話はお姉ちゃんにお願いしますね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_64",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 65,
+      "source": "帰りの電車の中、俺の肩に頭をもたれて寝息をたてる優希の反対側で、同じように寝ていると思っていた愛歌ちゃんが小さな声で言う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_65",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 66,
+      "source": "「……宿題なんて嘘でしょ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_66",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 67,
+      "source": "「宿題は本当ですが、家じゃないとできないのは嘘ですね。でも、騙されてやってください。お姉ちゃんもそうしてくれましたので」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_67",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 68,
+      "source": "「俺、愛歌ちゃんには本当に感謝しているし、優希と同じくらい大切だよ。もしも俺たちに余計な気を使ってるなら――」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_68",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 69,
+      "source": "「とても嬉しいお言葉ですが、お姉ちゃんに告白しましたよね？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_69",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 70,
+      "source": "「聞こえてたの!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_70",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 71,
+      "source": "「いえ、聞こえてはいません。なんとなくわかりましたけど」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_71",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 72,
+      "source": "キャップのつば越しにチラリと俺の顔を見上げていた。思わずゴクリと喉が鳴る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_72",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 73,
+      "source": "「そういや愛歌ちゃんは霊感少女なんだっけ……？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_73",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 74,
+      "source": "「違います。今のは普通に女の勘です」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_74",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 75,
+      "source": "愛歌ちゃんは、ため息を漏らしながら呆れた顔をした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_75",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 76,
+      "source": "「お二人の、いかにもスッキリしたっていう雰囲気の変わり具合に、愛歌のアンテナが動いただけですよ。私はちょっとだけ他人の運命みたいのに嗅覚と想像力が働くっていうだけで、霊感というほどの変なものはありません」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_76",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 77,
+      "source": "「優希も愛歌ちゃんは特別だって言ってたよ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_77",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 78,
+      "source": "「うちは先祖代々そういう家系からよく嫁をもらっていて、女性に時々すごい人が現れたらしいんですよ。でも今はさっぱりですね。私がちょっと子どものときに鋭かったので、親や親戚の信心深い人たちにちやほやされた時期もあったというだけです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_78",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 79,
+      "source": "「でも、俺を見つけて優希のところへ連れていった」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_79",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 80,
+      "source": "愛歌ちゃんがいなかったら、優希はもっと傷ついていた。俺が少しでも優希の力になれてよかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_80",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 81,
+      "source": "全部、愛歌ちゃんのおかげなんだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_81",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 82,
+      "source": "「んー」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_82",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 83,
+      "source": "だけど愛歌ちゃんは、俺の腕にぎゅっと胸を押しつけて難しい顔をする。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_83",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 84,
+      "source": "「引かないで聞いてくださいね？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_84",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 85,
+      "source": "「え？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_85",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 86,
+      "source": "「私はお兄様をずっと前から知っています。お兄様のアカウントは数年前からフォローしてましたし、お仕事で描いたカードや本は全部購入しています。ソシャゲだってお兄様の描いたキャラは課金を惜しむことなく全部集めましたし、もれなくカンストしてました。なのにさっさとサ終してくれたあの会社だけは今も許せません」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_86",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 87,
+      "source": "「ど、どうしてそんなこと!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_87",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 88,
+      "source": "「最初は、ただの興味でした。杉川幸哉様とはどのような殿方なのかと。私は、好奇心だけでお兄様の周辺を探ってしまいました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_88",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 89,
+      "source": "愛歌ちゃんは唇を結ぶ。腕にしがみつく指に力がこもる。いつかそうしたみたいに、彼女に手を重ねて「いいから言ってみなよ」と促す。愛歌ちゃんは、弱々しく微笑んでうなずく。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_89",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 90,
+      "source": "「私は昔からお姉ちゃん子で、なんでも姉の真似をしていました。姉の観察が趣味と言っていいくらいです。それは今もじつはそうなんですが」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_90",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 91,
+      "source": "優しくて頼りがいがあって、怒ると怖いけど美人で。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_91",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 92,
+      "source": "憧れです。という愛歌ちゃんの声に少し元気が戻ってきたようで、俺も安心した。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_92",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 93,
+      "source": "「それにお姉ちゃんはとってもモテたんですよ。妹の私が知っているだけでも二桁を超える男性から告白を受けています。すごいですよね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_93",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 94,
+      "source": "そうして俺にとってはかなり衝撃的なことを、さらっと言ってしまう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_94",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 95,
+      "source": "「女子校でしたので、女性からのも含めるととんでもない数字になるかと。よく後輩の方々が制服のまま家の周りに集まっていましたので、近所の芸能人の方からも『誰の家？』って聞かれたくらいですよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_95",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 96,
+      "source": "「へ、へえ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_96",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 97,
+      "source": "俺の今日の告白って、その数字に「一」を加えただけなのか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_97",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 98,
+      "source": "わかっていたけど、優希はやはりモテてたんだな。俺にないものが全部集まっているんだよな、この姉妹。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_98",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 99,
+      "source": "「でも、そんな姉を泣かせた殿方が、世に一人だけおりまして」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_99",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 100,
+      "source": "愛歌ちゃんの声が、少し深刻さを増して俺の肩でつぶやかれる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_100",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 101,
+      "source": "「姉は高校を出たらすぐ親の決めた相手と結婚するように言われていたんです。だけど記念でいいから受験させてほしいと通っていた塾で、運命のお相手と出会ってしまったようで。親にナイショでその人とデートに行こうとしていたことがバレて、スマホも塾も受験もやめさせられました。その日から、ずっと泣き続けていたんです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_101",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 102,
+      "source": "俺の手を握り、本当に申し訳なさそうに彼女は言う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_102",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 103,
+      "source": "「お姉ちゃんにもどうしようもなかったんです。その方のお父様が、よりにもよってうちの会社にお勤めなことまでバレるわけにいかなかったので」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_103",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 104,
+      "source": "愛歌ちゃんは、そこでいったん話を切った。動揺している俺が落ち着くのを待って、視線をその隣に向ける。優希は寝息をたてている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_104",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 105,
+      "source": "でも、なんだか不安になった。彼女のそばで聞いていていい話なのかと。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_105",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 106,
+      "source": "「大丈夫ですね。私、お姉ちゃんなら狸寝入りでも百パーセント見破る自信がありますから。これは本気で寝ています。朝の三時からお弁当を作っていたそうなので」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_106",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 107,
+      "source": "どっちもすごいな、なんか……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_107",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 108,
+      "source": "「お姉ちゃんはきっとこの話をしていないですよね。言い訳が嫌いな人ですから。もちろん許す許さないはお兄様の決めることです。ただ、あのときのお姉ちゃんは私も見たことないくらい取り乱していたし、ひどく傷ついていたことはお兄様にも知っていてほしいんです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_108",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 109,
+      "source": "「許すも許さないもないよ……今日、海に行けたしね。約束はちゃんと守ってもらったよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_109",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 110,
+      "source": "優希の寝顔を覗く。安心しきった表情をしていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_110",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 111,
+      "source": "愛歌ちゃんとも目を合わせて微笑む。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_111",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 112,
+      "source": "「でも、そのときの私の衝撃もひどいものでして。体が震えて止まりませんでした。お姉ちゃんに好きな人がいるのはじつは知っていたんですが、まさかここまでとは思っていなくて。行き先のなくなったお弁当をお兄様の代わりに食べながら思いました。お相手の方を確かめなければいけないと。死んでいるかもしれないと」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_112",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 113,
+      "source": "「まあ、死にたいとは思ったよね。さすがに。もちろん思い立ったりはしないけど」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_113",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 114,
+      "source": "「……いえ、それとはまた違った意味です。姉があれほど強い想いを抱いてしまった相手なら、呪ってしまわないかと心配だったんです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_114",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 115,
+      "source": "急に出てきた不穏な言葉に、俺は目を丸くする。愛歌ちゃんは「大丈夫ですよ」と俺の腕をしっかり両手で握る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_115",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 116,
+      "source": "「姉は自分を普通の人と思っていますが、やはり私たちには強い血が流れています。それが万が一おかしな方向でお兄様に影響を与えてないかと心配で探りに行ったのですが、おかしな気配はありませんでした。ただ、幼い私には別の意味でまた衝撃でした。この人なのかって」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_116",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 117,
+      "source": "と、愛歌ちゃんは俺の顔を見上げる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_117",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 118,
+      "source": "「まあそりゃそうだよね。俺だもんな」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_118",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 119,
+      "source": "陰キャだったし、フラれたあとでさらにどんよりした顔をしていただろうし。隕石でも落ちてこないかなって思いながら毎日を生きてたときだ。そんな男に落胆するもの当然だろう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_119",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 120,
+      "source": "「いえ、変な意味ではないです。お兄様を見いだしたお姉ちゃんはすごいと思いました。確かにお兄様は私たちに必要な『血』をお持ちです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_120",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 121,
+      "source": "「血って……俺の血が？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_121",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 122,
+      "source": "「変に思われるのも無理はありませんが、私たちはその血が濃くて閉鎖的な一族ですので。私たちに適合して新しい風を吹かせてくれる血を本能的に求めてしまうんです。それがまさにお兄様でした」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_122",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 123,
+      "source": "でも重くは受け取らないでほしいんです。と、愛歌ちゃんは自分の言葉を打ち消すように言う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_123",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 124,
+      "source": "「ざっくり言わせていただきますと、お兄様は私たち一族の女にとってすごく好感が持てる殿方です。第一印象がめちゃくちゃいいんです。私がそう感じたものを、お姉ちゃんも感じ取ったのだと思いました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_124",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 125,
+      "source": "「……つまり、特に理由なく相性がいいってこと？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_125",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 126,
+      "source": "なんだ。だからこの姉妹と親しくなれたのかと思って――ちょっとだけがっかりした。たまたま体質がよかっただけか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_126",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 127,
+      "source": "「誤解なさらないでくださいね。好きになるまでのハードルが低いだけで、愛するとはもちろん別です。私たちだって意志のある一人の女ですので。お姉ちゃんがお兄様の優しさを愛したように、私もお兄様のお人柄を心から愛しています。血を全部抜かれたってこの気持ちは変わりませんから」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_127",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 128,
+      "source": "「愛歌ちゃん、時々さらっと怖いこと言うね……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_128",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 129,
+      "source": "「ふふふ。今からもっと怖いことを言いますよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_129",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 130,
+      "source": "「え？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_130",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 131,
+      "source": "「じつは、私はそれからもずっとお兄様を観察してきました。最初はちょっとした心配からでしたが、そのうち本気で心配になりまして。受験もやめられたそうだし、無職なのにひとり暮らしを始めたそうですし」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_131",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 132,
+      "source": "「え、あぁ、本気でイラストレーターになるために自分を追い込もうと思って……え、愛歌ちゃん、本当にずっと見ていたの？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_132",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 133,
+      "source": "「はい。アルバイト先にもたびたび行かせてもらっています。顔を覚えられないように、変装したり、お友だちに協力してもらったりなどもして。スパイごっこみたいで楽しかったというのもありますが、それよりも目が離せなかったんです。アルバイト続きでお疲れな姿などを見ていると、うちに連れて帰っておいしいご飯とお風呂を用意してあげたいなという、若妻のような気持ちにもなってしまいまして」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_133",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 134,
+      "source": "「当時のきみは……？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_134",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 135,
+      "source": "「小学四年生です」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_135",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 136,
+      "source": "「怖っわ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_136",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 137,
+      "source": "「それで気づいたんです。私、お姉ちゃんと同じ人に恋しちゃってんじゃんと。こんなにそばで見ていたい殿方は他にありえない。絶対にお嫁さんになってこの御方の赤ちゃんを産みたい。産んだらお姉ちゃんにも抱っこさせてあげよう。早く大人になってお姉ちゃんの代わりにとことん尽くして愛させていただき、ご褒美にたくさん孕ませていただこう。そんな作文を書いて先生に叱られたのが、小六のときです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_137",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 138,
+      "source": "「怖っわ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_138",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 139,
+      "source": "「でも、最近になって別のことにも気づいたんです。お姉ちゃんの想いは、やっぱり呪いになっていました。お兄様にではなく自分の体にかけていたんです。他の殿方の子を決して孕まないようにと」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_139",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 140,
+      "source": "――電車が止まって、乗客が動き始めた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_140",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 141,
+      "source": "愛歌ちゃんが再び話し始めるのを待つのがとても長く感じて、手のひらに汗が滲んだ。そっと包むように、愛歌ちゃんの手が添えられる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_141",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 142,
+      "source": "「……この人をお姉ちゃんのところへ連れていかなきゃって思ったんです。お姉ちゃんはお兄様のことだけをずっと愛している。命がけの恋をしてるんだって。ただ、簡単にはお姉ちゃんも両親も認めないこともわかっていたので、私は霊感をでっち上げて、お姉ちゃんを孕ませられる男性を連れてくると宣言しました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_142",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 143,
+      "source": "優しく肩を撫でて、愛歌ちゃんは申し訳なさそうに唇を引き締める。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_143",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 144,
+      "source": "「お兄様には……たくさん隠しごとをしてしまいましたね。お姉ちゃんのことをどう思われているのかわからなかったんです。でも、あの絵を見たときにわかりました。お二人は絶対に結ばれなきゃダメだって」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_144",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 145,
+      "source": "愛歌ちゃんは、キャップを深くかぶり直して顔を隠してしまう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_145",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 146,
+      "source": "「私の入り込む隙がないのは最初から知っていたので全然平気なんです。これまでも、これからも、お兄様とお姉ちゃんの幸せを願っていることを知っていてもらえれば満足です。何番目でもいいと言ったのも嘘じゃありませんよ。お兄様の前ではついつい甘えてしまいますし、お姉ちゃんの前だとついつい妹の意地を張ってしまいますが、そもそも私なんかが負け惜しみできる相手じゃありませんしね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_146",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 147,
+      "source": "そうして、ため息を一つ挟んで言う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_147",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 148,
+      "source": "「私の宿題はちょっと溜まりすぎているので、もしかしたらすぐには戻れないかもです。お兄様のことはしばらくお姉ちゃんにお願いしますね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_148",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 149,
+      "source": "「……そんなさみしいこと言わないですぐ戻ってきなよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_149",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 150,
+      "source": "「お兄様にそう言われると弱いですが、あの部屋に三人はさすがに狭いですよ。またおトイレにこもられても困りますしね？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_150",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 151,
+      "source": "そんな軽口で、愛歌ちゃんは俺たちの間に線を引き、あっさりと先に降りていった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_151",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 152,
+      "source": "愛歌ちゃんがいなくなると、俺も優希も口数が少なくなった。部屋に案内するまで会話らしい会話もほとんどなかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_152",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 153,
+      "source": "緊張していた。俺よりも、優希のほうが。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_153",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 154,
+      "source": "「……憧れの部屋です」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_154",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 155,
+      "source": "愛歌ちゃんのおかげで見違えるほどきれいになったけど、彼女の実家に比べたら玄関ぐらいのスペースしかない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_155",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 156,
+      "source": "そんな部屋を見渡して、優希は「夢が叶いました」と笑った。高校時代の夢は、自由な恋愛をすること。恋人と同じ大学へ行くこと。そして、ひとり暮らしの彼の部屋へ遊びに行くことだったそうだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_156",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 157,
+      "source": "「でも、ここは他の女の気配が強すぎですけどね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_157",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 158,
+      "source": "壁にかかった愛歌ちゃんの制服の裾をぴんと伸ばしがてら、「それでは」と思いついたように窓のへりにしゅっと指を走らせる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_158",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 159,
+      "source": "「……隙がない。妹ながらやりますね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_159",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 160,
+      "source": "小姑みたいなことを言ってみたかったんだろうけど、愛歌ちゃんの家事スキルも相当だからな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_160",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 161,
+      "source": "それからも優希は狭い部屋のあちこちを見て回ってうろうろする。それが、俺とは目を合わせないように、逃げ腰になっているように見える。落ち着かないのは俺もだ。でも優希が俺の部屋にいるっていうのに、じっとなんてしていられなかった。絶対に帰したくないと思った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_161",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 162,
+      "source": "「優希」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_162",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 163,
+      "source": "びくりと肩を震わせて「はい」と優希は背を向けたまま固まる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_163",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 164,
+      "source": "「その、今夜は泊まっていけるの？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_164",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 165,
+      "source": "こくりとうなずいて「あの人の許可はもらいました」と優希は言う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_165",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 166,
+      "source": "「妻として、女として最低のお願いを、あの人は笑って許してくれました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_166",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 167,
+      "source": "優希は肩で大きく息を吐くと、告白を続ける。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_167",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 168,
+      "source": "「私には、生涯でただ一人『旦那様』とお呼びしたい殿方がいると言ったんです。これまで、夫のことを一度もそう呼べませんでした。慕ってはいるのですが……愛することができません。あの人は、そんな告白をする私を許してくださいました。よかったな、とまで言ってくださいました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_168",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 169,
+      "source": "肩は震え、腕に爪が食い込むほど強く握っている。泣いているのだと思ったけど、俺は情けないことにその場を動けず固まっていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_169",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 170,
+      "source": "「あの人には、他に身内がいないのです。反抗的な態度を隠さなかった十八才の私に、家族になってくれないかと頭まで下げたんです。私以上に複雑な事情を抱えているのに、とても優しくしてくれたんですよ？　子どもができないのも自分の責任だと一身に引き受けて、努力してくれて……なのに、私は妊娠できなくて。お医者様にも原因がわからないと言われました」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_170",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 171,
+      "source": "愛歌ちゃんの話を思い出して胸が締めつけられる。意気地なしで逃げ癖しかなかった、あのころの自分を呪う。俺がいつまでも気持ちに決着をつけなかったツケを、この夫婦が背負っていたんだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_171",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 172,
+      "source": "優希は、ゆっくりとこちらを振り返る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_172",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 173,
+      "source": "「……旦那様。私が愛している殿方はあなた様一人です。でも、どうしてもあの人を見捨てることはできません。大切な家族なんです」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_173",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 174,
+      "source": "優希の涙は、ぞっとするほどの色気と悲しみに満ちていて、こんなときなのに「なんてきれいだ」と思った。今が一番きれいな優希なんだと、息を呑む。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_174",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 175,
+      "source": "「私は本当に自分勝手で、都合のいいことしか考えない最低の女です。でも、お願いします。どうかあなたの子を孕ませてください。そして、お許しをいただけるのなら……あの人の子ということにしてもらえませんか。子どもを抱かせてやってくれませんか。他のものはすべて旦那様に捧げます。私はなんでもいたします。なので、どうか――」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_175",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 176,
+      "source": "土下座でもしようと思ったのか、膝を払う優希を急いで抱きしめる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_176",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 177,
+      "source": "優希は驚いて息を止める。俺もとっさにこんなことしちゃったので、そのまま心臓をバクバクさせながら固まる。だって好きな子にそんなことさせたくない。見ていられない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_177",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 178,
+      "source": "「全部優希の思うとおりでいいよ！　俺に不満なんてあるわけない。優希を愛している。きみはあのときから何も変わってない。俺の大好きな優希のまんまだよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_178",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 179,
+      "source": "気持ちを吐き出したら、少しスッキリした。そうだろ。ようやく言えたんだぞ、大好きな子に好きだって。「私も」って彼女も言ってくれたんだ。だったら後のことは全部幸せでしかない。何も困難なことなんてない。優希の家族なら俺だって守りたいよ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_179",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 180,
+      "source": "この人たちは真面目すぎるんだ。金持ちのくせに善良すぎるんだ（これは俺の完全な偏見だが）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_180",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 181,
+      "source": "新しい風なんて偉そうなものは吹かせられないけど、俺みたいなバカが近くにいたほうがいいっていうのはわからないでもない。いつも何かで息を詰まらせているこの子には。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_181",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 182,
+      "source": "「それでいいんだよ。大正解だ。さすが俺の惚れた女だ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_182",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 183,
+      "source": "頭を撫でると、優希はぽろぽろ涙を流してしがみついてくる。こんな簡単な一言を自分に言い聞かせることもできない彼女を、俺はこれからたくさん褒めてあげたいと思う。青春の呪いが溶けてなくなるまで。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_183",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 184,
+      "source": "「俺の子を産んでくれるか。きみの家族にしてくれ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_184",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 185,
+      "source": "「旦那様……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_185",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 186,
+      "source": "まあ、俺のことは昔みたいに「幸哉」と呼んでほしいところだけど、そういうのもこれからでいいや。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_186",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 187,
+      "source": "カーテンを閉めてキスをする。すぐに優希は体から力が抜け、ふにゃんと蕩けた顔になる。こんなにキスに弱い子だったなんて、高校生のときに知っていたらきっと勉強どころじゃなくなっていただろうな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_187",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 188,
+      "source": "体をまさぐり、胸に手を這わせる。ずしりと手にかかるこの重さも高校生にうちに知らなくてよかった。サルになっていたと思う。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_188",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 189,
+      "source": "彼女は恥ずかしそうにしつつも、俺の好きにさせてくれた。ワンピースのボタンを外す不器用な手つきを、じっと受け入れてくれた。鮮やかな赤と凝ったレースの意匠の下着。少し大胆に面積の少ないそれは、明らかに男の目を喜ばせるために身につけたもので――今日のデートを楽しみにしてくれていたのが嘘ではないと、全身で伝えている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_189",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 190,
+      "source": "ブラを外すために背中に手を回すと、恥ずかしそうに顔を伏せる優希の香りに股間が痛いくらいに膨らむ。尻を剥き出しにすると、そこから先は俺を跪かせる前に優希が自分で脱いでしまう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_190",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 191,
+      "source": "そうして全裸になってから、「私もします」と優希が俺の服を脱がせてくれる。男を脱がせるのもきっと初めてで、真っ赤になりながら。結婚生活で覚えた上品なセックスを俺に合わせて変えようとしてくれているのがわかって、すごく興奮した。跪いた優希にパンツを下ろされたときには、もうヘソに当たるくらい反り返っていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_191",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 192,
+      "source": "「……失礼いたします、旦那様」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_192",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 193,
+      "source": "優希はひざまずいたまま、それをいきなり喉の奥まで呑み込むと、俺の太ももにそっと手を添えて顔を動かし始めた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_193",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 194,
+      "source": "頬を上気させ、ときどき目を開けて俺の反応を伺う。そしてまたうっとりと目を閉じて口に集中するようにしながら、ぢゅぷぢゅぷと音をたててしゃぶる。その動きに合わせて揺れる張りのある乳房が、俺の太ももに当たって柔らかく弾んでいる。初恋の女性の体温。人妻の鼻にかかった声。愛する女性の口内。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_194",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 195,
+      "source": "「優希……ッ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_195",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 196,
+      "source": "俺もたまらなくなって腰を動かしていた。少し眉をひそめて、それでも懸命に優希は俺のをしゃぶって、頬や喉でこすってくれた。舌で愛してくれた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_196",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 197,
+      "source": "「んっ、ちゅぶっ、ちゅっ、れろ、旦那様、はぁ、んぶっ、旦那様っ、旦那様……ッ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_197",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 198,
+      "source": "技巧的な妹と違って、情熱を思いきりぶつけてくるような姉の大胆な舌使いと奉仕に、俺はあっという間に達する。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_198",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 199,
+      "source": "「出るよ、優希……ッ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_199",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 200,
+      "source": "睾丸を引っ張り上げるような強烈な射精を、最愛の女性の喉でぶちまけた。優希は口の奥を埋めていく俺の精液をじっと受け止め、最後までそうしていてくれた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_200",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 201,
+      "source": "そうして俺が腰を引いて唾液と一緒に垂れるのを両手ですくって――ゴクンと喉を動かした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_201",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 202,
+      "source": "「んっ、けふ、んんっ、んっ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_202",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 203,
+      "source": "「無理に飲まなくていいって。今、ティッシュを」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_203",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 204,
+      "source": "「平気です。んっ、旦那様の子種ですので。全部ちょうだいいたします。んんっ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_204",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 205,
+      "source": "本当に、比べるのは失礼だとわかっているけど、最初からごっくんごっくん飲んでみせた愛歌ちゃんと全然違うな。無理しているのがわかるウブな反応に、ついつい聞いてしまう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_205",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 206,
+      "source": "「男のを飲むのは初めて？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_206",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 207,
+      "source": "「え、ええ。不器用で、ん、すみません……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_207",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 208,
+      "source": "苦しげに喉を動かす優希に俺は感動し、そして最低なことに興奮した。萎えることなくそそり立ったままだった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_208",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 209,
+      "source": "「んっ、お待たせしました。あ、まだ、ですね。はい、ご奉仕させていただきます」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_209",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 210,
+      "source": "優希は、あれほど苦労をかけた俺のをまたためらいもなく咥え、しゃぶり始める。幹についた精液を舐め取り、吸って滲み出てくるものまで飲み、少しずつ慣れてきた動きで俺への刺激を続ける。抱きたくてしかたない。愛おしくて、めちゃくちゃにしたくなる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_210",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 211,
+      "source": "「あっ……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_211",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 212,
+      "source": "肩を押さえて引き抜くと、唾液のアーチを垂らして優希は少し名残惜しそうな顔をした。熱があるみたいに火照っていた。よくみると、股のあたりのカーペットには彼女のシミがついている。気づいていないようだけど。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_212",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 213,
+      "source": "奉仕で感じる性癖は姉妹共通らしい。俺はもうたまらなくなって、優希をベッドに運んでいきなり上から覆いかぶさる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_213",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 214,
+      "source": "「んっ、旦那様っ、ちゅ、旦那様ぁ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_214",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 215,
+      "source": "キスをして舌を絡め、喉を舐めて胸まで下る。潮風の香りの残る優希の全身を味わい尽くす。優希はずっと「旦那様」と甘い声で俺を呼んでいた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_215",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 216,
+      "source": "乳首を咥えて転がした。優希はびくびくっと体を反らせて、子犬の遠吠えのような声を出す。なのに、母親みたいに俺の頭を優しく抱いてくれた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_216",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 217,
+      "source": "「あぁっ、あっ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_217",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 218,
+      "source": "濡れたそこは簡単に俺の指を呑み込む。それでいて、指一本でも千切りそうなくらい強い締めつけだ。ぬるぬると動かすと、面白いくらいに彼女の全身が反応して、俺の頭を抱きしめたまま身悶える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_218",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 219,
+      "source": "乳首に歯を軽く立てただけで、彼女は「イキます！」と叫んで痙攣した。反応の早さに驚いて体を離すと、優希は蕩けるように上気していた。乱れた呼吸と焦点の合わない瞳。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_219",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 220,
+      "source": "本当にイッたんだ。あんな簡単に。あんな拙く乱暴な愛撫でここまで感じてくれるんだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_220",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 221,
+      "source": "猛りきって熱くなったものを握って、びしょびしょになった陰毛を擦る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_221",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 222,
+      "source": "「ゆ、優希。いいかな？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_222",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 223,
+      "source": "本当はこのまま挿れてしまいたいくらい興奮しているんだけど、なんとかこらえて彼女に尋ねる。避妊具もつけていない俺のを、彼女の無防備に開かれた股の上で構えながら。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_223",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 224,
+      "source": "優希はまだ少し意識が飛んでいるのか、自分の上にいる俺の顔に気づくと、にへらと笑って両手を伸ばす。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_224",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 225,
+      "source": "「幸哉だあ……きて？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_225",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 226,
+      "source": "頭の奥で、苦い失恋の記憶が爆ぜた。彼女はまだ夢うつつなだけだ。高校生の俺たちを見ているんだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_226",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 227,
+      "source": "でもその幸せそうな笑顔は、俺のこの数年間の孤独を吹き飛ばしてくれた。優希はあの時から俺を選んで待っててくれてたんだ。彼女の中に、俺は一気に侵入していた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_227",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 228,
+      "source": "「やっ!?　あ、あぁぁぁぁぁ！　だ、旦那様ぁ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_228",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 229,
+      "source": "目をぱちくりさせた優希が声を張り上げる。自分の中に入っている男に気づいて、必死にシーツを握りしめる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_229",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 230,
+      "source": "だけど俺はもう狂っていた。優希を犯すことしか考えられなかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_230",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 231,
+      "source": "「優希っ、優希っ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_231",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 232,
+      "source": "「あぁぁぁぁっ、だ、旦那様っ。んんっ、あっ、旦那様っ、お待ちをっ、あぁっ。そんな、激しくされては、あぁ、優希、イキます……ッ！　また、イッてしまいます！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_232",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 233,
+      "source": "「優希っ。俺の優希っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_233",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 234,
+      "source": "「はい！　旦那様の優希は、ここに、おりますからっ。あぁ、もう、どこにも行きませんので、あぁん、少し、お待ちをっ、イクっ、イッてしまいます！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_234",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 235,
+      "source": "「イッて！　たくさんイッてくれっ。俺、優希のイクところ大好きだっ。俺ので喜んでくれる優希が可愛くて、大好きで、愛してるんだ！　もっとイッて！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_235",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 236,
+      "source": "「イ、イキますぅぅぅ！　あぁっ、あぁっ、旦那様、止まりませんっ。そんなに、激しく愛されてしまったら、優希は、壊れるまでイキますっ。旦那様に逆らえない体が、どこまでもイッてしまいますっ。イクっ、イクぅ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_236",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 237,
+      "source": "二人の結合部から透明な液体が飛び散る。シーツをびしゃびしゃにして優希は何度も絶頂する。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_237",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 238,
+      "source": "唇を吸ったら目をとろんとさせてイク。乳首をいじめたら背中を仰け反らせてイク。優希に愛されている男は、世界に俺だけだと思い上がってしまう。感動して、興奮が止まらなくなる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_238",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 239,
+      "source": "「はぁ、はぁ……え？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_239",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 240,
+      "source": "半分意識を失っている彼女の濡れた体を、ころりと裏返して尻を持ち上げる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_240",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 241,
+      "source": "自分がどんな格好をされているのか気づいて、優希は慌てて尻を――尻の穴を隠した。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_241",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 242,
+      "source": "「ま、待って。いけません、こんな格好っ。殿方にお目にかけてはいけない場所が……やっ、あっ、あぁぁぁぁぁ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_242",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 243,
+      "source": "その手を強引に、ひねるように持ち上げて、晒された彼女の恥部を見下ろしながら俺は挿入する。ずぶずぶと簡単に。中では強烈に締めつけるそこは、もう俺の形になってしまっていた。初めて挿れる格好でも、従順に絡みついてくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_243",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 244,
+      "source": "「あぁぁぁっ、だ、旦那様っ。待って、お許しをっ。あっ、あっ、こんな格好、恥ずかし、あぁっ、それに、あぁっ、当たってる場所が、違って、あぁぁぁぁっ。は、恥ずかしいですっ。こんな、動物のような、あ、あ、イクっ、イクぅ！　こんな格好で、申し訳ありません、イキますぅ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_244",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 245,
+      "source": "尻の肉を痙攣させて優希はイク。初恋の子のアナルがエクスタシーで収縮する。頭がどうにかなりそうだった。たぶんもう何度も彼女の中で俺もイッていた。止まれないのは俺のほうだ。ただの牡獣になってしまっていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_245",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 246,
+      "source": "「優希、これが種付けのポーズだ。男が愛する女に子どもを作らせる格好だっ。このままたくさん出すぞ。優希の中に出すぞっ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_246",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 247,
+      "source": "「た、種……ッ、は、はい旦那様っ。喜んでちょうだいいたしますっ。旦那様の子種を、優希の中に植えつけてくださいませっ。優希は、イキます……ッ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_247",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 248,
+      "source": "「優希は俺のものだっ。俺の女だっ。優希に子どもを孕ませるのは、俺だ……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_248",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 249,
+      "source": "「はいっ、はい、おっしゃるとおりです、旦那様！　優希は、あぁ、イク……ッ！　優希は、もう、このようなこと、旦那様としかいたしませんっ。他の人は、もう無理です……ッ！　あなたにだけ愛されたいっ。あなたの子を産みたいっ。産みたくて、産みたくて、頭がどうにかなりそうなんです……ッ、あぁ、イク、またイッちゃう……旦那様ぁ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_249",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 250,
+      "source": "「優希ぃ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_250",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 251,
+      "source": "どぷ、と彼女の中でぶちまけた。子宮口からその奥へと精液が満たす図を浮かべながら、溢れ出るまで俺の精を吐きまくってやった。このまま溶けてなくなってもいいと思えるほどの解放感と快楽。優希が俺に与えてくれる幸福。彼女の体のすみずみまで行き渡るまで、睾丸を絞るつもりで出し切った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_251",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 252,
+      "source": "優希も背中を仰け反らせて高い声をあげる。シーツを握りしめ、崩れ落ちる上体を肘で支えて、まるで焼かれているのかと思うくらい大きく叫び、何度も何度も痙攣して枕に顔を埋める。俺も長い長い射精が終えて尻もちをついた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_252",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 253,
+      "source": "優希は尻を高く上げたまま意識を失ったみたいで、そこから俺の精液が、ゆっくりと静かに垂れてシーツにシミを作った。それがなんだか神々しい光景に見えて、いつまでも彼女の尻に見惚れた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_253",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 254,
+      "source": "それからシーツを取り替え、そのまま裸で横になって肩をくっつけて寝る。「本当に女泣かせ様です」と優希は熱っぽい息を吐いて、俺に頭を傾けてくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_254",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 255,
+      "source": "幸福だった。でも、少しさみしかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_255",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 256,
+      "source": "こんなにいい女を、念願の女性を抱いたばかりなのに、壁にかかった制服ばかり見てしまう。俺は本当に女泣かせではないんだけど、でも、もしかして泣かせているかもしれない別の女の子のことを、ずっと考えていた。そのことは、ちゃんと優希に言わないといけない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_256",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 257,
+      "source": "「あのさ、優希」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_257",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 258,
+      "source": "「はい、旦那様」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_258",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 259,
+      "source": "じっとこっちを見るその瞳は、まだ少しセックスの余韻を残していて、蕩けるような艶やかな光に吸い込まれそうになる。途端に言いづらくなっていく俺に、彼女は少しイタズラっぽくニヤニヤした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_259",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 260,
+      "source": "「まさか他の女の話をなさるおつもりなんですか、女泣かせ様？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_260",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 261,
+      "source": "図星を言い当てられて赤くなる俺に、本当に優しく彼女は微笑んだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_261",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 262,
+      "source": "「遠慮なさらずなんでもどうぞ。私はもう旦那様の女です。どんなことでも言われるとおりにしますよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_262",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 263,
+      "source": "「いや、そこまでされるとかえって辛いんだけど」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_263",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 264,
+      "source": "「では言い直します。なんでもは聞きませんが、私の世界一可愛い妹の話でしたら、喜んで聞きますよ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_264",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 265,
+      "source": "ぐいぐいと図星をつつかれ、俺はきっと茹でダコのような顔になっているし、優希はますます楽しそうな顔をした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_265",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 266,
+      "source": "「愛してくださったんですね、愛歌のこと」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_266",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 267,
+      "source": "俺の上に覆いかぶさり、乳房をつぶしながら、優希は軽くキスをしてくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_267",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 268,
+      "source": "「ずるい。私のいない隙に。でも、しかたありませんね。あの子のほうが私よりもずっと素直で可愛いですし。帰りの電車の中でも、いろいろと二人で話されたのでしょう？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_268",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 269,
+      "source": "「え、起きてたの？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_269",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 270,
+      "source": "「いいえ。ただの勘ですが。当たったみたいですけどね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_270",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 271,
+      "source": "女、怖えー。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_271",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 272,
+      "source": "いろいろ勝てねー。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_272",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 273,
+      "source": "「愛歌のことで、旦那様からお願いされるのはかえってくやしいので、私のほうから言わせてください」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_273",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 274,
+      "source": "優希は俺の頬にもう一度キスをしながらささやく。甘く、蠱惑的に。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_274",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 275,
+      "source": "「姉の勝手な権限で、私があの子を旦那様に捧げちゃいます。愛歌を全部あげます。姉妹ともども、末永くお願いいたします」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_275",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 276,
+      "source": "などと、本当に勝手なこと言いながらキスを首から胸へと下ろし、乳首も舐めてくれる。俺が優希にしたことを返すように、俺のを握ってさすってもくれる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_276",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 277,
+      "source": "夫婦ではしなかったセックスを覚えようとしてくれる優希に、俺のはあっという間に興奮して硬くなっていく。こんなにいい女たちを、姉妹とも独占するようなわがままを俺なんかがしていいんだろうか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_277",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 278,
+      "source": "でも、いいかげん俺は自覚するべきだ。相応しいかどうかではなく――やりたいのかどうかだ。ますます硬くなっていくそれに、優希は徐々に頬を染めていった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_278",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 279,
+      "source": "「優希、いいかな？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_279",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 280,
+      "source": "「は、はいっ、旦那様！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_280",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 281,
+      "source": "一声かけると、優希はいそいそと四つん這いになって尻を上げる。俺が『種付けのポーズ』と教えた格好をして、恥ずかしそうに「どうぞ」と振り返る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_281",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 282,
+      "source": "素直で、世間知らずで、どこまでも純粋で従順な人妻。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_282",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 283,
+      "source": "胸が高鳴り、血が燃える。また獣になる気配を自分の中に感じた。むっちりした尻に指を食い込ませ、優希の誰にも見せたことのないアナルまで強引に開きながら、濡れた割れ目に鉄杭のように突き立てる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_283",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 284,
+      "source": "そのまま明け方まで何度も交わった。優希の美しい肉体を飽くことなく抱き続けた。高校生からずっと同じ時間を共に過ごしてきたみたいに。叶わなかった二人だけの青春を一晩で描きながら、何度も「愛してる」って言い合いながらセックスをした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_284",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 285,
+      "source": "やがてカーテンの隙間から朝日が輝く。きれいなお腹のラインをゆっくりとなぞって優希は「妊娠した気がします」と満足げに言った。俺も「絶対しているよ」と彼女の頬を撫でキスをして――",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_285",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 286,
+      "source": "でも念のためになんて言って、もう一度抱いた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn10_286",
+      "resource_href": "item/xhtml/p-011.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-011.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:8",
+    "source_digest": "主角携优希姐妹赴海边，虽海景平淡但氛围温馨。主角向优希告白获即答，恋情正式确立。归途电车上，爱歌吐露多年秘密：她自幼暗中关注主角，深知优希曾因家族安排与初恋受挫而伤心。虽爱歌亦暗恋主角，但为成全姐姐，她借“灵感应验”之名主动牵线，并坦然接受退居其侧。本章借妹妹之口揭开家族渊源与过往心结，确认了主角与优希的相性，三人心意彻底明朗。"
+  }
+}

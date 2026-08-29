@@ -1,0 +1,78 @@
+[
+  {
+    "issue_id": "r1-review-00004",
+    "chapter": 3,
+    "index": 246,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00005",
+    "chapter": 3,
+    "index": 271,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00079",
+    "chapter": 7,
+    "index": 0,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00080",
+    "chapter": 7,
+    "index": 4,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00081",
+    "chapter": 7,
+    "index": 25,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00082",
+    "chapter": 7,
+    "index": 96,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00103",
+    "chapter": 11,
+    "index": 116,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_id": "r1-review-00104",
+    "chapter": 11,
+    "index": 117,
+    "status": "skipped",
+    "reason": "unverified_agent_fallback"
+  },
+  {
+    "issue_ids": [
+      "r1-review-00013"
+    ],
+    "chapter": 3,
+    "index": 518,
+    "segment_ref": "ch3:text518:seg518",
+    "status": "failed",
+    "reason": "unexpected_fields"
+  },
+  {
+    "issue_ids": [
+      "r1-review-00014"
+    ],
+    "chapter": 3,
+    "index": 539,
+    "segment_ref": "ch3:text539:seg539",
+    "status": "failed",
+    "reason": "malformed_json"
+  }
+]

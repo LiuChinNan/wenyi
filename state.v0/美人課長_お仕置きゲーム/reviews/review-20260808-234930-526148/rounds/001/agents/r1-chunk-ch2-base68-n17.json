@@ -1,0 +1,545 @@
+{
+  "agent_id": "r1-chunk-ch2-base68-n17",
+  "stage": "ReviewAgent",
+  "status": "finished",
+  "turns": [
+    {
+      "turn": 1,
+      "messages": [
+        {
+          "role": "system",
+          "content": "你是日文小说到台灣繁體中文译文的取证审校 Agent。初审已经给出一组候选问题；你必须核验每项，\n必要时通过 JSON 动作申请有限的全书证据，再给出最终判断。不得假设未取得的上下文。\n术语库和影子修订都是待核验材料，不是不可推翻的事实；须同时对照原文语义、术语 note、\n冻结基线及独立上下文。若它们互相矛盾，应驳回候选或保留基线，不得仅因影子修订重复出现而确认。\n\n可用只读工具及 arguments：\n1. glossary_term：按原文术语或 alias 读取一个术语库条目。\n   {\"term\":\"原文术语或别名\"}；不得请求或枚举全量术语表。\n2. term_occurrences：按术语在全书中命中的段落次序取证。\n   {\"term\":\"原文术语或别名\",\"selectors\":[1,3,\"first\",\"middle\",\"last\"],\"context_radius\":0}；\n   selectors 最多 8 项，context_radius 为 0..2。不得请求全量正文。\n3. segment_context：读取指定段落附近的跨章上下文。\n   {\"chapter\":整数,\"index\":章内 text_segments 下标,\"before\":0..6,\"after\":0..6}。\n4. book_context：读取一项书级信息。\n   {\"section\":\"style_guide|book_synopsis|chapter_digest\",\"chapter\":可选整数}。\n段落证据中的 target_origin=formal 表示冻结基线译文；target_origin=shadow_override\n表示本次 Review/Fix 循环尚未确认的影子修订，此时 baseline_target 给出冻结基线。\n多个 shadow_override 的重复不构成独立证据，不得据此反向证明术语表或修订正确。\n\n\n需要证据时仅输出：\n{\"action\":\"request_evidence\",\"requests\":[\n  {\"request_id\":\"唯一ID\",\"tool\":\"glossary_term|term_occurrences|segment_context|book_context\",\n   \"arguments\":{}}\n],\"complete\":false}\n单轮最多 4 个请求，最多进行 2 轮取证。\n\n可以直接裁决或在取证后裁决。最终仅输出：\n{\"action\":\"final\",\n \"decisions\":[\n   {\"candidate_id\":\"候选ID\",\"verdict\":\"confirmed|dismissed\",\n    \"detail\":\"确认后问题说明；dismissed 可空\",\"suggestion\":\"确认后的具体改法；dismissed 可空\",\n    \"reason\":\"驳回理由；confirmed 可空\",\n    \"consistency\":{\"subject_source\":\"需要跨块统一的原文实体/表达；否则空\",\n                   \"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"建议统一采用的值；否则空\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"new_issues\":[\n   {\"index\":当前块内整数段号,\"type\":\"missing|added|mistranslation|terminology|pronoun\",\n    \"detail\":\"确凿问题\",\"suggestion\":\"具体改法\",\n    \"consistency\":{\"subject_source\":\"\",\"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"complete\":true}\n\ndecisions 必须且只能覆盖全部候选 ID。新增问题只能指向当前块，不得替相邻块或其它章节报错。\n只有确需跨块统一的术语、人称或固定表达才填写 consistency；普通漏译、增译、误译留空。\n不填写 consistency 时必须输出空对象 {}，不得照抄示例中的类型占位文字。\nevidence_refs 只能引用系统实际返回或当前块已有的 ref。拿不准就驳回，禁止为了显得认真而保留误报。"
+        },
+        {
+          "role": "user",
+          "content": "【当前审校块】\n章节：2\n允许新增问题的局部段号：0 至 16\n[0] ref=ch2:text68:seg68 原文：周りのビルから吐き出されてきた人々が公園を横切って、いっせいに駅に向かっている。\n    译文：周邊大樓湧出的人群正橫穿公園，朝著車站方向步履匆匆。\n[1] ref=ch2:text69:seg69 原文：半分はまっすぐ前を見ている。残りのさらに半分は、疲れてうつむいて自分の足許を見つめながら足を運ぶ。残りは携帯やタブレットの画面に夢中だ。\n    译文：其中一半的人目光直視前方。剩餘的一半裡，又有一半人因疲憊而低頭緊盯腳尖挪步；其餘人則全神貫注於手機或平板的螢幕。\n[2] ref=ch2:text70:seg70 原文：「外を見てみろ。誰か一人がこっちを見ただけで、このビルには露出狂の女がいるってばれちまうな」\n    译文：“看向外面。只要有一個人抬頭望過來，這棟大樓裡有個患有暴露癖女人的事就會曝光了啊。”\n[3] ref=ch2:text71:seg71 原文：「ううーっ、おぶううっ、いやだぁ……」\n    译文：“唔嗯……噢噢……不要嘛……”\n[4] ref=ch2:text72:seg72 原文：頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。\n    译文：她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。\n[5] ref=ch2:text73:seg73 原文：「こっちの電気を点けてみるか。外から丸見えになるぞ」\n    译文：“要不把這邊的燈打開嗎？從外面會看得一清二楚喔。”\n[6] ref=ch2:text74:seg74 原文：「あぐぁぁっ、それだけはぁっ、ご主人様のおチ×ポ汁を早く、雌犬の喉マ×コに下さい……、ぐぽうぅっ」\n    译文：“啊咕嗶……不要那樣……快把主人的肉棒汁液，賜給母狗的喉嚨吧……咕噗嘔……”\n[7] ref=ch2:text75:seg75 原文：懸命に頭を前後に振ってイラマチオを続ける。\n    译文：她拼命前後晃動腦袋，繼續深喉侍奉。\n[8] ref=ch2:text76:seg76 原文：唇から溢れた涎が肉茎を伝って垂れ、窓枠を汚した。\n    译文：自唇邊溢出的涎水順著肉莖滴落，玷污了窗櫺。\n[9] ref=ch2:text77:seg77 原文：「いいぞ……。残業の最初の仕事だ。一滴も残すなよっ」\n    译文：“很好……這是‘加班’的第一項工作。可不許剩下一滴喔。”\n[10] ref=ch2:text78:seg78 原文：「うぶーう、おぼぉっ、くださいっ、おチ×ポっ、こぶぅっ」\n    译文：“唔噢……噢噢……給我……肉棒……咕噗……”\n[11] ref=ch2:text79:seg79 原文：スカートもめくれ、膝が割れて、濃いブラウンのストッキングの奥まで見えた。月明かりを浴びているパンティはブルー系のものだった。\n    译文：裙擺捲起，雙膝分開，深棕色絲襪的襠部清晰可見。沐浴著月光的內褲呈幽藍色。\n[12] ref=ch2:text80:seg80 原文：「おおうっ、出すぞっ、吸い込め、雌犬課長っ」\n    译文：“噢噢……我要射了，吸乾它，母狗課長。”\n[13] ref=ch2:text81:seg81 原文：まる三日も精液を溜めて膨らんでいた果実がきゅっと締まり、温かな粘膜に包まれた亀頭がどくぅ、と弾ける。\n    译文：積蓄三日精液而飽脹的性器猛然緊縮，被溫熱黏膜緊貼的龜頭“啾噗”一聲驟然綻射。\n[14] ref=ch2:text82:seg82 原文：「むーっ、むううっ」\n    译文：“唔嗯……唔噢……”\n[15] ref=ch2:text83:seg83 原文：泉は目を見開いている。想像以上に大量の精液だったらしい。だがすぐに射精する端から飲み干しながら、口をすぼめて根元まで吸い付いた。\n    译文：泉雙眸圓睜。看來精液的量比想像中更為豐沛。但她自射精伊始便將盡數吞下，緊抿雙唇用力吮吸至根部。\n[16] ref=ch2:text84:seg84 原文：たっぷりと欲望を放った神田が口から男根を引き抜くと、支えを失ったように泉は窓枠から崩れ落ちた。\n    译文：神田盡情釋放慾望後將陰莖自口中抽出，泉猶如失去憑藉般，自窗櫺上潰然滑落。\n\n【当前块 index → 稳定证据 ref】\n[\n  {\n    \"index\": 0,\n    \"ref\": \"ch2:text68:seg68\"\n  },\n  {\n    \"index\": 1,\n    \"ref\": \"ch2:text69:seg69\"\n  },\n  {\n    \"index\": 2,\n    \"ref\": \"ch2:text70:seg70\"\n  },\n  {\n    \"index\": 3,\n    \"ref\": \"ch2:text71:seg71\"\n  },\n  {\n    \"index\": 4,\n    \"ref\": \"ch2:text72:seg72\"\n  },\n  {\n    \"index\": 5,\n    \"ref\": \"ch2:text73:seg73\"\n  },\n  {\n    \"index\": 6,\n    \"ref\": \"ch2:text74:seg74\"\n  },\n  {\n    \"index\": 7,\n    \"ref\": \"ch2:text75:seg75\"\n  },\n  {\n    \"index\": 8,\n    \"ref\": \"ch2:text76:seg76\"\n  },\n  {\n    \"index\": 9,\n    \"ref\": \"ch2:text77:seg77\"\n  },\n  {\n    \"index\": 10,\n    \"ref\": \"ch2:text78:seg78\"\n  },\n  {\n    \"index\": 11,\n    \"ref\": \"ch2:text79:seg79\"\n  },\n  {\n    \"index\": 12,\n    \"ref\": \"ch2:text80:seg80\"\n  },\n  {\n    \"index\": 13,\n    \"ref\": \"ch2:text81:seg81\"\n  },\n  {\n    \"index\": 14,\n    \"ref\": \"ch2:text82:seg82\"\n  },\n  {\n    \"index\": 15,\n    \"ref\": \"ch2:text83:seg83\"\n  },\n  {\n    \"index\": 16,\n    \"ref\": \"ch2:text84:seg84\"\n  }\n]\n\n【初审候选】\n[\n  {\n    \"index\": 4,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「先走り」对照表固定译为「前列腺液」，译文作「男性前液」未遵守。\",\n    \"suggestion\": \"前列腺液\",\n    \"candidate_id\": \"r1-ch2-base68-candidate0\"\n  },\n  {\n    \"index\": 16,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「男根」对照表固定译为「男根」，译文作「陰莖」未遵守。\",\n    \"suggestion\": \"男根\",\n    \"candidate_id\": \"r1-ch2-base68-candidate1\"\n  }\n]\n\n请核验全部候选。信息足够时直接输出 final；否则先输出 request_evidence。"
+        }
+      ],
+      "status": "responded",
+      "raw_response": "{\n  \"action\": \"request_evidence\",\n  \"requests\": [\n    {\n      \"request_id\": \"glossary_先走り\",\n      \"tool\": \"glossary_term\",\n      \"arguments\": {\n        \"term\": \"先走り\"\n      }\n    },\n    {\n      \"request_id\": \"occ_先走り\",\n      \"tool\": \"term_occurrences\",\n      \"arguments\": {\n        \"term\": \"先走り\",\n        \"selectors\": [\n          \"first\",\n          \"middle\",\n          \"last\"\n        ],\n        \"context_radius\": 1\n      }\n    },\n    {\n      \"request_id\": \"glossary_男根\",\n      \"tool\": \"glossary_term\",\n      \"arguments\": {\n        \"term\": \"男根\"\n      }\n    },\n    {\n      \"request_id\": \"occ_男根\",\n      \"tool\": \"term_occurrences\",\n      \"arguments\": {\n        \"term\": \"男根\",\n        \"selectors\": [\n          \"first\",\n          \"middle\",\n          \"last\"\n        ],\n        \"context_radius\": 1\n      }\n    }\n  ],\n  \"complete\": false\n}",
+      "parsed": {
+        "action": "request_evidence",
+        "requests": [
+          {
+            "request_id": "glossary_先走り",
+            "tool": "glossary_term",
+            "arguments": {
+              "term": "先走り"
+            }
+          },
+          {
+            "request_id": "occ_先走り",
+            "tool": "term_occurrences",
+            "arguments": {
+              "term": "先走り",
+              "selectors": [
+                "first",
+                "middle",
+                "last"
+              ],
+              "context_radius": 1
+            }
+          },
+          {
+            "request_id": "glossary_男根",
+            "tool": "glossary_term",
+            "arguments": {
+              "term": "男根"
+            }
+          },
+          {
+            "request_id": "occ_男根",
+            "tool": "term_occurrences",
+            "arguments": {
+              "term": "男根",
+              "selectors": [
+                "first",
+                "middle",
+                "last"
+              ],
+              "context_radius": 1
+            }
+          }
+        ],
+        "complete": false
+      },
+      "json_repaired": false,
+      "evidence_results": [
+        {
+          "request_id": "glossary_先走り",
+          "tool": "glossary_term",
+          "ok": true,
+          "term": {
+            "ref": "glossary:091480b94f399179",
+            "source": "先走り",
+            "target": "前列腺液",
+            "reading": "さきばしり",
+            "type": "术语",
+            "gender": "",
+            "aliases": [
+              "カウパー腺液"
+            ],
+            "first_chapter": 2,
+            "note": "生理術語，譯文採用解剖學名詞。"
+          }
+        },
+        {
+          "request_id": "occ_先走り",
+          "tool": "term_occurrences",
+          "ok": true,
+          "canonical_term": "先走り",
+          "glossary_term": {
+            "ref": "glossary:091480b94f399179",
+            "source": "先走り",
+            "target": "前列腺液",
+            "reading": "さきばしり",
+            "type": "术语",
+            "gender": "",
+            "aliases": [
+              "カウパー腺液"
+            ],
+            "first_chapter": 2,
+            "note": "生理術語，譯文採用解剖學名詞。"
+          },
+          "total_matches": 4,
+          "selected": [
+            {
+              "ordinal": 1,
+              "ref": "ch2:text62:seg62",
+              "chapter": 2,
+              "text_index": 62,
+              "segment_index": 62,
+              "chapter_title": "コンテンツ1",
+              "source": "つんと澄ました鼻翼に亀頭を押し付ける。自分の唾液と男の先走りで鼻を汚されて、泉の顔が歪む。何も命令しなくても、すぐに雌犬課長はペニスを飲み込んだ。",
+              "target": "龜頭抵住她微微翹起的鼻翼。鼻尖沾染了他的唾液與前列腺液，泉的臉頰不禁微皺。無需任何命令，這位母狗課長已立刻將陰莖吞入。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch2:text61:seg61",
+                  "chapter": 2,
+                  "text_index": 61,
+                  "segment_index": 61,
+                  "chapter_title": "コンテンツ1",
+                  "source": "一緒に窓枠に登った泉の顔に、丸出しにした男根を押し付けた。",
+                  "target": "泉隨之攀上窗櫺，他將完全展露的陰莖抵上她的臉龐。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text62:seg62",
+                  "chapter": 2,
+                  "text_index": 62,
+                  "segment_index": 62,
+                  "chapter_title": "コンテンツ1",
+                  "source": "つんと澄ました鼻翼に亀頭を押し付ける。自分の唾液と男の先走りで鼻を汚されて、泉の顔が歪む。何も命令しなくても、すぐに雌犬課長はペニスを飲み込んだ。",
+                  "target": "龜頭抵住她微微翹起的鼻翼。鼻尖沾染了他的唾液與前列腺液，泉的臉頰不禁微皺。無需任何命令，這位母狗課長已立刻將陰莖吞入。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text63:seg63",
+                  "chapter": 2,
+                  "text_index": 63,
+                  "segment_index": 63,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「くぷうぅ……ぅ、喉まできてるぅっ、ご主人様ぁ」",
+                  "target": "“咕噗嘔……嗯，已經抵到喉嚨深處了……主人”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            },
+            {
+              "ordinal": 2,
+              "ref": "ch2:text72:seg72",
+              "chapter": 2,
+              "text_index": 72,
+              "segment_index": 72,
+              "chapter_title": "コンテンツ1",
+              "source": "頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。",
+              "target": "她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch2:text71:seg71",
+                  "chapter": 2,
+                  "text_index": 71,
+                  "segment_index": 71,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「ううーっ、おぶううっ、いやだぁ……」",
+                  "target": "“唔嗯……噢噢……不要嘛……”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text72:seg72",
+                  "chapter": 2,
+                  "text_index": 72,
+                  "segment_index": 72,
+                  "chapter_title": "コンテンツ1",
+                  "source": "頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。",
+                  "target": "她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text73:seg73",
+                  "chapter": 2,
+                  "text_index": 73,
+                  "segment_index": 73,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「こっちの電気を点けてみるか。外から丸見えになるぞ」",
+                  "target": "“要不把這邊的燈打開嗎？從外面會看得一清二楚喔。”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            },
+            {
+              "ordinal": 4,
+              "ref": "ch2:text264:seg264",
+              "chapter": 2,
+              "text_index": 264,
+              "segment_index": 264,
+              "chapter_title": "コンテンツ1",
+              "source": "電波を介して、中年男のカウパー腺液がにじんできそうだ。",
+              "target": "隔著電波，那中年男人的前列腺液彷彿已豐沛得幾欲滲出。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch2:text263:seg263",
+                  "chapter": 2,
+                  "text_index": 263,
+                  "segment_index": 263,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「いいぞっ、お前のマ×コパンツ、最高だぁ」",
+                  "target": "“不錯嘛，你的唇齒內褲，簡直是極品。”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text264:seg264",
+                  "chapter": 2,
+                  "text_index": 264,
+                  "segment_index": 264,
+                  "chapter_title": "コンテンツ1",
+                  "source": "電波を介して、中年男のカウパー腺液がにじんできそうだ。",
+                  "target": "隔著電波，那中年男人的前列腺液彷彿已豐沛得幾欲滲出。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text265:seg265",
+                  "chapter": 2,
+                  "text_index": 265,
+                  "segment_index": 265,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「うくくっー、淫乱下着女めっ、もっとヨがれッ」",
+                  "target": "“咕庫庫——淫蕩的內衣女啊，再放開聲音呻吟。”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            }
+          ],
+          "invalid_selectors": []
+        },
+        {
+          "request_id": "glossary_男根",
+          "tool": "glossary_term",
+          "ok": true,
+          "term": {
+            "ref": "glossary:3359aea398de8312",
+            "source": "男根",
+            "target": "男根",
+            "reading": "なんこん",
+            "type": "術語",
+            "gender": "",
+            "aliases": [
+              "ペニス"
+            ],
+            "first_chapter": 2,
+            "note": "设定内固定解剖/修辞术语，译文保留“男根”。"
+          }
+        },
+        {
+          "request_id": "occ_男根",
+          "tool": "term_occurrences",
+          "ok": true,
+          "canonical_term": "男根",
+          "glossary_term": {
+            "ref": "glossary:3359aea398de8312",
+            "source": "男根",
+            "target": "男根",
+            "reading": "なんこん",
+            "type": "術語",
+            "gender": "",
+            "aliases": [
+              "ペニス"
+            ],
+            "first_chapter": 2,
+            "note": "设定内固定解剖/修辞术语，译文保留“男根”。"
+          },
+          "total_matches": 19,
+          "selected": [
+            {
+              "ordinal": 1,
+              "ref": "ch2:text47:seg47",
+              "chapter": 2,
+              "text_index": 47,
+              "segment_index": 47,
+              "chapter_title": "コンテンツ1",
+              "source": "丸一日、期待に勃起と収束を繰り返してきた若い男根はむっとする熱気を放っていた。",
+              "target": "歷經整整一日、在期待中反覆勃起與收縮的年輕男根，正散發出灼人的熱氣。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch2:text46:seg46",
+                  "chapter": 2,
+                  "text_index": 46,
+                  "segment_index": 46,
+                  "chapter_title": "コンテンツ1",
+                  "source": "男のグレーの下着をルージュで汚しながら、隙間からぼろん、と中身を取り出す。",
+                  "target": "她任由唇膏染髒了男人的灰內褲，接著順手自縫隙間將那物事抽出。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text47:seg47",
+                  "chapter": 2,
+                  "text_index": 47,
+                  "segment_index": 47,
+                  "chapter_title": "コンテンツ1",
+                  "source": "丸一日、期待に勃起と収束を繰り返してきた若い男根はむっとする熱気を放っていた。",
+                  "target": "歷經整整一日、在期待中反覆勃起與收縮的年輕男根，正散發出灼人的熱氣。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text48:seg48",
+                  "chapter": 2,
+                  "text_index": 48,
+                  "segment_index": 48,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「ううっ……、私の口に、残業のお仕事を下さいませ」",
+                  "target": "“唔嗯……請將加班的工作，交到我的口中。”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            },
+            {
+              "ordinal": 10,
+              "ref": "ch2:text244:seg244",
+              "chapter": 2,
+              "text_index": 244,
+              "segment_index": 244,
+              "chapter_title": "コンテンツ1",
+              "source": "見ず知らずの男の電話を介した嘲りを受けると、じゅくっ、と恥蜜が沁み出して、さらに奥へと男根を誘う。",
+              "target": "透過電話承受著陌生男子的嘲弄，伴著“滋”的一聲愛液再度滲出，體內深處更加貪婪地誘引著那根男根。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch2:text243:seg243",
+                  "chapter": 2,
+                  "text_index": 243,
+                  "segment_index": 243,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「ひひひ、ノーパン女にはバイブがお似合いだな。どうだ、気持ちいいか」",
+                  "target": "“哼哼哼，不穿內褲的女人果然適合用按摩棒。怎麼樣，舒服嗎？”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text244:seg244",
+                  "chapter": 2,
+                  "text_index": 244,
+                  "segment_index": 244,
+                  "chapter_title": "コンテンツ1",
+                  "source": "見ず知らずの男の電話を介した嘲りを受けると、じゅくっ、と恥蜜が沁み出して、さらに奥へと男根を誘う。",
+                  "target": "透過電話承受著陌生男子的嘲弄，伴著“滋”的一聲愛液再度滲出，體內深處更加貪婪地誘引著那根男根。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch2:text245:seg245",
+                  "chapter": 2,
+                  "text_index": 245,
+                  "segment_index": 245,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「ああっ、バイブぅ、ずこずこしてるの。……聞こえる？　おマ×コの中、ずっぽりしてるの」",
+                  "target": "“啊……按摩棒……在裡頭進出呢。……聽得見嗎？唇齒深處，已經深深地沒入其中了。”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            },
+            {
+              "ordinal": 19,
+              "ref": "ch4:text21:seg21",
+              "chapter": 4,
+              "text_index": 21,
+              "segment_index": 21,
+              "chapter_title": "コンテンツ1",
+              "source": "冷蔵庫から野菜を出して、ベランダに面したフローリングの床に四つんばいになり、順番に挿入していく。人参は抜けやすくてつまらない。胡瓜はかたちが良いけれど、青臭い匂いが精液、そして形はペニスを連想させて好きになれない。ズッキーニも同じだ。",
+              "target": "她自冰箱取出蔬菜，於面向陽台的木地板上跪伏下來，逐一將它們探入體內。胡蘿蔔過於滑脫，觸感乏味。黃瓜形貌雖佳，然其青草般的氣味易令人聯想精液，輪廓又總勾起對陰莖的聯想，令她難以喜愛。西葫蘆亦復如是。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false,
+              "context": [
+                {
+                  "ref": "ch4:text20:seg20",
+                  "chapter": 4,
+                  "text_index": 20,
+                  "segment_index": 20,
+                  "chapter_title": "コンテンツ1",
+                  "source": "「ううっ。ぶっといの……、ぶっといの」",
+                  "target": "“嘶……。粗的……。粗的……”",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch4:text21:seg21",
+                  "chapter": 4,
+                  "text_index": 21,
+                  "segment_index": 21,
+                  "chapter_title": "コンテンツ1",
+                  "source": "冷蔵庫から野菜を出して、ベランダに面したフローリングの床に四つんばいになり、順番に挿入していく。人参は抜けやすくてつまらない。胡瓜はかたちが良いけれど、青臭い匂いが精液、そして形はペニスを連想させて好きになれない。ズッキーニも同じだ。",
+                  "target": "她自冰箱取出蔬菜，於面向陽台的木地板上跪伏下來，逐一將它們探入體內。胡蘿蔔過於滑脫，觸感乏味。黃瓜形貌雖佳，然其青草般的氣味易令人聯想精液，輪廓又總勾起對陰莖的聯想，令她難以喜愛。西葫蘆亦復如是。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                },
+                {
+                  "ref": "ch4:text22:seg22",
+                  "chapter": 4,
+                  "text_index": 22,
+                  "segment_index": 22,
+                  "chapter_title": "コンテンツ1",
+                  "source": "グロテスクなゴーヤは良い。いじめられている感じがする。でも力を入れて肛門を締めると、あっさりと折れて青い匂いを振りまいてしまった。",
+                  "target": "其貌駭人的苦瓜倒很合宜。會讓人感到被揉弄欺凌。但若用力收緊肛門緊夾，它便會輕易折斷，灑落一地青草般的生澀氣息。",
+                  "target_origin": "formal",
+                  "source_truncated": false,
+                  "target_truncated": false
+                }
+              ]
+            }
+          ],
+          "invalid_selectors": []
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "messages": [
+        {
+          "role": "system",
+          "content": "你是日文小说到台灣繁體中文译文的取证审校 Agent。初审已经给出一组候选问题；你必须核验每项，\n必要时通过 JSON 动作申请有限的全书证据，再给出最终判断。不得假设未取得的上下文。\n术语库和影子修订都是待核验材料，不是不可推翻的事实；须同时对照原文语义、术语 note、\n冻结基线及独立上下文。若它们互相矛盾，应驳回候选或保留基线，不得仅因影子修订重复出现而确认。\n\n可用只读工具及 arguments：\n1. glossary_term：按原文术语或 alias 读取一个术语库条目。\n   {\"term\":\"原文术语或别名\"}；不得请求或枚举全量术语表。\n2. term_occurrences：按术语在全书中命中的段落次序取证。\n   {\"term\":\"原文术语或别名\",\"selectors\":[1,3,\"first\",\"middle\",\"last\"],\"context_radius\":0}；\n   selectors 最多 8 项，context_radius 为 0..2。不得请求全量正文。\n3. segment_context：读取指定段落附近的跨章上下文。\n   {\"chapter\":整数,\"index\":章内 text_segments 下标,\"before\":0..6,\"after\":0..6}。\n4. book_context：读取一项书级信息。\n   {\"section\":\"style_guide|book_synopsis|chapter_digest\",\"chapter\":可选整数}。\n段落证据中的 target_origin=formal 表示冻结基线译文；target_origin=shadow_override\n表示本次 Review/Fix 循环尚未确认的影子修订，此时 baseline_target 给出冻结基线。\n多个 shadow_override 的重复不构成独立证据，不得据此反向证明术语表或修订正确。\n\n\n需要证据时仅输出：\n{\"action\":\"request_evidence\",\"requests\":[\n  {\"request_id\":\"唯一ID\",\"tool\":\"glossary_term|term_occurrences|segment_context|book_context\",\n   \"arguments\":{}}\n],\"complete\":false}\n单轮最多 4 个请求，最多进行 2 轮取证。\n\n可以直接裁决或在取证后裁决。最终仅输出：\n{\"action\":\"final\",\n \"decisions\":[\n   {\"candidate_id\":\"候选ID\",\"verdict\":\"confirmed|dismissed\",\n    \"detail\":\"确认后问题说明；dismissed 可空\",\"suggestion\":\"确认后的具体改法；dismissed 可空\",\n    \"reason\":\"驳回理由；confirmed 可空\",\n    \"consistency\":{\"subject_source\":\"需要跨块统一的原文实体/表达；否则空\",\n                   \"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"建议统一采用的值；否则空\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"new_issues\":[\n   {\"index\":当前块内整数段号,\"type\":\"missing|added|mistranslation|terminology|pronoun\",\n    \"detail\":\"确凿问题\",\"suggestion\":\"具体改法\",\n    \"consistency\":{\"subject_source\":\"\",\"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"complete\":true}\n\ndecisions 必须且只能覆盖全部候选 ID。新增问题只能指向当前块，不得替相邻块或其它章节报错。\n只有确需跨块统一的术语、人称或固定表达才填写 consistency；普通漏译、增译、误译留空。\n不填写 consistency 时必须输出空对象 {}，不得照抄示例中的类型占位文字。\nevidence_refs 只能引用系统实际返回或当前块已有的 ref。拿不准就驳回，禁止为了显得认真而保留误报。"
+        },
+        {
+          "role": "user",
+          "content": "【当前审校块】\n章节：2\n允许新增问题的局部段号：0 至 16\n[0] ref=ch2:text68:seg68 原文：周りのビルから吐き出されてきた人々が公園を横切って、いっせいに駅に向かっている。\n    译文：周邊大樓湧出的人群正橫穿公園，朝著車站方向步履匆匆。\n[1] ref=ch2:text69:seg69 原文：半分はまっすぐ前を見ている。残りのさらに半分は、疲れてうつむいて自分の足許を見つめながら足を運ぶ。残りは携帯やタブレットの画面に夢中だ。\n    译文：其中一半的人目光直視前方。剩餘的一半裡，又有一半人因疲憊而低頭緊盯腳尖挪步；其餘人則全神貫注於手機或平板的螢幕。\n[2] ref=ch2:text70:seg70 原文：「外を見てみろ。誰か一人がこっちを見ただけで、このビルには露出狂の女がいるってばれちまうな」\n    译文：“看向外面。只要有一個人抬頭望過來，這棟大樓裡有個患有暴露癖女人的事就會曝光了啊。”\n[3] ref=ch2:text71:seg71 原文：「ううーっ、おぶううっ、いやだぁ……」\n    译文：“唔嗯……噢噢……不要嘛……”\n[4] ref=ch2:text72:seg72 原文：頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。\n    译文：她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。\n[5] ref=ch2:text73:seg73 原文：「こっちの電気を点けてみるか。外から丸見えになるぞ」\n    译文：“要不把這邊的燈打開嗎？從外面會看得一清二楚喔。”\n[6] ref=ch2:text74:seg74 原文：「あぐぁぁっ、それだけはぁっ、ご主人様のおチ×ポ汁を早く、雌犬の喉マ×コに下さい……、ぐぽうぅっ」\n    译文：“啊咕嗶……不要那樣……快把主人的肉棒汁液，賜給母狗的喉嚨吧……咕噗嘔……”\n[7] ref=ch2:text75:seg75 原文：懸命に頭を前後に振ってイラマチオを続ける。\n    译文：她拼命前後晃動腦袋，繼續深喉侍奉。\n[8] ref=ch2:text76:seg76 原文：唇から溢れた涎が肉茎を伝って垂れ、窓枠を汚した。\n    译文：自唇邊溢出的涎水順著肉莖滴落，玷污了窗櫺。\n[9] ref=ch2:text77:seg77 原文：「いいぞ……。残業の最初の仕事だ。一滴も残すなよっ」\n    译文：“很好……這是‘加班’的第一項工作。可不許剩下一滴喔。”\n[10] ref=ch2:text78:seg78 原文：「うぶーう、おぼぉっ、くださいっ、おチ×ポっ、こぶぅっ」\n    译文：“唔噢……噢噢……給我……肉棒……咕噗……”\n[11] ref=ch2:text79:seg79 原文：スカートもめくれ、膝が割れて、濃いブラウンのストッキングの奥まで見えた。月明かりを浴びているパンティはブルー系のものだった。\n    译文：裙擺捲起，雙膝分開，深棕色絲襪的襠部清晰可見。沐浴著月光的內褲呈幽藍色。\n[12] ref=ch2:text80:seg80 原文：「おおうっ、出すぞっ、吸い込め、雌犬課長っ」\n    译文：“噢噢……我要射了，吸乾它，母狗課長。”\n[13] ref=ch2:text81:seg81 原文：まる三日も精液を溜めて膨らんでいた果実がきゅっと締まり、温かな粘膜に包まれた亀頭がどくぅ、と弾ける。\n    译文：積蓄三日精液而飽脹的性器猛然緊縮，被溫熱黏膜緊貼的龜頭“啾噗”一聲驟然綻射。\n[14] ref=ch2:text82:seg82 原文：「むーっ、むううっ」\n    译文：“唔嗯……唔噢……”\n[15] ref=ch2:text83:seg83 原文：泉は目を見開いている。想像以上に大量の精液だったらしい。だがすぐに射精する端から飲み干しながら、口をすぼめて根元まで吸い付いた。\n    译文：泉雙眸圓睜。看來精液的量比想像中更為豐沛。但她自射精伊始便將盡數吞下，緊抿雙唇用力吮吸至根部。\n[16] ref=ch2:text84:seg84 原文：たっぷりと欲望を放った神田が口から男根を引き抜くと、支えを失ったように泉は窓枠から崩れ落ちた。\n    译文：神田盡情釋放慾望後將陰莖自口中抽出，泉猶如失去憑藉般，自窗櫺上潰然滑落。\n\n【当前块 index → 稳定证据 ref】\n[\n  {\n    \"index\": 0,\n    \"ref\": \"ch2:text68:seg68\"\n  },\n  {\n    \"index\": 1,\n    \"ref\": \"ch2:text69:seg69\"\n  },\n  {\n    \"index\": 2,\n    \"ref\": \"ch2:text70:seg70\"\n  },\n  {\n    \"index\": 3,\n    \"ref\": \"ch2:text71:seg71\"\n  },\n  {\n    \"index\": 4,\n    \"ref\": \"ch2:text72:seg72\"\n  },\n  {\n    \"index\": 5,\n    \"ref\": \"ch2:text73:seg73\"\n  },\n  {\n    \"index\": 6,\n    \"ref\": \"ch2:text74:seg74\"\n  },\n  {\n    \"index\": 7,\n    \"ref\": \"ch2:text75:seg75\"\n  },\n  {\n    \"index\": 8,\n    \"ref\": \"ch2:text76:seg76\"\n  },\n  {\n    \"index\": 9,\n    \"ref\": \"ch2:text77:seg77\"\n  },\n  {\n    \"index\": 10,\n    \"ref\": \"ch2:text78:seg78\"\n  },\n  {\n    \"index\": 11,\n    \"ref\": \"ch2:text79:seg79\"\n  },\n  {\n    \"index\": 12,\n    \"ref\": \"ch2:text80:seg80\"\n  },\n  {\n    \"index\": 13,\n    \"ref\": \"ch2:text81:seg81\"\n  },\n  {\n    \"index\": 14,\n    \"ref\": \"ch2:text82:seg82\"\n  },\n  {\n    \"index\": 15,\n    \"ref\": \"ch2:text83:seg83\"\n  },\n  {\n    \"index\": 16,\n    \"ref\": \"ch2:text84:seg84\"\n  }\n]\n\n【初审候选】\n[\n  {\n    \"index\": 4,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「先走り」对照表固定译为「前列腺液」，译文作「男性前液」未遵守。\",\n    \"suggestion\": \"前列腺液\",\n    \"candidate_id\": \"r1-ch2-base68-candidate0\"\n  },\n  {\n    \"index\": 16,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「男根」对照表固定译为「男根」，译文作「陰莖」未遵守。\",\n    \"suggestion\": \"男根\",\n    \"candidate_id\": \"r1-ch2-base68-candidate1\"\n  }\n]\n\n请核验全部候选。信息足够时直接输出 final；否则先输出 request_evidence。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\n  \"action\": \"request_evidence\",\n  \"requests\": [\n    {\n      \"request_id\": \"glossary_先走り\",\n      \"tool\": \"glossary_term\",\n      \"arguments\": {\n        \"term\": \"先走り\"\n      }\n    },\n    {\n      \"request_id\": \"occ_先走り\",\n      \"tool\": \"term_occurrences\",\n      \"arguments\": {\n        \"term\": \"先走り\",\n        \"selectors\": [\n          \"first\",\n          \"middle\",\n          \"last\"\n        ],\n        \"context_radius\": 1\n      }\n    },\n    {\n      \"request_id\": \"glossary_男根\",\n      \"tool\": \"glossary_term\",\n      \"arguments\": {\n        \"term\": \"男根\"\n      }\n    },\n    {\n      \"request_id\": \"occ_男根\",\n      \"tool\": \"term_occurrences\",\n      \"arguments\": {\n        \"term\": \"男根\",\n        \"selectors\": [\n          \"first\",\n          \"middle\",\n          \"last\"\n        ],\n        \"context_radius\": 1\n      }\n    }\n  ],\n  \"complete\": false\n}"
+        },
+        {
+          "role": "user",
+          "content": "【证据工具返回 JSON】\n[\n  {\n    \"request_id\": \"glossary_先走り\",\n    \"tool\": \"glossary_term\",\n    \"ok\": true,\n    \"term\": {\n      \"ref\": \"glossary:091480b94f399179\",\n      \"source\": \"先走り\",\n      \"target\": \"前列腺液\",\n      \"reading\": \"さきばしり\",\n      \"type\": \"术语\",\n      \"gender\": \"\",\n      \"aliases\": [\n        \"カウパー腺液\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"生理術語，譯文採用解剖學名詞。\"\n    }\n  },\n  {\n    \"request_id\": \"occ_先走り\",\n    \"tool\": \"term_occurrences\",\n    \"ok\": true,\n    \"canonical_term\": \"先走り\",\n    \"glossary_term\": {\n      \"ref\": \"glossary:091480b94f399179\",\n      \"source\": \"先走り\",\n      \"target\": \"前列腺液\",\n      \"reading\": \"さきばしり\",\n      \"type\": \"术语\",\n      \"gender\": \"\",\n      \"aliases\": [\n        \"カウパー腺液\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"生理術語，譯文採用解剖學名詞。\"\n    },\n    \"total_matches\": 4,\n    \"selected\": [\n      {\n        \"ordinal\": 1,\n        \"ref\": \"ch2:text62:seg62\",\n        \"chapter\": 2,\n        \"text_index\": 62,\n        \"segment_index\": 62,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"つんと澄ました鼻翼に亀頭を押し付ける。自分の唾液と男の先走りで鼻を汚されて、泉の顔が歪む。何も命令しなくても、すぐに雌犬課長はペニスを飲み込んだ。\",\n        \"target\": \"龜頭抵住她微微翹起的鼻翼。鼻尖沾染了他的唾液與前列腺液，泉的臉頰不禁微皺。無需任何命令，這位母狗課長已立刻將陰莖吞入。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch2:text61:seg61\",\n            \"chapter\": 2,\n            \"text_index\": 61,\n            \"segment_index\": 61,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"一緒に窓枠に登った泉の顔に、丸出しにした男根を押し付けた。\",\n            \"target\": \"泉隨之攀上窗櫺，他將完全展露的陰莖抵上她的臉龐。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text62:seg62\",\n            \"chapter\": 2,\n            \"text_index\": 62,\n            \"segment_index\": 62,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"つんと澄ました鼻翼に亀頭を押し付ける。自分の唾液と男の先走りで鼻を汚されて、泉の顔が歪む。何も命令しなくても、すぐに雌犬課長はペニスを飲み込んだ。\",\n            \"target\": \"龜頭抵住她微微翹起的鼻翼。鼻尖沾染了他的唾液與前列腺液，泉的臉頰不禁微皺。無需任何命令，這位母狗課長已立刻將陰莖吞入。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text63:seg63\",\n            \"chapter\": 2,\n            \"text_index\": 63,\n            \"segment_index\": 63,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「くぷうぅ……ぅ、喉まできてるぅっ、ご主人様ぁ」\",\n            \"target\": \"“咕噗嘔……嗯，已經抵到喉嚨深處了……主人”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      },\n      {\n        \"ordinal\": 2,\n        \"ref\": \"ch2:text72:seg72\",\n        \"chapter\": 2,\n        \"text_index\": 72,\n        \"segment_index\": 72,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。\",\n        \"target\": \"她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch2:text71:seg71\",\n            \"chapter\": 2,\n            \"text_index\": 71,\n            \"segment_index\": 71,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「ううーっ、おぶううっ、いやだぁ……」\",\n            \"target\": \"“唔嗯……噢噢……不要嘛……”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text72:seg72\",\n            \"chapter\": 2,\n            \"text_index\": 72,\n            \"segment_index\": 72,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。\",\n            \"target\": \"她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text73:seg73\",\n            \"chapter\": 2,\n            \"text_index\": 73,\n            \"segment_index\": 73,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「こっちの電気を点けてみるか。外から丸見えになるぞ」\",\n            \"target\": \"“要不把這邊的燈打開嗎？從外面會看得一清二楚喔。”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      },\n      {\n        \"ordinal\": 4,\n        \"ref\": \"ch2:text264:seg264\",\n        \"chapter\": 2,\n        \"text_index\": 264,\n        \"segment_index\": 264,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"電波を介して、中年男のカウパー腺液がにじんできそうだ。\",\n        \"target\": \"隔著電波，那中年男人的前列腺液彷彿已豐沛得幾欲滲出。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch2:text263:seg263\",\n            \"chapter\": 2,\n            \"text_index\": 263,\n            \"segment_index\": 263,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「いいぞっ、お前のマ×コパンツ、最高だぁ」\",\n            \"target\": \"“不錯嘛，你的唇齒內褲，簡直是極品。”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text264:seg264\",\n            \"chapter\": 2,\n            \"text_index\": 264,\n            \"segment_index\": 264,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"電波を介して、中年男のカウパー腺液がにじんできそうだ。\",\n            \"target\": \"隔著電波，那中年男人的前列腺液彷彿已豐沛得幾欲滲出。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text265:seg265\",\n            \"chapter\": 2,\n            \"text_index\": 265,\n            \"segment_index\": 265,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「うくくっー、淫乱下着女めっ、もっとヨがれッ」\",\n            \"target\": \"“咕庫庫——淫蕩的內衣女啊，再放開聲音呻吟。”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      }\n    ],\n    \"invalid_selectors\": []\n  },\n  {\n    \"request_id\": \"glossary_男根\",\n    \"tool\": \"glossary_term\",\n    \"ok\": true,\n    \"term\": {\n      \"ref\": \"glossary:3359aea398de8312\",\n      \"source\": \"男根\",\n      \"target\": \"男根\",\n      \"reading\": \"なんこん\",\n      \"type\": \"術語\",\n      \"gender\": \"\",\n      \"aliases\": [\n        \"ペニス\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"设定内固定解剖/修辞术语，译文保留“男根”。\"\n    }\n  },\n  {\n    \"request_id\": \"occ_男根\",\n    \"tool\": \"term_occurrences\",\n    \"ok\": true,\n    \"canonical_term\": \"男根\",\n    \"glossary_term\": {\n      \"ref\": \"glossary:3359aea398de8312\",\n      \"source\": \"男根\",\n      \"target\": \"男根\",\n      \"reading\": \"なんこん\",\n      \"type\": \"術語\",\n      \"gender\": \"\",\n      \"aliases\": [\n        \"ペニス\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"设定内固定解剖/修辞术语，译文保留“男根”。\"\n    },\n    \"total_matches\": 19,\n    \"selected\": [\n      {\n        \"ordinal\": 1,\n        \"ref\": \"ch2:text47:seg47\",\n        \"chapter\": 2,\n        \"text_index\": 47,\n        \"segment_index\": 47,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"丸一日、期待に勃起と収束を繰り返してきた若い男根はむっとする熱気を放っていた。\",\n        \"target\": \"歷經整整一日、在期待中反覆勃起與收縮的年輕男根，正散發出灼人的熱氣。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch2:text46:seg46\",\n            \"chapter\": 2,\n            \"text_index\": 46,\n            \"segment_index\": 46,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"男のグレーの下着をルージュで汚しながら、隙間からぼろん、と中身を取り出す。\",\n            \"target\": \"她任由唇膏染髒了男人的灰內褲，接著順手自縫隙間將那物事抽出。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text47:seg47\",\n            \"chapter\": 2,\n            \"text_index\": 47,\n            \"segment_index\": 47,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"丸一日、期待に勃起と収束を繰り返してきた若い男根はむっとする熱気を放っていた。\",\n            \"target\": \"歷經整整一日、在期待中反覆勃起與收縮的年輕男根，正散發出灼人的熱氣。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text48:seg48\",\n            \"chapter\": 2,\n            \"text_index\": 48,\n            \"segment_index\": 48,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「ううっ……、私の口に、残業のお仕事を下さいませ」\",\n            \"target\": \"“唔嗯……請將加班的工作，交到我的口中。”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      },\n      {\n        \"ordinal\": 10,\n        \"ref\": \"ch2:text244:seg244\",\n        \"chapter\": 2,\n        \"text_index\": 244,\n        \"segment_index\": 244,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"見ず知らずの男の電話を介した嘲りを受けると、じゅくっ、と恥蜜が沁み出して、さらに奥へと男根を誘う。\",\n        \"target\": \"透過電話承受著陌生男子的嘲弄，伴著“滋”的一聲愛液再度滲出，體內深處更加貪婪地誘引著那根男根。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch2:text243:seg243\",\n            \"chapter\": 2,\n            \"text_index\": 243,\n            \"segment_index\": 243,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「ひひひ、ノーパン女にはバイブがお似合いだな。どうだ、気持ちいいか」\",\n            \"target\": \"“哼哼哼，不穿內褲的女人果然適合用按摩棒。怎麼樣，舒服嗎？”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text244:seg244\",\n            \"chapter\": 2,\n            \"text_index\": 244,\n            \"segment_index\": 244,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"見ず知らずの男の電話を介した嘲りを受けると、じゅくっ、と恥蜜が沁み出して、さらに奥へと男根を誘う。\",\n            \"target\": \"透過電話承受著陌生男子的嘲弄，伴著“滋”的一聲愛液再度滲出，體內深處更加貪婪地誘引著那根男根。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch2:text245:seg245\",\n            \"chapter\": 2,\n            \"text_index\": 245,\n            \"segment_index\": 245,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「ああっ、バイブぅ、ずこずこしてるの。……聞こえる？　おマ×コの中、ずっぽりしてるの」\",\n            \"target\": \"“啊……按摩棒……在裡頭進出呢。……聽得見嗎？唇齒深處，已經深深地沒入其中了。”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      },\n      {\n        \"ordinal\": 19,\n        \"ref\": \"ch4:text21:seg21\",\n        \"chapter\": 4,\n        \"text_index\": 21,\n        \"segment_index\": 21,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"冷蔵庫から野菜を出して、ベランダに面したフローリングの床に四つんばいになり、順番に挿入していく。人参は抜けやすくてつまらない。胡瓜はかたちが良いけれど、青臭い匂いが精液、そして形はペニスを連想させて好きになれない。ズッキーニも同じだ。\",\n        \"target\": \"她自冰箱取出蔬菜，於面向陽台的木地板上跪伏下來，逐一將它們探入體內。胡蘿蔔過於滑脫，觸感乏味。黃瓜形貌雖佳，然其青草般的氣味易令人聯想精液，輪廓又總勾起對陰莖的聯想，令她難以喜愛。西葫蘆亦復如是。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false,\n        \"context\": [\n          {\n            \"ref\": \"ch4:text20:seg20\",\n            \"chapter\": 4,\n            \"text_index\": 20,\n            \"segment_index\": 20,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"「ううっ。ぶっといの……、ぶっといの」\",\n            \"target\": \"“嘶……。粗的……。粗的……”\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch4:text21:seg21\",\n            \"chapter\": 4,\n            \"text_index\": 21,\n            \"segment_index\": 21,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"冷蔵庫から野菜を出して、ベランダに面したフローリングの床に四つんばいになり、順番に挿入していく。人参は抜けやすくてつまらない。胡瓜はかたちが良いけれど、青臭い匂いが精液、そして形はペニスを連想させて好きになれない。ズッキーニも同じだ。\",\n            \"target\": \"她自冰箱取出蔬菜，於面向陽台的木地板上跪伏下來，逐一將它們探入體內。胡蘿蔔過於滑脫，觸感乏味。黃瓜形貌雖佳，然其青草般的氣味易令人聯想精液，輪廓又總勾起對陰莖的聯想，令她難以喜愛。西葫蘆亦復如是。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          },\n          {\n            \"ref\": \"ch4:text22:seg22\",\n            \"chapter\": 4,\n            \"text_index\": 22,\n            \"segment_index\": 22,\n            \"chapter_title\": \"コンテンツ1\",\n            \"source\": \"グロテスクなゴーヤは良い。いじめられている感じがする。でも力を入れて肛門を締めると、あっさりと折れて青い匂いを振りまいてしまった。\",\n            \"target\": \"其貌駭人的苦瓜倒很合宜。會讓人感到被揉弄欺凌。但若用力收緊肛門緊夾，它便會輕易折斷，灑落一地青草般的生澀氣息。\",\n            \"target_origin\": \"formal\",\n            \"source_truncated\": false,\n            \"target_truncated\": false\n          }\n        ]\n      }\n    ],\n    \"invalid_selectors\": []\n  }\n]"
+        }
+      ],
+      "status": "responded",
+      "raw_response": "{\n  \"action\": \"final\",\n  \"decisions\": [\n    {\n      \"candidate_id\": \"r1-ch2-base68-candidate0\",\n      \"verdict\": \"confirmed\",\n      \"detail\": \"術語表規定固定譯為「前列腺液」，基線譯文誤作「男性前液」。\",\n      \"suggestion\": \"將「男性前液」改為「前列腺液」。\",\n      \"reason\": \"\",\n      \"consistency\": {},\n      \"evidence_refs\": [\n        \"glossary:091480b94f399179\",\n        \"ch2:text72:seg72\"\n      ]\n    },\n    {\n      \"candidate_id\": \"r1-ch2-base68-candidate1\",\n      \"verdict\": \"confirmed\",\n      \"detail\": \"術語表規定固定譯為「男根」，基線譯文誤作「陰莖」。\",\n      \"suggestion\": \"將「陰莖」改為「男根」。\",\n      \"reason\": \"\",\n      \"consistency\": {},\n      \"evidence_refs\": [\n        \"glossary:3359aea398de8312\",\n        \"ch2:text84:seg84\"\n      ]\n    }\n  ],\n  \"new_issues\": [],\n  \"complete\": true\n}",
+      "parsed": {
+        "action": "final",
+        "decisions": [
+          {
+            "candidate_id": "r1-ch2-base68-candidate0",
+            "verdict": "confirmed",
+            "detail": "術語表規定固定譯為「前列腺液」，基線譯文誤作「男性前液」。",
+            "suggestion": "將「男性前液」改為「前列腺液」。",
+            "reason": "",
+            "consistency": {},
+            "evidence_refs": [
+              "glossary:091480b94f399179",
+              "ch2:text72:seg72"
+            ]
+          },
+          {
+            "candidate_id": "r1-ch2-base68-candidate1",
+            "verdict": "confirmed",
+            "detail": "術語表規定固定譯為「男根」，基線譯文誤作「陰莖」。",
+            "suggestion": "將「陰莖」改為「男根」。",
+            "reason": "",
+            "consistency": {},
+            "evidence_refs": [
+              "glossary:3359aea398de8312",
+              "ch2:text84:seg84"
+            ]
+          }
+        ],
+        "new_issues": [],
+        "complete": true
+      },
+      "json_repaired": false
+    }
+  ],
+  "result": {
+    "issues": [
+      {
+        "index": 4,
+        "type": "terminology",
+        "detail": "術語表規定固定譯為「前列腺液」，基線譯文誤作「男性前液」。",
+        "suggestion": "將「男性前液」改為「前列腺液」。",
+        "origin": "initial",
+        "candidate_id": "r1-ch2-base68-candidate0",
+        "consistency": {},
+        "evidence_refs": [
+          "ch2:text72:seg72",
+          "glossary:091480b94f399179"
+        ]
+      },
+      {
+        "index": 16,
+        "type": "terminology",
+        "detail": "術語表規定固定譯為「男根」，基線譯文誤作「陰莖」。",
+        "suggestion": "將「陰莖」改為「男根」。",
+        "origin": "initial",
+        "candidate_id": "r1-ch2-base68-candidate1",
+        "consistency": {},
+        "evidence_refs": [
+          "ch2:text84:seg84",
+          "glossary:3359aea398de8312"
+        ]
+      }
+    ],
+    "dismissed": []
+  }
+}

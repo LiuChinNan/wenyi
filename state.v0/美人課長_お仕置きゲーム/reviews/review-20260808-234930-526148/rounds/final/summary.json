@@ -1,0 +1,18 @@
+{
+  "initial_issue_count": 68,
+  "dismissed_issue_count": 13,
+  "pre_arbitration_issue_count": 5,
+  "arbitration_superseded_count": 0,
+  "issue_count": 5,
+  "conflict_count": 0,
+  "unresolved_conflict_count": 0,
+  "fallback_agent_count": 0,
+  "review_round_count": 3,
+  "fix_round_count": 2,
+  "patch_count": 51,
+  "change_count": 49,
+  "not_rereported_patch_count": 49,
+  "shadow_override_count": 49,
+  "blocked_issue_count": 0,
+  "clean_streak": 0
+}

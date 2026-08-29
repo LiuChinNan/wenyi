@@ -1,0 +1,185 @@
+[
+  {
+    "candidate_id": "r1-ch2-base137-candidate6",
+    "index": 249,
+    "type": "terminology",
+    "detail": "けつ穴未依對照表譯為「後穴」，譯文誤作「肛門」",
+    "suggestion": "連後穴也鬆垮垮的嗎",
+    "reason": "術語庫未收錄「ケツ穴」，且譯文「肛門」語意準確、符合上下文語境，無需修改。",
+    "evidence_refs": [
+      "ch2:text249:seg249"
+    ],
+    "chapter": 2,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base111-candidate0",
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」譯文作「陰唇」，未遵照對照表固定譯法",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註釋明確記載「本批譯文確認為陰唇，與生理學及既有表體係一致」，顯示當前譯法已獲核准並符合語境，無需強行改回「肉唇」。",
+    "evidence_refs": [
+      "ch3:text167:seg167",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch3-base111-candidate1",
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」譯文作「陰唇」，未遵照對照表固定譯法",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "同 candidate0，術語庫註釋已確認「陰唇」為本批採用譯法，保留基線。",
+    "evidence_refs": [
+      "ch3:text184:seg184",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r2-ch3-base111-candidate1",
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註記明確指出本批譯文已確認為「陰唇」，譯文正確。",
+    "evidence_refs": [
+      "ch3:text167:seg167",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base111-candidate2",
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註記已確認譯法為「陰唇」，譯文無誤。",
+    "evidence_refs": [
+      "ch3:text184:seg184",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base254-candidate0",
+    "index": 378,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」",
+    "suggestion": "將「尿液」改為「尿漬」",
+    "reason": "glossary note 明言「本批統一譯為尿液」，且原文「撒いた」描寫液體流出動作，譯作「尿液」符合語境，不應改為指涉殘留痕跡的「尿漬」。",
+    "evidence_refs": [
+      "ch3:text378:seg378",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base0-candidate2",
+    "index": 15,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」。",
+    "suggestion": "依對照表改為「尿漬」，句末潤飾為「任尿漬沾染其身」。",
+    "reason": "術語備註明確指出「本批統一譯為尿液」，當前譯文「尿液」符合批次規範，無須改為「尿漬」。",
+    "evidence_refs": [
+      "ch4:text15:seg15",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r3-ch3-base111-candidate1",
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」依對照表固定譯法應為「肉唇」，译文誤作「陰唇」。",
+    "suggestion": "將「陰唇」改為「肉唇」。",
+    "reason": "術語庫條目標示 target 為「肉唇」，但註明「本批譯文確認為『陰唇』，與生理學及既有表體係一致」。現行譯文「陰唇」符合項目最終確認規範，候選問題不成立。",
+    "evidence_refs": [
+      "ch3:text167:seg167",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base111-candidate2",
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」依對照表固定譯法應為「肉唇」，译文誤作「陰唇」。",
+    "suggestion": "將「陰唇」改為「肉唇」。",
+    "reason": "同候選 1，術語庫明確註記本批譯文確認為「陰唇」，現行譯法正確，予以駁回。",
+    "evidence_refs": [
+      "ch3:text184:seg184",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base254-candidate1",
+    "index": 378,
+    "type": "terminology",
+    "detail": "原文「小水」對照表規定譯法為「尿漬」，译文作「尿液」未遵守。",
+    "suggestion": "灑出幾道黏稠的尿漬。",
+    "reason": "對照表備註明確指示「本批統一譯為尿液」，译文「尿液」符合此規範，故不採信候選之誤報。",
+    "evidence_refs": [
+      "ch3:text378:seg378",
+      "ch3:text338:seg338",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base254-candidate3",
+    "index": 390,
+    "type": "terminology",
+    "detail": "原文「ズブロッカ」對照表規定譯法為「茲布洛卡」，译文混用片假名「茲布ロッカ」為誤。",
+    "suggestion": "茲布洛卡",
+    "reason": "候選指稱译文混用片假名，但當前文本第136段已正確顯示為「茲布洛卡」，與對照表一致，無需修正。",
+    "evidence_refs": [
+      "ch3:text390:seg390",
+      "ch3:text350:seg350",
+      "glossary:2713b10bb764fc35"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch4-base0-candidate0",
+    "index": 15,
+    "type": "terminology",
+    "detail": "原文「小水」對照表指定譯為「尿漬」，译文作「尿液」",
+    "suggestion": "依對照表改為「尿漬」",
+    "reason": "術語庫附註明確規範「本批統一譯為尿液」，且原文「小水を浴びせる」指淋灑尿液，譯作「尿漬」語意不通。依註釋與語境保留基線「尿液」。",
+    "evidence_refs": [
+      "ch4:text15:seg15",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 4,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch4-base0-candidate1",
+    "index": 46,
+    "type": "terminology",
+    "detail": "原文「小水」對照表指定譯為「尿漬」，译文作「尿液」",
+    "suggestion": "依對照表改為「尿漬」",
+    "reason": "同前，術語註釋已指示此批譯為「尿液」，且「小水を漏らす」搭配「尿液」更為準確。保留基線。",
+    "evidence_refs": [
+      "ch4:text46:seg46",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 4,
+    "review_round": 3
+  }
+]

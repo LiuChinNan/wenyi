@@ -1,0 +1,47 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": "全人類皆過著全裸日常生活的結果，與三位女友展開三人後宮亂交三昧的時光（上）",
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": "鵠",
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": "封面插畫：睦月堂",
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "source_digest": "全人類強制全裸日常化，徹底抹除衣物遮羞符號。主角與三位女友克服初始羞恥，於同居空間確立三人後宮制式化亂交週期。本章聚焦社會規範崩塌後的微觀親密重構，交代角色自適應期邁向性常態化的關鍵轉折；以「無遮蔽日常」為第一性原理，定調〈上〉卷群像輪替關係與情感流動的敘事基軸，為後續權力動態與關係深化預留張力。",
+    "backtranslation_issues": []
+  }
+}

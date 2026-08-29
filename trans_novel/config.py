@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
@@ -24,6 +24,28 @@ llm:
   api_key_env: DEEPSEEK_API_KEY
   timeout: 600
   max_retries: 4
+  # ── 採樣參數透傳（可選，僅 openai-compatible / vllm / ollama 家族發送擴展欄位）──
+  # 全域預設；tiers.<tier>.options.sampling 可逐鍵覆蓋同名鍵。
+  # 標準欄位（temperature/top_p/presence_penalty/frequency_penalty）走請求頂層；
+  # 擴展欄位（top_k/min_p/repetition_penalty）走 extra_body。
+  # 範圍：temperature∈[0,2]、top_p∈(0,1]、top_k≥0、min_p∈[0,1]、
+  #       presence_penalty/frequency_penalty∈[-2,2]、repetition_penalty>0。
+  # Qwen3.5-27B 建議（主上提供，模型卡實證）：
+  #   strong（thinking: true）：temperature=1.0 top_p=0.95 top_k=20 min_p=0.0
+  #                            presence_penalty=0.0 repetition_penalty=1.0
+  #   fast（thinking: false）： temperature=0.7 top_p=0.80 top_k=20 min_p=0.0
+  #                            presence_penalty=1.5 repetition_penalty=1.0
+  # 段落複製復發時，升 presence_penalty 是第一調節旋鈕（對卡片基準的刻意偏離，需實測）。
+  # sampling:
+  #   temperature: 1.0
+  #   top_p: 0.95
+  #   top_k: 20
+  #   min_p: 0.0
+  #   presence_penalty: 0.0
+  #   repetition_penalty: 1.0
+  # chat_template: path/to/chat_template.jinja
+  #   # 可選；僅兼容家族透傳。尚未在本機 vLLM 版本驗證每請求 chat_template；
+  #   # 若服務端拒絕，改用服務端 --chat-template 啟動參數。
   tiers:
     strong:
       model: deepseek-v4-pro
@@ -38,7 +60,7 @@ llm:
     fast:
       model: deepseek-v4-flash
       options:
-        thinking: true
+        thinking: false
 
 # ── 切分 ─────────────────────────────────────────────────────────────────
 segment:
@@ -50,17 +72,18 @@ segment:
 # ── 流水线开关（质量/成本平衡）───────────────────────────────────────────
 pipeline:
   review: false # 默认关闭；开启后在全书翻译完成后自动执行最终审校
+  polish: false # 默认关闭；开启后 translate 批内内联润色（强档，等长契约）；章节级精修用独立 polish 命令
   align_retry_limit: 2
-  polish: true # 润色（强档）：等于用 pro 把全书再翻一遍，最烧钱；默认开
-  rolling_context_segments: 6 # 注入的前文译文尾段数
+  backtranslate_sample: 0 # 回译抽检比例（0 关闭）
+  consistency_qa: false # 全书跨章一致性收尾扫描
+  rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04：标注变更 → 重译该句 + 后 N 句）
   book_understanding: true # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译
   prescan_concurrency: 4 # 预扫逐章梗概的并发线程数（各章独立，1=串行）
   annotation_alignment: true # 逐段定位 EPUB 注释链接；关闭时仅译文侧退化为段末标记
-  annotation_alignment_concurrency: 4 # 单段注释数>1时，按条并发定位的最大并发数
   review_concurrency: 4 # 最终审校连续分块的并发数（只读最终译文/术语快照，1=串行）
   review_output_retries: 2 # 单段审校输出畸形时额外重试次数（初次+2=最多 3 次）
   review_agent_loop: true # 初审发现候选后，使用强档按需取证并复核
-  review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位
+  review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位；ReviewFixer 自动降一档
   review_agent_max_evidence_rounds: 2 # 最多两轮选择性取证，之后必须裁决
   review_conflict_arbitration: true # 全部审校块完成后仲裁互相矛盾的一致性建议
   review_fix_loop: true # 只在内存影子译文上暂改并盲复审，不写回正式正文
@@ -76,6 +99,20 @@ honorific:
 # ── 标点规范化（统一为简体中文大陆通用全角标点）────────────────────────────
 punctuation:
   normalize: true
+
+# ── NLP 標註（prepare --nlp）────────────────────────────────────────────────
+# 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
+nlp:
+  token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
+  confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
+  refine_tier: strong        # LLM 修正/審校用的模型檔位
+  refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
+  refine_enabled: true       # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
+  # models:          # 可選：覆寫語言預設模型（兩種形狀，架構 C 2026-08-15）
+  #                   # 字串 = 覆寫該語言 MTL 整包（現況語意）：
+  #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
+  #                   # per-phase dict = 每 phase 獨立單任務模型（None = MTL fallback）：
+  #   zh: {tok: COARSE_ELECTRA_SMALL_ZH, pos: CTB9_POS_ELECTRA_SMALL, ner: MSRA_NER_ELECTRA_SMALL_ZH}
 
 # ── 路径 ─────────────────────────────────────────────────────────────────
 paths:
@@ -98,9 +135,10 @@ class TierConfig(BaseModel):
 
     model: str | None = None
     options: dict[str, Any] = Field(default_factory=dict)
+    sampling: SamplingConfig | None = None  # 可选采样参数（vLLM / openai-compatible / ollama 透传）
 
 
-ReasoningStyle = Literal["none", "deepseek", "openai", "openrouter"]
+ReasoningStyle = Literal["none", "deepseek", "openai", "openrouter", "qwen"]
 
 
 class LLMConfig(BaseModel):
@@ -110,7 +148,9 @@ class LLMConfig(BaseModel):
     reasoning_style: ReasoningStyle = "none"
     timeout: int = 600
     max_retries: int = 4
+    max_tokens: int | None = Field(default=None, ge=1)  # 覆盖档位 options 的 max_tokens
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
+    sampling: SamplingConfig | None = None  # 可选采样参数（vLLM / openai-compatible / ollama 透传）
 
 
 class SegmentConfig(BaseModel):
@@ -121,8 +161,10 @@ class SegmentConfig(BaseModel):
 class PipelineConfig(BaseModel):
     review: bool = False
     align_retry_limit: int = 2  # 批次翻译段数不符时的整批重试次数，超限后逐段兜底
-    polish: bool = True  # 默认开：润色=用强档把全书再翻一遍，可在配置中关闭以节省成本
+    polish: bool = False  # 默认关；translate 批内内联润色（强档），开启后每批译文润色；章节级精修用独立 polish 命令
     rolling_context_segments: int = 6
+    backtranslate_sample: float = 0.0  # 回译抽检比例（0 关闭）
+    consistency_qa: bool = False  # 全书跨章一致性收尾扫描
     # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译 prompt；关掉可省去预扫成本。
     book_understanding: bool = True
     prescan_concurrency: int = 4  # 预扫逐章梗概的并发线程数（各章独立，1=串行）
@@ -160,6 +202,64 @@ class OutputConfig(BaseModel):
     about_page: bool = True  # 在书末附加项目说明页
 
 
+class PhaseModels(BaseModel):
+    """架構 C（2026-08-15）：每 phase 獨立模型選擇（tok/pos/ner）。
+
+    ``None``（缺省）= 該 phase 用 MTL 整包 fallback（ja 現況）；非 None =
+    單任務模型名（zh/en 用，pipeline 串接：tok → pos(input tok) →
+    ner(input tok)，各自 dict 修正）。模型名必須在 runner 白名單內。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    tok: str | None = None
+    pos: str | None = None
+    ner: str | None = None
+
+
+class SamplingConfig(BaseModel):
+    """採樣參數（可選）；範圍校驗按 vLLM 文檔，未知鍵報錯。"""
+
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+
+    temperature: float | None = Field(default=None, ge=0, le=2)
+    top_p: float | None = Field(default=None, gt=0, le=1)
+    top_k: int | None = Field(default=None, ge=0)
+    min_p: float | None = Field(default=None, ge=0, le=1)
+    presence_penalty: float | None = Field(default=None, ge=-2, le=2)
+    frequency_penalty: float | None = Field(default=None, ge=-2, le=2)
+    repetition_penalty: float | None = Field(default=None, gt=0)
+
+
+class NlpConfig(BaseModel):
+    """NLP 標註開關與模型選擇（prepare --nlp 用）。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    token_mtl: Literal["auto", "yes", "no"] = "auto"
+    models: dict[str, str | dict[str, str | None]] = Field(default_factory=dict)
+    confidence_upper: float = Field(default=0.9, ge=0.0, le=1.0)
+    refine_tier: Literal["strong", "cheap", "fast"] = "strong"
+    refine_batch_size: int = Field(default=20, ge=1)
+    refine_enabled: bool = True
+
+    @field_validator("models")
+    @classmethod
+    def _validate_models(cls, value: dict[str, str | dict[str, str | None]]) -> dict:
+        """正規化 models：per-phase dict 值經 PhaseModels 嚴格校驗（extra=forbid）。"""
+        for lang, entry in value.items():
+            if isinstance(entry, dict):
+                PhaseModels.model_validate(entry)
+        return value
+
+    def phase_models(self, lang: str) -> PhaseModels | None:
+        """回傳某語言的 per-phase 模型選擇；無 dict 值（legacy/缺省）→ None。"""
+        entry = self.models.get(lang)
+        if isinstance(entry, dict):
+            return PhaseModels.model_validate(entry)
+        return None
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -167,6 +267,7 @@ class Config(BaseModel):
     segment: SegmentConfig = Field(default_factory=SegmentConfig)
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
+    nlp: NlpConfig = Field(default_factory=NlpConfig)
     honorific_strategy: str = "keep_style"
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -206,6 +307,7 @@ class Config(BaseModel):
             reasoning_style=llm_raw.get("reasoning_style", "none"),
             timeout=llm_raw.get("timeout", 600),
             max_retries=llm_raw.get("max_retries", 4),
+            max_tokens=llm_raw.get("max_tokens"),
             tiers=tiers,
         )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})
@@ -219,6 +321,7 @@ class Config(BaseModel):
             segment=segment,
             pipeline=pipeline,
             output=output,
+            nlp=NlpConfig.model_validate(raw.get("nlp", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),

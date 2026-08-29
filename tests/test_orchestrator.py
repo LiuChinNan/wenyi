@@ -11,25 +11,16 @@ from pathlib import Path
 from unittest.mock import patch
 
 from tests.fake_llm import routing_handler
-from tests.sample_data import write_sample_epub, write_sample_txt
+from tests.sample_data import write_sample_txt
+from trans_novel.agents.polisher import PolisherError
 from trans_novel.agents.reviewer import ReviewOutputError
 from trans_novel.config import Config
 from trans_novel.glossary.store import GlossaryStore
 from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.llm.usage import UsageSample
-from trans_novel.pipeline.annotations import AnnotationService
-from trans_novel.pipeline.context import RollingContext
-from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.pipeline.review_workflow import ReviewService
-from trans_novel.pipeline.runstore import (
-    STATUS_DONE,
-    STATUS_PENDING,
-    RunStore,
-    slugify,
-    source_sha256,
-)
-from trans_novel.pipeline.translation import TranslationService
+from trans_novel.pipeline.orchestrator import Orchestrator, _normalize_lang
+from trans_novel.pipeline.runstore import STATUS_DONE, STATUS_PENDING, RunStore
 
 
 def _translated_para_count(calls) -> int:
@@ -85,7 +76,8 @@ def _config(state_dir: str):
             "segment": {"max_chars_per_batch": 1800},
             "pipeline": {
                 "review": True,
-                "polish": True,
+                "backtranslate_sample": 0.0,
+                "consistency_qa": True,
             },
             "paths": {"state_dir": state_dir},
         }
@@ -103,6 +95,7 @@ class MeteredFakeClient(FakeClient):
         json_mode=False,
         max_tokens=None,
         stage=None,
+        schema=None,
     ):
         self.usage.record(
             tier,
@@ -120,256 +113,11 @@ class MeteredFakeClient(FakeClient):
             json_mode=json_mode,
             max_tokens=max_tokens,
             stage=stage,
+            schema=schema,
         )
 
 
 class TestOrchestrator(unittest.TestCase):
-    def test_annotation_contexts_follow_continuation_offsets_and_deduplicate(self):
-        segments = [
-            Segment(
-                index=0,
-                source="abc",
-                anchor="tn0_0",
-                meta={
-                    "epub_annotations": {
-                        "version": 1,
-                        "source_length": 6,
-                        "items": [
-                            {
-                                "id": "point-boundary",
-                                "mode": "point",
-                                "source_start": 3,
-                                "source_end": 3,
-                                "source_text": "",
-                                "marker_text": "1",
-                                "target_key": "notes.xhtml#n1",
-                                "relation": "noteref",
-                            },
-                            {
-                                "id": "point-duplicate",
-                                "mode": "point",
-                                "source_start": 1,
-                                "source_end": 1,
-                                "source_text": "",
-                                "marker_text": "1",
-                                "target_key": "notes.xhtml#n1",
-                                "relation": "noteref",
-                            },
-                            {
-                                "id": "range-across-pieces",
-                                "mode": "range",
-                                "source_start": 2,
-                                "source_end": 5,
-                                "source_text": "cde",
-                                "marker_text": "",
-                                "target_key": "notes.xhtml#n2",
-                                "relation": "noteref",
-                            },
-                            {
-                                "id": "ordinary-link",
-                                "mode": "range",
-                                "source_start": 0,
-                                "source_end": 3,
-                                "source_text": "abc",
-                                "marker_text": "",
-                                "target_key": "chapter.xhtml#part-2",
-                                "relation": "internal_link",
-                            },
-                        ],
-                    }
-                },
-            ),
-            Segment(index=1, source="def", cont=True),
-        ]
-        registry = {
-            "version": 1,
-            "contexts": {
-                "notes.xhtml#n1": {"source_blocks": ["First note."]},
-                "notes.xhtml#n2": {"source_blocks": ["Second", "note."]},
-                "chapter.xhtml#part-2": {"source_blocks": ["Not a note."]},
-            },
-        }
-
-        contexts = AnnotationService.annotation_contexts_for_segments(segments, registry)
-
-        self.assertEqual(
-            [item["target_key"] for item in contexts[0]],
-            ["notes.xhtml#n1", "notes.xhtml#n2"],
-        )
-        self.assertEqual(
-            [item["target_key"] for item in contexts[1]],
-            ["notes.xhtml#n2"],
-        )
-        self.assertEqual(contexts[0][1]["source"], "Second\n\nnote.")
-
-    def test_annotation_context_points_cover_logical_ends_and_reject_stale_length(self):
-        metadata = {
-            "version": 1,
-            "source_length": 4,
-            "items": [
-                {
-                    "id": "at-start",
-                    "mode": "point",
-                    "source_start": 0,
-                    "source_end": 0,
-                    "target_key": "notes.xhtml#start",
-                    "relation": "noteref",
-                },
-                {
-                    "id": "at-end",
-                    "mode": "point",
-                    "source_start": 4,
-                    "source_end": 4,
-                    "target_key": "notes.xhtml#end",
-                    "relation": "noteref",
-                },
-            ],
-        }
-        segments = [
-            Segment(
-                index=0,
-                source="ab",
-                anchor="tn0_0",
-                meta={"epub_annotations": metadata},
-            ),
-            Segment(index=1, source="cd", cont=True),
-        ]
-        registry = {
-            "version": 1,
-            "contexts": {
-                "notes.xhtml#start": {"source_blocks": ["Start note"]},
-                "notes.xhtml#end": {"source_blocks": ["End note"]},
-            },
-        }
-
-        contexts = AnnotationService.annotation_contexts_for_segments(segments, registry)
-
-        self.assertEqual(
-            [[item["target_key"] for item in piece] for piece in contexts],
-            [["notes.xhtml#start"], ["notes.xhtml#end"]],
-        )
-        metadata["source_length"] = 5
-        self.assertEqual(
-            AnnotationService.annotation_contexts_for_segments(segments, registry),
-            [[], []],
-        )
-
-    def test_resume_batch_from_continuation_receives_absolute_annotation_slice(self):
-        with tempfile.TemporaryDirectory() as directory:
-            cfg = _config(os.path.join(directory, "state"))
-            cfg.pipeline.polish = False
-            cfg.pipeline.annotation_alignment = False
-            cfg.segment.max_chars_per_batch = 6
-            chapter = Chapter(
-                index=0,
-                segments=[
-                    Segment(
-                        index=0,
-                        source="aa",
-                        target="既译",
-                        anchor="tn0_0",
-                        meta={
-                            "epub_annotations": {
-                                "version": 1,
-                                "source_length": 6,
-                                "items": [
-                                    {
-                                        "id": "second-piece",
-                                        "mode": "point",
-                                        "source_start": 3,
-                                        "source_end": 3,
-                                        "target_key": "notes.xhtml#n2",
-                                        "relation": "noteref",
-                                    },
-                                    {
-                                        "id": "third-piece",
-                                        "mode": "point",
-                                        "source_start": 5,
-                                        "source_end": 5,
-                                        "target_key": "notes.xhtml#n3",
-                                        "relation": "noteref",
-                                    },
-                                ],
-                            }
-                        },
-                    ),
-                    Segment(index=1, source="bb", cont=True),
-                    Segment(index=2, source="cc", cont=True),
-                ],
-            )
-            registry = {
-                "version": 1,
-                "contexts": {
-                    "notes.xhtml#n2": {"source_blocks": ["Note two"]},
-                    "notes.xhtml#n3": {"source_blocks": ["Note three"]},
-                },
-            }
-            store = RunStore(os.path.join(directory, "state", "book"))
-            store.save_chapter(chapter)
-            store.save_manifest(
-                {
-                    "title": "Book",
-                    "fmt": "epub",
-                    "source_lang": "en",
-                    "target_lang": "zh",
-                    "chapters": [{"index": 0, "title": "", "status": "pending"}],
-                }
-            )
-            glossary = GlossaryStore(store.glossary_path)
-            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
-            captured: list[list[list[dict[str, str]]]] = []
-
-            def process(batch, *args, annotation_contexts=None, **kwargs):
-                captured.append(annotation_contexts or [])
-                return [f"译{segment.source}" for segment in batch]
-
-            try:
-                with (
-                    patch.object(orch._translation, "process_batch", side_effect=process),
-                    patch.object(
-                        orch._translation,
-                        "extract_batch_glossary",
-                        return_value={
-                            "inserted": 0,
-                            "conflict": 0,
-                            "unchanged": 0,
-                            "updated": 0,
-                        },
-                    ),
-                    patch.object(
-                        orch._runtime.extractor,
-                        "extract_and_store",
-                        return_value={
-                            "inserted": 0,
-                            "conflict": 0,
-                            "unchanged": 0,
-                            "updated": 0,
-                        },
-                    ),
-                ):
-                    orch._translation.translate_chapter(
-                        0,
-                        store,
-                        glossary,
-                        RollingContext(),
-                        "",
-                        translation_history={},
-                        source_corpus="aabbcc",
-                        annotation_context_registry=registry,
-                    )
-            finally:
-                glossary.close()
-
-            self.assertEqual(
-                captured,
-                [
-                    [
-                        [{"target_key": "notes.xhtml#n2", "source": "Note two"}],
-                        [{"target_key": "notes.xhtml#n3", "source": "Note three"}],
-                    ]
-                ],
-            )
-
     def test_annotation_alignment_merges_continuations_and_persists_offsets(self):
         with tempfile.TemporaryDirectory() as directory:
             cfg = _config(os.path.join(directory, "state"))
@@ -424,7 +172,7 @@ class TestOrchestrator(unittest.TestCase):
             client = FakeClient(handler=handler)
             orch = Orchestrator(cfg, client=client)
 
-            orch._annotations.align_annotations_after_batch(
+            orch._align_annotations_after_batch(
                 0,
                 chapter,
                 0,
@@ -499,11 +247,11 @@ class TestOrchestrator(unittest.TestCase):
             store = RunStore(os.path.join(directory, "state", "book"))
             orch = Orchestrator(cfg, client=FakeClient(handler=handler))
 
-            orch._annotations.align_annotations_after_batch(0, chapter, 0, 1, store)
+            orch._align_annotations_after_batch(0, chapter, 0, 1, store)
             self.assertEqual(requested, [])
 
             chapter.segments[1].target = "乙"
-            orch._annotations.align_annotations_after_batch(0, chapter, 1, 1, store)
+            orch._align_annotations_after_batch(0, chapter, 1, 1, store)
 
             self.assertEqual(len(requested), 1)
             self.assertIn('"immutable_target": "甲乙"', requested[0])
@@ -581,7 +329,7 @@ class TestOrchestrator(unittest.TestCase):
             store = RunStore(os.path.join(directory, "state", "book"))
             orch = Orchestrator(cfg, client=FakeClient(handler=handler))
 
-            orch._annotations.align_annotations_after_batch(0, chapter, 0, 2, store)
+            orch._align_annotations_after_batch(0, chapter, 0, 2, store)
 
             self.assertEqual(requested_units, ["ch0:a", "ch0:b"])
             saved = store.load_chapter(0)
@@ -628,7 +376,7 @@ class TestOrchestrator(unittest.TestCase):
             self.assertEqual(len(m["chapters"]), 2)
             self.assertTrue(all(c["status"] == STATUS_DONE for c in m["chapters"]))
 
-            # 每段都有译文（润色后为 "润{i}"）
+            # 每段都有译文（未启用内联润色 → 直接为翻译输出）
             ch0 = store.load_chapter(0)
             self.assertTrue(all(s.target for s in ch0.text_segments))
 
@@ -649,6 +397,166 @@ class TestOrchestrator(unittest.TestCase):
             ]
             self.assertEqual(len(translate_calls), 0)
 
+    def test_inline_polish_rewrites_batches_when_enabled(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            # 每批译文经 strict 润色：target 为 polisher 输出（"润{i}"）而非翻译输出（"译{i}"）
+            ch0 = store.load_chapter(0)
+            self.assertTrue(all(s.target and s.target.startswith("润") for s in ch0.text_segments))
+            polish_calls = [
+                c for c in client.calls
+                if "潤色编辑" in c["messages"][0]["content"]
+                or "润色编辑" in c["messages"][0]["content"]
+            ]
+            self.assertTrue(polish_calls)
+            translation_requests = [
+                c["messages"][-1]["content"]
+                for c in client.calls
+                if "文学翻译" in c["messages"][0]["content"]
+            ]
+            self.assertGreaterEqual(len(translation_requests), 2)
+            # 下一章上下文必须使用章末润色后的译文，而不是翻译初稿。
+            self.assertIn("润0", translation_requests[1])
+
+    def test_inline_polish_skipped_by_default(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))  # pipeline.polish 默认关
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            ch0 = store.load_chapter(0)
+            self.assertTrue(all(s.target and s.target.startswith("译") for s in ch0.text_segments))
+            polish_calls = [
+                c for c in client.calls
+                if "潤色编辑" in c["messages"][0]["content"]
+                or "润色编辑" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(polish_calls), 0)
+
+    def test_chapter_polish_pass_defers_failed_subbatch_and_continues(self):
+        """章末潤色遍：子批 PolisherError 不降級為成功——記 polish_deferred、
+        該子批保持 False、其餘子批繼續翻 True，異常不洩漏到章級。"""
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            cfg.segment.max_chars_per_batch = 1  # 每段独立子批，便于精确触发单批失败
+            store = RunStore(os.path.join(d, "state", "book"))
+            chapter = Chapter(
+                index=0,
+                title="第一章",
+                segments=[
+                    Segment(index=0, source="FAIL源文甲", target="译文甲", polished=False),
+                    Segment(index=1, source="源文乙", target="译文乙", polished=False),
+                ],
+            )
+
+            class FakePolisher:
+                def rewrite(self, mode, targets, *, sources=None, glossary_terms=None, style=""):
+                    if any("FAIL" in s for s in (sources or [])):
+                        raise PolisherError("polished_mismatch")
+                    return [f"{t}润" for t in targets]
+
+            orch = Orchestrator(cfg, client=FakeClient())
+            orch.polisher = FakePolisher()
+
+            orch._run_chapter_polish_pass(
+                0, store, chapter, chapter.text_segments, [], ""
+            )
+
+            # 失败子批保持 False；成功子批翻 True 且译文被覆写
+            self.assertFalse(chapter.segments[0].polished)
+            self.assertTrue(chapter.segments[1].polished)
+            self.assertEqual(chapter.segments[1].target, "译文乙润")
+            # polish_deferred 事件存在且 reason 正确
+            events = [
+                json.loads(line)
+                for line in Path(store.event_log_path).read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            deferred = [e for e in events if e.get("event") == "polish_deferred"]
+            self.assertEqual(len(deferred), 1)
+            self.assertEqual(deferred[0]["reason"], "polished_mismatch")
+            self.assertEqual(deferred[0]["start_index"], 0)
+            self.assertEqual(deferred[0]["count"], 1)
+
+    def test_translate_without_polish_marks_segments_unpolished(self):
+        """解耦：pipeline.polish=False 時翻譯只產出 polished=False 的譯文。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = False
+            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+            store = orch.run(txt, only_chapter=0)
+
+            chapter = store.load_chapter(0)
+            for s in chapter.text_segments:
+                self.assertTrue(s.target, "译文非空")
+                self.assertFalse(s.polished, "翻譯只產出 polished=False")
+            # chapters JSON 可見：to_dict 含 polished 鍵且為 false
+            for seg in chapter.to_dict()["segments"]:
+                self.assertIn("polished", seg)
+                self.assertIs(seg["polished"], False)
+
+    def test_translate_with_polish_flips_flag_and_persists(self):
+        """pipeline.polish=True 時章末潤色遍成功 → polished=True 且增量落盤。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+            store = orch.run(txt, only_chapter=0)
+
+            chapter = store.load_chapter(0)
+            for s in chapter.text_segments:
+                self.assertTrue(s.target, "译文非空")
+                self.assertTrue(s.polished, "潤色遍成功翻 True")
+            # 增量落盤：重新從磁碟載入仍為 True
+            reloaded = store.load_chapter(0)
+            self.assertTrue(
+                all(s.polished for s in reloaded.text_segments),
+                "polished=True 已落盤",
+            )
+
+    def test_legacy_chapter_without_polished_field_loads_and_skips_polish(self):
+        """舊格式章檔（無 polished 欄位）載入不報錯，潤色遍視為已潤色跳過。"""
+        # 遺留段（polished 缺省 = None）載入不報錯
+        chapter = Chapter.from_dict(
+            {
+                "index": 0,
+                "segments": [{"index": 0, "source": "源文", "target": "译文"}],
+            }
+        )
+        self.assertIsNone(chapter.segments[0].polished)
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state", "book"))
+            orch = Orchestrator(cfg, client=FakeClient())
+            # 潤色遍對 polished is None 的遺留段跳過：不送 LLM、不產生事件
+            orch._run_chapter_polish_pass(
+                0, store, chapter, chapter.text_segments, [], ""
+            )
+            self.assertIsNone(chapter.segments[0].polished)
+            event_path = Path(store.event_log_path)
+            events = [
+                json.loads(line)
+                for line in event_path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ] if event_path.exists() else []
+            self.assertEqual([e for e in events if e.get("event") == "polish_deferred"], [])
+
     def test_resume_after_partial(self):
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
@@ -668,9 +576,7 @@ class TestOrchestrator(unittest.TestCase):
             client2 = FakeClient(handler=routing_handler)
             orch2 = Orchestrator(cfg, client=client2)
             chapter_indices = [chapter["index"] for chapter in m["chapters"]]
-            expected_total, expected_done = orch2._translation.progress_counts(
-                store, chapter_indices
-            )
+            expected_total, expected_done = orch2._progress_counts(store, chapter_indices)
             progress_events: list[tuple[int, int, str]] = []
             store2 = orch2.run(
                 txt,
@@ -678,9 +584,7 @@ class TestOrchestrator(unittest.TestCase):
             )
             m2 = store2.load_manifest()
             self.assertTrue(all(c["status"] == STATUS_DONE for c in m2["chapters"]))
-            chapter_label = TranslationService.chapter_progress_label(
-                store.load_chapter(1).title, 1
-            )
+            chapter_label = Orchestrator._chapter_progress_label(store.load_chapter(1).title, 1)
             first_chapter_progress = next(
                 event for event in progress_events if event[2] == chapter_label
             )
@@ -712,7 +616,6 @@ class TestSegmentLevelResume(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
             cfg.segment.max_chars_per_batch = 8  # 每段≈独立批，便于精确续跑
-            cfg.pipeline.polish = False  # 保留翻译标记，便于断言（与续跑无关）
 
             # 第一次：用 R1 译完第 0 章
             c1 = FakeClient(handler=self._tr_handler("R1"))
@@ -748,7 +651,6 @@ class TestSegmentLevelResume(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
             cfg.segment.max_chars_per_batch = 100_000
-            cfg.pipeline.polish = False
 
             first_client = FakeClient(handler=self._tr_handler("R1"))
             store = Orchestrator(cfg, client=first_client).run(txt, only_chapter=0)
@@ -769,84 +671,6 @@ class TestSegmentLevelResume(unittest.TestCase):
             )
             self.assertTrue((resumed[-1].target or "").startswith("R2"))
 
-    def test_resume_skips_do_not_refresh_term_snapshot_each_batch(self):
-        """续跑纯 skip 不反复刷术语快照；缺 checkpoint 时仍补抽并在真译前刷新。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
-            cfg.pipeline.review = False
-            cfg.pipeline.book_understanding = False
-            cfg.segment.max_chars_per_batch = 8
-
-            store = Orchestrator(cfg, client=FakeClient(handler=self._tr_handler("R1"))).run(
-                txt, only_chapter=0
-            )
-            chapter = store.load_chapter(0)
-            segments = chapter.text_segments
-            self.assertGreater(len(segments), 2)
-            # 中断：末段待补译；首批术语 checkpoint 丢失（events 截断），其余已译批 checkpoint 仍在。
-            segments[-1].target = ""
-            store.save_chapter(chapter)
-            store.set_chapter_status(0, STATUS_PENDING)
-            first_key = store.batch_glossary_key(0, 1)
-            self.assertIn(first_key, store.completed_batch_glossary_keys(0))
-            kept_lines: list[str] = []
-            for line in Path(store.event_log_path).read_text(encoding="utf-8").splitlines():
-                if not line.strip():
-                    continue
-                event = json.loads(line)
-                if (
-                    event.get("event") == "batch_glossary_extracted"
-                    and event.get("chapter") == 0
-                    and event.get("start_index") == 0
-                    and event.get("count") == 1
-                ):
-                    continue
-                kept_lines.append(line)
-            Path(store.event_log_path).write_text("\n".join(kept_lines) + "\n", encoding="utf-8")
-            store._batch_glossary_event_cache = None
-            self.assertNotIn(first_key, store.completed_batch_glossary_keys(0))
-
-            snapshot_calls = {"n": 0}
-            extract_batch_calls = {"n": 0}
-            orch = Orchestrator(cfg, client=FakeClient(handler=self._tr_handler("R2")))
-            real_snapshot = orch._translation.chapter_term_snapshot
-            real_extract = orch._translation.extract_batch_glossary
-
-            def counting_snapshot(glossary, text_segs):
-                snapshot_calls["n"] += 1
-                return real_snapshot(glossary, text_segs)
-
-            def counting_extract(*args, **kwargs):
-                extract_batch_calls["n"] += 1
-                return real_extract(*args, **kwargs)
-
-            with (
-                patch.object(
-                    orch._translation,
-                    "chapter_term_snapshot",
-                    side_effect=counting_snapshot,
-                ),
-                patch.object(
-                    orch._translation,
-                    "extract_batch_glossary",
-                    side_effect=counting_extract,
-                ),
-            ):
-                orch.run(txt, only_chapter=0)
-
-            # skip 首批缺 checkpoint → 补抽 1；真译末批后再抽 1（章末 chapter extract 不经此方法）。
-            self.assertEqual(extract_batch_calls["n"], 2)
-            # 章首 1 + 补抽后首次真译前惰性刷新 1；中间有 checkpoint 的 skip 不刷。
-            self.assertEqual(snapshot_calls["n"], 2)
-            resumed = store.load_chapter(0).text_segments
-            self.assertTrue((resumed[-1].target or "").startswith("R2"))
-            self.assertTrue(
-                all((segment.target or "").startswith("R1") for segment in resumed[:-1])
-            )
-
 
 class TestBookUnderstanding(unittest.TestCase):
     def _translate_user(self, calls) -> str:
@@ -866,7 +690,7 @@ class TestBookUnderstanding(unittest.TestCase):
             client = FakeClient(handler=routing_handler)
             store = Orchestrator(cfg, client=client).run(txt)
 
-            # 逐章梗概落盘到 chapter.meta
+            # 逐章梗概落盘到 chapter.meta.source_digest
             self.assertTrue(store.load_chapter(0).meta.get("source_digest"))
             # 全书概览落盘到 analysis
             self.assertTrue((store.load_analysis() or {}).get("book_synopsis"))
@@ -877,6 +701,92 @@ class TestBookUnderstanding(unittest.TestCase):
             self.assertIn("【本章梗概】", user)
             self.assertIn("全书概览", user)  # fake 概览正文
             self.assertIn("本章梗概", user)  # fake 逐章梗概正文
+
+    def test_chapter_analysis_persists_and_aggregates(self):
+        """逐章证据落盘 chapter.meta，汇总覆写书级 scope 并重 seed 术语库。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+
+            client = FakeClient(handler=routing_handler)
+            store = Orchestrator(cfg, client=client).run(txt)
+
+            # 每章 chapter_analysis 落盘（fake 逐章分析师返回 characters/style_note）
+            manifest = store.load_manifest()
+            for item in manifest["chapters"]:
+                ca = store.load_chapter(item["index"]).meta.get("chapter_analysis")
+                self.assertIsInstance(ca, dict)
+                assert isinstance(ca, dict)
+                self.assertTrue(store.load_chapter(item["index"]).meta.get("source_digest"))
+                self.assertTrue(ca.get("style_note"))
+            # 至少一章有角色证据（准入闸按源文过滤捏造实体，非每章都有）
+            any_chars = any(
+                (store.load_chapter(item["index"]).meta.get("chapter_analysis") or {})
+                .get("characters")
+                for item in manifest["chapters"]
+            )
+            self.assertTrue(any_chars)
+
+            # 汇总覆写书级 scope
+            analysis = store.load_analysis() or {}
+            self.assertTrue(analysis.get("characters"))
+            self.assertTrue(analysis.get("style_notes"))
+
+            # 术语库重 seed 且 first_chapter 为真实最早出现章（非 0）
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                term = glossary.get_term("綾小路")
+                self.assertIsNotNone(term)
+                if term is not None:
+                    self.assertIsNotNone(term.first_chapter)
+                    self.assertEqual(term.status, "ok")  # FINAL，非 provisional
+            finally:
+                glossary.close()
+
+    def test_resume_skips_chapter_analysis(self):
+        """续跑：已分析章节不再产生逐章分析调用（幂等）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+
+            c2 = FakeClient(handler=routing_handler)
+            Orchestrator(cfg, client=c2).run(txt)
+            chapter_analysis_calls = [
+                c
+                for c in c2.calls
+                if "逐章分析师" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(chapter_analysis_calls), 0)
+
+    def test_resume_skips_failed_chapter_analysis(self):
+        """失败回退的空证据落盘后，续跑不得再次消费 LLM。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+
+            def failed_chapter_analysis(messages, tier, json_mode):
+                if "逐章分析师" in messages[0]["content"]:
+                    raise RuntimeError("temporary chapter analysis failure")
+                return routing_handler(messages, tier, json_mode)
+
+            store = Orchestrator(cfg, client=FakeClient(handler=failed_chapter_analysis)).run(txt)
+            self.assertTrue(
+                all(
+                    "chapter_analysis" in store.load_chapter(item["index"]).meta
+                    for item in store.load_manifest()["chapters"]
+                )
+            )
+
+            resumed = FakeClient(handler=failed_chapter_analysis)
+            Orchestrator(cfg, client=resumed).run(txt)
+            self.assertEqual(
+                sum("逐章分析师" in call["messages"][0]["content"] for call in resumed.calls),
+                0,
+            )
 
     def test_prepare_for_translation_builds_understanding_without_targets(self):
         """准备模式落盘分析、初始术语和全书概览，但不翻译正文。"""
@@ -964,6 +874,148 @@ class TestBookUnderstanding(unittest.TestCase):
                 or "概览员" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(prepass), 0)
+
+    def test_map_excludes_real_meta_chapters(self):
+        """P0#1 验收（real data）：真实 state-book 章节 ch0/ch1 为元文本（<1000 字）、
+        ch2/ch3 为叙事；_map_chapter_evidence 必须跳过元文本章、分析叙事章。
+
+        用真实章源文 + fake LLM，不触发真实 API。
+        """
+        state_root = os.path.normpath(
+            os.path.join(os.path.dirname(__file__), "..", "state")
+        )
+        # 真实 state-book fixture（gitignored，本地存在才跑）；原 _上 卷已更名/重建为 _All。
+        cand = None
+        if os.path.isdir(state_root):
+            for d in os.listdir(state_root):
+                if "ハーレム" in d and os.path.isfile(
+                    os.path.join(state_root, d, "chapters", "ch0.json")
+                ):
+                    cand = d
+                    break
+        if cand is None:
+            self.skipTest("需要本地 state/ 中ハーレム real fixture（gitignored）")
+        base = os.path.join(state_root, cand, "chapters")
+        loaded: dict = {}
+        for i in (0, 1, 2, 3):
+            with open(os.path.join(base, f"ch{i}.json"), encoding="utf-8") as f:
+                loaded[i] = Chapter.from_dict(json.load(f))
+            # 从干净状态验证排除逻辑：清空既有分析、预填 source_digest 跳过 digest。
+            loaded[i].meta.pop("chapter_analysis", None)
+            loaded[i].meta["source_digest"] = "prefilled"
+        chapters = [{"index": i} for i in range(4)]
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            store = RunStore(state_dir)
+            orch = Orchestrator(
+                _config(state_dir), client=FakeClient(handler=routing_handler)
+            )
+            orch._map_chapter_evidence(loaded, chapters, store)
+        # 元文本章（ch0/ch1）必须被排除
+        self.assertIsNone(
+            loaded[0].meta.get("chapter_analysis"), "ch0 元文本章不应被分析"
+        )
+        self.assertIsNone(
+            loaded[1].meta.get("chapter_analysis"), "ch1 元文本章不应被分析"
+        )
+        # 叙事章（ch2/ch3）必须被分析
+        self.assertIsNotNone(
+            loaded[2].meta.get("chapter_analysis"), "ch2 叙事章应被分析"
+        )
+        self.assertIsNotNone(
+            loaded[3].meta.get("chapter_analysis"), "ch3 叙事章应被分析"
+        )
+
+
+class TestReduceChapterEvidence(unittest.TestCase):
+    """纯 Python 逐章证据归并：去重、first_chapter、风格偏差聚合、空证据不崩。"""
+
+    def _chapter(self, ca: dict | None) -> Chapter:
+        return Chapter(
+            index=0,
+            title="",
+            source="",
+            segments=[],
+            meta={"chapter_analysis": ca} if ca is not None else {},
+        )
+
+    def test_dedup_and_first_chapter(self):
+        """同名角色/术语合并：first_chapter 取最早出现章，note 取较长者，gender 非空优先。"""
+        chapters = [
+            {"index": 0},
+            {"index": 1},
+            {"index": 2},
+        ]
+        loaded = {
+            0: self._chapter(
+                {
+                    "characters": [
+                        {"source": "綾小路", "target": "绫小路", "gender": "男", "note": "主角"}
+                    ],
+                    "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+                    "style_note": "节奏快",
+                }
+            ),
+            1: self._chapter(
+                {
+                    "characters": [
+                        {"source": "綾小路", "target": "绫小路", "note": "主角，冷静"}  # 更长 note
+                    ],
+                    "style_note": "节奏快",  # 重复，应去重
+                }
+            ),
+            2: self._chapter(
+                {
+                    "characters": [
+                        {"source": "堀北", "target": "堀北", "gender": "女"}
+                    ],
+                    "style_note": "视角切换",
+                }
+            ),
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        chars = {c["source"]: c for c in book_scope["characters"]}
+        self.assertEqual(set(chars), {"綾小路", "堀北"})
+        # first_chapter 取最早出现章
+        self.assertEqual(chars["綾小路"]["first_chapter"], 0)
+        self.assertEqual(chars["堀北"]["first_chapter"], 2)
+        # note 取较长者
+        self.assertEqual(chars["綾小路"]["note"], "主角，冷静")
+        # gender 非空优先（chapter 1 无 gender，保留 chapter 0 的 男）
+        self.assertEqual(chars["綾小路"]["gender"], "男")
+        # style_notes 去重
+        self.assertEqual(book_scope["style_notes"], ["节奏快", "视角切换"])
+        # terms 合并
+        self.assertEqual({t["source"] for t in book_scope["terms"]}, {"魔法"})
+
+    def test_empty_evidence_no_crash(self):
+        """无任何 chapter_analysis / 空章：返回空结构，不崩。"""
+        chapters = [{"index": 0}, {"index": 1}]
+        loaded = {
+            0: self._chapter(None),  # 无 chapter_analysis
+            1: self._chapter({}),  # 空 dict
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        self.assertEqual(
+            book_scope, {"characters": [], "terms": [], "style_notes": []}
+        )
+
+    def test_blank_source_and_note_skipped(self):
+        """source 空白 / style_note 空串的条目被跳过。"""
+        chapters = [{"index": 0}]
+        loaded = {
+            0: self._chapter(
+                {
+                    "characters": [{"source": "  ", "target": "x"}],
+                    "terms": [{"source": "魔法", "target": "魔法"}],
+                    "style_note": "   ",
+                }
+            )
+        }
+        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
+        self.assertEqual(book_scope["characters"], [])
+        self.assertEqual([t["source"] for t in book_scope["terms"]], ["魔法"])
+        self.assertEqual(book_scope["style_notes"], [])
 
 
 class TestRunSteps(unittest.TestCase):
@@ -1128,8 +1180,6 @@ class TestReviewReporting(unittest.TestCase):
                     "result.json",
                     "rounds",
                     "usage.json",
-                    "chunks",
-                    "checkpoint.json",
                 },
             )
 
@@ -1286,8 +1336,8 @@ class TestReviewReporting(unittest.TestCase):
             with self.assertRaisesRegex(ReviewOutputError, "invalid_issue_index"):
                 orch.run_review(txt)
 
-    def test_review_skips_when_already_completed_with_same_content(self):
-        """已完成且内容指纹一致的 Review 自动跳过，复用结果。"""
+    def test_review_always_reruns_and_creates_a_new_review_directory(self):
+        """每次执行都是一轮独立全书 Review。"""
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
@@ -1298,158 +1348,15 @@ class TestReviewReporting(unittest.TestCase):
 
             first = orch.run_review(txt)
             first_count = sum("译文审校" in call["messages"][0]["content"] for call in client.calls)
-            self.assertGreater(first_count, 0)
+            manifest = orch.prepare(txt).load_manifest()
+            self.assertTrue(all("review_status" not in chapter for chapter in manifest["chapters"]))
 
             second = orch.run_review(txt)
             second_count = sum(
                 "译文审校" in call["messages"][0]["content"] for call in client.calls
             )
-            # 内容未变 → 跳过，不产生新 LLM 调用
-            self.assertEqual(second_count, first_count)
-            # 复用同一结果
-            self.assertEqual(first["review_dir"], second["review_dir"])
-
-    def test_review_reruns_when_review_config_changed(self):
-        """内容未变但审校配置变化时不得复用旧结果，必须重审。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            cfg = _config(os.path.join(d, "state"))
-            client = FakeClient(handler=routing_handler)
-            orch = Orchestrator(cfg, client=client)
-            orch.run(txt)
-
-            first = orch.run_review(txt)
-            first_count = sum("译文审校" in call["messages"][0]["content"] for call in client.calls)
-
-            cfg.pipeline.review_agent_max_evidence_rounds = 1  # 配置变化
-            orch2 = Orchestrator(cfg, client=client)
-            second = orch2.run_review(txt)
-            second_count = sum(
-                "译文审校" in call["messages"][0]["content"] for call in client.calls
-            )
-            self.assertGreater(second_count, first_count)  # 重新审校
+            self.assertEqual(second_count, first_count * 2)
             self.assertNotEqual(first["review_dir"], second["review_dir"])
-
-    def test_review_running_resume_rejects_config_change(self):
-        """running 续跑在审校配置变化时不得复用旧目录，应新开 Review。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            cfg = _config(os.path.join(d, "state"))
-            client = FakeClient(handler=routing_handler)
-            orch = Orchestrator(cfg, client=client)
-            orch.run(txt)
-
-            first = orch.run_review(txt)
-            review_dir = first["review_dir"]
-            result_path = os.path.join(review_dir, "result.json")
-            with open(result_path, encoding="utf-8") as f:
-                state = json.load(f)
-            state["status"] = "running"
-            with open(result_path, "w", encoding="utf-8") as f:
-                json.dump(state, f, ensure_ascii=False, indent=2)
-            checkpoint = os.path.join(review_dir, "checkpoint.json")
-            if os.path.isfile(checkpoint):
-                os.remove(checkpoint)
-
-            cfg.pipeline.review_agent_max_evidence_rounds = 1
-            orch2 = Orchestrator(cfg, client=client)
-            second = orch2.run_review(txt)
-            self.assertNotEqual(first["review_dir"], second["review_dir"])
-
-    def test_try_cached_subchunks_partial_hit_does_not_record(self):
-        """半边子块命中不得提前写入 initial 快照，避免父块重跑重复计数。"""
-        from trans_novel.review.run_store import ReviewRunStore
-
-        with tempfile.TemporaryDirectory() as d:
-            debug = ReviewRunStore(d)
-            debug.start(
-                reviewed_content_digest="digest",
-                metadata={"config": {}, "glossary_fingerprint": "g"},
-            )
-            # 仅缓存左半：base0-n2；父块 base0-n4 与右半缺失
-            debug.mark_chunk_done(
-                "r1-ch0-base0-n2",
-                {
-                    "issues": [{"index": 0, "type": "mistranslation"}],
-                    "initial_issues": [{"index": 0, "type": "mistranslation"}],
-                    "dismissed": [],
-                },
-            )
-            pieces = [object(), object(), object(), object()]
-            with debug.round_scope(1):
-                missed = ReviewService._try_cached_subchunks(0, pieces, debug, "r1-", 0)
-            self.assertIsNone(missed)
-            initial, dismissed = debug.result_snapshots(1)
-            self.assertEqual(initial, [])
-            self.assertEqual(dismissed, [])
-
-            debug.mark_chunk_done(
-                "r1-ch0-base2-n2",
-                {
-                    "issues": [{"index": 0, "type": "missing"}],
-                    "initial_issues": [{"index": 0, "type": "missing"}],
-                    "dismissed": [],
-                },
-            )
-            with debug.round_scope(1):
-                hit = ReviewService._try_cached_subchunks(0, pieces, debug, "r1-", 0)
-            self.assertIsNotNone(hit)
-            assert hit is not None
-            self.assertEqual(len(hit), 2)
-            initial, _dismissed = debug.result_snapshots(1)
-            self.assertEqual(len(initial), 2)
-
-    def test_review_resume_reuses_initial_and_agent_traces(self):
-        """删掉一个 chunk 缓存后续跑：初筛 + agent loop 都走 trace 复用，零调用。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            cfg = _config(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=self._handler()))
-            orch.run(txt)
-            result = orch.run_review(txt)
-
-            # 模拟中断：把已完成 Review 的状态改回 running，并删掉轮级检查点
-            # （真实中断在扫描中途时无 checkpoint，重跑会从 round 1 重新扫描）
-            review_dir = result["review_dir"]
-            result_path = os.path.join(review_dir, "result.json")
-            with open(result_path, encoding="utf-8") as f:
-                state = json.load(f)
-            state["status"] = "running"
-            with open(result_path, "w", encoding="utf-8") as f:
-                json.dump(state, f, ensure_ascii=False, indent=2)
-            checkpoint = os.path.join(review_dir, "checkpoint.json")
-            if os.path.isfile(checkpoint):
-                os.remove(checkpoint)
-
-            # 删除第一个 chunk 缓存，保留其 initial/agent trace
-            chunks_dir = os.path.join(review_dir, "chunks")
-            chunk_files = sorted(os.listdir(chunks_dir))
-            self.assertTrue(chunk_files)
-            removed = os.path.join(chunks_dir, chunk_files[0])
-            removed_bytes = Path(removed).read_bytes()
-            os.remove(removed)
-
-            meter = MeteredFakeClient(handler=self._handler())
-            orch2 = Orchestrator(cfg, client=meter)
-            orch2.run_review(txt)
-
-            reused_stages = [
-                call["stage"]
-                for call in meter.calls
-                if call["stage"] in ("Reviewer", "ReviewAgent")
-            ]
-            self.assertEqual(reused_stages, [])
-            self.assertTrue(os.path.isfile(removed))  # chunk 重新落盘
-            # 复用路径输出与首次运行逐字节一致
-            self.assertEqual(Path(removed).read_bytes(), removed_bytes)
-            # 续跑事件流：agent trace 复用应留痕（本测试中 agent 走 finished 短路，
-            # 不发 review_agent_resumed；仅确认事件日志可正常读取）
-            with open(os.path.join(review_dir, "events.jsonl"), encoding="utf-8") as f:
-                events = [json.loads(line) for line in f if line.strip()]
-            self.assertTrue(any(e["event"] == "review_leaf_finished" for e in events))
 
     def test_review_rejects_incomplete_book(self):
         """独立最终审校要求全书所有章节均已翻译完成。"""
@@ -1476,7 +1383,7 @@ class TestReviewReporting(unittest.TestCase):
             orch = Orchestrator(cfg, client=client)
 
             with (
-                patch("trans_novel.pipeline.preparation.load_document") as loader,
+                patch("trans_novel.pipeline.orchestrator.load_document") as loader,
                 self.assertRaisesRegex(ValueError, "尚无翻译进度"),
             ):
                 orch.run_review(pdf)
@@ -1498,6 +1405,43 @@ class TestReviewReporting(unittest.TestCase):
 
             self.assertEqual(client.calls, [])
             self.assertFalse(os.path.exists(cfg.state_dir))
+
+    def test_review_filters_glossary_per_chunk(self):
+        """审校只注入本 chunk 源文命中的词条，不送全量术语表。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.review_agent_loop = False
+            store = Orchestrator(
+                cfg,
+                client=FakeClient(handler=routing_handler),
+            ).run(txt)
+
+            # 库里追加一条任何章节源文都不含的术语：全量注入时代它必然出现
+            # 在每个审校请求里；按 chunk 裁剪后必须消失。
+            from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+            g = GlossaryStore(store.glossary_path)
+            g.upsert_term(
+                GlossaryTerm(source="存在しない術語", target="不存在的术语", type="术语")
+            )
+            g.close()
+
+            client = MeteredFakeClient(handler=routing_handler)
+            Orchestrator(cfg, client=client).run_review(txt)
+
+            review_calls = [
+                call for call in client.calls if "译文审校" in call["messages"][0]["content"]
+            ]
+            self.assertTrue(review_calls)
+            for call in review_calls:
+                user = call["messages"][-1]["content"]
+                self.assertNotIn("存在しない術語", user)
+            # 命中样本源文的词条（堀北）仍应出现在至少一个请求中。
+            self.assertTrue(
+                any("堀北" in call["messages"][-1]["content"] for call in review_calls)
+            )
 
     def test_reviewer_failure_keeps_body_and_writes_failed_review_result(self):
         """服务故障不污染正文，但必须记录失败结果、事件和用量。"""
@@ -1537,7 +1481,7 @@ class TestReviewReporting(unittest.TestCase):
                 receipt = json.load(file)
             self.assertEqual(receipt["status"], "failed")
             self.assertEqual(receipt["termination"], "error")
-            self.assertEqual(receipt["error"]["type"], "RuntimeError")
+            self.assertEqual(receipt["error"]["error_type"], "RuntimeError")
             with open(
                 os.path.join(store.reviews_dir, runs[-1], "usage.json"),
                 encoding="utf-8",
@@ -1667,9 +1611,9 @@ class TestReviewReporting(unittest.TestCase):
                 }
 
             with (
-                patch.object(orch._review, "review_chapter", side_effect=fake_review),
+                patch.object(orch, "_review_chapter", side_effect=fake_review),
                 patch(
-                    "trans_novel.pipeline.review_workflow.ReviewConflictArbiter.arbitrate",
+                    "trans_novel.pipeline.orchestrator.ReviewConflictArbiter.arbitrate",
                     new=fake_arbitrate,
                 ),
             ):
@@ -2412,7 +2356,7 @@ class TestReviewReporting(unittest.TestCase):
                     }
                 ]
 
-            with patch.object(orch._review, "review_chapter", side_effect=fake_review):
+            with patch.object(orch, "_review_chapter", side_effect=fake_review):
                 result = orch.run_review(txt)
 
             review_dir = Path(result["review_dir"])
@@ -2495,6 +2439,80 @@ class TestReviewReporting(unittest.TestCase):
 
 
 class TestStyleAnalysis(unittest.TestCase):
+    def _long_doc(self, d):
+        from trans_novel.ingest.segmenter import load_document
+
+        txt = os.path.join(d, "long.txt")
+        chapters = []
+        for i in range(3):
+            # 段落勿以「第N章」开头，避免被 TXT reader 的章标题启发式误判
+            body = "\n\n".join(f"章{i}の段落{j}です。" + "あ" * 60 for j in range(8))
+            chapters.append(f"# 第{i}章\n\n{body}")
+        with open(txt, "w", encoding="utf-8") as f:
+            f.write("\n\n".join(chapters))
+        return load_document(txt, "ja", "zh")
+
+    def test_sample_text_multipoint(self):
+        """labeled=True 多点采样带三个标注；labeled=False 为纯源文单段。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            labeled = Orchestrator._sample_text(doc)
+            for tag in ("【开头样章】", "【中部样章】", "【结尾样章】"):
+                self.assertIn(tag, labeled)
+            plain = Orchestrator._sample_text(doc, labeled=False)
+            self.assertNotIn("样章】", plain)
+            self.assertIn("章0の段落0です", plain)
+
+    def test_sample_text_short_book_dedup(self):
+        """单章书：三个采样点重合，只取一次、不重复。"""
+        with tempfile.TemporaryDirectory() as d:
+            from trans_novel.ingest.segmenter import load_document
+
+            txt = os.path.join(d, "short.txt")
+            with open(txt, "w", encoding="utf-8") as f:
+                f.write("# 唯一章\n\n" + "长段落。" + "あ" * 300)
+            doc = load_document(txt, "ja", "zh")
+            sample = Orchestrator._sample_text(doc)
+            self.assertEqual(sample.count("【开头样章】"), 1)
+            self.assertNotIn("【中部样章】", sample)
+            self.assertNotIn("【结尾样章】", sample)
+
+    def test_sample_text_prefers_source_annotated(self):
+        """F2：样章优先用 source_annotated（内联标注），回退原始 source。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            # 给首章首段注入内联标注，其余保持 None
+            first_seg = doc.chapters[0].text_segments[0]
+            first_seg.source_annotated = '<X-NER type="PERSON">章0の段落0</X-NER>です。' + "あ" * 60
+            sample = Orchestrator._sample_text(doc)
+            self.assertIn('<X-NER type="PERSON">章0の段落0</X-NER>', sample)
+            # 未修正段仍是原始 source（无标签）
+            self.assertIn("章0の段落1です", sample)
+            self.assertNotIn("<X-NER", "章0の段落1です")
+
+    def test_sample_text_unlabeled_uses_pure_source(self):
+        """P2-1：labeled=False（语言检测）必须用纯 source，禁止混入标注标签。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            first_seg = doc.chapters[0].text_segments[0]
+            # 注入内联标注，验证 labeled=False 不泄漏。
+            first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
+            plain = Orchestrator._sample_text(doc, labeled=False)
+            self.assertNotIn("<X-NER", plain)
+            self.assertNotIn("<PERSON", plain)
+            # 输出等于纯 source 拼接（无标签）。
+            self.assertIn("章0の段落0です。", plain)
+            self.assertIn("章0の段落1です", plain)
+
+    def test_sample_text_labeled_prefers_annotated(self):
+        """P2-1：labeled=True 仍优先 source_annotated（含标注标签）。"""
+        with tempfile.TemporaryDirectory() as d:
+            doc = self._long_doc(d)
+            first_seg = doc.chapters[0].text_segments[0]
+            first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
+            sample = Orchestrator._sample_text(doc, labeled=True)
+            self.assertIn('<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>', sample)
+
     def test_style_brief_new_fields(self):
         """style_brief 渲染新风格维度；旧 analysis（缺新字段）不报错不输出。"""
         from trans_novel.agents.analyzer import Analyzer
@@ -2519,6 +2537,62 @@ class TestStyleAnalysis(unittest.TestCase):
         old = ana.style_brief({"genre": "校园", "tone": "冷峻"})
         self.assertIn("体裁：校园", old)
         self.assertNotIn("句式节奏", old)
+
+    def test_style_brief_content_rating(self):
+        """style_brief 在 genre 块后注入内容分级；缺字段时不产生空行。"""
+        from trans_novel.agents.analyzer import Analyzer
+        from trans_novel.llm.providers.fake import FakeClient as FC
+
+        cfg = _config("state")
+        ana = Analyzer(FC(), cfg)
+        # 含 content_rating：应紧随体裁行，位于既有风格字段之前
+        brief = ana.style_brief(
+            {"genre": "校园", "content_rating": "R-18（性描写）", "tone": "轻快"}
+        )
+        self.assertIn("內容分級：R-18（性描写）", brief)
+        self.assertLess(
+            brief.index("体裁：校园"), brief.index("內容分級：R-18（性描写）")
+        )
+        self.assertLess(
+            brief.index("內容分級：R-18（性描写）"), brief.index("语气文体：轻快")
+        )
+        # 缺 content_rating：不出现分级行，也不产生残留的空行
+        absent = ana.style_brief({"genre": "校园"})
+        self.assertNotIn("內容分級", absent)
+        self.assertNotIn("\n\n\n", absent)
+
+    def test_translate_titles_injects_style_and_adjacent_digests(self):
+        """标题翻译按标题所属章注入风格及 N-1/N/N+1 源文梗概。"""
+        with tempfile.TemporaryDirectory() as directory:
+            txt = os.path.join(directory, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(directory, "state"))
+            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).prepare(txt)
+            store.save_analysis({"genre": "校园", "content_rating": "R-18"})
+            for index, digest in enumerate(("第零章梗概", "第一章梗概")):
+                chapter = store.load_chapter(index)
+                chapter.meta["source_digest"] = digest
+                store.save_chapter(chapter)
+
+            title_users: list[str] = []
+
+            def title_handler(messages, tier, json_mode):
+                if "标题翻译" in messages[0]["content"]:
+                    title_users.append(messages[-1]["content"])
+                    return json.dumps({"titles": ["标题零", "标题一"]}, ensure_ascii=False)
+                return routing_handler(messages, tier, json_mode)
+
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                Orchestrator(cfg, client=FakeClient(handler=title_handler))._translate_titles(store, glossary)
+            finally:
+                glossary.close()
+
+            self.assertEqual(len(title_users), 1)
+            user = title_users[0]
+            self.assertIn("內容分級：R-18", user)
+            self.assertIn("[0] 第0章：第零章梗概\n第1章：第一章梗概", user)
+            self.assertIn("[1] 第0章：第零章梗概\n第1章：第一章梗概", user)
 
 
 class TestGlossaryScope(unittest.TestCase):
@@ -2608,8 +2682,8 @@ class TestGlossaryScope(unittest.TestCase):
                     "# 第一章\n\n「夏帆ちゃん」と母親が言った。\n\n夏帆ちゃんは窓の外を見た。\n"
                 )
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
             cfg.pipeline.review = False
+            cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
             cfg.segment.max_chars_per_batch = 10
 
@@ -2630,8 +2704,8 @@ class TestGlossaryScope(unittest.TestCase):
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
             cfg.pipeline.review = False
+            cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
             cfg.segment.max_chars_per_batch = 8
 
@@ -2719,7 +2793,7 @@ class TestGlossaryScope(unittest.TestCase):
                     "# 第二章\n\n後半で夏帆ちゃんが再び現れた。\n"
                 )
             cfg = _config(os.path.join(d, "state"))
-            cfg.pipeline.polish = False
+            cfg.pipeline.consistency_qa = False
             cfg.pipeline.book_understanding = False
             cfg.segment.max_chars_per_batch = 200
 
@@ -2735,6 +2809,8 @@ class TestTierRouting(unittest.TestCase):
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.backtranslate_sample = 1.0  # 强制触发回译
+
             client = FakeClient(handler=routing_handler)
             orch = Orchestrator(cfg, client=client)
             orch.run(txt)
@@ -2743,8 +2819,10 @@ class TestTierRouting(unittest.TestCase):
             expect = {
                 "章节梗概员": "fast",
                 "全书概览员": "fast",
-                "术语与称呼抽取器": "fast",
+                "术语与称呼抽取器": "cheap",
+                "回译译者": "fast",
                 "译文审校": "cheap",
+                "保真度": "cheap",
                 "文学翻译": "strong",
             }
             seen = set()
@@ -2761,11 +2839,28 @@ class TestTierRouting(unittest.TestCase):
             self.assertEqual(seen, set(expect), "各类调用都应出现")
 
 
+class TestLangNormalize(unittest.TestCase):
+    def test_normalize_lang(self):
+        self.assertEqual(_normalize_lang("Japanese"), "ja")
+        self.assertEqual(_normalize_lang("日语"), "ja")
+        self.assertEqual(_normalize_lang("RU"), "ru")
+        self.assertEqual(_normalize_lang("russian"), "ru")
+        self.assertEqual(_normalize_lang("fr"), "fr")
+        self.assertEqual(_normalize_lang("unknown"), "")
+        self.assertEqual(_normalize_lang(""), "")
+
+
 class TestProgressLabels(unittest.TestCase):
     def test_progress_label_prefers_real_title(self):
-        self.assertEqual(TranslationService.chapter_progress_label("引言", 0), "引言")
-        self.assertEqual(TranslationService.chapter_progress_label("第一章", 1), "第一章")
-        self.assertEqual(TranslationService.chapter_progress_label("", 1), "章节 2")
+        self.assertEqual(Orchestrator._chapter_progress_label("引言", 0), "引言")
+        self.assertEqual(Orchestrator._chapter_progress_label("第一章", 1), "第一章")
+        self.assertEqual(Orchestrator._chapter_progress_label("", 1), "章节 2")
+
+    def test_consistency_label_prefers_real_title(self):
+        from trans_novel.agents.consistency import ConsistencyChecker
+
+        self.assertEqual(ConsistencyChecker._chapter_label("第一章", 1), "第一章")
+        self.assertEqual(ConsistencyChecker._chapter_label("", 1), "章节 2")
 
     def test_progress_covers_preparation_and_output_stages(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2777,7 +2872,7 @@ class TestProgressLabels(unittest.TestCase):
 
             orch.run_steps(
                 txt,
-                {"translate", "report", "assemble"},
+                {"translate", "qa", "report", "assemble"},
                 progress=lambda done, total, label: events.append((done, total, label)),
             )
 
@@ -2785,10 +2880,11 @@ class TestProgressLabels(unittest.TestCase):
             expected = [
                 "解析文档…",
                 "分析全书风格…",
-                "预扫章节梗概",
+                "预扫章节证据",
                 "生成全书概览…",
                 "翻译章节标题…",
                 "翻译完成",
+                "一致性 QA…",
                 "生成报告…",
                 "回填译文…",
             ]
@@ -2797,39 +2893,118 @@ class TestProgressLabels(unittest.TestCase):
             self.assertIn((0, 0, "生成全书概览…"), events)
 
 
-class TestLocateExistingStore(unittest.TestCase):
-    def test_epub_locate_uses_peek_title_without_load_document(self):
-        """EPUB 定位既有 state 只读 OPF 书名，不得再全本 load_document（避免双重 annotate）。"""
-        with tempfile.TemporaryDirectory() as directory:
-            epub = os.path.join(directory, "sample.epub")
-            write_sample_epub(epub)
-            digest = source_sha256(epub)
-            # write_sample_epub OPF 书名「サンプル小説」；与 prepare 使用同一 slug 规则
-            store = RunStore(
-                os.path.join(directory, "state", slugify("サンプル小説")),
-            )
-            store.save_manifest(
-                {
-                    "title": "サンプル小説",
-                    "fmt": "epub",
-                    "source_path": epub,
-                    "source_sha256": digest,
-                    "source_lang": "ja",
-                    "target_lang": "zh",
-                    "chapters": [],
-                }
-            )
-            cfg = _config(os.path.join(directory, "state"))
-            orch = Orchestrator(cfg, client=FakeClient())
+class TestLoadLexicalEvidenceCsv(unittest.TestCase):
+    """TDD：_load_lexical_evidence 改吃 ner_candidates.csv（机制 B 直取）。
 
-            with patch(
-                "trans_novel.pipeline.preparation.load_document",
-                side_effect=AssertionError("locate 不应调用 load_document"),
-            ):
-                located = orch._preparation.locate_existing(epub)
+    主上裁示：csv 直接当 reviewed 实体源；manual dict 保留给 apply-nlp/HanLP。
+    """
 
-            self.assertEqual(located.run_dir, store.run_dir)
-            self.assertTrue(located.exists())
+    def _build(self, d, *, csv_rows=None, ner_scope="all"):
+        from trans_novel.ingest.models import Chapter, Segment
+        from trans_novel.nlp.runner import analyzer_id_for
+        from trans_novel.pipeline.runstore import RunStore, source_chapter_digest
+
+        cfg = _config(os.path.join(d, "state"))
+        cfg.pipeline.ner_scope = ner_scope
+        orch = Orchestrator(cfg)
+        store = RunStore(os.path.join(d, "state", "book"), create=True)
+        chapter = Chapter(
+            index=0,
+            title="c1",
+            segments=[
+                Segment(index=0, source="羽根田さんが来た。"),
+                Segment(index=1, source="秀一くんがいた。"),
+            ],
+        )
+        store.save_chapter(chapter)
+        source_digest = source_chapter_digest(chapter)
+        aid = analyzer_id_for(cfg.source_lang, cfg.nlp, dict_identity="")
+        sidecar = {
+            "source_digest": source_digest,
+            "analyzer_id": aid,
+            "lexical_evidence": {
+                "entities": [
+                    {"surface": "羽根田", "label": "PERSON", "occurrence_count": 2},
+                ],
+                "nouns": [
+                    {"surface": "おっぱい", "occurrence_count": 3},
+                ],
+            },
+        }
+        store.save_nlp_chapter(0, sidecar)
+        if csv_rows is not None:
+            import csv as _csv
+
+            path = os.path.join(store.run_dir, "ner_candidates.csv")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                w = _csv.DictWriter(
+                    f,
+                    fieldnames=["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"],
+                )
+                w.writeheader()
+                for r in csv_rows:
+                    w.writerow(r)
+        return orch, store, chapter
+
+    def test_csv_drives_entities_all_scope(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                csv_rows=[
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                    {"chapter": 0, "segment": 1, "occurrence": 1, "surface": "秀一", "label": "PERSON", "reviewed": False, "extra": ""},
+                ],
+            )
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertIsNotNone(out)
+            rev = {e["surface"] for e in out["entities_reviewed"]}
+            self.assertEqual(rev, {"羽根田"})
+            norev = {e["surface"] for e in out["entities_noreview"]}
+            self.assertEqual(norev, {"秀一"})
+            # nouns 仍从 lexical_evidence 流；reviewed 判定 = surface ∈ csv reviewed 集合
+            # （おっぱい 不在 csv reviewed 集合 → nouns_noreview）
+            self.assertEqual({n["surface"] for n in out["nouns_reviewed"]}, set())
+            self.assertEqual({n["surface"] for n in out["nouns_noreview"]}, {"おっぱい"})
+
+    def test_missing_csv_entities_empty_nouns_flow(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(d, csv_rows=None)
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual(out["entities_reviewed"], [])
+            self.assertEqual(out["entities_noreview"], [])
+            # 退化不杀名词：名詞仍流（csv 空 → 全 noreview 通道）
+            self.assertEqual({n["surface"] for n in out["nouns_reviewed"]}, set())
+            self.assertEqual({n["surface"] for n in out["nouns_noreview"]}, {"おっぱい"})
+
+    def test_chapter_scope_filters_current_chapter(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                ner_scope="chapter",
+                csv_rows=[
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                    {"chapter": 1, "segment": 0, "occurrence": 1, "surface": "美佳", "label": "PERSON", "reviewed": True, "extra": ""},
+                ],
+            )
+            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
+            self.assertNotIn("美佳", {e["surface"] for e in out["entities_reviewed"]})
+
+    def test_chapter_scope_stale_surface_skipped_with_warning(self):
+        with tempfile.TemporaryDirectory() as d:
+            orch, store, chapter = self._build(
+                d,
+                ner_scope="chapter",
+                csv_rows=[
+                    # 不存在词：不在章节源文 → 跳过 + warning
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "不存在词XYZ", "label": "PERSON", "reviewed": True, "extra": ""},
+                    {"chapter": 0, "segment": 0, "occurrence": 1, "surface": "羽根田", "label": "PERSON:FEMALE", "reviewed": True, "extra": ""},
+                ],
+            )
+            with self.assertLogs(level="WARNING") as cm:
+                out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
+            self.assertTrue(any("不存在词XYZ" in m for m in cm.output))
 
 
 if __name__ == "__main__":

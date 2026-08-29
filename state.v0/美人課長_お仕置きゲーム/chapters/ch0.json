@@ -1,0 +1,33 @@
+{
+  "index": 0,
+  "title": "コンテンツ1",
+  "segments": [
+    {
+      "index": 0,
+      "source": "美人課長 お仕置きゲーム",
+      "kind": "text",
+      "target": "美人課長 懲罰遊戲",
+      "anchor": "tn1_0",
+      "resource_href": "item/xhtml/p-002.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "河北レイナ",
+      "kind": "text",
+      "target": "河北玲奈",
+      "anchor": "tn1_1",
+      "resource_href": "item/xhtml/p-002.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-002.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "spine-fallback",
+    "source_digest": "本章以“惩罚游戏”为线索，聚焦美人课长与下属的职场互动。课长以严厉形象主导规则，员工因工作失误接受趣味惩罚。游戏推进中，课长冷峻外表下的细腻与包容逐渐显露，一次惩罚意外化解过往隔阂，促成上下级间的情感升温与地位微妙反转。本章通过轻快节奏展现团队氛围的转变，为后续人际关系发展奠定基础。",
+    "backtranslation_issues": []
+  }
+}

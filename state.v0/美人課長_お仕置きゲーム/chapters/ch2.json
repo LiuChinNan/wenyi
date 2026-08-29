@@ -1,0 +1,2899 @@
+{
+  "index": 2,
+  "title": "コンテンツ1",
+  "segments": [
+    {
+      "index": 0,
+      "source": "１　オフィスで『残業奉仕』と『下着置きゲーム』",
+      "kind": "text",
+      "target": "１ 在辦公室的“加班侍奉”與“內衣放置遊戲”",
+      "anchor": "tn3_0",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 23,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 23,
+              "source_text": "１　オフィスで『残業奉仕』と『下着置きゲーム』",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "55dccd3c0759b3d658b0f21c07b541e2a87177228c2a75b3938bf76b68744c19",
+          "placements": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 22,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "index": 1,
+      "source": "誰もが忙しく立ち働くオフィスに、ヒステリックな声が響いた。",
+      "kind": "text",
+      "target": "在眾人忙亂奔走的辦公室裡，驟然響起一陣歇斯底里的聲音。",
+      "anchor": "tn3_1",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "「ちょっと、神田君。どうしてキミだけ日報の字体が違うのよっ」",
+      "kind": "text",
+      "target": "“等一下，神田。為什麼只有你的日報字體不一樣？”",
+      "anchor": "tn3_2",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "ざわついていたオフィスが一瞬で静まり返った。",
+      "kind": "text",
+      "target": "方才還喧囂的辦公室瞬間鴉雀無聲。",
+      "anchor": "tn3_3",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "なぜか二秒に一回は鳴っている電話まで沈黙した。",
+      "kind": "text",
+      "target": "就連每隔兩秒響起的電話鈴聲，彷彿也隨之陷入沉寂。",
+      "anchor": "tn3_4",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "窓を背にした女性課長の席に、神田が慌てて近づいてくる。",
+      "kind": "text",
+      "target": "神田慌忙走向背窗而坐的女性課長桌前。",
+      "anchor": "tn3_5",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "「……すみません、課長」",
+      "kind": "text",
+      "target": "“……對不起，課長。”",
+      "anchor": "tn3_6",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "「はぁ？　謝りにくる時間があるなら、もっと前に自分で直しなさいよ。キミは中途入社だから、即戦力になってくれないと困るのよ。だいたい……」",
+      "kind": "text",
+      "target": "“哈？若有空道歉，早就該自行改好了。你既然是中途入社，不能立刻發揮戰力可不行。而且……”",
+      "anchor": "tn3_7",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 8,
+      "source": "課長の泉美佳は、四つの課がある営業部では唯一の女性で、創業以来二番目に若い課長でもあった。それだけに仕事には厳しいが、部下の神田良樹に対しては特に冷たかった。",
+      "kind": "text",
+      "target": "身為課長的泉美佳，是設有四科的營業部中唯一的女性，也是公司創立以來第二年輕的課長。正因如此，她對工作要求極嚴，尤其對部屬神田良树態度冷淡。",
+      "anchor": "tn3_8",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 9,
+      "source": "課長より四歳下の神田は極端な無能ではないが目立たない。しかし泉課長からは目の敵にされており、性別が逆ならパワハラで訴えられそうなほどきつい言葉を浴びせられるのだ。",
+      "kind": "text",
+      "target": "比課長小四歲的神田雖非無能，卻毫無存在感。然而在泉課長眼裡，他宛如眼中釘，所受的嚴厲責備若換成男性，簡直足以被控以職場霸凌。",
+      "anchor": "tn3_9",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 10,
+      "source": "「ちょっと、みんなは仕事を続けて。こっちのバカのことは気にしないで」",
+      "kind": "text",
+      "target": "“行了，大家繼續工作。別理這笨蛋。”",
+      "anchor": "tn3_10",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 11,
+      "source": "課内の注目が自分たちに集まっているのに気付いて、泉は声を荒げた。",
+      "kind": "text",
+      "target": "意識到課內目光盡數聚集於己身，泉刻意拔高了嗓音。",
+      "anchor": "tn3_11",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 12,
+      "source": "高校時代から才媛として知られ、大学時代には公費で海外留学。いくつかの資格をとって帰国し、この会社では異例のスピード出世。彼女の叔父が常務なのだが、コネ入社というより、叔父が頼み込んで連れてきた、というのが正しいらしい。",
+      "kind": "text",
+      "target": "她自高中起便以才媛聞名，大學更獲公費資助赴海外留學。歸國後考取多項專業資格，於本司創下破格升遷的紀錄。儘管叔父是常務董事，但與其說是靠關係入社，不如說是叔父託人情將她帶進來，此說更為貼切。",
+      "anchor": "tn3_12",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 13,
+      "source": "長い髪をアップでまとめ、濃いグレーのストライプスーツは、社内の無能な男たちを押しのけて闊歩しやすいようにスカートも短めだ。",
+      "kind": "text",
+      "target": "她將長髮挽起，身着深灰條紋套裝，裙擺刻意裁短，好讓她在往來穿梭的男員工間行動自如。",
+      "anchor": "tn3_13",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 14,
+      "source": "プラスティック製に見えるほどきっちりと糊の効いた白いブラウスを、内側から自己主張の強いバストが押し上げている。長身で海外でも子供っぽく見られない泉は、同時に日本人離れしたバストと、見事にきゅっと上がったヒップの持ち主でもあった。",
+      "kind": "text",
+      "target": "熨燙得筆挺、宛如塑膠般挺括的白襯衫，被內裡飽滿的胸部緊緊撐起。身段高挑、即便遠赴海外也不顯稚氣的泉，同時擁有着突破日本人身材框架的豐滿胸部，以及輪廓分明、緊實上翹的臀部。",
+      "anchor": "tn3_14",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 15,
+      "source": "「申し訳ありません、課長。今日の終業までには、なんとかしますから」",
+      "kind": "text",
+      "target": "“非常抱歉，課長。我今天下班前定當完成。”",
+      "anchor": "tn3_15",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 16,
+      "source": "「キミがそんなに仕事をこなせるわけがないでしょう？」",
+      "kind": "text",
+      "target": "“像你這種人，怎麼可能負荷得來？”",
+      "anchor": "tn3_16",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 17,
+      "source": "頭を下げる神田に向かって、泉はいらいらした様子で決めつけた。",
+      "kind": "text",
+      "target": "面對垂首的神田，泉不耐地斷言。",
+      "anchor": "tn3_17",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 18,
+      "source": "「残業許可を出すから、終業後に来なさい」",
+      "kind": "text",
+      "target": "“准你加班，下班後來找我。”",
+      "anchor": "tn3_18",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 19,
+      "source": "この会社では、基本的に残業が認められていない。残業時には課長の許可が必要になるのだ。",
+      "kind": "text",
+      "target": "公司原則上不許加班，確有必要的，須經課長許可。",
+      "anchor": "tn3_19",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 20,
+      "source": "「……残業ですか。はい、分かりました」",
+      "kind": "text",
+      "target": "“……要加班嗎。好，我知道了。”",
+      "anchor": "tn3_20",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 21,
+      "source": "泉は冷たい表情のまま手を振って神田を追い払った。",
+      "kind": "text",
+      "target": "泉面無表情，揮手將神田遣退。",
+      "anchor": "tn3_21",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 22,
+      "source": "五時の終業から三十分で、社内のパソコンの電源は落とされ、エレベーターも止まってしまう。",
+      "kind": "text",
+      "target": "下午五點三十分，公司電腦將統一斷電，電梯亦停止服務。",
+      "anchor": "tn3_22",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 23,
+      "source": "だから終業直後、社内がいっせいに慌ただしくなる。四階の営業フロアも、ほぼ全員が帰り支度をはじめた。パソコンの終了音が輪唱のように響く。",
+      "kind": "text",
+      "target": "因此一到下班時間，公司內便頓顯匆忙。位於四樓的營業部裡，眾人幾乎全在收拾東西準備返家。電腦關機的提示音此起彼落，宛如輪唱般迴盪於辦公室內。",
+      "anchor": "tn3_23",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 24,
+      "source": "「結局残業か。お前も大変だなぁ。課長の逆鱗に触れまくってるだろ」",
+      "kind": "text",
+      "target": "“果然還是得加班啊。你也不容易，老是觸犯課長的逆鳞吧。",
+      "anchor": "tn3_24",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 25,
+      "source": "帰りがけに、神田に声をかけたのは同じ年の同僚だ。",
+      "kind": "text",
+      "target": "在返家途中搭話的，是與神田同歲的同僚。",
+      "anchor": "tn3_25",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 26,
+      "source": "「定期噴火、ってやつだよ。まぁ逆らわずにさっと終わらせるさ」",
+      "kind": "text",
+      "target": "“就是那種定期發飆啦。算了，順著她爽快結束就好。",
+      "anchor": "tn3_26",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 27,
+      "source": "神田は小声で答えた。",
+      "kind": "text",
+      "target": "神田壓低嗓音作答。",
+      "anchor": "tn3_27",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 28,
+      "source": "五時半になると喧噪の一日は終わり、空調も止まった。天井に並んだ蛍光灯も数本を残して自動的に消えた。",
+      "kind": "text",
+      "target": "五時半一到，喧囂的一天隨之落幕，空調亦停止運轉。天花板上一排排螢光燈，除留幾盞外全數自動熄滅。",
+      "anchor": "tn3_28",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 29,
+      "source": "窓の外は暗くなり始めていた。がらんとした広いフロアには窓を背にした泉課長と営業第三課の端にある神田の席だけにデスクスタンドが灯るだけだ。",
+      "kind": "text",
+      "target": "窗外夜色漸濃。空蕩寬敞的樓層裡，唯有背窗而坐的泉課長工位，以及位於營業三課角落的神田座位，各自亮著一盞檯燈。",
+      "anchor": "tn3_29",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 30,
+      "source": "数メートル離れた泉がノートパソコンを閉じるのが見えた。",
+      "kind": "text",
+      "target": "幾公尺外，泉合上筆記型電腦的身影映入他眼簾。",
+      "anchor": "tn3_30",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 31,
+      "source": "残業の日の決まった行動だ。",
+      "kind": "text",
+      "target": "這是加班日的固定儀式。",
+      "anchor": "tn3_31",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 32,
+      "source": "ビルの出入り口で社員のＩＤを管理している警備室から、残業予定者以外の全員がオフィスを出た、という確認メールを受け取ったのだ。",
+      "kind": "text",
+      "target": "掌管大樓出入口的保全室傳來確認郵件，通知除加班者外，全員已離開公司。",
+      "anchor": "tn3_32",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 33,
+      "source": "神田は立ち上がって、他の営業部員よりも二回りは大きな課長のデスクに行き、横に回り込んだ。",
+      "kind": "text",
+      "target": "神田起身，走向比一般營業部員大了兩圈的課長辦公桌，繞至桌側。",
+      "anchor": "tn3_33",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 34,
+      "source": "泉美佳が、オフィスチェアから立ち上がる。",
+      "kind": "text",
+      "target": "泉美佳自辦公椅上站起。",
+      "anchor": "tn3_34",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 35,
+      "source": "「待たせたな。残業させてやろう」",
+      "kind": "text",
+      "target": "“讓你久等了。就讓你加班吧。",
+      "anchor": "tn3_35",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 36,
+      "source": "昼間とはうってかわった命令口調で言ったのは、平社員の神田だった。",
+      "kind": "text",
+      "target": "以與日間截然不同、充滿命令口吻的語氣說出這句話的，竟是基層員工神田。",
+      "anchor": "tn3_36",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 37,
+      "source": "「……はい」",
+      "kind": "text",
+      "target": "“……是。”",
+      "anchor": "tn3_37",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 38,
+      "source": "上司である課長の泉はその場にしゃがんだ。",
+      "kind": "text",
+      "target": "身為上司的泉課長，就地在原地蹲下身。",
+      "anchor": "tn3_38",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 39,
+      "source": "グレーのスカートから覗くブラウンのストッキングに包まれた膝をタイルカーペットの床に着く。",
+      "kind": "text",
+      "target": "自灰裙擺間露出的、包覆著棕色絲襪的雙膝，輕輕貼上拼花地毯。",
+      "anchor": "tn3_39",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 40,
+      "source": "「残業を、……させていただきます」",
+      "kind": "text",
+      "target": "“加班……由我來侍奉。”",
+      "anchor": "tn3_40",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 41,
+      "source": "「課長さんは雌犬なんだから、手を使うなよ」",
+      "kind": "text",
+      "target": "“課長是隻母狗，別用手。”",
+      "anchor": "tn3_41",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 42,
+      "source": "頷いて唇を開き、前歯で目の前にあるズボンのファスナーを噛んだ。",
+      "kind": "text",
+      "target": "她微微點頭，雙唇張開，以前齒咬住眼前褲襠的拉鍊。",
+      "anchor": "tn3_42",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 43,
+      "source": "じいっ、とファスナーの音がフロアに響く。",
+      "kind": "text",
+      "target": "滋——，拉鍊聲在樓層中迴盪。",
+      "anchor": "tn3_43",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 44,
+      "source": "その中は十分に膨らんで刺激を求めている。だが神田は手伝わない。",
+      "kind": "text",
+      "target": "內裡的它已然充分膨脹，渴望著刺激。但神田卻不肯伸手相助。",
+      "anchor": "tn3_44",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 45,
+      "source": "「上手になったな。器用な犬だ」",
+      "kind": "text",
+      "target": "“變擅長了呢，真是隻靈巧的狗。”",
+      "anchor": "tn3_45",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 46,
+      "source": "男のグレーの下着をルージュで汚しながら、隙間からぼろん、と中身を取り出す。",
+      "kind": "text",
+      "target": "她任由唇膏染髒了男人的灰內褲，接著順手自縫隙間將那物事抽出。",
+      "anchor": "tn3_46",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 47,
+      "source": "丸一日、期待に勃起と収束を繰り返してきた若い男根はむっとする熱気を放っていた。",
+      "kind": "text",
+      "target": "歷經整整一日、在期待中反覆勃起與收縮的年輕男根，正散發出灼人的熱氣。",
+      "anchor": "tn3_47",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 48,
+      "source": "「ううっ……、私の口に、残業のお仕事を下さいませ」",
+      "kind": "text",
+      "target": "“唔嗯……請將加班的工作，交到我的口中。”",
+      "anchor": "tn3_48",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 49,
+      "source": "わななく唇も丸一日、雄の味に飢えていたのだろう。",
+      "kind": "text",
+      "target": "那微微啟合的雙唇，想必已饑渴著雄性的滋味整整一日了。",
+      "anchor": "tn3_49",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 50,
+      "source": "ちろりと舌を出して泉はねっとりと湿った赤黒い肉槍にしゃぶりついた。",
+      "kind": "text",
+      "target": "泉輕吐舌尖，一口銜住那濕潤黏膩、呈暗紅色的陰莖。",
+      "anchor": "tn3_50",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 51,
+      "source": "犬が座る姿勢でじゅぽっ、じゅぽっ、と唾液をからみつける。",
+      "kind": "text",
+      "target": "她維持著如犬般端坐的姿勢，伴著“濡啾、濡啾”的細響，以唾液將其纏繞吸吮。",
+      "anchor": "tn3_51",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 52,
+      "source": "「いいぞ、雌犬。美味いか。濡れるか」",
+      "kind": "text",
+      "target": "“很好，母狗。美味嗎？濡濕了嗎？”",
+      "anchor": "tn3_52",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 53,
+      "source": "「はぁい……っ、私の口マ×コに、ご主人様のおチ×ポをいただけて、私は……、雌犬の美佳は幸せです……、くぷふぅっ」",
+      "kind": "text",
+      "target": "“是……嗯，能由我的唇齒承接主人的肉棒，我……身為母狗的美佳真是幸福……咕噗嘔……”",
+      "anchor": "tn3_53",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 54,
+      "source": "神田はにやりとした。",
+      "kind": "text",
+      "target": "神田微微一笑。",
+      "anchor": "tn3_54",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 55,
+      "source": "三十二歳にもなってこのキャリア課長はまともなフェラチオもできなかったのだ。",
+      "kind": "text",
+      "target": "年屆三十二歲，這位精英課長竟連像樣的吞吐侍奉都做不好。",
+      "anchor": "tn3_55",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 56,
+      "source": "それを三ヶ月調教して、こんな風に涎をだらだらと垂らしながら男根にむしゃぶりつくようになった。",
+      "kind": "text",
+      "target": "經過三個月的調教，她如今竟能如這般垂落涎水，貪婪地啃咬著陰莖。",
+      "anchor": "tn3_56",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 57,
+      "source": "『残業』とは神田と泉だけの秘密の合い言葉だ。泉は部内の誰からも残業申請が出ていない日に、社内で楽しむための隠語なのだ。",
+      "kind": "text",
+      "target": "“‘加班’僅是神田與泉之間的秘密暗號。這是指部內無人申請加班的日子裡，二人在公司內進行此項儀式的專屬稱呼。”",
+      "anchor": "tn3_57",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 58,
+      "source": "「こっちに来い」",
+      "kind": "text",
+      "target": "“過來這兒。”",
+      "anchor": "tn3_58",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 59,
+      "source": "課長のデスクの後ろは大きな窓になっている。窓枠の高さは六十センチで、幅は人が座れるほど。泉はそこに小さな鉢植えをいくつか置いているだけでデッドスペースになっている。",
+      "kind": "text",
+      "target": "課長桌後是一扇大窗。窗櫺寬約六十公分，足容人坐臥。泉僅在邊緣擺了數盆小盆栽，其餘仍屬閒置的角落。",
+      "anchor": "tn3_59",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 60,
+      "source": "窓枠に登った。ベルトを抜き取り、少しズボンを下ろした。",
+      "kind": "text",
+      "target": "他踏上窗櫺，解開皮帶，將西褲往下褪了些許。",
+      "anchor": "tn3_60",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 61,
+      "source": "一緒に窓枠に登った泉の顔に、丸出しにした男根を押し付けた。",
+      "kind": "text",
+      "target": "泉隨之攀上窗櫺，他將完全展露的陰莖抵上她的臉龐。",
+      "anchor": "tn3_61",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 62,
+      "source": "つんと澄ました鼻翼に亀頭を押し付ける。自分の唾液と男の先走りで鼻を汚されて、泉の顔が歪む。何も命令しなくても、すぐに雌犬課長はペニスを飲み込んだ。",
+      "kind": "text",
+      "target": "龜頭抵住她微微翹起的鼻翼。鼻尖沾染了他的唾液與前列腺液，泉的臉頰不禁微皺。無需任何命令，這位母狗課長已立刻將陰莖吞入。",
+      "anchor": "tn3_62",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 63,
+      "source": "「くぷうぅ……ぅ、喉まできてるぅっ、ご主人様ぁ」",
+      "kind": "text",
+      "target": "“咕噗嘔……嗯，已經抵到喉嚨深處了……主人”",
+      "anchor": "tn3_63",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 64,
+      "source": "ぐぽっ、ぐぽっと下品な音を響かせる。",
+      "kind": "text",
+      "target": "喉間發出“咕嘟、咕嘟”粗糲而濡濕的聲響。",
+      "anchor": "tn3_64",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 65,
+      "source": "喉の粘膜を使ったフェラチオは、何度教えても咳き込んでしまい、何度か嘔吐してしまったことすらあった。こんな風に喉奥の気道に亀頭をあてても、嬉しそうに涎を垂らすようになったのは最近のことだ。",
+      "kind": "text",
+      "target": "昔日教她以喉部配合吞吐時，她總是咳個不停，甚至數度嘔吐。能如這般容許龜頭深入喉底氣道，且欣然垂涎，卻是近來才養成的習慣。",
+      "anchor": "tn3_65",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 66,
+      "source": "窓の外を見下ろす。四階から見える範囲に百人以上の人間が歩いている。",
+      "kind": "text",
+      "target": "他俯瞰窗外。從四樓所能及的範圍內，百餘名行人正來來往往。",
+      "anchor": "tn3_66",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 67,
+      "source": "神田たちの会社はオフィス街にあり、このビルはコの字形に公園を囲んでいる一辺にあたる。真下の公園は、石畳を中心にいくつかのベンチや植え込みがある。",
+      "kind": "text",
+      "target": "神田等人所屬的公司位於辦公區，這棟大樓正好呈“コ”字型環繞著公園的一側。正下方的公園以石板路為中軸，周邊設置著幾張長椅與植栽帶。",
+      "anchor": "tn3_67",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 68,
+      "source": "周りのビルから吐き出されてきた人々が公園を横切って、いっせいに駅に向かっている。",
+      "kind": "text",
+      "target": "周邊大樓湧出的人群正橫穿公園，朝著車站方向步履匆匆。",
+      "anchor": "tn3_68",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 69,
+      "source": "半分はまっすぐ前を見ている。残りのさらに半分は、疲れてうつむいて自分の足許を見つめながら足を運ぶ。残りは携帯やタブレットの画面に夢中だ。",
+      "kind": "text",
+      "target": "其中一半的人目光直視前方。剩餘的一半裡，又有一半人因疲憊而低頭緊盯腳尖挪步；其餘人則全神貫注於手機或平板的螢幕。",
+      "anchor": "tn3_69",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 70,
+      "source": "「外を見てみろ。誰か一人がこっちを見ただけで、このビルには露出狂の女がいるってばれちまうな」",
+      "kind": "text",
+      "target": "“看向外面。只要有一個人抬頭望過來，這棟大樓裡有個患有暴露癖女人的事就會曝光了啊。”",
+      "anchor": "tn3_70",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 71,
+      "source": "「ううーっ、おぶううっ、いやだぁ……」",
+      "kind": "text",
+      "target": "“唔嗯……噢噢……不要嘛……”",
+      "anchor": "tn3_71",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 72,
+      "source": "頬と喉の粘膜を震わせて悲しげな声をあげる。それが刺激になってどくっ、と何度目かの先走りが飛び出した。",
+      "kind": "text",
+      "target": "她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，“噗咻”一聲，數道男性前液再次迸射而出。",
+      "anchor": "tn3_72",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 73,
+      "source": "「こっちの電気を点けてみるか。外から丸見えになるぞ」",
+      "kind": "text",
+      "target": "“要不把這邊的燈打開嗎？從外面會看得一清二楚喔。”",
+      "anchor": "tn3_73",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 74,
+      "source": "「あぐぁぁっ、それだけはぁっ、ご主人様のおチ×ポ汁を早く、雌犬の喉マ×コに下さい……、ぐぽうぅっ」",
+      "kind": "text",
+      "target": "“啊咕嗶……不要那樣……快把主人的肉棒汁液，賜給母狗的喉嚨吧……咕噗嘔……”",
+      "anchor": "tn3_74",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 75,
+      "source": "懸命に頭を前後に振ってイラマチオを続ける。",
+      "kind": "text",
+      "target": "她拼命前後晃動腦袋，繼續深喉侍奉。",
+      "anchor": "tn3_75",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 76,
+      "source": "唇から溢れた涎が肉茎を伝って垂れ、窓枠を汚した。",
+      "kind": "text",
+      "target": "自唇邊溢出的涎水順著肉莖滴落，玷污了窗櫺。",
+      "anchor": "tn3_76",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 77,
+      "source": "「いいぞ……。残業の最初の仕事だ。一滴も残すなよっ」",
+      "kind": "text",
+      "target": "“很好……這是‘加班’的第一項工作。可不許剩下一滴喔。”",
+      "anchor": "tn3_77",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 78,
+      "source": "「うぶーう、おぼぉっ、くださいっ、おチ×ポっ、こぶぅっ」",
+      "kind": "text",
+      "target": "“唔噢……噢噢……給我……肉棒……咕噗……”",
+      "anchor": "tn3_78",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 79,
+      "source": "スカートもめくれ、膝が割れて、濃いブラウンのストッキングの奥まで見えた。月明かりを浴びているパンティはブルー系のものだった。",
+      "kind": "text",
+      "target": "裙擺捲起，雙膝分開，深棕色絲襪的襠部清晰可見。沐浴著月光的內褲呈幽藍色。",
+      "anchor": "tn3_79",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 80,
+      "source": "「おおうっ、出すぞっ、吸い込め、雌犬課長っ」",
+      "kind": "text",
+      "target": "“噢噢……我要射了，吸乾它，母狗課長。”",
+      "anchor": "tn3_80",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 81,
+      "source": "まる三日も精液を溜めて膨らんでいた果実がきゅっと締まり、温かな粘膜に包まれた亀頭がどくぅ、と弾ける。",
+      "kind": "text",
+      "target": "積蓄三日精液而飽脹的性器猛然緊縮，被溫熱黏膜緊貼的龜頭“啾噗”一聲驟然綻射。",
+      "anchor": "tn3_81",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 82,
+      "source": "「むーっ、むううっ」",
+      "kind": "text",
+      "target": "“唔嗯……唔噢……”",
+      "anchor": "tn3_82",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 83,
+      "source": "泉は目を見開いている。想像以上に大量の精液だったらしい。だがすぐに射精する端から飲み干しながら、口をすぼめて根元まで吸い付いた。",
+      "kind": "text",
+      "target": "泉雙眸圓睜。看來精液的量比想像中更為豐沛。但她自射精伊始便將盡數吞下，緊抿雙唇用力吮吸至根部。",
+      "anchor": "tn3_83",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 84,
+      "source": "たっぷりと欲望を放った神田が口から男根を引き抜くと、支えを失ったように泉は窓枠から崩れ落ちた。",
+      "kind": "text",
+      "target": "神田盡情釋放慾望後將陰莖自口中抽出，泉猶如失去憑藉般，自窗櫺上潰然滑落。",
+      "anchor": "tn3_84",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 85,
+      "source": "腰をひねってカーペットに横たわり、はぁっ、はあっと熱い吐息を漏らす。それだけではない。控えめなブラウンのルージュはかすれ、唇は放たれたばかりの精液がてらてらと光っているのだ。",
+      "kind": "text",
+      "target": "她扭動腰肢橫倒在地毯上，“哈啊、哈啊”地吐露著滾熱的喘息。更甚的是，低調的棕色唇彩已然模糊，雙唇上剛被賦予的精液正閃爍著濕潤的光澤。",
+      "anchor": "tn3_85",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 86,
+      "source": "その姿は、同期の出世頭でキャリア組のトップとは思えない。まさに性のはけ口として使われるために存在する道具だ。",
+      "kind": "text",
+      "target": "這副模樣，實在不像同期中平步青雲的精英組頂尖人物。她簡直就是為了成為釋放慾望的器具而生。",
+      "anchor": "tn3_86",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 87,
+      "source": "泉を初めてホテルに連れ込んだ三ヶ月前には、こんな淫性を秘めていたとは想像もしていなかった。",
+      "kind": "text",
+      "target": "三個月前初次將泉帶往飯店時，他從未想像過她竟深藏著如此淫蕩的本質。",
+      "anchor": "tn3_87",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 88,
+      "source": "その日、神田は営業先から直帰する途中だった。",
+      "kind": "text",
+      "target": "那日，神田正從拜訪客戶處直接返家。",
+      "anchor": "tn3_88",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 89,
+      "source": "そして昔ながらの下品な歓楽街にある怪しげなバーに、私服の泉が入って行くのを見つけたのだ。",
+      "kind": "text",
+      "target": "於是在舊區風塵街裡，他瞧見穿著私服的美佳走進一間可疑的酒吧。",
+      "anchor": "tn3_89",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 90,
+      "source": "普段のスーツ姿とはまったく違う、短めの黒のワンピース。しかもネックレスどころかアンクレットまでゴールドで、足元だけは目を見張るほど鮮やかな赤いピンヒールだった。顔をはっきり見ていなければ、別人だと思っただろう。",
+      "kind": "text",
+      "target": "截然不同的短版黑色連身裙，與平日西裝造型判若兩人。不僅如此，她佩戴著金色項鍊，甚至腳踝處也系著同色腳鏈，足尖踏著一雙奪目鮮豔的紅色細高跟鞋。若不是清楚看見她的臉，他定會以為是另一個女人。",
+      "anchor": "tn3_90",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 91,
+      "source": "中途入社して以来、目の敵のように怒られ、ねちねちと嫌みを言い続けてきた女課長が、周りを気にしながら、人の流れが切れた瞬間にドアを開けた。",
+      "kind": "text",
+      "target": "自中途進公司以來，始終將她視作仇敵般怒罵、不斷冷嘲熱諷的女性課長，在留意周遭目光的同時，趁著人潮稀落的瞬間推開了門。",
+      "anchor": "tn3_91",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 92,
+      "source": "中はまったく見えないが、入り口にはボンデージ風のビキニを着たピンクのウサギのマネキンが立っている。",
+      "kind": "text",
+      "target": "店內光景完全無從窺見，但入口處卻立著一名身穿繫縛風比基尼的粉紅兔女郎人偶。",
+      "anchor": "tn3_92",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 93,
+      "source": "そして入り口には『会員制』『当店はカップル会員を受け付けておりません』の文字。",
+      "kind": "text",
+      "target": "門楣上更張貼著“會員制”與“本店不接待情侶會員”的告示。",
+      "anchor": "tn3_93",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 94,
+      "source": "神田は以前に付き合っていた女ともＳＭプレイを楽しんでいたから、そこがどんな店かは想像がついた。中でプレイを楽しむハプニングバーか、同類を探すための出会い込みのフェティッシュバーだ。",
+      "kind": "text",
+      "target": "神田過去與交往對象也曾涉足 BDSM 遊戲，因此對這是一家怎樣的店並不難想像。那要麼是供人在店內盡情遊玩的驚喜酒吧，亦或為聚集同好而設的戀物癖酒吧。",
+      "anchor": "tn3_94",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 95,
+      "source": "文句ばかりで、まるで神田を辞めさせようとしてるようにも見える泉の、思わぬ趣味を見つけてしまった。とんでもないネタを握ったかも知れない、と神田はにやりとした。",
+      "kind": "text",
+      "target": "意外窺見了平日只知抱怨、看似勢要將神田逼辭職的美佳，竟有如此迥異的興趣。莫非是握住了極為有利的把柄？神田不禁暗自得意地扯了扯嘴角。",
+      "anchor": "tn3_95",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 96,
+      "source": "後を追って店に入ることも考えたが、中の様子や、どんな会員制なのかも分からない。",
+      "kind": "text",
+      "target": "他本也盤算著隨後跟入店內，卻對店內狀況與具體的會員資格一無所知。",
+      "anchor": "tn3_96",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 97,
+      "source": "携帯を取り出し、店の名前を検索する。",
+      "kind": "text",
+      "target": "他取出智慧型手機，開始搜尋店名。",
+      "anchor": "tn3_97",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 98,
+      "source": "だが、お目当てのホームページにたどり着く前に、店から当の泉が出てきたのだ。入店してから二十分もたっていない。",
+      "kind": "text",
+      "target": "然而，網頁尚未搜尋完畢，當事人泉已從店門步出。她從入店至此，絕未滿二十分鐘。",
+      "anchor": "tn3_98",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 99,
+      "source": "男の腕にしがみついている。恋人だろうか。",
+      "kind": "text",
+      "target": "她緊攀著一名男子的手臂。莫非是戀人？",
+      "anchor": "tn3_99",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 100,
+      "source": "だがコートを羽織った男はどうみても六十代後半で、雰囲気もぎくしゃくしている。",
+      "kind": "text",
+      "target": "但那名披著大衣的男子無論如何都該有六十歲後半，兩人之間的氣氛亦顯得相當彆扭。",
+      "anchor": "tn3_100",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 101,
+      "source": "決定的なのは、電柱に隠れた神田の横を通り過ぎる時の会話だ。",
+      "kind": "text",
+      "target": "最為關鍵的線索，來自兩人路過躲於電桿後的神田身旁時的一段對話。",
+      "anchor": "tn3_101",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 102,
+      "source": "「ところで、名前はなんていうの」",
+      "kind": "text",
+      "target": "“對了，你叫什麼名字來著？”",
+      "anchor": "tn3_102",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 103,
+      "source": "「ミカです」",
+      "kind": "text",
+      "target": "“我叫美佳。”",
+      "anchor": "tn3_103",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 104,
+      "source": "二人は初対面だということだ。",
+      "kind": "text",
+      "target": "這意味著兩人乃是初見。",
+      "anchor": "tn3_104",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 105,
+      "source": "つかず離れず、探偵気分で後を追った。そして二人がラブホテルに入る瞬間に、携帯で写真を撮ったのだ。",
+      "kind": "text",
+      "target": "他保持著不遠不近的距離，懷著偵探般的心情緊隨其後。就在兩人步入汽車旅館的瞬間，他舉起手機按下了快門。",
+      "anchor": "tn3_105",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 106,
+      "source": "数日間、神田は写真の使いどころを待っていた。",
+      "kind": "text",
+      "target": "往後的數日裡，神田一直在等待使用這張照片的最佳時機。",
+      "anchor": "tn3_106",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 107,
+      "source": "チャンスが巡ってきた。その日も重箱の隅をつつくようなミスを課内で大声で指摘され、そしてミスの修正のために残業許可を与えたのだ。",
+      "kind": "text",
+      "target": "時機終於眷顧而至。當日，泉又因他揪出課內如重箱角落般微末的疏失而大聲訓斥，隨後為了修正該失誤，核准了他的加班申請。",
+      "anchor": "tn3_107",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 108,
+      "source": "終業後、神田一人を残して立ち去ろうとした泉を呼び止めた。",
+      "kind": "text",
+      "target": "下班時分，神田叫住了打算將他獨自留下、準備先行離去的泉。",
+      "anchor": "tn3_108",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 109,
+      "source": "「何よ。私はキミを早く一人前にしたくて……」",
+      "kind": "text",
+      "target": "“怎麼了？我是想讓你儘快成為獨當一面的好手……”",
+      "anchor": "tn3_109",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 110,
+      "source": "「コレを見て下さいよ」",
+      "kind": "text",
+      "target": "“您不妨先看看這個。”",
+      "anchor": "tn3_110",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 111,
+      "source": "そういって携帯の写真を突きつけた。",
+      "kind": "text",
+      "target": "語畢，他將手機裡的相片直直遞到她面前。",
+      "anchor": "tn3_111",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 112,
+      "source": "泉は叫ぶわけでも、泣き出すわけでもなかった。ただ神田を軽蔑するように睨んだだけだ。",
+      "kind": "text",
+      "target": "泉既未驚呼，亦未落淚。只是投來一道充滿輕蔑的寒睨。",
+      "anchor": "tn3_112",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 113,
+      "source": "「まるでゆすりね。キミみたいな社員を雇うなんて、大失敗。それで、……私にどうしろっていうの」",
+      "kind": "text",
+      "target": "“簡直如同勒索。僱用你這樣的員工，可謂一大失策。那麼……你希望我怎樣做？”",
+      "anchor": "tn3_113",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 114,
+      "source": "「写真の親父にしたのと、同じことをしてもらいましょう」",
+      "kind": "text",
+      "target": "“就請您做與照片中那位老伯相同的事。”",
+      "anchor": "tn3_114",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 115,
+      "source": "それが最初に、泉を抱いた日だった。",
+      "kind": "text",
+      "target": "那便是他初次擁抱泉的當日。",
+      "anchor": "tn3_115",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 116,
+      "source": "出会いありのフェティッシュバーに一人で行くほどだからよほど遊んでいるかと思えば、フェラチオは下手だし、挿入時にも、隙があれば脚を閉じようとする。大した男経験はないようだった。",
+      "kind": "text",
+      "target": "原以為她會獨自前往那類邂逅型戀物酒吧，定是經驗老練，孰料她的吞吐侍奉卻頗顯生澀；即便在交合之際，只要尋得空隙便本能地試圖夾緊雙腿。看來她過往的男性經驗並不算豐厚。",
+      "anchor": "tn3_116",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 117,
+      "source": "だからこそ三ヶ月、みっちりと仕込んできた。そして今では、教えてもいない淫語を並べながら、ペニスから出るものは何でも飲み干す雌犬に育ったのだ。",
+      "kind": "text",
+      "target": "正因如此，他才著手進行了為期三個月的嚴謹調教。如今，她已蛻變為一頭能自然吐出未經教導的淫語、並將自肉莖溢出的液體悉數吞飲殆盡的母狗。",
+      "anchor": "tn3_117",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 118,
+      "source": "オフィスでの行為は、ホテルやカーセックスなどとは比較にならないほど興奮する。",
+      "kind": "text",
+      "target": "於辦公室內行歡，所能激發的興奮度，遠非飯店或車內之歡所能比擬。",
+      "anchor": "tn3_118",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 119,
+      "source": "神田のペニスは、泉の口の中に射精してから、ほんの数分で復活した。",
+      "kind": "text",
+      "target": "神田的肉莖在泉的口中射精後，僅過短短數分便重振雄風。",
+      "anchor": "tn3_119",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 120,
+      "source": "「あふっ……。精液、濃いぃ……」",
+      "kind": "text",
+      "target": "“哈噗……。精液……好濃……”",
+      "anchor": "tn3_120",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 121,
+      "source": "泉はうわごとのようにつぶやきながら、唇からはみ出した精液を、舌を出してなめとっている。",
+      "kind": "text",
+      "target": "泉似夢囈般呢喃著，伸出舌頭，將自唇畔溢出的精液逐一舔舐乾淨。",
+      "anchor": "tn3_121",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 122,
+      "source": "スカートが乱れ、長い脚が丸見えだ。シンプルなデザインのハイヒールから踵が脱げかかっている。",
+      "kind": "text",
+      "target": "裙襬已然凌亂，修長的雙腿盡數袒露。簡約款的高跟鞋鞋跟亦鬆脫，懸將欲墜。",
+      "anchor": "tn3_122",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 123,
+      "source": "「立って、ストッキングを脱げ。邪魔だ」",
+      "kind": "text",
+      "target": "“站起來，脫下絲襪。太礙事了。”",
+      "anchor": "tn3_123",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 124,
+      "source": "泉がスカートのホックを外し、その場に落とそうとした。",
+      "kind": "text",
+      "target": "泉解開裙身的鉤扣，打算直接將裙襬褪落於地。",
+      "anchor": "tn3_124",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 125,
+      "source": "「違う。スカートはそのまま、ストッキングだけだ。パンティも脱ぐな」",
+      "kind": "text",
+      "target": "“不對。裙裝不必脫，只需褪下絲襪。內褲亦不可脫。”",
+      "anchor": "tn3_125",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 126,
+      "source": "「でも……。警備の巡回まで時間がありません。はやく、おチ×ポが欲しくて」",
+      "kind": "text",
+      "target": "“可是……。距離保全巡邏的時間已所餘無幾了。快些……人家好想您的肉棒……”",
+      "anchor": "tn3_126",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 127,
+      "source": "「逆らう気かっ」",
+      "kind": "text",
+      "target": "“打算違抗嗎？”",
+      "anchor": "tn3_127",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 128,
+      "source": "先ほど抜いていたベルトを鞭の代わりに、神田は泉の腿を打った。",
+      "kind": "text",
+      "target": "神田以方才解下的皮帶代作皮鞭，重重擊打在泉的大腿之上。",
+      "anchor": "tn3_128",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 129,
+      "source": "「ひはっ、申し訳ありません、ご主人様っ」",
+      "kind": "text",
+      "target": "“咿呀——！抱歉，主人！”",
+      "anchor": "tn3_129",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 130,
+      "source": "ハイヒールを脱いでストッキングだけ。スカートを脱ぎかけた間抜けな格好は、プライドの高い彼女にとっては情けないものだろう。最近は『残業』の時には嬉々として全裸になる泉が、屈辱に顔を赤らめながらストッキングだけを不器用に脱ぐ。",
+      "kind": "text",
+      "target": "褪去高跟鞋後僅餘絲襪裹身，裙襬半褪的窘態，對自尊心極高的她而言想必倍感屈辱。近期每逢“加班”本都欣然全裸的美佳，此刻卻雙頰羞赧，笨拙地僅僅褪下絲襪。",
+      "anchor": "tn3_130",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 131,
+      "source": "「座って、パンティを見せろ」",
+      "kind": "text",
+      "target": "“坐下，展現你的內褲。”",
+      "anchor": "tn3_131",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 132,
+      "source": "鞭のように二つ折りにしたベルトで机を示す。",
+      "kind": "text",
+      "target": "他將如鞭般對摺的皮帶指向桌面。",
+      "anchor": "tn3_132",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 133,
+      "source": "机に登る時、置いてあった書類がばさばさと落ちた。だがそれを拾う自由も泉には与えない。今の彼女は神田の上司ではなく、一匹の雌犬なのだ。",
+      "kind": "text",
+      "target": "她攀上桌面時，原先置放的檔案嘩啦一聲散落一地。但神田連撿拾的餘地也未予她。此刻的她已非他的上級主管，僅僅是一頭母狗罷了。",
+      "anchor": "tn3_133",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 134,
+      "source": "「あううっ、ごらん下さい。お笑いください。……雌犬の濡れ濡れパンティですぅ……」",
+      "kind": "text",
+      "target": "“嗚呃……請您賞鑑。請您笑納……這是濕透的母狗內褲……”",
+      "anchor": "tn3_134",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 135,
+      "source": "机に座り、手を後ろについてのけぞる。膝を開くとスカートは完全にまくれ、淡いブルーのパンティが丸見えになった。",
+      "kind": "text",
+      "target": "她端坐於桌面，雙臂反剪於背後，脊背挺得筆直。雙膝分岔的剎那，裙襬徹底捲起，一襲淡藍色的內褲盡數袒露無遺。",
+      "anchor": "tn3_135",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 136,
+      "source": "二人で秘密の『残業』をするようになった当初は、泉は前もってセクシーな下着に履き替えていた。だがそれを神田は「雌犬が自分の匂いを恥ずかしがるのか」と叱った。それ以来、泉は普段使いのパンティのまま『残業』をする。",
+      "kind": "text",
+      "target": "兩人起初秘密進行“加班”時，泉總會提前換上性感的內衣。但神田曾斥責：“母狗怎會嫌棄自身的氣味？”自此，泉便改以平日常穿的內褲進行“加班”。",
+      "anchor": "tn3_136",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 137,
+      "source": "丸一日履かれたパンティは、ただでさえ三十二歳の香りを吸い込んでいる。さらに今日は期待で雌エキスを滲ませていたはずだ。とどめは窓際でのフェラチオと飲精だ。",
+      "kind": "text",
+      "target": "穿了整整一天的內褲，本已吸飽了三十二歲女性的體息；更何況今日她滿心期待，理該早已滲出母狗特有的愛液。至於最後畫龍點睛的，便是窗邊的吞吐侍奉與吞精。",
+      "anchor": "tn3_137",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 138,
+      "source": "「ハハハ、ひどい汚し具合だな。小便を漏らしたのか」",
+      "kind": "text",
+      "target": "“哈哈哈，髒成這副模樣，該不是漏尿了吧？”",
+      "anchor": "tn3_138",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 139,
+      "source": "クロッチの中心に染みがあるどころではない。クロッチ全体がびしょ濡れで、濃い陰毛が透けている。よく見れば、生地が濡れて貼り付いたせいでぼってりと厚い肉唇を持つ性器の形も分かってしまう。",
+      "kind": "text",
+      "target": "陰戶中央絕非僅有幾處漬痕，整個陰部早已徹底濕透，濃密的陰毛甚至濡得透亮。細看之下，因布料受潮緊貼，豐厚肉唇的性器輪廓亦清晰可辨。",
+      "anchor": "tn3_139",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 140,
+      "source": "「ううっ……、ご、ご主人様のおチ×ポに貫かれることを想像して……。朝から臭い雌汁を垂らしてしまいましたぁ……。申し訳ありません……、くうぅ」",
+      "kind": "text",
+      "target": "“唔……想、想到即將被主人的肉棒貫穿……從早上開始，就淌滿了腥臊的母狗愛液……對不起……嗚……”",
+      "anchor": "tn3_140",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 141,
+      "source": "次から次に出てくるマゾ台詞は、神田が教えたものではない。調教が進むにつれて、神田が女の淫語に興奮すると知った泉が、自分で言うようになったのだ。同期トップの才媛らしく、泉のマゾ哭き言葉はとてもはしたなく、神田を昂らせるものだった。",
+      "kind": "text",
+      "target": "這些連綿不絕的受虐臺詞，並非神田所教。隨著調教漸深，泉察知神田極易為女性的淫語動情，遂自行開口如此述說。不愧是同屆拔尖的才女，泉的泣訴毫無羞赧，字字句句總能教神田亢奮不已。",
+      "anchor": "tn3_141",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 142,
+      "source": "「そんなにびしょびしょじゃ、気持ち悪いだろう。脱げ。……ただし、あそこでだ」",
+      "kind": "text",
+      "target": "“濕成這樣，瞧著令人作嘔。脫下來……不過，必須在那裡脫。”",
+      "anchor": "tn3_142",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 143,
+      "source": "神田が指差したのは、眼下の公園の植え込みだった。",
+      "kind": "text",
+      "target": "神田所指之處，正是窗外公園裡的植栽帶。",
+      "anchor": "tn3_143",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 144,
+      "source": "多くの人々がビルを出て駅に向かっている流れの中心の、台風の目のような無風地帯だ。天を仰いで祈るポーズのブロンズの裸婦像が置いてある。植え込みの周囲は二メートルほどで、脇に二人掛けの木製のベンチがある。",
+      "kind": "text",
+      "target": "那是大樓職員趕往車站的熙攘人潮中心，宛如颱風眼般靜謐無風。中央矗立著一尊仰望蒼天祈禱的青銅裸婦雕像，植栽帶周徑約兩公尺，旁側安置著一張雙人木製長椅。",
+      "anchor": "tn3_144",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 145,
+      "source": "「あそこで脱いでこい」",
+      "kind": "text",
+      "target": "“去那裡脫下來。”",
+      "anchor": "tn3_145",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 146,
+      "source": "机の上で身体を起こし、泉は公園を見た。そしてひっ、と息を詰まらせた。",
+      "kind": "text",
+      "target": "泉於桌面上直起身軀，目光投向公園，隨即猛地倒抽一口涼氣。",
+      "anchor": "tn3_146",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 147,
+      "source": "「まだ人がたくさんいます……、無理です。ご主人様の前で脱がさせて下さい」",
+      "kind": "text",
+      "target": "“還有很多人在……做不到。請讓我在主人面前脫。”",
+      "anchor": "tn3_147",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 148,
+      "source": "「ダメだ。早くしろ」",
+      "kind": "text",
+      "target": "“不行，快點去。”",
+      "anchor": "tn3_148",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 149,
+      "source": "腕を掴んで机から降りさせると、スカートがめくれて丸出しだった水色パンティに、ベルトの鞭を振り下ろした。",
+      "kind": "text",
+      "target": "他一把攥住她的臂膀將她自桌面上拽下，對著裙襬捲起後全然裸露的淡藍色內褲，狠狠揮下皮帶鞭。",
+      "anchor": "tn3_149",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 150,
+      "source": "ぱぁん、という軽い音がフロアに響く。",
+      "kind": "text",
+      "target": "“啪”的一聲輕響在辦公室內迴盪。",
+      "anchor": "tn3_150",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 151,
+      "source": "「はひーいっ」",
+      "kind": "text",
+      "target": "“哈咿——！”",
+      "anchor": "tn3_151",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 152,
+      "source": "芯の入った鞭に比べれば痛みは小さいが、それでも泉の尻肉を震わせ、涙を流させるには十分だった。二度、三度と鞭が空を切り、ぱぁんっ、と哀れな雌課長の尻に赤い筋を刻む。",
+      "kind": "text",
+      "target": "與內嵌竹芯的皮鞭相比，這痛感雖不劇烈，卻已足夠令泉的臀肉顫抖、淚水奪眶。皮鞭接連劃破空氣，“啪”地作響，在可憐的母狗課長臀瓣上烙下道道紅痕。",
+      "anchor": "tn3_152",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 153,
+      "source": "「あおぁ、ひっあっ、お許しっ、ごめんなさいぃ」",
+      "kind": "text",
+      "target": "“啊咿、咿呀……饒了我，對不起……”",
+      "anchor": "tn3_153",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 154,
+      "source": "「逆らうのか。しつけが足りないな。それ、どうだ」",
+      "kind": "text",
+      "target": "“敢違抗嗎？看來教養還是不夠。這一下感覺如何？”",
+      "anchor": "tn3_154",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 155,
+      "source": "スカートが腿に引っかかって脚がもつれ、泉は崩れるように四つんばいになった。その尻を、二つ折りにしたベルトでなぞる。",
+      "kind": "text",
+      "target": "裙襬勾住大腿，步履糾纏的泉如朽木倒塌般撲跪在地。他取對摺的皮帶，輕輕劃過她的臀瓣。",
+      "anchor": "tn3_155",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 156,
+      "source": "「あひっ」",
+      "kind": "text",
+      "target": "“啊咿！”",
+      "anchor": "tn3_156",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 157,
+      "source": "叩かれた尻肉は触れただけで痛いのだろう。",
+      "kind": "text",
+      "target": "剛遭鞭笞的臀肉，光是輕觸想必便痛楚難忍。",
+      "anchor": "tn3_157",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 158,
+      "source": "「ああっ、分かりました。下に行って脱ぎます……。ああっ」",
+      "kind": "text",
+      "target": "“啊……我明白了，我下去脫……。啊……”",
+      "anchor": "tn3_158",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 159,
+      "source": "涙目で神田を振り仰ぐ。",
+      "kind": "text",
+      "target": "她雙眼含淚，仰望神田。",
+      "anchor": "tn3_159",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 160,
+      "source": "「よし、行け」",
+      "kind": "text",
+      "target": "“好，去吧。”",
+      "anchor": "tn3_160",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 161,
+      "source": "その言葉に泉はえっ、と不安な表情になった。",
+      "kind": "text",
+      "target": "聞言，泉臉色為之一變，顯露出深深的不安。",
+      "anchor": "tn3_161",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 162,
+      "source": "「俺が一緒に行くとでも思ったか？　雌犬のくせに。一人で行って汚れパンティをあの像に掛けてこい」",
+      "kind": "text",
+      "target": "“難道以為我會陪你同去？別忘了你是母狗。獨自去，將弄髒的內褲掛在那尊銅像上。”",
+      "anchor": "tn3_162",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 163,
+      "source": "そう宣告すると、返事を待たずに尻を打った。",
+      "kind": "text",
+      "target": "如此宣告後，他不容她回應，又是一鞭狠狠抽落臀上。",
+      "anchor": "tn3_163",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 164,
+      "source": "「ひぎっ、待って。せめて靴を、靴をっ」",
+      "kind": "text",
+      "target": "“咿……等等，至少讓我穿上鞋，鞋子……”",
+      "anchor": "tn3_164",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 165,
+      "source": "「うるさいっ、犬に靴などいらないっ」",
+      "kind": "text",
+      "target": "“吵死了，狗哪裡需要穿鞋！”",
+      "anchor": "tn3_165",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 166,
+      "source": "振りかぶって、力任せにブラウスごと背中を鞭打った。",
+      "kind": "text",
+      "target": "他高高舉起皮鞭，用盡氣力連同襯衫一併抽打她的背脊。",
+      "anchor": "tn3_166",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 167,
+      "source": "「あひーいっ」",
+      "kind": "text",
+      "target": "“啊咿——！”",
+      "anchor": "tn3_167",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 168,
+      "source": "ぱーんっ、と大きな音が悲鳴に重なった。",
+      "kind": "text",
+      "target": "“啪”的巨響與慘叫交疊在一起。",
+      "anchor": "tn3_168",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 169,
+      "source": "「ああーっ、行きますっ、行ってまいりますぅ」",
+      "kind": "text",
+      "target": "“啊——！我去了，我馬上去！”",
+      "anchor": "tn3_169",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 170,
+      "source": "泣きながら立ち上がり、裸足のままオフィスを出て行く。",
+      "kind": "text",
+      "target": "她含淚站起，赤足邁步走出辦公室。",
+      "anchor": "tn3_170",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 171,
+      "source": "ドアを開けて暗い廊下に出る時、泉は恨めしそうに振り返ったが神田は冷たく笑っただけだった。",
+      "kind": "text",
+      "target": "推開門踏入昏暗走廊時，泉怨恨地回首一望，神田卻僅是冷淡一笑。",
+      "anchor": "tn3_171",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 172,
+      "source": "泉が出て行くと、神田は携帯を操作した。",
+      "kind": "text",
+      "target": "確認泉離開後，神田取出手機操作起來。",
+      "anchor": "tn3_172",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 173,
+      "source": "露出カップルに人気のサイトだ。そこに『下着置き』という掲示板がある。",
+      "kind": "text",
+      "target": "那是深受暴露癖情侶歡迎的網站，其中設有一個名為“內衣放置”的討論區。",
+      "anchor": "tn3_173",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 174,
+      "source": "カップル、時には女性が、場所を指定して使用済みの下着を置き、場所のヒントを出して閲覧者を誘導するというゲームだ。多くの場合は『神』と呼ばれる、下着を置いたカップルや、安全に露出趣味を満足させたいの女性が、遠くから人々が下着を探し回る様子を眺めて興奮の材料にする。",
+      "kind": "text",
+      "target": "這項遊戲由情侶或單純的女性指定地點，放置穿過的內衣，並留下地點線索引導瀏覽者前往。多數情況下，被稱為“神”的放置者（情侶或渴望安全滿足暴露癖的女性）會於遠處靜觀他人四處尋覓內衣的模樣，藉此獲取興奮的素材。",
+      "anchor": "tn3_174",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 175,
+      "source": "今日が『残業』だと決まった時、神田は隙を見てこの掲示板に書き込んでおいた。",
+      "kind": "text",
+      "target": "今日確定進行“加班”時，神田便趁空檔於此討論區發布了貼文。",
+      "anchor": "tn3_175",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 176,
+      "source": "隠語と位置情報のヒントで会社の前の公園を指定すると『六時から六時半に、一日履いたパンティを公園のどこかに置きます』という文言だ。",
+      "kind": "text",
+      "target": "貼文以隱語與位置資訊線索指定公司前方的公園，內容寫道：“自六點至六點半，將在公司前方公園的某處放置穿過一整天的內褲”。",
+      "anchor": "tn3_176",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 177,
+      "source": "もちろん泉には何も話していないし、一人で外で下着を脱がせるという命令も初めてだ。",
+      "kind": "text",
+      "target": "當然，他未曾與泉商議此事，命令她獨自前往室外脫下內褲亦是頭一回。",
+      "anchor": "tn3_177",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 178,
+      "source": "今は六時二十分。",
+      "kind": "text",
+      "target": "此刻已至六點二十分。",
+      "anchor": "tn3_178",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 179,
+      "source": "先ほど書き込んだ掲示板には、すぐに反応があった。『挑戦しますね』、『探しに行きます』と参加表明した書き込みが十件ほどだ。",
+      "kind": "text",
+      "target": "方才發布的貼文旋即引發迴響。已有十來則留言表明參與，內容如“來挑戰囉”、“我過去找找看”。",
+      "anchor": "tn3_179",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 180,
+      "source": "窓際に近づくと、ちょうど白ブラウスにグレーのスカートを履いた泉が公園の中に入って行くところだった。エレベーターに乗り、警備員室の前を抜けるのだ。裸足であることを気付かれないように、落ち着くまで時間が掛かったのだろう。",
+      "kind": "text",
+      "target": "臨窗而望，恰好瞧見身着白襯衫與灰裙的泉步向公園。她乘電梯而下，自警衛室前穿過。為了不讓旁人察覺她赤著雙足，她想必花了些工夫才鎮定心神。",
+      "anchor": "tn3_180",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 181,
+      "source": "公園の入り口の影で、辺りをうかがっている。人通りはまばらになったが、公園の通路は駅までの近道だから途切れはしない。",
+      "kind": "text",
+      "target": "她在公園入口的暗影中打量四周。雖已過了人潮高峰，但步道既是通往車站的短徑，往來行人並未斷絕。",
+      "anchor": "tn3_181",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 182,
+      "source": "泉が、神田のいる四階を仰ぎ見た。",
+      "kind": "text",
+      "target": "泉仰首，望向前方四樓神田所在的方位。",
+      "anchor": "tn3_182",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 183,
+      "source": "オフィスは暗いから、窓際に立つ神田のシルエットしか見えないだろう。",
+      "kind": "text",
+      "target": "室內一片昏暗，她想必僅能看見佇立窗畔的神田剪影。",
+      "anchor": "tn3_183",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 184,
+      "source": "だが自分の主人に見守られていることが分かると、意を決したように公園に入って行く。",
+      "kind": "text",
+      "target": "然而，一旦意識到主人正垂眸注視，她便似下了決心似的，毅然步入公園。",
+      "anchor": "tn3_184",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 185,
+      "source": "裸足なのを悟られないように小走りだ。しかし石畳の上を裸足というのは痛むのだろう。すぐにひょこひょこと、ぎこちない歩き方になる。後ろを歩いていた初老の男が、目の前を行く美女の足に気付いて思わず立ち止まっていた。",
+      "kind": "text",
+      "target": "她小步疾行，唯恐旁人瞧見赤足。然赤足踏在石板路上，想必隱痛難忍，步態很快便化作搖晃笨拙的模样。後方一位初老男子瞥見前方美人的雙足，不禁愕然駐足。",
+      "anchor": "tn3_185",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 186,
+      "source": "人の多い通路を抜けて、中心の植え込み近くにたどり着いた。置いてあるベンチの背に手を置いて呼吸を整えている。",
+      "kind": "text",
+      "target": "穿過行人較多的步道，她終至中央灌木叢旁。手扶長椅靠背，她緩緩平復呼吸。",
+      "anchor": "tn3_186",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 187,
+      "source": "この公園の中心、ブロンズ像のあるあたりは、夜になると人がほとんどいない。それを泉も知っているから安心したのだろう。",
+      "kind": "text",
+      "target": "公園中央立有青銅裸婦雕像的區域，夜裡幾乎無人。泉原本便知曉此事，故能安心前往。",
+      "anchor": "tn3_187",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 188,
+      "source": "だが今日は違う。",
+      "kind": "text",
+      "target": "但今日情形不同。",
+      "anchor": "tn3_188",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 189,
+      "source": "泉は気付いていないが、ブロンズ像のある植え込みから見えないエリアに、挙動のおかしな男の影があった。四階の神田から見えるだけで三人だ。いずれも辺りをきょろきょろと見回しながら、時折、携帯を操作している。",
+      "kind": "text",
+      "target": "泉並未察覺，在青銅雕像所在的灌木叢暗處，藏著幾名舉止怪異的男子。僅四樓神田視野所及之處便有三名。他們皆不時環顧四周，偶有低頭操作手機者。",
+      "anchor": "tn3_189",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 190,
+      "source": "神田は自分の携帯から、先ほどの掲示板に書き込んだ。",
+      "kind": "text",
+      "target": "神田拿起手機，在方才的討論區留下留言。",
+      "anchor": "tn3_190",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 191,
+      "source": "『公園に着きました。撮影や声かけは無しで。これからパンツを像に掛けます。わたしの姿が見えなくなったら、ゲットして下さい』",
+      "kind": "text",
+      "target": "“我已抵達公園。請勿拍攝或出聲。接下來會將內褲掛在雕像上。待我身影消失後，請自行取回。”",
+      "anchor": "tn3_191",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 192,
+      "source": "自分がそんな計画に使われているとは知らない泉は、もう一度四階を見た。そこに神田の影があるのを確認して、ベンチに座ると、そっとスカートに手を突っ込んだ。",
+      "kind": "text",
+      "target": "全然不知自身已落入此局中的泉，再次望向四樓。確認神田身影仍在後，她於長椅上落座，輕手輕腳地將手探入裙底。",
+      "anchor": "tn3_192",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 193,
+      "source": "一本だけ立つ街灯に照らされる、泉の姿。その手がスカートから抜けると、そこには水色の布地があった。",
+      "kind": "text",
+      "target": "孤燈映照下，泉的輪廓漸顯。當她自裙內抽出手時，掌心正托著一方水藍色的布料。",
+      "anchor": "tn3_193",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 194,
+      "source": "これで下半身はスカートだけだ。",
+      "kind": "text",
+      "target": "至此，下半身僅餘短裙遮蔽。",
+      "anchor": "tn3_194",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 195,
+      "source": "四階からでは表情は伺い知れないが、泉は腿をよじりながら脱ぎたてパンティを丸めて手に隠し、ブロンズ像に近づいて行く。",
+      "kind": "text",
+      "target": "四樓雖無從窺見其神情，但泉微微交疊雙腿，將剛褪下的內褲攥成球藏於掌心，朝青銅雕像走去。",
+      "anchor": "tn3_195",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 196,
+      "source": "周りに誰もいないことを確認すると、素早く自分のパンティをブロンズの裸婦像の、拝んでいる手に引っ掛けて、会社のビルに向かって戻ってくる。一秒でも早く立ち去りたいのだろう、裸足で石畳の上を小走りだ。",
+      "kind": "text",
+      "target": "確認四下無人後，她迅速將內褲勾在青銅裸婦雕像祈禱的掌心上，隨即轉身朝公司大樓折返。想必是急於脫離此地，她赤足踏在石板路上小步疾行。",
+      "anchor": "tn3_196",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 197,
+      "source": "四階からは泉が走り込む玄関の様子は分からない。",
+      "kind": "text",
+      "target": "四樓無從看見泉奔入玄關的模样。",
+      "anchor": "tn3_197",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 198,
+      "source": "その代わり、公園に動きがあった。公園の出口で泉とすれ違い、その後ろ姿をじっと見つめていた男が、ブロンズ像の手でひらひらと舞う小さな布切れに気付いたのだ。",
+      "kind": "text",
+      "target": "取而代之的是公園內的動靜。一名於出口與泉擦肩而過、緊盯她背影的男子，瞥見青銅雕像掌心輕揚的一方布料。",
+      "anchor": "tn3_198",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 199,
+      "source": "猿のような動きでさっと台座に飛びつくと、泉の脱ぎ立てを奪う。まるで貴重な蝶を捕まえたコレクターのように注意深くそっと折り畳み、懐にしまった。",
+      "kind": "text",
+      "target": "他如猿猴般靈巧躍上基座，取下泉方才褪下的貼身衣物。宛若捕獲珍蝶的收藏家，他謹慎輕柔地將衣物摺好，妥貼收入懷中。",
+      "anchor": "tn3_199",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 200,
+      "source": "下着を『ゲット』した男は携帯を出した。この手の『下着置き』ゲームでは、手に入れた者が報告を書くのがルールだ。",
+      "kind": "text",
+      "target": "成功“取得”內衣的男子掏出手機。在此類“內衣放置”遊戲中，由拾得者撰寫報告是既定規矩。",
+      "anchor": "tn3_200",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 201,
+      "source": "神田が先ほどの掲示板を開くと、そこには早速、下着を手に入れた男のコメントがあった。",
+      "kind": "text",
+      "target": "神田點開方才的討論區，果然已浮現那名拾得內衣男子的留言。",
+      "anchor": "tn3_201",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 202,
+      "source": "『ヒントをもらって速攻ゲット！　水色の普段っぽいデザインと、おもらしでもしたの？　ってくらいにグジョグジョに濡れているギャップがたまりません。こんなに強烈な濡れ方だと、相当コーフンしているんだと思います。女神様、ありがとうございます。これから近くのキレイ目のトイレで堪能します』",
+      "kind": "text",
+      "target": "“收到線索速攻拿下！水藍色看似日常的款式，卻濕得彷彿失禁一般，這種咕滋咕滋的濕潤反差實在令人著迷。能濕至如此程度，想必是興奮極了。感謝您，女神大人。接下來我將就近找間乾淨的廁所細細享用。”",
+      "anchor": "tn3_202",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 203,
+      "source": "まだ泉は上がってこない。この時間はエレベーターの電源も落ちてしまうからだろう。",
+      "kind": "text",
+      "target": "泉尚未上樓。想必是此時段電梯已斷電的關係。",
+      "anchor": "tn3_203",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 204,
+      "source": "神田は男のコメント欄に書いてあったアドレスにメールを送る。",
+      "kind": "text",
+      "target": "神田向該男子留言欄中留下的郵箱寄出郵件。",
+      "anchor": "tn3_204",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 205,
+      "source": "その返事が来た時、廊下から忍び足で泉が戻ってきた。",
+      "kind": "text",
+      "target": "回信抵達之際，泉正蹺著腳尖自走廊返回。",
+      "anchor": "tn3_205",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 206,
+      "source": "この部屋での前戯と、ノーパンを隠すために不自然に押さえたのだろう、グレーのスカートは乱れ、裸の脚がすっと伸びている。裸足で外を歩き回ったせいで、きれいにネイルアートを施したつま先も黒く汚れていた。",
+      "kind": "text",
+      "target": "因方才在此處的前戲，加上為掩飾未穿內褲而刻意壓低裙擺，灰色短裙已顯凌亂，赤裸的雙腿筆直伸展。赤足在外頭走了一圈，原先精心做過美甲的趾尖也沾染了黑泥。",
+      "anchor": "tn3_206",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 207,
+      "source": "「ああっ、ご主人様……。下着を脱いで、公園に置いてきました……。恥ずかしくて、気を失ってしまいそうでした……。ううっ」",
+      "kind": "text",
+      "target": "“啊……主人……我已褪下內衣，放在公園裡了……實在太羞恥，幾乎快要昏厥……嗚……”",
+      "anchor": "tn3_207",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 208,
+      "source": "白いブラウスの肩を自分で抱いて、うつむき加減で報告する。",
+      "kind": "text",
+      "target": "她雙臂交抱肩頭，微微低頭稟報。",
+      "anchor": "tn3_208",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 209,
+      "source": "「よくやった。こっちに来て机に上れ。ご褒美をくれてやろう」",
+      "kind": "text",
+      "target": "“做得好。過來，爬上桌子。給你點獎賞。”",
+      "anchor": "tn3_209",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 210,
+      "source": "神田がズボンと下着を脱ぎ捨て、屹立しきった男根を見せつけると、泉は嬉しそうに目を輝かせ、自分のデスクに獣のポーズで乗り、スカートをまくった。",
+      "kind": "text",
+      "target": "神田褪去長褲與內衣，將挺立的陰莖展露在眼前。泉雙眼泛光，滿是歡欣，隨即以四肢著地的姿態趴伏於辦公桌上，掀起裙擺。",
+      "anchor": "tn3_210",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 211,
+      "source": "「ああっ、ご褒美……。素敵です。下さい。美佳のどろどろマ×コに、ずっぽり下さい。かき回して、私をおかしくして下さい」",
+      "kind": "text",
+      "target": "“啊……獎賞……真是美妙。請賜予我。將您深深納入美佳黏膩的肉穴吧。請肆意翻攪，令我徹底失神。”",
+      "anchor": "tn3_211",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 212,
+      "source": "下着を受け取った男のコメントにあったように、脱いだ下着はとんでもなく濡れていたのだろう。",
+      "kind": "text",
+      "target": "正如取下內褲的男子在留言中所寫，脫下的內褲想必早已濕透。",
+      "anchor": "tn3_212",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 213,
+      "source": "何しろ、ぷっくりと充血した肉唇の間から沁みた発情汁は、腿を伝って膝にまで光る粘液跡を残していたのだから。月明かりでよくみれば、スカートにまで沁みができていた。",
+      "kind": "text",
+      "target": "畢竟，那飽滿充血的肉唇間滲出的發情汁，已順著大腿流至膝蓋，拖出一道晶瑩的黏液痕跡。若在月光下細看，連裙擺邊緣都已洇出濕痕。",
+      "anchor": "tn3_213",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 214,
+      "source": "先走りをぬらりと光らせた亀頭を、泉の肉唇の間にあてがう。泉が尻の谷間を押し付けて挿入を誘うのを、腰を引いて焦らす。",
+      "kind": "text",
+      "target": "神田將閃著濕潤光澤、滲著前列腺液的龜頭，貼上泉雙側肉唇的縫隙。泉翹起豐臀，以壓迫的姿態催促納入，神田卻故意後退下盤，令她心急如焚。",
+      "anchor": "tn3_214",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 215,
+      "source": "「ああーん、どうして入れてくれないのぉ、ご主人様のずぼずぼおチ×ポ……、逃げちゃうっ」",
+      "kind": "text",
+      "target": "“啊……為什麼還不插進來嘛，主人的濕黏肉棒……別躲開呀。”",
+      "anchor": "tn3_215",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 216,
+      "source": "ねだる泉に、携帯電話を示した。",
+      "kind": "text",
+      "target": "見泉如此懇求，神田向她亮出智慧型手機。",
+      "anchor": "tn3_216",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 217,
+      "source": "怪訝そうに振り向く泉の前に置くと、通話をはじめた。",
+      "kind": "text",
+      "target": "他將手機置於一臉詫異、回頭望來的她面前，隨即撥通電話。",
+      "anchor": "tn3_217",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 218,
+      "source": "「お前のパンティを拾った男に、オナニーを聞かせてやれ。俺のコイツをバイブだと思わせてな」",
+      "kind": "text",
+      "target": "“讓撿到你內褲的那個男人聽聽你的自慰聲。把老子的這根當作按摩棒吧。”",
+      "anchor": "tn3_218",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 219,
+      "source": "「ひいっ」",
+      "kind": "text",
+      "target": "“咿……”",
+      "anchor": "tn3_219",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 220,
+      "source": "さっき置いたばかりの下着がもう拾われて、しかも拾い主と会話をさせられるということに驚いたようだ。",
+      "kind": "text",
+      "target": "她顯然震驚於方才剛放下的內褲竟已遭人拾獲，更何況還要被迫與撿拾者對話。",
+      "anchor": "tn3_220",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 221,
+      "source": "だがもう通話は始まっていた。",
+      "kind": "text",
+      "target": "但通話已然接通。",
+      "anchor": "tn3_221",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 222,
+      "source": "ハンズフリーにしてあるスピーカーから、男の声が聞こえてきた。",
+      "kind": "text",
+      "target": "免持揚聲器中，傳來男子的嗓音。",
+      "anchor": "tn3_222",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 223,
+      "source": "「さっきすれ違ったな。裸足にノーパンで公園をうろうろしてるなんて、とんでもない露出狂だな」",
+      "kind": "text",
+      "target": "“剛才可錯過了。光著腳、不穿內褲在公園裡繞來繞去，當真是個嚴重的暴露癖呢。",
+      "anchor": "tn3_223",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 224,
+      "source": "低く、ねっちりと絡み付くような中年の声だ。",
+      "kind": "text",
+      "target": "那嗓音低沉黏膩，宛如蛇身纏繞，透著中年男子的濁音。",
+      "anchor": "tn3_224",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 225,
+      "source": "「ああっ、どうしたら」",
+      "kind": "text",
+      "target": "“啊……這該怎麼辦才好……”",
+      "anchor": "tn3_225",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 226,
+      "source": "後背位の姿勢のまま、戸惑った顔で振り返る。神田はその耳元に囁く。",
+      "kind": "text",
+      "target": "她維持著跪伏的姿勢，帶著困惑的神色回眸。神田貼近她耳畔低語。",
+      "anchor": "tn3_226",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 227,
+      "source": "「テレホンセックスだ。こいつをバイブだと思って腰を振れ」",
+      "kind": "text",
+      "target": "“這是電話性愛。把它當作按摩棒，擺動腰肢吧。”",
+      "anchor": "tn3_227",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 228,
+      "source": "そういうと神田はつぷっ、と先端をめり込ませた。",
+      "kind": "text",
+      "target": "話音方落，神田便伴著“噗”的一聲，將那尖端刺了進去。",
+      "anchor": "tn3_228",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 229,
+      "source": "「あううっ、先っぽが入ってきますぅ」",
+      "kind": "text",
+      "target": "“唔嗯……前端進來了……”",
+      "anchor": "tn3_229",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 230,
+      "source": "「姉ちゃん、もうヨガりはじめてるのか。好き者だな。何しろあのパンツじゃ仕方ない。雌臭いどろどろパンツを履いてたんだからな」",
+      "kind": "text",
+      "target": "“姐姐，已經開始扭動了嗎？當真是個好色的女人。換了誰也受不了那種內褲，畢竟可是穿著散發母狗臭味、黏膩濕透的內褲啊。”",
+      "anchor": "tn3_230",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 231,
+      "source": "泉の濡れた声を聞いて、男も興奮している。何しろ、べっとりと恥蜜で濡らしたパンティを片手に、そのパンティの持ち主だった女の声が聞こえるのだ。",
+      "kind": "text",
+      "target": "聽見泉那濕潤的嗓音，男子同樣興奮起來。畢竟，他一手緊握著沾滿黏膩愛液的內褲，耳畔卻傳來內褲主人那女子的聲響。",
+      "anchor": "tn3_231",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 232,
+      "source": "「指でオナるのか？　それともお前みたいなスケベ女はオモチャを使うのか」",
+      "kind": "text",
+      "target": "“你是用手指自慰嗎？還是像你這種好色的女人，會用玩具呢？”",
+      "anchor": "tn3_232",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 233,
+      "source": "男の声がやけに反響する。掲示板のコメントにあったように、どこかの公衆トイレにいるらしい。",
+      "kind": "text",
+      "target": "男子的嗓音裡格外帶著迴音。正如論壇留言所述，他似乎正置身於某個公共廁所內。",
+      "anchor": "tn3_233",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 234,
+      "source": "ためらっている泉に、さらに突き入れる。熱い泥の中にペニスを埋めるような感触だ。ほんの少しの挿入でも、じゅぶっ、という水音と一緒に粘り気のある透明露が溢れてきた。",
+      "kind": "text",
+      "target": "見泉猶豫不決，他便進一步頂入。那感覺彷彿將陰莖埋入滾燙的泥濘中。即便僅僅微入，“滋濡”的水聲已伴隨著黏稠透明的愛液湧現。",
+      "anchor": "tn3_234",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 235,
+      "source": "にじっ、と粘膜が開く。",
+      "kind": "text",
+      "target": "“滋……”黏膜微微綻開。",
+      "anchor": "tn3_235",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 236,
+      "source": "「ああーっ、おチ×ポ入ったぁっ」",
+      "kind": "text",
+      "target": "“啊……肉棒進來了……”",
+      "anchor": "tn3_236",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 237,
+      "source": "練れた売春婦のように下卑た声を上げる泉の尻肉を掴み、さらに一突きする。",
+      "kind": "text",
+      "target": "神田一把掐住泉那發出嫻練娼婦般淫靡嗓音的臀瓣，再次猛地推入體內。",
+      "anchor": "tn3_237",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 238,
+      "source": "「オモチャを使ってるのか？　さすがは露出狂のノーパン女だな」",
+      "kind": "text",
+      "target": "“果然是在用玩具嗎？不愧是不穿內褲的暴露癖女人啊。”",
+      "anchor": "tn3_238",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 239,
+      "source": "電話の向こうの声が興奮している。",
+      "kind": "text",
+      "target": "電話那頭的聲音顯得亢奮。",
+      "anchor": "tn3_239",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 240,
+      "source": "「ほら、オナニーだ。俺の肉バイブを使ってな」",
+      "kind": "text",
+      "target": "“來啊，自慰吧。就用老子的肉棒按摩器。”",
+      "anchor": "tn3_240",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 241,
+      "source": "電話の相手に聞かれないように囁きながら、ずん、と膣道を削り取る。",
+      "kind": "text",
+      "target": "她生怕電話那頭聽見，壓低嗓音輕語，同時陰道壁緊繃著包覆而下。",
+      "anchor": "tn3_241",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 242,
+      "source": "「おくぁーっ、バイブ、入ってくるっ」",
+      "kind": "text",
+      "target": "“唔哇……按摩棒……進來了……”",
+      "anchor": "tn3_242",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 243,
+      "source": "「ひひひ、ノーパン女にはバイブがお似合いだな。どうだ、気持ちいいか」",
+      "kind": "text",
+      "target": "“哼哼哼，不穿內褲的女人果然適合用按摩棒。怎麼樣，舒服嗎？”",
+      "anchor": "tn3_243",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 244,
+      "source": "見ず知らずの男の電話を介した嘲りを受けると、じゅくっ、と恥蜜が沁み出して、さらに奥へと男根を誘う。",
+      "kind": "text",
+      "target": "透過電話承受著陌生男子的嘲弄，伴著“滋”的一聲愛液再度滲出，體內深處更加貪婪地誘引著那根男根。",
+      "anchor": "tn3_244",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 245,
+      "source": "「ああっ、バイブぅ、ずこずこしてるの。……聞こえる？　おマ×コの中、ずっぽりしてるの」",
+      "kind": "text",
+      "target": "“啊……按摩棒……在裡頭進出呢。……聽得見嗎？唇齒深處，已經深深地沒入其中了。”",
+      "anchor": "tn3_245",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 246,
+      "source": "机に置いたスマートフォンの画面に泉のねっとりとした唾液が落ちた。",
+      "kind": "text",
+      "target": "泉那黏膩的口水，滴落在桌上智慧型手機的螢幕上。",
+      "anchor": "tn3_246",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 247,
+      "source": "「ああ、聞こえるぞ。淫乱女のマ×コ音が聞こえるな。チ×ポが恋しくてたまんないんだろう？」",
+      "kind": "text",
+      "target": "“啊，聽得見。淫婦的唇齒聲真清晰。該不會是太想念肉棒了吧？”",
+      "anchor": "tn3_247",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 248,
+      "source": "くふん、くふんという呼吸は、先ほど泉が置いたパンティの匂いを嗅いでいるからだろう。",
+      "kind": "text",
+      "target": "那“庫噴、庫噴”的粗重喘息，想必正嗅著剛才泉放下內褲的氣味。",
+      "anchor": "tn3_248",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 249,
+      "source": "「たまらねぇな。姉ちゃんのパンツはとんでもなく臭うぞ。マ×コ汁がべっとりだ。ひひっ、ケツ穴も締まりがないのか。臭いぞ」",
+      "kind": "text",
+      "target": "“真是受不了。姐姐的內褲可真是臭得驚人。全是黏膩的唇齒潤液。嘿嘿，連肛門也鬆垮垮的嗎？真臭。”",
+      "anchor": "tn3_249",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 250,
+      "source": "「ああーっ、お尻はいやぁっ」",
+      "kind": "text",
+      "target": "“啊……屁股不行……”",
+      "anchor": "tn3_250",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 251,
+      "source": "その悲鳴は、男の台詞に合わせるように神田がアヌスに指を入れたからだ。しかし電話の向こうには伝わらない。むしろ自分の台詞で、この露出女が言葉責めされて悦んでいるように思ってしまうだろう。",
+      "kind": "text",
+      "target": "這聲慘叫，是因神田順應男子的話語，將手指探入了她的肛門。但電話那頭聽不到指探入的聲響，反倒會以為這名暴露癖女子正因他的言語羞辱而渾身顫慄、甘之如飴。",
+      "anchor": "tn3_251",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 252,
+      "source": "案の定、男の会話はさらにエスカレートしてきた。",
+      "kind": "text",
+      "target": "果然，男子的話語進一步升溫。",
+      "anchor": "tn3_252",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 253,
+      "source": "「ケツも感じるのか。バイブ入れるだけじゃ足りずに、ケツの穴もほじってるのか。パンツを見ず知らずの男にくれてやって、センズリこかれるのを想像してオナってるのか、この淫乱っ」",
+      "kind": "text",
+      "target": "“連屁股都有感覺嗎？光是塞進按摩棒還不夠，連肛門都要搔弄嗎？把內褲白送給陌生男人，一邊想像著被人肏爛一邊自慰啊，這淫婦。”",
+      "anchor": "tn3_253",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 254,
+      "source": "バックから二度、三度と奥深くを抉る。ざらついた敏感な場所を膨らんだ亀頭で刺激する。逃げようとする尻を、アヌスに引っ掛けた指で引き戻す。",
+      "kind": "text",
+      "target": "從背後連續兩下、三下地掘入深處。飽脹的龜頭刮擦著粗糙敏感的地帶。欲逃的臀瓣，被勾住肛門的手指強行拉回。",
+      "anchor": "tn3_254",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 255,
+      "source": "「あふぁっ、すごいっ。これ、すごいっ……。ううーっ、バイブ。おチ×ポバイブだよぉ……っ」",
+      "kind": "text",
+      "target": "“啊哇……好厲害。這……太厲害了……。唔唔……按摩棒。是肉棒按摩棒呀……”",
+      "anchor": "tn3_255",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 256,
+      "source": "「うくぅ、雌犬が……っ、締め付けてくるっ」",
+      "kind": "text",
+      "target": "“唔……母狗……正在緊縮包緊……”",
+      "anchor": "tn3_256",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 257,
+      "source": "三人のうち、声を一番我慢しているのは神田だ。『ご主人様』であるべき自分が、歯を食いしばって射精を我慢している。それはとても滑稽な姿だった。",
+      "kind": "text",
+      "target": "三人之中，最克制聲音的正是神田。本該是“主人”的他，竟咬緊牙關強忍著射精。那模樣顯得格外滑稽。",
+      "anchor": "tn3_257",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 258,
+      "source": "「おおーっ、俺が見えるか。センズリしてるぞっ、お前のパンツをチ×ポに巻き付けて。くうっ、たまんねぇっ」",
+      "kind": "text",
+      "target": "“喔噢——你能看見我嗎？我正在自慰喔，把你的內褲緊緊裹在肉棒上。嗚噢，真是忍不住了……”",
+      "anchor": "tn3_258",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 259,
+      "source": "「ほひああっ、男のオナニー音っ、すごいよぉ……っ、おマ×コが弾けるぅっ」",
+      "kind": "text",
+      "target": "“呼嘿啊啊……男人的自慰聲……好驚人……我的唇齒都要炸開了。”",
+      "anchor": "tn3_259",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 260,
+      "source": "電話をペニスに近づけたのだろう。ぐっちょ、ぐっちょという音が聞こえてくる。",
+      "kind": "text",
+      "target": "他想必是將聽筒貼近了陰莖。那頭傳來咕滋、咕滋的濕黏聲響。",
+      "anchor": "tn3_260",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 261,
+      "source": "「おチ×ポおいしーっ、いい音っ、おいしいーっ」",
+      "kind": "text",
+      "target": "“肉棒真美味啊，聲音真好聽，真香甜啊。”",
+      "anchor": "tn3_261",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 262,
+      "source": "電話越しに疑似フェラチオをするように、泉はくちゃくちゃと口から下品な音を立てる。唇の端からつうっ、と唾液の糸が落ちていく。",
+      "kind": "text",
+      "target": "彷彿隔著電話模擬吞吐侍奉，泉自唇間溢出一連串咕滋咕滋的黏膩聲響。細長的唾液絲自唇角斷裂，緩緩滴落。",
+      "anchor": "tn3_262",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 263,
+      "source": "「いいぞっ、お前のマ×コパンツ、最高だぁ」",
+      "kind": "text",
+      "target": "“不錯嘛，你的唇齒內褲，簡直是極品。”",
+      "anchor": "tn3_263",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 264,
+      "source": "電波を介して、中年男のカウパー腺液がにじんできそうだ。",
+      "kind": "text",
+      "target": "隔著電波，那中年男人的前列腺液彷彿已豐沛得幾欲滲出。",
+      "anchor": "tn3_264",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 265,
+      "source": "「うくくっー、淫乱下着女めっ、もっとヨがれッ」",
+      "kind": "text",
+      "target": "“咕庫庫——淫蕩的內衣女啊，再放開聲音呻吟。”",
+      "anchor": "tn3_265",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 266,
+      "source": "「ほひっ、ほひぃっ、おチ×ポが奥をつついてるっ」",
+      "kind": "text",
+      "target": "“呼嘿、呼嘿……肉棒正戳著最內裡喔。”",
+      "anchor": "tn3_266",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 267,
+      "source": "「うくぅ、……くぅっ」",
+      "kind": "text",
+      "target": "“唔庫……庫……”",
+      "anchor": "tn3_267",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 268,
+      "source": "最初に限界を迎えたのは神田だった。",
+      "kind": "text",
+      "target": "最先瀕臨臨界點的，是神田。",
+      "anchor": "tn3_268",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 269,
+      "source": "自分が好きにできる、奴隷のような女課長。そのキャリア女が自分の生ペニスに貫かれ、汚い中年男とのテレホンセックスに興じている。それはたまらなく刺激的な場面だ。",
+      "kind": "text",
+      "target": "這任他隨心所欲擺弄、宛如奴隸般的女性課長。那精英女性正被他赤裸的陰莖貫穿，與那名骯髒的中年男人沉浸在電話性愛之中。這實在是個令人難以忍受的刺激畫面。",
+      "anchor": "tn3_269",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 270,
+      "source": "「おううっ……」",
+      "kind": "text",
+      "target": "“嗚噢……”",
+      "anchor": "tn3_270",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 271,
+      "source": "堪えていたのに、どくっ、どくっ、と精輸管がホースのように膨らんでいくのを感じる。",
+      "kind": "text",
+      "target": "儘管仍在強行忍耐，他卻能真切感到精輸管如軟管般突突脹大。",
+      "anchor": "tn3_271",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 272,
+      "source": "「……うううっ」",
+      "kind": "text",
+      "target": "“……唔唔唔”",
+      "anchor": "tn3_272",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 273,
+      "source": "熱い精液を、泉の奥にぶちまける。",
+      "kind": "text",
+      "target": "他將滾燙的精液盡數潑灑於泉的最深處。",
+      "anchor": "tn3_273",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 274,
+      "source": "「おおーっ、淫乱女ッ、出すぞ、お前の汚いパンツに精液を掛けてやる」",
+      "kind": "text",
+      "target": "“喔噢——淫蕩女，我要射了，要把精液全灑在你那骯髒的內褲上喔。”",
+      "anchor": "tn3_274",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 275,
+      "source": "「あーんっ、きてるっ、精液っ、だばだばかけて。奥に。奥に出してっ」",
+      "kind": "text",
+      "target": "“啊嗯，來了喔……精液，重重地灑吧。往深處，全部射在最裡面喔。”",
+      "anchor": "tn3_275",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 276,
+      "source": "泉は自分の膣道に射精しているのが神田なのか、テレホンセックスの相手の中年男なのか、もうはっきりとは分からないように見える。",
+      "kind": "text",
+      "target": "泉已然無法清晰辨認，此刻正向她陰道內射精的，究竟是神田，還是電話那頭的中年男人。",
+      "anchor": "tn3_276",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 277,
+      "source": "「出すぞっ、一緒だ。同時にイくぞっ、淫乱ッ」",
+      "kind": "text",
+      "target": "“我要射了喔，一起啊……同時達到頂點喔，淫蕩女。”",
+      "anchor": "tn3_277",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 278,
+      "source": "「いく……っ、ああっ、おチ×ポ、肉バイブぅ……っ」",
+      "kind": "text",
+      "target": "“來了……啊啊，肉棒、肉棒按摩器……”",
+      "anchor": "tn3_278",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 279,
+      "source": "電話だけなのに、高め合ってシンクロしていく二人を見ていると、神田は自分が『ご主人様』などではなく、本当にバイブレーターの付属品に成り下がったような気がする。",
+      "kind": "text",
+      "target": "儘管僅隔著一通電話，望著彼此呼應、節奏漸趨同步的兩人，神田卻覺得自己彷彿根本算不上“主人”，反倒淪為純粹的按摩棒附屬配件。",
+      "anchor": "tn3_279",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 280,
+      "source": "「うくっ……、雌犬っ、この雌課長がっ……」",
+      "kind": "text",
+      "target": "“咕庫……母狗啊，這母狗課長竟然……”",
+      "anchor": "tn3_280",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 281,
+      "source": "だが絶頂寸前の泉の締め付けは、射精直後の神田のとまどいなど吹き飛ばす強烈なものだった。",
+      "kind": "text",
+      "target": "然而，臨近絕頂的泉所迸發的緊縮力道極其強烈，瞬間將神田射精後的恍惚不安掃蕩一空。",
+      "anchor": "tn3_281",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 282,
+      "source": "「おおっ、ああっ、締まるっ、おおーっ」",
+      "kind": "text",
+      "target": "“噢，啊啊……緊緊收縮了，喔噢！”",
+      "anchor": "tn3_282",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 283,
+      "source": "「あーん、どくどくっ、オチ×ポがどくどく、いくぅっ」",
+      "kind": "text",
+      "target": "“啊嗯，突突地……肉棒正在突突脈動，要來了喔。”",
+      "anchor": "tn3_283",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 284,
+      "source": "「ううっ、出てるぅ、 イってるっ」",
+      "kind": "text",
+      "target": "“唔噢，射出來了喔……正在高潮喔。”",
+      "anchor": "tn3_284",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 285,
+      "source": "電話越しの三人エクスタシー。泉の嬌声が無人のオフィスに響いた。",
+      "kind": "text",
+      "target": "隔著電波共振的三人高潮。泉的嬌聲在空蕩的辦公室內悠悠迴盪。",
+      "anchor": "tn3_285",
+      "resource_href": "item/xhtml/p-004.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-004.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "spine-fallback",
+    "source_digest": "本章聚焦下属神田与女性课长泉美佳的秘密“残業”（实为调教游戏）。神田手握泉私访SM酒吧的把柄，经三个月训练，泉已褪去上司威严，养成顺从的“雌犬”习性。本章中，神田令泉在窗边完成口交服侍后，进一步命令她赤脚前往楼下公园，将沾满体液的内裤挂在铜像上。神田同步在露出论坛发布线索，将私密调教延伸为公开游戏。泉虽羞耻仍遵令前往，等待陌生人的搜寻。",
+    "backtranslation_issues": []
+  }
+}

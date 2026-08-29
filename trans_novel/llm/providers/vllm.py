@@ -7,6 +7,9 @@ DEFAULT_BASE_URL = "http://localhost:8000/v1"
 
 
 class VLLMClient(OpenAICompatibleClient):
+    # vLLM ≥0.12 支持 json_schema response_format（xgrammar 文法强制）。
+    supports_json_schema = True
+
     def __init__(self, cfg: LLMConfig):
         """使用 vLLM 本地默认地址初始化默认免密的兼容客户端。"""
         super().__init__(

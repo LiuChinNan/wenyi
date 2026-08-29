@@ -70,13 +70,13 @@ checksum, approve it in **System Settings → Privacy & Security** if prompted.
 
 ## Input and output
 
-- Input formats: EPUB, FB2, TXT, Markdown, HTML, PDF, DOCX, and SRT.
-- Default book output: a monolingual `<book-name>.zh.epub` under the source file's `output/` directory (`.docx` inputs default to `<book-name>.zh.docx` instead). The bilingual `*.zh-bi.*` edition is optional.
-- `--format epub|txt|html|markdown|pdf|docx`: export the selected format for book inputs. When omitted, `.docx` → `docx` and other books → `epub`. This flag does not apply to SRT.
+- Input formats: EPUB, FB2, TXT, Markdown, HTML, and PDF.
+- Default output: a monolingual `<book-name>.zh.epub` under the source file's `output/` directory. The bilingual `<book-name>.zh-bi.epub` is optional.
+- `--format txt|html|markdown|pdf`: export the selected format. Every input format still produces EPUB by default.
 - For EPUB input, Wenyi attempts to write translated text back into the original XHTML templates while preserving styles, images, the table of contents, and anchors.
 - The bilingual edition displays the translation and source text together. The source is visually subdued by default; set `output.bilingual_preserve_source_style: true` to inherit the book's normal text style. Their order is controlled by `output.bilingual_order`.
 - EPUB output includes an “About this translation” page by default. Set `output.about_page: false` to disable it.
-- Book runtime data is stored under `state/<book>/`, including chapter intermediates, the SQLite glossary, usage data, and reports. Subtitle runs use a separate tree under `state/srt/` (see [SRT subtitles](#srt-subtitles)).
+- Runtime data is stored under `state/`, including chapter intermediates, the SQLite glossary, usage data, and reports.
 
 ### Experimental PDF support
 
@@ -91,9 +91,7 @@ export MINERU_API_KEY=...
 uv run trans-novel translate book.pdf
 ```
 
-MinerU's converted HTML is saved at
-`state/<book>/source/<source-sha256>/converted.html`. The content-addressed
-directory prevents an interrupted run from reusing another PDF's conversion.
+MinerU's converted HTML is saved at `state/<book>/source/converted.html`.
 Later runs reuse this file, and you may correct it manually before resuming.
 
 #### PDF output
@@ -119,89 +117,6 @@ Images mixed with text are placed as separate blocks. It uses a discoverable
 CJK system font; if none is found, set `TRANS_NOVEL_PDF_FONT` to a TTF, OTF, or
 TTC font file. This option also works on Windows.
 
-## DOCX (Word)
-
-`translate book.docx` uses the full book Orchestrator (glossary, polish, review, resume under `state/<slug>/`).
-
-**Structure**
-
-- Paragraphs and heading styles (`Heading 1`–`9` / outline levels); level-1 headings start chapters.
-- Simple tables are rebuilt cell-by-cell (no merged cells / nested tables in v1).
-- Word automatic lists (`numPr`) become List Number / List Bullet groups (restart per source list id).
-- Contents-style lines that already include a visible prefix such as `1. Title` are **not** auto-numbered again (avoids double numbering).
-
-**Styles**
-
-- Keeps bold / italic / underline / color / size, paragraph alignment, and shading.
-- Uniform runs: apply on export with **no** extra model call.
-- Mixed runs: after translate, each meaningful span is positioned alone (EPUB-annotation-style markers); bold/color and other attrs are **inherited from the source item**. Failed spans fall back proportionally without discarding the whole paragraph.
-- Font/size-only run splits are ignored for alignment (noise).
-- Translated Chinese uses **Song (宋体)**; untranslated source text and bilingual source lines do **not** force Song.
-- Default Heading theme blue is neutralized unless the source set an explicit color.
-
-**Output**
-
-- Default: `output/<stem>.zh.docx` (Navigation pane via heading outline). Override with `--format epub` (etc.).
-
-```bash
-uv run trans-novel translate book.docx
-uv run trans-novel translate book.docx --bilingual
-uv run trans-novel translate book.docx --format epub
-```
-
-## SRT subtitles
-
-`translate` routes `.srt` files automatically. The subtitle path is intentionally
-lighter than the book pipeline:
-
-- sliding windows of 20 cues with overlap 10, up to 100 concurrent strong-tier calls;
-- no glossary, polishing, or whole-book review;
-- `--chapter`, `--polish`, `--review`, and `--format` are ignored or rejected where they do not apply;
-- monolingual `output/<stem>.zh.srt` by default; add `--bilingual` for `.zh-bi.srt`.
-
-```bash
-uv run trans-novel translate movie.srt
-uv run trans-novel translate movie.srt --bilingual
-uv run trans-novel translate movie.srt --no-mono --bilingual
-```
-
-Resume by running the same source file again. Cached batches under
-`state/srt/<slug>/batches/` are skipped. Layout:
-
-```text
-state/srt/<slug>/
-  manifest.json    # source identity, cue counts, window settings
-  cues.jsonl       # one cue per line: index, timestamp, source, target, status
-  batches/         # raw model results for resume
-  usage.json       # cumulative token usage across resumes
-  events.jsonl     # run events and LLM retry observations
-```
-
-There is no `glossary.db` or `reviews/` tree for subtitles. Package code lives in
-`trans_novel.srt` (store + translate), with I/O in `ingest.srt_reader` and
-`assemble.srt_writer`.
-
-## Per-run metrics
-
-`state/<book>/usage.json` remains the cumulative token total for the book.
-`translate`, `prepare`, `review`, `assemble`, and `report` each write an independent
-`state/<book>/run_metrics/<run-id>.json` record with:
-
-- the input SHA-256, configuration, package, and Git revision fingerprints;
-- invocation options such as a selected chapter, output format, and PDF engine;
-- requested stages, completion or failure status, and per-stage wall time;
-- only the LLM calls and tokens added by that invocation; and
-- ending chapter and segment completion counts.
-
-Every resume creates a new record, so clean runs from different branches can be
-compared without mixing their costs. Records omit the full source path and book
-text, redact sensitive option values, and store only an exception type on
-failure.
-
-New manifests store `source_sha256` instead of an absolute source path. Wenyi
-rejects a same-title state directory when its recorded hash does not match the
-current input. Manifests created by older versions must be rebuilt.
-
 ## Common commands
 
 ```bash
@@ -211,11 +126,10 @@ uv run trans-novel translate book.epub --chapter 3
 uv run trans-novel translate book.epub --format txt
 uv run trans-novel prepare book.epub
 uv run trans-novel translate book.pdf
-uv run trans-novel translate movie.srt
 
-# Override polishing and final review settings
-uv run trans-novel translate book.epub --polish --review
-uv run trans-novel translate book.epub --no-polish --no-review
+# Override final review, in-line polish, and whole-book QA settings
+uv run trans-novel translate book.epub --review --polish --qa
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa
 
 # Produce both editions, or only the bilingual edition
 uv run trans-novel translate book.epub --bilingual
@@ -233,19 +147,26 @@ uv run trans-novel translate book.epub
 uv run trans-novel status book.epub
 ```
 
-Changing polishing settings does not automatically rerun translation batches that
-are already complete. Review is different: every `review` invocation rechecks the
-complete translated book and creates a new timestamped read-only review run.
-Use a new state directory or remove the corresponding state only when you
-intentionally want a fresh translation.
+Completed translation batches are not automatically rerun. Review is different:
+every `review` invocation rechecks the complete translated book (or only the
+selected chapter with `--chapter N`) and creates a new timestamped read-only
+review run. If the chapter text changed after the last review (for example after
+a `polish` run), the old review is detected as stale by its content digest and a
+hint is printed. Use a new state directory or remove the corresponding state
+only when you intentionally want a fresh translation.
 
 ## Independent stages and glossary management
 
 ```bash
 uv run trans-novel review book.epub
+uv run trans-novel review book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3
+uv run trans-novel polish book.epub --chapter 3 --mode expand
+uv run trans-novel polish book.epub --chapter 3 --mode drill
 uv run trans-novel glossary list book.epub
 uv run trans-novel glossary conflicts book.epub
 uv run trans-novel glossary resolve book.epub "source term" "chosen translation"
+uv run trans-novel qa book.epub
 uv run trans-novel report book.epub
 uv run trans-novel assemble book.epub
 ```
@@ -264,8 +185,27 @@ delta, an event stream, and internal round traces to
 to the book's cumulative `usage.json`; `report.json` contains only a compact
 read-only review summary.
 
-`report` summarizes the current translation and read-only Review result without
-modifying translated text. `assemble` rebuilds output from existing state without
-calling the model again. If another terminal is still translating, export uses a
-consistent snapshot of the batches already persisted when the command starts; run
-it again to include batches completed afterward.
+`review --chapter N` limits the work items to chapter N while the evidence index
+still covers the whole book, so cross-chapter terminology and context stay
+available. Each run records `scope: {"chapter": N}` and
+`content_digests.subject` for the reviewed chapter plus `content_digests.context`
+for the whole book. If the chapter text changed since the last review (for
+example after a `polish` run), the subject digest no longer matches and the CLI
+prints a stale hint.
+
+Standalone `polish` writes translated text back into one chapter with a
+before/after snapshot. It targets exactly one chapter (`--chapter N`) and keeps the segment
+topology unchanged — segment count, index, anchor, and source are never
+modified, only each segment's `target` text. Three modes share one equal-length
+contract: `polish` (default) improves literary fluency while preserving meaning,
+`expand` adds concepts and detail inside a segment using newline-separated
+paragraphs (rendered as `<br>` in assembled EPUB output), and `drill` trims
+redundancy and over-conceptualization without deleting segments. Before every
+run the whole chapter is snapshotted to
+`state/<book>/polishes/polish-<timestamp>/before/` (the rollback source), and
+the after snapshot plus content digests are recorded next to it. When the model
+output fails validation, the error is raised, the run is marked failed, and the
+chapter text is not written.
+
+`qa` and `report` collect problems without modifying translated text. `assemble`
+rebuilds output from existing state without calling the model again.

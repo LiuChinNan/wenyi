@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 套件 Quality Check 規範；用於驗證 merge 後程式是否符合分層契約與 lint/測試要求。"}

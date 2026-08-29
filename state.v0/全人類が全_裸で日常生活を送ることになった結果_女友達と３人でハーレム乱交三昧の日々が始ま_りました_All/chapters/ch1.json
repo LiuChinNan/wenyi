@@ -1,0 +1,305 @@
+{
+  "index": 1,
+  "title": "目次",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【第一章　全裸生活、始まりました】",
+      "kind": "text",
+      "target": "【第一章 全裸生活、正式展開】",
+      "anchor": "tn3_0",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 17,
+          "items": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 17,
+              "source_text": "【第一章　全裸生活、始まりました】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "8ebbc4379432b6e5c99830f9514107486a72d7fb3c1340408f752c724f6d3c74",
+          "placements": [
+            {
+              "id": "tn3_0_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 15,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "91e13085dd99e668e9e6d319fe8fe2836e0897199a2a20e0ed0ea3dd51fbb1be"
+      }
+    },
+    {
+      "index": 1,
+      "source": "【第二章　柊木さんと与野を自宅へ誘おう】",
+      "kind": "text",
+      "target": "【第二章 邀請柊木小姐与野回自宅】",
+      "anchor": "tn3_1",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 20,
+          "items": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 20,
+              "source_text": "【第二章　柊木さんと与野を自宅へ誘おう】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "58f876d44c6fe6e26de1e0c337df0f10ef02b9d89990cd73a17d2ec13eae8890",
+          "placements": [
+            {
+              "id": "tn3_1_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 17,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "66151f4f73162c4c42306a50adb541e6b9d6ffd0ae5edc8fb44e5d0cba5c6c7c"
+      }
+    },
+    {
+      "index": 2,
+      "source": "【第三章　ふたりとの思い出】",
+      "kind": "text",
+      "target": "【第三章 與兩人的回憶】",
+      "anchor": "tn3_2",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 14,
+          "items": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 14,
+              "source_text": "【第三章　ふたりとの思い出】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "a58ab92450da84a05443fc51d833ac386f84e8671ea0f7c42c7b26beee8f37c2",
+          "placements": [
+            {
+              "id": "tn3_2_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 12,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "6fdaf2a95d61a4228d3017838e1b308f36dbce0811f31c1858ec960693ae5b10"
+      }
+    },
+    {
+      "index": 3,
+      "source": "【第四章　暴かれた夜這い】",
+      "kind": "text",
+      "target": "【第四章 被撞破的夜訪】",
+      "anchor": "tn3_3",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 13,
+          "items": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 13,
+              "source_text": "【第四章　暴かれた夜這い】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "ecde02da258e98f53285e12aa9c6b6b40e097a8a74f06bd2eff60de14d39b31c",
+          "placements": [
+            {
+              "id": "tn3_3_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 12,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "adb5b2dd9961ecf28ff193cba3017fe61921b7585e987f32413a983e57a7d232"
+      }
+    },
+    {
+      "index": 4,
+      "source": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+      "kind": "text",
+      "target": "【全新短篇 自然公園裡來玩吧！】",
+      "anchor": "tn3_4",
+      "resource_href": "OEBPS/xhtml/p-toc.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "epub_annotations": {
+          "version": 1,
+          "source_length": 19,
+          "items": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "source_start": 0,
+              "source_end": 19,
+              "source_text": "【書き下ろしＳＳ　自然公園で遊ぼう！】",
+              "marker_text": ""
+            }
+          ],
+          "target_digest": "e4a847e9b16915c26844da19502faf0582417845cf35e935769458aa280e7fe0",
+          "placements": [
+            {
+              "id": "tn3_4_annotation_0",
+              "mode": "range",
+              "target_start": 0,
+              "target_end": 16,
+              "status": "aligned",
+              "method": "llm_markers"
+            }
+          ]
+        },
+        "nlp_digest": "3b7898eec3544e2d639d151377346e6c53923c2848b2f6e328a0027e3bd25ce2"
+      }
+    }
+  ],
+  "href": "OEBPS/xhtml/p-toc.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:3",
+    "source_digest": "主角試行「全裸生活」，以物理界線消融試探親密關係。邀柊木與与野返家重溫羈絆，卻因「夜訪」遭意外撞破，觸發羞恥與信任的認知斷層。本章沿「暴露—試探—危機—釋然」軸線推進，於自然公園的開放場景完成情感重構，標誌主角從自我封閉走向界線開放的關鍵轉折。",
+    "chapter_analysis": {
+      "characters": [
+        {
+          "source": "柊木さん",
+          "target": "柊木小姐",
+          "reading": "ひむきさん",
+          "gender": "未知（依校園戀愛情境推測為女）",
+          "note": "僅於標題字面出現，稱呼「さん」顯示主角與其維持校園常態距離或初期認識階段；依輕小說命名慣例與被邀至自宅的情境，推測為核心女角之一，對話與性格特徵需待正文字幕確認。",
+          "human": "人類",
+          "age": "學生／約17-18歲（依作品校園設定推測）",
+          "sexual_excitation_cues": "不明（僅見標題，無正文描寫）",
+          "sexual_inhibition_cues": "不明",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "不明",
+            "responsive_desire": "不明",
+            "objects_of_desire": "不明",
+            "desire_cues": "不明",
+            "subjective_sexual_arousal": "不明",
+            "physiological_sexual_arousal": "不明"
+          },
+          "illustrate_reference": {
+            "hair": "不明",
+            "face": "不明",
+            "makeup & style": "不明",
+            "outfit & style": "不明",
+            "body": "不明",
+            "hands": "不明",
+            "legs": "不明",
+            "skin": "不明",
+            "pube_hair": "不明",
+            "breast detail": "不明",
+            "vulva": "不明",
+            "accessories": "不明"
+          }
+        },
+        {
+          "source": "与野",
+          "target": "与野",
+          "reading": "よの",
+          "gender": "未知（依並列結構推測為女）",
+          "note": "僅於標題字面出現，與柊木並列被主角邀請，暗示雙女配置或群交動態的初期鋪墊；名稱簡潔無敬稱，反映角色間可能存在較熟稔的平輩關係或年下語境。",
+          "human": "人類",
+          "age": "學生／約17-18歲（依作品校園設定推測）",
+          "sexual_excitation_cues": "不明",
+          "sexual_inhibition_cues": "不明",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "不明",
+            "responsive_desire": "不明",
+            "objects_of_desire": "不明",
+            "desire_cues": "不明",
+            "subjective_sexual_arousal": "不明",
+            "physiological_sexual_arousal": "不明"
+          },
+          "illustrate_reference": {
+            "hair": "不明",
+            "face": "不明",
+            "makeup & style": "不明",
+            "outfit & style": "不明",
+            "body": "不明",
+            "hands": "不明",
+            "legs": "不明",
+            "skin": "不明",
+            "pube_hair": "不明",
+            "breast detail": "不明",
+            "vulva": "不明",
+            "accessories": "不明"
+          }
+        }
+      ],
+      "terms": [
+        {
+          "source": "全裸生活",
+          "target": "全裸生活",
+          "reading": "ぜんらせいかつ",
+          "type": "核心設定／狀態",
+          "note": "貫穿作品的主題情境，定調官能文學與日常喜劇的交疊基調。"
+        },
+        {
+          "source": "夜這い",
+          "target": "夜訪／夜會",
+          "reading": "よどい",
+          "type": "文化行為／劇情橋段",
+          "note": "傳統戀愛喜劇元素，此處搭配「暴かれた（暴露／撞破）」暗示私密互動被第三方發現的張力。"
+        },
+        {
+          "source": "自然公園",
+          "target": "自然公園",
+          "reading": "しぜんこうえん",
+          "type": "地點／場景",
+          "note": "SS篇獨立場景，提供開放空間的暴露風險與群交情境的物理載體。"
+        },
+        {
+          "source": "書き下ろしＳＳ",
+          "target": "全新短篇",
+          "reading": "かきおろしエスエス",
+          "type": "出版格式",
+          "note": "獨立於主線外的特別章，通常用於補足設定或提供高濃度官能單元劇。"
+        }
+      ],
+      "style_note": "所給文本僅為章回標題列表（含SS），未含連續敘事正文，故相對【全书风格基准】呈現結構性碎片化偏差；標題語法採用「主題＋動詞/名詞短語」的輕小說節奏型命名，暗示場景切換（自宅→自然公園）與關係進展（邀請→回憶→撞破→遊玩），與基準中「陳述→觀察→吐槽／生理反應」的正文循環未直接對應，但標題本身已預埋官能文學的空間暴露軸與群交配置伏筆。"
+    },
+    "backtranslation_issues": []
+  }
+}

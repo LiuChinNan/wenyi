@@ -1,0 +1,1653 @@
+{
+  "version": 1,
+  "characters": {
+    "波多江": {
+      "aliases": [
+        "波多江くん",
+        "秀一",
+        "秀一くん"
+      ],
+      "manual": false
+    },
+    "羽根田先生": {
+      "aliases": [],
+      "manual": false
+    },
+    "龍田川": {
+      "aliases": [],
+      "manual": false
+    },
+    "梅屋敷": {
+      "aliases": [],
+      "manual": false
+    },
+    "柊木さん": {
+      "aliases": [],
+      "manual": false
+    },
+    "与野": {
+      "aliases": [],
+      "manual": false
+    },
+    "女子高生": {
+      "aliases": [],
+      "manual": false
+    },
+    "女児": {
+      "aliases": [],
+      "manual": false
+    },
+    "お母さん": {
+      "aliases": [],
+      "manual": false
+    },
+    "サラリーマン": {
+      "aliases": [],
+      "manual": false
+    },
+    "総理大臣": {
+      "aliases": [],
+      "manual": false
+    },
+    "ギャル女子大生": {
+      "aliases": [
+        "ギャル"
+      ],
+      "manual": false
+    },
+    "女子大生": {
+      "aliases": [],
+      "manual": false
+    },
+    "文学少女": {
+      "aliases": [],
+      "manual": false
+    },
+    "国民的アイドルグループ": {
+      "aliases": [],
+      "manual": false
+    },
+    "官房長官": {
+      "aliases": [],
+      "manual": false
+    },
+    "科学者": {
+      "aliases": [],
+      "manual": false
+    },
+    "車掌さん": {
+      "aliases": [],
+      "manual": false
+    },
+    "ＯＬさん": {
+      "aliases": [
+        "OLさん"
+      ],
+      "manual": false
+    },
+    "男子学生": {
+      "aliases": [],
+      "manual": false
+    },
+    "おじいちゃん先生": {
+      "aliases": [],
+      "manual": false
+    },
+    "金髪の白人男性三人組": {
+      "aliases": [],
+      "manual": false
+    },
+    "大海渡幸代教授": {
+      "aliases": [],
+      "manual": false
+    },
+    "女子アナ": {
+      "aliases": [],
+      "manual": false
+    },
+    "お姉さん": {
+      "aliases": [],
+      "manual": false
+    },
+    "女性": {
+      "aliases": [
+        "女の人",
+        "女子"
+      ],
+      "manual": false
+    },
+    "犬": {
+      "aliases": [],
+      "manual": false
+    },
+    "莉々子ちゃん": {
+      "aliases": [
+        "莉々子"
+      ],
+      "manual": false
+    },
+    "司書さん": {
+      "aliases": [],
+      "manual": false
+    },
+    "男性": {
+      "aliases": [],
+      "manual": false
+    },
+    "璃憂": {
+      "aliases": [
+        "璃憂さん"
+      ],
+      "manual": false
+    },
+    "terms": {
+      "aliases": [],
+      "manual": false
+    },
+    "静音": {
+      "aliases": [
+        "静音さん"
+      ],
+      "manual": false
+    },
+    "大海渡教授": {
+      "aliases": [
+        "大海渡"
+      ],
+      "manual": false
+    },
+    "ゲストコメンテーター": {
+      "aliases": [],
+      "manual": false
+    },
+    "司会者": {
+      "aliases": [],
+      "manual": false
+    },
+    "幼い子供達": {
+      "aliases": [],
+      "manual": false
+    }
+  },
+  "terms": {
+    "2024/10/01": {
+      "aliases": [],
+      "manual": false
+    },
+    "アニメ研究部": {
+      "aliases": [],
+      "manual": false
+    },
+    "カバーイラスト": {
+      "aliases": [],
+      "manual": false
+    },
+    "ギャル女子大生": {
+      "aliases": [],
+      "manual": false
+    },
+    "ゲーム機": {
+      "aliases": [],
+      "manual": false
+    },
+    "ニュース番組": {
+      "aliases": [],
+      "manual": false
+    },
+    "ハーレム": {
+      "aliases": [],
+      "manual": false
+    },
+    "プロパガンダ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ワンルームマンション": {
+      "aliases": [
+        "マンション"
+      ],
+      "manual": false
+    },
+    "乱交三昧": {
+      "aliases": [],
+      "manual": false
+    },
+    "全人類": {
+      "aliases": [],
+      "manual": false
+    },
+    "全裸": {
+      "aliases": [
+        "全裸バドミントン"
+      ],
+      "manual": false
+    },
+    "全裸の総理大臣": {
+      "aliases": [],
+      "manual": false
+    },
+    "全裸生活": {
+      "aliases": [],
+      "manual": false
+    },
+    "全裸生活（下）": {
+      "aliases": [],
+      "manual": false
+    },
+    "国会議事堂": {
+      "aliases": [],
+      "manual": false
+    },
+    "大学キャンパス": {
+      "aliases": [
+        "キャンパス"
+      ],
+      "manual": false
+    },
+    "大学ゼミ": {
+      "aliases": [
+        "ゼミ"
+      ],
+      "manual": false
+    },
+    "大学ノート": {
+      "aliases": [
+        "ノート"
+      ],
+      "manual": false
+    },
+    "女友達": {
+      "aliases": [],
+      "manual": false
+    },
+    "女子大生": {
+      "aliases": [],
+      "manual": false
+    },
+    "女性専用車両": {
+      "aliases": [],
+      "manual": false
+    },
+    "定期入れ": {
+      "aliases": [],
+      "manual": false
+    },
+    "引き戸": {
+      "aliases": [],
+      "manual": false
+    },
+    "教卓": {
+      "aliases": [],
+      "manual": false
+    },
+    "文学少女": {
+      "aliases": [],
+      "manual": false
+    },
+    "日常生活": {
+      "aliases": [
+        "日々"
+      ],
+      "manual": false
+    },
+    "服を食うウイルス": {
+      "aliases": [
+        "服食ウイルス"
+      ],
+      "manual": false
+    },
+    "東京都千代田区飯田橋": {
+      "aliases": [],
+      "manual": false
+    },
+    "株式會社フランス書院": {
+      "aliases": [],
+      "manual": false
+    },
+    "演台": {
+      "aliases": [],
+      "manual": false
+    },
+    "漫画雑誌": {
+      "aliases": [],
+      "manual": false
+    },
+    "睦月堂": {
+      "aliases": [],
+      "manual": false
+    },
+    "著者 鵠": {
+      "aliases": [],
+      "manual": false
+    },
+    "電子版発行": {
+      "aliases": [],
+      "manual": false
+    },
+    "駅": {
+      "aliases": [
+        "最寄駅"
+      ],
+      "manual": false
+    },
+    "３人": {
+      "aliases": [],
+      "manual": false
+    },
+    "エレベーター": {
+      "aliases": [],
+      "manual": false
+    },
+    "カレーうどん": {
+      "aliases": [],
+      "manual": false
+    },
+    "キッチン": {
+      "aliases": [],
+      "manual": false
+    },
+    "シャーペン": {
+      "aliases": [],
+      "manual": false
+    },
+    "スーパー": {
+      "aliases": [],
+      "manual": false
+    },
+    "ビニール袋": {
+      "aliases": [],
+      "manual": false
+    },
+    "冷蔵庫": {
+      "aliases": [],
+      "manual": false
+    },
+    "唐揚げ丼": {
+      "aliases": [],
+      "manual": false
+    },
+    "図書館": {
+      "aliases": [],
+      "manual": false
+    },
+    "学生食堂": {
+      "aliases": [
+        "学食"
+      ],
+      "manual": false
+    },
+    "日替わり定食": {
+      "aliases": [],
+      "manual": false
+    },
+    "談話スペース": {
+      "aliases": [],
+      "manual": false
+    },
+    "部屋": {
+      "aliases": [],
+      "manual": false
+    },
+    "階段": {
+      "aliases": [
+        "階段下のスペース"
+      ],
+      "manual": false
+    },
+    "カーブ": {
+      "aliases": [],
+      "manual": false
+    },
+    "フローラル": {
+      "aliases": [],
+      "manual": false
+    },
+    "ベンチ": {
+      "aliases": [],
+      "manual": false
+    },
+    "一号棟校舎": {
+      "aliases": [],
+      "manual": false
+    },
+    "一時限目": {
+      "aliases": [
+        "講義一コマ分"
+      ],
+      "manual": false
+    },
+    "二号棟校舎": {
+      "aliases": [],
+      "manual": false
+    },
+    "大教室": {
+      "aliases": [],
+      "manual": false
+    },
+    "密着": {
+      "aliases": [],
+      "manual": false
+    },
+    "満員電車": {
+      "aliases": [],
+      "manual": false
+    },
+    "講義": {
+      "aliases": [],
+      "manual": false
+    },
+    "通学電車": {
+      "aliases": [],
+      "manual": false
+    },
+    "おま×こ": {
+      "aliases": [],
+      "manual": false
+    },
+    "そら豆": {
+      "aliases": [],
+      "manual": false
+    },
+    "アダルトビデオ": {
+      "aliases": [],
+      "manual": false
+    },
+    "エッチ": {
+      "aliases": [],
+      "manual": false
+    },
+    "エロエロのボッキマン": {
+      "aliases": [],
+      "manual": false
+    },
+    "キャベツとツナ缶のクリームパスタ": {
+      "aliases": [],
+      "manual": false
+    },
+    "スラリ": {
+      "aliases": [],
+      "manual": false
+    },
+    "チ×ポ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ティッシュ": {
+      "aliases": [
+        "箱ティッシュ"
+      ],
+      "manual": false
+    },
+    "テレビ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ドライヤー": {
+      "aliases": [],
+      "manual": false
+    },
+    "ニュースキャスター": {
+      "aliases": [],
+      "manual": false
+    },
+    "フェラチオ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ベッド": {
+      "aliases": [],
+      "manual": false
+    },
+    "マグカップ": {
+      "aliases": [],
+      "manual": false
+    },
+    "リズミカル": {
+      "aliases": [],
+      "manual": false
+    },
+    "リビング": {
+      "aliases": [],
+      "manual": false
+    },
+    "リモコン": {
+      "aliases": [],
+      "manual": false
+    },
+    "企画モノ": {
+      "aliases": [],
+      "manual": false
+    },
+    "全国放送": {
+      "aliases": [],
+      "manual": false
+    },
+    "共同生活": {
+      "aliases": [
+        "同棲"
+      ],
+      "manual": false
+    },
+    "処女": {
+      "aliases": [],
+      "manual": false
+    },
+    "化粧品": {
+      "aliases": [],
+      "manual": false
+    },
+    "夜這い": {
+      "aliases": [],
+      "manual": false
+    },
+    "大海渡幸代": {
+      "aliases": [],
+      "manual": false
+    },
+    "女子アナ": {
+      "aliases": [],
+      "manual": false
+    },
+    "射精": {
+      "aliases": [],
+      "manual": false
+    },
+    "愛らしい": {
+      "aliases": [],
+      "manual": false
+    },
+    "挿入": {
+      "aliases": [],
+      "manual": false
+    },
+    "文学部": {
+      "aliases": [],
+      "manual": false
+    },
+    "晩飯": {
+      "aliases": [
+        "晩御飯"
+      ],
+      "manual": false
+    },
+    "民放": {
+      "aliases": [],
+      "manual": false
+    },
+    "研究チーム": {
+      "aliases": [],
+      "manual": false
+    },
+    "研究棟": {
+      "aliases": [],
+      "manual": false
+    },
+    "秦嘉山大学": {
+      "aliases": [],
+      "manual": false
+    },
+    "羞恥": {
+      "aliases": [],
+      "manual": false
+    },
+    "連泊": {
+      "aliases": [],
+      "manual": false
+    },
+    "食器": {
+      "aliases": [],
+      "manual": false
+    },
+    "騎乗位": {
+      "aliases": [],
+      "manual": false
+    },
+    "理学部": {
+      "aliases": [],
+      "manual": false
+    },
+    "生活用品": {
+      "aliases": [],
+      "manual": false
+    },
+    "おっぱい": {
+      "aliases": [
+        "巨乳"
+      ],
+      "manual": false
+    },
+    "お尻": {
+      "aliases": [],
+      "manual": false
+    },
+    "アウトドア": {
+      "aliases": [],
+      "manual": false
+    },
+    "キス": {
+      "aliases": [],
+      "manual": false
+    },
+    "スポーツ": {
+      "aliases": [
+        "キャッチボール",
+        "グローブ",
+        "サッカー",
+        "シャトル",
+        "バドミントン",
+        "バレー",
+        "ランニング",
+        "ラケット",
+        "体育の授業"
+      ],
+      "manual": false
+    },
+    "ホームセンター": {
+      "aliases": [],
+      "manual": false
+    },
+    "リード": {
+      "aliases": [],
+      "manual": false
+    },
+    "下腹部": {
+      "aliases": [],
+      "manual": false
+    },
+    "休日": {
+      "aliases": [
+        "週末"
+      ],
+      "manual": false
+    },
+    "唇": {
+      "aliases": [],
+      "manual": false
+    },
+    "四つん這い": {
+      "aliases": [],
+      "manual": false
+    },
+    "大学": {
+      "aliases": [],
+      "manual": false
+    },
+    "大木": {
+      "aliases": [],
+      "manual": false
+    },
+    "愛液": {
+      "aliases": [
+        "先走り液"
+      ],
+      "manual": false
+    },
+    "手マン": {
+      "aliases": [
+        "手コキ"
+      ],
+      "manual": false
+    },
+    "手押し車": {
+      "aliases": [],
+      "manual": false
+    },
+    "自然公園": {
+      "aliases": [
+        "木漏れ日",
+        "植木",
+        "生け垣",
+        "芝生"
+      ],
+      "manual": false
+    },
+    "陰毛": {
+      "aliases": [],
+      "manual": false
+    },
+    "電車": {
+      "aliases": [],
+      "manual": false
+    },
+    "本番": {
+      "aliases": [],
+      "manual": false
+    },
+    "膣": {
+      "aliases": [],
+      "manual": false
+    },
+    "眼鏡": {
+      "aliases": [],
+      "manual": false
+    },
+    "国際交流記念会館": {
+      "aliases": [
+        "記念館"
+      ],
+      "manual": false
+    },
+    "ガラス窓": {
+      "aliases": [
+        "窓"
+      ],
+      "manual": false
+    },
+    "カウパー腺液": {
+      "aliases": [
+        "尿道球腺液"
+      ],
+      "manual": false
+    },
+    "本校舎": {
+      "aliases": [],
+      "manual": false
+    },
+    "講堂": {
+      "aliases": [],
+      "manual": false
+    },
+    "車両": {
+      "aliases": [],
+      "manual": false
+    },
+    "間章 朝から元気なやつら": {
+      "aliases": [],
+      "manual": false
+    },
+    "隅っこ": {
+      "aliases": [],
+      "manual": false
+    },
+    "静音": {
+      "aliases": [],
+      "manual": false
+    },
+    "クリトリス": {
+      "aliases": [],
+      "manual": false
+    },
+    "フィニッシュ": {
+      "aliases": [],
+      "manual": false
+    },
+    "人波": {
+      "aliases": [],
+      "manual": false
+    },
+    "外壁": {
+      "aliases": [],
+      "manual": false
+    },
+    "外陰部": {
+      "aliases": [],
+      "manual": false
+    },
+    "太もも": {
+      "aliases": [],
+      "manual": false
+    },
+    "扉": {
+      "aliases": [],
+      "manual": false
+    },
+    "手のひら": {
+      "aliases": [],
+      "manual": false
+    },
+    "桃尻": {
+      "aliases": [],
+      "manual": false
+    },
+    "欲求不満": {
+      "aliases": [],
+      "manual": false
+    },
+    "玉ナデ": {
+      "aliases": [],
+      "manual": false
+    },
+    "素股": {
+      "aliases": [],
+      "manual": false
+    },
+    "路地": {
+      "aliases": [],
+      "manual": false
+    },
+    "廊下": {
+      "aliases": [
+        "前廊下"
+      ],
+      "manual": false
+    },
+    "スプリング": {
+      "aliases": [],
+      "manual": false
+    },
+    "スポーツバッグ": {
+      "aliases": [],
+      "manual": false
+    },
+    "デッドスペース": {
+      "aliases": [],
+      "manual": false
+    },
+    "ペンケース": {
+      "aliases": [],
+      "manual": false
+    },
+    "レジュメ": {
+      "aliases": [],
+      "manual": false
+    },
+    "手料理": {
+      "aliases": [],
+      "manual": false
+    },
+    "童貞": {
+      "aliases": [],
+      "manual": false
+    },
+    "自習スペース": {
+      "aliases": [],
+      "manual": false
+    },
+    "神社": {
+      "aliases": [],
+      "manual": false
+    },
+    "解交の会": {
+      "aliases": [],
+      "manual": false
+    },
+    "大乱交": {
+      "aliases": [],
+      "manual": false
+    },
+    "乱交パーティー": {
+      "aliases": [],
+      "manual": false
+    },
+    "乳首": {
+      "aliases": [],
+      "manual": false
+    },
+    "前戯": {
+      "aliases": [],
+      "manual": false
+    },
+    "缶コーヒー": {
+      "aliases": [],
+      "manual": false
+    },
+    "練乳入り": {
+      "aliases": [],
+      "manual": false
+    },
+    "シャープペンシル": {
+      "aliases": [],
+      "manual": false
+    },
+    "テーブル": {
+      "aliases": [],
+      "manual": false
+    },
+    "椅子": {
+      "aliases": [],
+      "manual": false
+    },
+    "丸窓": {
+      "aliases": [],
+      "manual": false
+    },
+    "ガラス": {
+      "aliases": [],
+      "manual": false
+    },
+    "防音の壁": {
+      "aliases": [],
+      "manual": false
+    },
+    "ビニールシート": {
+      "aliases": [],
+      "manual": false
+    },
+    "広場": {
+      "aliases": [],
+      "manual": false
+    },
+    "岩": {
+      "aliases": [],
+      "manual": false
+    },
+    "朝もや": {
+      "aliases": [],
+      "manual": false
+    },
+    "女の子": {
+      "aliases": [],
+      "manual": false
+    },
+    "舌": {
+      "aliases": [],
+      "manual": false
+    },
+    "小教室": {
+      "aliases": [],
+      "manual": false
+    },
+    "記者団": {
+      "aliases": [],
+      "manual": false
+    },
+    "顔面": {
+      "aliases": [],
+      "manual": false
+    },
+    "おちん×ん": {
+      "aliases": [],
+      "manual": false
+    },
+    "おへそ": {
+      "aliases": [],
+      "manual": false
+    },
+    "シチュエーション": {
+      "aliases": [],
+      "manual": false
+    },
+    "フラッシュ": {
+      "aliases": [],
+      "manual": false
+    },
+    "不活性化実験": {
+      "aliases": [],
+      "manual": false
+    },
+    "乳輪": {
+      "aliases": [],
+      "manual": false
+    },
+    "唾液": {
+      "aliases": [],
+      "manual": false
+    },
+    "実用化": {
+      "aliases": [],
+      "manual": false
+    },
+    "最高のセーブデータ": {
+      "aliases": [],
+      "manual": false
+    },
+    "精液": {
+      "aliases": [],
+      "manual": false
+    },
+    "しあわせ": {
+      "aliases": [],
+      "manual": false
+    },
+    "アパレル業界": {
+      "aliases": [],
+      "manual": false
+    },
+    "エピローグ": {
+      "aliases": [],
+      "manual": false
+    },
+    "コスプレ": {
+      "aliases": [],
+      "manual": false
+    },
+    "スマホ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ファッション": {
+      "aliases": [],
+      "manual": false
+    },
+    "ポンチョ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ワクチン": {
+      "aliases": [],
+      "manual": false
+    },
+    "一生": {
+      "aliases": [],
+      "manual": false
+    },
+    "下着": {
+      "aliases": [],
+      "manual": false
+    },
+    "世界": {
+      "aliases": [],
+      "manual": false
+    },
+    "世界中": {
+      "aliases": [],
+      "manual": false
+    },
+    "中出しセックス": {
+      "aliases": [
+        "中出し"
+      ],
+      "manual": false
+    },
+    "二の腕": {
+      "aliases": [],
+      "manual": false
+    },
+    "人体": {
+      "aliases": [],
+      "manual": false
+    },
+    "余韻": {
+      "aliases": [],
+      "manual": false
+    },
+    "全裸騒動": {
+      "aliases": [],
+      "manual": false
+    },
+    "写真": {
+      "aliases": [],
+      "manual": false
+    },
+    "卒業式": {
+      "aliases": [],
+      "manual": false
+    },
+    "卒業論文": {
+      "aliases": [],
+      "manual": false
+    },
+    "問い合わせ": {
+      "aliases": [],
+      "manual": false
+    },
+    "変異株": {
+      "aliases": [],
+      "manual": false
+    },
+    "大車輪": {
+      "aliases": [],
+      "manual": false
+    },
+    "就職活動": {
+      "aliases": [],
+      "manual": false
+    },
+    "布切れ": {
+      "aliases": [],
+      "manual": false
+    },
+    "情報バラエティー番組": {
+      "aliases": [],
+      "manual": false
+    },
+    "手": {
+      "aliases": [],
+      "manual": false
+    },
+    "政府": {
+      "aliases": [],
+      "manual": false
+    },
+    "服": {
+      "aliases": [
+        "衣料品",
+        "貫頭衣"
+      ],
+      "manual": false
+    },
+    "服の上": {
+      "aliases": [],
+      "manual": false
+    },
+    "柊木静音ルート": {
+      "aliases": [],
+      "manual": false
+    },
+    "穴": {
+      "aliases": [],
+      "manual": false
+    },
+    "紐": {
+      "aliases": [],
+      "manual": false
+    },
+    "肌": {
+      "aliases": [],
+      "manual": false
+    },
+    "背中": {
+      "aliases": [],
+      "manual": false
+    },
+    "脇乳": {
+      "aliases": [],
+      "manual": false
+    },
+    "腕": {
+      "aliases": [
+        "二の腕"
+      ],
+      "manual": false
+    },
+    "腰": {
+      "aliases": [],
+      "manual": false
+    },
+    "薬剤": {
+      "aliases": [],
+      "manual": false
+    },
+    "衣料品": {
+      "aliases": [],
+      "manual": false
+    },
+    "袖": {
+      "aliases": [],
+      "manual": false
+    },
+    "裾": {
+      "aliases": [],
+      "manual": false
+    },
+    "計画": {
+      "aliases": [],
+      "manual": false
+    },
+    "貫頭衣": {
+      "aliases": [],
+      "manual": false
+    },
+    "超長期": {
+      "aliases": [],
+      "manual": false
+    },
+    "鏡": {
+      "aliases": [],
+      "manual": false
+    },
+    "ローマ": {
+      "aliases": [
+        "古代ローマ"
+      ],
+      "manual": false
+    },
+    "緑茶": {
+      "aliases": [
+        "緑茶の粉末"
+      ],
+      "manual": false
+    },
+    "不活性化": {
+      "aliases": [],
+      "manual": false
+    },
+    "実験": {
+      "aliases": [],
+      "manual": false
+    },
+    "居間": {
+      "aliases": [],
+      "manual": false
+    },
+    "支給服": {
+      "aliases": [],
+      "manual": false
+    },
+    "湯呑み": {
+      "aliases": [],
+      "manual": false
+    },
+    "ヤカン": {
+      "aliases": [],
+      "manual": false
+    },
+    "ノーブラ": {
+      "aliases": [],
+      "manual": false
+    },
+    "ローテーブル": {
+      "aliases": [],
+      "manual": false
+    },
+    "大海渡女史": {
+      "aliases": [],
+      "manual": false
+    },
+    "自撮り": {
+      "aliases": [],
+      "manual": false
+    },
+    "コンロ": {
+      "aliases": [],
+      "manual": false
+    }
+  },
+  "conflicts": [
+    {
+      "canonical": "ＯＬさん",
+      "key": "source",
+      "values": {
+        "ＯＬさん": 2,
+        "OLさん": 1
+      },
+      "resolved": "ＯＬさん",
+      "reason": "多数"
+    },
+    {
+      "canonical": "ＯＬさん",
+      "key": "first_chapter",
+      "values": {
+        "2": 1,
+        "10": 1,
+        "4": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "ギャル女子大生",
+      "key": "source",
+      "values": {
+        "ギャル女子大生": 1,
+        "ギャル": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "ギャル女子大生",
+      "key": "reading",
+      "values": {
+        "ギャルじょしだいせい": 1,
+        "ギャル": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "ギャル女子大生",
+      "key": "first_chapter",
+      "values": {
+        "2": 1,
+        "12": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "女性",
+      "key": "source",
+      "values": {
+        "女性": 2,
+        "女子": 1,
+        "女の人": 1
+      },
+      "resolved": "女性",
+      "reason": "多数"
+    },
+    {
+      "canonical": "女性",
+      "key": "target",
+      "values": {
+        "女性（全裸跑步）": 1,
+        "長黑髮女學生": 1,
+        "黑髮長髮女子": 1,
+        "美麗女性": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "女性",
+      "key": "reading",
+      "values": {
+        "じょせい": 1,
+        "じょせい（推定）": 1,
+        "女子": 1,
+        "じょせいのひと（推定）": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "女性",
+      "key": "first_chapter",
+      "values": {
+        "6": 1,
+        "13": 2,
+        "12": 1
+      },
+      "resolved": "13",
+      "reason": "多数"
+    },
+    {
+      "canonical": "与野",
+      "key": "target",
+      "values": {
+        "与野": 6,
+        "與野": 2
+      },
+      "resolved": "与野",
+      "reason": "多数"
+    },
+    {
+      "canonical": "与野",
+      "key": "reading",
+      "values": {
+        "とび": 1,
+        "よノ": 1,
+        "との": 1,
+        "よしの": 2,
+        "与野": 2,
+        "よしの（推定）": 1
+      },
+      "resolved": "よの",
+      "reason": "抽样"
+    },
+    {
+      "canonical": "与野",
+      "key": "first_chapter",
+      "values": {
+        "3": 1,
+        "4": 1,
+        "5": 1,
+        "6": 1,
+        "10": 1,
+        "12": 1,
+        "13": 1,
+        "14": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "柊木さん",
+      "key": "target",
+      "values": {
+        "柊木": 6,
+        "柊木さん": 2,
+        "柊木小姐": 1
+      },
+      "resolved": "柊木",
+      "reason": "多数"
+    },
+    {
+      "canonical": "柊木さん",
+      "key": "reading",
+      "values": {
+        "しゅうぎしずかさん": 1,
+        "しゅうぎ木（或つばきぎ木）": 1,
+        "しゅうぎくさーん": 1,
+        "しらきさん": 1,
+        "ちくらき さん": 1,
+        "柊木さん": 2,
+        "しゅうぎ（推定）": 1,
+        "しゅうきさん": 1
+      },
+      "resolved": "柊木さん",
+      "reason": "多数"
+    },
+    {
+      "canonical": "柊木さん",
+      "key": "first_chapter",
+      "values": {
+        "2": 1,
+        "3": 1,
+        "4": 1,
+        "5": 1,
+        "6": 1,
+        "10": 1,
+        "12": 1,
+        "13": 1,
+        "14": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "梅屋敷",
+      "key": "reading",
+      "values": {
+        "梅屋敷": 1,
+        "うめやしき": 1
+      },
+      "resolved": "うめやしき",
+      "reason": "抽样"
+    },
+    {
+      "canonical": "梅屋敷",
+      "key": "first_chapter",
+      "values": {
+        "12": 1,
+        "14": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "龍田川",
+      "key": "reading",
+      "values": {
+        "龍田川": 1,
+        "りゅうだがわ": 1
+      },
+      "resolved": "らだがわ",
+      "reason": "抽样"
+    },
+    {
+      "canonical": "龍田川",
+      "key": "first_chapter",
+      "values": {
+        "12": 1,
+        "14": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "羽根田先生",
+      "key": "reading",
+      "values": {
+        "羽根田先生": 1,
+        "はねだ せんせい": 1
+      },
+      "resolved": "はねたきょうせい",
+      "reason": "抽样"
+    },
+    {
+      "canonical": "羽根田先生",
+      "key": "first_chapter",
+      "values": {
+        "12": 1,
+        "15": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "大海渡教授",
+      "key": "source",
+      "values": {
+        "大海渡教授": 1,
+        "大海渡": 2
+      },
+      "resolved": "大海渡",
+      "reason": "多数"
+    },
+    {
+      "canonical": "大海渡教授",
+      "key": "target",
+      "values": {
+        "大海渡幸代教授": 1,
+        "大海渡（幸代教授）": 1,
+        "大海渡（女史）": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "大海渡教授",
+      "key": "reading",
+      "values": {
+        "おおみるかわ きょうじゅ": 1,
+        "おおみわたる": 1,
+        "おおあわ": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "大海渡教授",
+      "key": "first_chapter",
+      "values": {
+        "15": 1,
+        "16": 1,
+        "17": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "波多江",
+      "key": "source",
+      "values": {
+        "波多江くん": 4,
+        "波多江": 5,
+        "秀一": 2,
+        "秀一くん": 1
+      },
+      "resolved": "波多江",
+      "reason": "多数"
+    },
+    {
+      "canonical": "波多江",
+      "key": "target",
+      "values": {
+        "波多江": 9,
+        "波多江／秀一": 1,
+        "秀一（波多江）": 2
+      },
+      "resolved": "波多江",
+      "reason": "多数"
+    },
+    {
+      "canonical": "波多江",
+      "key": "reading",
+      "values": {
+        "はたえくん": 3,
+        "はとうえ（推定）": 1,
+        "はたえ": 4,
+        "波多江": 1,
+        "しゅういち": 2,
+        "しゅういちくん": 1
+      },
+      "resolved": "はたえ",
+      "reason": "多数"
+    },
+    {
+      "canonical": "波多江",
+      "key": "first_chapter",
+      "values": {
+        "2": 1,
+        "5": 1,
+        "10": 1,
+        "13": 1,
+        "3": 1,
+        "4": 1,
+        "6": 1,
+        "12": 1,
+        "14": 1,
+        "15": 1,
+        "17": 1,
+        "16": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "科学者",
+      "key": "target",
+      "values": {
+        "科學者": 2,
+        "科學家": 1
+      },
+      "resolved": "科學者",
+      "reason": "多数"
+    },
+    {
+      "canonical": "科学者",
+      "key": "gender",
+      "values": {
+        "男": 2,
+        "未知": 1
+      },
+      "resolved": "男",
+      "reason": "多数"
+    },
+    {
+      "canonical": "科学者",
+      "key": "first_chapter",
+      "values": {
+        "2": 1,
+        "16": 1,
+        "17": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "莉々子ちゃん",
+      "key": "first_chapter",
+      "values": {
+        "15": 1,
+        "16": 1,
+        "17": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "静音",
+      "key": "target",
+      "values": {
+        "静音（さん）": 1,
+        "靜音": 1,
+        "静音さん": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    },
+    {
+      "canonical": "静音",
+      "key": "reading",
+      "values": {
+        "しずかさん": 2,
+        "せいおん": 1
+      },
+      "resolved": "しずかさん",
+      "reason": "多数"
+    },
+    {
+      "canonical": "静音",
+      "key": "first_chapter",
+      "values": {
+        "15": 1,
+        "16": 1,
+        "17": 1
+      },
+      "resolved": null,
+      "reason": "自由裁决"
+    }
+  ]
+}

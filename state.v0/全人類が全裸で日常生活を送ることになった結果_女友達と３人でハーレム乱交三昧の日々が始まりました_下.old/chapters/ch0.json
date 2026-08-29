@@ -1,0 +1,44 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": "全人类皆全裸度日之下，我与三位女友的后宫乱交三昧之日就此开启（下）",
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": "鵠",
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": "封面插画 睦月堂",
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "source_digest": "本章延续“全人类裸体生活”的设定，聚焦男主与三位女友共处的日常。随着生理适应期结束，三人关系逐渐从本能驱使转向情感依赖，男主在频繁亲密互动中尝试重新界定彼此界限。外部社会秩序悄然重组，新规则的出现打破原有平衡，引发女主间的微妙竞争与心态转变。故事在温情与欲望交织中推进，埋下关系走向新阶段的伏笔。",
+    "backtranslation_issues": []
+  }
+}

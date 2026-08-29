@@ -1,0 +1,52 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": "全人類開始過著全裸日常生活的結果，與女友三人展開後宮亂交不間斷的日子就此展開（上）",
+      "anchor": "tn2_0",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "2433ec3f03bba4a9373c9d976352e5e41f5d439c6403e27a257384b9bed324ae"
+      }
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": "鵠",
+      "anchor": "tn2_1",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ae5901fc4e8db48ffdc953e0df2e0626f9a0a8b69053b4520125c743303d8779"
+      }
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": "Cover Illustration 睦月堂",
+      "anchor": "tn2_2",
+      "resource_href": "OEBPS/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "a8ab49cadbbb2b85f5ab1450d81140f3e6ff4d22d556cb0f6bdb5bf204415dbc"
+      }
+    }
+  ],
+  "href": "OEBPS/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:2",
+    "backtranslation_issues": []
+  }
+}

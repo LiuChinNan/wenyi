@@ -1,0 +1,121 @@
+[
+  {
+    "candidate_id": "r2-ch3-base287-candidate0",
+    "index": 352,
+    "type": "mistranslation",
+    "detail": "原文“思わず、声が漏れてしまった”主语为“我”（指自己脱口说出上一段的“あれ？”），译文误增“他还是”并改变主语，完全偏离原意",
+    "suggestion": "改为“（我）忍不住脱口而出。”或“我不小心漏出了声音。”",
+    "reason": "结合上下文（第64段「あれ？」及第66段「俺がちらりと目を向けた先の、龍田川」），此处「声が漏れてしまった」的主语实为龍田川。译文增补“他”不仅符合叙事逻辑，也准确还原了“原以为他无视，结果他却没忍住发出声音”的反转语境，并非误译。",
+    "evidence_refs": [
+      "ch3:text352:seg352",
+      "ch3:text351:seg351",
+      "ch3:text353:seg353"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base287-candidate1",
+    "index": 359,
+    "type": "terminology",
+    "detail": "对照表明确规定“二次元”应译为“二维”，译文未遵守固定译法",
+    "suggestion": "将“二次元”改为“二维”",
+    "reason": "此处「二次元」指代ACG文化中的“二次元角色/纸片人”，非几何学意义上的“二维”。若直译为“二维”将严重偏离轻小说语境且造成阅读障碍。术语库的机械规定在此语境下不适用，保留“二次元”为标准译法。",
+    "evidence_refs": [
+      "ch3:text359:seg359"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate0",
+    "index": 203,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“巨乳”",
+    "suggestion": "丰满的双乳",
+    "reason": "术语库固定译法非绝对事实。语境中‘大きなおっぱい’译为‘巨乳’更贴合前置修饰语，机械统一为‘双乳’反显生硬，保留基线。",
+    "evidence_refs": [
+      "ch4:text203:seg203"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate1",
+    "index": 247,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "硕大的双乳",
+    "reason": "同上。此处‘硕大的乳房’与后文动作描写衔接自然，符合中文阅读习惯，无需强制替换。",
+    "evidence_refs": [
+      "ch4:text247:seg247"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate2",
+    "index": 250,
+    "type": "terminology",
+    "detail": "原文おっぱい对照表固定译法为“双乳”，译文作“乳房”",
+    "suggestion": "双乳",
+    "reason": "同上。‘揉弄起她的乳房’语感流畅，固定译法在此处不适用，保留基线。",
+    "evidence_refs": [
+      "ch4:text250:seg250"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate3",
+    "index": 255,
+    "type": "terminology",
+    "detail": "原文喘ぎ声对照表固定译法为“微喘”，译文作“轻喘”",
+    "suggestion": "微喘",
+    "reason": "原文为‘小さな喘ぎ声’，侧重声音轻弱而非呼吸频率，‘轻喘’译法准确且符合情境，‘微喘’反而偏题，保留基线。",
+    "evidence_refs": [
+      "ch4:text255:seg255"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base129-candidate4",
+    "index": 268,
+    "type": "terminology",
+    "detail": "原文特殊性癖对照表固定译法为“特殊性癖”，译文遗漏“特殊”作“性癖”",
+    "suggestion": "特殊性癖",
+    "reason": "基线译文已完整包含‘特殊的’（‘特殊的性癖’），候选指出的遗漏与事实不符。",
+    "evidence_refs": [
+      "ch4:text268:seg268"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch5-base0-candidate2",
+    "index": 130,
+    "type": "terminology",
+    "detail": "对照表固定译法为“主教学楼”，译文作“本校舍”",
+    "suggestion": "主教学楼",
+    "reason": "术语库中无“本校舎”条目，译文“本校舍”准确对应原文语境，无需强行统一或修改。",
+    "evidence_refs": [
+      "ch5:text130:seg130"
+    ],
+    "chapter": 5,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch7-base160-candidate3",
+    "index": 177,
+    "type": "terminology",
+    "detail": "未遵守对照表“おちん×ん→阴茎”的固定译法，译文“那话儿”未采用指定术语。",
+    "suggestion": "你也没这么急着碰阴茎啊。",
+    "reason": "候选指出Index 17存在术语问题，但该段原文为「し、してないが!?」，译文为“没、没有腻歪！？”，并不包含“おちん×ん”或相关描述，候选索引或内容有误。",
+    "evidence_refs": [
+      "ch7:text177:seg177"
+    ],
+    "chapter": 7,
+    "review_round": 2
+  }
+]

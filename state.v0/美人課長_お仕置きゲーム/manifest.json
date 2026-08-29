@@ -1,0 +1,98 @@
+{
+  "title": "美人課長 お仕置きゲーム",
+  "fmt": "epub",
+  "source_path": "/Users/cnliu/project_cn/github.work.wenyi/美人課長 お仕置きゲーム_(河北レイナ)_(ja)__RankNA_ID119154082_21b3a4540a9c8b6b1971efa299d3d94c.epub",
+  "source_lang": "ja",
+  "target_lang": "zh_TW",
+  "meta": {
+    "epub_schema": 4,
+    "opf_path": "item/standard.opf",
+    "toc_paths": [
+      "item/navigation-documents.xhtml"
+    ],
+    "toc_entries": [],
+    "epub_resources": [
+      {
+        "index": 0,
+        "href": "item/xhtml/p-001.xhtml"
+      },
+      {
+        "index": 1,
+        "href": "item/xhtml/p-002.xhtml"
+      },
+      {
+        "index": 2,
+        "href": "item/xhtml/p-003.xhtml"
+      },
+      {
+        "index": 3,
+        "href": "item/xhtml/p-004.xhtml"
+      },
+      {
+        "index": 4,
+        "href": "item/xhtml/p-005.xhtml"
+      },
+      {
+        "index": 5,
+        "href": "item/xhtml/p-006.xhtml"
+      },
+      {
+        "index": 6,
+        "href": "item/xhtml/p-007.xhtml"
+      }
+    ],
+    "epub_split_strategy": "spine-fallback",
+    "epub_split_toc_path": ""
+  },
+  "chapters": [
+    {
+      "index": 0,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-002.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    },
+    {
+      "index": 1,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-003.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    },
+    {
+      "index": 2,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-004.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    },
+    {
+      "index": 3,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-005.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    },
+    {
+      "index": 4,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-006.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    },
+    {
+      "index": 5,
+      "title": "コンテンツ1",
+      "href": "item/xhtml/p-007.xhtml",
+      "toc_entry_id": null,
+      "status": "done",
+      "title_translated": "內容1"
+    }
+  ],
+  "initialized": true
+}

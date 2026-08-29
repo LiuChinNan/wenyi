@@ -1,0 +1,513 @@
+{
+  "review_id": "review-20260808-234930-526148",
+  "status": "completed",
+  "termination": "max_rounds",
+  "reviewed_content_digest": "a7683f3b3f38defc488743f3424d2a900f246e160217303ff7f0e7306d1ff834",
+  "started_at": "2026-08-08T23:49:30.526148+08:00",
+  "finished_at": "2026-08-09T04:30:04.288860+08:00",
+  "summary": {
+    "initial_issue_count": 68,
+    "dismissed_issue_count": 13,
+    "pre_arbitration_issue_count": 5,
+    "arbitration_superseded_count": 0,
+    "issue_count": 5,
+    "conflict_count": 0,
+    "unresolved_conflict_count": 0,
+    "fallback_agent_count": 0,
+    "review_round_count": 3,
+    "fix_round_count": 2,
+    "patch_count": 51,
+    "change_count": 49,
+    "not_rereported_patch_count": 49,
+    "shadow_override_count": 49,
+    "blocked_issue_count": 0,
+    "clean_streak": 0
+  },
+  "issues": [
+    {
+      "issue_key": "review-issue-8d7d340eb971ca824055",
+      "chapter": 2,
+      "index": 61,
+      "type": "terminology",
+      "detail": "原文「男根」術語庫明確規定固定譯法為「男根」，當前譯文誤用「陰莖」，未遵照術語規範。",
+      "suggestion": "陰莖 → 男根"
+    },
+    {
+      "issue_key": "review-issue-69c0c9d4bb4fccb537ae",
+      "chapter": 3,
+      "index": 141,
+      "type": "mistranslation",
+      "detail": "原文「深酔い」指醉意深重或酩酊大醉，譯文「微醺」程度過輕，未能準確對應原意。",
+      "suggestion": "將「微醺」改為「酩酊大醉」或「醉意深濃」。"
+    },
+    {
+      "issue_key": "review-issue-82dbca0132d6efd02d2a",
+      "chapter": 3,
+      "index": 316,
+      "type": "terminology",
+      "detail": "原文「淫液」屬於「淫蜜」之別名，依對照表規定應統一譯為「雌蜜」。",
+      "suggestion": "滲出大量雌蜜。"
+    },
+    {
+      "issue_key": "review-issue-5f6982b55ac19c72aa1c",
+      "chapter": 3,
+      "index": 383,
+      "type": "mistranslation",
+      "detail": "译文將「体液」具體化為「淚水與唾液」，無法涵蓋「雌穴」與「肛門」分泌之物，屬解剖學誤譯。",
+      "suggestion": "體液從口、雌穴與肛門這三處孔竅中不斷淌落。"
+    },
+    {
+      "issue_key": "review-issue-862570f89df080684ae3",
+      "chapter": 3,
+      "index": 393,
+      "type": "terminology",
+      "detail": "译文擅自增譯「大人」。",
+      "suggestion": "姐姐"
+    }
+  ],
+  "changes": [
+    {
+      "chapter": 2,
+      "index": 56,
+      "suggested_target": "經過三個月的調教，她如今竟能如這般垂落涎水，貪婪地啃咬著男根。",
+      "issue_keys": [
+        "review-issue-aebf7549dd8b7cd3b20b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 59,
+      "suggested_target": "課長桌後是一扇大窗。窗櫺高約六十公分，寬度足容人坐臥。泉僅在邊緣擺了數盆小盆栽，其餘仍屬閒置的角落。",
+      "issue_keys": [
+        "review-issue-0d1e463b0069147fb196"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 72,
+      "suggested_target": "她雙頰與喉部微微顫抖，發出哀怨的嘤嚶聲。這反應成了某種刺激，「噗咻」一聲，數道前列腺液再次迸射而出。",
+      "issue_keys": [
+        "review-issue-ad57ec8bbeba3894eadd"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 84,
+      "suggested_target": "神田盡情釋放慾望後將男根自口中抽出，泉猶如失去憑藉般，自窗櫺上潰然滑落。",
+      "issue_keys": [
+        "review-issue-1badcb80e21f6ee0d8cc"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 89,
+      "suggested_target": "於是在舊區風塵街裡，他瞧見穿著私服的泉走進一間可疑的酒吧。",
+      "issue_keys": [
+        "review-issue-b01c8e8d792cd4c91166"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 91,
+      "suggested_target": "自中途入社以來，始終將她視作仇敵般怒罵、不斷冷嘲熱諷的女性課長，在留意周遭目光的同時，趁著人潮稀落的瞬間推開了門。",
+      "issue_keys": [
+        "review-issue-c5681a3946c990beae02"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 95,
+      "suggested_target": "意外窺見了平日只知抱怨、看似勢要將神田逼辭職的泉，竟有如此迥異的興趣。莫非是握住了極為有利的把柄？神田不禁暗自得意地扯了扯嘴角。",
+      "issue_keys": [
+        "review-issue-2327f4827d10fbe4dc91"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 96,
+      "suggested_target": "他本也盤算著隨後跟入店內，卻對店內狀況與究竟是何種會員制一無所知。",
+      "issue_keys": [
+        "review-issue-0e0d4f61f295c976a534"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 98,
+      "suggested_target": "然而，尚未搜尋到目標網頁，當事人泉已從店門步出。她從入店至此，絕未滿二十分鐘。",
+      "issue_keys": [
+        "review-issue-ba7e912b96344f1b92f3"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 107,
+      "suggested_target": "時機終於眷顧而至。當日，神田又因犯下細微疏失而遭泉在課內大聲訓斥，隨後為了修正該失誤，泉核准了他的加班申請。",
+      "issue_keys": [
+        "review-issue-7baee39f8f6fd77192e2",
+        "review-issue-deb32b9a2575540318f6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 116,
+      "suggested_target": "原以為她會獨自前往那類邂逅型戀物癖酒吧，定是經驗老練，孰料她的吞吐侍奉卻頗顯生澀；即便在交合之際，只要尋得空隙便本能地試圖夾緊雙腿。看來她過往的男性經驗並不算豐厚。",
+      "issue_keys": [
+        "review-issue-176a36a9005d0555b137"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 117,
+      "suggested_target": "正因如此，他才著手進行了為期三個月的嚴謹調教。如今，她已蛻變為一頭能自然吐出未經教導的淫語、並將自陰莖溢出的液體悉數吞飲殆盡的母狗。",
+      "issue_keys": [
+        "review-issue-6def74db236ab1d23129"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 119,
+      "suggested_target": "神田的陰莖在泉的口中射精後，僅過短短數分便重振雄風。",
+      "issue_keys": [
+        "review-issue-855d69b3606f0b7c78ba"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 141,
+      "suggested_target": "這些連綿不絕的受虐臺詞，並非神田所教。隨著調教漸深，泉察知神田極易為女性的淫語動情，遂自行開口如此述說。不愧是同屆拔尖的才媛，泉的泣訴毫無羞赧，字字句句總能教神田亢奮不已。",
+      "issue_keys": [
+        "review-issue-09e33febd93e8e6852b6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 187,
+      "suggested_target": "公園中央立有青銅雕像的區域，夜裡幾乎無人。泉原本便知曉此事，故能安心前往。",
+      "issue_keys": [
+        "review-issue-3baacab502b68dcc1867"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 191,
+      "suggested_target": "「我已抵達公園。請勿拍攝或出聲。接下來會將內褲掛在雕像上。待我身影消失後，請自行取得。」",
+      "issue_keys": [
+        "review-issue-17cbb4bba136a1464c11"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 202,
+      "suggested_target": "「收到線索速攻取得！水藍色看似日常的款式，卻濕得彷彿失禁一般，這種咕滋咕滋的濕潤反差實在令人著迷。能濕至如此程度，想必是興奮極了。感謝您，女神大人。接下來我將就近找間乾淨的廁所細細享用。」",
+      "issue_keys": [
+        "review-issue-95494c6815080195b953"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 210,
+      "suggested_target": "神田褪去長褲與內衣，將挺立的男根展露在眼前。泉雙眼泛光，滿是歡欣，隨即以四肢著地的姿態趴伏於辦公桌上，掀起裙擺。",
+      "issue_keys": [
+        "review-issue-848e525858d1c4281b19"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 211,
+      "suggested_target": "「啊……獎賞……真是美妙。請賜予我。將您深深納入美佳黏膩的唇齒吧。請肆意翻攪，令我徹底失神。」",
+      "issue_keys": [
+        "review-issue-e502b920e7ac052286c2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 274,
+      "suggested_target": "「喔噢——淫婦，我要射了，要把精液全灑在你那骯髒的內褲上喔。」",
+      "issue_keys": [
+        "review-issue-b20d8b5240c2900a18bf"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 2,
+      "index": 277,
+      "suggested_target": "「我要射了喔，一起啊……同時達到頂點喔，淫婦。」",
+      "issue_keys": [
+        "review-issue-00009c4716dbfda30c4a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 86,
+      "suggested_target": "她嗤笑一聲，搶過調酒師剛放在美佳面前的金酒瑞奇酒杯，率先啜了一口。",
+      "issue_keys": [
+        "review-issue-b79b7157deb2b8d476d7"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 100,
+      "suggested_target": "薩雅子一邊說著，手已探向吧台下方。",
+      "issue_keys": [
+        "review-issue-0906251f6350646abe2b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 108,
+      "suggested_target": "「我見過這麼多女同志，所以很懂你。你是渴望被責打啊。眼神就是很典型的受虐嘛。」",
+      "issue_keys": [
+        "review-issue-c9f58c9b5b3b5cf4445c"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 125,
+      "suggested_target": "她補上一句「可別說出去哦」，便轉身返回崗位。",
+      "issue_keys": [
+        "review-issue-eac36fbdd6607fdad68d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 190,
+      "suggested_target": "一波次級絕頂悄然臨近。她再度壓低腰身。",
+      "issue_keys": [
+        "review-issue-dc24eeae88d5b1281081"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 195,
+      "suggested_target": "維持著站立姿勢的絕頂。",
+      "issue_keys": [
+        "review-issue-1dfcc06fbd4268b49f59"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 228,
+      "suggested_target": "然而，多數客人並不知曉那暗室——亦即以牆上掛毯隔出的獨立空間，以及冷凍庫中那幾乎未曾动用過的特備用冰。",
+      "issue_keys": [
+        "review-issue-a1bb286ba64a76c0d0ca"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 258,
+      "suggested_target": "酒吧內側懸掛著一軸掛毯。翻開這看似貼附於牆面的佈幔，後方竟藏著一處狹小空間。",
+      "issue_keys": [
+        "review-issue-89ae813f5c03d9ab84a2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 260,
+      "suggested_target": "這是一處僅女同志酒吧特有的空間，被稱為“暗室”。據說最初是因缺乏供女性同往的汽車旅館而設；亦有說法認為，是為了將飲酒過量、無視大庭廣眾便開始進行同性交尾的伴侶隔離開來，以免惹厭其他顧客。",
+      "issue_keys": [
+        "review-issue-3d022cde1db69cec6ac0"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 279,
+      "suggested_target": "迷你裙的鉤扣也被她解開。至此，薩雅子的下半身完全裸露。美佳自背後將手探入臀際深谷。",
+      "issue_keys": [
+        "review-issue-d93a604ff0139a2219b4"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 357,
+      "suggested_target": "她慘叫的同時，肉唇邊緣「嗤」地濺起幾滴溫熱的飛濺。許是因過度寒冷導致膀胱收縮所致。",
+      "issue_keys": [
+        "review-issue-489b9fc4a7b7d8a582c1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 366,
+      "suggested_target": "薩雅子的臀肉驟然緊繃，那抹淺褐色的緊窄的門戶猛然收縮。這便是她的回答。",
+      "issue_keys": [
+        "review-issue-9b4f512c54ea599dd17a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 441,
+      "suggested_target": "僅是凝視那道身影，美佳的子宮便已充血，愛液涓涓淌出，黏膩的母狗愛液順著大腿滑落。明明該被襯衫與胸罩遮掩，乳頭卻僅因心跳加速便脹大得彷彿即將破裂。",
+      "issue_keys": [
+        "review-issue-d35cbdf50f36d5677cf6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 445,
+      "suggested_target": "達成。",
+      "issue_keys": [
+        "review-issue-c5498d9395daa789fa58"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 446,
+      "suggested_target": "果然，我還是隻重度變態的母狗。美佳的飛濺浸潤了裙子的內襯。",
+      "issue_keys": [
+        "review-issue-f0dd5af8b756968eb65b"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 448,
+      "suggested_target": "「啊——、姐姐、姐姐，你在哪裡。你在哪……」",
+      "issue_keys": [
+        "review-issue-9a2edb819290c0c8e03e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 454,
+      "suggested_target": "「在哪、究竟在哪，姐姐……」",
+      "issue_keys": [
+        "review-issue-f6e659a530787b5dd6e1"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 459,
+      "suggested_target": "「姐、姐姐……」",
+      "issue_keys": [
+        "review-issue-ab33aa031fe8fff18a51"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 461,
+      "suggested_target": "她以舌尖撬開調酒師的上下齒列，在細碎的喘息間，將唾液灌入其口中。",
+      "issue_keys": [
+        "review-issue-cdc4f1fe44942c56f0f2"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 3,
+      "index": 462,
+      "suggested_target": "「不……、不是……。姐姐，看著我。」",
+      "issue_keys": [
+        "review-issue-858bdde07789daf2a048"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 1,
+      "suggested_target": "乘計程車返抵公寓，美佳急切得連脫衣都嫌慢，便自慰了數小時之久。",
+      "issue_keys": [
+        "review-issue-d5d4007eef6c21b76a26"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 10,
+      "suggested_target": "留美期間，經濟學系亞裔學生本就罕見，主動與美佳攀談的學弟妹寥寥。然則，那位年長她十歲、已公開女同志身分的講師，卻向這樣的美佳傳授了主動權，以及一種奇特――滿溢獵奇色彩的性愛。至今，她仍頻頻躡入美佳的夢境。",
+      "issue_keys": [
+        "review-issue-8a95cda6ad7fb9859f0d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 32,
+      "suggested_target": "她將剝淨皮的自然薯折成兩截。",
+      "issue_keys": [
+        "review-issue-93f5dca84bf82f8a1f3a"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 36,
+      "suggested_target": "她將餘下的一根探入後方的孔道。仿若排便般使勁撐開穴口，將潤濕黏膩的自然薯旋轉推入。",
+      "issue_keys": [
+        "review-issue-786114d8d2f7e67b4c1d"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 39,
+      "suggested_target": "她在前後兩處罪惡的孔穴間，濕黏地推移著那癢意濃烈的根源。自然薯的汁液與美佳的雌蜜交融溢現，牽拉出瑩潤的細絲。",
+      "issue_keys": [
+        "review-issue-18b1577a44403f7a8624"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 41,
+      "suggested_target": "涎水順頰滑落，她喘息間斷地叫喊。",
+      "issue_keys": [
+        "review-issue-7c710c2d3288ed5fbf1e"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 44,
+      "suggested_target": "自兩處孔穴滲落的自然薯黏汁，令裸露的陰蒂微微腫脹。即便僅是輕微觸碰，快感亦會倏然竄上脊背。",
+      "issue_keys": [
+        "review-issue-f17f235189c264020df6"
+      ],
+      "review_result": "not_rereported"
+    },
+    {
+      "chapter": 4,
+      "index": 46,
+      "suggested_target": "她交替推移著兩根自然薯，步步迎向絕頂。身軀隨之陣陣痙攣，失禁般淅淅瀝瀝洩出尿液。",
+      "issue_keys": [
+        "review-issue-1de05bcf2adffbbabc31",
+        "review-issue-6536365db1011d1b87b7"
+      ],
+      "review_result": "not_rereported"
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+{"event": "review_started", "review_id": "review-20260808-023651-306509", "seq": 1, "ts": "2026-08-08T02:36:51.307234+08:00"}
+{"event": "review_round_started", "overlay_digest": "21b021d635d6fabf20491315198c30a80be7ead41e97fd901d51830d1211edda", "override_count": 0, "review_round": 1, "seq": 2, "ts": "2026-08-08T02:36:51.313212+08:00"}

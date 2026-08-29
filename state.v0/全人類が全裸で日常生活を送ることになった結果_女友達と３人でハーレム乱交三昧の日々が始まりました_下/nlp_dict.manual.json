@@ -1,0 +1,50 @@
+{
+  "ner": [
+    {
+      "tokens": [
+        "波多江",
+        "秀一"
+      ],
+      "tags": [
+        "B-PERSON:MALE",
+        "E-PERSON:MALE"
+      ],
+      "surface": "波多江秀一",
+      "label": "PERSON:MALE",
+      "occurrences": [
+        {
+          "chapter": 5,
+          "segment": 411,
+          "occurrence": 1
+        }
+      ]
+    },
+    {
+      "tokens": [
+        "。波",
+        "多",
+        "江",
+        "秀",
+        "一って"
+      ],
+      "tags": [
+        "B-PERSON:MALE",
+        "M-PERSON:MALE",
+        "M-PERSON:MALE",
+        "M-PERSON:MALE",
+        "E-PERSON:MALE"
+      ],
+      "surface": "波多江秀一",
+      "label": "PERSON:MALE",
+      "occurrences": [
+        {
+          "chapter": 10,
+          "segment": 209,
+          "occurrence": 1
+        }
+      ]
+    }
+  ],
+  "tok": [],
+  "pos": []
+}

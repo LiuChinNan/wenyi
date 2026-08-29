@@ -1,0 +1,58 @@
+[
+  {
+    "candidate_id": "r2-ch3-base111-candidate1",
+    "index": 167,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註記明確指出本批譯文已確認為「陰唇」，譯文正確。",
+    "evidence_refs": [
+      "ch3:text167:seg167",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base111-candidate2",
+    "index": 184,
+    "type": "terminology",
+    "detail": "原文「肉唇」未依對照表固定譯法譯出，譯文作「陰唇」",
+    "suggestion": "將「陰唇」改為「肉唇」",
+    "reason": "術語庫註記已確認譯法為「陰唇」，譯文無誤。",
+    "evidence_refs": [
+      "ch3:text184:seg184",
+      "glossary:9af77c08923e71fb"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch3-base254-candidate0",
+    "index": 378,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」",
+    "suggestion": "將「尿液」改為「尿漬」",
+    "reason": "glossary note 明言「本批統一譯為尿液」，且原文「撒いた」描寫液體流出動作，譯作「尿液」符合語境，不應改為指涉殘留痕跡的「尿漬」。",
+    "evidence_refs": [
+      "ch3:text378:seg378",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 3,
+    "review_round": 2
+  },
+  {
+    "candidate_id": "r2-ch4-base0-candidate2",
+    "index": 15,
+    "type": "terminology",
+    "detail": "原文「小水」對照表固定譯法為「尿漬」，譯文作「尿液」。",
+    "suggestion": "依對照表改為「尿漬」，句末潤飾為「任尿漬沾染其身」。",
+    "reason": "術語備註明確指出「本批統一譯為尿液」，當前譯文「尿液」符合批次規範，無須改為「尿漬」。",
+    "evidence_refs": [
+      "ch4:text15:seg15",
+      "glossary:82cdf886abd4016e"
+    ],
+    "chapter": 4,
+    "review_round": 2
+  }
+]

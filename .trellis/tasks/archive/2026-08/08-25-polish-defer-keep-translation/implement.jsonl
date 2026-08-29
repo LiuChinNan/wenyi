@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 層規範入口"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "PolisherError/EmptyContentError 錯誤碼與恢復分級現狀"}
+{"file": ".trellis/tasks/08-25-polish-defer-keep-translation/prd.md", "reason": "本任務需求與行為驗收"}

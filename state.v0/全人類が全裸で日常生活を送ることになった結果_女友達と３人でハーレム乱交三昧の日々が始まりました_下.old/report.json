@@ -1,0 +1,709 @@
+{
+  "summary": {
+    "chapters_total": 13,
+    "chapters_done": 13,
+    "terms": 402,
+    "open_conflicts": 67,
+    "backtranslation_issues": 0,
+    "empty_targets": 0
+  },
+  "open_conflicts": [
+    {
+      "id": 1,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 1,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785992659.264149
+    },
+    {
+      "id": 2,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785993222.287642
+    },
+    {
+      "id": 3,
+      "source": "素股",
+      "existing_target": "擦股 / 干蹭",
+      "proposed_target": "干蹭",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785993222.289658
+    },
+    {
+      "id": 4,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785994703.838339
+    },
+    {
+      "id": 5,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785995313.36928
+    },
+    {
+      "id": 6,
+      "source": "素股",
+      "existing_target": "擦股 / 干蹭",
+      "proposed_target": "干蹭 / 擦股",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785995313.371746
+    },
+    {
+      "id": 7,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785995313.372063
+    },
+    {
+      "id": 8,
+      "source": "カウパー腺液",
+      "existing_target": "考珀氏腺液",
+      "proposed_target": "考珀氏腺液 / 尿道球腺液",
+      "chapter": 2,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785995313.372513
+    },
+    {
+      "id": 9,
+      "source": "女友達",
+      "existing_target": "女友",
+      "proposed_target": "女性朋友",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1785998320.815572
+    },
+    {
+      "id": 10,
+      "source": "ウチ",
+      "existing_target": "我",
+      "proposed_target": "这边 / 我",
+      "chapter": 3,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786004592.4497752
+    },
+    {
+      "id": 11,
+      "source": "処女",
+      "existing_target": "贞洁",
+      "proposed_target": "未曾经历人事",
+      "chapter": 4,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786011588.4987788
+    },
+    {
+      "id": 12,
+      "source": "エッチ",
+      "existing_target": "羞人的",
+      "proposed_target": "火辣",
+      "chapter": 4,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786011588.499118
+    },
+    {
+      "id": 13,
+      "source": "性欲処理",
+      "existing_target": "解决性欲",
+      "proposed_target": "处理性欲",
+      "chapter": 4,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786013236.174856
+    },
+    {
+      "id": 14,
+      "source": "イッて",
+      "existing_target": "射",
+      "proposed_target": "高潮",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786014411.949099
+    },
+    {
+      "id": 15,
+      "source": "龍田川",
+      "existing_target": "龍田川",
+      "proposed_target": "龙田川",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786016213.635613
+    },
+    {
+      "id": 16,
+      "source": "喘ぎ声",
+      "existing_target": "微喘",
+      "proposed_target": "娇喘的声音",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786019110.423241
+    },
+    {
+      "id": 17,
+      "source": "臨戦態勢",
+      "existing_target": "临战",
+      "proposed_target": "临战姿态",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786019110.4234161
+    },
+    {
+      "id": 18,
+      "source": "璃憂さん",
+      "existing_target": "璃忧小姐",
+      "proposed_target": "璃忧",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786019659.931061
+    },
+    {
+      "id": 19,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786019659.932561
+    },
+    {
+      "id": 20,
+      "source": "胸元",
+      "existing_target": "胸脯",
+      "proposed_target": "胸前",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786020205.261396
+    },
+    {
+      "id": 21,
+      "source": "おっぱい",
+      "existing_target": "双乳",
+      "proposed_target": "乳交",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786021384.76604
+    },
+    {
+      "id": 22,
+      "source": "おちん×ん",
+      "existing_target": "阴茎",
+      "proposed_target": "小弟弟",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786022015.092743
+    },
+    {
+      "id": 23,
+      "source": "自習スペース",
+      "existing_target": "自习室",
+      "proposed_target": "自习区",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786022709.379967
+    },
+    {
+      "id": 24,
+      "source": "薬",
+      "existing_target": "麻醉剂",
+      "proposed_target": "避孕药",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786022709.380796
+    },
+    {
+      "id": 25,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786022709.382373
+    },
+    {
+      "id": 26,
+      "source": "交わり",
+      "existing_target": "交合／交往",
+      "proposed_target": "交合",
+      "chapter": 5,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786022709.382761
+    },
+    {
+      "id": 27,
+      "source": "柊木さん",
+      "existing_target": "柊木",
+      "proposed_target": "柊木小姐",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786026653.4254878
+    },
+    {
+      "id": 28,
+      "source": "柊木さん",
+      "existing_target": "柊木",
+      "proposed_target": "柊木小姐",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786027143.2658718
+    },
+    {
+      "id": 29,
+      "source": "秀一くん",
+      "existing_target": "秀一君",
+      "proposed_target": "秀一",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786032533.031046
+    },
+    {
+      "id": 30,
+      "source": "イく",
+      "existing_target": "射",
+      "proposed_target": "射精",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786032533.031373
+    },
+    {
+      "id": 31,
+      "source": "談話スペース",
+      "existing_target": "谈话区",
+      "proposed_target": "讨论室",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077325.7353868
+    },
+    {
+      "id": 32,
+      "source": "オラオラ",
+      "existing_target": "来来来",
+      "proposed_target": "喔啦喔啦",
+      "chapter": 6,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077325.739234
+    },
+    {
+      "id": 33,
+      "source": "羽根田ゼミ",
+      "existing_target": "羽根田课题组 / 羽根田研讨班",
+      "proposed_target": "羽根田课题组",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077961.499594
+    },
+    {
+      "id": 34,
+      "source": "ゼミ",
+      "existing_target": "研讨会",
+      "proposed_target": "研讨课",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077961.5000262
+    },
+    {
+      "id": 35,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077961.501297
+    },
+    {
+      "id": 36,
+      "source": "小教室",
+      "existing_target": "小教室 / 研讨室",
+      "proposed_target": "小教室",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786077961.50224
+    },
+    {
+      "id": 37,
+      "source": "イッちまい",
+      "existing_target": "射",
+      "proposed_target": "射出来",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786078550.6784608
+    },
+    {
+      "id": 38,
+      "source": "おっぱい",
+      "existing_target": "双乳",
+      "proposed_target": "丰满的双乳",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786078550.6789901
+    },
+    {
+      "id": 39,
+      "source": "秀一くん",
+      "existing_target": "秀一君",
+      "proposed_target": "秀一",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786079636.9001641
+    },
+    {
+      "id": 40,
+      "source": "イッちまい",
+      "existing_target": "射",
+      "proposed_target": "射 / 射出来",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786080217.4506502
+    },
+    {
+      "id": 41,
+      "source": "最高のセーブデータ",
+      "existing_target": "最棒的存档",
+      "proposed_target": "最佳存档",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786081057.148778
+    },
+    {
+      "id": 42,
+      "source": "先走り液",
+      "existing_target": "预液 / 尿道球腺液",
+      "proposed_target": "预液",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786081057.1506848
+    },
+    {
+      "id": 43,
+      "source": "羽根田ゼミ",
+      "existing_target": "羽根田课题组 / 羽根田研讨班",
+      "proposed_target": "羽根田课题组",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786081057.151111
+    },
+    {
+      "id": 44,
+      "source": "白濁液",
+      "existing_target": "白浊液体",
+      "proposed_target": "乳白色的液体",
+      "chapter": 7,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786081057.151603
+    },
+    {
+      "id": 45,
+      "source": "秀一くん",
+      "existing_target": "秀一君",
+      "proposed_target": "秀一",
+      "chapter": 8,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786082092.0511801
+    },
+    {
+      "id": 46,
+      "source": "お尻",
+      "existing_target": "屁股",
+      "proposed_target": "臀肉",
+      "chapter": 8,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786082634.433764
+    },
+    {
+      "id": 47,
+      "source": "同棲",
+      "existing_target": "同居",
+      "proposed_target": "同居生活",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786084515.663251
+    },
+    {
+      "id": 48,
+      "source": "イく",
+      "existing_target": "射",
+      "proposed_target": "到了/高潮",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085091.128983
+    },
+    {
+      "id": 49,
+      "source": "オメー",
+      "existing_target": "你这家伙",
+      "proposed_target": "这家伙",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085091.129505
+    },
+    {
+      "id": 50,
+      "source": "情報バラエティー番組",
+      "existing_target": "资讯综艺节目",
+      "proposed_target": "信息综艺节目",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085610.4767182
+    },
+    {
+      "id": 51,
+      "source": "ゲストコメンテーター",
+      "existing_target": "客座评论员",
+      "proposed_target": "嘉宾评论员",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085610.4768
+    },
+    {
+      "id": 52,
+      "source": "違和感",
+      "existing_target": "异样",
+      "proposed_target": "违和感",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085610.476943
+    },
+    {
+      "id": 53,
+      "source": "鈴口",
+      "existing_target": "尿道口",
+      "proposed_target": "龟头前方",
+      "chapter": 9,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786085610.4776692
+    },
+    {
+      "id": 54,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 10,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786086165.967621
+    },
+    {
+      "id": 55,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 10,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786087904.341724
+    },
+    {
+      "id": 56,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 10,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786088399.2596428
+    },
+    {
+      "id": 57,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 10,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786088892.935874
+    },
+    {
+      "id": 58,
+      "source": "ＯＬさん",
+      "existing_target": "OL小姐 / 职场女性",
+      "proposed_target": "OL小姐",
+      "chapter": 10,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786089161.0217128
+    },
+    {
+      "id": 59,
+      "source": "アタシ",
+      "existing_target": "我",
+      "proposed_target": "本小姐",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786089715.2878442
+    },
+    {
+      "id": 60,
+      "source": "オメー",
+      "existing_target": "你这家伙",
+      "proposed_target": "你这家伙 / 你这混蛋",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786089715.290026
+    },
+    {
+      "id": 61,
+      "source": "チ×コ",
+      "existing_target": "阴茎",
+      "proposed_target": "那家伙",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786091202.461222
+    },
+    {
+      "id": 62,
+      "source": "喘ぎ声",
+      "existing_target": "微喘",
+      "proposed_target": "喘息",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786091202.461856
+    },
+    {
+      "id": 63,
+      "source": "お前",
+      "existing_target": "你",
+      "proposed_target": "你这家伙",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786091202.461994
+    },
+    {
+      "id": 64,
+      "source": "シゴく",
+      "existing_target": "揉弄",
+      "proposed_target": "撸动",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786092411.0130508
+    },
+    {
+      "id": 65,
+      "source": "膣内",
+      "existing_target": "阴道",
+      "proposed_target": "阴道内",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786092940.5873
+    },
+    {
+      "id": 66,
+      "source": "司書",
+      "existing_target": "图书管理员",
+      "proposed_target": "图书馆管理员",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786093686.930581
+    },
+    {
+      "id": 67,
+      "source": "膣内",
+      "existing_target": "阴道",
+      "proposed_target": "阴道内",
+      "chapter": 11,
+      "note": null,
+      "resolved": 0,
+      "created_at": 1786093686.932124
+    }
+  ],
+  "backtranslation_issues": [],
+  "empty_targets": [],
+  "review": {
+    "review_id": "review-20260808-030556-610250",
+    "status": "completed",
+    "termination": "max_rounds",
+    "issue_count": 65,
+    "change_count": 152,
+    "read_only": true
+  },
+  "consistency_issues": [
+    {
+      "type": "terminology",
+      "detail": "对照表指定‘朝から元気なやつら’应译为‘一大早就活力满满的家伙们’，译文摘要中使用了‘精力旺盛’，存在措辞漂移。",
+      "where": "【间章】"
+    },
+    {
+      "type": "terminology",
+      "detail": "对照表指定‘最高のセーブデータ’应译为‘最棒的存档’，译文摘要中使用了‘最佳存档’，未严格遵循既定译法。",
+      "where": "【第九章】"
+    },
+    {
+      "type": "punctuation",
+      "detail": "对照表标题为‘原创短篇 SS 尾声 柊木静音＆与野莉々子路线’，译文摘要中多出了冒号‘：’，格式与对照表及前文标题排版风格略有出入。",
+      "where": "【原创短篇 SS】"
+    }
+  ]
+}

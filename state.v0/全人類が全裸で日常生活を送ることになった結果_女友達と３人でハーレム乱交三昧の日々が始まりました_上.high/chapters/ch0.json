@@ -1,0 +1,46 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "source_digest": "本章為序盤（上卷），確立「全人類全裸日常」之世界規則。敘事追蹤男主與女友群從制度性裸露的初始衝擊，過渡至三人一組的慣常化亂交模式。關鍵轉折在於衣物遮蔽消失後，社交禮儀與性權力結構被強制重組；三人私密邊界溶解，慾望互動由偶發事件轉為生活常態。本章以「無遮蔽環境下的關係扁平化」定調，確立多角糾葛的運作機制，為下卷角色個體化差異與情感深化鋪設認知基座。"
+  }
+}

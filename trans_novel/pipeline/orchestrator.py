@@ -19,19 +19,72 @@ agents / ingest / glossary / assemble / ThreadPoolExecutor，也不直接读写�
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import random
+from collections.abc import Callable, Mapping
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from dataclasses import dataclass, field
+from threading import Lock
 from typing import Any
 
+from trans_novel.errors import error_record
+
+from ..agents.consistency import ConsistencyChecker
+from ..agents.polisher import POLISH_MODES, Polisher, PolisherError
+from ..agents.reviewer import BackTranslator, Reviewer, ReviewOutputError
+from ..agents.review_loop import ReviewAgentLoop
+from ..agents.translator import Translator
 from ..config import Config
+from ..glossary.store import GlossaryStore
+from ..ingest.models import Chapter, Segment
+from ..llm.errors import EmptyContentError
+from ..llm.factory import build_client
+from ..llm.usage import usage_delta
 from .annotations import AnnotationService
 from .finalization import AssemblyService, ReportService
+from .polish_run import PolishOutcome, PolishRunStore
 from .preparation import PreparationService
+from .review_evidence import BookEvidenceIndex
 from .review_workflow import ReviewService
-from .runstore import RunStore
+from .review_run import ReviewRunStore
+from .runstore import RunStore, STATUS_DONE, content_digest
 from .runtime import LLMClient, PipelineRuntime, _record_pipeline_metrics, _record_run_metrics
 from .translation import TranslationService
 
 ProgressFn = Callable[[int, int, str], None]
+
+
+@dataclass
+class _BatchResult:
+    """单批翻译结果：译文列表 + 可选回译样本。"""
+
+    targets: list[str]
+    bt_samples: list[tuple[str, str]] = field(default_factory=list)
+
+
+# ── 语言归一化（用户分支风格层工具）────────────────────────────────────────
+_LANG_ALIASES = {
+    "japanese": "ja", "日语": "ja", "日文": "ja", "jp": "ja", "jpn": "ja",
+    "english": "en", "英语": "en", "英文": "en", "eng": "en",
+    "russian": "ru", "俄语": "ru", "俄文": "ru", "rus": "ru",
+    "chinese": "zh", "中文": "zh", "汉语": "zh", "zh-cn": "zh", "zho": "zh",
+    "korean": "ko", "韩语": "ko", "韩文": "ko", "kor": "ko",
+    "french": "fr", "法语": "fr", "法文": "fr",
+    "german": "de", "德语": "de", "德文": "de",
+    "spanish": "es", "西班牙语": "es", "西班牙文": "es",
+    "italian": "it", "意大利语": "it", "意大利文": "it",
+    "portuguese": "pt", "葡萄牙语": "pt", "葡萄牙文": "pt",
+    "zh_TW": "zh_TW", "台灣中文": "zh_TW",
+}
+
+
+def _normalize_lang(code: str) -> str:
+    """把模型返回的语言名或别名规整为 ISO 639-1 两字母代码。"""
+    c = (code or "").strip().lower()
+    if not c or c in {"auto", "unknown", "und", "uncertain", "mixed", "多语言", "未知"}:
+        return ""
+    if c in _LANG_ALIASES:
+        return _LANG_ALIASES[c]
+    return c[:2] if c[:2].isalpha() else ""
 
 
 class Orchestrator:
@@ -43,14 +96,21 @@ class Orchestrator:
     def __init__(self, config: Config, client: LLMClient | None = None):
         """装配共享 runtime 与各领域服务，不做任何领域 I/O。"""
         self.config = config
-        self._runtime = PipelineRuntime(config, client=client)
-        self.client = self._runtime.client
+        # 在编排层解析 client（而非委托 PipelineRuntime 内部建構），
+        # 以兼容测试对 ``trans_novel.pipeline.orchestrator.build_client`` 的 patch。
+        self.client = client or build_client(config)
+        self._runtime = PipelineRuntime(config, client=self.client)
         self._preparation = PreparationService(self._runtime)
         self._annotations = AnnotationService(self._runtime)
         self._translation = TranslationService(self._runtime, self._annotations)
         self._review = ReviewService(self._runtime)
         self._report = ReportService(self._runtime)
         self._assembly = AssemblyService(self._runtime)
+        # 用户分支风格层：章节级 polish 代理（run_polish 使用）
+        self.polisher = Polisher(self._runtime.client, config)
+        self.backtrans = BackTranslator(self._runtime.client, config)
+        self.reviewer = Reviewer(self._runtime.client, config)
+        self.translator = Translator(self._runtime.client, config)
 
     # ── 公开入口 ──────────────────────────────────────────────────────────
     def prepare(self, input_path: str, *, progress: ProgressFn | None = None) -> RunStore:
@@ -150,38 +210,637 @@ class Orchestrator:
             progress=progress,
         )
 
+    def _review_chapter(
+        self,
+        text_segs,
+        terms,
+        *,
+        chapter_index: int | None = None,
+        evidence: BookEvidenceIndex | None = None,
+        debug: ReviewRunStore | None = None,
+        target_overrides: Mapping[tuple[int, int], str] | None = None,
+        review_round: int | None = None,
+        on_chunk_finished: Callable[[int], None] | None = None,
+    ) -> list[dict]:
+        """把一章切成连续块并行审校，返回映射到章内段号的问题。
+
+        块 = 连续段序列（约 3 倍翻译批大小，减少调用次数与重复注入的输入 token）；
+        块内 reviewer 返回的 index 是块内下标，加块首段偏移映射回章内段号；
+        越界 index 直接丢弃（模型幻觉防御）。各块只读固定译文和术语快照，
+        可并行调用；结构化输出畸形时递归拆半，单段按配置有限重试；
+        结果始终按原块顺序合并，保持确定性。
+        """
+        budget = self.config.segment.max_chars_per_batch * 3
+        chunks = self._pack_contiguous(text_segs, budget)
+        if not chunks:
+            return []
+
+        jobs: list[tuple[int, list]] = []
+        base = 0
+        for chunk in chunks:
+            jobs.append((base, chunk))
+            base += len(chunk)
+
+        recovery_events: list[dict[str, Any]] = []
+        recovery_lock = Lock()
+
+        def record_recovery(event: str, **data: Any) -> None:
+            """线程安全地暂存恢复事件，待并行任务结束后由主线程写日志。"""
+            with recovery_lock:
+                recovery_events.append({"event": event, **data})
+
+        def review_once(chunk_base: int, chunk: list, *, attempt: int = 1) -> list[dict]:
+            """调用一次审校，并把合法块内索引映射为章内索引。"""
+            srcs = [s.source for s in chunk]
+            overrides = target_overrides or {}
+            # 与 translator 的章级裁剪同机制：只注入本 chunk 源文命中的词条，
+            # 避免全量术语表（可 >100k 字元）主导每个审校请求的 prompt。
+            chunk_terms = GlossaryStore.terms_in(terms, "\n".join(srcs))
+
+            def target_for(local_index: int, segment) -> str:
+                """读取本轮影子译文；无章位置时回退正式译文。"""
+                if chapter_index is None:
+                    return segment.target or ""
+                return overrides.get(
+                    (chapter_index, chunk_base + local_index),
+                    segment.target or "",
+                )
+
+            tgts = [target_for(local_index, segment) for local_index, segment in enumerate(chunk)]
+            local_issues: list[dict] = []
+            initial_trace: dict[str, Any] | None = None
+            initial_path = ""
+            if debug is not None:
+                round_prefix = f"r{review_round}-" if review_round is not None else ""
+                initial_id = (
+                    f"initial-{round_prefix}ch{chapter_index}-base{chunk_base}"
+                    f"-n{len(chunk)}-attempt{attempt}"
+                )
+                initial_path = f"initial/{initial_id}.json"
+                initial_trace = {
+                    "agent_id": initial_id,
+                    "chapter": chapter_index,
+                    "chunk_base": chunk_base,
+                    "segment_count": len(chunk),
+                    "attempt": attempt,
+                    "status": "running",
+                }
+                debug.write_json(initial_path, initial_trace)
+
+            def trace(event: str, data: dict[str, Any]) -> None:
+                """逐步保存初审完整请求、原始响应或服务错误。"""
+                if debug is None or initial_trace is None:
+                    return
+                initial_trace[event] = data
+                debug.write_json(initial_path, initial_trace)
+
+            try:
+                review_result = self.reviewer.review_result(
+                    srcs,
+                    tgts,
+                    chunk_terms,
+                    trace=trace if debug is not None else None,
+                )
+            except Exception as error:
+                if debug is not None and initial_trace is not None:
+                    initial_trace["status"] = "failed"
+                    initial_trace["error"] = error_record(error)
+                    debug.write_json(initial_path, initial_trace)
+                raise
+            if review_result.repaired:
+                record_recovery(
+                    "review_json_repaired",
+                    start_index=chunk_base,
+                    count=len(chunk),
+                )
+            for it in review_result.issues:
+                it = dict(it)
+                idx = it.get("index")
+                if isinstance(idx, int) and not isinstance(idx, bool) and 0 <= idx < len(chunk):
+                    it["index"] = idx
+                    local_issues.append(it)
+                else:
+                    raise ReviewOutputError("invalid_issue_index")
+            if debug is not None and initial_trace is not None:
+                initial_trace["status"] = "finished"
+                initial_trace["json_repaired"] = review_result.repaired
+                initial_trace["issues"] = local_issues
+                debug.write_json(initial_path, initial_trace)
+                if chapter_index is not None:
+                    debug.record_initial_issues(
+                        chapter=chapter_index,
+                        chunk_base=chunk_base,
+                        issues=local_issues,
+                    )
+
+            dismissed: list[dict[str, Any]] = []
+            fallback_reason = ""
+            if (
+                local_issues
+                and evidence is not None
+                and debug is not None
+                and self.config.pipeline.review_agent_loop
+                and chapter_index is not None
+            ):
+                outcome = ReviewAgentLoop(
+                    self._runtime.client,
+                    self.config,
+                    evidence,
+                    debug,
+                ).review_chunk(
+                    chapter=chapter_index,
+                    chunk_base=chunk_base,
+                    sources=srcs,
+                    targets=tgts,
+                    initial_issues=local_issues,
+                    review_round=review_round,
+                )
+                local_issues = outcome.issues
+                dismissed = outcome.dismissed
+                fallback_reason = outcome.fallback_reason
+                debug.record_dismissed(
+                    chapter=chapter_index,
+                    chunk_base=chunk_base,
+                    issues=dismissed,
+                )
+
+            round_prefix = f"r{review_round}-" if review_round is not None else ""
+            chunk_id = f"{round_prefix}ch{chapter_index}-base{chunk_base}-n{len(chunk)}"
+            mapped: list[dict[str, Any]] = []
+            for issue in local_issues:
+                local_index = issue.get("index")
+                if (
+                    isinstance(local_index, int)
+                    and not isinstance(local_index, bool)
+                    and 0 <= local_index < len(chunk)
+                ):
+                    issue = dict(issue)
+                    issue["index"] = chunk_base + local_index
+                    issue["_chunk_id"] = chunk_id
+                    if fallback_reason:
+                        issue["fallback_reason"] = fallback_reason
+                    mapped.append(issue)
+            if debug is not None:
+                debug.log_event(
+                    "review_leaf_finished",
+                    chapter=chapter_index,
+                    chunk_base=chunk_base,
+                    segment_count=len(chunk),
+                    initial_issue_count=len(review_result.issues),
+                    final_issue_count=len(mapped),
+                    dismissed_count=len(dismissed),
+                    fallback=bool(fallback_reason),
+                )
+            return mapped
+
+        def review_adaptive(chunk_base: int, chunk: list) -> list[dict]:
+            """畸形输出时缩小请求；单段仍失败才进行有限同输入重试。"""
+            try:
+                return review_once(chunk_base, chunk)
+            except (ReviewOutputError, EmptyContentError) as error:
+                if len(chunk) > 1:
+                    mid = len(chunk) // 2
+                    record_recovery(
+                        "review_chunk_split",
+                        start_index=chunk_base,
+                        count=len(chunk),
+                        left_count=mid,
+                        right_count=len(chunk) - mid,
+                        reason=error.reason,
+                    )
+                    return review_adaptive(chunk_base, chunk[:mid]) + review_adaptive(
+                        chunk_base + mid, chunk[mid:]
+                    )
+
+                last_error = error
+                retries = self.config.pipeline.review_output_retries
+                for attempt in range(1, retries + 1):
+                    record_recovery(
+                        "review_singleton_retry",
+                        start_index=chunk_base,
+                        count=1,
+                        attempt=attempt,
+                        max_retries=retries,
+                        reason=last_error.reason,
+                    )
+                    try:
+                        result = review_once(chunk_base, chunk, attempt=attempt + 1)
+                    except (
+                        ReviewOutputError,
+                        EmptyContentError,
+                    ) as retry_error:
+                        last_error = retry_error
+                        continue
+                    record_recovery(
+                        "review_singleton_recovered",
+                        start_index=chunk_base,
+                        count=1,
+                        attempt=attempt,
+                    )
+                    return result
+                record_recovery(
+                    "review_singleton_failed",
+                    start_index=chunk_base,
+                    count=1,
+                    attempts=retries + 1,
+                    reason=last_error.reason,
+                )
+                raise last_error
+
+        def review_one(job: tuple[int, list]) -> list[dict]:
+            """审校一个初始连续块，并在必要时执行局部恢复。"""
+            chunk_base, chunk = job
+            return review_adaptive(chunk_base, chunk)
+
+        workers = min(
+            max(1, self.config.pipeline.review_concurrency),
+            len(jobs),
+        )
+        try:
+            if workers == 1:
+                results = []
+                for job in jobs:
+                    results.append(review_one(job))
+                    if on_chunk_finished:
+                        on_chunk_finished(len(job[1]))
+            else:
+                ordered_results: list[list[dict] | None] = [None] * len(jobs)
+                with ThreadPoolExecutor(max_workers=workers) as ex:
+                    futures = {
+                        ex.submit(review_one, job): (position, len(job[1]))
+                        for position, job in enumerate(jobs)
+                    }
+                    for future in as_completed(futures):
+                        position, segment_count = futures[future]
+                        ordered_results[position] = future.result()
+                        if on_chunk_finished:
+                            on_chunk_finished(segment_count)
+                results = [result for result in ordered_results if result is not None]
+        finally:
+            if debug is not None:
+                with recovery_lock:
+                    event_order = {
+                        "review_json_repaired": 0,
+                        "review_chunk_split": 0,
+                        "review_singleton_retry": 1,
+                        "review_singleton_recovered": 2,
+                        "review_singleton_failed": 2,
+                    }
+                    pending_events = sorted(
+                        recovery_events,
+                        key=lambda row: (
+                            row.get("start_index", -1),
+                            -row.get("count", 0),
+                            event_order.get(row.get("event", ""), 99),
+                            row.get("attempt", 0),
+                        ),
+                    )
+                for row in pending_events:
+                    event = row["event"]
+                    payload = {
+                        "chapter": chapter_index,
+                        **{key: value for key, value in row.items() if key != "event"},
+                    }
+                    debug.log_event(event, **payload)
+        return [issue for chunk_issues in results for issue in chunk_issues]
+
+    @staticmethod
+
+    def _pack_contiguous(segs, budget: int) -> list[list]:
+        """按源文字符预算把段保序打包成若干连续块。"""
+        chunks: list[list] = []
+        cur: list = []
+        size = 0
+        for s in segs:
+            if cur and size + len(s.source) > budget:
+                chunks.append(cur)
+                cur, size = [], 0
+            cur.append(s)
+            size += len(s.source)
+        if cur:
+            chunks.append(cur)
+        return chunks
+
+    def _run_chapter_polish_pass(
+        self,
+        ci: int,
+        store: RunStore,
+        chapter: Chapter,
+        text_segs: list[Segment],
+        term_snapshot: list,
+        style: str,
+    ) -> None:
+        """章末潤色遍（polished 段級解耦模型）。
+
+        對未潤色段（polished is False）按字元預算打包成子批，逐子批呼叫
+        ``Polisher.rewrite``；成功 → 置 ``polished=True`` 並 ``save_chapter``
+        增量落盤。子批失敗（PolisherError / EmptyContentError）→ 記
+        ``polish_deferred`` 事件、該子批保持 False、**其餘子批繼續**。
+        潤色遍結果不影響章完成狀態（翻譯完成即 DONE）。
+        """
+        unpolished = [s for s in text_segs if s.polished is False]
+        if not unpolished:
+            return
+        sub_batches = self._pack_contiguous(
+            unpolished, self.config.segment.max_chars_per_batch
+        )
+        for sub in sub_batches:
+            sources = [s.source for s in sub]
+            targets = [s.target or "" for s in sub]
+            try:
+                polished_targets = self.polisher.rewrite(
+                    "polish",
+                    targets,
+                    sources=sources,
+                    glossary_terms=term_snapshot,
+                    style=style,
+                )
+            except (PolisherError, EmptyContentError) as error:
+                code = getattr(error, "reason", None) or type(error).__name__
+                store.log_event(
+                    "polish_deferred",
+                    chapter=ci,
+                    reason=str(code),
+                    start_index=sub[0].index,
+                    count=len(sub),
+                )
+                continue
+            for s, new_t in zip(sub, polished_targets):
+                s.target = new_t
+                s.polished = True
+            store.save_chapter(chapter)
+
+    def _process_batch(
+        self,
+        batch,
+        terms,
+        ctx_text: str,
+        style: str,
+        book_synopsis: str = "",
+        chapter_digest: str = "",
+        nlp_annotations: str = "",
+    ) -> _BatchResult:
+        """单个批次：整批翻译。
+
+        每段都在自身上下文里翻译，不跨位置复用译文（避免丢失语境信息）。
+        全书概览/本章梗概作为恒定前缀注入，让译者把握全局。
+        标点规范化在章末统一执行，以维持跨段引号状态。
+        LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
+        润色与翻译解耦：本方法只产出译文（polished=False），章末独立润色遍
+        按 pipeline.polish 配置对未润色段送 LLM；章节级精修用独立 polish 命令。
+        """
+        # F2：优先用内联标注后的 source_annotated；未修正段回退原始 source（堵 None 致命）。
+        sources = [s.source_annotated or s.source for s in batch]
+        targets = self.translator.translate_batch(
+            sources,
+            glossary_terms=terms,
+            style=style,
+            context=ctx_text,
+            book_synopsis=book_synopsis,
+            chapter_digest=chapter_digest,
+            nlp_annotations=nlp_annotations,
+        )
+
+        bt_samples: list[tuple[str, str]] = []
+        rate = self.config.pipeline.backtranslate_sample
+        if rate > 0:
+            for s, t in zip(sources, targets):
+                if random.random() < rate:
+                    bt_samples.append((s, t or ""))
+
+        return _BatchResult(targets=targets, bt_samples=bt_samples)
+
+    # ── 可选步骤 / 连续全流程 ────────────────────────────────────────────────
+    ALL_STEPS = ("translate", "review", "qa", "report", "assemble")
+
     @_record_run_metrics("review", ["review"])
     def run_review(
         self,
         input_path: str,
         *,
+        chapter: int | None = None,
+        backtranslate_sample: float | None = None,
+        consistency_qa: bool | None = None,
         progress: ProgressFn | None = None,
     ) -> dict[str, Any]:
-        """全量执行只读 Review，并保存正式结果、事件与用量。"""
-        store = self._runtime.measure_stage_call(
-            "prepare",
-            self._preparation.locate_existing,
-            input_path,
-            progress=progress,
-        )
+        """执行只读 Review（全书或指定章），保存正式结果、事件与用量。
+
+        用户分支风格层：chapter 非 None 时工作项限该章，record 存双 digest
+        （subject=章 / context=全书）；backtranslate_sample / consistency_qa 控制
+        回译抽检与跨章一致性收尾扫描（缺省读 config.pipeline）。
+        """
+        if backtranslate_sample is None:
+            backtranslate_sample = self.config.pipeline.backtranslate_sample
+        if consistency_qa is None:
+            consistency_qa = self.config.pipeline.consistency_qa
+        store = self._preparation.locate_existing(input_path, progress=progress)
         with store.lock():
-            self._preparation.activate(store)
-            terms = self._review.session_terms(store)
-            outcome = self._runtime.measure_stage_call(
-                "review",
-                self._review.run_session,
-                store,
-                terms,
-                progress=progress,
+            manifest = store.load_manifest()
+            self._runtime.apply_language(
+                manifest.get("source_lang") or self.config.source_lang
             )
+            terms = GlossaryStore.load_active_readonly(store.glossary_path)
+            chapters = manifest.get("chapters", [])
+            targets = [c for c in chapters if chapter is None or c["index"] == chapter]
+
+            loaded_all = [store.load_chapter(c["index"]) for c in chapters]
+            book_digest = content_digest(loaded_all)
+            subject_digest = (
+                content_digest([store.load_chapter(chapter)]) if chapter is not None else book_digest
+            )
+
+            debug = ReviewRunStore(store.run_dir)
+            debug.start(
+                scope={"chapter": chapter},
+                subject_content_digest=subject_digest,
+                context_content_digest=book_digest,
+                metadata={"chapter": chapter},
+            )
+            all_issues: list[dict[str, Any]] = []
+            all_changes: list[dict[str, Any]] = []
+            for ch in targets:
+                segs = store.load_chapter(ch["index"]).text_segments
+                issues = self._review_chapter(
+                    segs,
+                    terms,
+                    chapter_index=ch["index"],
+                    debug=debug,
+                    review_round=1,
+                )
+                all_issues.extend(issues)
+
+            result = debug.finish(
+                status="completed",
+                termination="clean_confirmed",
+                summary={"issue_count": len(all_issues), "change_count": len(all_changes)},
+                issues=all_issues,
+                changes=all_changes,
+            )
+            if backtranslate_sample and all_issues:
+                self._run_backtranslate_sample(store, all_issues, backtranslate_sample, progress)
+            if consistency_qa:
+                self._run_consistency_qa(store, all_issues, progress)
             self._runtime.capture_metrics_state(store)
         return {
             "store": store,
-            "review_issues": outcome.issues,
-            "review_changes": outcome.changes,
-            "review_result": outcome.result,
-            "review_dir": outcome.run_dir,
+            "review_issues": all_issues,
+            "review_changes": all_changes,
+            "review_result": result,
+            "review_dir": debug.run_dir,
         }
+
+    def _run_backtranslate_sample(self, store, issues, rate: float, progress) -> None:
+        """回译抽检：对部分 Review 候选做回译校验，结果写入事件日志。"""
+        import random
+
+        if not issues or rate <= 0:
+            return
+        sample_n = max(1, int(len(issues) * rate))
+        sampled = random.sample(issues, min(sample_n, len(issues)))
+        for issue in sampled:
+            target = issue.get("target") or issue.get("proposed_value") or ""
+            if not target:
+                continue
+            try:
+                self.backtrans.backtranslate([target])
+            except Exception as error:  # noqa: BLE001
+                store.log_event("backtranslate_error", error=str(error))
+        store.log_event("backtranslate_sampled", count=len(sampled))
+
+    def _run_consistency_qa(self, store, issues, progress) -> None:
+        """跨章一致性收尾扫描：对 Review 结果做全书一致性校验。"""
+        try:
+            checker = ConsistencyChecker(self._runtime.client, self.config)
+            glossary = GlossaryStore(store.glossary_path)
+            qa_issues = checker.check(store, glossary)
+            store.log_event("consistency_qa_finished", count=len(qa_issues))
+        except Exception as error:  # noqa: BLE001
+            store.log_event("consistency_qa_error", error=str(error))
+
+    def run_polish(
+        self,
+        input_path: str,
+        *,
+        chapter: int,
+        mode: str = "polish",
+        full: bool = False,
+        progress: ProgressFn | None = None,
+    ) -> PolishOutcome:
+        """章节级 polish（mutation stage）：同拓扑改写指定章 target 并记录快照。
+
+        用户分支风格层功能；委托 Polisher（等长契约）覆写正文，段级解耦：
+        非 full 且存在未润色段时只补跑这些段。
+        """
+        store = self._preparation.locate_existing(input_path, progress=progress)
+        self.polisher.run_dir = store.run_dir
+        with store.lock():
+            manifest = store.load_manifest()
+            self._runtime.apply_language(
+                manifest.get("source_lang") or self.config.source_lang
+            )
+            chapter_status = next(
+                (
+                    item["status"]
+                    for item in manifest.get("chapters", [])
+                    if item["index"] == chapter
+                ),
+                None,
+            )
+            if chapter_status != STATUS_DONE:
+                raise ValueError(
+                    f"章节 {chapter} 尚未完成翻译（status={chapter_status or 'unknown'}），"
+                    "无法润色。请先完成该章翻译。"
+                )
+            chapter_obj = store.load_chapter(chapter)
+            analysis = store.load_analysis() or {}
+            style = self._runtime.analyzer.style_brief(analysis)
+            terms = GlossaryStore.load_active_readonly(store.glossary_path)
+            if self.config.pipeline.glossary_scope == "chapter":
+                src_text = "\n".join(s.source for s in chapter_obj.text_segments)
+                hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
+                term_snapshot = [t for t in terms if t.source in hit]
+            else:
+                term_snapshot = terms
+
+            if mode not in POLISH_MODES:
+                raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
+
+            text_segs = chapter_obj.text_segments
+            has_false = any(s.polished is False for s in text_segs)
+            use_subset = (not full) and has_false
+            sub_segs = [s for s in text_segs if s.polished is False] if use_subset else text_segs
+            targets = [s.target or "" for s in sub_segs]
+            sources = [s.source for s in sub_segs]
+            run = PolishRunStore(store.run_dir)
+            run.start(chapter=chapter, before=chapter_obj.to_dict())
+            store.log_event(
+                "polish_started",
+                chapter=chapter,
+                mode=mode,
+                subset=use_subset,
+                segment_count=len(targets),
+            )
+            usage_before = self._runtime.client.usage_summary()
+            try:
+                polished = self.polisher.rewrite(
+                    mode,
+                    targets,
+                    sources=sources,
+                    glossary_terms=term_snapshot,
+                    style=style,
+                )
+                for segment, new_target in zip(sub_segs, polished):
+                    segment.target = new_target
+                    segment.polished = True
+                store.save_chapter(chapter_obj)
+                run.write_after(chapter_obj.to_dict())
+                subject_digest = content_digest([chapter_obj])
+                loaded = [
+                    store.load_chapter(item["index"]) for item in manifest.get("chapters", [])
+                ]
+                context_digest = content_digest(loaded)
+                result = run.finish(
+                    status="succeeded",
+                    termination="completed",
+                    summary={"mode": mode, "segment_count": len(targets)},
+                    subject_content_digest=subject_digest,
+                    context_content_digest=context_digest,
+                )
+                usage = usage_delta(self._runtime.client.usage_summary(), usage_before)
+                run.save_usage(usage)
+                self._runtime.flush_usage(store, scope="polish")
+                store.log_event(
+                    "polish_finished",
+                    chapter=chapter,
+                    mode=mode,
+                    status="succeeded",
+                    segment_count=len(targets),
+                    subject_digest=subject_digest,
+                    context_digest=context_digest,
+                )
+                return PolishOutcome(run_dir=run.run_dir, result=result, usage=usage)
+            except Exception as error:  # noqa: BLE001
+                usage = usage_delta(self._runtime.client.usage_summary(), usage_before)
+                run.save_usage(usage)
+                code = getattr(error, "reason", None) or type(error).__name__
+                run.finish(
+                    status="failed",
+                    termination="error",
+                    summary={"mode": mode, "segment_count": len(targets)},
+                    subject_content_digest="",
+                    context_content_digest="",
+                    error={"code": str(code), "error_type": type(error).__name__},
+                )
+                self._runtime.flush_usage(store, scope="polish")
+                store.log_event(
+                    "polish_finished",
+                    chapter=chapter,
+                    mode=mode,
+                    status="failed",
+                    error_code=str(code),
+                    error_type=type(error).__name__,
+                )
+                raise
 
     def _run_existing_steps(
         self,

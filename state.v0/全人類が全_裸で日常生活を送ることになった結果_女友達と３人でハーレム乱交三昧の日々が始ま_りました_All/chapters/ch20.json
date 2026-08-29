@@ -1,0 +1,177 @@
+{
+  "index": 20,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（下）",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_0",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2024/10/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_1",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　鵠",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_2",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　睦月堂",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_3",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_4",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_5",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_6",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2024 Kugui, Mutsukidoh, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn24_7",
+      "resource_href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/v1/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:23",
+    "source_digest": "本章為系列下卷，聚焦全裸世界背景下主角與兩名女友的三人共生關係。從初期的羞恥適應轉入長期日常化，無遮蔽環境持續消融心理界線，群交由「衝動」昇華為維持情感韌性的生活儀式。三人於同質化裸露社會中，透過反覆的性愛實踐重建認知座標，確立不受傳統道德束縛的專屬互動法則，標誌關係由實驗階段穩固為裸世常態。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全人類",
+          "target": "全人類",
+          "reading": "ぜんにんるい",
+          "type": "設定",
+          "note": "核心世界觀前提，與「全裸」共同構成本作日常生活之基礎條件。"
+        },
+        {
+          "source": "全裸",
+          "target": "全裸",
+          "reading": "ぜんだ",
+          "type": "狀態",
+          "note": "標題關鍵詞，定義本作角色處於無衣物遮蔽的常態化生理情境。"
+        },
+        {
+          "source": "女友達",
+          "target": "女友人",
+          "reading": "じょのともだち",
+          "type": "關係稱謂",
+          "note": "點明本作互動核心與群體結構，對應基準中梅屋敷、龍田川等女性角色群像。"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交無間",
+          "reading": "はーれむらんこうざんまい",
+          "type": "設定／主題",
+          "note": "標題核心詞，指稱三人組多人輪番性交互狀態，為本作官能敘事之關鍵框架。"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "くぐい",
+          "type": "專名／作者",
+          "note": "本作筆名，負責正文撰寫。"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "專名／插畫",
+          "note": "封面插畫家，負責視覺設定與角色外觀呈現。"
+        },
+        {
+          "source": "フランス書院",
+          "target": "法國書院",
+          "reading": "ふらんすしょいん",
+          "type": "組織／出版社",
+          "note": "發行機構，日本R-18文學與青年向作品常見出版社。"
+        },
+        {
+          "source": "千代田区",
+          "target": "千代田區",
+          "reading": "ちよだく",
+          "type": "地名",
+          "note": "出版社總部位於之行政區劃。"
+        },
+        {
+          "source": "飯田橋",
+          "target": "飯田橋",
+          "reading": "いいだしー",
+          "type": "地名",
+          "note": "出版社所在街區與具體地址資訊。"
+        },
+        {
+          "source": "電子版",
+          "target": "電子版",
+          "reading": "でんしばん",
+          "type": "出版形態",
+          "note": "標示本卷（下）之發行媒介與數位化版本。"
+        }
+      ],
+      "style_note": "本章實為刊頭與版權資訊頁，不含敘事正文，故未觸發基準所述之第一人稱視角、對話節奏與官能描寫特徵；文本純屬出版元數據，語域為正式公告體與版權聲明，與正文之輕小說口語及官能語域無交集。"
+    }
+  }
+}

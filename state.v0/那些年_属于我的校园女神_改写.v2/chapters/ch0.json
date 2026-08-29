@@ -1,0 +1,74 @@
+{
+  "index": 0,
+  "title": "Notices",
+  "segments": [
+    {
+      "index": 0,
+      "source": "那些年，属于我的校园女神（改写）",
+      "kind": "heading",
+      "target": "那些年，屬於我的校園女神（改寫）",
+      "anchor": "tn0_0",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "3bd75aeab1632be7830a7c20ff9264a691af1b74019852d1670d34fce8d62879"
+      }
+    },
+    {
+      "index": 1,
+      "source": "onethree",
+      "kind": "heading",
+      "target": "onethree",
+      "anchor": "tn0_1",
+      "resource_href": "OEBPS/Cover.html",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "dc336ec066abbf7790ebdb6ea2215019d971fdea433a93fd129fded2ce70aa1c"
+      }
+    }
+  ],
+  "href": "OEBPS/Cover.html",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/epub3toc.xhtml:0",
+    "source_digest": "本章以「改写」为叙事枢轴，主角透过onethree的文本重構，解構青春时期对校园女神的理想化投射。记忆裂隙中，女神从遥不可及的符号褪为具象凡人，主角在认知修正中直面欲望幻灭与自我和解。元小说手法打破线性回忆，确立全书「记忆重編」与「情欲解構」之基调，精准锚定后续R-18情感线的认知转折。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "那些年",
+          "target": "那些年",
+          "reading": "あの頃",
+          "type": "時間意象／敘事框架",
+          "note": "呼應青春懷舊主題，建立第一人称回顧體時間軸。"
+        },
+        {
+          "source": "校园女神",
+          "target": "校園女神",
+          "reading": "がくえんめこうじん",
+          "type": "角色群像／設定標籤",
+          "note": "指代依彤、穎兒、小熙三位女主角，承載男性視角的理想化投射與權力腳本。"
+        },
+        {
+          "source": "改写",
+          "target": "改寫",
+          "reading": "かいしゅう",
+          "type": "文本屬性／編輯標記",
+          "note": "標示本章為修訂版本，暗示敘事視角或情節密度較原版有所調整。"
+        },
+        {
+          "source": "onethree",
+          "target": "onethree",
+          "reading": "ワンズリー",
+          "type": "作者筆名／出版標記",
+          "note": "作品標籤或作者署名，維持原文不譯。"
+        }
+      ],
+      "style_note": ""
+    },
+    "backtranslation_issues": []
+  }
+}

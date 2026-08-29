@@ -1,0 +1,64 @@
+{
+  "chapter": 0,
+  "analyzer_id": "CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_SMALL_ZH",
+  "source_digest": "478604e82fa311432f586de03122f5176d050d34755f71409a2a4210c17297a1",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "那些",
+        "年",
+        "，",
+        "属于",
+        "我",
+        "的",
+        "校园",
+        "女神",
+        "（",
+        "改写",
+        "）"
+      ],
+      "pos": [
+        "DT",
+        "M",
+        "PU",
+        "VV",
+        "PN",
+        "DEC",
+        "NN",
+        "NN",
+        "PU",
+        "VV",
+        "PU"
+      ],
+      "ner": []
+    },
+    {
+      "index": 1,
+      "tok": [
+        "onethree"
+      ],
+      "pos": [
+        "NN"
+      ],
+      "ner": []
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "校园",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "女神",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "onethree",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": []
+  }
+}

@@ -1,0 +1,69 @@
+# Workspace Index - LiuChinNan
+
+> Journal tracking for AI development sessions.
+
+---
+
+## Current Status
+
+<!-- @@@auto:current-status -->
+- **Active File**: `journal-1.md`
+- **Total Sessions**: 29
+- **Last Active**: 2026-08-29
+<!-- @@@/auto:current-status -->
+
+---
+
+## Active Documents
+
+<!-- @@@auto:active-documents -->
+| File | Lines | Status |
+|------|-------|--------|
+| `journal-1.md` | ~642 | Active |
+<!-- @@@/auto:active-documents -->
+
+---
+
+## Session History
+
+<!-- @@@auto:session-history -->
+| # | Date | Title | Commits | Branch |
+|---|------|-------|---------|--------|
+| 29 | 2026-08-29 | 調校 analyzer 術語收錄準則：裁決需求測試 | `4fa3f2a`, `7b2e576`, `a5b68c2` | `feat-v0.4.1` |
+| 28 | 2026-08-29 | 術語 type 指南 + 燒盡二輪修復 | HEAD | `feat-v0.4.1` |
+| 27 | 2026-08-28 | tier 語義重定義與三組 sampling 分工 | `c02276c` | `feat-v0.4.1` |
+| 26 | 2026-08-28 | 修復語言對鍵正規化與書級雙語政策 | `8a2bb2c` | `feat-v0.4.1` |
+| 25 | 2026-08-28 | 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工 | `702c388`, `292f1f0`, `e99dd67` | `feat-v0.4.1` |
+| 24 | 2026-08-26 | 術語抽取源頭重構：source 原形禁展開 + target 假名閘門 | `6f8da84`, `f946828` | `feat-v0.4.1` |
+| 23 | 2026-08-26 | Glossary 括號污染源清洗 A/C | `8f25ea7` | `feat-v0.4.1` |
+| 22 | 2026-08-26 | Glossary reviewer 缺 complete 重試修復 | `172fd92` | `feat-v0.4.1` |
+| 21 | 2026-08-26 | Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復 | `fd79b87`, `cdb9003` | `feat-v0.4.1` |
+| 20 | 2026-08-25 | polished 段級旗標 + 譯後獨立潤色遍 | `ae1f122`, `6616ffe` | `feat-v0.4.1` |
+| 19 | 2026-08-25 | 潤色契約強化三部曲 + 採樣配置透傳 | `9201937`, `f5f20ab`, `64cb723`, `62865d6`, `3f80cfa`, `f50d1b3` | `feat-v0.4.1` |
+| 18 | 2026-08-24 | 潤色索引輸出契約 + 恢復路徑重構 | `dda4477`, `8bfd865` | `feat-v0.4.1` |
+| 17 | 2026-08-23 | rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復 | `a5fb665`, `517fcd6`, `40eaec8`, `d285f1c` | `feat-v0.4.1` |
+| 16 | 2026-08-23 | 将语用翻译准则并入相关 prompt + 身份就地替换 | `dd42b9c`, `f588117`, `f402e46` | `feat-v0.4.1` |
+| 15 | 2026-08-17 | lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一 | `963d530`, `ea6cb53` | `feat-v0.4.1` |
+| 14 | 2026-08-17 | token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS | `77b6782`, `72200d1`, `78a3bcf` | `feat-v0.4.1` |
+| 13 | 2026-08-16 | fix-nlp partial 錨定（surface_offset + is_partial render-only） | `7150cc8` | `feat-v0.4.1` |
+| 12 | 2026-08-16 | RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal） | `4560d0a`, `5703afa`, `bae5fb1` | `feat-v0.4.1` |
+| 11 | 2026-08-15 | T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫） | `f1e0b51` | `feat-v0.4.1` |
+| 10 | 2026-08-14 | T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1） | `1e9dab7`, `6218ffb` | `feat-v0.4.1` |
+| 9 | 2026-08-14 | T05 fix：21 tests 失敗歸零（prompt 路由劫持 + polish 繁簡失配 + normalize 恢復含 zh_TW 例外） | `45b86f8` | `feat-v0.4.1` |
+| 8 | 2026-08-14 | T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂） | `fe0e2de` | `feat-v0.4.1` |
+| 7 | 2026-08-13 | T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔 | `98cacef` | `feat-v0.4.1` |
+| 6 | 2026-08-13 | T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合） | `a5c0532` | `feat-v0.4.1` |
+| 5 | 2026-08-12 | T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡 | `bc0d6fb` | `feat-v0.4.1` |
+| 4 | 2026-08-12 | prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查 | `10ee3f4` | `feat-v0.4.1` |
+| 3 | 2026-08-11 | R-18 語域守恆修復：oracle 高階審查重構 + spec 同步 | `ce73ee7`, `2967b70` | `feat-v0.4.1` |
+| 2 | 2026-08-10 | Standalone polish workflow command + inline polish restore | `cb2a495` | `feat-v0.4.1` |
+| 1 | 2026-08-09 | init backend AI guidelines spec from codebase evidence | `99ca402`, `c05d88b` | `feat-v0.4.1` |
+<!-- @@@/auto:session-history -->
+
+---
+
+## Notes
+
+- Sessions are appended to journal files
+- New journal file created when current exceeds 2000 lines
+- Use `add_session.py` to record sessions

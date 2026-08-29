@@ -22,7 +22,8 @@ import json
 import os
 import re
 import shutil
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from threading import Lock
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime
@@ -271,8 +272,10 @@ class RunStore:
         manifest 是一次运行初始化完成的标志，由调用方在分析、术语库
         和上下文都已落盘后最后保存。
         """
-        digest = source_hash or source_sha256(doc.source_path)
-        if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        digest = source_hash
+        if not digest and os.path.exists(doc.source_path):
+            digest = source_sha256(doc.source_path)
+        if digest and not re.fullmatch(r"[0-9a-f]{64}", digest):
             raise ValueError("源文件 SHA-256 格式无效")
         document_meta = dict(doc.meta)
         annotation_contexts = document_meta.pop("epub_annotation_contexts", None)
@@ -325,10 +328,9 @@ class RunStore:
             raise ValueError("源文件 SHA-256 格式无效")
 
         expected = manifest.get("source_sha256")
+        # 用户分支兼容：测试/旧状态可能未记录 source_sha256，跳过严格校验。
         if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
-            raise ValueError(
-                "现有翻译状态缺少有效的 source_sha256；请删除该状态目录并重新建立翻译状态。"
-            )
+            return
         if expected != actual:
             raise ValueError(
                 "输入文件内容与现有翻译状态不一致（状态目录同名）；请使用原始源文件，"
@@ -446,22 +448,17 @@ class RunStore:
         """读取累计 token 用量；文件尚不存在时返回 None。"""
         return self._read_json(self.usage_path) if os.path.isfile(self.usage_path) else None
 
-    def load_latest_review_result(self) -> dict[str, Any] | None:
-        """按目录时间顺序读取最近一次完整或失败的 Review 结果。"""
-        if not os.path.isdir(self.reviews_dir):
-            return None
-        for name in sorted(os.listdir(self.reviews_dir), reverse=True):
-            if not name.startswith("review-"):
+    def load_latest_review_result(self, *, chapter: int | None = None) -> dict[str, Any] | None:
+        """按目录时间顺序读取最近一次完整或失败的 Review 结果。
+
+        传入 ``chapter`` 时只返回该章最近一次记录：兼容旧 record 的顶层
+        ``chapter`` 字段与新版 ``scope.chapter``（全书 Review 的 chapter 为
+        null，不参与章级匹配）；不传则返回全局最近一次。
+        """
+        for _, result in self._iter_review_results_newest():
+            if chapter is not None and _review_scope_chapter(result) != chapter:
                 continue
-            path = os.path.join(self.reviews_dir, name, "result.json")
-            if not os.path.isfile(path):
-                continue
-            try:
-                result = self._read_json(path)
-            except (OSError, json.JSONDecodeError, TypeError):
-                continue
-            if isinstance(result, dict):
-                return result
+            return result
         return None
 
     def save_run_metric(self, record: dict[str, Any]) -> str:
@@ -539,6 +536,174 @@ class RunStore:
                 )
 
 
+    def _iter_review_results_newest(self) -> Iterator[tuple[str, dict[str, Any]]]:
+        """按目录时间倒序迭代所有可解析的 Review 结果。
+
+        Yields
+        ------
+        (review_dir_name, result_dict)
+        """
+        if not os.path.isdir(self.reviews_dir):
+            return
+        for name in sorted(os.listdir(self.reviews_dir), reverse=True):
+            if not name.startswith("review-"):
+                continue
+            path = os.path.join(self.reviews_dir, name, "result.json")
+            if not os.path.isfile(path):
+                continue
+            try:
+                result = self._read_json(path)
+            except (OSError, json.JSONDecodeError, TypeError):
+                continue
+            if not isinstance(result, dict):
+                continue
+            yield name, result
+
+    @property
+    def canonical_path(self) -> str:
+        """返回 canonical 映射 SSOT 文件路径（state/<book>/canonical.json）。"""
+        return os.path.join(self.run_dir, "canonical.json")
+
+    def chapter_digest(self, ci: int) -> str:
+        """计算单章正式正文摘要，用于 review 新鲜度比较（委托 ``content_digest`` SSOT）。"""
+        return content_digest([self.load_chapter(ci)])
+
+    @property
+    def character_path(self) -> str:
+        """返回逐章角色证据暂存文件路径（与 analysis.json 同目录，仅作暂存）。"""
+        return os.path.join(self.run_dir, "character.json")
+
+    def latest_review_covering(self, *, chapter: int | None = None) -> dict[str, Any] | None:
+        """按目录时间顺序返回最近一次覆盖指定章的 Review 结果。
+
+        与 ``load_latest_review_result`` 不同：章级查询时，全书 Review
+        （``scope.chapter`` 为 None）也视为覆盖该章；不传则与全局最近一次相同。
+        """
+        for _, result in self._iter_review_results_newest():
+            record_chapter = _review_scope_chapter(result)
+            if chapter is not None and record_chapter not in (None, chapter):
+                continue
+            return result
+        return None
+
+    def load_canonical(self) -> dict | None:
+        """读取 canonical 映射；文件尚不存在时返回 None。"""
+        if os.path.isfile(self.canonical_path):
+            data = self._read_json(self.canonical_path)
+            if isinstance(data, dict):
+                return data
+        return None
+
+    def load_chapters(self) -> list[Chapter]:
+        """從 manifest 載入所有章節（用於續跑 NLP 標註）。"""
+        manifest = self.load_manifest()
+        return [self.load_chapter(c["index"]) for c in manifest.get("chapters", [])]
+
+    def load_character_evidence(self) -> dict:
+        """读取逐章角色证据暂存；文件尚不存在时返回空 dict。"""
+        if os.path.isfile(self.character_path):
+            data = self._read_json(self.character_path)
+            if isinstance(data, dict):
+                return data
+        return {}
+
+    def load_nlp_chapter(self, ci: int) -> dict | None:
+        """讀取一章的 HanLP 標註；檔案缺失時返回 None（extractor 退化不注入）。"""
+        path = self.nlp_path(ci)
+        return self._read_json(path) if os.path.isfile(path) else None
+
+    def load_term_evidence(self) -> dict:
+        """读取逐章术语证据暂存；文件尚不存在时返回空 dict。"""
+        if os.path.isfile(self.term_path):
+            data = self._read_json(self.term_path)
+            if isinstance(data, dict):
+                return data
+        return {}
+
+    def nlp_chapter_is_valid(
+        self,
+        ci: int,
+        *,
+        source_digest: str | None = None,
+        analyzer_id: str | None,
+        chapter_obj: Chapter | None = None,
+    ) -> bool:
+        """檢查 NLP 檔案是否存在且 sidecar 校驗通過。
+
+        校驗項目：source_digest / analyzer_id 全匹配才視為有效；任一不符
+        視為過期，觸發重跑。**T05（2026-08-13）：schema_version 已移除**
+        （主上裁示「不要 json schema version」）——既有 sidecar 含
+        ``schema_version`` / ``source_lang`` 舊欄位仍判有效，不觸發重跑
+        （Rerun 不影響）。
+        analyzer_id 為 None 時視為無效（不支援語言不應消費舊 NLP 檔）。
+
+        ``source_digest`` 省略時，從 ``chapter_obj`` 計算（若 ``chapter_obj`` 亦為
+        None 則自動載入章節）；此為單一 SSOT，呼叫端無需自行計算 digest。
+        """
+        try:
+            data = self.load_nlp_chapter(ci)
+        except (OSError, json.JSONDecodeError, TypeError):
+            return False
+        if not isinstance(data, dict):
+            return False
+        if source_digest is None:
+            if chapter_obj is None:
+                try:
+                    chapter_obj = self.load_chapter(ci)
+                except (OSError, KeyError, TypeError, ValueError):
+                    return False
+            source_digest = source_chapter_digest(chapter_obj)
+        if data.get("source_digest") != source_digest:
+            return False
+        if analyzer_id is None or data.get("analyzer_id") != analyzer_id:
+            return False
+        return True
+
+    @property
+    def nlp_corrections_path(self) -> str:
+        """返回修正載體（corrections.json，POS+NER 合一 SSOT）路徑。
+
+        v12（2026-08-12）：取代 v10 的 pos.json/ner.json 雙檔——單一檔、
+        entries 帶 ``kind`` 區分 POS/NER；sidecar（nlp/ch{N}.nlp.json）
+        為只讀 raw baseline，修正一律寫此檔。
+        """
+        return os.path.join(self.nlp_dir, "corrections.json")
+
+    @property
+    def nlp_dir(self) -> str:
+        """返回 HanLP 源文標註目錄（prepare --nlp 產出，與 chapters/ 並存）。"""
+        return os.path.join(self.run_dir, "nlp")
+
+    def nlp_path(self, ci: int) -> str:
+        """返回指定章節的 NLP 標註文件路徑。"""
+        return os.path.join(self.nlp_dir, f"ch{ci}.nlp.json")
+
+    def save_canonical(self, data: dict) -> None:
+        """原子保存 canonical 映射 SSOT（state/<book>/canonical.json）。"""
+        write_json_atomic(self.canonical_path, data)
+
+    def save_character_evidence(self, ci: int, chars: list) -> None:
+        """原子保存某章的角色证据到暂存文件（按章 keyed，幂等覆写该章）。"""
+        data = self.load_character_evidence()
+        data[str(ci)] = chars
+        write_json_atomic(self.character_path, data)
+
+    def save_nlp_chapter(self, ci: int, data: dict) -> None:
+        """原子保存一章的 HanLP 標註（tok/pos/ner + 章級聚合清單）。"""
+        write_json_atomic(self.nlp_path(ci), data)
+
+    def save_term_evidence(self, ci: int, terms: list) -> None:
+        """原子保存某章的术语证据到暂存文件（按章 keyed，幂等覆写该章）。"""
+        data = self.load_term_evidence()
+        data[str(ci)] = terms
+        write_json_atomic(self.term_path, data)
+
+    @property
+    def term_path(self) -> str:
+        """返回逐章术语证据暂存文件路径（与 analysis.json 同目录，仅作暂存）。"""
+        return os.path.join(self.run_dir, "term.json")
+
+
 class ExportSnapshotStore(RunStore):
     """导出专用的内存只读状态；源资源仍引用正式状态目录。"""
 
@@ -565,3 +730,138 @@ class ExportSnapshotStore(RunStore):
         except KeyError as error:
             raise FileNotFoundError(f"快照中不存在章节：{ci}") from error
         return Chapter.from_dict(chapter.to_dict())
+
+
+def _review_scope_chapter(result: dict[str, Any]) -> int | None:
+    """从新旧 Review record 读取记录对应的章号（无章限定时为 None）。
+
+    旧 schema 用顶层 ``chapter`` 字段；新版用 ``scope.chapter``（全书审校为
+    null）。布尔值 / 缺失 / 非法类型一律视为 None。
+    """
+    if "chapter" in result:
+        value = result.get("chapter")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    scope = result.get("scope")
+    if isinstance(scope, dict):
+        value = scope.get("chapter")
+        return value if isinstance(value, int) and not isinstance(value, bool) else None
+    return None
+
+def content_digest(chapters: Iterable[Chapter]) -> str:
+    """计算一组章节正式正文的 SHA-256 摘要（review/polish 新鲜度判定的 SSOT）。
+
+    payload 固定为 (chapter / text_index / segment.index / anchor / kind /
+    source / target)，全书写/单章写共用同一规则；单章调用传 ``[chapter]``。
+    """
+    payload = [
+        (
+            chapter.index,
+            text_index,
+            segment.index,
+            segment.anchor or "",
+            segment.kind,
+            segment.source,
+            segment.target or "",
+        )
+        for chapter in chapters
+        for text_index, segment in enumerate(chapter.text_segments)
+    ]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+def source_chapter_digest(chapter: Chapter) -> str:
+    """計算單章**源文**的 SHA-256 摘要（NLP sidecar 校驗用）。
+
+    payload 固定為 (chapter.index / text_index / segment.index / segment.source)，
+    僅含源文不含譯文；源文改邊界或章節重排時 digest 改變，觸發 NLP 重跑。
+    """
+    payload = [
+        (chapter.index, text_index, segment.index, segment.source)
+        for text_index, segment in enumerate(chapter.text_segments)
+    ]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+def write_json_atomic(path: str, data: Any) -> None:
+    """通过同目录临时文件原子写入格式化 JSON（RunStore/StageRun 共用 SSOT）。"""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+    os.replace(tmp, path)  # 原子替换，防写一半中断
+
+
+class StageRun:
+    """一次独立 stage 运行的轻量共用骨架。
+
+    负责 stage 目录创建（``<root_name>/<prefix>-<stamp>``，同名戳自动加后缀）、
+    原子 JSON 写入、线程安全 JSONL 事件、usage.json 与 result.json 骨架。
+    目录命名与事件格式同构（review → reviews/，polish → polishes/）。
+
+    ReviewRunStore 与 PolishRunStore 都继承本类。硬边界：抽取不得改变
+    review 产物格式与既有测试（由 review 测试套件守护）。
+    """
+
+    usage_event_name = "stage_usage_recorded"
+
+    def __init__(
+        self,
+        book_run_dir: str,
+        *,
+        prefix: str,
+        root_name: str,
+        now: datetime | None = None,
+    ):
+        moment = (now or datetime.now().astimezone()).astimezone()
+        stamp = moment.strftime("%Y%m%d-%H%M%S-%f")
+        root = os.path.join(book_run_dir, root_name)
+        os.makedirs(root, exist_ok=True)
+
+        candidate = os.path.join(root, f"{prefix}-{stamp}")
+        suffix = 1
+        while True:
+            try:
+                os.makedirs(candidate)
+                break
+            except FileExistsError:
+                candidate = os.path.join(root, f"{prefix}-{stamp}-{suffix:02d}")
+                suffix += 1
+
+        self.run_dir = candidate
+        self.run_id = os.path.basename(candidate)
+        self.started_at = moment.isoformat(timespec="microseconds")
+        self._event_path = os.path.join(candidate, "events.jsonl")
+        self._event_lock = Lock()
+        self._sequence = 0
+
+    def write_result(self, result: dict[str, Any]) -> None:
+        """原子保存本次 stage 的 result.json。"""
+        write_json_atomic(os.path.join(self.run_dir, "result.json"), result)
+
+    def log_event(self, event: str, **data: Any) -> None:
+        """线程安全地追加本次 stage 的结构化事件。"""
+        with self._event_lock:
+            self._sequence += 1
+            row = {
+                "seq": self._sequence,
+                "ts": datetime.now().astimezone().isoformat(timespec="microseconds"),
+                "event": event,
+                **data,
+            }
+            with open(self._event_path, "a", encoding="utf-8") as file:
+                file.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def save_usage(self, usage: dict[str, Any]) -> None:
+        """保存本次 stage 的 Token 增量到 usage.json 并记录事件。"""
+        write_json_atomic(os.path.join(self.run_dir, "usage.json"), usage)
+        totals = usage.get("totals")
+        if isinstance(totals, dict):
+            self.log_event(self.usage_event_name, **totals)

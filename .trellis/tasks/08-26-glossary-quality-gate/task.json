@@ -1,0 +1,29 @@
+{
+  "id": "glossary-quality-gate",
+  "name": "glossary-quality-gate",
+  "title": "術語表品質閘門：審計技能 + SSOT 寫入防線",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-08-26",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "08-26-glossary-audit-skill",
+    "08-26-glossary-write-gate"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

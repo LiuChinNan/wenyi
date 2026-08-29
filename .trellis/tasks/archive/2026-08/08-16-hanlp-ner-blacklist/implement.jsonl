@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "層級契約：ledger/orchestrator/runner 邊界與 JSON 持久化正規"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "契約錯誤碼風格：注入 fail-fast 需對齊既有 dict_tags 錯誤碼"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "TDD 測試隔離：mock pipe / 檔案載入測試寫法"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨層資料流：ledger→orchestrator→runner 三層改動一致性"}

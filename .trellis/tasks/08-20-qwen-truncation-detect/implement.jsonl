@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "协议错误层约定：OutputTruncationError 需对齐 snake_case 错误码 + ValueError 子类模式"}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend spec 入口：LLM 契约/重试约定"}

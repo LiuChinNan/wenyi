@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec 入口：Pre-Development Checklist + Quality Check + persistence/error spec 指引"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "例外階層——invalid_corrections:<reason> 錯誤碼規範（含 legacy_entries_requires_manual_migration）"}
+{"file": ".trellis/tasks/08-11-prepare-nlp-loop/prd.md", "reason": "meta prd「REDESIGN 定稿」段——唯一現行契約 SSOT（頂層 pos/ner_dict_tags、無 kind/schema_version）"}
+{"file": ".trellis/tasks/08-11-prepare-nlp-loop/design.md", "reason": "meta design §1.5 REDESIGN 定稿設計（:90-168）+ §3 資料契約（:332-414）——on-disk shape、migration、revision 語意 SSOT"}

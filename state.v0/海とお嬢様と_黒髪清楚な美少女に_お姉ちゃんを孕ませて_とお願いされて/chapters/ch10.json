@@ -1,0 +1,93 @@
+{
+  "index": 10,
+  "title": "奥付",
+  "segments": [
+    {
+      "index": 0,
+      "source": "海とお嬢様と　黒髪清楚な美少女に「お姉ちゃんを孕ませて」とお願いされて",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_0",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 1,
+      "source": "2021/11/01 　電子版発行",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_1",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 2,
+      "source": "著　者　XPJbox",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_2",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 3,
+      "source": "カバーイラスト　西Ｅ田",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_3",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 4,
+      "source": "発　行　株式会社フランス書院",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_4",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 5,
+      "source": "東京都千代田区飯田橋３－３－１",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_5",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 6,
+      "source": "複製・頒布・転売等、著作権を侵害する行為は法律で禁じられており、違反した場合は刑事罰および民事罰を招来することになります。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_6",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    },
+    {
+      "index": 7,
+      "source": "(c)2021 XPJbox, Nishida, Printed in Japan.",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn12_7",
+      "resource_href": "item/xhtml/p-colophon.xhtml",
+      "cont": false,
+      "meta": {}
+    }
+  ],
+  "href": "item/xhtml/p-colophon.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:10",
+    "source_digest": "主角于海滨邂逅一位出身显赫的黑发清冷少女。少女向他提出特殊请求：希望主角能让自己的姐姐怀孕。故事由此展开，围绕海边日常与名门家族交织。主角在回应请求的过程中，逐渐与姐妹二人产生情感羁绊，面对身份差异、家族期望与隐秘心事的考验。剧情在纯真与暧昧中推进，预示一段跨越世俗的温柔恋歌。"
+  }
+}

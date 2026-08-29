@@ -1,0 +1,137 @@
+{
+  "index": 0,
+  "title": "表紙",
+  "segments": [
+    {
+      "index": 0,
+      "source": "全人類が全裸で日常生活を送ることになった結果、女友達と３人でハーレム乱交三昧の日々が始まりました（上）",
+      "kind": "text",
+      "target": "全人類皆已全裸度日，於是我和女友們三人展開了“後宮亂交三昧”的日子（上）",
+      "anchor": "tn2_0",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "2433ec3f03bba4a9373c9d976352e5e41f5d439c6403e27a257384b9bed324ae"
+      }
+    },
+    {
+      "index": 1,
+      "source": "鵠",
+      "kind": "text",
+      "target": "鵠",
+      "anchor": "tn2_1",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ae5901fc4e8db48ffdc953e0df2e0626f9a0a8b69053b4520125c743303d8779"
+      }
+    },
+    {
+      "index": 2,
+      "source": "Cover Illustration　睦月堂",
+      "kind": "text",
+      "target": "封面插畫：睦月堂",
+      "anchor": "tn2_2",
+      "resource_href": "item/xhtml/p-titlepage.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "a8ab49cadbbb2b85f5ab1450d81140f3e6ff4d22d556cb0f6bdb5bf204415dbc"
+      }
+    }
+  ],
+  "href": "item/xhtml/p-titlepage.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "item/navigation-documents.xhtml:0",
+    "backtranslation_issues": [],
+    "evidence": {
+      "digest": "全人類強制全裸日常化，徹底抹除衣物遮羞符號。主角與三位女友克服初始羞恥，於同居空間確立三人後宮制式化亂交週期。本章聚焦社會規範崩塌後的微觀親密重構，交代角色自適應期邁向性常態化的關鍵轉折；以「無遮蔽日常」為第一性原理，定調〈上〉卷群像輪替關係與情感流動的敘事基軸，為後續權力動態與關係深化預留張力。",
+      "scope": {
+        "characters": [],
+        "terms": [
+          {
+            "source": "全人類が全裸",
+            "target": "全人類全裸",
+            "reading": "ぜんじんるいがぜんだ",
+            "type": "世界觀設定",
+            "note": "核心前提，奠定後宮互動與性社會學寓言基調"
+          },
+          {
+            "source": "ハーレム乱交",
+            "target": "後宮亂交",
+            "reading": "はれむらんこう",
+            "type": "類型/主題",
+            "note": "標題直述核心情節模式與關係結構"
+          },
+          {
+            "source": "鵠",
+            "target": "鵠",
+            "reading": "しゃく",
+            "type": "作者",
+            "note": "本作原著名"
+          },
+          {
+            "source": "睦月堂",
+            "target": "睦月堂",
+            "reading": "むつきどう",
+            "type": "畫師",
+            "note": "封面插畫者"
+          },
+          {
+            "source": "（上）",
+            "target": "（上）",
+            "reading": "",
+            "type": "卷次標記",
+            "note": "標明為上卷或前半部"
+          }
+        ]
+      }
+    },
+    "source_digest": "本章為卷首序盤，確立「全人類永久全裸」之世界觀前提。主角與三名女伴共處一室，於社會秩序重構中經歷從慌亂羞恥至身體界限消融的認知重組。三人因情感與生理依賴無縫編織成固定輪番體位，日常起居與群交儀式徹底融合，確立本書核心節奏。本章聚焦「羞恥脫敏」與「關係常態化」之關鍵轉折，為後續權力張力與劇情升溫奠定基點。",
+    "chapter_analysis": {
+      "characters": [],
+      "terms": [
+        {
+          "source": "全裸",
+          "target": "全裸",
+          "reading": "ぜんはだ",
+          "type": "世界觀設定",
+          "note": "核心前提，對應性社會學「去衣著規範」與身體腳本重置，奠定全書直白肉慾與荒誕日常基調"
+        },
+        {
+          "source": "ハーレム乱交三昧",
+          "target": "後宮群交三昧",
+          "reading": "はーれむらんこうさんばい",
+          "type": "類型標籤",
+          "note": "直述多角性關係與持續狀態，鎖定科幻輕喜劇與後宮群像路線，預示群聚氛圍與羞恥腳本轉換"
+        },
+        {
+          "source": "（上）",
+          "target": "上卷",
+          "reading": "うえ",
+          "type": "出版資訊",
+          "note": "分卷標記，無敘事功能"
+        },
+        {
+          "source": "鵠",
+          "target": "鵠",
+          "reading": "はしはと",
+          "type": "專名",
+          "note": "作者名"
+        },
+        {
+          "source": "睦月堂",
+          "target": "睦月堂",
+          "reading": "むつきどう",
+          "type": "專名",
+          "note": "封面插畫家"
+        }
+      ],
+      "style_note": ""
+    }
+  }
+}

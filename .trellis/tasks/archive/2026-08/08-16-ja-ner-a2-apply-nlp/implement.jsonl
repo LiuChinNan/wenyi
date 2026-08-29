@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "架構 C + REDESIGN：三通道白名單 nlp_dict.manual.json、analyzer_id 五態、dict_tags 注入契約（改 cli/ledger/runner 前必讀）"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "corrections 迴路 + glossary 通道：extractor prompt 改造前必讀（v12 corrections.json 契約）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "ValueError 錯誤碼規格：fix-nlp 通道移除報錯、apply-nlp 保真失敗處理"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-Development Checklist + Quality Check（SSOT 治理、向後相容守則）"}

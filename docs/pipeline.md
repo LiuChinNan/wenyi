@@ -11,18 +11,20 @@ Read input
 -> Scan the book and create chapter digests and a whole-book synopsis
 -> Analyze representative passages and build an initial glossary and style guide
 -> Translate chapter by chapter and batch by batch
--> Optionally polish each completed batch
+-> Optionally polish each batch in-line (pipeline.polish, default off)
 -> Immediately align each annotated EPUB logical paragraph in sequence
 -> Extract and update terminology as translation progresses
 -> Normalize remaining punctuation at the end of each chapter
 -> Optionally run the evidence-driven whole-book review
+-> Repeat per chapter: polish it (polish / expand / drill), then re-review that chapter
+-> Optionally run whole-book consistency QA
 -> Generate the report
 -> Write translated content back and assemble the requested output
 ```
 
 ## Whole-book understanding and context
 
-The prescan creates a digest for each chapter and a synopsis of the complete book. For every translation batch, the prompt presents stable information first: style guidance, the whole-book synopsis, the current chapter digest, relevant glossary terms, any source-language notes referenced by the current segments, recent translated context, and finally the source text to translate. Recent translation therefore remains immediately adjacent to the new source passage.
+The prescan creates a digest for each chapter and a synopsis of the complete book. For every translation batch, the prompt presents stable information first: style guidance, the whole-book synopsis, the current chapter digest, relevant glossary terms, recent translated context, and finally the source text to translate.
 
 This lets early chapters benefit from knowledge of later events while helping adjacent batches preserve pronouns, forms of address, tone, and sentences that span multiple source segments.
 
@@ -30,32 +32,36 @@ This lets early chapters benefit from knowledge of later events while helping ad
 
 The initial analysis seeds the glossary. As translation proceeds, Wenyi extracts and updates people, places, organizations, terms, techniques, recurring expressions, and forms of address from completed source-and-target pairs. By default, later batches receive only terms that appear in the current chapter, keeping unrelated entries out of the prompt.
 
-The glossary constrains later translation and supplies evidence to the final review, but it does not automatically rewrite every previously translated occurrence. Use `glossary list` and `glossary conflicts` to inspect entries, then combine Review results, reports, and manual decisions when necessary.
+The glossary constrains later translation and supplies evidence to the final review, but it does not automatically rewrite every previously translated occurrence. Use `glossary list` and `glossary conflicts` to inspect entries, then combine review, QA, reports, and manual decisions when necessary.
 
 ## Quality controls
 
 - **Segment alignment:** the model must return a JSON array with the same number of items as the input. Wenyi retries mismatched batches and falls back to translating one segment at a time.
-- **Polishing:** improves Chinese fluency while preserving meaning and segment count.
+- **In-line batch polish (optional):** `pipeline.polish` (default `false`) polishes every translation batch with the strong model before it is saved. It uses the same strict equal-length contract as the standalone command, so a structural error aborts the batch instead of silently writing unpolished text. Chapter-level refinement stays on the standalone `polish` command.
+- **Chapter polish loop:** standalone `polish` writes one chapter back with before/after snapshots. It targets one chapter at a time (`--chapter N`) and never changes the segment topology — segment count, index, anchor, and source stay fixed; only each segment's `target` text changes. Three modes share one equal-length contract: `polish` (default) improves literary fluency while preserving meaning; `expand` adds concepts and detail inside a segment using newline-separated paragraphs (rendered as `<br>` in assembled EPUB output); `drill` trims redundancy and over-conceptualization without deleting segments. Every run snapshots the whole chapter before writing; the `before/` snapshot is the rollback source.
 - **Punctuation normalization:** converts punctuation to common Simplified Chinese full-width conventions.
-- **EPUB annotation context:** during preparation, Wenyi resolves high-confidence footnote and endnote references to their source-language note bodies, deduplicates shared targets, and stores an auxiliary copy separately from chapter text. Translation batches automatically receive that copy only for the numbered segments that reference it. Backlinks, chapter jumps, external links, and other ordinary hyperlinks are excluded. The borrowed copy is never appended to the referencing segment or rolling context; note resources already present in the EPUB spine remain ordinary translatable book content.
-- **EPUB annotation alignment:** removes recognized footnote markers from translatable source text while retaining semantic superscripts/subscripts. As soon as an annotated logical paragraph has been fully translated, polished, and punctuation-finalized, Wenyi makes one sequential alignment call and immediately persists the restored `a/sup/href/id/class` positions. Split continuations are rejoined first; unrelated paragraphs make no call. The target text is immutable during alignment, and failures degrade to clickable end markers instead of dropping links. Untranslated text and bilingual source copies keep the source EPUB's original annotation positions. EPUB state created before this metadata format must be prepared again from the source book.
+- **EPUB annotation alignment:** removes recognized footnote markers from translatable source text while retaining semantic superscripts/subscripts. As soon as an annotated logical paragraph has been fully translated and punctuation-finalized, Wenyi makes one sequential alignment call and immediately persists the restored `a/sup/href/id/class` positions. Split continuations are rejoined first; unrelated paragraphs make no call. The target text is immutable during alignment, and failures degrade to clickable end markers instead of dropping links. Untranslated text and bilingual source copies keep the source EPUB's original annotation positions. EPUB state created before this metadata format must be prepared again from the source book.
 - **Agent Review:** starts only after every chapter has been translated and uses the completed glossary. Contiguous chapter chunks are checked concurrently with the existing Reviewer prompt. Every response must end with a completion receipt containing the exact reviewed-segment count and `complete: true`. Syntax-only JSON damage is repaired locally with `json-repair`; a missing or invalid receipt recursively splits only the affected chunk, and a singleton receives at most `1 + review_output_retries` attempts.
 - **Selective evidence loop:** when a successfully reviewed leaf chunk contains candidates and `review_agent_loop` is enabled, a bounded Agent Loop confirms, dismisses, or refines them and may add issues within that chunk. It can request one glossary entry by source or alias, the first, middle, last, or Nth occurrence of a term, nearby source-and-translation segments, and limited book, chapter, or style context instead of loading the whole book or glossary into every prompt. The loop uses the configured tier (`strong` by default) and must decide after at most `review_agent_max_evidence_rounds` evidence rounds.
 - **Cross-chunk arbitration:** after all concurrent chunks finish, contradictory consistency proposals for the same term, pronoun, or fixed expression can be sent through a final arbiter. The final suggestion set conservatively rewrites every losing proposal to the winning value; every superseded proposal remains available in the round traces. It never changes the glossary or translated text.
 - **Shadow Fix and blind re-review:** confirmed issues for the same segment are grouped into one Fixer request. The Fixer receives the style brief, book synopsis, chapter digest, relevant glossary subset, and nearby source/translation pairs, and must return one complete replacement segment rather than a diff. All Fixers in a round read one immutable shadow snapshot; their patches are applied together only after the round finishes. The next whole-book Review and evidence index read the updated shadow text without receiving the old issue explanations. Unresolved arbitration conflicts and unverified Agent fallbacks are left unresolved. The loop stops after consecutive clean passes, the configured Fix limit, no progress, or an A→B→A cycle.
-Final review is the sole model-driven semantic review stage and is disabled by
-default. Setting `pipeline.review: true` runs it after translation in the
-one-command workflow. Review is also available as an independent stage:
+- **Whole-book consistency QA:** checks terminology, references, voice, and punctuation after translation. It reports issues by default without rewriting the text.
+
+Final review is disabled by default. Setting `pipeline.review: true` inserts it
+between translation and QA in the one-command workflow. Review is also available
+as an independent stage:
 
 ```bash
 uv run trans-novel review book.epub
 ```
 
 The explicit command runs even when `pipeline.review` is disabled. Every invocation
-reviews the complete translated book from the beginning. It may update only a
-run-local shadow translation and never changes chapter JSON, the manifest, or the
-glossary. The final result, run-local usage delta, events, and internal round traces
-are written to:
+reviews the complete translated book from the beginning; with `--chapter N` only
+the selected chapter's work items are checked, while the evidence index still
+covers the whole book so cross-chapter terminology and context stay available.
+It may update only a run-local shadow translation and never changes chapter JSON,
+the manifest, or the glossary. The final result, run-local usage delta, events,
+and internal round traces are written to:
 
 ```text
 state/<book>/reviews/review-YYYYMMDD-HHMMSS-ffffff/
@@ -76,15 +82,33 @@ replacement is semantically correct. Stop reasons include
 `unresolved_fixes` (a previously confirmed issue did not receive a valid patch
 even if a later Reviewer missed it).
 
+## Polish loop and review freshness
+
+The pipeline treats translation and polishing as mutation stages, while `review`
+and `qa` only evaluate. The contract between the
+stages is a content digest, not execution order. Each review run records a
+`scope` (the evaluated range, e.g. `{"chapter": 3}`; whole-book runs use
+`{"chapter": null}`) and `content_digests` — `subject` for the reviewed scope
+(chapter or book) and `context` for the whole book. When `polish` changes a
+chapter, the next chapter-scoped review sees that the old subject digest no
+longer matches the current chapter and prints a stale hint before regenerating
+the evidence. Old review runs are kept read-only; nothing is deleted
+automatically.
+
+Use the loop below for repeated chapter refinement:
+
+```bash
+uv run trans-novel polish book.epub --chapter 3 --mode polish   # or expand / drill
+uv run trans-novel review book.epub --chapter 3                 # regenerate chapter evidence
+```
+
+Polish run directories live under `state/<book>/polishes/polish-<timestamp>/`
+with `before/chapter.json` (the rollback source), `after/chapter.json`,
+`result.json`, `events.jsonl`, and `usage.json`. The polish `result.json` uses
+the same revision-bound shape as a review record: `scope` (`{"chapter": N}`) and
+`content_digests` (`subject` = the polished chapter digest, `context` = the
+whole-book digest after the polish run).
+
 ## Resumability
 
-Each completed translation batch is persisted immediately. Running `translate` again skips completed batches and fills only missing work. A standalone `assemble` briefly freezes the persisted manifest and chapter snapshot, releases the state lock, and renders from that snapshot, so it does not wait for a full translation running in another terminal.
-
-## Subtitle path (SRT)
-
-`.srt` files take a parallel light path under `trans_novel.srt`, not the book
-Orchestrator above. There is no whole-book prescan, glossary, polishing, or
-Review. Translation uses overlapping cue windows with high concurrency on the
-strong model tier; progress is stored under `state/srt/<slug>/` with
-`cues.jsonl`, batch caches, `usage.json`, and `events.jsonl`. See
-[Usage guide — SRT subtitles](usage.md#srt-subtitles).
+Each completed translation batch is persisted immediately. Running `translate` again skips completed batches and fills only missing work. `assemble` can regenerate output directly from stored state.

@@ -1,0 +1,4550 @@
+{
+  "index": 2,
+  "title": "【第一章　全裸生活、始まりました】",
+  "segments": [
+    {
+      "index": 0,
+      "source": "【第一章　全裸生活、始まりました】",
+      "kind": "text",
+      "target": "【第一章 全裸生活，開始了】",
+      "anchor": "tn4_0",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "91e13085dd99e668e9e6d319fe8fe2836e0897199a2a20e0ed0ea3dd51fbb1be"
+      }
+    },
+    {
+      "index": 1,
+      "source": "その日、世界から衣類が消えた。",
+      "kind": "text",
+      "target": "那天，世上的衣服全數消失了。",
+      "anchor": "tn4_1",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "04dd6aa1222968d51986a42df6212da6d7fd4cab58a3673d53e1f84cb93dc2a2"
+      }
+    },
+    {
+      "index": 2,
+      "source": "事の起こりは、世界に喧嘩を売りまくっていた某国が、大国という大国から政治的にも軍事的にも追い詰められて、自暴自棄になったところから始まった。追い詰められた結果、かの国はなんと、全世界にとんでもないウイルスをばら撒きやがったのだ。",
+      "kind": "text",
+      "target": "事情的開端，是某國在世界到處找架，被所謂的大國在政治上、軍事上雙重圍堵，終於自暴自棄——事情就是從這裡開始的。被圍堵的結果，那國竟然把一個不可思議的病毒，灑遍了全世界。",
+      "anchor": "tn4_2",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "86ac2864a512366e2192e27abc526c156009ba3c28ddcf9055d37e65de313f73"
+      }
+    },
+    {
+      "index": 3,
+      "source": "ニュース番組のテロップには、そのウイルスの厳めしい正式名称が浮かんでいる。",
+      "kind": "text",
+      "target": "新聞節目字幕上，浮現著那病毒嚴肅的正式名稱。",
+      "anchor": "tn4_3",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "8edbb66ffe15630d7281bd8d2de0469d91c060b768fbc1edbff898760e774587"
+      }
+    },
+    {
+      "index": 4,
+      "source": "しかし俺たち一般市民の間では、そのウイルスはこのような名前で呼ばれていた。",
+      "kind": "text",
+      "target": "不過在我們這些普通市民之間，那病毒被這樣稱呼。",
+      "anchor": "tn4_4",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "9cb86d23f58cf752400b8bb0ce27d8e4e3f710b36b913eaf3810b991a3820de4"
+      }
+    },
+    {
+      "index": 5,
+      "source": "服を食うウイルス。",
+      "kind": "text",
+      "target": "吃衣服的病毒。",
+      "anchor": "tn4_5",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "648c090ee9dc5af37b146f1689a8f41eef51d49f8deae76d61938202829ea382"
+      }
+    },
+    {
+      "index": 6,
+      "source": "通称、服食ウイルス。",
+      "kind": "text",
+      "target": "通稱，食衣病毒。",
+      "anchor": "tn4_6",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ebf606456a32caa462d7d5364c490729462935bf606f47c7647bc97ce4d6923a"
+      }
+    },
+    {
+      "index": 7,
+      "source": "名前の通り、そのウイルスは、「服を食う」ウイルスだった。",
+      "kind": "text",
+      "target": "正如名字所說的，那病毒，就是一株「吃衣服」的病毒。",
+      "anchor": "tn4_7",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "a8116f1ef3c55ca571070cf5e06cfcedf6dc508cfb01b3c1fd0406bf8c152051"
+      }
+    },
+    {
+      "index": 8,
+      "source": "身につけるものであれば、下着やシャツ、スカート、ズボン、なんだって食い荒らす。いや、実際にはウイルスが食っているわけではなく、より正確な表現としては組織を分解している……ということらしいのだが、細かいことは素人にはよく分からない。",
+      "kind": "text",
+      "target": "只要是穿在身上的東西，內衣、襯衫、裙子、褲子，無論什麼都會被啃食殆盡。不，更準確地說，其實是病毒並沒有在「吃」，而是將組織分解……聽起來是這樣，但這些細節，我們這些外行根本搞不清楚。",
+      "anchor": "tn4_8",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "110da7d1ddbc722a0eba40ca8066da61a763ca1c2b176d80e4905c91b7711631"
+      }
+    },
+    {
+      "index": 9,
+      "source": "ただ、一般人である俺たちにも、分かること。それは、ウイルスに食われた衣類は、瞬く間に分解されて、やがてその全てを消滅させてしまうということだけ。",
+      "kind": "text",
+      "target": "不過，我們這些普通人，至少能明白一件事：被病毒「吃」掉的衣類，會在轉眼之間被分解，最終全部消滅。",
+      "anchor": "tn4_9",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "915aa6a741d72b04078a82e28c6d3d603d84f04a1ccd2ef683d9253d88022964"
+      }
+    },
+    {
+      "index": 10,
+      "source": "ウイルス自体に知性があるのではと感じさせるほどに、ヤツは人が身につける衣類だけを狙って破壊していった。",
+      "kind": "text",
+      "target": "那病毒，精準地只對人類穿在身上的衣類下手，破壞得彷彿真有一絲智慧一般。",
+      "anchor": "tn4_10",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "0c4970bd642aa5b1e28eab74ab5dd440f30f1960b73e0e18040c5cb5603b0d99"
+      }
+    },
+    {
+      "index": 11,
+      "source": "それはたとえば鞄や雑誌のような本来衣類でないものでも、標的となる。鞄などは普通に置いてあったり持ち歩く分には問題ないが、身体を隠そうという明確な意思のもと身につけた瞬間に、全てがウイルスに食い破られてしまう。服を食う、という通称に恥じぬ、恐るべき衣類への執念が、そのウイルスには感じられた。",
+      "kind": "text",
+      "target": "甚至，像皮包、雜誌這類原本不算衣物的東西，也會成為標的。皮包這類東西，只是放在某處或隨身攜帶，倒也沒問題；但一旦帶著明確「遮擋身體」的意圖穿在身上，所有東西就會被病毒啃食破爛。不愧是「食衣病毒」這個通稱——那病毒身上散發出的，是對衣物可怕的執念。",
+      "anchor": "tn4_11",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "023171c95ccd4f19e9ff4de62030da35124987c578f05b49ac27db8d77acdd9a"
+      }
+    },
+    {
+      "index": 12,
+      "source": "ある科学者は、テレビで叫んでいた。",
+      "kind": "text",
+      "target": "有位科學家在電視上喊著。",
+      "anchor": "tn4_12",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "435e22e76fbf6c05bb5a3cefff85e64657d49492fdec1d5f32da6b497ed9a902"
+      }
+    },
+    {
+      "index": 13,
+      "source": "──こんなものはウイルスではない。",
+      "kind": "text",
+      "target": "──這種東西，根本不是病毒。",
+      "anchor": "tn4_13",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "e764e4f274e36c5a02c274c9fccfede6d0a31923fecedf4fe84472664c3da509"
+      }
+    },
+    {
+      "index": 14,
+      "source": "──宇宙から舞い降りた、未知の知的生命体の攻撃を食らっていると言われた方が、まだ信じられる。",
+      "kind": "text",
+      "target": "──比起說這只是病毒，說我們正被某個從宇宙飄然而至的未知智慧生物攻擊，我倒覺得這個說法比較能讓人信服。",
+      "anchor": "tn4_14",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "eb06281dc345f13fc64fc4a0cbba62f2076027494e7e0d8096ea044138f60891"
+      }
+    },
+    {
+      "index": 15,
+      "source": "と。",
+      "kind": "text",
+      "target": "他說。",
+      "anchor": "tn4_15",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "9dd8d9271a275ed845880802270a1091e2832941e6840f49000643b9a29b032d"
+      }
+    },
+    {
+      "index": 16,
+      "source": "この国で服食ウイルスが流行り始めたのは、一週間ほど前のことだっただろうか。とにかく気がついたら全裸にされていて、クローゼットを開けてみても、あらゆる衣服が消え去っていた。",
+      "kind": "text",
+      "target": "在這個國家，食衣病毒開始蔓延，大約是差不多一個禮拜前的事吧。總之，等反應過來時自己已經全裸了，打開衣櫃看了看，所有的衣服都消失得乾乾淨淨。",
+      "anchor": "tn4_16",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "05a791f0406901a36f34b6497d516956d2c477cde3c2e92c6e8f4eb48178fc0a"
+      }
+    },
+    {
+      "index": 17,
+      "source": "当然そんな状態で日常生活が送れるわけもなく、誰も彼もが部屋に引きこもってしまった。",
+      "kind": "text",
+      "target": "當然，在那種狀態下根本沒法過日常生活，於是大家也都把自己關在房間裡。",
+      "anchor": "tn4_17",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "e805063b5a2c66ea869a9b8c0b04b66da7ac04ac54124553dc651cf481574cfe"
+      }
+    },
+    {
+      "index": 18,
+      "source": "しかしそれでは経済が立ち行かない。服食ウイルスへの対策も後手後手に回っており、未だ服を守る術は見出されていない。",
+      "kind": "text",
+      "target": "不過光這樣下去，經濟也撐不了。針對食衣病毒的對策也是一直後手後腳，到現在還沒找到保護衣服的方法。",
+      "anchor": "tn4_18",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "61d1b81b3e4a44b5deed6af0ea05d55ea239bd796d2d3625fddceada4473a7aa"
+      }
+    },
+    {
+      "index": 19,
+      "source": "そこで公然わいせつ罪の即時改正が求められ、この国のトップがそれを受諾したのが、つい昨日の話。今のこの国では、全裸で外を出歩いていても、それだけで罪に問われることはなくなっていた。",
+      "kind": "text",
+      "target": "於是要求即時修正公開裸體罪，這個國家的領導人昨天簽字同意。如今在這個國家，全裸出門也沒有人會因此被追責了。",
+      "anchor": "tn4_19",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "141a87f07ffa0095d19e0c044a45d95a3a01ed53b29f025c644a5bf1fd8a22f6"
+      }
+    },
+    {
+      "index": 20,
+      "source": "ニュース番組は場面が切り替わり、国会議事堂の様子が映し出された。そこには服を一切着ていない、全裸の総理大臣が映っている。ついでにいうなら、それを見守る官房長官も、取り囲むマスコミの背中も、もれなく全員が全裸だった。",
+      "kind": "text",
+      "target": "新聞節目切換了場景，國會議事堂的景象被鏡頭捕獲。畫面裡是一位衣服一件沒穿、渾身全裸的總理。順帶一說，旁邊守護的官房長官、圍在四周的媒體記者，包括他們背後的人，也都渾身全裸。",
+      "anchor": "tn4_20",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "03152c705e0e3d1180b1a40602fdcaa92f63bd5501ed00f2c1d1a269c69dde1f"
+      }
+    },
+    {
+      "index": 21,
+      "source": "総理大臣は演台に手をついて、辛うじて局部の映し出されない画角でカメラに向かって喋っている。",
+      "kind": "text",
+      "target": "總理把手撐在講台上，小心翼翼地調整角度，讓局部不落入鏡頭，對著鏡頭侃侃而談。",
+      "anchor": "tn4_21",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "2eb74a533850edaf8ebe583b39a384bf4933e8b09c42a7a4db9af9343e3c8528"
+      }
+    },
+    {
+      "index": 22,
+      "source": "『えー、国民の皆様。例のウイルスの蔓延により、この国の衣類という衣類は壊滅状態にあります。また、これらウイルスへの有効な対応策なども、研究機関総出で、えー、解析を進めております。ですが、ウイルスを原因とする経済の停滞を引き起こしては、二次被害的に国内情勢が危ぶまれる危機であります。そういったわけでありまして、えー……誠に遺憾ではございますが、』",
+      "kind": "text",
+      "target": "「呃，各位國民。因為那支病毒的蔓延，全國上下所有的衣服都已經瀕於滅絕了。另外，研究機構已經傾巢出擊——呃——正在推進解析工作。不過，若因病毒引發經濟停滯，二次傷害會讓國內形勢岌岌可危。事情就是這樣，呃……實在遺憾的是——」",
+      "anchor": "tn4_22",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "214248d6f28f4a00deffbd9c066a67421354396f04a4807691a93c01227a2bb7"
+      }
+    },
+    {
+      "index": 23,
+      "source": "次の瞬間、彼は全国中継を通じて、自らの治める国中に向かって宣言したのである。",
+      "kind": "text",
+      "target": "下一瞬間，他透過全國直播，向自己所治之全國宣讀了——",
+      "anchor": "tn4_23",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "e76522d44703a1e33844ce6a99b0bf19793cf823954c44e91a2c4f01299bebb1"
+      }
+    },
+    {
+      "index": 24,
+      "source": "『たった今より、我が国は日常生活の一切を、全裸で行うことを決定いたします』",
+      "kind": "text",
+      "target": "「從此刻起，我國決定將日常生活的全部，以全裸的方式進行。」",
+      "anchor": "tn4_24",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "d869b7d65fb954cfbd50e27b6aab76357ffe5cfd85904df2fff8f0311c7871c1"
+      }
+    },
+    {
+      "index": 25,
+      "source": "ざわざわ……、とマスコミがわざとらしく騒つくのが、妙に腹が立った。",
+      "kind": "text",
+      "target": "媒體裝模作樣地騷動起來，看得人莫名火大。",
+      "anchor": "tn4_25",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "4636c246442baf8e3680f0a2f674d81d4fa7401866c7d8645272d849febf39b8"
+      }
+    },
+    {
+      "index": 26,
+      "source": "総理大臣はやにわに騒がしくなってきた会見場で、やけに大きな声で次のように主張する。",
+      "kind": "text",
+      "target": "在已經熱鬧起來的記者會上，總理用格外洪亮的聲音如此闡述：",
+      "anchor": "tn4_26",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "30305bb30ef9403993617097b8c09dbffb070e92b789717c5246158c96a69aaa"
+      }
+    },
+    {
+      "index": 27,
+      "source": "『えー、ご覧の通り、皆様。国民の規範といたしまして、私はこのように局部を隠してはおりません。ペニスも、ヴァギナも、皆様の体に必ずあるものでございますから。それらが見えていること自体を悪として扱うこと、それ自体が、この新しい時代ではナンセンスなわけでして。国民の皆様におかれましても、どうか本日より経済活動、社会活動を再開させて、この国の未来を停滞させることのないように……』",
+      "kind": "text",
+      "target": "「呃，如各位所見。作為國民的標竿，我並沒有像這樣遮擋局部。無論是陰莖或陰道，都是各位身體上一定會有的東西。把「看得到這些」當成壞事，在這樣的新時代裡，本身就是一種不科學。也請各位國民，從今天起重新啟動經濟活動、社會活動，莫要讓這個國家的未來陷入停滯……」",
+      "anchor": "tn4_27",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ed63f7549a1e3fca1af8f3b08603d048f9f281985c987ea32321658bfe9b67f2"
+      }
+    },
+    {
+      "index": 28,
+      "source": "言い訳がましいことをまくし立てているこの国のトップを見ているのがしんどくなり、俺はリモコンを手に取る。チャンネルを回すが、どこの局も似たような場面を映していた。真面目くさった顔した政治家たちが、全裸のまま公共の電波に乗り、新生活様式を国民に訴えかけている。",
+      "kind": "text",
+      "target": "看著這個國家的領導人一直找藉口、喋喋不休，看得人覺得累。我拿起遙控換台，結果無論哪個台，畫面都差不多。一群正色正板的政治家，就這般渾身全裸地擠上公共頻道，向國民訴說「新生活樣式」。",
+      "anchor": "tn4_28",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "5779b0b39a78c1534ba06483b3fe0264076c96204e9e0eb658b481de6e3bc881"
+      }
+    },
+    {
+      "index": 29,
+      "source": "ザッピングを続けると、ある局では国民的アイドルグループが歌っていた。年齢層の高い政治家たちの裸ではなく、まだ年若い彼女らの裸はあまりにもセンセーショナルだった。",
+      "kind": "text",
+      "target": "繼續換台，某台正在播國民偶像團體的歌唱。年長政治家們的全裸還算不上什麼，真正讓人驚豔的，是這些年輕女孩的全裸。",
+      "anchor": "tn4_29",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "052fc769c72ba0ab1549d88c9e7f61384d71aa1d58820bda271c1ee89fa5b34e"
+      }
+    },
+    {
+      "index": 30,
+      "source": "顔を真っ赤にした女の子たちが、昨年流行したヒット曲を披露している。歌も踊りも、前に見たときよりもずっとぎこちない。けれど彼女たちは体を隠すことなく、いやむしろ裸を積極的に見せつけるようにダンスを踊っていた。",
+      "kind": "text",
+      "target": "臉頰通紅的女孩們，正在表演去年大熱的那首熱門歌。無論是唱功還是舞步，都比之前看到時生硬得多。但絲毫不遮擋身體，不，反倒像要把裸體大方展示出來，盡情跳著舞。",
+      "anchor": "tn4_30",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "9209d57aface57c566e2fc1bf3f1fe85a551dfaf78dd0a94dcc9efb5d68e91d3"
+      }
+    },
+    {
+      "index": 31,
+      "source": "一種のプロパガンダのようなものなのだろう。国民的アイドルグループの彼女たちが、裸でも臆することなく活動をしている。だから国民の皆さん、特に女性の皆さんも、外に出かけて日常生活を送りましょう……と。",
+      "kind": "text",
+      "target": "說起來倒像是一種宣傳活動。這些國民偶像團體的女孩們，全裸也面不改色地繼續活動。所以，請各位國民、特別是各位女性，也出門過著日常吧……",
+      "anchor": "tn4_31",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "a03efb858b9d0f026055a06407dcabf04fb084eb7d42449a7ab0d807de23aa65"
+      }
+    },
+    {
+      "index": 32,
+      "source": "このプロパガンダに、どれだけの効果があるのかは分からない。だが男の俺にできることといえば、即座にビデオレコーダーを起動して、全裸で歌い踊るアイドルグループの勇姿を記録に残しておくことだけであった。",
+      "kind": "text",
+      "target": "這種宣傳能帶來多大效果，誰也說不清。但作為男生的我所能做的，不過是趕緊打開視頻錄影機，把全裸又唱又跳的偶像團體的英姿錄下來留作記錄而已。",
+      "anchor": "tn4_32",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "462d222bdd2ec53f814a862f4c8a64a007a72dcf3f1d1e361b16dfa36bc3d370"
+      }
+    },
+    {
+      "index": 33,
+      "source": "アイドルグループの曲披露が終わり、画面は再び政治家の全裸に戻った。",
+      "kind": "text",
+      "target": "偶像團體的演唱結束後，畫面又切回了政治家們的全裸。",
+      "anchor": "tn4_33",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "3a4f11afc29a48e076707220b2600747be3575e847d402534e80f968cf24f01d"
+      }
+    },
+    {
+      "index": 34,
+      "source": "テレビを消す。途端に、真っ暗になった画面には、ワンルームマンションに暮らす俺の部屋が映る。",
+      "kind": "text",
+      "target": "關掉電視。畫面隨即轉為全黑，映出了我這間單人公寓房間的樣子。",
+      "anchor": "tn4_34",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "64ceaa30d46f9e8a17c683c863b7e8a935e3e202cc5781ea54942ffdec478f92"
+      }
+    },
+    {
+      "index": 35,
+      "source": "窓際のシングルベッドと、その横のローテーブル。しまっていない漫画雑誌、片付けていないゲーム機、出しっぱなしの大学ノートが、あちこちに積まれた雑多な大学生男子の一人暮らしの部屋。",
+      "kind": "text",
+      "target": "窗邊的單人床，旁邊的矮桌。沒收好的漫畫雜誌、沒收拾的遊戲機、攤開的大學筆記本，東摞西放，典型大學男生獨居的房間。",
+      "anchor": "tn4_35",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "4c85b28b6bab0c4b85900d2bf485322d0d1320971585fefd1636fae82c04b321"
+      }
+    },
+    {
+      "index": 36,
+      "source": "そしてその部屋の主人である俺の姿は、中肉中背のどこにでもいる男……で、もちろん全裸姿だ。",
+      "kind": "text",
+      "target": "而作為這間房主人的我，不過是中等身材、哪裡都見得到的普通男人……當然也是全裸。",
+      "anchor": "tn4_36",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "94060e45abbf962a270927cd6a285ff55f2094fad99dd0decfb2f3b8fd346479"
+      }
+    },
+    {
+      "index": 37,
+      "source": "窓を開け、外を見やる。目の前の道路には、股間を隠しながら出勤するサラリーマンの姿がある。",
+      "kind": "text",
+      "target": "打開窗戶，看向外面。面前馬路上，有邊遮著股間邊趕去上班的上班族。",
+      "anchor": "tn4_37",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "e781495cb0c4271135a7dae6f88c37bd87fde64b4805b3c395e0b51bc4553a34"
+      }
+    },
+    {
+      "index": 38,
+      "source": "肩がけ鞄を身につけながら、必死に腕だけで胸元と局部を隠そうとする女子高生。",
+      "kind": "text",
+      "target": "肩上掛著包，拼命想只用手臂遮擋胸口和局部的女高中生。",
+      "anchor": "tn4_38",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "b8e59b1c0d85863ae441d4b34ab6e6f069cbe076af309d4a0d4d28f42277b0f1"
+      }
+    },
+    {
+      "index": 39,
+      "source": "もはや完全に全てを諦めたのか、どこを隠すこともなくフルチンで颯爽と歩く壮年の男性。",
+      "kind": "text",
+      "target": "大概是徹底放下身段了，不遮不掩，全裸大步流暢走路的壯年男人。",
+      "anchor": "tn4_39",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "0d96a22a7108bea8acc1fec75d7a78c6e085ee8d2e752083e1d382169768863f"
+      }
+    },
+    {
+      "index": 40,
+      "source": "事の重大さを何も分かっていないのか、天真爛漫な笑顔で全裸で走り回る女児と、顔を赤くして追いかける全裸のお母さん。",
+      "kind": "text",
+      "target": "似乎完全意識不到事態有多嚴肅，全裸著天真笑容滿地跑的小女孩，以及臉紅紅追著她跑的全裸母親。",
+      "anchor": "tn4_40",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "7b8cdf8f9f9ad2eef11022daf628c695f18f99c339fc878ebc0641bbcdfef153"
+      }
+    },
+    {
+      "index": 41,
+      "source": "季節柄、暑くもなく寒くもない季節で、まだ助かったといったところだろうか。暑さはともかくとして、冬になり寒くなってきたら、服もなしにどうなるのか……と一抹の不安がよぎる。その頃には、ウイルスへの有効な対策が打ち出されていることを、期待するしかあるまい。",
+      "kind": "text",
+      "target": "就季節而言，不熱不冷，大概還能稱得上還行。但熱度先不說，一旦入冬冷下來，沒衣服穿會怎麼樣……一絲不安浮上心頭。到那時候，大概只能期待已經有人拿出對抗病毒的有效對策吧。",
+      "anchor": "tn4_41",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "9669289a70a9c7b98a212ff05e3a6f8525179898e99d16d9081b93fd85aff717"
+      }
+    },
+    {
+      "index": 42,
+      "source": "月曜日だった。俺もゼミの集まりがある日だ。大学に行かないといけない。",
+      "kind": "text",
+      "target": "那天是星期一。也是我有大學研討課聚會的日期。必須去大學。",
+      "anchor": "tn4_42",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "0953830a8274f6b4c0e3f48872f77759b594b5455f8ebe6f7bce6fec6341cc53"
+      }
+    },
+    {
+      "index": 43,
+      "source": "ふと窓の外を見下ろしながら、自分の下腹部がむくむくと膨らんでいることに気がつく。",
+      "kind": "text",
+      "target": "不經意間往窗外下望，察覺到自己的下腹正在微微隆起。",
+      "anchor": "tn4_43",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "ed3447e60853829132fff2416273bb6468ae56089a762aa775a36708976bda52"
+      }
+    },
+    {
+      "index": 44,
+      "source": "……どうやら、全裸を恥ずかしがる女子高生やお母さんの姿を見て、興奮してしまったらしい。女児は……いや、ノーコメントで。そんなの、はい。興奮するわけないじゃないですが、あんな小さな、ねえ？",
+      "kind": "text",
+      "target": "……看起來，看到對全裸還覺得羞恥的女高中生和母親，下腹就不自覺地興奮起來了。那小女孩嘛……不評價了。就是這樣啦。說對那麼小的一個會興奮才怪，但——不，那麼小的一個，對吧？",
+      "anchor": "tn4_44",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "84c3bd4e0794c5a930f81a87baa5e95237fd5713c76bb8b04911f21f7f469550"
+      }
+    },
+    {
+      "index": 45,
+      "source": "ともかく俺は下腹部の興奮を抑えてからでないと、とても部屋を出られそうにない。",
+      "kind": "text",
+      "target": "總之，在壓住下腹的興奮之前，我根本沒法踏出房間。",
+      "anchor": "tn4_45",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "35c46f70e99ae9181ab655985b81ab2362c9b7e0bde10e862911a92c08638118"
+      }
+    },
+    {
+      "index": 46,
+      "source": "俺はこんなんで、新しい生活様式……全裸生活を無事に乗り越えることができるのだろうか……。",
+      "kind": "text",
+      "target": "像我這樣的人，能順利撐過這個新生活樣式……全裸生活嗎……。",
+      "anchor": "tn4_46",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "9f6b465e3c07f5c32381a5b9d14cc7149440964097d8d2574207797bc3e4b44c"
+      }
+    },
+    {
+      "index": 47,
+      "source": "いや、それでも俺は乗り越えてみせる。",
+      "kind": "text",
+      "target": "不，不管怎樣，我一定會撐過去的。",
+      "anchor": "tn4_47",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "4157412f2c7f64a08f733c94228837561c0c7e4d76a61d08976b4bcadd22e123"
+      }
+    },
+    {
+      "index": 48,
+      "source": "この新時代を乗り越えてこその若者だってところを、見せてやるぜ！",
+      "kind": "text",
+      "target": "就讓你們看看，我這年輕人，就是要跨越這新時代的姿態！",
+      "anchor": "tn4_48",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "0b87378f26261e706328953f8caa611c82ee78f213418b2dda0ff4f0804702d0"
+      }
+    },
+    {
+      "index": 49,
+      "source": "☆　☆　☆",
+      "kind": "text",
+      "target": "☆　☆　☆",
+      "anchor": "tn4_49",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "23c0ef6e1f0d3234c9dde7ce3bbebd4ce9da370094b26322fb9780ee56ee460e"
+      }
+    },
+    {
+      "index": 50,
+      "source": "「乗り越えられるわけがなかったね」",
+      "kind": "text",
+      "target": "「根本撐不過來，是吧」",
+      "anchor": "tn4_50",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "fc11fc9836bd6de5fb19e29bae76d5baf27cf926faf21f42ccd249a96ea9f63d"
+      }
+    },
+    {
+      "index": 51,
+      "source": "満員電車に揺られながら、俺はぽつりと呟いた。",
+      "kind": "text",
+      "target": "在滿員電車的搖晃中，我不經意地嘟囔了這麼一句。",
+      "anchor": "tn4_51",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "673a4c1a6a91adbbd758204b6890a3ed9c5fffb25db5e479281cad5283c43394"
+      }
+    },
+    {
+      "index": 52,
+      "source": "俺の名前は波多江秀一。今年で晴れて成人も迎えた、大学生だ。",
+      "kind": "text",
+      "target": "我叫波多江秀一。今年剛好滿二十歲，是大學生。",
+      "anchor": "tn4_52",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "15db6e6ba33598d3ebc6d939f1b5ca106cf16d56b07126eff26232de39112017"
+      }
+    },
+    {
+      "index": 53,
+      "source": "今の俺は一人暮らしのマンションから、電車で数駅の場所にある大学キャンパスに向かうため、満員電車に揺られている。",
+      "kind": "text",
+      "target": "我正從獨居的公寓出發，搭電車前往幾站外的大學校園，搖搖晃晃地擠在滿員電車裡。",
+      "anchor": "tn4_53",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "34f364ef6e9f5cb77f9310aa1d5237b6bd1d5148cd115a5999040077be9fc6fb"
+      }
+    },
+    {
+      "index": 54,
+      "source": "だが、この満員電車はいつもの満員電車とはまったく異なる。なにせ、乗り込んでいる人の全員が、服を着ていない全裸姿だ。",
+      "kind": "text",
+      "target": "不過，這班滿員電車和平常的滿員電車完全不同。畢竟，擠進來的所有人，全都是一絲不掛的全裸姿。",
+      "anchor": "tn4_54",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "78df7920679f57fa3c3d61316983c2fda533c04ad2f589b5f65b45bf240e118c"
+      }
+    },
+    {
+      "index": 55,
+      "source": "スーツもネクタイもシャツもズボンもスカートも、誰も彼も何も着ていない。辛うじて皆、鞄だけは持っているようだが、それも身体を隠すことに使おうとすればウイルスの毒牙にかかる。",
+      "kind": "text",
+      "target": "西裝、領帶、襯衫、長褲、裙子——誰也什麼都沒穿。勉強大家只是都帶著包，但想拿包來遮擋身體，包就會被病毒的毒牙咬住。",
+      "anchor": "tn4_55",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "cd9197e2c7b6655f1b61e01c04206640a679777b587c25bfa8e8bcf8bb3fc78a"
+      }
+    },
+    {
+      "index": 56,
+      "source": "全裸での日常生活が始まったばかりということもあり、まだ部屋を出ることに抵抗を覚える女性が多いのだろう。電車の中には、常よりも男性が多いように思えた。だが、アイドルグループの文字通り体を張ったプロパガンダのおかげか、女性の姿も少なくない数見受けられる。",
+      "kind": "text",
+      "target": "也因為全裸日常剛啟動，還有很多女性對踏出房間感到猶豫。電車裡，感覺男性比平時多。但或許是那些偶像團體實實在在、認真宣傳之功，女性的身影也並非少數，可以看到不少。",
+      "anchor": "tn4_56",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "23f4533c2891e0d642d5157abb2a9de6ac462e4e9945f1b2196114192ee4877b"
+      }
+    },
+    {
+      "index": 57,
+      "source": "ぎゅうぎゅう詰めで走る車内で、俺はＯＬさんと思われる女性と向かい合うようにして密着していた。",
+      "kind": "text",
+      "target": "在擠得滿滿的車廂裡，我和一位像是OL女士的女性，面對面密著。",
+      "anchor": "tn4_57",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "7575d1efeeea9ace2742d51bcd4cd802dbb0da54f8b8b6d2bda24f2f259c490f"
+      }
+    },
+    {
+      "index": 58,
+      "source": "黒髪を頭の後ろでバレッタでアップにまとめている、やや童顔の女性だった。Ｃカップほどのおっぱいは俺の胸板につぶされて、むにゅっと形を変えている。そして俺の硬く勃起してしまったチ×ポは、ずっと彼女の下腹部に押し当てられてしまっている格好だ。背中からは別の乗客が押してくるため、離れようにも離れられない。",
+      "kind": "text",
+      "target": "黑髮用髮夾在腦後盤起、帶點童臉的女性。C CUP 的乳房被我的胸板壓住，「噗」地變形了。而我那根硬得站起來的男性性器，一直頂著她的下腹部。背後又有別的乘客擠過來，想分開也分不開。",
+      "anchor": "tn4_58",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {
+        "nlp_digest": "3a4d593bb08f48d034c2b6ace7c9ae8264374f208982d88fb9fbb59705b05bb5"
+      }
+    },
+    {
+      "index": 59,
+      "source": "頭一つ分小さなところにあるＯＬさんの顔は、俺と目を合わせないようにしつつも、密着する俺を意識しているのがはっきりと分かる。その真っ赤に染まった顔には、「女性専用車両に乗ればよかった」という心情が極太の黒ペンでデカデカと書かれているようだった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_59",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 60,
+      "source": "今朝方『この新時代を乗り越えてこその若者だってところを、見せてやるぜ！』みたいなことを、キメ顔でモノローグしてたのは忘れてほしい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_60",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 61,
+      "source": "いや、むりだって。全裸の女の人が、街中を普通に歩いているんだよ。しかもそのほとんどの人たちが、突然全裸での生活を強要されたせいで、裸をさらすのを恥ずかしがってるんだよ。そんなもん見せられたら、勃起するなって方が難しいよ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_61",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 62,
+      "source": "ただでさえ駅構内にいた時ですら、勃起したチ×ポを辛うじて手で隠していたような状態だったんだよ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_62",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 63,
+      "source": "それが電車に乗ったら、けっこうかわいいＯＬさんと全裸で触れ合っちゃってんだよ。まだまだ若いＯＬさんは肌もすべすべで、恥ずかしがっているのかドキドキしてる心音も伝わってきて。勃起したチ×ポの先から、先走り液が漏れ出て、俺たちの下腹部をわずかに濡らしているのすら分かるもの。しかも車両が揺れるたびにチ×ポがこすれて、いつ暴発してしまってもおかしくない状態だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_63",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 64,
+      "source": "これはもう、公衆の面前で大恥をかくことになるか……と覚悟をしたところで、ようやく俺の降りる駅に到着した。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_64",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 65,
+      "source": "『秦嘉山〜、秦嘉山〜』",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_65",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 66,
+      "source": "車掌さんがいつも通りの調子で駅名を読み上げるのに、今はひどくホッとする。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_66",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 67,
+      "source": "「おります！　すみません、おりまーす！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_67",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 68,
+      "source": "右を見ても左を見ても裸ばかりの人垣をかき分けて、ホームへと降り立つ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_68",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 69,
+      "source": "ふと隣を見ると、先ほど俺がチ×ポを擦りつけていたＯＬさんも降りていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_69",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 70,
+      "source": "まさか、痴漢として駅員に突き出される!?……と思ったら、彼女は肩にかけていた鞄から、定期入れを取り出した。どうやら彼女も、俺と同じ駅で降りるだけのようだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_70",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 71,
+      "source": "「あ、えーと。その、すみませんでした。車内では……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_71",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 72,
+      "source": "申し訳なさからそう声をかけると、ＯＬさんはビクッと肩を震わせた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_72",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 73,
+      "source": "「あ、ううん……だいじょぶ、よ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_73",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 74,
+      "source": "そう返してくれたＯＬさんのおへその下あたりは、俺のチ×ポが塗りつけたのだろう先走り液でてらてらと輝いている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_74",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 75,
+      "source": "しばらく俺たちは、ホームでお互いに黙り込んでいた。だが、俺たちを降ろした電車が発車したところで、彼女は沈黙に耐えられなくなったらしい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_75",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 76,
+      "source": "ＯＬさんはぺこりと俺に一礼をすると、足早にその場を後にする。ぷりっとしたお尻が遠ざかっていくのを見つめながら、俺は未だにチ×ポがジンジンと熱を持っているのを感じていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_76",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 77,
+      "source": "その場に残された俺は、まだ人の多い駅のホームで、ぽつりと呟く。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_77",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 78,
+      "source": "「すげーシコりてえ……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_78",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 79,
+      "source": "☆　☆　☆",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_79",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 80,
+      "source": "ただでさえ遅刻しそうだった俺は、シコる暇もなく目的地の大学キャンパスへと足を踏み入れていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_80",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 81,
+      "source": "見慣れたキャンパス内も、目を疑うようなとんでもない光景が広がっている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_81",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 82,
+      "source": "これまでの町並みで見かける全裸姿は、おっさんやおばさん、おじいちゃんおばあちゃんといった年齢層の方々も多くいた。ところが大学キャンパス内は学校であるという特性上、まだまだ若い二十歳前後の全裸が集まっている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_82",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 83,
+      "source": "大きなおっぱいをゆさゆさと揺らしながら、恥ずかしそうに胸元を隠して歩く女子大生。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_83",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 84,
+      "source": "やだー、と大きな声で悲鳴をあげながら、手で局部を隠しているギャルグループ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_84",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 85,
+      "source": "長い黒髪を垂らした文学少女然とした女性もまた、真っ白な肌を赤く染めて体の前面を手で隠そうと四苦八苦している。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_85",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 86,
+      "source": "そしてそんな女性陣に混じって、勃起したチ×ポを隠すように前かがみになっている男性もいくらか見受けられた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_86",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 87,
+      "source": "俺の通う大学は、男女比で見ると女性の学生の方が多い。その理由としては、もともと女子大だった学校が、近年になって共学になったという背景がある。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_87",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 88,
+      "source": "街中を歩いていた時よりも、この大学キャンパス内の方が女性の人数が多いように感じられた。大学まで辿り着けば同性の方が多い、という女性たちの心理的なものも手伝ってだろうか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_88",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 89,
+      "source": "「ちょっと男子！　勃起してんじゃねーよ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_89",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 90,
+      "source": "見ず知らずのギャル女子大生から文句をつけられて、俺も慌てて勃起したチ×ポを隠す。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_90",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 91,
+      "source": "いや、でも無理があるだろ。あのギャル女子大生だって、逆の立場だったら絶対に勃起しているはずなのに。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_91",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 92,
+      "source": "というかそのギャル女子大生も、よくよく下腹部を見やれば、内股にツーッとキラキラ輝くテカリのようなものが見えた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_92",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 93,
+      "source": "あれって愛液だよな……。くそ、女子だって同じくらい興奮しているんじゃねえか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_93",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 94,
+      "source": "勃起という分かりやすい興奮の証がある男子は、こういう時に辛い。周りを歩く女子の姿を、あまり視界に入れないようにしよう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_94",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 95,
+      "source": "俺は軽く俯いた姿勢のまま、キャンパス内を小走りで駆け抜ける。よく見るとキャンパス内の連中は、どいつもこいつも小走りだ。考えることは皆同じらしい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_95",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 96,
+      "source": "キャンパス内に林立する学舎のひとつに、ようやくのことで足を踏み入れる。いつもならば、まずエントランスに向かって、学生向け掲示板に重要なお知らせが貼り出されていないか確認するところだ。だが全裸生活初日の今日ばかりは、そんな気にもなれず、すぐに階段を登る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_96",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 97,
+      "source": "今日の俺が大学に訪れた理由は、ゼミの集まりがあるからだった。ゼミの集まりは講義のひとコマに数えられており、いくらこんな状況とはいえ出席しておかないとまずい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_97",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 98,
+      "source": "集合場所は俺が師事している先生の研究室ではなく、一般の教室のひとつを使用している。俺は人影のまばらな廊下を突き進み、慣れ親しんだ教室の扉の前に立った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_98",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 99,
+      "source": "……緊張するな。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_99",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 100,
+      "source": "この扉を開ければ、その向こうに俺の見知ったゼミ仲間が待っている可能性が高い。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_100",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 101,
+      "source": "果たして、いつもの通りに振る舞えるだろうか。この全裸の姿で。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_101",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 102,
+      "source": "胸に一抹の不安を抱えながらも、ここで引き返すわけにはいかない。俺はゆっくりと教室の引き戸を開けた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_102",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 103,
+      "source": "「あ……波多江くん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_103",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 104,
+      "source": "「お、おお、柊木さん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_104",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 105,
+      "source": "教室には先客がいた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_105",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 106,
+      "source": "柊木静音。俺と同じゼミ生の女の子だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_106",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 107,
+      "source": "清楚な黒髪ロングに、日焼けという機能自体が備わっていないとしか思えない、白磁器のような肌が美しい。細いフレームの眼鏡越しに覗く慈愛に満ちた垂れ目は、小動物のように庇護欲を誘う愛らしさだった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_107",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 108,
+      "source": "普段であれば彼女は、ピンクやベージュのかわいらしいフェミニンな服装に身をつつんでいることが多い。しかし今の彼女は、その身に一切の衣類を身につけていない、すっぽんぽんだった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_108",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 109,
+      "source": "ちなみに眼鏡に関しては服食ウイルスの毒牙にかかることはないらしく、今も彼女は普通にかけている。おそらくレンズ部分が透明であるため、体を隠す用途ではないという判断にあたるのだろう。ウイルスが判断するというのも、不思議な話ではあるのだが。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_109",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 110,
+      "source": "柊木さんは、そのなだらかなカーブを描くなで肩も。服の上からでも随分と大きいなと思っていたおっぱいも。ぷりぷりとしたお尻や太ももも。ふさふさとやわらかそうな陰毛も。それら全てが、ＬＥＤ照明によって明るく照らされてしまっている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_110",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 111,
+      "source": "柊木さんは定員二十名の小さな教室の中、生真面目にいちばん教卓に近い席に座っていた。姿勢正しいものだから、ただでさえ大きなおっぱいが、さらに強調されて大きく見える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_111",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 112,
+      "source": "柊木さんはその女の子らしい性格が気に入っていて、俺が密かに片想いをしていた相手だった。そんな彼女が目の前で全裸になっているという事実に、下腹部のチ×ポは喜びが隠しきれない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_112",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 113,
+      "source": "柊木さんは顔を真っ赤にして、困ったように笑っていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_113",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 114,
+      "source": "「もー。波多江くん、大きくなっちゃってるよ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_114",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 115,
+      "source": "「あ、わ、悪い……っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_115",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 116,
+      "source": "「う、ううん。男の子だもん、仕方ないよね。あたしも、気にしないようにするから」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_116",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 117,
+      "source": "「隠すから、あんまり見ないでくれ……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_117",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 118,
+      "source": "慌てて手でチ×ポを隠すが、大きく膨らんだそれはもはや手のひらでは隠しようがない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_118",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 119,
+      "source": "今まで見てきた全裸は行きずりの女の子たちのものだったが、今目の前にいる全裸は、見知った女の子のものだ。しかもそれが密かに想いを寄せている子のものだとなれば、興奮も段違いだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_119",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 120,
+      "source": "あー、つーか……俺、片想いの女の子に、めちゃくちゃ勃起してるところ見られてんのか……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_120",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 121,
+      "source": "一体どう思われてんだろ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_121",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 122,
+      "source": "女の子の裸を見るだけで勃起しまくる、盛りのついた犬を見るような目で見られてんのか。それとも、私の裸を見て興奮してくれてるのね……きゃっ嬉しい♡的な……そんなことはないな。むしろそんな痴女みたいな考えしてるんだったら、片想いの熱も冷めるというものだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_122",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 123,
+      "source": "俺は、柊木さんとひとつ席を挟んだ隣に腰を落ち着ける。ふとチ×ポを見下ろすと、亀頭からぬるっとした先走り液が雫のように浮かんでいるのに気がついた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_123",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 124,
+      "source": "「なんだか、すごいことになっちゃったね」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_124",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 125,
+      "source": "と、隣から柊木さんが俺に話しかけてくる。全裸になったとしても、日常会話をすることで、普段のペースを取り戻したいということだろうか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_125",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 126,
+      "source": "「これまではあんまり現実味がなかったけど、波多江くんが裸なの見たら、急に実感が湧いてきちゃった」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_126",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 127,
+      "source": "「ああ。やっぱり知り合いの裸って、インパクトがすごいよな」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_127",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 128,
+      "source": "「ね。波多江くんの体って、そんなだったんだって……あ、ごめん。見ないようにって話だったのに」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_128",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 129,
+      "source": "「いや、構わないよ。どうせこれからずっと裸で向き合ってかなきゃいけないんだから。ずっと見ないようにするのも、お互い難しいだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_129",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 130,
+      "source": "「そう、だね……。これからずっと、なのかな……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_130",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 131,
+      "source": "柊木さんはそう言って、ふう、と溜め息をついた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_131",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 132,
+      "source": "今全世界を包み込んでいる全裸の状況は、某国がばら撒いた「服食ウイルス」が原因だった。効果は服を食うのみで、人体に影響は一切無い。ウイルスの猛威は凄まじく、外套や靴を含む衣類の一切合切を食い荒らしていった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_132",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 133,
+      "source": "現時点でそれらウイルスへの、有効な対策は打ち出されてはいない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_133",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 134,
+      "source": "もしかしたら案外すぐにウイルスに対抗するワクチン的なものが生み出されるかもしれないし、逆にずっと全裸の生活が続くのかもしれない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_134",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 135,
+      "source": "しばらくして柊木さんは、「あたしのことも、気にせずに見てくれていいからね」と、強がるような笑みを浮かべて言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_135",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 136,
+      "source": "では失礼して……と、その豊満なおっぱいを注視するほどの図々しさを、今の俺は持ち合わせてはいなかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_136",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 137,
+      "source": "俺がどう返事をしたものかと迷っていると、教室の引き戸が荒っぽく開けられる音が耳に飛び込んでくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_137",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 138,
+      "source": "俺と柊木さんが同時に入り口の方向を見ると、そこにはひとりの女性が立っていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_138",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 139,
+      "source": "うっすらとウェーブのかかった茶髪を、肩まで伸ばしている。はっきりとした目鼻立ちをしており、こちらを威圧するようなツリ目で教室内を睨んできた。その視線が俺の姿を捉えると、彼女は臆面もなく「げっ」と声を漏らす。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_139",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 140,
+      "source": "そんな彼女に向かって、俺は言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_140",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 141,
+      "source": "「なんだよ。目が合うなり『げっ』とは、ご挨拶だな与野」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_141",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 142,
+      "source": "彼女は与野莉々子。俺や柊木さんと同じ先生に師事している、ゼミ仲間である。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_142",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 143,
+      "source": "おしとやかな柊木さんとは、何もかもが対照的な女だ。肌の色は浅黒く日に焼けて、性格も男っぽいところがある。普段の彼女であれば、シャツにジーンズというボーイッシュな服装をしているところだろう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_143",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 144,
+      "source": "そんな彼女であるが、唯一柊木さんと同じ特徴があるとすれば、それはあの豊満なおっぱいであろう。ぷるんぷるんと揺れ動く大きなおっぱいを、今更のように腕で隠しながら、与野は言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_144",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 145,
+      "source": "「そりゃあ『げっ』とも言うだろ。男の勃起したチ×コ見せられてんだからよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_145",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 146,
+      "source": "「うっ、反論できねえ……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_146",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 147,
+      "source": "「静音、大丈夫か？　波多江からチ×コ無理やり見せられたりとか、してねえか？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_147",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 148,
+      "source": "「そ、そんなことされてないよぉ、莉々子ちゃん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_148",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 149,
+      "source": "与野から声をかけられて、柊木さんは慌てた様子で返事をする。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_149",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 150,
+      "source": "実はこのふたり、見た目も性格も真逆なくせに、けっこう仲がいいのだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_150",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 151,
+      "source": "「けっ。おい、波多江。静音は女の子なんだからよ、あんまりジロジロおっぱいとか見てやんなよ。どうしても見たいんなら、アタシのにしな」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_151",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 152,
+      "source": "「えっ、いいのか……？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_152",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 153,
+      "source": "思わず彼女のおっぱいに目をやった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_153",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 154,
+      "source": "が、その視界いっぱいに、与野の足が飛び込んでくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_154",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 155,
+      "source": "彼女の強烈なキックが、俺の顔面を蹴り飛ばした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_155",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 156,
+      "source": "「げほぉ!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_156",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 157,
+      "source": "「バ、バカヤロー！　ほんとに見てくるヤツがあるか！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_157",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 158,
+      "source": "教室の床に仰向けにぶっ倒れる俺。そんな俺の脳裏には、直前の光景、つまり俺を蹴るために脚を上げたせいで、ちらりと見えた与野のおま×こがバッチリと焼きついていた。たった一瞬のことではあったが、初めて直視する同世代の子のおま×こに、興奮を禁じ得ない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_158",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 159,
+      "source": "が、そんな煩悩まみれの俺の脳内を知る由もなく、柊木さんが心配そうに声をかけてくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_159",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 160,
+      "source": "「波多江くん、大丈夫？　もう、いきなり蹴ったりしたらだめよ、莉々子ちゃん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_160",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 161,
+      "source": "「おっぱい見てくるこいつが悪いだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_161",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 162,
+      "source": "「それでも、あたしたちも全裸なんだから、少しは受け入れなきゃだめだよ。見てくる人全員を蹴っ飛ばすわけにもいかないでしょ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_162",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 163,
+      "source": "「静音……オメーはちょっといい子すぎるぜ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_163",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 164,
+      "source": "珍しく意見が合ったな、与野。俺がおっぱいを見ても許してくれる柊木さんは、いい子すぎるよ……。それに比べて与野ときたら……ぐぇっ!?",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_164",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 165,
+      "source": "「おい、与野！　俺を踏み越えて進もうとするんじゃねえ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_165",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 166,
+      "source": "「うるせえな。邪魔なところで寝てる方が悪いだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_166",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 167,
+      "source": "「誰のせいだと思ってるんだ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_167",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 168,
+      "source": "「喧嘩はよくないよぉ、ふたりとも」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_168",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 169,
+      "source": "そんなやり取りは、裸になっているせいで多少のぎこちなさはあるものの、いつもの俺たち三人と変わらないものだった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_169",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 170,
+      "source": "彼女らと顔を合わせる前は、裸になったことで関係性が変わったらと、恐れている部分もあった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_170",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 171,
+      "source": "なにせ、俺たちは友人同士ではあるものの、その間には男性と女性という性別の壁が存在している。全裸になれば、俺たちはお互いにお互いを、異性として強く意識せざるを得なくなる。だからお互いの全裸を見たことにより、ギクシャクしたり気まずくなる可能性は大いにあった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_171",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 172,
+      "source": "なので俺は、いつものようなやり取りをふたりと交わすことができて、けっこう……いや、かなり嬉しかったのだ。この時の俺は態度にこそ出していなかったものの、内心ほっと胸をなでおろしていたのである。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_172",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 173,
+      "source": "与野が柊木さんの隣の席に腰掛けた。と、同時にチャイムが鳴る。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_173",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 174,
+      "source": "すると先ほど与野が開けて入ってきた扉から、またひとりの女性が姿を覗かせた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_174",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 175,
+      "source": "「ん……おはよう」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_175",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 176,
+      "source": "猫背の姿勢で、のっそりと教室に入ってきた彼女の名前は、羽根田あやめ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_176",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 177,
+      "source": "くせ毛気味の髪の毛は適当にボサボサにして伸ばしっぱなし。黒縁眼鏡の奥の垂れ目は陰気なオーラに満ちていて、生気があまり感じられない。おっぱいは柊木さんや与野にも負けず劣らず大きいものの、彼女の場合は巨乳というよりも体全体のボリュームが大きい印象がある。お腹周りや太もももむちむちとしているぽっちゃり系だが、正直なところかなり男好きする体型といっていいだろう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_177",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 178,
+      "source": "彼女は確か三十代中頃といったあたりだったはずだが、全裸の姿はそれよりもいくらか若く見える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_178",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 179,
+      "source": "大学内での役職は文学部の近代日本文学の准教授であり、見た目のやる気のなさに反してエリートな女性だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_179",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 180,
+      "source": "「羽根田先生……めっちゃ堂々としてんな。全然体隠す気ないじゃん」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_180",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 181,
+      "source": "「ん……別に構わないだろう。ここには教え子しかいないわけだし」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_181",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 182,
+      "source": "与野の思わずといったつぶやきにも、羽根田先生はのんびりと返す。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_182",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 183,
+      "source": "年上ゆえの余裕だろうか。羽根田先生はのっそりと教卓に上がってからも、体を隠す様子はない。男は自分には興奮しないだろうとでも思っているのかもしれないが、羽根田先生だって十分に男の情欲をそそるだけの素材は持っているというのに……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_183",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 184,
+      "source": "教壇に上がった羽根田先生は、おっぱいをたぷんたぷんと揺らしながら俺たちを見回して言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_184",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 185,
+      "source": "「ん……波多江も柊木も与野も、いるな。誰かは休むかと思ったけど、全員きたか」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_185",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 186,
+      "source": "そう、全員である。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_186",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 187,
+      "source": "俺と、柊木さんと、与野。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_187",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 188,
+      "source": "この三人で、羽根田准教授のゼミのメンバーは勢揃いということになる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_188",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 189,
+      "source": "少ない、とは思うが、ゼミ生の身としてはもう慣れてしまった。羽根田准教授は大学内でも変わり者として扱われているため、毎年ゼミに人が集まらないのだそうだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_189",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 190,
+      "source": "彼女は面倒臭そうに髪を掻き乱す。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_190",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 191,
+      "source": "「ん……じゃあ集まっちまったもんは仕方ないし、研究テーマの話をやっていくとして」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_191",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 192,
+      "source": "「せっかく集まったのに、めちゃくちゃ面倒臭そうな態度とられてる……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_192",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 193,
+      "source": "「ん……ただその前に、波多江」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_193",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 194,
+      "source": "「え、俺っすか？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_194",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 195,
+      "source": "出し抜けに名前を呼ばれて、ビクッと肩を震わす俺。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_195",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 196,
+      "source": "そんな俺に向かって、クマのすごいジト目で羽根田先生は言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_196",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 197,
+      "source": "「その勃起したチ×ポで、私のゼミに参加する気じゃあるまいな？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_197",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 198,
+      "source": "羽根田先生はマニキュアひとつ塗られていない指先を、俺の下腹部へと向けた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_198",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 199,
+      "source": "そこには、三人の全裸の女性に囲まれているせいで、硬く勃起しているチ×ポがある。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_199",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 200,
+      "source": "俺はさっとチ×ポを手で隠しながら、へらへらとした笑みを浮かべて誤魔化した。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_200",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 201,
+      "source": "「す、すみません……なにせ、全裸生活初日なもんで」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_201",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 202,
+      "source": "「ん……そうは言うが、その勃起したチ×ポがちらついてたら、ゼミに身が入らないだろう」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_202",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 203,
+      "source": "「それは、そうかもしれないですけれど」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_203",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 204,
+      "source": "「だからそれを早くおさめろと言ってるんだよ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_204",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 205,
+      "source": "「そんな無茶な！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_205",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 206,
+      "source": "俺はチ×ポを隠した体勢のまま、羽根田先生に訴えかける。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_206",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 207,
+      "source": "「そんな言われてすぐにおさまるようなものじゃないんですよ、これは！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_207",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 208,
+      "source": "「ん……オナニーして一発抜けば、おさまるだろう？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_208",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 209,
+      "source": "「女性がそんな簡単にオナニーとか言わんでください！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_209",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 210,
+      "source": "見れば、柊木さんも与野も俺たちのやり取りに引いている様子だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_210",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 211,
+      "source": "ほらー……。与野はともかく、柊木さんはオナニーなんて言葉聞き慣れてないんだから、刺激が強すぎるだろ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_211",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 212,
+      "source": "しかし羽根田先生はじっとりとした瞳で眼鏡越しにこちらを見やると、起伏の薄い声音でなおもこちらに言ってくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_212",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 213,
+      "source": "「男性の肉体のメカニズムでは、射精後は興奮状態が一気に冷め、勃起もおさまるのだろう？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_213",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 214,
+      "source": "「それは、まあ。賢者タイムとか言いますけれども」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_214",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 215,
+      "source": "「ん……そうだろう。だったら、射精すればいいだけじゃないか。それとも、私は何か間違ったこと言ってるか？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_215",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 216,
+      "source": "間違ったことしか言ってないよ！　あんた、教え子に向かって、今から射精しなさいって言ってるんだよ!?",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_216",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 217,
+      "source": "しかし俺がいくら反発したところで、羽根田先生は一向に折れてくれる様子がない。彼女はその豊満な胸の前でもちもちの腕を組んだかと思うと、ゆるりと小首を傾げてみせた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_217",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 218,
+      "source": "……くうう、この偏屈准教授め！",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_218",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 219,
+      "source": "「ああ、もう！　分かりましたよ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_219",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 220,
+      "source": "羽根田先生は頑固なところがあり、一度主張したことはまず曲げることはない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_220",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 221,
+      "source": "だから彼女は俺が勃起をおさめるまで、本当にゼミを開始することはないだろう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_221",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 222,
+      "source": "俺ひとりの問題ならばともかく、真面目な学生である柊木さんの迷惑になるようなことはしたくない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_222",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 223,
+      "source": "「オナニーしておさめればいいんでしょう!?　分かりましたよ！　やってきますよ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_223",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 224,
+      "source": "もともと満員電車でＯＬさんにチ×ポを擦りつけていた時点で、シコりたかったんだ。渡りに船だと思おう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_224",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 225,
+      "source": "そう思った俺は、チ×ポをブルンと振るいながら席を立つ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_225",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 226,
+      "source": "すると。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_226",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 227,
+      "source": "「おいおい。どこに行く気だ、波多江」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_227",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 228,
+      "source": "と羽根田先生は俺を引き止めた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_228",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 229,
+      "source": "「どこって……そりゃオナニーしようってんだから、トイレとかでやろうかと」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_229",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 230,
+      "source": "「お前、私のゼミをオナニーのために中座しようってのか？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_230",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 231,
+      "source": "「オナニーしろって言ったのはそっちでしょうが!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_231",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 232,
+      "source": "なんなの!?　どうしろっていうの!?",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_232",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 233,
+      "source": "まさかこの場で、オナニーして勃起したチ×ポを鎮めろって言ってんの!?",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_233",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 234,
+      "source": "「うん、それはいい考えじゃないかな」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_234",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 235,
+      "source": "「……えっ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_235",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 236,
+      "source": "羽根田先生の言葉に、俺の表情が凍りつく。見れば、柊木さんも、与野も、「は？」という表情で羽根田先生を見つめていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_236",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 237,
+      "source": "「波多江。勃起した状態でゼミに参加するのは許さん。だからお前は、そこでオナニーしてちゃんと勃起をおさめるように」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_237",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 238,
+      "source": "「「「……えええええ？」」」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_238",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 239,
+      "source": "学生三人が、同時に悲鳴をあげた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_239",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 240,
+      "source": "そして柊さんと与野のふたりが、一斉に俺の方へと視線を向ける。いや、正確には俺というよりも、俺のチ×ポへと視線を向けている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_240",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 241,
+      "source": "女子たちの視線にさらされていることを自覚したチ×ポは、より一層硬く反り返っていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_241",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 242,
+      "source": "ビンビンにチ×ポを勃起させながら、最後の抵抗を試みる俺ではあったが……",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_242",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 243,
+      "source": "「ま、マジでやるんですか？　羽根田先生」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_243",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 244,
+      "source": "「おお、もちろんだ。この私に教えを請う以上、きちんと集中してもらわんと。こっちも張り合いがないだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_244",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 245,
+      "source": "羽根田先生はちらりと女子ふたりを見やると、へらっと軽薄な笑みを浮かべて言った。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_245",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 246,
+      "source": "「こんな情勢だからな。柊木も与野も、今後また見ることがあるかもしれないし、今のうちに慣れとけ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_246",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 247,
+      "source": "「羽根田先生、これから俺が勃起するたびにオナニーさせようとしてます!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_247",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 248,
+      "source": "「勃起しなきゃいいだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_248",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 249,
+      "source": "「無理っす！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_249",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 250,
+      "source": "「んじゃあオナニーだ。安心しろって。女だって、今更男のオナニーで引いたりしないさ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_250",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 251,
+      "source": "いや、柊木さんも与野も、現在進行形でドン引いてると思うんだけど……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_251",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 252,
+      "source": "羽根田先生は教卓に頬杖をつきながら、じっと観察するような目でチ×ポを見つめている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_252",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 253,
+      "source": "柊木さんは恥ずかしそうに顔を真っ赤にしているが、丸眼鏡のレンズ越しに覗く瞳はまっすぐにチ×ポを注視していた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_253",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 254,
+      "source": "そして与野は怒ってるみたいに眉間にしわを寄せて、チ×ポを睨んでいる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_254",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 255,
+      "source": "「ああ、もう！　仕方ねえな！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_255",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 256,
+      "source": "覚悟を決めた俺は、右手で自らのチ×ポを鷲掴みにした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_256",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 257,
+      "source": "「はわわっ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_257",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 258,
+      "source": "「うわ、マジで触りやがった」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_258",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 259,
+      "source": "「ほほう」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_259",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 260,
+      "source": "俺がチ×ポを握ると、三者三様の反応が返ってくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_260",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 261,
+      "source": "照れてるのが柊木さん。しっかり引いてるのが与野。そして俺のガッツに感心した様子なのが羽根田先生だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_261",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 262,
+      "source": "俺は目を閉じて、脳内にオナニーのオカズを映し出していく。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_262",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 263,
+      "source": "思い浮かべるのは、今日ここまで目にしてきた光景たち。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_263",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 264,
+      "source": "テレビに映し出された国民的アイドルグループの全裸のダンス。自宅の窓辺から見えた女子高生やママさんの全裸。満員電車の中で体を密着させたＯＬさん。キャンパスの中で罵声を浴びせてきたギャル。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_264",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 265,
+      "source": "……柊木さんのたわわなおっぱい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_265",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 266,
+      "source": "……与野のハリのあるおっぱい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_266",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 267,
+      "source": "……そして俺にオナニーを命じた当の本人である羽根田先生の、油断しきってるおっぱい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_267",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 268,
+      "source": "「はあ、はあ、はあ……っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_268",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 269,
+      "source": "一度チ×ポをシゴきだしたら、手が止まらなくなってしまった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_269",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 270,
+      "source": "同い年の同級生ふたりから、師事している女史から、オナニーを見られている。いつの間にかそんなシチュエーションそのものが、俺のオナニーのオカズになっているようにすら感じられた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_270",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 271,
+      "source": "「ああ、はあ、はあ……ああ……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_271",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 272,
+      "source": "熱いチ×ポを自らシゴく行為自体、恥ずかしながら普段からやっていることには違いない。けれど、どうして人前で同じことをしているというだけで、こんなにも興奮してしまうのか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_272",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 273,
+      "source": "俺が必死にチ×ポをシゴいていると、不意に柊木さんが声をあげるのが聞こえた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_273",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 274,
+      "source": "「は、波多江くんっ……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_274",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 275,
+      "source": "「はあ、はあ……んっ？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_275",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 276,
+      "source": "思わず目を開けると、こちらを注視している柊木さんと目があった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_276",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 277,
+      "source": "目の前で男がオナニーをしているこの状況で、彼女も恥ずかしいのだろう。かわいそうに、彼女は首まで真っ赤になってしまっていた。潤んだ瞳がキラキラと輝き、とても美しい。そんな無垢な瞳に、オナニーを見せてしまっていることがひどく罪深いことのように思える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_277",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 278,
+      "source": "すると柊木さんは、シコり続ける俺に向かってとんでもないことを口にした。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_278",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 279,
+      "source": "「あたしのことを見ながら、してもいいよ……？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_279",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 280,
+      "source": "「お、おい!?　静音!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_280",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 281,
+      "source": "慌てた声をあげたのは、当の俺ではなく与野だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_281",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 282,
+      "source": "「おいおい何言ってんだよ！　なんでこんなバカのオナニーに、静音まで付き合うってんだよ!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_282",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 283,
+      "source": "「だって波多江くんが興奮しておちん×んが硬くなっちゃったのは、女の子の裸があるせいでしょ？　だったら、あたしにもその責任の一端はあると思うから……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_283",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 284,
+      "source": "そう言って柊木さんは、様子を窺うようにこちらをちらりと見やってくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_284",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 285,
+      "source": "いや、責任の一端どころか、ど真ん中です。だって柊木さんは俺の片想いの相手なんだから……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_285",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 286,
+      "source": "……とまでは、とても口にはできない。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_286",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 287,
+      "source": "けれどすでにオナニー中で興奮している俺の理性は、もうほとんど残されていなかったらしい。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_287",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 288,
+      "source": "「見ながら、していいのか？　見抜きしていいのか……？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_288",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 289,
+      "source": "「うん、いいよ。それで波多江くんがすっきりしてくれるなら」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_289",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 290,
+      "source": "「うお、おおおっ……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_290",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 291,
+      "source": "歓喜に満ちた雄叫びをあげながら、俺はチ×ポをシゴいた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_291",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 292,
+      "source": "教室の椅子に座る柊木さんは、俺に体の前面を向けてまっすぐにこちらを見ている。姿勢良く座っているため、大きなおっぱいがはっきりと見て取れた。まん丸に膨らんだおっぱいの先端には、ぷくっと膨らむ乳首まで見えてしまう。閉じた脚の太もものあたりに両手を乗せており、局部は見えそうにない。だが、それを差し引いても、彼女の全裸姿は刺激的な光景だった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_292",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 293,
+      "source": "「はあ、はあ、はあ、はあ……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_293",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 294,
+      "source": "先走り液で濡れた亀頭を手のひらが滑るたびに、ぬちゃぬちゃといやらしい水音が響く。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_294",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 295,
+      "source": "「わ、わわ……波多江くん……すごい……おちん×ん動かしてる手が……すっごく早くなってる……っ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_295",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 296,
+      "source": "「うう、くぅ……ああっ……っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_296",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 297,
+      "source": "恥ずかしがりながらも、柊木さんは俺のオナニーのことを見守ってくれている。これまで溜まりに溜まっていたこともあり、もう間も無く果てそうだ……と、思った、その時のことだ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_297",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 298,
+      "source": "「おい、波多江！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_298",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 299,
+      "source": "「はあはあ……よ、与野？」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_299",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 300,
+      "source": "与野がいきなり立ち上がったかと思うと、ズカズカ歩いてきて柊木さんの前に立ちふさがった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_300",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 301,
+      "source": "「あ、おい与野！　なにしやがんだ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_301",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 302,
+      "source": "「これ以上、黙って静音をオメーのオカズにできるかよ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_302",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 303,
+      "source": "「くそっ……あともうちょっとでイケそうだったのに……！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_303",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 304,
+      "source": "「だから……こっから先はアタシを見ろ！　アタシで抜け！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_304",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 305,
+      "source": "「え、ええっ!?」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_305",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 306,
+      "source": "柊木さんの前に立ちふさがる与野は、両手を腰にあてて仁王立ちをしている。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_306",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 307,
+      "source": "以前までの与野は男勝りなところが目について、色気なんて感じる部分はひとつもなかった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_307",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 308,
+      "source": "ところが全裸になった今は、どうだろうか。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_308",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 309,
+      "source": "健康的に日に焼けた肌は、柊木さんのもち肌とはまた別種の色気を醸し出している。柊木さんにも負けない大きなロケットのように突き出たおっぱいは、迫力満点で目を引いた。そして何よりも、仁王立ちして広げた脚の間には、綺麗なかたちに整えられた陰毛が見えている。同級生の陰毛の破壊力といったら、もう、底知れないものがあった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_309",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 310,
+      "source": "陰毛なんて、ただの毛だ。なんだったら、自分の体にすら生えている。だがそれでも、それが彼女の局部を覆い隠すものだと思うと、これ以上ないほどに情欲を刺激してくる。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_310",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 311,
+      "source": "「はあ、はあ、はあ……っ！　与野の……陰毛……っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_311",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 312,
+      "source": "「どこ見てんだ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_312",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 313,
+      "source": "与野はとっさに局部を隠そうとする。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_313",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 314,
+      "source": "だが、すぐに自らが柊木を守るための身代わりとして飛び出した立場であることを、思い出したのだろう。彼女は怒りと羞恥で真っ赤になった顔で、なおも柊木の前で仁王立ちを続けていた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_314",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 315,
+      "source": "そんな与野に対し、柊木さんは気遣わしげに声をかける。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_315",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 316,
+      "source": "「莉々子ちゃん。あたし、大丈夫だよ。だから、恥ずかしいなら我慢しないでも……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_316",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 317,
+      "source": "「誰が恥ずかしいもんかよ！　こんなもんお茶の子さいさいだ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_317",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 318,
+      "source": "「莉々子ちゃん……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_318",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 319,
+      "source": "ああ、なんとも美しい女同士の友情。そんな女同士の友情を前にしながら、与野の陰毛を見てシコってる俺って一体……。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_319",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 320,
+      "source": "しかも勢いよくチ×ポをシゴいてはいるが、俺が今見抜きしているのは、あの与野莉々子だぜ。見た目は整っている方ながらもあまりにも性格がサバサバしすぎているせいで、あんまり女の子扱いされてなかった与野莉々子だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_320",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 321,
+      "source": "俺にとっても、与野は男友達みたいな気安い距離感で接することのできる女子だった。しかし全裸になったことで、強烈なまでに与野のことも女子として意識してしまう。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_321",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 322,
+      "source": "片想い中の柊木さんで見抜きできた、気持ち良さ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_322",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 323,
+      "source": "これまで意識してなかった与野で見抜きする、気持ち良さ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_323",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 324,
+      "source": "相反する心情を抱えながら、俺のチ×ポはついに限界を迎えた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_324",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 325,
+      "source": "「ああ……やばい、……で、出る……っ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_325",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 326,
+      "source": "びゅるるるるっ、びゅるるるっ！",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_326",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 327,
+      "source": "「きゃあっ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_327",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 328,
+      "source": "「どわあああっ！」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_328",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 329,
+      "source": "「おっと」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_329",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 330,
+      "source": "俺がシコりだした時と同じように、三者三様のリアクションをする女性陣。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_330",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 331,
+      "source": "可愛らしい悲鳴が柊木さん。可愛らしくない悲鳴が与野。そして飛び散った精液をとっさに避ける声が、羽根田先生だ。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_331",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 332,
+      "source": "ビクビクと震えながらも、俺のチ×ポは元気に精液を吐き出した。はあはあと背もたれに背中を預け、ぐったりとしながら教室内を見回す。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_332",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 333,
+      "source": "机の天板や床の上には、俺の吐き出した精液でできた川がくねりながら広がっている。与野は飛び散った精液を避けるように片足を上げて、変なポーズで静止していた。こりゃあ後片付けが大変だぞ……と、頭の片隅でやけに冷静なことを考える。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_333",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 334,
+      "source": "すると羽根田先生が、ゆったりとした口調で口を開いた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_334",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 335,
+      "source": "「ん……ようやく波多江の勃起もおさまったな」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_335",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 336,
+      "source": "「あ、はい……おかげさまで……」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_336",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 337,
+      "source": "「よしよし。これで波多江も集中できるだろ」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_337",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 338,
+      "source": "羽根田先生は満足げに頷いた。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_338",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 339,
+      "source": "「ん……じゃあ、ゼミやるか」",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_339",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    },
+    {
+      "index": 340,
+      "source": "やれるか！　という声が、俺と与野でハモってしまったのは、あまりにも不本意な偶然であった。",
+      "kind": "text",
+      "target": null,
+      "anchor": "tn4_340",
+      "resource_href": "OEBPS/xhtml/p-005.xhtml",
+      "cont": false,
+      "source_annotated": null,
+      "meta": {}
+    }
+  ],
+  "href": "OEBPS/xhtml/p-005.xhtml",
+  "template": null,
+  "meta": {
+    "epub_split_strategy": "top-level-toc",
+    "toc_entry_id": "OEBPS/nav-merged.xhtml:4",
+    "chapter_analysis": {
+      "characters": [
+        {
+          "source": "波多江くん",
+          "target": "波多江",
+          "reading": "はたえくん",
+          "gender": "男",
+          "note": "第一稱述「俺」，口癖「よし」（全書基準），本章有自我激勵台詞；性格直白、少年氣、校園口語，對大胸女性與認識女性裸體易興奮。",
+          "human": "日本人",
+          "age": "18歳（剛成年、大學生）",
+          "sexual_excitation_cues": "視覺：看女高中生、母親、女大生與OL裸體；觸覺：電車中OL乳貼胸、下腹摩擦；本體覺：貼身壓迫感；社會互動：與認識的女學生面對面；情境：全裸生活初日。刺激有效原因：大胸女性與認識對象同時刺激，導致下腹膨脹、チポ硬起、先走り液、津波般興奮。",
+          "sexual_inhibition_cues": "性慾結：大胸女性與認識對象的裸體；非NTR／非BD，偏視覺觸覺與社交情境；效果：自發勃起、想確認對方是否注意、擔心被誤讀為狗眼。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望在街頭看到女性裸體時出現，對大胸女性尤其明顯。",
+            "responsive_desire": "在電車貼身與教室面對面時，由情境、人際關係與觸覺啟動後慾望增強。",
+            "objects_of_desire": "女高中生、母親、女大生、OL、柊木。",
+            "desire_cues": "視覺裸體、觸覺貼身、社交場合；效果：勃起、分泌、下腹發熱。",
+            "subjective_sexual_arousal": "主角自覺下腹興奮、意識到被認識女性看到自己勃起，並用心理獨白描述。",
+            "physiological_sexual_arousal": "勃起、先走り液、局部發熱，作為主觀慾望之外的身體反應。"
+          },
+          "illustrate_reference": {
+            "hair": "長度：中長、質感：柔順、顏色：黑髮（推定）",
+            "face": "普通大學生臉，少年感",
+            "makeup & style": "素顏、自然生活風格",
+            "outfit & style": "全裸，僅日常物品散亂",
+            "body": "中肉中背，身高中等、體型普通；胸、腰、臀、背按中肉中背推定",
+            "hands": "前臂中等、手掌正常、手指普通",
+            "legs": "大腿與小腿中等、腳掌正常",
+            "skin": "帶有溫暖的自然膚色",
+            "pube_hair": "顏色與濃密未詳，推定自然",
+            "breast_detail": "男性角色，乳房尺寸欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "遙控器、大學ノート、漫畫雑誌、遊戲機等生活雜物"
+          }
+        },
+        {
+          "source": "柊木さん",
+          "target": "柊木",
+          "reading": "しゅうぎしずかさん",
+          "gender": "女",
+          "note": "女孩性格，口癖「もー」「ね」「う、ううん」；波多江的片想い對象，清楚可愛、大胸、眼鏡不分解。",
+          "human": "日本人",
+          "age": "大學生，約18-22歳",
+          "sexual_excitation_cues": "視覺：全裸面對面與波多江對視；社交：與認識的男學生活在全裸教室；觸覺：未直接接觸，但互看裸體；效果：臉紅、微笑、輕嘆、試圖恢復日常對話。",
+          "sexual_inhibition_cues": "女孩性格，可愛語氣，口癖「もー」「ね」「う、ううん」；喜歡被關注但帶羞恥感；性結：被看、可愛感、與學弟/學妹的社交距離。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "對全裸生活本身有輕微興奮，但會用對話掩飾。",
+            "responsive_desire": "與波多江並排、討論裸體與未來生活時，由情境與關係啟動慾望。",
+            "objects_of_desire": "波多江、認識同伴。",
+            "desire_cues": "視覺裸體、社交情境、可愛語氣；效果：臉紅、笑、輕嘆。",
+            "secretive_sexual_arousal": "自覺在看對方裸體並感到尷尬，試圖保持日常節奏。",
+            "physiological_sexual_arousal": "臉紅、輕微呼吸變化、笑容與輕嘆作為身體反應。"
+          },
+          "illustrate_reference": {
+            "hair": "長度：長、質感：柔軟、顏色：黒髮",
+            "face": "童顔、垂目、清楚臉型",
+            "makeup & style": "素顏、可愛フェミニン風格（全裸後僅眼鏡）",
+            "outfit & style": "全裸，眼鏡不分解",
+            "body": "大胸、姿勢正確，胸被強調；腰、臀按大胸女生推定",
+            "hands": "細手、手指修長",
+            "legs": "白肌、細腿",
+            "skin": "白磁器般的白皙肌膚",
+            "pube_hair": "軟陰毛、推定自然色",
+            "breast_detail": "C/D CUP（大胸推定）、乳暈與乳頭未詳",
+            "vulva": "女性外陰未詳，推定自然",
+            "accessories": "眼鏡"
+          }
+        },
+        {
+          "source": "女子高生",
+          "target": "女高中生",
+          "reading": "じょしこうせい",
+          "gender": "女",
+          "note": "全裸、肩掛包、用臂遮胸與局部；校園口語、可愛語氣。",
+          "human": "日本人",
+          "age": "高中，約15-18歳",
+          "sexual_excitation_cues": "視覺：被路人與男性觀看裸體；觸覺：用臂遮胸與局部；社交：公共場合被看；效果：臉紅、遮體、羞恥感。",
+          "sexual_inhibition_cues": "性慾結：怕被看、可愛語氣；效果：遮體、臉紅、尷尬。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要是被看的羞恥感。",
+            "responsive_desire": "被看後有社交性興奮。",
+            "objects_of_desire": "路人、男性。",
+            "desire_cues": "視覺、觸覺、社交情境；效果：臉紅、遮體。",
+            "subjective_sexual_arousal": "自覺被看、尷尬、想藏起局部。",
+            "physiological_sexual_arousal": "臉紅、輕微發熱、遮體動作。"
+          },
+          "illustrate_reference": {
+            "hair": "長度：中長、顏色：黑髮（推定）",
+            "face": "高中生意氣、可愛",
+            "makeup & style": "自然、校園風格",
+            "outfit & style": "全裸，肩掛包，用臂遮胸與局部",
+            "body": "大胸推定、腰腿細",
+            "hands": "細手、遮局部動作",
+            "legs": "細腿、白肌",
+            "skin": "自然膚色",
+            "pube_hair": "未詳",
+            "breast_detail": "C CUP（大胸推定）、乳暈與乳頭未詳",
+            "vulva": "女性外陰未詳",
+            "accessories": "肩掛包"
+          }
+        },
+        {
+          "source": "女児",
+          "target": "女孩",
+          "reading": "じょうじょ",
+          "gender": "女",
+          "note": "小童、天真爛漫、全裸奔跑，被母親追趕。",
+          "human": "日本人",
+          "age": "小女孩，約6-10歳",
+          "sexual_excitation_cues": "視覺：全裸奔跑、天真爛漫；觸覺：身體活動；社交：被母親追趕；效果：開心奔跑、無羞恥感。",
+          "sexual_inhibition_cues": "性慾結：小童無羞恥感、天真；效果：全裸奔跑不尷尬。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要為兒童日常。",
+            "responsive_desire": "被母親追趕時有社交反應。",
+            "objects_of_desire": "母親、同伴（推定）。",
+            "desire_cues": "視覺、觸覺、社交；效果：奔跑、笑。",
+            "subjective_sexual_arousal": "小童自覺低，主要表現為開心。",
+            "physiological_sexual_arousal": "奔跑、小臉紅、活動反應。"
+          },
+          "illustrate_reference": {
+            "hair": "長度：中長、顏色：黑髮（推定）",
+            "face": "天真爛漫笑臉",
+            "makeup & style": "素顏兒童",
+            "outfit & style": "全裸",
+            "body": "小童體型、小胸、細腰",
+            "hands": "小手、小手掌",
+            "legs": "小童腿、小腳",
+            "skin": "兒童白肌",
+            "pube_hair": "無或少量",
+            "breast_detail": "A CUP、未發育",
+            "vulva": "小童外陰",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "お母さん",
+          "target": "母親",
+          "reading": "おかあさん",
+          "gender": "女",
+          "note": "全裸、臉紅、追趕小女兒；母親角色。",
+          "human": "日本人",
+          "age": "約30-40歳",
+          "sexual_excitation_cues": "視覺：看女兒全裸；觸覺：追趕動作；社交：親子互動；效果：臉紅、追趕。",
+          "sexual_inhibition_cues": "性慾結：對女兒裸體的驕傲與害羞；效果：臉紅、追趕。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "對女兒全裸有驕傲與害羞。",
+            "responsive_desire": "追趕女兒時有社交性興奮。",
+            "objects_of_desire": "女兒（女児）。",
+            "desire_cues": "視覺、觸覺、社交；效果：臉紅、追趕。",
+            "subjective_sexual_arousal": "自覺女兒全裸、想追趕。",
+            "physiological_sexual_arousal": "臉紅、活動量增大。"
+          },
+          "illustrate_reference": {
+            "hair": "中長、黑髮（推定）",
+            "face": "母親臉、微紅",
+            "makeup & style": "素顏、日常",
+            "outfit & style": "全裸",
+            "body": "中年體型、腰臀推定",
+            "hands": "普通手、追趕動作",
+            "legs": "中等腿",
+            "skin": "自然膚色",
+            "pube_hair": "自然色、中等濃密",
+            "breast_detail": "C/D CUP（推定）、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "サラリーマン",
+          "target": "上班族",
+          "reading": "サラリーマン",
+          "gender": "男",
+          "note": "全裸、遮股間、通勤上班；日常語調。",
+          "human": "日本人",
+          "age": "約30-50歳",
+          "sexual_excitation_cues": "視覺：遮股間；觸覺：用手遮局部；社交：通勤場景；效果：遮體、尷尬。",
+          "sexual_inhibition_cues": "性慾結：上班族遮股間、通勤日常；效果：遮局部。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要為通勤。",
+            "responsive_desire": "在街頭被看時有社交興奮。",
+            "objects_of_desire": "路人、同事（推定）。",
+            "desire_cues": "視覺、觸覺、社交；效果：遮局部。",
+            "subjective_sexual_arousal": "自覺局部被看、想遮。",
+            "physiological_sexual_arousal": "手部動作、遮局部。"
+          },
+          "illustrate_reference": {
+            "hair": "短髮、黑髮（推定）",
+            "face": "上班族臉、認真",
+            "makeup & style": "素顏、通勤",
+            "outfit & style": "全裸，遮股間",
+            "body": "中等體型",
+            "hands": "遮局部動作",
+            "legs": "中等腿",
+            "skin": "自然膚色",
+            "pube_hair": "自然色、中等濃密",
+            "breast_detail": "男性角色，乳房欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "通勤包（推定）"
+          }
+        },
+        {
+          "source": "総理大臣",
+          "target": "總理",
+          "reading": "そうりだいきん",
+          "gender": "男",
+          "note": "全裸記者會，口癖「えー」；總理角色。",
+          "human": "日本人",
+          "age": "約50-60歳",
+          "sexual_excitation_cues": "視覺：電視全裸演說；觸覺：局部不露；社交：記者會；效果：宣导全裸生活。",
+          "sexual_inhibition_cues": "性慾結：官方宣导、局部不露；效果：維持形象。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要為政治宣导。",
+            "responsive_desire": "在記者會社交情境中啟動。",
+            "objects_of_desire": "国民、媒體（推定）。",
+            "desire_cues": "視覺、觸覺、社交；效果：局部不露、宣导。",
+            "subjective_sexual_arousal": "自覺全裸演說。",
+            "physiological_sexual_arousal": "局部不露、站立姿態。"
+          },
+          "illustrate_reference": {
+            "hair": "短髮、黑髮（推定）",
+            "face": "政治家嚴肅臉",
+            "makeup & style": "素顏、正式",
+            "outfit & style": "全裸，局部不露",
+            "body": "中等體型",
+            "hands": "扶講台",
+            "legs": "站立",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "男性角色，乳房欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "講台"
+          }
+        },
+        {
+          "source": "官房長官",
+          "target": "官房長官",
+          "reading": "かんぼうちょうかん",
+          "gender": "男",
+          "note": "全裸記者會，站在總理旁；官員角色。",
+          "human": "日本人",
+          "age": "約40-50歳",
+          "sexual_excitation_cues": "視覺：記者會全裸；社交：站在總理旁；效果：維持形象。",
+          "sexual_inhibition_cues": "性慾結：官方宣导；效果：全裸不尷尬。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低。",
+            "responsive_desire": "記者會社交情境。",
+            "objects_of_desire": "總理、媒體。",
+            "desire_cues": "視覺、社交；效果：全裸形象。",
+            "subjective_sexual_arousal": "自覺全裸記者會。",
+            "physiological_sexual_arousal": "站立、局部自然。"
+          },
+          "illustrate_reference": {
+            "hair": "短髮、黑髮（推定）",
+            "face": "官員臉",
+            "makeup & style": "素顏、正式",
+            "outfit & style": "全裸",
+            "body": "中等體型",
+            "hands": "自然站姿",
+            "legs": "站立",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "男性角色，乳房欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "車掌さん",
+          "target": "車掌",
+          "reading": "しゃうちょうさん",
+          "gender": "男",
+          "note": "全裸車掌，正常讀站名；讓主角寬心。",
+          "human": "日本人",
+          "age": "約30-50歳",
+          "sexual_excitation_cues": "視覺：全裸車掌；觸覺：電車搖晃；社交：讀站名；效果：讓主角寬心。",
+          "sexual_inhibition_cues": "性慾結：全裸通勤、公共服務；效果：正常讀站名。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低。",
+            "responsive_desire": "車上社交情境。",
+            "objects_of_desire": "乘客、車站。",
+            "desire_cues": "視覺、觸覺、社交；效果：正常服務。",
+            "subjective_sexual_arousal": "自覺全裸車掌。",
+            "physiological_sexual_arousal": "讀站名、車上搖晃。"
+          },
+          "illustrate_reference": {
+            "hair": "短髮、黑髮（推定）",
+            "face": "車掌臉",
+            "makeup & style": "素顏、通勤",
+            "outfit & style": "全裸",
+            "body": "中等體型",
+            "hands": "服務動作",
+            "legs": "站立",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "男性角色，乳房欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "駅名アナウンス"
+          }
+        },
+        {
+          "source": "ＯＬさん",
+          "target": "OL女士",
+          "reading": "オーエルさん",
+          "gender": "女",
+          "note": "OL女士，電车内貼身、先走り液、臉紅、口癖「う、ううん」。",
+          "human": "日本人",
+          "age": "約20-30歳",
+          "sexual_excitation_cues": "視覺：電车内被貼身；觸覺：乳貼胸、下腹摩擦；本體覺：被壓迫；社交：與主角同車；效果：臉紅、乳被壓變形、先走り液。",
+          "sexual_inhibition_cues": "性慾結：電车内貼身、OL害羞；效果：臉紅、想離開。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要為通勤。",
+            "responsive_desire": "電车内貼身與社交啟動。",
+            "objects_of_desire": "主角、同車乘客。",
+            "desire_cues": "視覺、觸覺、社交；效果：臉紅、乳被壓、先走り液。",
+            "subjective_sexual_arousal": "自覺被主角貼身、臉紅、想離開。",
+            "physiological_sexual_arousal": "乳被壓、下腹摩擦、先走り液。"
+          },
+          "illustrate_reference": {
+            "hair": "中長、黒髮、バレッタアップ",
+            "face": "童顔、OL臉",
+            "makeup & style": "素顏、通勤",
+            "outfit & style": "全裸、肩掛包",
+            "body": "OL體型、C CUP、腰臀推定",
+            "hands": "遮局部動作",
+            "legs": "細腿、白肌",
+            "skin": "滑潤、自然膚色",
+            "pube_hair": "自然色、中等濃密",
+            "breast_detail": "C CUP、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然",
+            "accessories": "肩掛包、定期入れ"
+          }
+        },
+        {
+          "source": "女子大生",
+          "target": "女大學生",
+          "reading": "じょしだいせい",
+          "gender": "女",
+          "note": "女大生，校園全裸、大胸搖擺、遮胸小走。",
+          "human": "日本人",
+          "age": "約18-22歳",
+          "sexual_excitation_cues": "視覺：校園全裸、大胸搖擺；觸覺：遮胸；社交：校園互動；效果：臉紅、遮體。",
+          "sexual_inhibition_cues": "性慾結：校園社交、大胸女性；效果：羞恥、遮體。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低。",
+            "responsive_desire": "校園社交情境啟動。",
+            "objects_of_desire": "男大生、同學。",
+            "desire_cues": "視覺、觸覺、社交；效果：臉紅、遮體。",
+            "subjective_sexual_arousal": "自覺被看、尷尬。",
+            "physiological_sexual_arousal": "臉紅、小走動作。"
+          },
+          "illustrate_reference": {
+            "hair": "長、黑髮（推定）",
+            "face": "女大生臉",
+            "makeup & style": "素顏、校園",
+            "outfit & style": "全裸、大胸、小走",
+            "body": "大胸、細腰、C/D CUP",
+            "hands": "遮胸動作",
+            "legs": "細腿、白肌",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "C/D CUP、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "ギャル女子大生",
+          "target": "辣妹女大學生",
+          "reading": "ギャルじょしだいせい",
+          "gender": "女",
+          "note": "辣妹女大生，校園全裸、大聲「やだー」、手遮局部、內股愛液閃光。",
+          "human": "日本人",
+          "age": "約18-22歳",
+          "sexual_excitation_cues": "視覺：大聲「やだー」、手遮局部；觸覺：內股愛液閃光；社交：校園互動；效果：遮局部、興奮。",
+          "sexual_inhibition_cues": "性慾結：校園社交、可愛語氣、大胸；效果：羞恥、遮局部、愛液。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望中，看男性與校園裸體。",
+            "responsive_desire": "校園社交與視覺刺激啟動。",
+            "objects_of_desire": "男大生、同學。",
+            "desire_cues": "視覺、觸覺、社交；效果：遮局部、愛液。",
+            "subjective_sexual_arousal": "自覺被看、想遮局部。",
+            "physiological_sexual_arousal": "臉紅、愛液、小走。"
+          },
+          "illustrate_reference": {
+            "hair": "中長、辣妹風格",
+            "face": "可愛、辣妹臉",
+            "makeup & style": "淡妝、校園辣妹",
+            "outfit & style": "全裸、大聲「やだー」、手遮局部",
+            "body": "大胸、細腰、C/D CUP",
+            "hands": "遮局部動作",
+            "legs": "細腿、白肌",
+            "skin": "自然膚色",
+            "pube_hair": "自然色、愛液閃光",
+            "breast_detail": "C/D CUP、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然、愛液",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "文学少女",
+          "target": "文学少女",
+          "reading": "ぶんがじょしょう",
+          "gender": "女",
+          "note": "長黒垂髮、白肌、文學少女；全裸、手遮前面、校園口語。",
+          "human": "日本人",
+          "age": "約18-22歳",
+          "sexual_excitation_cues": "視覺：長黒垂髮、白肌、遮體；觸覺：手遮前面；社交：校園互動；效果：臉紅、遮體。",
+          "sexual_inhibition_cues": "性慾結：校園社交、大胸、文學少女；效果：害羞、遮體。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望中，看校園裸體。",
+            "responsive_desire": "校園社交與視覺刺激啟動。",
+            "objects_of_desire": "男大生、同學。",
+            "desire_cues": "視覺、觸覺、社交；效果：臉紅、遮體。",
+            "subjective_sexual_arousal": "自覺被看、想遮體。",
+            "physiological_sexual_arousal": "臉紅、小走動作。"
+          },
+          "illustrate_reference": {
+            "hair": "長、黒髮、垂髮",
+            "face": "文學少女臉",
+            "makeup & style": "素顏、文藝風",
+            "outfit & style": "全裸、白肌、手遮前面",
+            "body": "大胸推定、C/D CUP",
+            "hands": "遮體動作",
+            "legs": "細腿、白肌",
+            "skin": "白肌、自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "C/D CUP、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然",
+            "accessories": "無"
+          }
+        },
+        {
+          "source": "科学者",
+          "target": "科學者",
+          "reading": "かがくしゃ",
+          "gender": "男",
+          "note": "電視上喊話，認為病毒可能是宇宙智能生命；科學者。",
+          "human": "日本人",
+          "age": "約40-50歳",
+          "sexual_excitation_cues": "視覺：電視上喊話；社交：電視媒體；效果：宣导病毒可能為宇宙智能生命。",
+          "sexual_inhibition_cues": "性慾結：電視宣导；效果：電視喊話。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望低，主要為電視宣导。",
+            "responsive_desire": "電視媒體情境啟動。",
+            "objects_of_desire": "觀眾、媒體。",
+            "desire_cues": "視覺、社交；效果：喊話。",
+            "subjective_sexual_arousal": "自覺電視宣导。",
+            "physiological_sexual_arousal": "電視喊話。"
+          },
+          "illustrate_reference": {
+            "hair": "短髮、白髮（推定）",
+            "face": "科學者臉",
+            "makeup & style": "素顏、電視",
+            "outfit & style": "電視畫面",
+            "body": "中等體型",
+            "hands": "電視喊話",
+            "legs": "電視畫面",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "男性角色，乳房欄不適用",
+            "vulva": "男性角色，外陰欄不適用",
+            "accessories": "電視"
+          }
+        },
+        {
+          "source": "国民的アイドルグループ",
+          "target": "國民偶像團體",
+          "reading": "こくみんてきアイドルグループ",
+          "gender": "女",
+          "note": "國民偶像團體，全裸歌い踊り、宣傳全裸生活。",
+          "human": "日本人",
+          "age": "約20歳前後",
+          "sexual_excitation_cues": "視覺：全裸歌い踊り；觸覺：舞動；社交：電視媒體；效果：宣傳全裸生活。",
+          "sexual_inhibition_cues": "性慾結：電視宣导、全裸展示；效果：主動展示裸體。",
+          "sexual_desire_and_arousal": {
+            "spontaneous_desire": "自發慾望中，全裸展示。",
+            "responsive_desire": "電視媒體與舞蹈情境啟動。",
+            "objects_of_desire": "國民、觀眾。",
+            "desire_cues": "視覺、觸覺、社交；效果：全裸展示、舞蹈。",
+            "subjective_sexual_arousal": "自覺全裸展示。",
+            "physiological_sexual_arousal": "舞蹈、舞動。"
+          },
+          "illustrate_reference": {
+            "hair": "中長、多色（推定）",
+            "face": "偶像臉",
+            "makeup & style": "淡妝、偶像風",
+            "outfit & style": "全裸、歌い踊り",
+            "body": "偶像體型、C/D CUP",
+            "hands": "舞蹈動作",
+            "legs": "細腿、白肌",
+            "skin": "自然膚色",
+            "pube_hair": "自然色",
+            "breast_detail": "C/D CUP、乳暈與乳頭未詳",
+            "vulva": "女性外陰自然",
+            "accessories": "無"
+          }
+        }
+      ],
+      "terms": [
+        {
+          "source": "全裸生活",
+          "target": "全裸生活",
+          "reading": "ぜんはらせいかつ",
+          "type": "設定/術語",
+          "note": "本章核心設定，全書基準確立。"
+        },
+        {
+          "source": "全裸",
+          "target": "全裸",
+          "reading": "ぜんはら",
+          "type": "術語",
+          "note": "全裸狀態，用於描述日常與校園。"
+        },
+        {
+          "source": "服食ウイルス",
+          "target": "食衣病毒",
+          "reading": "しゅくしょくウィルス",
+          "type": "術語",
+          "note": "分解衣類的病毒，全書核心。"
+        },
+        {
+          "source": "服を食うウイルス",
+          "target": "食衣病毒",
+          "reading": "服を食うウイルス",
+          "type": "術語",
+          "note": "分解衣類的病毒，全書核心。"
+        },
+        {
+          "source": "大学キャンパス",
+          "target": "大學校園",
+          "reading": "だいがくキャンパス",
+          "type": "地名",
+          "note": "校園場景，全裸生活初日。"
+        },
+        {
+          "source": "ワンルームマンション",
+          "target": "一房公寓",
+          "reading": "ワンルームマンション",
+          "type": "場景",
+          "note": "主角獨居房間，散亂生活。"
+        },
+        {
+          "source": "ニュース番組",
+          "target": "新聞節目",
+          "reading": "ニュース番組",
+          "type": "媒體",
+          "note": "電視新聞節目，報導全裸生活。"
+        },
+        {
+          "source": "国会議事堂",
+          "target": "國會議事堂",
+          "reading": "こかいぎじどう",
+          "type": "建築",
+          "note": "總理全裸記者會場景。"
+        },
+        {
+          "source": "演台",
+          "target": "講台",
+          "reading": "えんだい",
+          "type": "物品",
+          "note": "總理扶講台演講。"
+        },
+        {
+          "source": "定期入れ",
+          "target": "通勤月票夾",
+          "reading": "ていきいれ",
+          "type": "物品",
+          "note": "OL從包中取月票夾。"
+        },
+        {
+          "source": "引き戸",
+          "target": "拉門",
+          "reading": "ひきど",
+          "type": "物品",
+          "note": "教室拉門。"
+        },
+        {
+          "source": "教卓",
+          "target": "講桌",
+          "reading": "きょうたく",
+          "type": "物品",
+          "note": "小教室的講桌。"
+        },
+        {
+          "source": "大学ノート",
+          "target": "大學筆記本",
+          "reading": "だいがくノート",
+          "type": "物品",
+          "note": "主角房間散亂物品。"
+        },
+        {
+          "source": "漫画雑誌",
+          "target": "漫畫雜誌",
+          "reading": "まんがざっし",
+          "type": "物品",
+          "note": "主角房間散亂物品。"
+        },
+        {
+          "source": "ゲーム機",
+          "target": "遊戲機",
+          "reading": "ゲームき",
+          "type": "物品",
+          "note": "主角房間散亂物品。"
+        },
+        {
+          "source": "プロパガンダ",
+          "target": "宣傳",
+          "reading": "プロパガンダ",
+          "type": "術語",
+          "note": "偶像團體與官方宣导。"
+        },
+        {
+          "source": "日常生活",
+          "target": "日常生活",
+          "reading": "にちじょうせいかつ",
+          "type": "術語",
+          "note": "全裸生活下的日常。"
+        },
+        {
+          "source": "女子大生",
+          "target": "女大學生",
+          "reading": "じょしだいせい",
+          "type": "人物群體",
+          "note": "校園全裸女生群體。"
+        },
+        {
+          "source": "ギャル女子大生",
+          "target": "辣妹女大學生",
+          "reading": "ギャルじょしだいせい",
+          "type": "人物群體",
+          "note": "校園全裸辣妹群體。"
+        },
+        {
+          "source": "文学少女",
+          "target": "文学少女",
+          "reading": "ぶんがじょしょう",
+          "type": "人物群體",
+          "note": "校園全裸女生群體。"
+        },
+        {
+          "source": "全裸の総理大臣",
+          "target": "全裸總理",
+          "reading": "ぜんはらの総理大臣",
+          "type": "人物群體",
+          "note": "全裸總理記者會。"
+        },
+        {
+          "source": "女性専用車両",
+          "target": "女性專用車廂",
+          "reading": "じょせきせんようしゃりょう",
+          "type": "場景",
+          "note": "電车内貼身與下樓站。"
+        },
+        {
+          "source": "駅",
+          "target": "車站",
+          "reading": "えき",
+          "type": "地名",
+          "note": "電車站點與月台。"
+        }
+      ],
+      "style_note": "本章為全裸生活設定章，節奏偏世界觀建立，NTR與後宮事件尚未集中展開；性描寫主要集中在電車貼身與教室面對面，整體仍符合全書基準確立的「第一稱述限知＋校園日常＋R-18直白」語域。",
+      "tone": "輕鬆口語化＋R-18直白",
+      "narration": "第一稱述限知、現在時為主，視角集中於波多江",
+      "pacing": "短語為主、長語穿插，段落密度中等",
+      "register": "口語化輕小說語域，R-18直白，大學校園日常語調",
+      "dialogue_style": "主角少年口語，女學生「もー」「ね」，OL「う、ううん」，女大生「やだー」，車掌正常讀站名，校園習慣稱呼",
+      "rhetoric": "修辭密度低，心理與感觀細節為主，性刺激直白，效果與肉體反應明確"
+    }
+  }
+}

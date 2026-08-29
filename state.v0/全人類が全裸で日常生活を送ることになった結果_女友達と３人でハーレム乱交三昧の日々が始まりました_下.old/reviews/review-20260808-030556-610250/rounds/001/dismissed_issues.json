@@ -1,0 +1,128 @@
+[
+  {
+    "candidate_id": "r1-ch3-base287-candidate3",
+    "index": 352,
+    "type": "mistranslation",
+    "detail": "主语误译。原文无主语句承前省略，结合第64段可知发声者实为叙述者“俺”，译文误增“他”将主语错换为龍田川",
+    "suggestion": "我不由自主地漏出了一声。",
+    "reason": "结合第62-66段上下文，叙述者原以为龍田川在无视二人，此时龍田川突然发出「あれ？」的声响。故第65段「声が漏れてしまった」的主语实为龍田川，原译「他」准确无误，候选误判主语归属。",
+    "evidence_refs": [
+      "ch3:text352:seg352",
+      "ch3:text349:seg349",
+      "ch3:text351:seg351"
+    ],
+    "chapter": 3,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch4-base420-candidate0",
+    "index": 450,
+    "type": "terminology",
+    "detail": "原文‘同期’，对照表固定译法为‘同届生’，译文未遵守",
+    "suggestion": "将‘同期’改为‘同届生’",
+    "reason": "译文实际已采用“同届生”，初审误报未遵守。",
+    "evidence_refs": [
+      "ch4:text450:seg450",
+      "glossary:0ba8b412c1a3a40d"
+    ],
+    "chapter": 4,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch4-base420-candidate1",
+    "index": 458,
+    "type": "terminology",
+    "detail": "原文‘教え子’，对照表固定译法为‘后辈’，译文未遵守",
+    "suggestion": "将‘学生’改为‘后辈’",
+    "reason": "术语库注释明确说明师生语境中译文作“学生”，且贴合原文“教え子”语义与上下文，基线译法正确。",
+    "evidence_refs": [
+      "ch4:text458:seg458",
+      "glossary:31a9435b92c7df9a"
+    ],
+    "chapter": 4,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base418-candidate1",
+    "index": 478,
+    "type": "terminology",
+    "detail": "原文腰未采用对照表固定译法",
+    "suggestion": "将“腰肢”改为“腰胯”",
+    "reason": "术语库未将“腰”列为需统一替换的固定术语，“腰肢”为常规文学译法且上下文通顺，无需强制改为“腰胯”。",
+    "evidence_refs": [
+      "ch5:text478:seg478"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base418-candidate3",
+    "index": 501,
+    "type": "terminology",
+    "detail": "原文薬未采用对照表固定译法",
+    "suggestion": "将“避孕药”改为“麻醉剂”",
+    "reason": "术语库注释已明确说明“本批依语境明确译为‘避孕药’”，属设定内特批译法，非误译。",
+    "evidence_refs": [
+      "ch5:text501:seg501",
+      "glossary:bcff2c6f93b451c0"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate0",
+    "index": 568,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "术语库明确标注「黒髪ロング」对应译文为「黑发长发」，原译“黑发长发学姐”符合规范，候选建议的“黑长直”无依据。",
+    "evidence_refs": [
+      "ch5:text568:seg568",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate2",
+    "index": 580,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "同candidate0，术语库规定为「黑发长发」，原译正确。",
+    "evidence_refs": [
+      "ch5:text580:seg580",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch5-base563-candidate3",
+    "index": 590,
+    "type": "terminology",
+    "detail": "原文「黒髪ロングのお姉さん」对照表固定译法为「黑长直学姐」，译文作「黑发长发学姐」未遵守",
+    "suggestion": "将“黑发长发学姐”改为“黑长直学姐”",
+    "reason": "同candidate0，术语库规定为「黑发长发」，原译正确。",
+    "evidence_refs": [
+      "ch5:text590:seg590",
+      "glossary:afce19c072884265"
+    ],
+    "chapter": 5,
+    "review_round": 1
+  },
+  {
+    "candidate_id": "r1-ch6-base459-candidate1",
+    "index": 564,
+    "type": "terminology",
+    "detail": "原文「イく」对照表固定译法为“射”，译文作“射精”。",
+    "suggestion": "我想就这样在最后射……",
+    "reason": "对照表限定“射”为女性高潮动作译法；此处主语为男主，原文「イく」指男性射精，译文“射精”准确且符合男性语境，不适用女性专用术语规则。",
+    "evidence_refs": [
+      "ch6:text564:seg564",
+      "glossary:c7cad4d7b0f4aa92"
+    ],
+    "chapter": 6,
+    "review_round": 1
+  }
+]

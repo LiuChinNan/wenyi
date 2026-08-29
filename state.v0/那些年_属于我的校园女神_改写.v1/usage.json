@@ -1,0 +1,51 @@
+{
+  "totals": {
+    "calls": 39,
+    "prompt_tokens": 193617,
+    "completion_tokens": 98619,
+    "total_tokens": 292236,
+    "cache_hit_tokens": 0,
+    "cache_miss_tokens": 0,
+    "cache_hit_rate": 0.0
+  },
+  "by_tier": {
+    "strong": {
+      "calls": 1,
+      "prompt_tokens": 4814,
+      "completion_tokens": 6322,
+      "total_tokens": 11136,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "fast": {
+      "calls": 38,
+      "prompt_tokens": 188803,
+      "completion_tokens": 92297,
+      "total_tokens": 281100,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  },
+  "by_stage": {
+    "Analyzer": {
+      "calls": 1,
+      "prompt_tokens": 4814,
+      "completion_tokens": 6322,
+      "total_tokens": 11136,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    },
+    "Synopsizer": {
+      "calls": 38,
+      "prompt_tokens": 188803,
+      "completion_tokens": 92297,
+      "total_tokens": 281100,
+      "cache_hit_tokens": 0,
+      "cache_miss_tokens": 0,
+      "cache_hit_rate": 0.0
+    }
+  }
+}

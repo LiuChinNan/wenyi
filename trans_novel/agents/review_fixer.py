@@ -8,8 +8,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from trans_novel.errors import error_record
+
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import parse_json_result
+from ..llm.tiers import next_tier_below
 from . import prompts
 from .base import Agent
 
@@ -24,6 +27,10 @@ _OUTPUT_FIELDS = {
 
 class ReviewFixerProtocolError(ValueError):
     """Fixer 的输入或模型输出不符合临时补丁协议。"""
+
+    def __init__(self, reason: str):
+        super().__init__(f"Fixer 协议错误：{reason}")
+        self.reason = reason
 
 
 @dataclass(frozen=True)
@@ -259,19 +266,14 @@ class ReviewFixer(Agent):
         try:
             raw = self.client.complete(
                 messages,
-                tier=self.config.pipeline.review_agent_tier,
+                # 机械修补任务：比取证复核（review_agent_tier）低一档即可
+                tier=next_tier_below(self.config.pipeline.review_agent_tier),
                 json_mode=True,
                 stage=type(self).__name__,
             )
         except Exception as error:
             if trace:
-                trace(
-                    "error",
-                    {
-                        "error_type": type(error).__name__,
-                        "error": str(error),
-                    },
-                )
+                trace("error", error_record(error))
             raise
         if trace:
             trace("response", {"raw_response": raw})

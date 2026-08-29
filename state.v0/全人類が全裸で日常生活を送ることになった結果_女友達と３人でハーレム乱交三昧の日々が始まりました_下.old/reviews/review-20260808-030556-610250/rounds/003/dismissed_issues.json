@@ -1,0 +1,58 @@
+[
+  {
+    "candidate_id": "r3-ch3-base0-candidate0",
+    "index": 1,
+    "type": "terminology",
+    "detail": "原文「校舎」对照表固定译法为「主教学楼」，译文作「教学楼」",
+    "suggestion": "外观与其他主教学楼并无太大差异。",
+    "reason": "术语表 note 明确指出‘本批译文中译作“教学楼”’，且原文语境泛指其他教学楼，译文处理准确，无需改为‘主教学楼’。",
+    "evidence_refs": [
+      "ch3:text1:seg1",
+      "glossary:2ae29839a92625ef"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base0-candidate5",
+    "index": 69,
+    "type": "terminology",
+    "detail": "原文「女友達」对照表固定译法为「女友」，译文作「女性朋友」",
+    "suggestion": "他口中的“女友”，指的自然是柊木和与野。",
+    "reason": "译文‘女性朋友’已符合术语表 note‘译作“女性朋友”以明确非恋爱关系’的指示，无需改为‘女友’。",
+    "evidence_refs": [
+      "ch3:text69:seg69",
+      "glossary:4e52e1abfdcd23b8"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch3-base0-candidate6",
+    "index": 83,
+    "type": "terminology",
+    "detail": "原文「女友達」对照表固定译法为「女友」，译文作「女性朋友」",
+    "suggestion": "还有那几位女友之外，你居然还有别的友人啊。”",
+    "reason": "译文‘女性朋友’已符合术语表 note‘译作“女性朋友”以明确非恋爱关系’的指示，无需改为‘女友’。",
+    "evidence_refs": [
+      "ch3:text83:seg83",
+      "glossary:4e52e1abfdcd23b8"
+    ],
+    "chapter": 3,
+    "review_round": 3
+  },
+  {
+    "candidate_id": "r3-ch9-base0-candidate0",
+    "index": 30,
+    "type": "terminology",
+    "detail": "对照表规定‘三年ぶり’固定译为‘整整三年后’，译文漏译了‘整整’",
+    "suggestion": "将‘三年后’改为‘整整三年后’",
+    "reason": "原文「三年ぶり」在此处作状语修饰动词，译为“三年后”语意通顺准确。术语表通常不对此类通用时间副词短语设定全局强制译法；且前文seg23译为“整整三年后”是因原文有「実に」修饰以强调时长，本段并无该修饰语，强行统一添加“整整”反而生硬累赘。故驳回。",
+    "evidence_refs": [
+      "ch9:text30:seg30",
+      "ch9:text23:seg23"
+    ],
+    "chapter": 9,
+    "review_round": 3
+  }
+]

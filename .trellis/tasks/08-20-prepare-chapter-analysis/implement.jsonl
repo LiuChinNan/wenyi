@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "分層契約:JSON state / sqlite3 僅術語庫 / LLM 契約"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 失敗回退契約:單章失敗不中斷管線"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary.db 寫入契約:seed_glossary / first_chapter"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "品質檢查:驗收對齊"}

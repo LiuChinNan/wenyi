@@ -1,0 +1,84 @@
+{
+  "chapter": 0,
+  "analyzer_id": "NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA",
+  "source_digest": "478604e82fa311432f586de03122f5176d050d34755f71409a2a4210c17297a1",
+  "segments": [
+    {
+      "index": 0,
+      "tok": [
+        "那",
+        "些年",
+        "，",
+        "属于",
+        "我",
+        "的",
+        "校园女神（改",
+        "写）",
+        "",
+        "",
+        ""
+      ],
+      "pos": [
+        "PUL",
+        "N",
+        "PU",
+        "N",
+        "PRO",
+        "N",
+        "NPR",
+        "NPR",
+        "PUL",
+        "N",
+        "PUR"
+      ],
+      "ner": [],
+      "sentences": [
+        "那些年，属于我的校园女神（改写）"
+      ]
+    },
+    {
+      "index": 1,
+      "tok": [
+        "one",
+        "three"
+      ],
+      "pos": [
+        "N",
+        "NPR"
+      ],
+      "ner": [],
+      "sentences": [
+        "onethree"
+      ]
+    }
+  ],
+  "lexical_evidence": {
+    "nouns": [
+      {
+        "surface": "些年",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "属于",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "校园女神（改",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "写）",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "one",
+        "occurrence_count": 1
+      },
+      {
+        "surface": "three",
+        "occurrence_count": 1
+      }
+    ],
+    "entities": []
+  }
+}

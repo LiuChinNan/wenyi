@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "check 对照 backend 分层契约"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "check 对照：style 键不设长度上限"}

@@ -6,11 +6,128 @@
 
 from __future__ import annotations
 
+import json
+import unicodedata
+from collections.abc import Iterator
 from typing import Any
 
-from ..glossary.store import TYPE_PERSON, GlossaryStore, GlossaryTerm
+from ..glossary.store import (
+    TYPE_PERSON,
+    GlossaryStore,
+    GlossaryTerm,
+    get_pair_rules,
+    source_matches_text,
+    validate_target_for_pair,
+)
+from ..llm.errors import EmptyContentError
 from . import prompts
 from .base import Agent
+
+# 逐章证据准入：LLM 产出昂贵，除 glossary SSOT 键外，不得因长度丢弃任何栏位。
+# 仅守三道闸：① source 字面命中章源文（防捏造实体）② 控制字符（防注入）
+# ③ schema 白名单（防越权栏位）。长度上限是 glossary store 的 SSOT 键约束
+# （store.py:_MAX_TERM_LEN），证据层不重复施加长度闸。
+
+# 逐章证据 schema 字段（非 schema 字段一律丢弃，防模型注入无关数据）。
+# 含主上自调的 sexual/illustrate_reference 巢状字段——须保留，勿删减。
+_CHARACTER_FIELDS = (
+    "source",
+    "target",
+    "reading",
+    "gender",
+    "note",
+    "human",
+    "age",
+    "sexual_excitation_cues",
+    "sexual_inhibition_cues",
+    "sexual_desire_and_arousal",
+    "illustrate_reference",
+)
+_TERM_FIELDS = ("source", "target", "reading", "type", "type_secondary", "note")
+
+# 逐章绝对风格键（本章实际风格观察，短值；与书级 style 主栏位同名）。
+# 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
+_STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric")
+
+# MAJOR VOTING 身份字段（投票结果权威）与 rich 字段（LLM 综合优先）。
+# 身份字段跨章冲突真实存在（与野 target/reading/gender、龍田川 gender），
+# 投票收敛后为权威；rich 字段（主上自调 sexual/illustrate_reference）由
+# LLM 高熵综合，投票结果仅兜底。
+_CHARACTER_IDENTITY_FIELDS = ("target", "reading", "gender")
+_CHARACTER_RICH_FIELDS = (
+    "human",
+    "age",
+    "note",
+    "sexual_excitation_cues",
+    "sexual_inhibition_cues",
+    "sexual_desire_and_arousal",
+    "illustrate_reference",
+)
+_TERM_IDENTITY_FIELDS = ("target", "reading", "type")
+
+# rich open-text 字段不参与 host MAJOR VOTING 计票（design.md 3.4）：
+# 由 LLM 结构化合成，host 只对离散身份字段投票。
+_RICH_FIELD_SET = frozenset(_CHARACTER_RICH_FIELDS)
+
+# 語域推導關鍵詞（08-26-glossary-write-gate）：由 tone/genre 推導可執行語域指令。
+_REGISTER_COLLOQUIAL = (
+    "口語", "輕鬆", "吐槽", "喜劇", "搞笑", "日常", "幽默", "輕小說",
+    "俗語", "白話", "口語", "輕鬆", "歡樂", "爆笑",
+)
+_REGISTER_FORMAL = (
+    "嚴肅", "文藝", "史詩", "古典", "書面", "文言", "莊重", "詩意",
+)
+
+
+def _derive_register_command(analysis: dict[str, Any]) -> str:
+    """由 tone/genre/register 推導一句可執行語域指令，供下游 prompt 直接消費。
+
+    命中口語類關鍵詞 → 優先台灣日常俗語、禁書面/文言腔；命中書面類 → 保持
+    文藝腔；皆未命中 → 空串（不加行，向後相容）。
+    """
+    text = " ".join(
+        str(analysis.get(k, "")) for k in ("tone", "genre", "register")
+    )
+    if not text.strip():
+        return ""
+    if any(k in text for k in _REGISTER_COLLOQUIAL):
+        return "語域指令：術語譯名與用詞優先台灣日常口語俗語，禁書面/文言腔"
+    if any(k in text for k in _REGISTER_FORMAL):
+        return "語域指令：術語譯名與用詞保持書面文藝腔，與全書語域一致"
+    return ""
+
+
+def _is_rich_leaf(leaf_key: str) -> bool:
+    """rich 字段（含嵌套叶）不参与 host 计票。"""
+    top = leaf_key.split(".")[0].split("[")[0]
+    return top in _RICH_FIELD_SET
+
+
+def _identity_conflicts(
+    source: str,
+    resolved: dict[str, str],
+    reasons: dict[str, str],
+    counts: dict[str, dict[str, int]],
+) -> list[dict[str, Any]]:
+    """为跨章冲突的身份字段生成 conflict 记录（R2，冲突落点 canonical.json）。
+
+    仅记录投票出现 ≥2 种值的身份字段（含嵌套叶键），含计票/裁决值/理由。
+    不写 glossary status、不影响翻译注入。
+    """
+    conflicts: list[dict[str, Any]] = []
+    for leaf_key, value_counts in counts.items():
+        if len(value_counts) < 2:
+            continue
+        conflicts.append(
+            {
+                "canonical": source,
+                "key": leaf_key,
+                "values": value_counts,
+                "resolved": resolved.get(leaf_key),
+                "reason": reasons.get(leaf_key, "自由裁决"),
+            }
+        )
+    return conflicts
 
 
 def _text(value: Any, default: str = "") -> str:
@@ -22,14 +139,364 @@ def _text(value: Any, default: str = "") -> str:
     return default
 
 
+def _has_control_char(text: str) -> bool:
+    """判断文本是否含控制字符（C0/C1），防模型输出写入不可见字符。"""
+    return any(unicodedata.category(ch) == "Cc" for ch in text)
+
+
+def _clean_field(value: Any) -> Any:
+    """把模型字段规整为文本；嵌套 dict/list 保留原样（sexual/illustrate_reference 巢状）；非标量标量回退空串。"""
+    if isinstance(value, dict):
+        return {k: _clean_field(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_clean_field(v) for v in value]
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    return ""
+
+
+def _rich_to_text(value: Any) -> str:
+    """把 rich 欄位值（字符串 或 結構化物件）轉為渲染用文本（向下兼容）。
+
+    - 字符串 → 原樣；
+    - 結構化物件（含 sub_attrs）→ 展開 sub_attrs 的「鍵: 值」；
+    - 舊巢狀 dict（如 illustrate_reference 的 {hair:..,body:..}）→ 同樣展開；
+    - 空/畸形 → 空串。
+    """
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        sub = value.get("sub_attrs")
+        items: dict[Any, Any] = sub if isinstance(sub, dict) and sub else (
+            value if "sub_attrs" not in value else {}
+        )
+        parts = [
+            f"{k}: {v}"
+            for k, v in items.items()
+            if v is not None and str(v).strip() and str(v).strip() != "不明"
+        ]
+        return "；".join(parts)
+    return _text(value)
+
+
+def _validate_rich_struct(raw: dict, base: Any) -> Any:
+    """校验 LLM 結構化 rich 記錄；畸形部分丟棄，全空回退 base。"""
+    sub = raw.get("sub_attrs")
+    sub_attrs = (
+        {k: _text(v) for k, v in sub.items() if isinstance(sub, dict) and _text(v)}
+        if isinstance(sub, dict)
+        else {}
+    )
+    conflicts: list[dict[str, Any]] = []
+    for c in raw.get("conflicts") or []:
+        if isinstance(c, dict) and c.get("dimension"):
+            cr = c.get("evidence_refs")
+            conflicts.append(
+                {
+                    "dimension": str(c.get("dimension")),
+                    "values": c.get("values") if isinstance(c.get("values"), dict) else {},
+                    "evidence_refs": list(cr) if isinstance(cr, list) else [],
+                }
+            )
+    rref = raw.get("evidence_refs")
+    evidence_refs = list(rref) if isinstance(rref, list) else []
+    if not sub_attrs and not conflicts and not evidence_refs:
+        return base if base is not None else raw
+    return {"sub_attrs": sub_attrs, "conflicts": conflicts, "evidence_refs": evidence_refs}
+
+
+def _parse_rich_field(raw: Any, base: Any) -> Any:
+    """規整 LLM 合成的 rich 欄位值（host 驗證/回退，design.md 3.1/3.2）。
+
+    返回：
+    - 合法結構化物件 {"sub_attrs":{str:str},"conflicts":[...],"evidence_refs":[...]}；
+    - 或原字符串（舊格式/遷移）；
+    - 畸形/空 → 回退 base（已知值），base 亦空則回退 raw。
+    """
+    if isinstance(raw, str):
+        s = raw.strip()
+        return s if s else (base if isinstance(base, str) else base)
+    if not isinstance(raw, dict):
+        return base if base is not None else raw
+    if "sub_attrs" in raw or "conflicts" in raw or "evidence_refs" in raw:
+        return _validate_rich_struct(raw, base)
+    # 舊巢狀 dict（如 illustrate_reference 的 {hair:..,body:..}）→ 包成 sub_attrs
+    sub = {k: _text(v) for k, v in raw.items() if _text(v)}
+    if sub:
+        return {"sub_attrs": sub, "conflicts": [], "evidence_refs": []}
+    return base if base is not None else raw
+
+
+def _valid_claim(source: str, fields: list[Any], source_text: str) -> bool:
+    """准入判定：source 须命中章源文；所有字符串字段无控制字符。
+
+    不对字段长度设限——LLM 产出昂贵，描述性栏位（note/age/sexual_*）本就该写长。
+    巢状 dict/list 字段（sexual_desire_and_arousal / illustrate_reference）递归校验
+    其字符串值的控制字符。长度上限由 glossary store 的 SSOT 键约束负责。
+    """
+    if not source or not source_matches_text(source, source_text):
+        return False
+    for field in fields:
+        if isinstance(field, str):
+            if _has_control_char(field):
+                return False
+        elif isinstance(field, dict):
+            if not _valid_claim_recursive(field):
+                return False
+        elif isinstance(field, list):
+            if not _valid_claim_recursive(field):
+                return False
+    return True
+
+
+def _valid_claim_recursive(value: Any) -> bool:
+    """递归校验巢状结构：字符串值无控制字符即可（不设长度上限）。"""
+    if isinstance(value, str):
+        return not _has_control_char(value)
+    if isinstance(value, dict):
+        return all(_valid_claim_recursive(v) for v in value.values())
+    if isinstance(value, list):
+        return all(_valid_claim_recursive(v) for v in value)
+    return True
+
+
+def drop_unknown(value: Any) -> Any:
+    """递归丢弃「不明」/空值（预滤波，纯函数，零 LLM）。
+
+    - 字符串为「不明」或空白 → None；
+    - 巢状 dict/list 递归过滤，空结果 → None；
+    - 数字/布尔等标量原样保留。
+    cheap 累積与 merge 输入共用此滤波，保证「不明」/空值不进入 rich 圣经。
+    """
+    if isinstance(value, str):
+        s = value.strip()
+        if not s or s == "不明":
+            return None
+        return s
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for k, v in value.items():
+            cv = drop_unknown(v)
+            if cv is not None:
+                cleaned[k] = cv
+        return cleaned if cleaned else None
+    if isinstance(value, list):
+        cleaned_list = [drop_unknown(v) for v in value]
+        cleaned_list = [v for v in cleaned_list if v is not None]
+        return cleaned_list if cleaned_list else None
+    if value is None:
+        return None
+    return value
+
+
+def _prefer_known(base: Any, override: Any) -> Any:
+    """merge 语义（递归）：override 有值（非「不明」/非空）取 override，否则取 base（若有值）。
+
+    保证「『不明』視為 absence，優先保留抽樣/任一章有值者」——LLM merge 輸出
+    把 rich 欄位填「不明」時，不覆寫抽樣或既有章節證據的有值者。
+    """
+    if isinstance(override, dict) or isinstance(base, dict):
+        b = base if isinstance(base, dict) else {}
+        o = override if isinstance(override, dict) else {}
+        result: dict[str, Any] = {}
+        for k in set(b) | set(o):
+            r = _prefer_known(b.get(k), o.get(k))
+            if r is not None:
+                result[k] = r
+        return result if result else None
+    ov = drop_unknown(override)
+    if ov is not None:
+        return ov
+    return drop_unknown(base)
+
+
+def _iter_leaf_values(key: str, value: Any) -> Iterator[tuple[str, Any]]:
+    """把字段展开为 (leaf_key, leaf_value) 对；嵌套 dict 逐叶键，list 逐元素。
+
+    用于 MAJOR VOTING 的嵌套字段逐叶键计票（illustrate_reference 12 键 /
+    sexual_desire_and_arousal 5 键）。leaf_key 以 ``parent.child`` 平铺。
+    """
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _iter_leaf_values(f"{key}.{k}", v)
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from _iter_leaf_values(f"{key}[{i}]", v)
+    else:
+        yield key, value
+
+
+def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
+    """per-key-per-value 计票（纯函数，零 LLM）：{leaf_key: {value: count}}。
+
+    「不明」/空值视为 absence 不计票；嵌套 dict/list 逐叶键（见
+    ``_iter_leaf_values``）。供 MAJOR VOTING 裁决链与 prompt 渲染使用。
+    """
+    counts: dict[str, dict[str, int]] = {}
+    for e in entries:
+        if not isinstance(e, dict):
+            continue
+        for k, v in e.items():
+            if v is None:
+                continue
+            for leaf_key, leaf_value in _iter_leaf_values(k, v):
+                if _is_rich_leaf(leaf_key):
+                    continue
+                sv = str(leaf_value).strip()
+                if not sv or sv == "不明":
+                    continue
+                bucket = counts.setdefault(leaf_key, {})
+                bucket[sv] = bucket.get(sv, 0) + 1
+    return counts
+
+
+def _resolve_votes(
+    base: dict, chapter_evidence: list[dict]
+) -> tuple[dict[str, str], list[str], dict[str, str]]:
+    """MAJOR VOTING 裁决链（纯函数，零 LLM）。
+
+    逐 leaf key 逐值计票（``_count_votes``），裁决链：
+    1. 多数（plurality，唯一最高票）→ 直接赢；
+    2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）；
+    3. 抽样无值 → unresolved（交 LLM 自由裁决 + 记 conflict）；长度≠信息量，
+       不伪装「信息量最大」伪确定结论。
+
+    返回 ``(resolved, unresolved, reasons)``：
+    - ``resolved``：{leaf_key: 裁决值}（平铺）；
+    - ``unresolved``：交 LLM 的 leaf key 清单；
+    - ``reasons``：{leaf_key: "多数"|"抽样"}。
+    """
+    entries = [e for e in chapter_evidence if isinstance(e, dict)]
+    counts = _count_votes(entries)
+    resolved: dict[str, str] = {}
+    unresolved: list[str] = []
+    reasons: dict[str, str] = {}
+    for leaf_key, value_counts in counts.items():
+        ranked = sorted(value_counts.items(), key=lambda kv: (-kv[1], kv[0]))
+        top_count = ranked[0][1]
+        winners = [v for v, c in ranked if c == top_count]
+        if len(winners) == 1:
+            resolved[leaf_key] = winners[0]
+            reasons[leaf_key] = "多数"
+            continue
+        # 抽样 tie-break：抽样有值（非「不明」/非空）即权威。
+        sampling_val = _leaf_value(base, leaf_key)
+        if sampling_val is not None:
+            sv = str(sampling_val).strip()
+            if sv and sv != "不明":
+                resolved[leaf_key] = sv
+                reasons[leaf_key] = "抽样"
+                continue
+        # 平票且抽样无值 → 交 LLM 自由裁决（unresolved）；
+        # 长度≠信息量，不伪装「信息量最大」伪确定结论。
+        unresolved.append(leaf_key)
+    return resolved, unresolved, reasons
+
+
+def _leaf_value(entry: dict, leaf_key: str) -> Any:
+    """按平铺 leaf key（``parent.child`` / ``parent[i]``）取 entry 内的值。"""
+    node: Any = entry
+    for part in leaf_key.split("."):
+        if isinstance(node, dict):
+            node = node.get(part)
+        else:
+            return None
+    return node
+
+
+def _reconstruct_nested(flat: dict[str, str]) -> dict[str, Any]:
+    """把平铺 leaf key（``illustrate_reference.hair``）重建为巢状 dict。
+
+    供 vote_merge 把确定性投票结果还原为 schema 字段形状（含嵌套 dict）。
+    """
+    result: dict[str, Any] = {}
+    for key, value in flat.items():
+        parts = key.split(".")
+        node = result
+        for part in parts[:-1]:
+            node = node.setdefault(part, {})
+        node[parts[-1]] = value
+    return result
+
+
+def normalize_chapter_evidence(
+    source_text: str, raw: Any, pair: str = "ja->zh-TW"
+) -> dict[str, Any]:
+    """逐章证据准入闸（纯函数，零 LLM）：清洗并校验模型输出的章节证据。
+
+    丢弃（不崩溃、不静默截断、绝不写入无效数据）：
+    - ``source`` 未出现在章源文的角色/术语（模型捏造实体）；
+    - 任一字符串字段含控制字符（Cc，防注入）；
+    - 非 schema 字段（防模型注入无关数据）。
+
+    不对栏位长度设限：LLM 产出昂贵，描述性栏位（note/age/sexual_*/style_note）
+    允许写长；长度约束仅 glossary store 的 SSOT 键（source/target）负责。
+
+    仅保留 ``characters`` / ``terms`` / ``style_note`` 三个 schema 字段
+    （外加 6 个绝对风格键 tone/narration/pacing/register/dialogue_style/rhetoric，
+    短值，见 ``_STYLE_KEYS``）。
+    """
+    if not isinstance(raw, dict):
+        return {}
+    source_text = source_text or ""
+    characters: list[dict[str, str]] = []
+    raw_characters = raw.get("characters")
+    for item in raw_characters if isinstance(raw_characters, list) else []:
+        if not isinstance(item, dict):
+            continue
+        cleaned = {k: _clean_field(item.get(k)) for k in _CHARACTER_FIELDS}
+        if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
+            continue
+        characters.append(cleaned)
+    terms: list[dict[str, str]] = []
+    raw_terms = raw.get("terms")
+    for item in raw_terms if isinstance(raw_terms, list) else []:
+        if not isinstance(item, dict):
+            continue
+        cleaned = {k: _clean_field(item.get(k)) for k in _TERM_FIELDS}
+        if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
+            continue
+        # target 语言对不变量校验（08-26-term-write-boundary-sanitize v2）：
+        # 违规直接拒收该条，绝不启发式改写。空 target 合法（source_only）。
+        target = cleaned.get("target", "")
+        if target:
+            reason = validate_target_for_pair(
+                target, get_pair_rules(pair)
+            )
+            if reason is not None:
+                continue
+        terms.append(cleaned)
+    style_note = _clean_field(raw.get("style_note"))
+    if _has_control_char(style_note):
+        style_note = ""
+    out: dict[str, Any] = {"characters": characters, "terms": terms}
+    if style_note:
+        out["style_note"] = style_note
+    # 6 个绝对风格键（短值）：走 _clean_field + 控制字符清空；**始终落盘**（空串
+    # 也保留键），供幂等标记「含 6 键」判定与投票输入对齐。
+    for key in _STYLE_KEYS:
+        value = _clean_field(raw.get(key))
+        if _has_control_char(value):
+            value = ""
+        out[key] = value
+    return out
+
+
 class Analyzer(Agent):
     def analyze(self, sample_text: str) -> dict[str, Any]:
         """分析样本文本，并返回经过类型清洗的风格、角色和术语信息。"""
         system = prompts.render("analyzer_system", src=self.src, tgt=self.tgt)
+        # F2：样章含内联 <X-NER> 标注时，附加内联标注理解规则。
+        if "<X-NER" in sample_text:
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render("analyzer_user", src=self.src, tgt=self.tgt, sample=sample_text)
         # 不传 default：分析失败照常抛出，由调用方决定（prepare 阶段失败应显式暴露）
-        data = self._ask_json(system, user, tier="strong")
-        if not isinstance(data, dict):
+        data = self._ask_json(system, user, tier="cheap")
+        if not isinstance(data, dict) or not data:
             data = {}
         for key in (
             "genre",
@@ -46,15 +513,31 @@ class Analyzer(Agent):
         data["terms"] = self.dict_items(data.get("terms"))
         return data
 
-    def seed_glossary(self, store: GlossaryStore, analysis: dict[str, Any]) -> int:
-        """把分析得到的角色/术语种入术语库，返回写入条目数。"""
+    def seed_glossary(
+        self,
+        store: GlossaryStore,
+        analysis: dict[str, Any],
+        *,
+        final: bool = False,
+    ) -> int:
+        """把分析得到的角色/术语种入术语库，返回写入条目数。
+
+        ``final=False``（抽样热身，PROVISIONAL）：写 ``status="provisional"``
+        占位（待书级汇总覆写），``first_chapter`` 硬编码 0（历史行为）。
+        ``final=True``（书级汇总，FINAL）：逐条读 entry 自带的
+        ``first_chapter``，经 ``upsert_term(replace_provisional=True)`` 覆写
+        抽样热身占位（target/first_chapter 全量替换、状态转 ``ok``），但
+        绝不覆写人工/已核准（status=ok/conflict）的既有条目——target 不同
+        则记冲突（sacrosanct）。
+        """
         count = 0
         for ch in self.dict_items(analysis.get("characters")):
             source = _text(ch.get("source"))
             target = _text(ch.get("target"))
             if not source or not target:
                 continue
-            store.upsert_term(
+            fc = int(ch.get("first_chapter", 0)) if final else 0
+            _res = store.upsert_term(
                 GlossaryTerm(
                     source=source,
                     target=target,
@@ -62,35 +545,438 @@ class Analyzer(Agent):
                     type=TYPE_PERSON,
                     gender=_text(ch.get("gender")),
                     note=_text(ch.get("note")),
-                    first_chapter=0,
+                    first_chapter=fc,
+                    status="ok" if final else "provisional",
+                    provenance="auto",
                 ),
-                chapter=0,
+                chapter=fc,
+                replace_provisional=final,
             )
-            count += 1
+            if _res != "rejected":
+                count += 1
         for tm in self.dict_items(analysis.get("terms")):
             source = _text(tm.get("source"))
             target = _text(tm.get("target"))
             if not source or not target:
                 continue
-            store.upsert_term(
+            fc = int(tm.get("first_chapter", 0)) if final else 0
+            # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
+            # type 歸一化由 upsert_term SSOT 統一處理（_normalize_term_type）。type_secondary 直接讀。
+            _type_val = _text(tm.get("type_primary")) or _text(tm.get("type")) or "TERM"
+            _res = store.upsert_term(
                 GlossaryTerm(
                     source=source,
                     target=target,
                     reading=_text(tm.get("reading")),
-                    type=_text(tm.get("type"), "术语"),
+                    type=_type_val,
+                    type_secondary=_text(tm.get("type_secondary")),
                     note=_text(tm.get("note")),
-                    first_chapter=0,
+                    first_chapter=fc,
+                    status="ok" if final else "provisional",
+                    provenance="auto",
                 ),
-                chapter=0,
+                chapter=fc,
+                replace_provisional=final,
             )
-            count += 1
+            if _res != "rejected":
+                count += 1
         return count
+
+    def analyze_chapter(
+        self,
+        source_text: str,
+        book_brief: str,
+        known_context: str = "",
+    ) -> dict[str, Any]:
+        """逐章分析（cheap tier）：该章角色/术语/风格偏差。失败回退 {}。
+
+        EmptyContentError（thinking 燒盡預算不吐答案）→ 對半窗口（8000→4000）
+        重投一次；二次仍敗回退 {}。其他異常直接回退 {}（遙測留痕）。
+
+        ``known_context`` 为前序章节累积的 merged {character/term} 知识（纯
+        Python derive，丢「不明」/空值），供本章分析参考（全回馈，Q1=A）。
+
+        返回结果经 ``normalize_chapter_evidence`` 准入闸清洗（纯函数）：捏造
+        source / 控制字符 / 超长 / 非 schema 字段一律丢弃，绝不写入无效数据。
+        """
+        if not source_text.strip():
+            return {}
+        system = prompts.render("analyzer_chapter_system", src=self.src, tgt=self.tgt)
+        # F2：章源文含内联 <X-NER> 标注时，附加内联标注理解规则。
+        if "<X-NER" in source_text:
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        user = prompts.render(
+            "analyzer_chapter_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（无）",
+            known_context=known_context or "（无）",
+            source=source_text[:8000],
+        )
+        try:
+            data = self._ask_json(system, user, tier="cheap")
+        except EmptyContentError:
+            # 燒盡 = thinking 燒盡輸出預算不吐答案（events 實證：temp 0.3 燒 12/15 章、
+            # 0.5 仍燒 9/15，reasoning 8k-48k tok）。對半窗口重投一次（polisher 同款
+            # 恢復語義：減輸入減思考）；二次仍敗由 default={} 回退（遙測留痕）。
+            self._emit_event(
+                "analyzer_empty_retry",
+                reason="empty_content",
+                original_window=8000,
+                retry_window=4000,
+            )
+            user_half = prompts.render(
+                "analyzer_chapter_user",
+                src=self.src,
+                tgt=self.tgt,
+                book_brief=book_brief or "（无）",
+                known_context=known_context or "（无）",
+                source=source_text[:4000],
+            )
+            data = self._ask_json(system, user_half, tier="cheap", default={})
+        except Exception as error:
+            self._log_fallback(error, "cheap")
+            return {}
+        return normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+
+    def merge_character_bible(
+        self,
+        source: str,
+        sampling_entry: dict[str, Any],
+        chapter_evidence: list[dict[str, Any]],
+        book_brief: str = "",
+    ) -> dict[str, Any]:
+        """逐角色 strong LLM 高熵归并：以抽样圣经 entry 为基底，融合该角色全部
+        章节证据，输出 merged rich entry。
+
+        - 无章节证据 → 直接返回抽样 entry（零 LLM）。
+        - LLM 失败 / 非对象 / 无有效输出 → 回退抽样 entry（不中断管线，
+          error-handling.md Agent 契约）。
+        - source 身份绑定：模型不得换掉 source（与 glossary 身份守卫生一致）。
+        - 输出经 ``_prefer_known`` 融合：LLM 把 rich 欄位填「不明」/空值时不覆写
+          抽樣/既有章節證據的有值者。
+        """
+        base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+        if not chapter_evidence:
+            return base
+        system = prompts.render("merge_character_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "merge_character_user",
+            src=self.src,
+            tgt=self.tgt,
+            source=source,
+            sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
+            chapter_evidence=json.dumps(chapter_evidence, ensure_ascii=False, indent=2),
+            book_brief=book_brief or "（无）",
+        )
+        data = self._ask_json(system, user, tier="cheap", default=None)
+        if not isinstance(data, dict) or not data:
+            return base
+        merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
+        # 身份绑定：source 以期望值为准（模型不得换掉 source）。
+        merged["source"] = source
+        # LLM 可能漏掉实际章证据中的 rich 字段；先以抽样为优先基底补全这些
+        # 已知值，再让 LLM 的非空输出覆盖。这样「不明」或遗漏都不会抹掉证据。
+        evidence_base = dict(base)
+        for evidence in chapter_evidence:
+            if not isinstance(evidence, dict):
+                continue
+            for key in _CHARACTER_FIELDS:
+                evidence_base[key] = _prefer_known(evidence.get(key), evidence_base.get(key))
+        evidence_base["source"] = source
+        # 融合：override（LLM 输出）有值者优先，否则保留抽样或章节证据的有值者。
+        result: dict[str, Any] = {}
+        for k in _CHARACTER_FIELDS:
+            r = _prefer_known(evidence_base.get(k), merged.get(k))
+            if r is not None:
+                result[k] = r
+        return result if result else base
+
+    def canonicalize_sources(
+        self,
+        sampling_chars: dict[str, dict],
+        sampling_terms: dict[str, dict],
+        char_sources: list[str],
+        term_sources: list[str],
+        glossary_aliases: dict[str, list[str]],
+        existing: dict,
+        book_brief: str = "",
+        drop_speech_marks: bool = False,
+    ) -> dict | None:
+        """LLM canonical 归一提案（strong tier，R1）。
+
+        输入三源：抽样 bible（sampling_chars/terms）+ staging raw source 清单
+        （char_sources/term_sources）+ glossary 既有 aliases。输出提案
+        ``{"characters": {C: {"aliases": [...]}}, "terms": {...}}``（aliases
+        不含 canonical 自身）。失败回退 None（调用方标 retryable，不写
+        accepted，重跑收敛）。
+
+        ``drop_speech_marks=True``（R6）：口癖/敬語不得独立成 canonical 主条目，
+        仅可作人名 alias（prompt 规则注入）。
+        """
+        speech_marks_rule = (
+            "6. 【口癖/敬語限制（drop_speech_marks）】代名詞（俺/僕/私/君/お前 等）"
+            "與敬語後綴（さん/くん/ちゃん/君/様/殿/先生，含 人名+敬語 如 波多江くん）"
+            "不得作為 canonical 主條目；僅可在與明確人名同章共現且有語境證據時"
+            "作為該人名 alias，無法確定歸屬則保持獨立（不建、不併）。\n"
+            if drop_speech_marks
+            else ""
+        )
+        system = prompts.render(
+            "canonicalize_system",
+            src=self.src,
+            tgt=self.tgt,
+            speech_marks_rule=speech_marks_rule,
+        )
+        user = prompts.render(
+            "canonicalize_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（无）",
+            char_sources="\n".join(f"- {s}" for s in sorted(char_sources)) or "（无）",
+            term_sources="\n".join(f"- {s}" for s in sorted(term_sources)) or "（无）",
+            existing=json.dumps(existing, ensure_ascii=False, indent=2) if existing else "（无）",
+            glossary_aliases=(
+                json.dumps(glossary_aliases, ensure_ascii=False, indent=2)
+                if glossary_aliases
+                else "（无）"
+            ),
+            sampling=(
+                json.dumps(
+                    {"characters": sampling_chars, "terms": sampling_terms},
+                    ensure_ascii=False,
+                    indent=2,
+                )
+                if sampling_chars or sampling_terms
+                else "（无）"
+            ),
+        )
+        data = self._ask_json(system, user, tier="cheap", default=None)
+        if not isinstance(data, dict) or not data:
+            return None
+        proposal: dict[str, Any] = {"characters": {}, "terms": {}}
+        for field in ("characters", "terms"):
+            raw = data.get(field)
+            if not isinstance(raw, dict):
+                continue
+            for canon, entry in raw.items():
+                if not isinstance(entry, dict):
+                    continue
+                aliases = [
+                    str(a).strip()
+                    for a in entry.get("aliases", [])
+                    if isinstance(a, str) and str(a).strip()
+                ]
+                proposal[field][str(canon)] = {"aliases": aliases}
+        return proposal
+
+    def vote_merge_character(
+        self,
+        source: str,
+        sampling_entry: dict[str, Any],
+        chapter_evidence: list[dict[str, Any]],
+        aliases: list[str],
+        book_brief: str = "",
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """逐角色 MAJOR VOTING 归并（strong tier，逐角色 1 次，R2）。
+
+        内部用 ``_resolve_votes`` 做确定性计票（多数 → 抽样 tie-break →
+        自由裁决），LLM 综合 rich 字段 + 自由裁决 unresolved key。返回
+        ``(merged_entry, conflicts)``；merged entry 含 ``aliases`` 字段。
+        失败回退抽样 entry + 确定性投票结果（零中断，error-handling.md
+        Agent 契约）。
+        """
+        base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+        if not chapter_evidence:
+            return base, []
+        resolved, unresolved, reasons = _resolve_votes(base, chapter_evidence)
+        system = prompts.render("vote_merge_character_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_merge_character_user",
+            src=self.src,
+            tgt=self.tgt,
+            source=source,
+            aliases="、".join(aliases) if aliases else "（无）",
+            sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
+            chapter_evidence=json.dumps(chapter_evidence, ensure_ascii=False, indent=2),
+            vote_counts=json.dumps(_count_votes(chapter_evidence), ensure_ascii=False, indent=2),
+            resolved=json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else "（无）",
+            unresolved="、".join(unresolved) if unresolved else "（无）",
+            book_brief=book_brief or "（无）",
+        )
+        data = self._ask_json(system, user, tier="cheap", default=None)
+        resolved_nested = _reconstruct_nested(resolved)
+        conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
+        if not isinstance(data, dict) or not data:
+            # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
+            merged = dict(base)
+            merged.update({k: v for k, v in resolved_nested.items() if v is not None})
+            merged["source"] = source
+            merged["aliases"] = list(aliases)
+            return merged, conflicts
+        merged = {
+            k: _clean_field(data.get(k))
+            for k in _CHARACTER_FIELDS
+            if k not in _RICH_FIELD_SET
+        }
+        merged["source"] = source
+        merged["aliases"] = list(aliases)
+        # 身份字段：投票结果权威（LLM 自由裁决的 key 除外，LLM 值即裁决）。
+        for k in _CHARACTER_IDENTITY_FIELDS:
+            rv = resolved_nested.get(k)
+            if rv is not None and k not in unresolved:
+                merged[k] = _prefer_known(merged.get(k), rv)
+        # rich 字段：LLM 結構化合成（host 驗證/回退，design.md 3.1/3.2）；
+        # 畸形/空 → 回退 base（抽樣值），保證已知值不丟失。
+        for k in _CHARACTER_RICH_FIELDS:
+            merged[k] = _parse_rich_field(data.get(k), base.get(k))
+        # 兜底：LLM 漏掉的字段用抽样/证据有值者。
+        evidence_base = dict(base)
+        for evidence in chapter_evidence:
+            if not isinstance(evidence, dict):
+                continue
+            for key in _CHARACTER_FIELDS:
+                evidence_base[key] = _prefer_known(evidence.get(key), evidence_base.get(key))
+        evidence_base["source"] = source
+        for k in _CHARACTER_FIELDS:
+            if k in ("source", "aliases"):
+                continue
+            if merged.get(k) in (None, "", "不明"):
+                merged[k] = _prefer_known(evidence_base.get(k), merged.get(k))
+        return merged, conflicts
+
+    def vote_merge_term(
+        self,
+        source: str,
+        sampling_entry: dict[str, Any],
+        term_evidence: list[dict[str, Any]],
+        aliases: list[str],
+        book_brief: str = "",
+    ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+        """多章术语 MAJOR VOTING 归并（strong tier，R4）。
+
+        同 ``vote_merge_character`` 机制（source/target/reading/type/note）。
+        返回 ``(merged, conflicts)``；merged 含 ``aliases`` 字段。失败回退
+        抽样 entry（零中断）。
+        """
+        base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+        if not term_evidence:
+            return base, []
+        resolved, unresolved, reasons = _resolve_votes(base, term_evidence)
+        system = prompts.render("vote_merge_term_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_merge_term_user",
+            src=self.src,
+            tgt=self.tgt,
+            source=source,
+            aliases="、".join(aliases) if aliases else "（无）",
+            sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
+            chapter_evidence=json.dumps(term_evidence, ensure_ascii=False, indent=2),
+            vote_counts=json.dumps(_count_votes(term_evidence), ensure_ascii=False, indent=2),
+            resolved=json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else "（无）",
+            unresolved="、".join(unresolved) if unresolved else "（无）",
+            book_brief=book_brief or "（无）",
+        )
+        data = self._ask_json(system, user, tier="cheap", default=None)
+        resolved_nested = _reconstruct_nested(resolved)
+        conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
+        if not isinstance(data, dict) or not data:
+            merged = dict(base)
+            merged.update({k: v for k, v in resolved_nested.items() if v is not None})
+            merged["source"] = source
+            merged["aliases"] = list(aliases)
+            return merged, conflicts
+        merged = {k: _clean_field(data.get(k)) for k in _TERM_FIELDS}
+        merged["source"] = source
+        merged["aliases"] = list(aliases)
+        for k in _TERM_IDENTITY_FIELDS:
+            rv = resolved_nested.get(k)
+            if rv is not None and k not in unresolved:
+                merged[k] = _prefer_known(merged.get(k), rv)
+        note_rv = resolved_nested.get("note")
+        if note_rv is not None:
+            merged["note"] = _prefer_known(note_rv, merged.get("note"))
+        return merged, conflicts
+
+    def vote_merge_style(
+        self,
+        chapter_values: dict[str, list[str]],
+        sampling: dict[str, Any],
+        book_brief: str = "",
+    ) -> dict[str, Any]:
+        """书级风格 MAJOR VOTING 归并（strong tier，终局 1 次）。
+
+        以逐章 6 绝对风格键（每章每键值）为证据、抽样 6 键为 tie-break 权威，
+        产出书级 6 风格键 + style_guide（string 3-6 条）+ style_conflicts
+        （固定 schema 列表）。失败/无证据回退抽样（零中断）。
+        """
+        # 无逐章证据 → 直接回退抽样（零 LLM 调用）。
+        if not chapter_values:
+            return {
+                **{k: _clean_field(sampling.get(k, "")) for k in _STYLE_KEYS},
+                "style_guide": "",
+                "style_conflicts": [],
+            }
+        system = prompts.render("vote_style_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_style_user",
+            src=self.src,
+            tgt=self.tgt,
+            sampling=json.dumps(sampling, ensure_ascii=False, indent=2) if sampling else "（无）",
+            book_brief=book_brief or "（无）",
+            chapter_values=json.dumps(chapter_values, ensure_ascii=False, indent=2),
+        )
+        data = self._ask_json(system, user, tier="cheap", default=None)
+        # 失败（异常/非 dict）→ 回退抽样 6 键 + 空 style_guide / conflicts（零中断）。
+        if not isinstance(data, dict) or not data:
+            return {
+                **{k: _clean_field(sampling.get(k, "")) for k in _STYLE_KEYS},
+                "style_guide": "",
+                "style_conflicts": [],
+            }
+        result = {k: _clean_field(data.get(k, "")) for k in _STYLE_KEYS}
+        result["style_guide"] = _clean_field(data.get("style_guide", ""))
+        conflicts = data.get("conflicts")
+        result["style_conflicts"] = conflicts if isinstance(conflicts, list) else []
+        return result
+
+    def rich_bible_brief(self, analysis: dict[str, Any]) -> str:
+        """把 merged rich 角色圣经渲染成给译者的 side-info（age/sexual cues/illustrate_reference/note）。
+
+        仅当 analysis 含 rich 角色时返回非空串；每个角色一段，含完整 rich 字段
+        （「不明」/空值跳过）。供翻译 prompt 注入，作为角色一致性 side-info。
+        """
+        chars = self.dict_items(analysis.get("characters"))
+        if not chars:
+            return ""
+        lines = ["【角色圣经（rich）】"]
+        for c in chars:
+            name = c.get("target") or c.get("source") or ""
+            lines.append(f"- {name}({c.get('source', '')})")
+            for key, tag in (
+                ("gender", "性别"),
+                ("human", "种族"),
+                ("age", "年龄"),
+                ("note", "性格/语气"),
+                ("sexual_excitation_cues", "性唤起线索"),
+                ("sexual_inhibition_cues", "性抑制线索"),
+                ("sexual_desire_and_arousal", "性欲与唤起"),
+                ("illustrate_reference", "插画参考"),
+            ):
+                val = c.get(key)
+                text = _rich_to_text(val)
+                if text:
+                    lines.append(f"  {tag}: {text}")
+        return "\n".join(lines)
 
     def style_brief(self, analysis: dict[str, Any]) -> str:
         """把分析结果浓缩成给译者注入的风格/角色简报。"""
         lines = []
         if analysis.get("genre"):
             lines.append(f"体裁：{analysis['genre']}")
+        # 内容分级（旧 analysis.json 缺字段时自动跳过，向后兼容）
+        if analysis.get("content_rating"):
+            lines.append(f"內容分級：{analysis['content_rating']}")
         if analysis.get("tone"):
             lines.append(f"语气文体：{analysis['tone']}")
         if analysis.get("style_guide"):
@@ -105,6 +991,12 @@ class Analyzer(Agent):
         ):
             if analysis.get(key):
                 lines.append(f"{tag}：{analysis[key]}")
+        # 派生語域指令（08-26-glossary-write-gate）：由 tone/genre 推導一句可執行
+        # 指令，供下游 translator/extractor prompt 直接消費；無法推導則不加行
+        # （向後相容）。
+        register_cmd = _derive_register_command(analysis)
+        if register_cmd:
+            lines.append(register_cmd)
         chars = self.dict_items(analysis.get("characters"))
         if chars:
             lines.append("角色：")

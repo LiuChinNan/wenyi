@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "NER/glossary 管线契约：A2 拆分、manual dict、csv、apply-nlp 流程"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary db 生产管线规范（extractor/store/消费）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "错误处理约定（warn 语义、退化行为）"}
+{"file": ".trellis/tasks/08-18-csv-glossary-ner/research/csv-to-glossary-pipeline.md", "reason": "机制 B 决策依据：csv 直接实体源、staleness trap、scope 设计"}
+{"file": ".trellis/tasks/08-18-csv-glossary-ner/research/prompt-cache-ner-placement.md", "reason": "NER 放 user prompt 依据 + 现行 prompt 架构地图"}

@@ -9,8 +9,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from trans_novel.errors import error_record
+
 from ..llm.json_parser import parse_json_result
-from . import prompts
+from . import langprofile, prompts
 from .base import Agent
 
 
@@ -22,12 +24,26 @@ class ReviewOutputError(ValueError):
         self.reason = reason
 
 
+#: 审校问题类型唯一共用常數（reviewer / review_loop / 提示詞協議共同遵守）。
+ISSUE_TYPES = frozenset({"missing", "added", "mistranslation", "terminology", "pronoun"})
+
+
 @dataclass(frozen=True)
 class ReviewResult:
     """一次审校调用的结构化结果，以及是否经过本地 JSON 修复。"""
 
     issues: list[dict[str, Any]]
     repaired: bool = False
+
+
+def _backtrans_compare_system(src: str) -> str:
+    """生成回译语义比对所需的系统提示词。"""
+    lbl = langprofile.label(src)
+    return (
+        f"你是翻译保真度核查员。给定原文（{lbl}）与由译文回译得到的{lbl}，"
+        "判断两者语义是否一致。只报实质性偏离（信息缺失、含义改变），忽略措辞差异。"
+        '仅输出 JSON：{"issues":[{"index":整数,"detail":"偏离描述"}]}，无偏离则 {"issues":[]}。'
+    )
 
 
 class Reviewer(Agent):
@@ -66,19 +82,13 @@ class Reviewer(Agent):
         try:
             text = self.client.complete(
                 messages,
-                tier="cheap",
+                tier="cheap",  # 语义比对属判断类任务（G2），落 cheap 档
                 json_mode=True,
                 stage=type(self).__name__,
             )
         except Exception as error:
             if trace:
-                trace(
-                    "error",
-                    {
-                        "error_type": type(error).__name__,
-                        "error": str(error),
-                    },
-                )
+                trace("error", error_record(error))
             raise
         if trace:
             trace("response", {"raw_response": text})
@@ -125,13 +135,6 @@ class Reviewer(Agent):
         segment_count: int,
     ) -> list[dict[str, Any]]:
         """规范并验证所有候选，防止坏字段被静默当成“无问题”。"""
-        allowed_types = {
-            "missing",
-            "added",
-            "mistranslation",
-            "terminology",
-            "pronoun",
-        }
         for item in issues:
             index = item.get("index")
             if isinstance(index, str):
@@ -145,7 +148,7 @@ class Reviewer(Agent):
                 or not 0 <= index < segment_count
             ):
                 raise ReviewOutputError("invalid_issue_index")
-            if item.get("type") not in allowed_types:
+            if item.get("type") not in ISSUE_TYPES:
                 raise ReviewOutputError("invalid_issue_type")
             for field in ("detail", "suggestion"):
                 value = item.get(field)
@@ -160,3 +163,55 @@ class Reviewer(Agent):
             }
             for item in issues
         ]
+
+
+class BackTranslator(Agent):
+    """回译抽检（廉价档）。两步：译文→源语言，再与原文比对。"""
+
+    def backtranslate(self, targets: list[str]) -> list[str]:
+        """把目标语言段落批量回译成源语言；失败时返回空列表。"""
+        if not targets:
+            return []
+        system = prompts.render("backtranslate_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "backtranslate_user",
+            src=self.src,
+            tgt=self.tgt,
+            n=len(targets),
+            numbered_target=prompts.numbered(targets),
+        )
+        items = self._ask_json(
+            system,
+            user,
+            tier="fast",  # 机械回译免思考；语义比对(check)仍走 cheap
+            key="backtranslations",
+            default=[],
+        )
+        return [str(x) for x in items] if isinstance(items, list) else []
+
+    def check(self, sources: list[str], targets: list[str]) -> list[dict[str, Any]]:
+        """对给定（已抽样的）段做回译并比对，返回偏离问题。index 为传入列表内的下标。"""
+        back = self.backtranslate(targets)
+        if len(back) != len(sources):
+            return []  # 回译对齐失败则跳过，不阻塞
+        pairs = "\n".join(
+            f"[{i}] 原文：{s}\n    回译：{b}" for i, (s, b) in enumerate(zip(sources, back))
+        )
+        return self.dict_items(
+            self._ask_json(
+                _backtrans_compare_system(self.src),
+                pairs,
+                tier="cheap",
+                key="issues",
+                default=[],
+            )
+        )
+
+
+__all__ = [
+    "ISSUE_TYPES",
+    "BackTranslator",
+    "ReviewOutputError",
+    "ReviewResult",
+    "Reviewer",
+]

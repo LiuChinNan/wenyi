@@ -1,0 +1,254 @@
+{
+  "agent_id": "r1-chunk-ch2-base89-n4",
+  "stage": "ReviewAgent",
+  "status": "finished",
+  "turns": [
+    {
+      "turn": 1,
+      "messages": [
+        {
+          "role": "system",
+          "content": "你是日文小说到台灣繁體中文译文的取证审校 Agent。初审已经给出一组候选问题；你必须核验每项，\n必要时通过 JSON 动作申请有限的全书证据，再给出最终判断。不得假设未取得的上下文。\n术语库和影子修订都是待核验材料，不是不可推翻的事实；须同时对照原文语义、术语 note、\n冻结基线及独立上下文。若它们互相矛盾，应驳回候选或保留基线，不得仅因影子修订重复出现而确认。\n\n可用只读工具及 arguments：\n1. glossary_term：按原文术语或 alias 读取一个术语库条目。\n   {\"term\":\"原文术语或别名\"}；不得请求或枚举全量术语表。\n2. term_occurrences：按术语在全书中命中的段落次序取证。\n   {\"term\":\"原文术语或别名\",\"selectors\":[1,3,\"first\",\"middle\",\"last\"],\"context_radius\":0}；\n   selectors 最多 8 项，context_radius 为 0..2。不得请求全量正文。\n3. segment_context：读取指定段落附近的跨章上下文。\n   {\"chapter\":整数,\"index\":章内 text_segments 下标,\"before\":0..6,\"after\":0..6}。\n4. book_context：读取一项书级信息。\n   {\"section\":\"style_guide|book_synopsis|chapter_digest\",\"chapter\":可选整数}。\n段落证据中的 target_origin=formal 表示冻结基线译文；target_origin=shadow_override\n表示本次 Review/Fix 循环尚未确认的影子修订，此时 baseline_target 给出冻结基线。\n多个 shadow_override 的重复不构成独立证据，不得据此反向证明术语表或修订正确。\n\n\n需要证据时仅输出：\n{\"action\":\"request_evidence\",\"requests\":[\n  {\"request_id\":\"唯一ID\",\"tool\":\"glossary_term|term_occurrences|segment_context|book_context\",\n   \"arguments\":{}}\n],\"complete\":false}\n单轮最多 4 个请求，最多进行 2 轮取证。\n\n可以直接裁决或在取证后裁决。最终仅输出：\n{\"action\":\"final\",\n \"decisions\":[\n   {\"candidate_id\":\"候选ID\",\"verdict\":\"confirmed|dismissed\",\n    \"detail\":\"确认后问题说明；dismissed 可空\",\"suggestion\":\"确认后的具体改法；dismissed 可空\",\n    \"reason\":\"驳回理由；confirmed 可空\",\n    \"consistency\":{\"subject_source\":\"需要跨块统一的原文实体/表达；否则空\",\n                   \"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"建议统一采用的值；否则空\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"new_issues\":[\n   {\"index\":当前块内整数段号,\"type\":\"missing|added|mistranslation|terminology|pronoun\",\n    \"detail\":\"确凿问题\",\"suggestion\":\"具体改法\",\n    \"consistency\":{\"subject_source\":\"\",\"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"complete\":true}\n\ndecisions 必须且只能覆盖全部候选 ID。新增问题只能指向当前块，不得替相邻块或其它章节报错。\n只有确需跨块统一的术语、人称或固定表达才填写 consistency；普通漏译、增译、误译留空。\n不填写 consistency 时必须输出空对象 {}，不得照抄示例中的类型占位文字。\nevidence_refs 只能引用系统实际返回或当前块已有的 ref。拿不准就驳回，禁止为了显得认真而保留误报。"
+        },
+        {
+          "role": "user",
+          "content": "【当前审校块】\n章节：2\n允许新增问题的局部段号：0 至 3\n[0] ref=ch2:text89:seg89 原文：そして昔ながらの下品な歓楽街にある怪しげなバーに、私服の泉が入って行くのを見つけたのだ。\n    译文：於是在舊區風塵街裡，他瞧見穿著私服的美佳走進一間可疑的酒吧。\n[1] ref=ch2:text90:seg90 原文：普段のスーツ姿とはまったく違う、短めの黒のワンピース。しかもネックレスどころかアンクレットまでゴールドで、足元だけは目を見張るほど鮮やかな赤いピンヒールだった。顔をはっきり見ていなければ、別人だと思っただろう。\n    译文：截然不同的短版黑色連身裙，與平日西裝造型判若兩人。不僅如此，她佩戴著金色項鍊，甚至腳踝處也系著同色腳鏈，足尖踏著一雙奪目鮮豔的紅色細高跟鞋。若不是清楚看見她的臉，他定會以為是另一個女人。\n[2] ref=ch2:text91:seg91 原文：中途入社して以来、目の敵のように怒られ、ねちねちと嫌みを言い続けてきた女課長が、周りを気にしながら、人の流れが切れた瞬間にドアを開けた。\n    译文：自中途進公司以來，始終將她視作仇敵般怒罵、不斷冷嘲熱諷的女性課長，在留意周遭目光的同時，趁著人潮稀落的瞬間推開了門。\n[3] ref=ch2:text92:seg92 原文：中はまったく見えないが、入り口にはボンデージ風のビキニを着たピンクのウサギのマネキンが立っている。\n    译文：店內光景完全無從窺見，但入口處卻立著一名身穿繫縛風比基尼的粉紅兔女郎人偶。\n\n【当前块 index → 稳定证据 ref】\n[\n  {\n    \"index\": 0,\n    \"ref\": \"ch2:text89:seg89\"\n  },\n  {\n    \"index\": 1,\n    \"ref\": \"ch2:text90:seg90\"\n  },\n  {\n    \"index\": 2,\n    \"ref\": \"ch2:text91:seg91\"\n  },\n  {\n    \"index\": 3,\n    \"ref\": \"ch2:text92:seg92\"\n  }\n]\n\n【初审候选】\n[\n  {\n    \"index\": 0,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「泉」未遵循對照表固定譯法「泉」，譯文作「美佳」。\",\n    \"suggestion\": \"改為「泉」\",\n    \"candidate_id\": \"r1-ch2-base89-candidate0\"\n  },\n  {\n    \"index\": 2,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「中途入社」未遵循對照表固定譯法「中途入社」，譯文作「中途進公司」。\",\n    \"suggestion\": \"改為「中途入社」\",\n    \"candidate_id\": \"r1-ch2-base89-candidate1\"\n  }\n]\n\n请核验全部候选。信息足够时直接输出 final；否则先输出 request_evidence。"
+        }
+      ],
+      "status": "responded",
+      "raw_response": "{\"action\":\"request_evidence\",\"requests\":[{\"request_id\":\"g_quan\",\"tool\":\"glossary_term\",\"arguments\":{\"term\":\"泉\"}},{\"request_id\":\"g_chuuzyu\",\"tool\":\"glossary_term\",\"arguments\":{\"term\":\"中途入社\"}},{\"request_id\":\"o_quan\",\"tool\":\"term_occurrences\",\"arguments\":{\"term\":\"泉\",\"selectors\":[0],\"context_radius\":0}},{\"request_id\":\"ctx_seg0\",\"tool\":\"segment_context\",\"arguments\":{\"chapter\":2,\"index\":0,\"before\":1,\"after\":1}}],\"complete\":false}",
+      "parsed": {
+        "action": "request_evidence",
+        "requests": [
+          {
+            "request_id": "g_quan",
+            "tool": "glossary_term",
+            "arguments": {
+              "term": "泉"
+            }
+          },
+          {
+            "request_id": "g_chuuzyu",
+            "tool": "glossary_term",
+            "arguments": {
+              "term": "中途入社"
+            }
+          },
+          {
+            "request_id": "o_quan",
+            "tool": "term_occurrences",
+            "arguments": {
+              "term": "泉",
+              "selectors": [
+                0
+              ],
+              "context_radius": 0
+            }
+          },
+          {
+            "request_id": "ctx_seg0",
+            "tool": "segment_context",
+            "arguments": {
+              "chapter": 2,
+              "index": 0,
+              "before": 1,
+              "after": 1
+            }
+          }
+        ],
+        "complete": false
+      },
+      "json_repaired": false,
+      "evidence_results": [
+        {
+          "request_id": "g_quan",
+          "tool": "glossary_term",
+          "ok": true,
+          "term": {
+            "ref": "glossary:5d2d0d8422767fc3",
+            "source": "泉",
+            "target": "泉",
+            "reading": "いずみ",
+            "type": "人物",
+            "gender": "女",
+            "aliases": [
+              "泉美佳",
+              "泉課長"
+            ],
+            "first_chapter": 2,
+            "note": "姓氏/單稱。"
+          }
+        },
+        {
+          "request_id": "g_chuuzyu",
+          "tool": "glossary_term",
+          "ok": true,
+          "term": {
+            "ref": "glossary:a80997a5ca002c64",
+            "source": "中途入社",
+            "target": "中途入社",
+            "reading": "ちゅうとにゅうしゃ",
+            "type": "术语",
+            "gender": "",
+            "aliases": [],
+            "first_chapter": 2,
+            "note": "職場術語，指非新卒入職。"
+          }
+        },
+        {
+          "request_id": "o_quan",
+          "tool": "term_occurrences",
+          "ok": true,
+          "canonical_term": "泉",
+          "glossary_term": {
+            "ref": "glossary:5d2d0d8422767fc3",
+            "source": "泉",
+            "target": "泉",
+            "reading": "いずみ",
+            "type": "人物",
+            "gender": "女",
+            "aliases": [
+              "泉美佳",
+              "泉課長"
+            ],
+            "first_chapter": 2,
+            "note": "姓氏/單稱。"
+          },
+          "total_matches": 69,
+          "selected": [],
+          "invalid_selectors": [
+            0
+          ]
+        },
+        {
+          "request_id": "ctx_seg0",
+          "tool": "segment_context",
+          "ok": true,
+          "center": "ch2:text0:seg0",
+          "segments": [
+            {
+              "ref": "ch1:text2:seg2",
+              "chapter": 1,
+              "text_index": 2,
+              "segment_index": 2,
+              "chapter_title": "コンテンツ1",
+              "source": "３　転落のオーガズム",
+              "target": "３ 淪落的高潮",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false
+            },
+            {
+              "ref": "ch2:text0:seg0",
+              "chapter": 2,
+              "text_index": 0,
+              "segment_index": 0,
+              "chapter_title": "コンテンツ1",
+              "source": "１　オフィスで『残業奉仕』と『下着置きゲーム』",
+              "target": "１ 在辦公室的“加班侍奉”與“內衣放置遊戲”",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false
+            },
+            {
+              "ref": "ch2:text1:seg1",
+              "chapter": 2,
+              "text_index": 1,
+              "segment_index": 1,
+              "chapter_title": "コンテンツ1",
+              "source": "誰もが忙しく立ち働くオフィスに、ヒステリックな声が響いた。",
+              "target": "在眾人忙亂奔走的辦公室裡，驟然響起一陣歇斯底里的聲音。",
+              "target_origin": "formal",
+              "source_truncated": false,
+              "target_truncated": false
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "turn": 2,
+      "messages": [
+        {
+          "role": "system",
+          "content": "你是日文小说到台灣繁體中文译文的取证审校 Agent。初审已经给出一组候选问题；你必须核验每项，\n必要时通过 JSON 动作申请有限的全书证据，再给出最终判断。不得假设未取得的上下文。\n术语库和影子修订都是待核验材料，不是不可推翻的事实；须同时对照原文语义、术语 note、\n冻结基线及独立上下文。若它们互相矛盾，应驳回候选或保留基线，不得仅因影子修订重复出现而确认。\n\n可用只读工具及 arguments：\n1. glossary_term：按原文术语或 alias 读取一个术语库条目。\n   {\"term\":\"原文术语或别名\"}；不得请求或枚举全量术语表。\n2. term_occurrences：按术语在全书中命中的段落次序取证。\n   {\"term\":\"原文术语或别名\",\"selectors\":[1,3,\"first\",\"middle\",\"last\"],\"context_radius\":0}；\n   selectors 最多 8 项，context_radius 为 0..2。不得请求全量正文。\n3. segment_context：读取指定段落附近的跨章上下文。\n   {\"chapter\":整数,\"index\":章内 text_segments 下标,\"before\":0..6,\"after\":0..6}。\n4. book_context：读取一项书级信息。\n   {\"section\":\"style_guide|book_synopsis|chapter_digest\",\"chapter\":可选整数}。\n段落证据中的 target_origin=formal 表示冻结基线译文；target_origin=shadow_override\n表示本次 Review/Fix 循环尚未确认的影子修订，此时 baseline_target 给出冻结基线。\n多个 shadow_override 的重复不构成独立证据，不得据此反向证明术语表或修订正确。\n\n\n需要证据时仅输出：\n{\"action\":\"request_evidence\",\"requests\":[\n  {\"request_id\":\"唯一ID\",\"tool\":\"glossary_term|term_occurrences|segment_context|book_context\",\n   \"arguments\":{}}\n],\"complete\":false}\n单轮最多 4 个请求，最多进行 2 轮取证。\n\n可以直接裁决或在取证后裁决。最终仅输出：\n{\"action\":\"final\",\n \"decisions\":[\n   {\"candidate_id\":\"候选ID\",\"verdict\":\"confirmed|dismissed\",\n    \"detail\":\"确认后问题说明；dismissed 可空\",\"suggestion\":\"确认后的具体改法；dismissed 可空\",\n    \"reason\":\"驳回理由；confirmed 可空\",\n    \"consistency\":{\"subject_source\":\"需要跨块统一的原文实体/表达；否则空\",\n                   \"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"建议统一采用的值；否则空\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"new_issues\":[\n   {\"index\":当前块内整数段号,\"type\":\"missing|added|mistranslation|terminology|pronoun\",\n    \"detail\":\"确凿问题\",\"suggestion\":\"具体改法\",\n    \"consistency\":{\"subject_source\":\"\",\"kind\":\"term|pronoun|fixed\",\"proposed_value\":\"\"},\n    \"evidence_refs\":[\"实际取得的 ref\"]}\n ],\n \"complete\":true}\n\ndecisions 必须且只能覆盖全部候选 ID。新增问题只能指向当前块，不得替相邻块或其它章节报错。\n只有确需跨块统一的术语、人称或固定表达才填写 consistency；普通漏译、增译、误译留空。\n不填写 consistency 时必须输出空对象 {}，不得照抄示例中的类型占位文字。\nevidence_refs 只能引用系统实际返回或当前块已有的 ref。拿不准就驳回，禁止为了显得认真而保留误报。"
+        },
+        {
+          "role": "user",
+          "content": "【当前审校块】\n章节：2\n允许新增问题的局部段号：0 至 3\n[0] ref=ch2:text89:seg89 原文：そして昔ながらの下品な歓楽街にある怪しげなバーに、私服の泉が入って行くのを見つけたのだ。\n    译文：於是在舊區風塵街裡，他瞧見穿著私服的美佳走進一間可疑的酒吧。\n[1] ref=ch2:text90:seg90 原文：普段のスーツ姿とはまったく違う、短めの黒のワンピース。しかもネックレスどころかアンクレットまでゴールドで、足元だけは目を見張るほど鮮やかな赤いピンヒールだった。顔をはっきり見ていなければ、別人だと思っただろう。\n    译文：截然不同的短版黑色連身裙，與平日西裝造型判若兩人。不僅如此，她佩戴著金色項鍊，甚至腳踝處也系著同色腳鏈，足尖踏著一雙奪目鮮豔的紅色細高跟鞋。若不是清楚看見她的臉，他定會以為是另一個女人。\n[2] ref=ch2:text91:seg91 原文：中途入社して以来、目の敵のように怒られ、ねちねちと嫌みを言い続けてきた女課長が、周りを気にしながら、人の流れが切れた瞬間にドアを開けた。\n    译文：自中途進公司以來，始終將她視作仇敵般怒罵、不斷冷嘲熱諷的女性課長，在留意周遭目光的同時，趁著人潮稀落的瞬間推開了門。\n[3] ref=ch2:text92:seg92 原文：中はまったく見えないが、入り口にはボンデージ風のビキニを着たピンクのウサギのマネキンが立っている。\n    译文：店內光景完全無從窺見，但入口處卻立著一名身穿繫縛風比基尼的粉紅兔女郎人偶。\n\n【当前块 index → 稳定证据 ref】\n[\n  {\n    \"index\": 0,\n    \"ref\": \"ch2:text89:seg89\"\n  },\n  {\n    \"index\": 1,\n    \"ref\": \"ch2:text90:seg90\"\n  },\n  {\n    \"index\": 2,\n    \"ref\": \"ch2:text91:seg91\"\n  },\n  {\n    \"index\": 3,\n    \"ref\": \"ch2:text92:seg92\"\n  }\n]\n\n【初审候选】\n[\n  {\n    \"index\": 0,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「泉」未遵循對照表固定譯法「泉」，譯文作「美佳」。\",\n    \"suggestion\": \"改為「泉」\",\n    \"candidate_id\": \"r1-ch2-base89-candidate0\"\n  },\n  {\n    \"index\": 2,\n    \"type\": \"terminology\",\n    \"detail\": \"原文「中途入社」未遵循對照表固定譯法「中途入社」，譯文作「中途進公司」。\",\n    \"suggestion\": \"改為「中途入社」\",\n    \"candidate_id\": \"r1-ch2-base89-candidate1\"\n  }\n]\n\n请核验全部候选。信息足够时直接输出 final；否则先输出 request_evidence。"
+        },
+        {
+          "role": "assistant",
+          "content": "{\"action\":\"request_evidence\",\"requests\":[{\"request_id\":\"g_quan\",\"tool\":\"glossary_term\",\"arguments\":{\"term\":\"泉\"}},{\"request_id\":\"g_chuuzyu\",\"tool\":\"glossary_term\",\"arguments\":{\"term\":\"中途入社\"}},{\"request_id\":\"o_quan\",\"tool\":\"term_occurrences\",\"arguments\":{\"term\":\"泉\",\"selectors\":[0],\"context_radius\":0}},{\"request_id\":\"ctx_seg0\",\"tool\":\"segment_context\",\"arguments\":{\"chapter\":2,\"index\":0,\"before\":1,\"after\":1}}],\"complete\":false}"
+        },
+        {
+          "role": "user",
+          "content": "【证据工具返回 JSON】\n[\n  {\n    \"request_id\": \"g_quan\",\n    \"tool\": \"glossary_term\",\n    \"ok\": true,\n    \"term\": {\n      \"ref\": \"glossary:5d2d0d8422767fc3\",\n      \"source\": \"泉\",\n      \"target\": \"泉\",\n      \"reading\": \"いずみ\",\n      \"type\": \"人物\",\n      \"gender\": \"女\",\n      \"aliases\": [\n        \"泉美佳\",\n        \"泉課長\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"姓氏/單稱。\"\n    }\n  },\n  {\n    \"request_id\": \"g_chuuzyu\",\n    \"tool\": \"glossary_term\",\n    \"ok\": true,\n    \"term\": {\n      \"ref\": \"glossary:a80997a5ca002c64\",\n      \"source\": \"中途入社\",\n      \"target\": \"中途入社\",\n      \"reading\": \"ちゅうとにゅうしゃ\",\n      \"type\": \"术语\",\n      \"gender\": \"\",\n      \"aliases\": [],\n      \"first_chapter\": 2,\n      \"note\": \"職場術語，指非新卒入職。\"\n    }\n  },\n  {\n    \"request_id\": \"o_quan\",\n    \"tool\": \"term_occurrences\",\n    \"ok\": true,\n    \"canonical_term\": \"泉\",\n    \"glossary_term\": {\n      \"ref\": \"glossary:5d2d0d8422767fc3\",\n      \"source\": \"泉\",\n      \"target\": \"泉\",\n      \"reading\": \"いずみ\",\n      \"type\": \"人物\",\n      \"gender\": \"女\",\n      \"aliases\": [\n        \"泉美佳\",\n        \"泉課長\"\n      ],\n      \"first_chapter\": 2,\n      \"note\": \"姓氏/單稱。\"\n    },\n    \"total_matches\": 69,\n    \"selected\": [],\n    \"invalid_selectors\": [\n      0\n    ]\n  },\n  {\n    \"request_id\": \"ctx_seg0\",\n    \"tool\": \"segment_context\",\n    \"ok\": true,\n    \"center\": \"ch2:text0:seg0\",\n    \"segments\": [\n      {\n        \"ref\": \"ch1:text2:seg2\",\n        \"chapter\": 1,\n        \"text_index\": 2,\n        \"segment_index\": 2,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"３　転落のオーガズム\",\n        \"target\": \"３ 淪落的高潮\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false\n      },\n      {\n        \"ref\": \"ch2:text0:seg0\",\n        \"chapter\": 2,\n        \"text_index\": 0,\n        \"segment_index\": 0,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"１　オフィスで『残業奉仕』と『下着置きゲーム』\",\n        \"target\": \"１ 在辦公室的“加班侍奉”與“內衣放置遊戲”\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false\n      },\n      {\n        \"ref\": \"ch2:text1:seg1\",\n        \"chapter\": 2,\n        \"text_index\": 1,\n        \"segment_index\": 1,\n        \"chapter_title\": \"コンテンツ1\",\n        \"source\": \"誰もが忙しく立ち働くオフィスに、ヒステリックな声が響いた。\",\n        \"target\": \"在眾人忙亂奔走的辦公室裡，驟然響起一陣歇斯底里的聲音。\",\n        \"target_origin\": \"formal\",\n        \"source_truncated\": false,\n        \"target_truncated\": false\n      }\n    ]\n  }\n]"
+        }
+      ],
+      "status": "responded",
+      "raw_response": "{\n  \"action\": \"final\",\n  \"decisions\": [\n    {\n      \"candidate_id\": \"r1-ch2-base89-candidate0\",\n      \"verdict\": \"confirmed\",\n      \"detail\": \"原文「泉」為姓氏，術語庫明確指定固定譯法為「泉」。譯文誤作「美佳」，未遵循對照表。\",\n      \"suggestion\": \"將「美佳」改為「泉」\",\n      \"reason\": \"\",\n      \"consistency\": {},\n      \"evidence_refs\": [\n        \"glossary:5d2d0d8422767fc3\"\n      ]\n    },\n    {\n      \"candidate_id\": \"r1-ch2-base89-candidate1\",\n      \"verdict\": \"confirmed\",\n      \"detail\": \"原文「中途入社」對應術語庫固定譯法「中途入社」。譯文「中途進公司」偏離對照表規範。\",\n      \"suggestion\": \"將「中途進公司」改為「中途入社」\",\n      \"reason\": \"\",\n      \"consistency\": {},\n      \"evidence_refs\": [\n        \"glossary:a80997a5ca002c64\"\n      ]\n    }\n  ],\n  \"new_issues\": [],\n  \"complete\": true\n}",
+      "parsed": {
+        "action": "final",
+        "decisions": [
+          {
+            "candidate_id": "r1-ch2-base89-candidate0",
+            "verdict": "confirmed",
+            "detail": "原文「泉」為姓氏，術語庫明確指定固定譯法為「泉」。譯文誤作「美佳」，未遵循對照表。",
+            "suggestion": "將「美佳」改為「泉」",
+            "reason": "",
+            "consistency": {},
+            "evidence_refs": [
+              "glossary:5d2d0d8422767fc3"
+            ]
+          },
+          {
+            "candidate_id": "r1-ch2-base89-candidate1",
+            "verdict": "confirmed",
+            "detail": "原文「中途入社」對應術語庫固定譯法「中途入社」。譯文「中途進公司」偏離對照表規範。",
+            "suggestion": "將「中途進公司」改為「中途入社」",
+            "reason": "",
+            "consistency": {},
+            "evidence_refs": [
+              "glossary:a80997a5ca002c64"
+            ]
+          }
+        ],
+        "new_issues": [],
+        "complete": true
+      },
+      "json_repaired": false
+    }
+  ],
+  "result": {
+    "issues": [
+      {
+        "index": 0,
+        "type": "terminology",
+        "detail": "原文「泉」為姓氏，術語庫明確指定固定譯法為「泉」。譯文誤作「美佳」，未遵循對照表。",
+        "suggestion": "將「美佳」改為「泉」",
+        "origin": "initial",
+        "candidate_id": "r1-ch2-base89-candidate0",
+        "consistency": {},
+        "evidence_refs": [
+          "ch2:text89:seg89",
+          "glossary:5d2d0d8422767fc3"
+        ]
+      },
+      {
+        "index": 2,
+        "type": "terminology",
+        "detail": "原文「中途入社」對應術語庫固定譯法「中途入社」。譯文「中途進公司」偏離對照表規範。",
+        "suggestion": "將「中途進公司」改為「中途入社」",
+        "origin": "initial",
+        "candidate_id": "r1-ch2-base89-candidate1",
+        "consistency": {},
+        "evidence_refs": [
+          "ch2:text91:seg91",
+          "glossary:a80997a5ca002c64"
+        ]
+      }
+    ],
+    "dismissed": []
+  }
+}

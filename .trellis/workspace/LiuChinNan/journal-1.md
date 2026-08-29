@@ -1,0 +1,642 @@
+# Journal - LiuChinNan (Part 1)
+
+> AI development session journal
+> Started: 2026-08-09
+
+---
+
+
+
+## Session 1: init backend AI guidelines spec from codebase evidence
+
+**Date**: 2026-08-09
+**Task**: init backend AI guidelines spec from codebase evidence
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+Filled 5 placeholder backend spec templates with codebase-grounded AI guidelines (quality, error handling, database, directory structure, logging) plus guides; pipeline: recon(exp-1) -> implement(tre-1) -> check(tre-2) -> commit message(doc-1).
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `99ca402` | (see git log) |
+| `c05d88b` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 2: Standalone polish workflow command + inline polish restore
+
+**Date**: 2026-08-10
+**Task**: Standalone polish workflow command + inline polish restore
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+Implemented standalone chapter-level polish command (polish/expand/drill, strict equal-length rewrite contract, PolishRunStore before/after snapshots, review --chapter N with dual content digests, digest-based staleness). Two oracle review rounds applied. Per user reversal, restored translate inline polish as opt-in (pipeline.polish default false, --polish/--no-polish) using same strict contract. 450 tests + 38 subtests pass (1 pre-existing env failure).
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cb2a495` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 3: R-18 語域守恆修復：oracle 高階審查重構 + spec 同步
+
+**Date**: 2026-08-11
+**Task**: R-18 語域守恆修復：oracle 高階審查重構 + spec 同步
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+完成 08-10-r18-register-keep：先收尾 option A（validate_term_input 集中校驗 / 刪 RefineSuggestion.candidates / 最小 DRY / design transformers 版本 / test 隔離），經 oracle 高階審查後由 @fixer 落地重構——新增 GlossaryStore.validate_term_claim 收斂 extractor/refiner/manual 三條入庫路徑、NLP 標註 JSON key aggregate→lexical_evidence（含 surface/label/occurrence_count 欄位改名）、error_record .reason 脫敏 whitelist、runstore 去重、prompts 單一 target。spec/design/PRD 同步更新（高熵，Evidence-Bound Lexical Claim 框架）。兩顆乾淨 commit（ce73ee7 refactor / 2967b70 docs），保留既有 5ae7c71 不動。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ce73ee7` | (see git log) |
+| `2967b70` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 4: prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查
+
+**Date**: 2026-08-12
+**Task**: prepare-nlp 命令家族規劃收尾：高熵軌跡落檔 + commit message 語言認知學審查
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+Phase 3.3 spec 同步（flow-diagrams 併入 backend spec、glossary-guidelines 對帳、README 管線圖）；08-11-prepare-nlp-loop prd/design 高熵決策軌跡補寫（Q6 前提錯誤、glossary 重建張力、SKIP 由來、不引入外部 tracker、Q1/Q2/Q4/Q5 裁決）；git_commit_msg 草案經 ora-3 語言認知學審查 PASS-with-fixes 後修訂；主上以 10ee3f4 打包 commit 全部 22 files（含 prompts.py）；archive 08-10-T01-r18-resume-nlp
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `10ee3f4` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 5: T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡
+
+**Date**: 2026-08-12
+**Task**: T02 nlp-config-params：config nlp 區段 + 白名單 + 高熵決策軌跡
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T02 落地：config.yaml nlp: 區段（token_mtl/token_eos/models 白名單覆寫）驅動 HanLP 模型選擇/開關。流程：oracle 對抗性審查（2 P0+4 P1）→ 主上裁決最小可用（砍 ModelSpec、固定策略寫死 code）→ trellis-implement 實作 → trellis-check 修 3 缺陷（覆寫實載入/未知 re-raise/EOS 白名單）→ 507 tests 綠。高熵化：T02 PRD 重寫保留主上原話與選項 A/B 決策、flow-diagrams spec 補設計意圖、T04 EOS 所有權校準；ora-1 語意保真 review 兩輪通過。git_commit_msg 草稿已備（主上執行 commit 使用完整草稿全文，含 prompts.py 排除項）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bc0d6fb` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 6: T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合）
+
+**Date**: 2026-08-13
+**Task**: T03 v12 落地 + spec/任務工件 high-entropy 重寫（9 檔 v12 同步 + 語言認知學 review 兩輪閉合）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+主上指令（2026-08-12）：更新 all SPECs + DESIGN/PRD（含 meta + child），以 geju/goudi 第一性原則 + 對抗性審查，把過去 low-entropy 壓縮的決策脈絡擴展重寫為 high-entropy context。盤點 12 tasks + 13 spec：meta 三檔 + T05/T06/T08/T09/T04 停在 v9/半 v12（誤導源頭）。派 3 fixer 平行重寫（meta design/implement、T05/T06、T08/T09/T04）+ orchestrator 自寫 meta prd（528 行）+ fix-4 回修 T04/T09。定義 high-entropy 重寫標準（7 層骨架）與語言認知學 review 準則（E1-E6 六維，design.md）。ora-1 兩輪對抗性審查：抽樣三檔全過，抓出 T04/T09 缺漏 + meta design list[dict] 契約殘留 → 全修。580 passed + 40 subtests、ruff 綠。git_commit_msg 4 commits 提案經 ora-1 復審閉合，主上執行 commit a5c0532。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a5c0532` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 7: T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔
+
+**Date**: 2026-08-13
+**Task**: T04 nlp_digest 失效重譯機制實作 + 決策軌跡落檔
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T04 REDESIGN 實作落地：nlp_digest per-stance 失效重譯（digest.py 純函數 + orchestrator skip 判定 + meta 寫入 + runner dict_identity），19 tests 全綠、零回歸。oracle 架構審查 P1 降級裁定（corrections 結構 B 屬 T03/T05）。Phase 3.3 補齊決策軌跡落檔 + 語言認知學 review 準則昇華（high-entropy-review-guide）。commit message 過語言認知學 review（ora-1 27/30，3 處校正）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `98cacef` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 8: T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂）
+
+**Date**: 2026-08-14
+**Task**: T05 corrections 資料層 REDESIGN（結構 B + legacy migration + review-nlp POS-only 收斂）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T05 corrections.json 資料層 REDESIGN 落地：頂層 pos/ner_dict_tags（結構 B，無 kind/schema_version）、兩層 API、upsert_pos/upsert_ner_dict_tag、legacy migration fail-fast 落清單、深度校驗。審查循環：ora-4 code/arch review（3P1+2P2 全修）→ ora-5 語言認知學診斷 8 檔（6 檔不通過）→ 5 lane 高熵重寫（主上原話 verbatim 嵌入）→ ora-6 複審通過（T05 prd 30/30、meta prd/design 28）。commit message high-entropy 準備稿過語言認知學 review（24/30）。驗證：ruff passed、目標 suite 144 passed、全套件 21 failed = 既有 baseline 零回歸。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fe0e2de` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 9: T05 fix：21 tests 失敗歸零（prompt 路由劫持 + polish 繁簡失配 + normalize 恢復含 zh_TW 例外）
+
+**Date**: 2026-08-14
+**Task**: T05 fix：21 tests 失敗歸零（prompt 路由劫持 + polish 繁簡失配 + normalize 恢復含 zh_TW 例外）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+修復 21 個 pytest 失敗：① prompts.py 12 處非翻譯模板移除「資深R-18文学翻译」（保留 line 34 TRANSLATOR_SYSTEM 與「資深R-18文學編輯」，362/388 雙逗號整理）；② tests 6 處 handler「中文润色编辑」→「潤色编辑/润色编辑」雙條件（polish 模板繁簡不一致）；③ orchestrator.py _normalize_lang 恢復對 target 套用 + zh_TW 例外（主上方案 B）。fix-1 空回報實已落地、fix-2 session error → 主上裁定親手修。驗證：641 passed / 1 skipped / 0 failed，ruff clean。commit message 過語言認知學 review（ora-1 三評 E1-E6 全 ≥3 通過）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `45b86f8` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 10: T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1）
+
+**Date**: 2026-08-14
+**Task**: T06 prepare-nlp-cmd 完成：dict identity seam + Legacy NER migration（契約 3 A 案 + 契約 5.1）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T06 全線落地：dict identity seam（resolve_ner_dict_state 唯一注入 API 四 consumer 閉合 + oracle 審查後抽純函數至 ledger.py）+ Legacy NER migration（sidecar index 值配對、fail-fast、manual review gate）+ T09 前置 groundwork 先行 commit。驗證：700 passed + 1 skipped + 40 subtests，ruff clean，diff-check clean。oracle 審查 PAUSE（不阻塞）：P1 CLI 接線記錄為後續項、P2 refactor offer 執行、P3 docstring 修正。spec 同步 flow-diagrams.md T06 DONE。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1e9dab7` | (see git log) |
+| `6218ffb` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 11: T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫）
+
+**Date**: 2026-08-15
+**Task**: T08 fix-nlp 命令 + NER dict_tags 產出 pipeline（ora-1 修補輪 + high-entropy spec 重寫）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+T08 prepare-nlp-review 完成並 archive。內容：① fix-nlp 人工白名單命令（錨定消歧 segment+token index + 全書共享語境擴散，真書實錘美佳は 5 標 8 不標/杨辰同段 2 次）；② ora-1 高階審查修補輪（P1-1 _validate_fixes POS-only 硬限制 kind==pos、P1-2 anchor_token_index + --token-index + prompts 錨語、P2-1 book containment、P2-2 Text() markup 防護、P2-3 刪 _first_ngram_for_target + derive 不帶 comment + is_valid_ner_tag 公開、二輪 P1-a target slot 驗證、二輪 P1-b manual JSON 收斂至 ledger）；③ Phase 3.3 high-entropy spec 重寫（flow-diagrams 契約 3、T08 prd、meta design/implement、T06 prd）——主上原話 verbatim + 決策鏈 + 否決軌跡 + 代價 + 實錘出處，ora-1 語言認知學審查多輪通過；④ commit message 依語言認知學準則撰寫（git_commit_msg_1/2）。驗證：758 passed + 54 subtests、ruff clean、diff-check clean。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f1e0b51` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 12: RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal）
+
+**Date**: 2026-08-16
+**Task**: RD-7 架構 C + A2 JA NER 修正完成收尾（commit + archive + journal）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+收尾兩 task：① 08-11-prepare-nlp-loop（RD-7 架構 C 每 phase 模型 + 三通道白名單 + glossary set，bae5fb1 已 commit，spec/task 高熵重寫 + ora-1 語言認知學 review PASS）；② 08-16-ja-ner-a2-apply-nlp（fix-nlp 重造 --idx/--to/--tag + apply-nlp source replace 渲染 + reviewed A 案 + lexicon 四組，4560d0a + 5703afa commit）。本 session 補 A2 兩筆 commit（code/tests + spec/task）、驗證 793 passed + ruff 綠、archive 兩 task。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4560d0a` | (see git log) |
+| `5703afa` | (see git log) |
+| `bae5fb1` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 13: fix-nlp partial 錨定（surface_offset + is_partial render-only）
+
+**Date**: 2026-08-16
+**Task**: fix-nlp partial 錨定（surface_offset + is_partial render-only）
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+fix-nlp/apply-nlp 支援 join(tok)!=source 錯切段 partial 錨定：surface_offset（單一偏移取代 v1 begin/end）+ is_partial 旗標（render-only 判準=段級 join 錯切，非 offset>0，修型態3 regression + offset=0 漏判）+ entry identity (tokens, surface_offset) + 碰撞升級。真書エピローグ 4 段全錨定渲染。304 tests 綠，spec flow-diagrams.md 7 段式契約。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7150cc8` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 14: token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS
+
+**Date**: 2026-08-17
+**Task**: token_eos 三態分流：ja→repo SENT_SPLIT regex、zh/en→HanLP EOS
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+分析 nlp/*.json vs chapters/*.json 對齊品質：3642 段中 4.9% 前綴截斷（100% 段尾缺字，集中在 』!】☆ 等閉合標點與名詞尾字）；實錘根因 = HanLP MTL tok/fine 對段尾字元系統性吞字（7/9 案例，tok/pos/ner 一致缺尾、span 不越界、非管線 bug）；EOS 句分割模型 14/14 保真無此缺陷。主上裁示三態分流：token_eos auto=ja→repo _SENT_SPLIT regex、zh/en→HanLP EOS；yes=全語言 EOS；no=全語言 regex。實作：_uses_eos_model SSOT、_sentence_projection 雙路徑、D4 補查（regex 模式 sidecar 缺 sentences→重標補，analyzer_id byte 相容不重譯）。真書 regex 保真 3642/3642 100%（含 \u3000 247 段、… 935 段）。測試 124+914 passed、ruff 乾淨。spec 更新 flow-diagrams + layout-clues-reflow（三態分流契約 + MTL 吞字缺陷實錘）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `77b6782` | (see git log) |
+| `72200d1` | (see git log) |
+| `78a3bcf` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 15: lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一
+
+**Date**: 2026-08-17
+**Task**: lexicon CLI 四組檢視 + book 彈性雙契約全 repo 統一
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+lexicon --side new|reviewed 四組檢視取代 fix-nlp --list-new；主上 epub 檔名工作流實錘 → lexicon/fix-nlp/apply-nlp 三命令共用 _resolve_book_store_flexible 彈性雙契約（先目錄名、isfile fallback _runstore_for、路徑逃逸 Exit 2）；spec 三檔同步；932 passed + ruff green
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `963d530` | (see git log) |
+| `ea6cb53` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 16: 将语用翻译准则并入相关 prompt + 身份就地替换
+
+**Date**: 2026-08-23
+**Task**: 将语用翻译准则并入相关 prompt + 身份就地替换
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+把 JA->TW 文学翻译语用准则（语义/语用/文学效果三层 + Translation-Loss 检测器 + 12 条 JA 专属机制）以多语言方式并入 10 个翻译 prompt：PRAGMATIC_FAITHFULNESS 常驻 + JA_PRAGMATIC 仅 src=ja 注入。身份扩展原误用前置块（f588117 回退），改为就地替换 16 处認知語言學教授为含源/标语用学、对比语言学、文学语感的列表。新增 spec backend/prompts-conventions.md 记录 render() 注入约定与 safe_substitute 不递归陷阱。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dd42b9c` | (see git log) |
+| `f588117` | (see git log) |
+| `f402e46` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 17: rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復
+
+**Date**: 2026-08-23
+**Task**: rich-synthesis-redesign: 角色 rich 欄位結構化合成 + 單測修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+child2: vote_merge_character rich 欄位改結構化物件（sub_attrs/conflicts/evidence_refs），新增 _parse_rich_field/_validate_rich_struct/_rich_to_text，host 驗證/回退已知值、矛盾經 conflicts 記錄不靜態多數刪除；VOTE_MERGE_CHARACTER_SYSTEM 教結構化輸出+非獨立觀測約束；rich_bible_brief 走 _rich_to_text 向下兼容。另修 test_map_excludes_real_meta_chapters 指向本地 _All fixture（缺則 skip）。全綠 1115 passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a5fb665` | (see git log) |
+| `517fcd6` | (see git log) |
+| `40eaec8` | (see git log) |
+| `d285f1c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 18: 潤色索引輸出契約 + 恢復路徑重構
+
+**Date**: 2026-08-24
+**Task**: 潤色索引輸出契約 + 恢復路徑重構
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+實證定位 empty_polished_item 根因（模型合併相鄰段後補空串湊數）；polisher 輸出契約改帶索引對象 {"i","text"}，缺/重索引結構可測、亂序本地重排；刪除拆半恢復改整批糾偏重投真實2輪（修 depth 名實不符 bug）；oracle 對抗審查 + trellis-check 抓出越界索引漏網並修；1134 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dda4477` | (see git log) |
+| `8bfd865` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 19: 潤色契約強化三部曲 + 採樣配置透傳
+
+**Date**: 2026-08-25
+**Task**: 潤色契約強化三部曲 + 採樣配置透傳
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+①索引輸出契約({"i","text"})：缺/重索引結構可測、亂序本地重排，刪拆半改整批糾偏2輪。②empty_content 偵測：Qwen thinking 燒盡預算 content=0/stop 不再誤報 malformed_json，polisher 砍半重投一次。③float 整數索引寬容 + 分數索引/相鄰重複段(原文對齊)砍半恢復。④llm.sampling 配置透傳 vLLM：七參數範圍校驗、tier 逐鍵覆蓋、OpenAI 標準/vLLM 擴展分路、家族門禁 fail-fast；Qwen3.5 模型卡建議值入註釋。全程 oracle 對抗審查 + trellis-check 質檢，1167 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9201937` | (see git log) |
+| `f5f20ab` | (see git log) |
+| `64cb723` | (see git log) |
+| `62865d6` | (see git log) |
+| `3f80cfa` | (see git log) |
+| `f50d1b3` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 20: polished 段級旗標 + 譯後獨立潤色遍
+
+**Date**: 2026-08-25
+**Task**: polished 段級旗標 + 譯後獨立潤色遍
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+修復 translate 開 polish 時失敗丟譯文的 bug：翻譯/潤色徹底解耦——Segment 新增 polished 旗標（None=遺留段向後相容），翻譯只產 polished=false 譯文，章末獨立潤色遍按字元預算打包未潤色段逐子批送 LLM、成功翻旗增量落盤；子批失敗記 polish_deferred 不影響其他子批與章完成；run_polish 自動只補 false 段 + CLI --full 強制全章；質檢抓出並修復章末潤色後滾動上下文/術語歷史未同步的缺陷。1174 tests 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ae1f122` | (see git log) |
+| `6616ffe` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 21: Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復
+
+**Date**: 2026-08-26
+**Task**: Glossary 抽取端閘門前移：審查炸量根因 + R1-R4 修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+用戶回報 glossary-review 一本書炸出 1806 條、89% keep。第一性原則+對抗性審查定位根因：extract 端無閘門（無頻率/POS/type 門檻、字面命中只驗存在不驗術語、NLP 高頻名詞誘餌、type 幻覺 90+ 值、reviewer 偏 keep）。實施 R1 type 白名單 SSOT(TERM_TYPE_ORDER)+歸一化、R2 整句/超長結構拒收、R3 reviewer 預設 noise、R4v2 glossary 停用 NLP 注入。120 passed，ruff 綠，spec §1.8.4 收口契約。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fd79b87` | (see git log) |
+| `cdb9003` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 22: Glossary reviewer 缺 complete 重試修復
+
+**Date**: 2026-08-26
+**Task**: Glossary reviewer 缺 complete 重試修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+fix: glossary_reviewer.review_terms 對 malformed_json/completion_marker_missing 重試最多3次，修復 --apply 整輪中止；response_not_object 確定性錯誤不重試。ruff 綠，113 tests passed。spec §4 錯誤矩陣補註。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `172fd92` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 23: Glossary 括號污染源清洗 A/C
+
+**Date**: 2026-08-26
+**Task**: Glossary 括號污染源清洗 A/C
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+新增 split_parenthetical_source（store.py）：inner 命中源文才拆 xxx(yyy)→source=xxx+target=yyy。A 在 extract 前哨拆分；C 在 glossary-review --apply 對既有條目重鍵（保留 target/型別/別名/白名單）。另 reviewer 改 strong tier（05663e2）。ruff 綠，125 tests passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8f25ea7` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 24: 術語抽取源頭重構：source 原形禁展開 + target 假名閘門
+
+**Date**: 2026-08-26
+**Task**: 術語抽取源頭重構：source 原形禁展開 + target 假名閘門
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 glossary.db 事故（リモコン→テレビリモコン 等，112 條 conflict）：根因為抽取 prompt 無原形禁令＋CJK 子串閘放水＋PK 隔離。修復：store.py 新增 KEEP_JAPANESE_TYPES={'口癖'} 假名閘門與 _contains_kana（不含長音符）；prompts.py 三處抽取約束（source 字面原形 token、target 台灣繁體中文）；24 條新測試；存量抽樣 38/1806 會被拒收。check 階段發現 type 歸一化陷阱（物品/ITEM/TERM→術語）致白名單收窄為僅口癖，主上裁示接受、歸一化治理另開任務。spec §11 落檔。Deferred：type 歸一化、superstring 歸併、存量清洗、reviewer agent_fallback 協議修復。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6f8da84` | (see git log) |
+| `f946828` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 25: 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工
+
+**Date**: 2026-08-28
+**Task**: 術語契約 v2：type 拆分 + 語言對規則引擎 + 人機分工
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+glossary 契約 v2 落地：①type/type_secondary 拆分 + _normalize_term_type SSOT；②語言對規則引擎（LanguagePairRules/validate_target_for_pair）取代 salvage 拆段——只驗證不改寫，7 條 state 實證污染全 reject；③glossary-set/glossary-refine CLI + source_only 空 target 人機分工；④LLM reviewer 移除改 review_term_verdict 規則判定；⑤$target_rules 注入 4 生產者模板；⑥oracle 雙軸審查後修 F3 spec 同步 + F4 反向依賴（structural predicate 移入 store）。spec 新增 §1.8.4.7 + prompts §6。驗證：ruff clean、pytest 1236 passed/12 skipped。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `702c388` | (see git log) |
+| `292f1f0` | (see git log) |
+| `e99dd67` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 26: 修復語言對鍵正規化與書級雙語政策
+
+**Date**: 2026-08-28
+**Task**: 修復語言對鍵正規化與書級雙語政策
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 v6 analysis.json 全日文：pair 鍵底線/連字號錯位致 target 閘靜默失效 + $target_rules 渲染 fallback + 雙語政策只在 user 尾端被日文樣章淹沒。修復：get_pair_rules 通用鍵正規化（7 呼叫點）、_target_rules_text 改 langprofile label 生成、ANALYZER_SYSTEM 補接政策。pytest 1236 passed。另完成 v5/v6 逐章分析比對、JP target 清空（27+40 條）、ch3/4/5/10/14 空 terms 診斷（一次性模型行為，v6 未再現）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8a2bb2c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 27: tier 語義重定義與三組 sampling 分工
+
+**Date**: 2026-08-28
+**Task**: tier 語義重定義與三組 sampling 分工
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+G1 生成=strong(temp1.0 模型卡)/G2 判斷=cheap(temp0.5)/G3 機械=fast(no thinking,temp0.3)。code 重歸屬 9 處；review_agent_tier→cheap 使 review-fix 自動落 fast；translator 查證已落 strong、glossary Refiner 本寫死 fast（PRD 假設修正）。首跑 0.3 觸發 12/15 章 EmptyContentError（_ask_json 靜默吞掉）→ 加 llm_ask_fallback 回退遙測 + cheap 上調 0.5（主上二次裁決）。pytest 1246 passed；spec §8 tier 語義 SSOT。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c02276c` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 28: 術語 type 指南 + 燒盡二輪修復
+
+**Date**: 2026-08-29
+**Task**: 術語 type 指南 + 燒盡二輪修復
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+_TERM_TYPE_GUIDE 26 類型描述注入三模板（虛構產物→SETTING）；EmptyContentError 二輪修復：cheap effort low + analyzer 對半重投（8000→4000）。遙測實證 0.3/0.5 各燒 12/15、9/15 章；type guide 落地 00:01 晚於成功章分析（23:12-23:50 pre-guide），type 分佈評估待 post-guide 資料。pytest 1257 passed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `HEAD` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 29: 調校 analyzer 術語收錄準則：裁決需求測試
+
+**Date**: 2026-08-29
+**Task**: 調校 analyzer 術語收錄準則：裁決需求測試
+**Branch**: `feat-v0.4.1`
+
+### Summary
+
+診斷 v5_bad term.json ch4 噪音（21 條中 8 條日常詞）與漏抓（はうあーゆー/ヤマトナデシコ 誤譯）。改 prompts.py 三常數：ANALYZER_CHAPTER_SYSTEM terms 任務框改收錄/排除準則（收錄測試=譯者是否需裁決，非罕見度；必收新增音寫外語/易誤判人名文化套語/變形發音模式）、_ANALYZER_ENTITY_FIELDS note 欄加音寫還原要求、_ANALYZER_FILL_RULE 加寧缺毋濫。spec 記 glossary-guidelines §14。pytest 1257 passed、ruff 乾淨。待驗：重跑 ch4 逐章分析驗證。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4fa3f2a` | (see git log) |
+| `7b2e576` | (see git log) |
+| `a5b68c2` | (see git log) |
+
+### Status
+
+[OK] **Completed**

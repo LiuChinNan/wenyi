@@ -10,7 +10,7 @@ Whole-book analysis · Real-time glossary · Multi-stage review
 [![Tests](https://img.shields.io/github/actions/workflow/status/BigDawnGhost/wenyi/tests.yml?style=flat-square)](https://github.com/BigDawnGhost/wenyi/actions/workflows/tests.yml)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 [![Stars](https://img.shields.io/github/stars/BigDawnGhost/wenyi?style=flat-square)](https://github.com/BigDawnGhost/wenyi/stargazers)
-[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/sM3AQcF5D2)
+[![Discord](https://img.shields.io/badge/Discord-join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/Tybfva4HT)
 
 **English** | [简体中文](docs/zh/README.md)
 
@@ -42,7 +42,7 @@ Whole-book analysis · Real-time glossary · Multi-stage review
 | Segments translated in isolation, unaware of surrounding content | Whole-book prescan with chapter digests and rolling context |
 | Glossary managed manually or as an afterthought | Real-time term extraction with conflict detection, fed back into subsequent batches |
 | Single-pass translation, fragile to interruptions | Batch checkpoints and chapter status tracking: resume any interrupted run with the same command |
-| Raw model output, no systematic quality process | Translate → polish → evidence-driven whole-book review |
+| Raw model output, no systematic quality process | Translate → whole-book review → chapter-level polish loop → final review → consistency QA |
 
 Wenyi is designed for **long-form texts** — novels, social-science monographs, narrative nonfiction, and more.
 
@@ -52,7 +52,7 @@ Wenyi is designed for **long-form texts** — novels, social-science monographs,
 
 - **Whole-book understanding** — prescans the source before translation, creating per-chapter digests and a book-level synopsis injected into every batch
 - **Real-time glossary** — extracts proper names, terms, and recurring expressions as translation progresses; detects conflicting translations and surfaces them for resolution
-- **Multi-stage quality** — optional polishing (strong model) and an evidence-driven whole-book AI review
+- **Multi-stage quality** — chapter-level polish loop (polish / expand / drill, strong model), final AI review, backtranslation sampling, and cross-chapter consistency QA
 - **Resumability** — batch-level checkpoints, chapter status tracking, and atomic state writes; interrupt at any point and resume with the same command
 - **Multiple LLM providers** — DeepSeek, OpenAI, OpenRouter, Google Gemini, Ollama, vLLM, and generic OpenAI-compatible endpoints
 - **Native EPUB preservation** — writes translated text back into the original XHTML templates and attempts to preserve styles, images, TOC, and anchors
@@ -102,7 +102,14 @@ uv run trans-novel translate book.epub
 # 3. Review — independent final review against the completed glossary
 uv run trans-novel review book.epub
 
-# 4. Check progress
+# 4. Chapter polish loop — refine and re-review one chapter at a time (optional, repeatable)
+uv run trans-novel polish book.epub --chapter 3 --mode polish   # or expand / drill
+uv run trans-novel review book.epub --chapter 3                 # regenerate chapter evidence
+
+# 5. Consistency QA
+uv run trans-novel qa book.epub
+
+# 6. Check progress
 uv run trans-novel status book.epub
 ```
 
@@ -117,11 +124,11 @@ uv run trans-novel translate book.epub
 ### Command-line overrides
 
 ```bash
-uv run trans-novel translate book.epub --polish --review          # enable polishing and final review
-uv run trans-novel translate book.epub --no-polish                # disable polishing
-uv run trans-novel translate book.epub --bilingual                # produce both editions
-uv run trans-novel translate book.epub --chapter 0                # translate the first chapter (indices start at 0)
-uv run trans-novel translate book.epub --format txt               # export as plain text
+uv run trans-novel translate book.epub --review --polish --qa   # enable final review, inline polish, and QA
+uv run trans-novel translate book.epub --no-review --no-polish --no-qa     # disable them
+uv run trans-novel translate book.epub --bilingual                 # produce both editions
+uv run trans-novel translate book.epub --chapter 0                 # translate the first chapter (indices start at 0)
+uv run trans-novel translate book.epub --format txt                # export as plain text
 ```
 
 Final review is disabled by default. Set `pipeline.review: true` to run it
@@ -132,6 +139,12 @@ reached its final state, or run Agent Review independently:
 uv run trans-novel review book.epub
 ```
 
+In-line polishing inside `translate` batches is also disabled by default. Set
+`pipeline.polish: true` (or pass `--polish`) to polish every batch with the
+strong model before it is saved; the strict equal-length contract means any
+structural error aborts the batch rather than silently writing unpolished text.
+Chapter-level refinement stays on the standalone `polish` command.
+
 Each Review run starts from the beginning, checks chunks concurrently, and can
 selectively request cross-book evidence before resolving contradictory
 consistency suggestions. Confirmed issues can produce provisional full-segment
@@ -141,20 +154,23 @@ Formal translation state is never modified. The consolidated read-only result,
 run usage, events, and internal round records are written under
 `state/<book>/reviews/review-<timestamp>/`.
 
+Use `--chapter N` to review only one chapter: the work items are limited to that
+chapter while the evidence index still covers the whole book. If the chapter
+text has changed since the last review (for example after a `polish` run), the
+recorded content digest no longer matches and the CLI prints a stale hint before
+regenerating the evidence.
+
 ---
 
 ## Supported formats
 
 | Input | Output |
 |---|---|
-| EPUB, FB2, TXT, Markdown, HTML, PDF, DOCX | EPUB (monolingual / bilingual), TXT, HTML, Markdown, DOCX |
-| SRT (movie / series subtitles) | `.zh.srt` (monolingual) and optional `.zh-bi.srt` (bilingual) |
+| EPUB, FB2, TXT, Markdown, HTML, PDF | EPUB (monolingual / bilingual), TXT, HTML, Markdown |
 
 - PDF input requires `MINERU_API_KEY` for the initial conversion; the resulting HTML is cached and reused.
 - EPUB output attempts to preserve the original book's styles, images, table of contents, and anchors. Vertical layout is converted to horizontal for Chinese reading.
 - Source language is auto-detected by default, or fixed to an ISO 639-1 code in `config.yaml`.
-- `.srt` input is auto-detected by `translate`. It uses a light concurrent path (no glossary, polish, or whole-book review). State lives under `state/srt/<slug>/`; outputs default to the source file's `output/` directory. Details: [Usage guide](docs/usage.md#srt-subtitles).
-- `.docx` input uses the full book pipeline. Headings, simple tables, lists, and common run/paragraph styles are preserved where possible; translated Chinese uses Song (宋体). Default export is `.zh.docx` (override with `--format`). Details: [Usage guide](docs/usage.md#docx-word).
 
 ---
 
@@ -163,31 +179,47 @@ run usage, events, and internal round records are written under
 ```mermaid
 flowchart TD
     A[Input file] --> B[Parse chapters and detect language]
-    B --> C[Analyze style and seed the glossary]
+    B --> BNLP{prepare --nlp?}
+    BNLP -- Yes --> NLP[Annotate source with HanLP<br/>tok / pos / ner -> nlp/ch*.nlp.json<br/>sidecar: schema_version + source_digest + analyzer_id]
+    NLP --> C
+    BNLP -- No --> C[Analyze style and seed the glossary]
     C --> D[Optional parallel prescan<br/>Chapter digests and book synopsis]
     D --> E
 
     subgraph T[Translate chapter by chapter]
         E[Inject context and translate a batch]
-        E --> F[Polish and persist translations]
+        E --> F[Persist translations]
         F --> FA[Immediately align annotated EPUB paragraphs<br/>Sequential; skipped when disabled or absent]
-        FA --> G[Extract terms and refresh the glossary]
+        FA --> G[Extract terms and refresh the glossary<br/>NLP annotations injected as source evidence when present]
         G --> H{More batches?}
         H -- Yes --> E
         H -- No --> I[Normalize remaining punctuation]
         I --> IB[Run chapter-level fallback term extraction]
-        IB --> J[Persist the final chapter]
+        IB --> J[Check backtranslation samples and persist the final chapter]
     end
 
     J --> K[Optional parallel whole-book review<br/>Using the completed glossary]
-    K --> N{Confirmed issues and<br/>Fix budget remaining?}
+    K --> KP{Polish a chapter?}
+    KP -- Yes --> PL[polish --chapter N<br/>polish / expand / drill]
+    PL --> KR[review --chapter N<br/>Regenerate chapter evidence]
+    KR --> KP
+    KP -- No --> N{Confirmed issues and<br/>Fix budget remaining?}
     N -- Yes --> O[Generate provisional shadow fixes<br/>From one immutable snapshot]
     O --> K
     N -- No or stopped --> P[Save read-only issues<br/>and modification suggestions]
-    P --> M[Generate the report and assemble the selected output]
+    P --> L[Optional cross-chapter consistency QA]
+    L --> M[Generate the report and assemble the selected output]
 ```
 
 When enabled, the prescan runs in parallel with configurable concurrency and is idempotent — completed digests are reused across runs. During translation, each batch receives the most recent glossary snapshot and translated context, keeping pronouns, terms, and tone consistent across chapters.
+
+Standalone `polish` writes one chapter back with before/after snapshots. Each chapter run keeps
+the segment topology unchanged — segment count, index, anchor, and source are
+never modified. `expand` adds detail inside a segment using newline-separated
+paragraphs (rendered as `<br>` in assembled output), and `drill` tightens text
+without deleting segments. Before and after snapshots are written under
+`state/<book>/polishes/polish-<timestamp>/`; the `before` snapshot is the
+rollback source.
 The Review Fixer receives the same style brief, book synopsis, chapter digest,
 relevant glossary subset, and nearby source/translation context used to preserve
 the book's voice. Its replacements remain temporary review suggestions.
@@ -198,7 +230,7 @@ the book's voice. Its replacements remain temporary review suggestions.
 
 - [Usage guide](docs/usage.md) — installation, Windows setup, input/output, resumability, independent stages
 - [Configuration](docs/configuration.md) — providers, languages, pipeline switches, segmentation, paths
-- [Translation pipeline](docs/pipeline.md) — whole-book analysis, terminology, context, polishing, review
+- [Translation pipeline](docs/pipeline.md) — whole-book analysis, terminology, context, polish loop, review
 - [Contributing](CONTRIBUTING.md) — development, testing, and contribution guidelines
 
 Translated state directories for public-domain books may be shared through [wenyi-bookcase](https://github.com/BigDawnGhost/wenyi-bookcase). Do not publish copyrighted text, private books, or `state/` directories containing sensitive information without permission.
@@ -211,7 +243,6 @@ Translated state directories for public-domain books may be shared through [weny
 - Polishing and final review are the most expensive stages. Shadow fixing may
   trigger multiple full-book review passes and additional Fixer calls.
 - PDF input depends on the MinerU external service; the initial conversion requires an API key.
-- SRT translation is a light concurrent path: no glossary, polishing, or whole-book review, and slug collision is possible for identically named files in different folders.
 - Translation quality is bounded by the capabilities of the chosen LLM model.
 - Very long books may produce large state directories; storage requirements grow with book length.
 
@@ -219,7 +250,7 @@ Translated state directories for public-domain books may be shared through [weny
 
 ## Community
 
-- [Discord server](https://discord.gg/sM3AQcF5D2)
+- [Discord server](https://discord.gg/Tybfva4HT)
 - QQ group: 1055065098
 - [GitHub Issues](https://github.com/BigDawnGhost/wenyi/issues) — bug reports and feature requests
 - [GitHub Discussions](https://github.com/BigDawnGhost/wenyi/discussions) — ideas and questions
@@ -228,11 +259,11 @@ Translated state directories for public-domain books may be shared through [weny
 
 ## Star history
 
-<a href="https://star-history.dera.page/#BigDawnGhost/wenyi&type=date&legend=top-left">
+<a href="https://www.star-history.com/?repos=BigDawnGhost%2FWenyi&type=date&legend=top-left">
  <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=BigDawnGhost/wenyi&type=date&legend=top-left" />
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=BigDawnGhost/Wenyi&type=date&theme=dark&legend=top-left&sealed_token=VFuKZdjDh-9e2mG4qlvqeSpCkWCoRf9ZRy0hIDLdaECFQeoNNlQ20QxSD4PuvTZp1RJg7J2s5hr57Eq66paMrhikuuI3kc41uZZCYb-bTqsUafeSB7AVdhw7bmz70NhkVXABHtSIHdw0DROZaInmznYJ651gP2klEeW8OOM8EkfJnXgDld6f0xn8mIJ9" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=BigDawnGhost/Wenyi&type=date&legend=top-left&sealed_token=VFuKZdjDh-9e2mG4qlvqeSpCkWCoRf9ZRy0hIDLdaECFQeoNNlQ20QxSD4PuvTZp1RJg7J2s5hr57Eq66paMrhikuuI3kc41uZZCYb-bTqsUafeSB7AVdhw7bmz70NhkVXABHtSIHdw0DROZaInmznYJ651gP2klEeW8OOM8EkfJnXgDld6f0xn8mIJ9" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=BigDawnGhost/Wenyi&type=date&legend=top-left&sealed_token=VFuKZdjDh-9e2mG4qlvqeSpCkWCoRf9ZRy0hIDLdaECFQeoNNlQ20QxSD4PuvTZp1RJg7J2s5hr57Eq66paMrhikuuI3kc41uZZCYb-bTqsUafeSB7AVdhw7bmz70NhkVXABHtSIHdw0DROZaInmznYJ651gP2klEeW8OOM8EkfJnXgDld6f0xn8mIJ9" />
  </picture>
 </a>
 
@@ -241,9 +272,3 @@ Translated state directories for public-domain books may be shared through [weny
 ## License
 
 [MIT](LICENSE)
-
----
-
-## AtomGit (China)
-
-Wenyi is also hosted on AtomGit: [https://atomgit.com/BigDawnGhost/wenyi](https://atomgit.com/BigDawnGhost/wenyi)

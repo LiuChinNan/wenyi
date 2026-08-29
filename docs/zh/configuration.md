@@ -56,10 +56,10 @@ llm:
     fast:
       model: deepseek-v4-flash
       options:
-        thinking: true
+        thinking: false
 ```
 
-`max_retries` 表示由 Wenyi 统一执行的额外尝试次数。Provider SDK 的内置重试会被关闭，避免请求层层叠加；连接/超时、HTTP 408/409/429、5xx 瞬时错误以及模型空响应会重试，每次等待都会写入本书的 `events.jsonl`。
+`max_retries` 表示由 Wenyi 统一执行的额外尝试次数。Provider SDK 的内置重试会被关闭，避免请求层层叠加；仅连接/超时、HTTP 408/409/429 和 5xx 等瞬时错误会重试，每次等待都会写入本书的 `events.jsonl`。
 
 用户配置的档位会覆盖 provider 中对应的默认档位，未配置的档位继续使用默认值。
 运行时若请求了仍不存在的档位，则按 `fast -> cheap -> strong` 回退。
@@ -142,21 +142,6 @@ llm:
 - `openrouter`：`reasoning.effort`，关闭时发送 `reasoning.enabled: false`；
 - `none`：不转换，适合依赖模型默认行为或使用自定义请求字段。
 
-默认情况下，Wenyi 只信任标准 `content` 字段，并对空响应发起重试。只有
-确认端点会把最终 JSON 放进 `reasoning_content` 时，才应在实际使用的每个
-档位设置 `json_response_fallback: reasoning_content`；启用后也只接受完整、
-合法的单个 JSON 值。
-
-```yaml
-llm:
-  provider: openai-compatible
-  tiers:
-    strong:
-      model: provider-model-name
-      options:
-        json_response_fallback: reasoning_content
-```
-
 `request_overrides` 是未知中转协议的兜底入口，其内容会作为原始顶层请求体
 字段发送，并在方言生成的字段之后递归合并。例如中转站使用
 `enable_thinking: true` 时可以这样配置：
@@ -191,12 +176,13 @@ DeepSeek 模型，只要它要求 OpenAI 的 `reasoning_effort` 格式，就应�
 ```yaml
 pipeline:
   review: false
-  polish: true
+  polish: false
+  backtranslate_sample: 0
+  consistency_qa: false
   rolling_context_segments: 6
   book_understanding: true
   prescan_concurrency: 4
   annotation_alignment: true
-  annotation_alignment_concurrency: 4
   review_concurrency: 4
   review_output_retries: 2
   review_agent_loop: true
@@ -210,12 +196,13 @@ pipeline:
 ```
 
 - `review`：默认关闭；开启后在全书翻译完成时自动执行取证式全书审校。关闭时仍可显式调用 `trans-novel review`。
-- `polish`：翻译后再调用强模型润色，质量可能提升，但显著增加耗时和成本。
+- `polish`：默认关闭；开启后每个翻译批次在落盘前用强档模型内联润色（严格等长契约——结构错误会让整批失败，绝不静默当成成功）。章节级精修仍以独立 `trans-novel polish` 命令为主。
+- `backtranslate_sample`：回译抽检比例，`0` 为关闭。
+- `consistency_qa`：全书完成后进行跨章术语、人称、语气和标点检查。
 - `rolling_context_segments`：每批翻译附带的前文译文段数。
 - `book_understanding`：预扫全书，生成章节梗概和全书概览。
 - `prescan_concurrency`：预扫章节梗概的并发数。
-- `annotation_alignment`：默认开启。EPUB 中存在脚注、尾注等内部链接时，每个含注释的逻辑段在翻译、润色和标点定稿后立即串行调用一次模型定位；超长续段会先重新合并，不含注释的段落不会调用模型。关闭后，译文侧仍保留链接但退化为段末可点击标记；未翻译原文及双语版原文侧保留源 EPUB 中的原始位置。该选项只控制链接定位；已经解析出的原语言注释正文始终会自动提供给对应翻译段落。
-- `annotation_alignment_concurrency`：当一个逻辑段内注释数超过一条时，不再用一次模型调用要求同时摆对所有标记（一条出错就会连累整段全部标记回退），而是给每条注释单独发起一次并发请求；该项限制同一段内这些逐条请求可同时并发的上限。
+- `annotation_alignment`：默认开启。EPUB 中存在脚注、尾注等内部链接时，每个含注释的逻辑段在翻译和标点定稿后立即串行调用一次模型定位；超长续段会先重新合并，不含注释的段落不会调用模型。关闭后，译文侧仍保留链接但退化为段末可点击标记；未翻译原文及双语版原文侧保留源 EPUB 中的原始位置。
 - `review_concurrency`：针对同一份不可变译文快照执行连续审校块和同轮 Fixer 调用的并发上限；设为 `1` 时串行执行。
 - `review_output_retries`：本地 JSON 修复和较大审校块拆分后，单段响应仍缺少有效完成回执时的额外重试次数；设为 `2` 表示连同初次调用最多尝试 3 次。
 - `review_agent_loop`：原有 Reviewer 提示词在成功叶块中发现候选后，允许 Agent Loop 选择性请求证据，再确认、驳回或细化这些候选。
@@ -227,13 +214,23 @@ pipeline:
 - `review_clean_confirmations`：开启影子 Fix 后，需要连续无问题的全书 Review 次数，范围为 `1` 到 `2`，默认 `2`。
 - `glossary_scope`：`chapter` 仅带本章相关术语，`full` 带全量术语表。
 
-`translate` 命令的 `--polish`、`--no-polish`、`--review`、`--no-review`
-会覆盖对应配置。
+`translate` 命令的 `--review`、`--no-review`、`--polish`、`--no-polish`、
+`--qa`、`--no-qa` 会覆盖对应配置。
+
+`translate` 批内的内联润色是可选项且默认关闭（`pipeline.polish: false`）。
+章节级精修使用命令
+`trans-novel polish INPUT --chapter N [--mode polish|expand|drill]`，
+再用 `trans-novel review INPUT --chapter N` 重新生成该章证据。独立 `polish`
+是精修循环推荐的 mutation stage：它会带快照把译文写回章节状态，保持段
+拓扑不变，每次运行前把整章快照写入
+`state/<书名>/polishes/polish-<时间戳>/before/`。
 
 可使用 `trans-novel review INPUT` 独立执行最终审校。每次调用都会从头审查完整
-译文。Review 只会修改本次运行的影子译文，不会把替换写入正式翻译状态；统一
-结果和内部逐轮记录会保存到 `state/<书名>/reviews/review-<时间戳>/`。
-本次 Review 用量既保存为目录内增量，也会计入本书累计用量。
+译文；配合 `--chapter N` 时工作项只限该章，证据索引仍覆盖全书，并记录 subject
+（章节）与 context（全书）两个 content digest，以便检测过期证据。Review 只会
+修改本次运行的影子译文，不会把替换写入正式翻译状态；统一结果和内部逐轮记录会
+保存到 `state/<书名>/reviews/review-<时间戳>/`。本次 Review 用量既保存为目录内
+增量，也会计入本书累计用量。
 
 ## 输出
 
@@ -275,4 +272,4 @@ paths:
 - `max_chars_per_segment`：超长段落的拆分阈值。
 - `honorific.strategy`：日语源文本的敬称处理策略，可选 `keep_style`、`normalize`、`drop`。
 - `punctuation.normalize`：统一简体中文大陆常用全角标点。
-- `state_dir`：书籍断点、章节产物、术语库、用量和报告的位置。字幕运行使用独立目录树 `<state_dir>/srt/<slug>/`（manifest、cues、batches、usage、events），不会创建术语库或审校目录。
+- `state_dir`：断点、章节产物、术语库和报告的位置。
