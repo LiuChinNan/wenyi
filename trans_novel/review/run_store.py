@@ -73,7 +73,9 @@ class ReviewRunStore:
         self._initial_issues: list[dict[str, Any]] = []
         self._dismissed_issues: list[dict[str, Any]] = []
         self._active_round: int | None = None
-        self._reviewed_content_digest = ""
+        self._scope: dict[str, Any] = {}
+        self._subject_content_digest = ""
+        self._context_content_digest = ""
 
     @staticmethod
     def _atomic_json(path: str, data: Any) -> None:
@@ -212,12 +214,39 @@ class ReviewRunStore:
 
         return sorted(initial, key=position), sorted(dismissed, key=position)
 
-    def start(self, *, reviewed_content_digest: str, metadata: dict[str, Any]) -> None:
+    def start(
+        self,
+        *,
+        scope: dict[str, Any] | None = None,
+        subject_content_digest: str | None = None,
+        context_content_digest: str | None = None,
+        reviewed_content_digest: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> None:
         """在首个模型调用前创建运行中结果并保存运行参数。
+
+        ``scope`` 记录本次 Review 的求值范围（如 ``{"chapter": 3}``；全书审校
+        为 ``{"chapter": None}``）。``content_digests`` 记录 subject（被审范围
+        摘要，章级=该章、全书=全书）与 context（全书摘要），供 freshness 判定。
+        新版 result 不再写顶层 ``reviewed_content_digest`` / ``chapter`` 字段；
+        旧记录保持只读可加载（见 ``RunStore.load_latest_review_result``）。
+
+        兼容旧签名 ``start(reviewed_content_digest=..., metadata=...)``：
+        单 digest 视为 subject == context（全书范围）。
 
         如果是续跑（status=running），保留已有结果和 metadata 不覆盖。
         """
-        self._reviewed_content_digest = reviewed_content_digest
+        metadata = dict(metadata or {})
+        if scope is None:
+            scope = {"chapter": None}
+        if reviewed_content_digest is not None:
+            subject_content_digest = subject_content_digest or reviewed_content_digest
+            context_content_digest = context_content_digest or reviewed_content_digest
+        subject_content_digest = subject_content_digest or ""
+        context_content_digest = context_content_digest or ""
+        self._scope = dict(scope)
+        self._subject_content_digest = subject_content_digest
+        self._context_content_digest = context_content_digest
         result_path = os.path.join(self.run_dir, "result.json")
         if os.path.isfile(result_path):
             try:
@@ -234,8 +263,10 @@ class ReviewRunStore:
             except (json.JSONDecodeError, OSError):
                 pass
 
-        # 首次运行：保存 metadata 并创建新结果
-        metadata["reviewed_content_digest"] = reviewed_content_digest
+        # 首次运行：保存 metadata 并创建新结果。
+        # metadata 兼容写入 reviewed_content_digest（= subject），供
+        # find_resumable 的 freshness 比对使用。
+        metadata.setdefault("reviewed_content_digest", subject_content_digest)
         self.write_json("rounds/metadata.json", metadata)
         self._atomic_json(
             result_path,
@@ -243,14 +274,22 @@ class ReviewRunStore:
                 "review_id": self.review_id,
                 "status": "running",
                 "termination": "not_started",
-                "reviewed_content_digest": reviewed_content_digest,
+                "scope": dict(self._scope),
+                "content_digests": {
+                    "subject": self._subject_content_digest,
+                    "context": self._context_content_digest,
+                },
                 "started_at": self.started_at,
                 "summary": {"issue_count": 0, "change_count": 0},
                 "issues": [],
                 "changes": [],
             },
         )
-        self.log_event("review_started", review_id=self.review_id)
+        self.log_event(
+            "review_started",
+            review_id=self.review_id,
+            chapter=self._scope.get("chapter"),
+        )
 
     def finish(
         self,
@@ -267,7 +306,11 @@ class ReviewRunStore:
             "review_id": self.review_id,
             "status": status,
             "termination": termination,
-            "reviewed_content_digest": self._reviewed_content_digest,
+            "scope": dict(self._scope),
+            "content_digests": {
+                "subject": self._subject_content_digest,
+                "context": self._context_content_digest,
+            },
             "started_at": self.started_at,
             "finished_at": datetime.now().astimezone().isoformat(timespec="microseconds"),
             "summary": dict(summary),
@@ -277,6 +320,14 @@ class ReviewRunStore:
         if error is not None:
             result["error"] = dict(error)
         self._atomic_json(os.path.join(self.run_dir, "result.json"), result)
+        # 用户分支契约：正式 Review 目录只含 events.jsonl / result.json /
+        # rounds / usage.json。终局落盘后 checkpoint 已无续跑价值，移除之。
+        checkpoint_path = os.path.join(self.run_dir, "checkpoint.json")
+        if os.path.isfile(checkpoint_path):
+            try:
+                os.remove(checkpoint_path)
+            except OSError:
+                pass
         self.log_event(
             "review_finished",
             review_id=self.review_id,
@@ -472,7 +523,9 @@ class ReviewRunStore:
         inst._initial_issues = []
         inst._dismissed_issues = []
         inst._active_round = None
-        inst._reviewed_content_digest = ""
+        inst._scope = {}
+        inst._subject_content_digest = ""
+        inst._context_content_digest = ""
         # 恢复事件序号（避免与已有事件重叠）
         inst._sequence = cls._read_max_seq(inst._event_path)
         # 从 result.json 恢复 started_at；缺失则留空。

@@ -20,7 +20,6 @@ from typing import TYPE_CHECKING, Any
 from ..agents.review_fixer import (
     ProvisionalPatch,
     ReviewFixer,
-    ReviewFixerProtocolError,
 )
 from ..agents.review_loop import (
     ReviewAgentLoop,
@@ -30,6 +29,7 @@ from ..agents.review_loop import (
     normalize_review_issues,
 )
 from ..agents.reviewer import ReviewOutputError
+from ..errors import error_record
 from ..glossary.store import GlossaryStore, GlossaryTerm
 from ..llm.usage import usage_delta
 from ..review.evidence import BookEvidenceIndex
@@ -257,6 +257,9 @@ class ReviewService:
 
     def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
+        # 可注入的逐章审校入口（编排器传入自身 _review_chapter 以兼容
+        # 测试对该方法的 patch）；None 时用服务内置实现。
+        self.review_chapter_fn: Callable | None = None
 
     def session_terms(
         self,
@@ -367,7 +370,8 @@ class ReviewService:
                 if progress:
                     progress(done, total, review_label)
 
-            chapter_issues = self.review_chapter(
+            chapter_review = self.review_chapter_fn or self.review_chapter
+            chapter_issues = chapter_review(
                 text_segs,
                 term_snapshot,
                 chapter_index=chapter.index,
@@ -632,10 +636,7 @@ class ReviewService:
                 )
             except Exception as error:  # noqa: BLE001 - 单段 Fix 失败保留为未解决建议
                 trace["status"] = "failed"
-                trace["error"] = {
-                    "type": type(error).__name__,
-                    "message": str(error),
-                }
+                trace["error"] = error_record(error)
                 debug.write_json(trace_path, trace)
                 return None, {
                     "issue_ids": [issue["issue_id"] for issue in issues],
@@ -643,11 +644,7 @@ class ReviewService:
                     "index": index,
                     "segment_ref": segment.ref,
                     "status": "failed",
-                    "reason": (
-                        str(error)
-                        if isinstance(error, ReviewFixerProtocolError)
-                        else f"{type(error).__name__}: {error}"
-                    ),
+                    "reason": error_record(error)["code"],
                 }
             trace["status"] = "finished"
             trace["patch"] = patch.as_dict()
@@ -693,51 +690,59 @@ class ReviewService:
         all_terms: list[GlossaryTerm],
         *,
         progress: ProgressFn | None = None,
+        chapter: int | None = None,
     ) -> ReviewOutcome:
         """在只读影子译文上循环 Review→临时 Fix→盲复审。
 
         正式 chapter、manifest 和术语库始终不变。每轮 Fix 只更新内存 overlay
         与本次 Review 目录；下一轮全书 Review 不接收旧问题说明，只读取修改后
         的影子译文。会话摘要、用量与正式事件在结束时持久化。
+
+        ``chapter`` 非 None 时限定工作项：只送审该章段落；证据索引仍为全书。
+        每次调用都是一轮独立 Review（不跳过已完成结果，总是新建目录）。
         """
         manifest = store.load_manifest()
-        pending = [
-            chapter["index"]
-            for chapter in manifest.get("chapters", [])
-            if chapter.get("status") != STATUS_DONE
-        ]
-        if pending:
-            joined = ", ".join(str(index) for index in pending[:10])
-            suffix = "…" if len(pending) > 10 else ""
-            raise ValueError(f"全书审校要求所有章节先完成翻译；仍待翻译章节：{joined}{suffix}")
+        if chapter is not None:
+            chapter_status = next(
+                (
+                    item["status"]
+                    for item in manifest.get("chapters", [])
+                    if item["index"] == chapter
+                ),
+                None,
+            )
+            if chapter_status != STATUS_DONE:
+                raise ValueError(
+                    f"章节 {chapter} 尚未完成翻译（status={chapter_status or 'unknown'}），"
+                    "无法审校。请先完成该章翻译。"
+                )
+        else:
+            pending = [
+                chapter["index"]
+                for chapter in manifest.get("chapters", [])
+                if chapter.get("status") != STATUS_DONE
+            ]
+            if pending:
+                joined = ", ".join(str(index) for index in pending[:10])
+                suffix = "…" if len(pending) > 10 else ""
+                raise ValueError(
+                    f"全书审校要求所有章节先完成翻译；仍待翻译章节：{joined}{suffix}"
+                )
 
         chapter_rows = manifest.get("chapters", [])
         loaded = [store.load_chapter(item["index"]) for item in chapter_rows]
-        total = sum(len(chapter.text_segments) for chapter in loaded)
+        review_chapters = (
+            [next(c for c in loaded if c.index == chapter)] if chapter is not None else loaded
+        )
+        total = sum(len(chapter.text_segments) for chapter in review_chapters)
         analysis = store.load_analysis() or {}
-        reviewed_content_digest = _review_content_digest(loaded)
-
-        # 跳过已完成 review：内容、配置与术语表指纹一致则复用结果
-        latest_completed = store.load_latest_review_result()
-        if (
-            latest_completed is not None
-            and latest_completed.get("status") == "completed"
-            and latest_completed.get("reviewed_content_digest") == reviewed_content_digest
-            and self._review_skip_eligible(store, latest_completed, all_terms)
-        ):
-            store.log_event("review_skipped", reason="already_completed")
-            return ReviewOutcome(
-                run_dir=os.path.join(
-                    store.run_dir, "reviews", latest_completed.get("review_id", "")
-                ),
-                result=latest_completed,
-                usage=self._review_usage_from_dir(store, latest_completed.get("review_id", "")),
-            )
+        subject_content_digest = _review_content_digest(review_chapters)
+        context_content_digest = _review_content_digest(loaded)
 
         # 断点续跑：未完成 Review 须内容、审校配置、术语表指纹一致
         debug = ReviewRunStore.find_resumable(
             store.run_dir,
-            reviewed_content_digest,
+            subject_content_digest,
             config=self._review_config_snapshot(),
             glossary_fingerprint=self._review_glossary_fingerprint(all_terms),
         )
@@ -746,13 +751,16 @@ class ReviewService:
         else:
             debug = ReviewRunStore(store.run_dir)
         debug.start(
-            reviewed_content_digest=reviewed_content_digest,
+            scope={"chapter": chapter},
+            subject_content_digest=subject_content_digest,
+            context_content_digest=context_content_digest,
             metadata={
                 "source_sha256": manifest.get("source_sha256"),
                 "title": manifest.get("title"),
                 "source_lang": self._runtime.config.source_lang,
                 "target_lang": self._runtime.config.target_lang,
                 "chapter_count": len(loaded),
+                "chapter": chapter,
                 "total_segments": total,
                 "config": self._review_config_snapshot(),
                 "glossary_fingerprint": self._review_glossary_fingerprint(all_terms),
@@ -762,7 +770,12 @@ class ReviewService:
             "review_started",
             review_id=debug.review_id,
             review_dir=debug.run_dir,
-            reviewed_content_digest=reviewed_content_digest,
+            scope={"chapter": chapter},
+            content_digests={
+                "subject": subject_content_digest,
+                "context": context_content_digest,
+            },
+            chapter=chapter,
         )
         usage_before = self._runtime.client.usage_summary()
 
@@ -982,7 +995,7 @@ class ReviewService:
                         debug.log_event("review_scan_skipped", review_round=review_round)
                     else:
                         latest = self.review_round(
-                            loaded,
+                            review_chapters,
                             all_terms,
                             evidence,
                             debug,
@@ -1367,7 +1380,7 @@ class ReviewService:
                 },
                 issues=public_issues,
                 changes=partial_changes,
-                error={"type": type(error).__name__, "message": str(error)},
+                error={"error_type": type(error).__name__, "message": str(error)},
             )
             save_review_usage()
             store.log_event(

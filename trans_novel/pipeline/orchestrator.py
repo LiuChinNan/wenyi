@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import random
 from collections.abc import Callable, Mapping
@@ -32,14 +33,29 @@ from typing import Any
 from trans_novel.errors import error_record
 
 from ..agents.analyzer import _STYLE_KEYS
+from ..agents.annotation_aligner import (
+    AnnotationUnit,
+    target_digest,
+)
 from ..agents.consistency import ConsistencyChecker
-from ..agents.polisher import POLISH_MODES, Polisher, PolisherError
-from ..agents.review_loop import ReviewAgentLoop
+from ..agents.polisher import POLISH_MODES, Polisher
+from ..agents.review_loop import (
+    ReviewAgentLoop,
+    ReviewConflictArbiter,  # noqa: F401  # 测试 patch 目标：orchestrator.ReviewConflictArbiter
+)
 from ..agents.reviewer import BackTranslator, Reviewer, ReviewOutputError
 from ..agents.translator import Translator
 from ..config import Config
+from ..glossary.extractor import (
+    TranslatedSegmentEvidence,
+    render_nlp_annotations,
+)
 from ..glossary.store import GlossaryStore, GlossaryTerm, source_matches_text
 from ..ingest.models import Chapter, Segment
+from ..ingest.segmenter import (  # noqa: F401  # load_document 為測試 patch 目標
+    batch_segments,
+    load_document,
+)
 from ..llm.errors import EmptyContentError
 from ..llm.factory import build_client
 from ..llm.usage import usage_delta
@@ -54,18 +70,25 @@ from ..nlp import (
     load_manual_dicts,
     load_ner_blacklist,
     ner_blacklist_identity_suffix,
+    ner_entities_from_csv,
     nlp_digest_for,
+    read_ner_candidates_csv,
+    render_source_annotations,
     resolve_dict_state,
     reviewed_surfaces,
+    reviewed_surfaces_from_csv,
+    split_lexical_evidence,
 )
+from ..postprocess.punct import normalize_zh_segments
 from .annotations import AnnotationService
+from .context import RollingContext
 from .finalization import AssemblyService, ReportService
 from .polish_run import PolishOutcome, PolishRunStore
 from .preparation import PreparationService
 from .review_evidence import BookEvidenceIndex
 from .review_run import ReviewRunStore
 from .review_workflow import ReviewService
-from .runstore import STATUS_DONE, RunStore, content_digest
+from .runstore import STATUS_DONE, RunStore, content_digest, slugify
 from .runtime import LLMClient, PipelineRuntime, _record_pipeline_metrics, _record_run_metrics
 from .translation import TranslationService
 
@@ -112,6 +135,40 @@ _SPEECH_MARK_PRONOUNS = frozenset(
 _SPEECH_MARK_SUFFIXES = ("さん", "くん", "ちゃん", "君", "様", "殿", "先生")
 
 
+def _resume_batches(
+    segments,
+    max_chars: int,
+    retainable: Callable[[Any], bool] | None = None,
+) -> list[list]:
+    """按字符预算分批后，再沿“已完成/待翻译”边界切开。
+
+    用户调整批次预算时，新的批次可能同时包含已有译文和空译文。若直接重跑
+    该混合批次会覆盖已确认内容；按完成状态分组可只补译缺失段。
+
+    ``retainable`` 可选（T04 REDESIGN）：nlp_digest 机制下「完成」=
+    target 非空 **且** 戳记匹配（digest_map 重算 == 存储值）；缺省 =
+    仅 target 非空（既有行为，向后兼容）。
+    """
+    batches: list[list] = []
+    for raw_batch in batch_segments(segments, max_chars):
+        current: list = []
+        current_done: bool | None = None
+        for segment in raw_batch:
+            done = (
+                retainable(segment)
+                if retainable is not None
+                else bool(segment.target and segment.target.strip())
+            )
+            if current and done != current_done:
+                batches.append(current)
+                current = []
+            current.append(segment)
+            current_done = done
+        if current:
+            batches.append(current)
+    return batches
+
+
 def _is_speech_mark(canon: str) -> bool:
     """判断 canonical 主条目是否为口癖/敬语（R6）。"""
     return canon in _SPEECH_MARK_PRONOUNS or any(canon.endswith(s) for s in _SPEECH_MARK_SUFFIXES)
@@ -138,11 +195,24 @@ class Orchestrator:
         self._review = ReviewService(self._runtime)
         self._report = ReportService(self._runtime)
         self._assembly = AssemblyService(self._runtime)
+        # 全书理解（逐章证据 + 圣经归并）入口指向编排器实现（经 lambda 延迟
+        # 解析，使测试对编排器方法的替换生效）。
+        self._preparation.understanding_fn = (
+            lambda store, progress=None: self._build_understanding(store, progress)
+        )
         # 用户分支风格层：章节级 polish 代理（run_polish 使用）
         self.polisher = Polisher(self._runtime.client, config)
         self.backtrans = BackTranslator(self._runtime.client, config)
         self.reviewer = Reviewer(self._runtime.client, config)
         self.translator = Translator(self._runtime.client, config)
+        self.extractor = self._runtime.extractor
+        self.synopsizer = self._runtime.synopsizer
+        self.annotation_aligner = self._runtime.annotation_aligner
+        # Review 会话的逐章审校入口指向编排器方法（经 lambda 延迟解析，
+        # 使测试 patch.object(orch, "_review_chapter") 生效）。
+        self._review.review_chapter_fn = (
+            lambda text_segs, terms, **kwargs: self._review_chapter(text_segs, terms, **kwargs)
+        )
 
     # ── 公开入口 ──────────────────────────────────────────────────────────
     def prepare(
@@ -250,12 +320,13 @@ class Orchestrator:
             store,
             progress=progress,
         )
+        # nlp_digest 戳记函数经服务属性注入（保持 run() 调用形状与编排契约一致）。
+        self._translation.digest_fn = lambda ch: self._nlp_digest_map(store, ch)
         return self._translation.run(
             store,
             book_synopsis=book_synopsis,
             only_chapter=only_chapter,
             progress=progress,
-            digest_fn=lambda ch: self._nlp_digest_map(store, ch),
         )
 
     def _review_chapter(
@@ -578,45 +649,10 @@ class Orchestrator:
         term_snapshot: list,
         style: str,
     ) -> None:
-        """章末潤色遍（polished 段級解耦模型）。
-
-        對未潤色段（polished is False）按字元預算打包成子批，逐子批呼叫
-        ``Polisher.rewrite``；成功 → 置 ``polished=True`` 並 ``save_chapter``
-        增量落盤。子批失敗（PolisherError / EmptyContentError）→ 記
-        ``polish_deferred`` 事件、該子批保持 False、**其餘子批繼續**。
-        潤色遍結果不影響章完成狀態（翻譯完成即 DONE）。
-        """
-        unpolished = [s for s in text_segs if s.polished is False]
-        if not unpolished:
-            return
-        sub_batches = self._pack_contiguous(
-            unpolished, self.config.segment.max_chars_per_batch
+        """章末潤色遍（polished 段級解耦模型）——委托翻译服务实现。"""
+        self._translation.run_chapter_polish_pass(
+            ci, store, chapter, text_segs, term_snapshot, style, polisher=self.polisher
         )
-        for sub in sub_batches:
-            sources = [s.source for s in sub]
-            targets = [s.target or "" for s in sub]
-            try:
-                polished_targets = self.polisher.rewrite(
-                    "polish",
-                    targets,
-                    sources=sources,
-                    glossary_terms=term_snapshot,
-                    style=style,
-                )
-            except (PolisherError, EmptyContentError) as error:
-                code = getattr(error, "reason", None) or type(error).__name__
-                store.log_event(
-                    "polish_deferred",
-                    chapter=ci,
-                    reason=str(code),
-                    start_index=sub[0].index,
-                    count=len(sub),
-                )
-                continue
-            for s, new_t in zip(sub, polished_targets):
-                s.target = new_t
-                s.polished = True
-            store.save_chapter(chapter)
 
     def _process_batch(
         self,
@@ -673,8 +709,9 @@ class Orchestrator:
     ) -> dict[str, Any]:
         """执行只读 Review（全书或指定章），保存正式结果、事件与用量。
 
-        用户分支风格层：chapter 非 None 时工作项限该章，record 存双 digest
-        （subject=章 / context=全书）；backtranslate_sample / consistency_qa 控制
+        快路径：locate_existing 定位既有状态 → 书级锁内委托 ReviewService
+        会话（Review→临时 Fix→盲复审循环）。``chapter`` 非 None 时工作项限
+        该章（证据索引仍为全书）；backtranslate_sample / consistency_qa 控制
         回译抽检与跨章一致性收尾扫描（缺省读 config.pipeline）。
         """
         if backtranslate_sample is None:
@@ -683,58 +720,23 @@ class Orchestrator:
             consistency_qa = self.config.pipeline.consistency_qa
         store = self._preparation.locate_existing(input_path, progress=progress)
         with store.lock():
-            manifest = store.load_manifest()
-            self._runtime.apply_language(
-                manifest.get("source_lang") or self.config.source_lang
-            )
-            terms = GlossaryStore.load_active_readonly(store.glossary_path)
-            chapters = manifest.get("chapters", [])
-            targets = [c for c in chapters if chapter is None or c["index"] == chapter]
-
-            loaded_all = [store.load_chapter(c["index"]) for c in chapters]
-            book_digest = content_digest(loaded_all)
-            subject_digest = (
-                content_digest([store.load_chapter(chapter)]) if chapter is not None else book_digest
-            )
-
-            debug = ReviewRunStore(store.run_dir)
-            debug.start(
-                scope={"chapter": chapter},
-                subject_content_digest=subject_digest,
-                context_content_digest=book_digest,
-                metadata={"chapter": chapter},
-            )
-            all_issues: list[dict[str, Any]] = []
-            all_changes: list[dict[str, Any]] = []
-            for ch in targets:
-                segs = store.load_chapter(ch["index"]).text_segments
-                issues = self._review_chapter(
-                    segs,
-                    terms,
-                    chapter_index=ch["index"],
-                    debug=debug,
-                    review_round=1,
-                )
-                all_issues.extend(issues)
-
-            result = debug.finish(
-                status="completed",
-                termination="clean_confirmed",
-                summary={"issue_count": len(all_issues), "change_count": len(all_changes)},
-                issues=all_issues,
-                changes=all_changes,
-            )
-            if backtranslate_sample and all_issues:
-                self._run_backtranslate_sample(store, all_issues, backtranslate_sample, progress)
+            self._preparation.activate(store)
+            terms = self._review.session_terms(store)
+            session_kwargs: dict[str, Any] = {"progress": progress}
+            if chapter is not None:
+                session_kwargs["chapter"] = chapter
+            outcome = self._review.run_session(store, terms, **session_kwargs)
+            if backtranslate_sample and outcome.issues:
+                self._run_backtranslate_sample(store, outcome.issues, backtranslate_sample, progress)
             if consistency_qa:
-                self._run_consistency_qa(store, all_issues, progress)
+                self._run_consistency_qa(store, outcome.issues, progress)
             self._runtime.capture_metrics_state(store)
         return {
             "store": store,
-            "review_issues": all_issues,
-            "review_changes": all_changes,
-            "review_result": result,
-            "review_dir": debug.run_dir,
+            "review_issues": outcome.issues,
+            "review_changes": outcome.changes,
+            "review_result": outcome.result,
+            "review_dir": outcome.run_dir,
         }
 
     def _run_backtranslate_sample(self, store, issues, rate: float, progress) -> None:
@@ -1066,8 +1068,9 @@ class Orchestrator:
         review_changes: list[dict] = []
         review_result: dict[str, Any] | None = None
         review_dir: str | None = None
+        qa_issues: list[dict] = []
         report: dict[str, Any] | None = None
-        with self._report.glossary_scope(store, "report" in steps) as glossary:
+        with self._report.glossary_scope(store, "report" in steps or "qa" in steps) as glossary:
             try:
                 if "review" in steps:
                     # 先保存此前阶段的增量，使会话 usage.json 只包含 Review 调用。
@@ -1085,6 +1088,20 @@ class Orchestrator:
                     review_result = outcome.result
                     review_dir = outcome.run_dir
 
+                if "qa" in steps:
+                    if glossary is None:  # pragma: no cover - 由 needs 条件保证
+                        raise RuntimeError("QA 需要术语库")
+                    if progress:
+                        progress(0, 0, "一致性 QA…")
+                    qa_issues = ConsistencyChecker(
+                        self._runtime.client, self.config
+                    ).check(store, glossary)
+                    store.log_event(
+                        "consistency_qa_finished",
+                        issue_count=len(qa_issues),
+                        issues=qa_issues,
+                    )
+
                 self._runtime.flush_usage(store, scope="pipeline")
                 if "report" in steps:
                     if glossary is None:  # pragma: no cover - 由 needs 条件保证
@@ -1094,6 +1111,8 @@ class Orchestrator:
                         glossary,
                         progress=progress,
                     )
+                    if "qa" in steps:
+                        report["consistency_issues"] = qa_issues
             finally:
                 self._runtime.flush_usage(store, scope="pipeline")
 
@@ -1113,8 +1132,9 @@ class Orchestrator:
             "run_steps_finished",
             steps=run_steps_input,
             outputs=outputs,
+            qa_issue_count=len(qa_issues),
         )
-        return {
+        result = {
             "store": store,
             "output": outputs[0] if outputs else None,
             "outputs": outputs,
@@ -1124,6 +1144,9 @@ class Orchestrator:
             "review_result": review_result,
             "review_dir": review_dir,
         }
+        if "qa" in steps:
+            result["qa_issues"] = qa_issues
+        return result
 
     def run_all(
         self,
@@ -1132,12 +1155,15 @@ class Orchestrator:
         progress: ProgressFn | None = None,
         out_format: str = "epub",
         out_path: str | None = None,
+        do_qa: bool | None = None,
         pdf_engine: str = "weasyprint",
     ) -> dict[str, Any]:
-        """翻译 → 最终审校 → 报告 → 回填，返回结果汇总。"""
+        """翻译 → 最终审校 → 一致性 QA → 报告 → 回填，返回结果汇总。"""
         steps = {"translate", "report", "assemble"}
         if self.config.pipeline.review:
             steps.add("review")
+        if do_qa if do_qa is not None else self.config.pipeline.consistency_qa:
+            steps.add("qa")
         return self.run_steps(
             input_path,
             steps,
@@ -2447,3 +2473,1388 @@ class Orchestrator:
         }
 
     # ── 章节标题 / 目录项翻译（书名保持原文）──────────────────────────────
+
+    # ── 用户分支：语言/样章/词汇证据/全书理解/对齐/翻译流程辅助 ──────────
+
+    def _bind_llm_events(self, store: RunStore) -> None:
+        """把 provider 重试事件实时写入当前书籍的追加式事件日志。"""
+        self.client.set_event_sink(store.log_event)
+        # 让润色 Agent 知道书籍状态目录，以便把失败时的完整模型输出落盘排查。
+        self.polisher.run_dir = store.run_dir
+
+    def _punctuation_enabled(self) -> bool:
+        """判断当前目标语言是否应启用中文标点规范化。"""
+        target = (self.config.target_lang or "").lower().replace("_", "-")
+        return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
+
+
+    def _load_lexical_evidence(
+        self,
+        store: RunStore,
+        chapter: int,
+        *,
+        chapter_obj: Chapter | None = None,
+    ) -> Any | None:
+        """加载指定章节的 NLP 词汇证据；缺文件/校驗不符返回 None。
+
+        委託 ``RunStore.nlp_chapter_is_valid`` 進行 sidecar 校驗（單一 SSOT）；
+        校驗通過時回傳 ``lexical_evidence``，否則返回 None 使 extractor 退化為不注入。
+
+        T06：analyzer_id 併入 dict identity（同一 identity 貫穿 runner 與
+        三 consumer）——dict 變 → aid 變 → sidecar 判無效重標註。
+
+        **A2（2026-08-16 主上裁示 A）**：回傳前拆四組
+        ``entities/nouns × reviewed/noreview``（``split_lexical_evidence``
+        ——reviewed 判定 = csv reviewed surface 集合；consumer 讀取時比對，
+        **不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；``*_noreview``
+        退待辦（``lexicon --side new``，2026-08-17 主上裁示 C）。
+
+        **08-18-csv-glossary-ner（机制 B）**：reviewed 實體源改由
+        ``ner_candidates.csv`` 直接驅動（不经 lexical_evidence 候选池，避免
+        analyzer 重跑導致 csv surface 失配的 staleness trap）。nouns 仍走
+        lexical_evidence（csv 無名詞通道）。``ner_scope`` 控制聚合範圍
+        （``all``=全书 / ``chapter``=仅本章）；chapter scope 下 reviewed
+        surface 必須出現於章節源文，否則視為 stale 跳過 + warning。
+        """
+        _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
+        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
+        if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
+            return None
+        nlp_data = store.load_nlp_chapter(chapter)
+        if not isinstance(nlp_data, dict):
+            return None
+        lexical_evidence = nlp_data.get("lexical_evidence")
+        if not isinstance(lexical_evidence, dict):
+            return None
+        # manual dict 仍保留（apply-nlp / HanLP dict_tags 路徑用），本管線不再依賴它。
+        _ = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
+
+        scope = self.config.pipeline.ner_scope
+        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
+        rows = read_ner_candidates_csv(csv_path)  # 缺文件 → []，實體空但名詞仍流
+
+        entities = ner_entities_from_csv(rows, scope=scope, chapter=chapter)
+        reviewed_set = reviewed_surfaces_from_csv(rows, scope=scope, chapter=chapter)
+
+        # chapter scope：reviewed surface 必須出現於章節源文，否則 stale 跳過
+        if scope == "chapter" and entities["entities_reviewed"]:
+            chapter_text = self._chapter_source_text(chapter_obj, store, chapter)
+            kept = []
+            for ent in entities["entities_reviewed"]:
+                if ent["surface"] in chapter_text:
+                    kept.append(ent)
+                else:
+                    logging.getLogger(__name__).warning(
+                        "ner_candidates.csv 實體 %r 不在第 %d 章源文，視為 stale 跳過（不注入 extractor prompt）",
+                        ent["surface"],
+                        chapter,
+                    )
+            entities["entities_reviewed"] = kept
+
+        nouns = split_lexical_evidence(lexical_evidence, reviewed_set)
+        return {
+            "entities_reviewed": entities["entities_reviewed"],
+            "entities_noreview": entities["entities_noreview"],
+            "nouns_reviewed": nouns["nouns_reviewed"],
+            "nouns_noreview": nouns["nouns_noreview"],
+        }
+
+    @staticmethod
+    def _chapter_source_text(
+        chapter_obj: Chapter | None,
+        store: RunStore,
+        chapter: int,
+    ) -> str:
+        """章節源文拼接（chapter scope stale 校驗用）。
+
+        ``chapter_obj`` 優先；為 None 時從 store 載入（``_load_lexical_evidence``
+        呼叫方多已傳入，避免重複 IO）。
+        """
+        if chapter_obj is None:
+            try:
+                chapter_obj = store.load_chapter(chapter)
+            except (OSError, KeyError, TypeError, ValueError):
+                return ""
+        if not isinstance(chapter_obj, Chapter):
+            return ""
+        return "\n".join(s.source for s in chapter_obj.segments)
+
+
+    def _apply_language(self, lang: str) -> None:
+        """把解析出的源语言应用到 config 与各 agent（auto 检测后调用）。"""
+        resolved = lang or self.config.source_lang
+        source = _normalize_lang(resolved)
+        raw_target = self.config.target_lang
+        if raw_target and raw_target.strip().lower().replace("_", "-") == "zh-tw":
+            target = raw_target.strip()  # zh_TW 例外：保留區域標記，避免與 zh 誤判相同
+        else:
+            target = _normalize_lang(raw_target)
+        if source and target and source == target:
+            raise ValueError(
+                f"源语言与目标语言相同（{source}），无需翻译；"
+                "请修改 config.yaml 中的 language.source 或 language.target。"
+            )
+        self.config.source_lang = resolved
+        for ag in (
+            self.analyzer,
+            self.synopsizer,
+            self.translator,
+            self.reviewer,
+            self.backtrans,
+            self.polisher,
+            self.extractor,
+            self.annotation_aligner,
+        ):
+            ag.src = resolved
+
+    # ── 准备 / 续跑入口 ──────────────────────────────────────────────────
+    def _locate_existing_store(
+        self,
+        input_path: str,
+        *,
+        progress: ProgressFn | None = None,
+    ) -> RunStore:
+        """定位输入文件对应的既有状态，不创建或初始化新的翻译任务。
+
+        PDF 的状态目录直接取自文件名，因此可在调用 MinerU 前完成检查；其它
+        格式仍需本地解析书名来得到与 ``prepare`` 相同的状态目录。
+        """
+        if os.path.splitext(input_path)[1].lower() == ".pdf":
+            title = os.path.splitext(os.path.basename(input_path))[0]
+        else:
+            if progress:
+                progress(0, 0, "查找翻译进度…")
+            doc = load_document(
+                input_path,
+                self.config.source_lang,
+                self.config.target_lang,
+                split_segments=self.config.segment.max_chars_per_segment,
+            )
+            title = doc.title
+
+        store = RunStore(
+            os.path.join(self.config.state_dir, slugify(title)),
+            create=False,
+        )
+        if not store.exists():
+            raise ValueError("尚无翻译进度。请先运行 translate。")
+        self._bind_llm_events(store)
+        return store
+
+
+    def _detect_language_ai(self, doc) -> str:
+        """用模型检测正文主要语言，返回 ISO 代码（如 ja/en/ru）。失败返回空串。"""
+        # labeled=False：纯源文样本，防多点采样的中文标签污染语言检测
+        sample = self._sample_text(doc, labeled=False)[:1500]
+        if not sample.strip():
+            return ""
+        system = (
+            "你是语言识别器。判断给定文本的主要自然语言，"
+            '仅输出 JSON：{"language":"<ISO 639-1 两字母代码，如 ja/en/ru/ko/fr/de/zh>"}。'
+            "无法判断时 language 置为空字符串。"
+        )
+        try:
+            data = self.client.complete_json(
+                [
+                    {"role": "system", "content": system},
+                    {"role": "user", "content": sample},
+                ],
+                tier="cheap",
+                stage="language_detect",
+            )
+            code = (data.get("language") if isinstance(data, dict) else "") or ""
+            return _normalize_lang(str(code))
+        except Exception:  # noqa: BLE001 - provider errors mean detection failed
+            return ""
+
+    @staticmethod
+    def _sample_text(doc, *, labeled: bool = True) -> str:
+        """取风格分析样章。
+
+        - labeled=True（风格分析）：多点采样（开头/中部/结尾各一段，带中文标注），
+          让分析覆盖全书风格全貌；优先用内联标注后的 ``source_annotated``（F2 意图），
+          回退原始 ``source``，保留实体标注供风格分析参考。
+        - labeled=False（语言检测）：必须基于纯 ``source``，禁止混入 ``<X-NER>`` /
+          ``<PERSON:...>`` 等标注标签（否则语言检测契约被违背），故只取 ``s.source``。
+        """
+        if labeled:
+            # F2：样章优先用内联标注后的 source_annotated，回退原始 source。
+            texts = [
+                "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                for ch in doc.chapters
+            ]
+        else:
+            # 语言检测用纯源文，不能混入中文标注标签。
+            texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
+        texts = [t for t in texts if len(t) > 200]
+        if not texts:  # 兜底：全书都是短章
+            if labeled:
+                joined = "\n".join(
+                    s.source_annotated or s.source
+                    for ch in doc.chapters[:2]
+                    for s in ch.text_segments
+                )
+            else:
+                joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
+            return joined[:6000]
+        if not labeled:
+            return texts[0][:6000]
+        picks = [
+            (0, "开头样章"),
+            (len(texts) // 2, "中部样章"),
+            (len(texts) - 1, "结尾样章"),
+        ]
+        parts: list[str] = []
+        seen: set[int] = set()
+        for idx, tag in picks:
+            if idx in seen:  # 短书（1-2 章）去重，不重复取同一章
+                continue
+            seen.add(idx)
+            t = texts[idx]
+            chunk = t[-2800:] if tag == "结尾样章" else t[:2800]
+            parts.append(f"【{tag}】\n{chunk}")
+        return "\n\n".join(parts)
+
+
+    def _load_translation_inputs(
+        store: RunStore,
+    ) -> tuple[dict[tuple[int, int], TranslatedSegmentEvidence], str]:
+        """一次读取章节，重建历史译文索引并拼接完整源文。"""
+        history: dict[tuple[int, int], TranslatedSegmentEvidence] = {}
+        source_parts: list[str] = []
+        manifest = store.load_manifest()
+        chapter_indices = sorted(
+            chapter["index"]
+            for chapter in manifest.get("chapters", [])
+            if isinstance(chapter.get("index"), int)
+        )
+        for chapter_index in chapter_indices:
+            chapter = store.load_chapter(chapter_index)
+            for segment_index, segment in enumerate(chapter.text_segments):
+                source_parts.append(segment.source)
+                target = (segment.target or "").strip()
+                if not target:
+                    continue
+                history[(chapter_index, segment_index)] = TranslatedSegmentEvidence(
+                    chapter=chapter_index,
+                    segment=segment_index,
+                    source=segment.source,
+                    target=target,
+                )
+        return history, "\n".join(source_parts)
+
+    @staticmethod
+    def _update_translation_history(
+        history: dict[tuple[int, int], TranslatedSegmentEvidence],
+        chapter: int,
+        start_index: int,
+        segments,
+    ) -> None:
+        """把一批最新原译文写入内存位置索引。"""
+        for offset, segment in enumerate(segments):
+            target = (segment.target or "").strip()
+            if not target:
+                continue
+            segment_index = start_index + offset
+            history[(chapter, segment_index)] = TranslatedSegmentEvidence(
+                chapter=chapter,
+                segment=segment_index,
+                source=segment.source,
+                target=target,
+            )
+
+    def _progress_counts(self, store: RunStore, chapter_indices: list[int]) -> tuple[int, int]:
+        """按全书批次检查点计算进度，续跑从已有译文数量开始显示。
+
+        只有整批译文齐全时才计入 done；不完整批次会整体重跑，提前计入其中
+        个别已有段会导致完成数重复累加。
+        """
+        total = 0
+        done = 0
+        for ci in chapter_indices:
+            segments = store.load_chapter(ci).text_segments
+            total += len(segments)
+            for batch in _resume_batches(segments, self.config.segment.max_chars_per_batch):
+                if all(segment.target and segment.target.strip() for segment in batch):
+                    done += len(batch)
+        return total, done
+
+    # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
+
+    def _build_understanding(self, store: RunStore, progress: ProgressFn | None = None) -> str:
+        """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，
+        终局归并出全书 rich 角色圣经/术语存入 analysis。
+
+        幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；终局归并由 digest 驱动，
+        证据不变 → 不重跑 LLM merge、analysis.json 逐位元不变。返回全书概览
+        （注入各章翻译 prompt）。关闭 book_understanding 时直接返回空串。
+        """
+        if not self.config.pipeline.book_understanding:
+            store.log_event("book_understanding_skipped", reason="disabled")
+            return ""
+        manifest = store.load_manifest()
+        chapters = manifest.get("chapters", [])
+
+        loaded = {
+            c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
+        }
+        # 逐章 map（循序 + 全回馈 + 逐章暂存）：digest(fast) 落 meta["source_digest"]
+        # （既有稳定字段，不动），scope(cheap) 落 meta["chapter_analysis"]（幂等标记）。
+        self._map_chapter_evidence(loaded, chapters, store, progress)
+        # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
+        self._migrate_staging_if_needed(store, loaded, chapters)
+
+        analysis = store.load_analysis() or {}
+        book_brief = self.analyzer.style_brief(analysis)
+        # 终局归并（digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+        self._finalize_bible(store, analysis, loaded, chapters, book_brief)
+
+        analysis = store.load_analysis() or {}
+        # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
+        has_analysis = any(
+            isinstance((ch := loaded.get(c.get("index", i))), Chapter)
+            and isinstance(ch.meta.get("chapter_analysis"), dict)
+            for i, c in enumerate(chapters)
+        )
+        if has_analysis:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                self.analyzer.seed_glossary(glossary, analysis, final=True)
+            finally:
+                glossary.close()
+            # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
+            # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
+            self._sync_glossary_aliases(
+                store,
+                store.load_canonical(),
+                analysis.get("terms"),
+                drop_speech_marks=self.config.canonical.drop_speech_marks,
+            )
+
+        # 按 manifest 章序组装（与并发完成顺序无关）
+        digests = []
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            digest = ch.meta.get("source_digest", "") if isinstance(ch, Chapter) else ""
+            digests.append(digest or "")
+
+        synopsis = analysis.get("book_synopsis", "")
+        if not synopsis and any(d.strip() for d in digests):
+            if progress:
+                progress(0, 0, "生成全书概览…")
+            synopsis = self.synopsizer.book_synopsis(digests, self.analyzer.style_brief(analysis))
+            analysis["book_synopsis"] = synopsis
+            store.save_analysis(analysis)
+            store.log_event("book_synopsis_saved", synopsis=synopsis)
+        return synopsis
+
+    def _map_chapter_evidence(
+        self,
+        loaded: dict,
+        chapters: list,
+        store: RunStore,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """逐章 map（循序，无并行）：同一 pass 产出 digest(fast) + scope(cheap)。
+
+        digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
+        ``meta["chapter_analysis"]``（幂等标记）。每章分析输入 = book_brief +
+        累积 merged {character/term}（纯 Python derive，丢「不明」/空值，全回馈）；
+        每章完 cheap 累积并入 character.json/term.json 暂存（零 LLM），原子写。
+        缺 chapter_analysis 的章循序补跑。
+        """
+        # 元文本章（<1000 字）不分析、不落 chapter_analysis（design.md 3.2）。
+        # 保底：若全书章皆元文本（如测试夹具短章），全跳过会丢失全部证据，
+        # 此时退化为不排除（仍按叙事处理）。
+        def _all_meta() -> bool:
+            if not chapters:
+                return False
+            for i, c in enumerate(chapters):
+                ch = loaded.get(c.get("index", i))
+                if ch is None or not self._is_meta_chapter(ch):
+                    return False
+            return True
+
+        all_meta = _all_meta()
+        todo: list[tuple[int, str, bool]] = []
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            if not all_meta and self._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）
+            ca = ch.meta.get("chapter_analysis")
+            if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
+                continue  # 已有完整分析（含 6 风格键）→ 跳过（幂等）
+            src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+            need_digest = not (ch.meta.get("source_digest") or "")
+            todo.append((ci, src, need_digest))
+        if not todo:
+            return
+        analysis = store.load_analysis() or {}
+        book_brief = self.analyzer.style_brief(analysis)
+        store.log_event(
+            "book_understanding_chapter_analysis_started",
+            chapters=[ci for ci, _, _ in todo],
+        )
+        if progress:
+            progress(0, len(todo), "预扫章节证据")
+        for n_done, (ci, src, need_digest) in enumerate(todo, 1):
+            # 全回馈：当前累积 merged {character/term}（纯 Python derive，零 LLM）。
+            known_context = self._render_accumulated(store)
+            digest = self.synopsizer.digest_chapter(src) if need_digest else ""
+            scope = self.analyzer.analyze_chapter(src, book_brief, known_context=known_context)
+            if digest:
+                loaded[ci].meta["source_digest"] = digest
+            loaded[ci].meta["chapter_analysis"] = {
+                "characters": scope.get("characters", []),
+                "terms": scope.get("terms", []),
+                "style_note": scope.get("style_note", ""),
+                **{k: scope.get(k, "") for k in _STYLE_KEYS},
+            }
+            store.save_chapter(loaded[ci])
+            # cheap 累积并入暂存（零 LLM），原子写。
+            store.save_character_evidence(ci, scope.get("characters", []))
+            store.save_term_evidence(ci, scope.get("terms", []))
+            # 逐章后增量归并新 source / 证据变化 source 回 bible（digest 门控，零全量重 merge）。
+            self._incremental_reconcile(store, book_brief)
+            store.log_event(
+                "book_understanding_chapter_analysis_saved",
+                chapter=ci,
+                characters=len(scope.get("characters", [])),
+                terms=len(scope.get("terms", [])),
+            )
+            if progress:
+                progress(n_done, len(todo), "预扫章节证据")
+
+
+    def _migrate_staging_if_needed(
+        self,
+        store: RunStore,
+        loaded: dict,
+        chapters: list,
+    ) -> None:
+        """老书迁移：把尚未暂存的 ``meta["chapter_analysis"]`` 逐章写入暂存。
+
+        旧版或中断运行可能只留下部分暂存；按章节 key 补齐，不能因任一已有条目
+        跳过其余章节。digest 缺失会让终局重 merge 一次后写入。
+        """
+        characters = store.load_character_evidence()
+        terms = store.load_term_evidence()
+        migrated = False
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if not isinstance(ch, Chapter):
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            ci = c.get("index", i)
+            if str(ci) not in characters:
+                store.save_character_evidence(ci, ca.get("characters", []) or [])
+                characters[str(ci)] = ca.get("characters", []) or []
+                migrated = True
+            if str(ci) not in terms:
+                store.save_term_evidence(ci, ca.get("terms", []) or [])
+                terms[str(ci)] = ca.get("terms", []) or []
+                migrated = True
+        if migrated:
+            store.log_event("staging_migrated_from_chapter_analysis")
+
+    def _incremental_reconcile(self, store: RunStore, book_brief: str) -> None:
+        """逐章后增量归并：仅合并本章新 source / 证据变化 source 回 bible。
+
+        复用 ``_reconcile_bible`` 的 digest 门控逻辑；既有 bible 条目冻结（rich 字段
+        不覆写）。每章调用一次，使下一章的 known_context 读到已归并的规范名字。
+        """
+        self._reconcile_bible(store, store.load_analysis() or {}, book_brief)
+
+    def _finalize_bible(
+        self,
+        store: RunStore,
+        analysis: dict,
+        loaded: dict,
+        chapters: list,
+        book_brief: str,
+    ) -> None:
+        """终局归并（Phase 3，digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+
+        - ``characters_digest`` = {source: hash}（逐 source；hash = 抽样 entry + 该角色
+          全部章证据）；``terms_digest`` = 全体 hash。
+        - 证据不变（所有 digest 命中且 source 集合一致）→ 不重 merge、不 save，
+          analysis.json 逐位元不变。
+        - 证据变 → 只重 merge 受影响角色（其余保留既有 merged entry）；terms 纯
+          Python reduce（零 LLM）；style_notes 维持纯 Python 聚合（不动 style 主栏位）。
+        - 逐角色 merge 失败 → 回退该角色抽样 entry（error-handling.md 契约）。
+        - 逐章已增量归并，此处通常 digest 命中（幂等）。
+        """
+        analysis, merged = self._reconcile_bible(store, analysis, book_brief)
+        self._finalize_style(store, analysis, loaded, chapters, book_brief)
+        style_notes = self._collect_style_notes(loaded, chapters)
+        if (analysis.get("style_notes") or []) != style_notes:
+            analysis["style_notes"] = style_notes
+            store.save_analysis(analysis)
+        store.log_event(
+            "bible_finalized",
+            characters=len(analysis.get("characters") or []),
+            terms=len(analysis.get("terms") or []),
+            style_notes=len(style_notes),
+            merged_characters=merged,
+        )
+
+
+
+    # ── 用户分支：标题翻译（风格 + 相邻章梗概注入）──────────────────────
+
+    def _translate_titles(
+        self,
+        store: RunStore,
+        glossary: GlossaryStore,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """翻译所有逻辑章标题和 NCX/NAV 目录节点并写回 manifest。
+
+        目录节点若已定位到正文 heading Segment，直接复用完整译文，
+        使正文与目录严格一致；其它标题再分批调用标题翻译器。每批立即
+        落盘，续跑只处理尚未完成的项。书名始终保持原文。
+        """
+        from ..agents import prompts
+
+        # 书级风格简报（含内容分级/语域/角色表），注入标题翻译提示词。
+        analysis = store.load_analysis() or {}
+        style = self.analyzer.style_brief(analysis)
+
+        m = store.load_manifest()
+        chapters = m.get("chapters", [])
+
+        # 标题压成单行，避免内嵌换行破坏 numbered 对齐
+        def _flat(s: object) -> str:
+            """把标题压缩为不含换行和连续空白的单行文本。"""
+            return " ".join(str(s or "").split())
+
+        raw_meta = m.get("meta")
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
+        raw_toc_entries = meta.get("toc_entries", [])
+        toc_entry_items = raw_toc_entries if isinstance(raw_toc_entries, list) else []
+        toc_entries = [
+            entry
+            for entry in toc_entry_items
+            if isinstance(entry, dict) and _flat(entry.get("title", ""))
+        ]
+
+        # 长 heading 可能在摄取后被拆成首段 + cont；按 anchor 重新并回完整
+        # 译文，且只允许 heading 被目录复用。
+        anchor_targets: dict[str, tuple[str, str, str]] = {}
+        loaded_chapters = {
+            chapter.get("index"): store.load_chapter(chapter["index"])
+            for chapter in chapters
+            if isinstance(chapter.get("index"), int)
+        }
+
+        # anchor → 章序：把目录项标题关联到正文章，用于取相邻章摘要。
+        anchor_to_chapter: dict[str, int] = {}
+        for _ci, _ch in loaded_chapters.items():
+            for _seg in _ch.text_segments:
+                if _seg.anchor:
+                    anchor_to_chapter[_seg.anchor] = _ci
+        # 章序 → 源文梗概（meta.source_digest）；缺章不在此表，取摘要时回退空串。
+        digest_by_chapter: dict[int, str] = {}
+        for _ci, _ch in loaded_chapters.items():
+            _dg = _ch.meta.get("source_digest", "") if isinstance(_ch.meta, dict) else ""
+            if _dg:
+                digest_by_chapter[_ci] = _dg
+
+        def flush_anchor(
+            active_anchor: str | None,
+            active_kind: str,
+            complete: bool,
+            source_parts: list[str],
+            parts: list[str],
+        ) -> None:
+            """把一个 anchor 的续段译文合并进索引。"""
+            if active_anchor and active_kind == "heading" and complete and parts:
+                anchor_targets[active_anchor] = (
+                    active_kind,
+                    "".join(source_parts),
+                    "".join(parts),
+                )
+
+        for chapter in loaded_chapters.values():
+            active_anchor: str | None = None
+            active_kind = ""
+            parts: list[str] = []
+            source_parts: list[str] = []
+            complete = True
+
+            for segment in chapter.text_segments:
+                if segment.anchor:
+                    flush_anchor(
+                        active_anchor,
+                        active_kind,
+                        complete,
+                        source_parts,
+                        parts,
+                    )
+                    active_anchor = segment.anchor
+                    active_kind = segment.kind
+                    parts = [segment.target] if segment.target else []
+                    source_parts = [segment.source]
+                    complete = bool(segment.target and segment.target.strip())
+                elif segment.cont and active_anchor:
+                    source_parts.append(segment.source)
+                    if segment.target and segment.target.strip():
+                        parts.append(segment.target)
+                    else:
+                        complete = False
+                else:
+                    flush_anchor(
+                        active_anchor,
+                        active_kind,
+                        complete,
+                        source_parts,
+                        parts,
+                    )
+                    active_anchor = None
+                    active_kind = ""
+                    parts = []
+                    source_parts = []
+                    complete = True
+            flush_anchor(
+                active_anchor,
+                active_kind,
+                complete,
+                source_parts,
+                parts,
+            )
+
+        changed = False
+        for entry in toc_entries:
+            if entry.get("title_translated"):
+                continue
+            anchor = entry.get("segment_anchor")
+            linked = anchor_targets.get(anchor) if isinstance(anchor, str) else None
+            can_reuse = bool(linked and _flat(linked[1]) == _flat(entry.get("title")))
+            target = linked[2] if linked and can_reuse else ""
+            if target.strip():
+                entry["title_translated"] = target.strip()
+                changed = True
+
+        entry_by_id = {
+            entry.get("entry_id"): entry
+            for entry in toc_entries
+            if isinstance(entry.get("entry_id"), str)
+        }
+
+        def sync_chapter_titles() -> None:
+            """让逻辑 Chapter 复用其起始目录节点的同一译名。"""
+            nonlocal changed
+            for manifest_chapter in chapters:
+                if manifest_chapter.get("title_translated"):
+                    continue
+                entry = entry_by_id.get(manifest_chapter.get("toc_entry_id"))
+                translated = entry.get("title_translated") if isinstance(entry, dict) else None
+                if isinstance(translated, str) and translated.strip():
+                    manifest_chapter["title_translated"] = translated.strip()
+                    changed = True
+
+        sync_chapter_titles()
+
+        # spine 回退章没有 toc_entry_id；若章名就是首个 heading，同样复用
+        # 正文译文，避免独立翻译后与页内标题不一致。
+        for manifest_chapter in chapters:
+            if manifest_chapter.get("title_translated"):
+                continue
+            chapter = loaded_chapters.get(manifest_chapter.get("index"))
+            if chapter is None:
+                continue
+            first_heading = next(
+                (segment for segment in chapter.text_segments if segment.kind == "heading"),
+                None,
+            )
+            if (
+                first_heading is not None
+                and first_heading.anchor
+                and _flat(first_heading.source) == _flat(manifest_chapter.get("title"))
+            ):
+                target = anchor_targets.get(first_heading.anchor, ("", "", ""))[2]
+                if target.strip():
+                    manifest_chapter["title_translated"] = target.strip()
+                    changed = True
+
+        pending: list[dict[str, object]] = []
+        for entry in toc_entries:
+            if not entry.get("title_translated"):
+                anchor = entry.get("segment_anchor")
+                ci = (
+                    anchor_to_chapter.get(anchor)
+                    if isinstance(anchor, str)
+                    else None
+                )
+                pending.append(
+                    {
+                        "record": entry,
+                        "source": _flat(entry.get("title")),
+                        "chapter_index": ci,
+                    }
+                )
+        for chapter in chapters:
+            if (
+                _flat(chapter.get("title"))
+                and not chapter.get("title_translated")
+                and not chapter.get("toc_entry_id")
+            ):
+                pending.append(
+                    {
+                        "record": chapter,
+                        "source": _flat(chapter.get("title")),
+                        "chapter_index": chapter.get("index"),
+                    }
+                )
+
+        if changed:
+            store.save_manifest(m)
+        if not pending:
+            store.log_event("titles_skipped", reason="already_translated_or_reused")
+            return
+        if progress:
+            progress(0, len(pending), "翻译章节标题…")
+
+        # 目录可能有数百项；同时限制项数和字符数，避免 JSON 输出被截断。
+        batches: list[list[dict[str, object]]] = []
+        current: list[dict[str, object]] = []
+        current_chars = 0
+        for item in pending:
+            source = str(item["source"])
+            if current and (len(current) >= 40 or current_chars + len(source) > 4000):
+                batches.append(current)
+                current = []
+                current_chars = 0
+            current.append(item)
+            current_chars += len(source)
+        if current:
+            batches.append(current)
+
+        completed = 0
+        glossary_text = prompts.render_glossary(glossary.terms_active())
+        for batch_index, batch in enumerate(batches):
+            titles = [str(item["source"]) for item in batch]
+            # 相邻章摘要：取各标题所属章的 N-1/N/N+1 源文梗概，缺章回退空串；
+            # 与 titles 等长，保证提示词数组契约不被破坏。
+            digests: list[str] = []
+            for item in batch:
+                ci = item.get("chapter_index")
+                parts: list[str] = []
+                if isinstance(ci, int):
+                    for d in (ci - 1, ci, ci + 1):
+                        dg = digest_by_chapter.get(d)
+                        if dg:
+                            parts.append(f"第{d}章：{dg}")
+                digests.append("\n".join(parts))
+            system = prompts.render(
+                "title_translator_system",
+                src=self.config.source_lang,
+                tgt=self.config.target_lang,
+                n=len(titles),
+            )
+            user = prompts.render(
+                "title_translator_user",
+                src=self.config.source_lang,
+                tgt=self.config.target_lang,
+                glossary=glossary_text,
+                style=style,
+                digests=prompts.numbered(digests),
+                n=len(titles),
+                numbered_titles=prompts.numbered(titles),
+            )
+            try:
+                data = self.client.complete_json(
+                    [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    tier="strong",
+                    stage="title_translate",
+                )
+            except Exception as error:
+                store.log_event(
+                    "titles_translation_failed",
+                    batch=batch_index,
+                    count=len(titles),
+                    error=error_record(error),
+                )
+                raise
+            out = data.get("titles") if isinstance(data, dict) else data
+            if not isinstance(out, list) or len(out) != len(titles):
+                store.log_event(
+                    "titles_translation_rejected",
+                    batch=batch_index,
+                    reason="count_mismatch",
+                    expected=len(titles),
+                    actual=len(out) if isinstance(out, list) else None,
+                )
+                raise RuntimeError(
+                    "Chapter/TOC title translation returned an invalid number of items: "
+                    f"expected {len(titles)}, got "
+                    f"{len(out) if isinstance(out, list) else 'non-list'}"
+                )
+            translated = [str(title).strip() for title in out]
+            for item, target in zip(batch, translated):
+                record = item["record"]
+                if isinstance(record, dict):
+                    record["title_translated"] = target or item["source"]
+            sync_chapter_titles()
+            store.save_manifest(m)
+            store.log_event(
+                "titles_translated",
+                batch=batch_index,
+                titles=[
+                    {"source": source, "target": target}
+                    for source, target in zip(titles, translated)
+                ],
+            )
+            completed += len(batch)
+            if progress:
+                progress(completed, len(pending), "翻译章节标题")
+
+    # ── 单章 ──────────────────────────────────────────────────────────────
+    @staticmethod
+
+
+    def _sync_context_chapter_prefix(
+        context: RollingContext,
+        segments: list[Segment],
+        end: int,
+    ) -> None:
+        """用当前章已完成前缀刷新滚动上下文尾部。
+
+        注释逻辑段跨越批次时，最后一个续段完成后会同时定稿此前批次中的
+        target。这里把这些更新同步回内存上下文，确保下一批看到的也是最终
+        标点版本，而不是定位前的旧字符串。
+        """
+        prefix = segments[: max(0, min(end, len(segments)))]
+        if not prefix or any(not (segment.target and segment.target.strip()) for segment in prefix):
+            return
+        targets = [segment.target or "" for segment in prefix]
+        retained = min(len(targets), len(context.recent_targets))
+        if retained:
+            context.recent_targets[-retained:] = targets[-retained:]
+
+    @staticmethod
+    def _completed_logical_starts_in_range(
+        segments: list[Segment],
+        start: int,
+        count: int,
+    ) -> list[int]:
+        """返回最后一片落在当前批次内的逻辑原段起点，保持顺序并去重。
+
+        超长原段可能被切成首段和多个 ``cont`` 续段，且切分后的翻译批次
+        可能刚好从续段开始。向前追溯到首段，才能在最后一个续段译完时立即
+        合并完整 source/target 并执行一次注释定位。只在逻辑段末片属于当前
+        范围时返回，避免同一组续段跨多个批次时重复处理。
+        """
+        if count <= 0 or not segments:
+            return []
+        lower = max(0, start)
+        upper = min(len(segments), lower + count)
+        starts: list[int] = []
+        position = lower
+        while position < upper:
+            logical_start = position
+            while logical_start > 0 and segments[logical_start].cont:
+                logical_start -= 1
+            logical_end = logical_start
+            while logical_end + 1 < len(segments) and segments[logical_end + 1].cont:
+                logical_end += 1
+            if lower <= logical_end < upper:
+                starts.append(logical_start)
+            position = max(position + 1, logical_end + 1)
+        return starts
+
+    def _align_segment_annotation(
+        self,
+        ci: int,
+        chapter: Chapter,
+        start_position: int,
+        store: RunStore,
+    ) -> None:
+        """串行定位一个已译完逻辑原段的 EPUB 注释链接。
+
+        超长段会被切成一个带 anchor 的首段和若干 ``cont`` 续段；解析元数据
+        只存在首段，因此必须等全部续段都有译文后再合并 source/target。中文
+        标点先在该逻辑段内定稿，保证 placement 的字符偏移不会在章末失效。
+
+        定位结果无论正常还是确定性 fallback 都会立即写回章节文件。没有注释
+        或译文尚不完整时直接返回，且不会调用模型。
+        """
+        segments = chapter.text_segments
+        if not 0 <= start_position < len(segments):
+            return
+        while start_position > 0 and segments[start_position].cont:
+            start_position -= 1
+        segment = segments[start_position]
+        metadata = segment.meta.get("epub_annotations")
+        if not isinstance(metadata, dict):
+            return
+        raw_items = metadata.get("items")
+        if not isinstance(raw_items, list) or not raw_items:
+            return
+
+        logical_segments = [segment]
+        cursor = start_position + 1
+        while cursor < len(segments) and segments[cursor].cont:
+            logical_segments.append(segments[cursor])
+            cursor += 1
+        if any(not (item.target and item.target.strip()) for item in logical_segments):
+            return
+
+        target_changed = False
+        if self._punctuation_enabled():
+            targets = [item.target or "" for item in logical_segments]
+            normalized = normalize_zh_segments(
+                targets,
+                [item.cont for item in logical_segments],
+            )
+            target_changed = normalized != targets
+            for item, value in zip(logical_segments, normalized):
+                item.target = value
+
+        source = "".join(item.source for item in logical_segments)
+        target = "".join(item.target or "" for item in logical_segments)
+        expected_ids = {
+            str(item.get("id")) for item in raw_items if isinstance(item, dict) and item.get("id")
+        }
+        placements = metadata.get("placements")
+        placement_ids = {
+            str(item.get("id"))
+            for item in placements or []
+            if isinstance(item, dict) and item.get("id")
+        }
+        if (
+            metadata.get("target_digest") == target_digest(target)
+            and expected_ids
+            and placement_ids == expected_ids
+        ):
+            if target_changed:
+                store.save_chapter(chapter)
+            return
+
+        items = tuple(dict(item) for item in raw_items if isinstance(item, dict))
+        if not items:
+            if target_changed:
+                store.save_chapter(chapter)
+            return
+        anchor = segment.anchor or f"segment-{segment.index}"
+        unit = AnnotationUnit(
+            unit_id=f"ch{ci}:{anchor}",
+            source=source,
+            target=target,
+            items=items,
+        )
+        if not self.config.pipeline.annotation_alignment:
+            store.log_event(
+                "annotation_alignment_skipped",
+                chapter=ci,
+                segment=segment.index,
+                anchor=segment.anchor,
+                unit_id=unit.unit_id,
+                reason="disabled",
+            )
+            if target_changed:
+                store.save_chapter(chapter)
+            return
+
+        try:
+            result = self.annotation_aligner.align_unit(unit)
+        except Exception as error:  # noqa: BLE001 - 单段失败由 writer 安全降级
+            if target_changed:
+                store.save_chapter(chapter)
+            store.log_event(
+                "annotation_alignment_failed",
+                chapter=ci,
+                segment=segment.index,
+                anchor=segment.anchor,
+                unit_id=unit.unit_id,
+                error=error_record(error),
+            )
+            return
+
+        metadata["target_digest"] = result.target_digest
+        metadata["placements"] = [dict(item) for item in result.placements]
+        # 每个逻辑段完成后立即原子落盘；长书被中断时不必重新支付已完成的
+        # 注释定位调用，也能在翻译尚未完成时导出查看当前效果。
+        store.save_chapter(chapter)
+        store.log_event(
+            "annotation_alignment_completed",
+            chapter=ci,
+            segment=segment.index,
+            anchor=segment.anchor,
+            unit_id=unit.unit_id,
+            annotations=len(items),
+            used_fallback=result.used_fallback,
+        )
+
+    def _align_annotations_after_batch(
+        self,
+        ci: int,
+        chapter: Chapter,
+        start: int,
+        count: int,
+        store: RunStore,
+    ) -> None:
+        """按原文顺序串行处理当前批次触及且已完整翻译的注释段。"""
+        segments = chapter.text_segments
+        for logical_start in self._completed_logical_starts_in_range(
+            segments,
+            start,
+            count,
+        ):
+            self._align_segment_annotation(ci, chapter, logical_start, store)
+
+
+    def _translate_chapter(
+        self,
+        ci: int,
+        store: RunStore,
+        glossary: GlossaryStore,
+        context: RollingContext,
+        style: str,
+        book_synopsis: str = "",
+        *,
+        translation_history: dict[tuple[int, int], TranslatedSegmentEvidence],
+        source_corpus: str,
+        progress: ProgressFn | None = None,
+        done: int = 0,
+        total: int = 0,
+    ) -> int:
+        """翻译、润色和抽取单章并落盘，返回更新后的完成段数。"""
+        chapter = store.load_chapter(ci)
+        text_segs = chapter.text_segments
+        if not text_segs:
+            store.set_chapter_status(ci, STATUS_DONE)
+            store.log_event("chapter_skipped", chapter=ci, reason="empty")
+            return done
+        chapter_digest = chapter.meta.get("source_digest", "") or ""
+        # T04 REDESIGN：per-stance 翻译输入戳记（nlp_digest）。sidecar 有效时
+        # 逐句比对「target 非空 AND 戳记匹配」；标注变更（dict 重标注 / POS
+        # corrections overlay）→ 戳记不符 → 只重译失效窗口（自己 + 后 N 句），
+        # 其余原样保留（避免全书重翻，主上核心约束）。无 sidecar → None，
+        # 沿用 target 续跑既有行为。
+        digest_map = self._nlp_digest_map(store, chapter)
+
+        # T09：載入 overlay 後 sidecar segments（per-stance 標注），供 per-batch render。
+        # overlay 只套 POS（REDESIGN）；NER 已 dict 修正落 sidecar。
+        overlay_segments = self._load_overlay_annotations(store, ci, chapter_obj=chapter)
+
+        def retainable(segment: Segment) -> bool:
+            """该段可否原样保留：target 非空，且（无戳记机制 → 沿用既有行为；
+            有戳记 → 存储戳记 == 重算值）。"""
+            if not segment.target or not segment.target.strip():
+                return False
+            if digest_map is None:
+                return True
+            stored = segment.meta.get("nlp_digest")
+            return stored is not None and stored == digest_map.get(segment.index)
+
+        batches = _resume_batches(
+            text_segs,
+            self.config.segment.max_chars_per_batch,
+            retainable=retainable,
+        )
+        label = self._chapter_progress_label(chapter.title, ci)
+        # prepare() 的最后一个标签通常是“解析文档…”。续跑首批可能先恢复术语，
+        # 若不在章首刷新，整个模型请求期间都会错误地显示成仍在解析源文件。
+        if progress:
+            progress(done, total, label)
+        glossary_checkpoints = store.completed_batch_glossary_keys(ci)
+        # 章内术语快照会在每个批次术语抽取后刷新，让新确认的称呼/口癖/固定表达
+        # 立即影响后续批次。glossary_scope=chapter 时仍按本章源文裁剪，避免全量表过大。
+        term_snapshot = self._chapter_term_snapshot(glossary, text_segs)
+
+        # 逐批串行：每批渲染最新上下文 → 处理 → 立即把译文并入上下文供下一批参照。
+        # 不再并发，换取章内跨批的代词/术语/语气连贯。
+        # 断点续跑（段/批级）：上次中断前已译完并落盘的批次，整批跳过、不重翻，只重建上下文。
+        bt_samples: list[tuple[str, str]] = []
+        seg_base = 0  # 当前批首段的章内段号（issue 批内下标 → 章内段号）
+        for b in batches:
+            batch_start = seg_base
+            glossary_key = store.batch_glossary_key(batch_start, len(b))
+            if all(retainable(s) for s in b):
+                # 该批上次已在原位、原上下文中译完且戳记匹配 → 复用，重建滚动上下文后跳过
+                self._align_annotations_after_batch(
+                    ci,
+                    chapter,
+                    batch_start,
+                    len(b),
+                    store,
+                )
+                context.add_targets([s.target or "" for s in b])
+                self._sync_context_chapter_prefix(
+                    context,
+                    text_segs,
+                    batch_start + len(b),
+                )
+                if glossary_key in glossary_checkpoints:
+                    summary = {
+                        "inserted": 0,
+                        "conflict": 0,
+                        "unchanged": 0,
+                        "updated": 0,
+                        "skipped": 1,
+                    }
+                else:
+                    summary = self._extract_batch_glossary(
+                        glossary,
+                        store,
+                        ci,
+                        batch_start,
+                        b,
+                        translation_history,
+                        source_corpus,
+                        chapter_obj=chapter,
+                        style=style,
+                    )
+                    glossary_checkpoints.add(glossary_key)
+                term_snapshot = self._chapter_term_snapshot(glossary, text_segs)
+                store.log_event(
+                    "batch_skipped",
+                    chapter=ci,
+                    start_index=batch_start,
+                    count=len(b),
+                    reason="already_translated",
+                    glossary_extraction=summary,
+                    segments=[
+                        {"index": seg_base + i, "source": s.source, "target": s.target}
+                        for i, s in enumerate(b)
+                    ],
+                )
+                seg_base += len(b)
+                if progress:
+                    progress(done, total, label)
+                continue
+
+            ctx_text = context.render(self.config.pipeline.rolling_context_segments)
+            # F2：内联 NER 标注（source_annotated）优先于 T09 独立块 —— 同一批内二者互斥。
+            # 含内联标注的批不渲染 T09 块（nlp_ann 保持空，translator 改附 INLINE 规则）。
+            has_inline = any(s.source_annotated for s in b)
+            nlp_ann = ""
+            if not has_inline and overlay_segments is not None:
+                batch_indices = {s.index for s in b}
+                batch_segs = [seg for seg in overlay_segments if seg.get("index") in batch_indices]
+                nlp_ann = render_source_annotations(batch_segs)
+            res = self._process_batch(
+                b,
+                term_snapshot,
+                ctx_text,
+                style,
+                book_synopsis,
+                chapter_digest,
+                nlp_annotations=nlp_ann,
+            )
+            for s, t in zip(b, res.targets):
+                s.target = t
+                # 段級潤色旗標：翻譯只產出 polished=False，潤色遍成功才翻 True。
+                s.polished = False
+                # T04：记录本次翻译的输入戳记（标注/修正变更 → 下次比对不符 → 重译）
+                if digest_map is not None:
+                    digest = digest_map.get(s.index)
+                    if digest is not None:
+                        s.meta["nlp_digest"] = digest
+            bt_samples.extend(res.bt_samples)
+            # 增量持久化译文，下次中断从此批之后续跑。
+            store.save_chapter(chapter)
+            # 只处理当前批次触及的注释逻辑段。多个注释段严格按原文顺序
+            # 一段一次调用；若当前批只有超长段的前半部分，则等最后一个
+            # cont 续段译完后再合并定位。
+            self._align_annotations_after_batch(
+                ci,
+                chapter,
+                batch_start,
+                len(b),
+                store,
+            )
+            context.add_targets([s.target or "" for s in b])
+            self._sync_context_chapter_prefix(
+                context,
+                text_segs,
+                batch_start + len(b),
+            )
+            store.log_event(
+                "batch_translated",
+                chapter=ci,
+                start_index=batch_start,
+                count=len(b),
+                punctuation_normalized=self._punctuation_enabled(),
+                polished=self.config.pipeline.polish,
+                backtranslate_sample_count=len(res.bt_samples),
+                segments=[
+                    {
+                        "index": batch_start + i,
+                        "source": s.source,
+                        "target": s.target,
+                    }
+                    for i, s in enumerate(b)
+                ],
+            )
+            done += len(b)
+            seg_base += len(b)
+            if progress:
+                progress(done, total, label)
+            # 译文落盘后再抽取术语，避免中断时术语库领先章节产物。
+            self._extract_batch_glossary(
+                glossary,
+                store,
+                ci,
+                batch_start,
+                b,
+                translation_history,
+                source_corpus,
+                chapter_obj=chapter,
+                style=style,
+            )
+            self._update_translation_history(translation_history, ci, batch_start, b)
+            glossary_checkpoints.add(glossary_key)
+            term_snapshot = self._chapter_term_snapshot(glossary, text_segs)
+
+        # 不含注释的段落在章末统一完成标点规范化。含注释逻辑段已在其
+        # 最后一个续段译完时用同一函数定稿；此处重复处理是幂等的。
+        if self._punctuation_enabled():
+            translated = [segment.target or "" for segment in text_segs]
+            normalized_targets = normalize_zh_segments(
+                translated,
+                [segment.cont for segment in text_segs],
+            )
+            for segment, normalized in zip(text_segs, normalized_targets):
+                segment.target = normalized
+            # 当前章译文已在逐批处理中加入滚动上下文；同步替换其保留在尾部的
+            # 部分，确保下一章看到的是最终规范化版本。
+            retained = min(len(normalized_targets), len(context.recent_targets))
+            if retained:
+                context.recent_targets[-retained:] = normalized_targets[-retained:]
+            self._update_translation_history(translation_history, ci, 0, text_segs)
+
+        # 章末潤色遍（polished 段級解耦模型）：翻譯只產出 polished=False；
+        # 此處對未潤色段按字元預算打包成子批逐批送 LLM，成功即翻旗並增量落盤。
+        # 任何子批失敗（PolisherError / EmptyContentError）不影響章完成狀態。
+        if self.config.pipeline.polish:
+            self._run_chapter_polish_pass(
+                ci, store, chapter, text_segs, term_snapshot, style
+            )
+            # 逐批翻译和标点规范化已将本章旧译文写入滚动上下文；章末润色会
+            # 改写 target，必须在进入下一章前替换上下文尾部，并同步术语抽取
+            # 所用的翻译历史。
+            final_targets = [segment.target or "" for segment in text_segs]
+            retained = min(len(final_targets), len(context.recent_targets))
+            if retained:
+                context.recent_targets[-retained:] = final_targets[-retained:]
+            self._update_translation_history(translation_history, ci, 0, text_segs)
+
+        # 全章术语抽取入库：保留为兜底，捕捉跨段才能确认的称呼/口癖/固定表达。
+        # 最终 Review 会在全书翻译完成后读取此时已经稳定的最终术语库。
+        src_text = "\n".join(s.source for s in text_segs)
+        tgt_text = "\n".join(s.target or "" for s in text_segs)
+        chapter_glossary_summary = self.extractor.extract_and_store(
+            glossary,
+            src_text,
+            tgt_text,
+            ci,
+            history=translation_history.values(),
+            before=(ci, len(text_segs)),
+            source_corpus=source_corpus,
+            nlp_annotations=render_nlp_annotations(
+                self._load_lexical_evidence(store, ci, chapter_obj=chapter)
+            ),
+            style=style,
+        )
+        store.log_event(
+            "chapter_glossary_extracted",
+            chapter=ci,
+            summary=chapter_glossary_summary,
+        )
+
+        # 回译抽检
+        bt_issues: list[dict] = []
+        if bt_samples:
+            srcs = [a for a, _ in bt_samples]
+            tgts = [b for _, b in bt_samples]
+            for it in self.backtrans.check(srcs, tgts):
+                it["chapter"] = ci
+                bt_issues.append(it)
+            store.log_event(
+                "chapter_backtranslation_checked",
+                chapter=ci,
+                sample_count=len(bt_samples),
+                issue_count=len(bt_issues),
+                issues=bt_issues,
+            )
+
+        chapter.meta["backtranslation_issues"] = bt_issues
+        store.save_chapter(chapter)
+        store.set_chapter_status(ci, STATUS_DONE)
+        store.log_event(
+            "chapter_done",
+            chapter=ci,
+            title=chapter.title,
+            segment_count=len(text_segs),
+            backtranslation_issue_count=len(bt_issues),
+        )
+        return done
+
+    def _chapter_term_snapshot(self, glossary: GlossaryStore, text_segs) -> list:
+        """返回当前章节要注入的术语快照；实时入库后可重新调用刷新。"""
+        terms = glossary.terms_active()
+        if self.config.pipeline.glossary_scope != "chapter":
+            return terms
+        src_text = "\n".join(s.source for s in text_segs)
+        hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
+        return [t for t in terms if t.source in hit]
+
+    @staticmethod
+    def _chapter_progress_label(title: str, index: int) -> str:
+        """进度展示用章节名：优先用书内标题，避免内部序号与“第一章”等标题冲突。"""
+        title = (title or "").strip()
+        return title or f"章节 {index + 1}"
+
+    def _extract_batch_glossary(
+        self,
+        glossary: GlossaryStore,
+        store: RunStore,
+        chapter: int,
+        start_index: int,
+        batch,
+        translation_history: dict[tuple[int, int], TranslatedSegmentEvidence],
+        source_corpus: str,
+        *,
+        chapter_obj: Chapter | None = None,
+        style: str = "",
+    ) -> dict[str, int]:
+        """每批译完/续跑跳过后即时抽取术语，供同章后续批次使用。"""
+        src_text = "\n".join(s.source for s in batch)
+        tgt_text = "\n".join(s.target or "" for s in batch)
+        # prepare --nlp 產出的源文標註：缺檔/校驗不符 → None（不注入，行為與改前一致）
+        nlp_annotations = render_nlp_annotations(
+            self._load_lexical_evidence(store, chapter, chapter_obj=chapter_obj)
+        )
+        summary = self.extractor.extract_and_store(
+            glossary,
+            src_text,
+            tgt_text,
+            chapter,
+            history=translation_history.values(),
+            before=(chapter, start_index),
+            source_corpus=source_corpus,
+            nlp_annotations=nlp_annotations,
+            style=style,
+        )
+        store.log_event(
+            "batch_glossary_extracted",
+            chapter=chapter,
+            start_index=start_index,
+            count=len(batch),
+            summary=summary,
+        )
+        return summary
+
+    # ── 只读全书 Agent Review ───────────────────────────────────────────────
+
+

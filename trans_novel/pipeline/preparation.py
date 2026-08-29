@@ -34,6 +34,9 @@ class PreparationService:
 
     def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
+        # 可注入的全书理解入口（编排器传入自身 _build_understanding，兼容
+        # 用户分支逐章证据/圣经归并流程）；None 时用服务内置实现。
+        self.understanding_fn: Callable | None = None
 
     # ── 定位与续跑 ────────────────────────────────────────────────────────
     def locate_existing(
@@ -303,6 +306,8 @@ class PreparationService:
         幂等、可续跑：已有梗概/概览则跳过。返回全书概览（注入各章翻译 prompt）。
         关闭 book_understanding 时直接返回空串。
         """
+        if self.understanding_fn is not None:
+            return self.understanding_fn(store, progress)
         if not self._runtime.config.pipeline.book_understanding:
             store.log_event("book_understanding_skipped", reason="disabled")
             return ""

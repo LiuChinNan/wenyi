@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import JsonParseError
+from ..nlp import refine
 from . import langprofile, prompts
 from .base import Agent
 
@@ -74,6 +75,7 @@ class Translator(Agent):
         book_synopsis: str = "",
         chapter_digest: str = "",
         annotation_contexts: list[list[dict[str, str]]] | None = None,
+        nlp_annotations: str | None = None,
     ) -> list[str]:
         """调用一次批量翻译，并严格校验输出类型、数量和非空性。"""
         n = len(sources)
@@ -83,6 +85,13 @@ class Translator(Agent):
             tgt=self.tgt,
             lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
         )
+        # REDESIGN（T09）：NLP 標注規則僅在有標注時動態附加，
+        # None/空時 system prompt byte 相同（既有測試不破）。
+        if nlp_annotations:
+            system += "\n" + prompts.NLP_ANNOTATION_RULE
+        # F2：源文含内联 <X-NER> 标注时，附加内联标注理解规则（与 T09 互斥）。
+        elif any("<X-NER" in s for s in sources):
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render(
             "translator_user",
             src=self.src,
@@ -90,14 +99,19 @@ class Translator(Agent):
             style=style or "（无）",
             book_synopsis=book_synopsis or "（无）",
             glossary=prompts.render_glossary(glossary_terms),
-            annotation_contexts=prompts.render_annotation_contexts(
-                annotation_contexts or [[] for _ in sources]
+            # 无任何注释资料时渲染为空串（不是 "[]"），保持无注释 prompt 与
+            # 既有 byte 相同（T09 向后兼容契约）。
+            annotation_contexts=(
+                prompts.render_annotation_contexts(annotation_contexts)
+                if annotation_contexts and any(annotation_contexts)
+                else ""
             ),
             chapter_digest=chapter_digest or "（无）",
             context=context or "（无）",
             n=n,
             n_minus_1=n - 1,
             numbered_source=prompts.numbered(sources),
+            nlp_annotations=nlp_annotations or "",
         )
         # Provider 瞬时错误只由传输层重试；这里仅把成功响应中的 JSON
         # 协议错误归入对齐恢复，避免 401/403/5xx 被业务层再次放大。
@@ -111,7 +125,8 @@ class Translator(Agent):
             raise AlignmentError(f"译文数量不匹配：期望 {n} 段，实际 {len(items)} 段")
         if any(not isinstance(item, str) or not item.strip() for item in items):
             raise AlignmentError("模型返回了空译文或非字符串译文")
-        return items
+        # F2：强制剥离译文里残留的内联 NER 标签（泄漏安全网），保持纯中文译文。
+        return [refine.strip_inline_ner(item) for item in items]
 
     def _translate_one(
         self,
@@ -122,6 +137,7 @@ class Translator(Agent):
         book_synopsis,
         chapter_digest,
         annotation_context,
+        nlp_annotations: str | None = None,
     ) -> str:
         """借用批量协议翻译单段，作为批量对齐失败后的最终兜底。"""
         out = self._call_batch(
@@ -132,6 +148,7 @@ class Translator(Agent):
             book_synopsis,
             chapter_digest,
             [annotation_context],
+            nlp_annotations=nlp_annotations,
         )
         return out[0]
 
@@ -145,6 +162,7 @@ class Translator(Agent):
         book_synopsis: str = "",
         chapter_digest: str = "",
         annotation_contexts: list[list[dict[str, str]]] | None = None,
+        nlp_annotations: str | None = None,
     ) -> list[str]:
         """翻译一批源段，返回与之等长的译文列表。"""
         glossary_terms = glossary_terms or []
@@ -174,6 +192,7 @@ class Translator(Agent):
                     book_synopsis,
                     chapter_digest,
                     translated_annotation_contexts,
+                    nlp_annotations=nlp_annotations,
                 )
                 targets = list(sources)
                 for index, target in zip(translated_indices, translated):
@@ -200,6 +219,7 @@ class Translator(Agent):
                     book_synopsis,
                     chapter_digest,
                     annotation_context,
+                    nlp_annotations=nlp_annotations,
                 )
             except Exception as error:
                 raise AlignmentError(f"逐段兜底翻译在第 {index} 段失败") from error

@@ -13,14 +13,17 @@
 
 from __future__ import annotations
 
+import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import strip_ruby_markers
 from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments
+from ..llm.errors import EmptyContentError
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
 from .docx_styles import DocxStyleService
@@ -67,6 +70,9 @@ class TranslationService:
         self._runtime = runtime
         self._annotations = annotations
         self._docx_styles = DocxStyleService(runtime)
+        # nlp_digest 戳记函数（T04 REDESIGN）：由编排器在锁内注入；
+        # None = 不做戳记校验（既有行为）。
+        self.digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None
 
     def run(
         self,
@@ -82,6 +88,7 @@ class TranslationService:
         语言恢复、only_chapter 校验与全书概览生成由调用方（编排器）完成，
         本方法在书级锁内只执行正文翻译与标题翻译。
         """
+        digest_fn = digest_fn if digest_fn is not None else self.digest_fn
         manifest = store.load_manifest()
         glossary = GlossaryStore(store.glossary_path)
         context = RollingContext.from_dict(
@@ -97,7 +104,7 @@ class TranslationService:
             targets = store.pending_chapters()
             progress_chapters = [chapter["index"] for chapter in manifest.get("chapters", [])]
 
-        total, done = self.progress_counts(store, progress_chapters, digest_fn)
+        total, done = self.progress_counts(store, progress_chapters, self.digest_fn)
         translation_history, source_corpus = self.load_translation_inputs(store)
         annotation_context_registry = store.load_annotation_contexts()
         store.log_event(
@@ -122,7 +129,7 @@ class TranslationService:
                         progress=progress,
                         done=done,
                         total=total,
-                        digest_map=digest_fn(store.load_chapter(ci)) if digest_fn else None,
+                        digest_map=self.digest_fn(store.load_chapter(ci)) if self.digest_fn else None,
                     )
                     store.save_context(context.to_dict())
                     self._runtime.flush_usage(store, scope="chapter")
@@ -278,6 +285,7 @@ class TranslationService:
         # 不再并发，换取章内跨批的代词/术语/语气连贯。
         # 断点续跑（段/批级）：上次中断前已译完并落盘的批次，整批跳过、不重翻，只重建上下文。
         seg_base = 0  # 当前批首段的章内段号（issue 批内下标 → 章内段号）
+        bt_samples: list[tuple[str, str]] = []  # 回译抽检样本（源文, 初译）
         for b in batches:
             batch_start = seg_base
             glossary_key = store.batch_glossary_key(batch_start, len(b))
@@ -362,8 +370,16 @@ class TranslationService:
                 chapter_digest,
                 annotation_contexts=annotation_contexts[batch_start : batch_start + len(b)],
             )
+            # 回译抽检抽样（rate>0 时按概率入样；章末统一回译比对）。
+            rate = self._runtime.config.pipeline.backtranslate_sample
+            if rate > 0:
+                for s, t in zip(b, targets):
+                    if random.random() < rate:
+                        bt_samples.append((s.source, t or ""))
             for s, t in zip(b, targets):
                 s.target = t
+                # 段級潤色旗標：翻譯只產出 polished=False，章末潤色遍成功才翻 True。
+                s.polished = False
                 if digest_map is not None:
                     s.meta["nlp_digest"] = digest_map.get(s.index)
             # 增量持久化译文，下次中断从此批之后续跑。
@@ -443,6 +459,20 @@ class TranslationService:
                 context.recent_targets[-retained:] = normalized_targets[-retained:]
             self.update_translation_history(translation_history, ci, 0, text_segs)
 
+        # 章末潤色遍（polished 段級解耦模型）：翻譯只產出 polished=False；
+        # 此處對未潤色段按字元預算打包成子批逐批送 LLM，成功即翻旗並增量落盤。
+        # 任何子批失敗（PolisherError / EmptyContentError）不影響章完成狀態。
+        if self._runtime.config.pipeline.polish:
+            self.run_chapter_polish_pass(ci, store, chapter, text_segs, term_snapshot, style)
+            # 逐批翻译和标点规范化已将本章旧译文写入滚动上下文；章末润色会
+            # 改写 target，必须在进入下一章前替换上下文尾部，并同步术语抽取
+            # 所用的翻译历史。
+            final_targets = [segment.target or "" for segment in text_segs]
+            retained = min(len(final_targets), len(context.recent_targets))
+            if retained:
+                context.recent_targets[-retained:] = final_targets[-retained:]
+            self.update_translation_history(translation_history, ci, 0, text_segs)
+
         # 全章术语抽取入库：保留为兜底，捕捉跨段才能确认的称呼/口癖/固定表达。
         # 最终 Review 会在全书翻译完成后读取此时已经稳定的最终术语库。
         src_text = "\n".join(s.source for s in text_segs)
@@ -462,6 +492,24 @@ class TranslationService:
             summary=chapter_glossary_summary,
         )
 
+        # 回译抽检：对入样段做回译比对，偏离问题写入章 meta 与事件日志。
+        bt_issues: list[dict] = []
+        if bt_samples:
+            srcs = [a for a, _ in bt_samples]
+            tgts = [b for _, b in bt_samples]
+            for it in self._runtime.backtrans.check(srcs, tgts):
+                it["chapter"] = ci
+                bt_issues.append(it)
+            store.log_event(
+                "chapter_backtranslation_checked",
+                chapter=ci,
+                sample_count=len(bt_samples),
+                issue_count=len(bt_issues),
+                issues=bt_issues,
+            )
+        chapter.meta["backtranslation_issues"] = bt_issues
+        store.save_chapter(chapter)
+
         store.save_chapter_with_status(chapter, STATUS_DONE)
         store.log_event(
             "chapter_done",
@@ -479,6 +527,76 @@ class TranslationService:
         src_text = "\n".join(s.source for s in text_segs)
         hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
         return [t for t in terms if t.source in hit]
+
+    @staticmethod
+    def _pack_contiguous(segs, budget: int) -> list[list]:
+        """按源文字符预算把段保序打包成若干连续块。"""
+        chunks: list[list] = []
+        cur: list = []
+        size = 0
+        for s in segs:
+            if cur and size + len(s.source) > budget:
+                chunks.append(cur)
+                cur, size = [], 0
+            cur.append(s)
+            size += len(s.source)
+        if cur:
+            chunks.append(cur)
+        return chunks
+
+    def run_chapter_polish_pass(
+        self,
+        ci: int,
+        store: RunStore,
+        chapter: Chapter,
+        text_segs: list[Segment],
+        term_snapshot: list,
+        style: str,
+        polisher=None,
+    ) -> None:
+        """章末潤色遍（polished 段級解耦模型）。
+
+        對未潤色段（polished is False）按字元預算打包成子批，逐子批呼叫
+        ``Polisher.rewrite``；成功 → 置 ``polished=True`` 並 ``save_chapter``
+        增量落盤。子批失敗（PolisherError / EmptyContentError）→ 記
+        ``polish_deferred`` 事件、該子批保持 False、**其餘子批繼續**。
+        潤色遍結果不影響章完成狀態（翻譯完成即 DONE）。
+
+        ``polisher`` 可注入（編排器傳入自身屬性，兼容測試替換）；
+        缺省用 runtime 的潤色代理。
+        """
+        polisher = polisher or self._runtime.polisher
+        unpolished = [s for s in text_segs if s.polished is False]
+        if not unpolished:
+            return
+        sub_batches = self._pack_contiguous(
+            unpolished, self._runtime.config.segment.max_chars_per_batch
+        )
+        for sub in sub_batches:
+            sources = [s.source for s in sub]
+            targets = [s.target or "" for s in sub]
+            try:
+                polished_targets = polisher.rewrite(
+                    "polish",
+                    targets,
+                    sources=sources,
+                    glossary_terms=term_snapshot,
+                    style=style,
+                )
+            except (PolisherError, EmptyContentError) as error:
+                code = getattr(error, "reason", None) or type(error).__name__
+                store.log_event(
+                    "polish_deferred",
+                    chapter=ci,
+                    reason=str(code),
+                    start_index=sub[0].index,
+                    count=len(sub),
+                )
+                continue
+            for s, new_t in zip(sub, polished_targets):
+                s.target = new_t
+                s.polished = True
+            store.save_chapter(chapter)
 
     @staticmethod
     def chapter_progress_label(title: str, index: int) -> str:
@@ -827,10 +945,5 @@ class TranslationService:
         )
         # 模型偶发把源文注音标记〘假名〙抄进译文时剥掉。
         targets = [strip_ruby_markers(target) for target in targets]
-
-        if self._runtime.config.pipeline.polish:
-            polished = self._runtime.polisher.polish(targets, glossary_terms=terms, style=style)
-            if len(polished) == len(targets):
-                targets = polished
 
         return targets

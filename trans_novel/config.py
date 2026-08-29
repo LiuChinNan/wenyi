@@ -193,6 +193,7 @@ class PipelineConfig(BaseModel):
     review_fix_max_rounds: int = Field(default=2, ge=0, le=4)
     review_clean_confirmations: int = Field(default=2, ge=1, le=2)
     glossary_scope: str = "chapter"  # chapter=只注入本章出现的词条（省 token）；full=全量表
+    ner_scope: str = "all"  # NER reviewed 实体源（ner_candidates.csv）聚合范围：all=全书聚合；chapter=仅本章（08-18-csv-glossary-ner）
 
 
 class OutputConfig(BaseModel):
