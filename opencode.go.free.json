@@ -8,7 +8,7 @@
 		".trellis/workflow.md"
 	],
 	"small_model": "headroom-goo/hy3",
-	"small_model": "headroom-goo/deepseek-v4-flash",
+	"small_model": "headroom-goo/glm-5.3-flash",
 	"agent": {
 		"plan": {
 			"description": "Github planning/review (read-only, can run svn).",
@@ -111,13 +111,13 @@
 	      },
 	      "librarian": {
 		//"model": "vllm/Qwen3.5-27B",
-		"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-goo/glm-5.3-flash",
 		"variant": "high",
 		"skills": [ "*" ],
 		"mcps": [ "*" ]
 	      },
 	      "explorer": {
-		"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-goo/glm-5.3-flash",
 		"variant": "high",
 	      	"temperature": 0.1,
 		"skills": [ "*" ],

@@ -7,7 +7,7 @@
 		".opencode/RTK.md",
 		".trellis/workflow.md"
 	],
-	"small_model": "headroom-goo/deepseek-v4-flash",
+	"small_model": "headroom-goo/glm-5.3-flash",
 	"agent": {
 		"plan": {
 			"description": "Github planning/review (read-only, can run svn).",
@@ -44,7 +44,7 @@
 			"description": "Web app implementation (Github-aware, minimal diffs).",
 			//"model": "vllm/Qwen3.5-27B",
 			//"model": "opencode/laguna-s-2.1-free",
-			"model": "headroom-ocfree/deepseek-v4-flash-free",
+			"model": "headroom-ocfree/glm-5.3-flash-free",
 			"temperature": 0.6,
 			"maxSteps": 150,
 			"tools": { "write": true, "edit": true, "bash": true },
@@ -73,8 +73,8 @@
 		"temperature": 0.9,
 	      },
 	      "orchestrator": {
-		"model": "headroom-ocfree/deepseek-v4-flash-free",
-		//"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-ocfree/glm-5.3-flash-free",
+		//"model": "headroom-goo/glm-5.3-flash",
 		"variant": "high",
 		"temperature": 0.8,
 		"skills": [ "*" ],
@@ -95,7 +95,7 @@
 	      }
 	      },
 	      "fixer": {
-		"model": "headroom-ocfree/deepseek-v4-flash-free",
+		"model": "headroom-ocfree/glm-5.3-flash-free",
 		//"model": "opencode/nemotron-3-ultra-free",
 		"temperature": 0.6,
 		"variant": "low",
@@ -110,13 +110,13 @@
 	      },
 	      "librarian": {
 		//"model": "vllm/Qwen3.5-27B",
-		"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-goo/glm-5.3-flash",
 		"variant": "high",
 		"skills": [ "*" ],
 		"mcps": [ "*" ]
 	      },
 	      "explorer": {
-		"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-goo/glm-5.3-flash",
 		"variant": "high",
 	      	"temperature": 0.1,
 		"skills": [ "*" ],
@@ -125,9 +125,9 @@
 	    "trellis-implement": {
 		//"model": "vllm/Qwen3.5-27B",
 		// "model": "openai/gpt-5.6-terra",
-		//"model": "headroom-ocfree/deepseek-v4-flash-free",
+		//"model": "headroom-ocfree/glm-5.3-flash-free",
 		//"model": "opencode/nemotron-3-ultra-free",
-		"model": "headroom-goo/deepseek-v4-flash",
+		"model": "headroom-goo/glm-5.3-flash",
 	      "temperature": 0.6,
 	      "tools": {
 		"write": true,
@@ -205,7 +205,7 @@
 	    "docs-architect": {
 		//"model": "vllm/Qwen3.5-27B",
 		// "model": "openai/gpt-5.6-terra",
-		"model": "headroom-ocfree/deepseek-v4-flash-free",
+		"model": "headroom-ocfree/glm-5.3-flash-free",
 		//"model": "opencode/nemotron-3-ultra-free",
 	      "temperature": 0.4,
 	      "tools": {
