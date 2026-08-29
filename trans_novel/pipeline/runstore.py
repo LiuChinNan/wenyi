@@ -23,10 +23,10 @@ import os
 import re
 import shutil
 from collections.abc import Iterable, Iterator
-from threading import Lock
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime
+from threading import Lock
 from typing import Any
 
 from ..ingest.models import Chapter, Document

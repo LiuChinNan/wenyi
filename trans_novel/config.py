@@ -151,6 +151,9 @@ class LLMConfig(BaseModel):
     max_tokens: int | None = Field(default=None, ge=1)  # 覆盖档位 options 的 max_tokens
     tiers: dict[str, TierConfig] = Field(default_factory=dict)
     sampling: SamplingConfig | None = None  # 可选采样参数（vLLM / openai-compatible / ollama 透传）
+    # events.jsonl 中 llm_response 是否记录完整 content/reasoning。
+    # 预设 False（仅中繼資料 content_len/reasoning_len）；True = debug 用。
+    log_raw_llm_io: bool = False
 
 
 class SegmentConfig(BaseModel):
@@ -260,6 +263,19 @@ class NlpConfig(BaseModel):
         return None
 
 
+class CanonicalConfig(BaseModel):
+    """canonical 归一开关（R6）。
+
+    ``drop_speech_marks=True``（长篇家族小说）：口癖/敬语——代名词
+    （俺/僕/私/君/お前 等）+ 敬语后缀（さん/くん/ちゃん/君/様/殿/先生，
+    含 人名+敬语 如 波多江くん）——不得独立成 canonical 主条目、不同步为
+    glossary 独立行；仅可在与明确人名同章共现且有语境证据时作为该人名 alias。
+    关闭（小品 R-18，预设）：俺 等 1-vs-1 解消照旧。不删既有 alias。
+    """
+
+    drop_speech_marks: bool = False
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -268,6 +284,7 @@ class Config(BaseModel):
     pipeline: PipelineConfig = Field(default_factory=PipelineConfig)
     output: OutputConfig = Field(default_factory=OutputConfig)
     nlp: NlpConfig = Field(default_factory=NlpConfig)
+    canonical: CanonicalConfig = Field(default_factory=CanonicalConfig)
     honorific_strategy: str = "keep_style"
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -322,6 +339,7 @@ class Config(BaseModel):
             pipeline=pipeline,
             output=output,
             nlp=NlpConfig.model_validate(raw.get("nlp", {}) or {}),
+            canonical=CanonicalConfig.model_validate(raw.get("canonical", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),
