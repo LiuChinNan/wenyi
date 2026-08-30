@@ -20,19 +20,28 @@
 ## 2. Signatures
 
 ```python
-# trans_novel/pipeline/orchestrator.py
-def _reconcile_bible(self, store, analysis: dict, book_brief: str | None)
-    -> tuple[dict, int]:
-    """digest 门控的归并核心。返回 (analysis[含 analysis["characters"]],
-    merged_count)。shared by _finalize_bible 与 _incremental_reconcile。"""
+# trans_novel/pipeline/understanding.py（2026-08-30 B3 起遷移至此）
+class UnderstandingService:
+    def build(self, store, progress=None) -> str:   # 原 Orchestrator._build_understanding
+    def _reconcile_bible(self, store, analysis: dict, book_brief: str | None)
+        -> tuple[dict, int]:
+        """digest 门控的归并核心。返回 (analysis[含 analysis["characters"]],
+        merged_count)。shared by _finalize_bible 与 _incremental_reconcile。"""
+    def _incremental_reconcile(self, store, book_brief: str | None) -> None:
+        """逐章循环每章后调用：读取累积 evidence → _reconcile_bible → 写回
+        bible（store 内的 book-scope 累积结构）。"""
+    def _render_accumulated(self, store) -> str:
+        """优先渲染归并后的 bible（analysis["characters"]），bible 为空时退化
+        为 raw evidence。输出即下一章 known_context 的内容。"""
 
-def _incremental_reconcile(self, store, book_brief: str | None) -> None:
-    """逐章循环每章后调用：读取累积 evidence → _reconcile_bible → 写回
-    bible（store 内的 book-scope 累积结构）。"""
+# trans_novel/pipeline/preparation.py:36-41 — understanding_fn 縫
+#   PreparationService.__init__ 預設 understanding_fn = UnderstandingService(runtime).build
+#   契約：`callable(store, progress=None) -> str`（回傳書梗概字串）
 
-def _render_accumulated(self, store) -> str:
-    """优先渲染归并后的 bible（analysis["characters"]），bible 为空时退化
-    为 raw evidence。输出即下一章 known_context 的内容。"""
+# trans_novel/pipeline/orchestrator.py（legacy 複製體，已 DEPRECATED，待 unify 刪除）
+def _reconcile_bible(...) ...     # DEPRECATED
+def _incremental_reconcile(...)   # DEPRECATED
+def _render_accumulated(...)      # DEPRECATED
 
 # trans_novel/agents/analyzer.py:312
 def merge_character_bible(existing: dict, incoming: dict) -> tuple[dict, int]:
@@ -188,3 +197,69 @@ merged[k] = _parse_rich_field(data.get(k), base.get(k))
 - `llm-output-preservation.md`：归并层不丢 LLM 输出。
 - `glossary-guidelines.md` §7：prepare 逐章证据管线 + provenance（同源 digest 概念）。
 - `flow-diagrams.md`：prepare-nlp 逐章管线上下文。
+
+## 9. B3 遷移 + understanding_fn 縫（2026-08-30 `08-29-merge-v04-commands`）
+
+### 9.1 Scope / Trigger
+- Trigger：改動 prepare 全書理解/逐章證據管線入口、`analysis.json` 形狀時必讀。
+- 屬跨層契約（PreparationService ↔ UnderstandingService ↔ agents ↔ analysis/bible 持久化）。
+
+### 9.2 Signatures
+```python
+# trans_novel/pipeline/preparation.py:36-41
+class PreparationService:
+    def __init__(self, runtime):
+        self._runtime = runtime
+        self.understanding_fn = UnderstandingService(runtime).build   # 預設即新服務
+
+# 契約：understanding_fn(store, progress=None) -> str  # 回傳書梗概（book synopsis）
+# orchestrator.py __init__ 對 understanding_fn 的 lambda 注入已移除（2026-08-30）。
+```
+
+### 9.3 Contracts
+- **縫契約**：`PreparationService.ensure_understanding`（preparation.py:299）呼叫
+  `self.understanding_fn(store, progress=None)`；回傳值即 `run()`/`_run_locked` 的
+  `book_synopsis`（傳給 TranslationService）。遷移後預設＝`UnderstandingService.build`。
+- **方法所有權**（與 unify 切分）：本 task 擁有 `_build_understanding` + 22 個
+  style-layer 方法（`_map_chapter_evidence`/`_accumulate_evidence`/`_reconcile_bible`/
+  `_finalize_bible`/`_finalize_style`/`_build_canonical_maps`/`_reduce_terms_v2`/
+  `_sync_glossary_aliases`/`purge_meta_evidence`/`_translate_titles` 等）；orchestrator
+  留 DEPRECATED 複製體待 unify 刪類。
+- **agent 取用**：`UnderstandingService` 一律 `self._runtime.analyzer`/`synopsizer`
+  （runtime 唯一持有），不新建。
+
+### 9.4 已知債：analysis.characters 空 `{}` 條目
+- **實證**（state 真書 `analysis.json`）：34 個 characters 中 index 15–33 共 **19 個 `{}`**；
+  對應 `_render_accumulated` 渲染出 455 行中 19 行 `  - ()`。
+- **根因**：`UnderstandingService._reconcile_bible`（understanding.py:1035-1059）對
+  canonical-only source 寫 `sampling_chars.get(src, {})`——canonical 有 34 角色、
+  chapter evidence 桶只有 15 章 → 空物件是「canonical 索引 vs 章證據桶」兩層混淆產物。
+- **定性**：既有債（B3 原樣複製，非本 diff 新造）。**高端清理候選**：明確三模型
+  `Evidence`（逐章候選）/ `CanonicalIndex`（alias→canonical）/ `BibleEntry`（非空
+  `source`）；`analysis.characters` 只存合法 `BibleEntry`，canonical-only 條目不
+  materialize 成 `{}`。
+
+### 9.5 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| understanding_fn 為 None | 回退 preparation.py 內建輕量預掃（既有 fallback 保留至 unify） |
+| 章 evidence 桶缺 canonical source | `sampling_chars.get(src, {})` → 空 `{}`（已知債，見 9.4） |
+| build 拋錯 | 由呼叫方 Agent 回退預設值，不中斷 prepare（既有契約） |
+
+### 9.6 Tests Required
+- `tests/test_chapter_bible_reconcile.py` / `test_canonical_vote.py` / `test_style_vote.py` /
+  `test_evidence_merge.py`：fixture 已改 `self.und`（UnderstandingService）；行為斷言不變。
+- `test_architecture_boundaries` 5 個：仍紅（Orchestrator 仍暴露 legacy 方法）；
+  **unify 刪類後預期翻綠**——不是本 task 回歸。
+
+### 9.7 Wrong vs Correct
+#### Wrong
+```python
+# 直接呼叫 orchestrator legacy 方法（已無注入路徑，且 unify 將刪）
+self._preparation.understanding_fn = lambda store, p=None: self._build_understanding(store, p)
+```
+#### Correct
+```python
+# 預設即 UnderstandingService.build；orchestrator 不再注入
+self._preparation.understanding_fn = UnderstandingService(runtime).build
+```

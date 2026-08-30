@@ -18,13 +18,19 @@
 # ingest/models.py — Segment 新增欄位
 polished: bool | None = None   # None=遺留段(視為已潤色) / False=待潤 / True=已潤
 
-# pipeline/orchestrator.py
+# pipeline/polish.py（2026-08-30 B2 起為唯一入口）
+class PolishService:
+    def run(input_path, *, chapter, mode="polish", full=False, progress=None)
+        -> PolishOutcome   # PolishOutcome(run_dir, result, usage)，pipeline/polish_run.py
+
+# pipeline/orchestrator.py（legacy，已 DEPRECATED，待 unify 刪除）
 def _process_batch(...) -> _BatchResult        # 純翻譯，無 polisher 呼叫
 def _run_chapter_polish_pass(ci, store, chapter, text_segs, term_snapshot, style)
-def run_polish(input_path, *, chapter, mode="polish", full: bool = False, ...)
+def run_polish(input_path, *, chapter, mode="polish", full: bool = False, ...)  # DEPRECATED
 ```
 
-CLI：`trans-novel polish --chapter N [--full]`。
+CLI：`trans-novel polish --chapter N [--mode MODE] [--full]`（2026-08-30 起直呼 `PolishService`，
+不再經 `Orchestrator.run_polish`；`run_polish` 標 `DEPRECATED` 保留至 unify 刪類）。
 
 ## 3. Contracts
 
@@ -88,3 +94,59 @@ store.save_chapter(chapter)          # 譯文先落盤
 **Symptom**：下一章的滾動上下文/術語歷史用的是未潤色文本。
 **Fix**：潤色遍之後必須重新同步 `context.recent_targets[-retained:]` 與
 `_update_translation_history`（2026-08-25 質檢捕獲，已加回歸測試）。
+
+## 8. B2 入口遷移（2026-08-30 `08-29-merge-v04-commands`）
+
+### 8.1 Scope / Trigger
+- Trigger：改動 polish 命令入口、Polisher agent 取用、快照/回滾語義時必讀。
+- 屬跨層契約變更（CLI ↔ service ↔ agents ↔ polishes/ 持久化）。
+
+### 8.2 Signatures
+```python
+# trans_novel/pipeline/polish.py（新檔）
+class PolishService:
+    def __init__(self, runtime: PipelineRuntime):
+        self._runtime = runtime
+        self._preparation = PreparationService(runtime)
+        self.polisher = Polisher(runtime.client, runtime.config)   # 見 8.3
+    def run(self, input_path, *, chapter, mode="polish", full=False, progress=None) -> PolishOutcome
+```
+
+### 8.3 Contracts
+- **Polisher 取用**：`PolishService` 複用 `self._runtime.polisher`（`pipeline/polish.py:30`；
+  runtime.py:134 唯一持有 `Polisher`）。**`runtime` 是唯一 agent 持有者**（Direction B）；
+  translation 章末潤色遍（translation.py:568）與 `polish` 命令共用同一實例。
+- **run_dir 契約**：每次 `run` 前設 `self.polisher.run_dir = store.run_dir`（polish.py:47），
+  供失敗時落盤完整輸出；設後即用，同一進程內不並發，無串擾。
+- **返回契約**：`PolishOutcome(run_dir, result, usage)` 不變（cli.py:2080-2090 消費
+  `result.result["summary"]` / `result.run_dir`）。
+- **行為不變**：等長契約、subset/full（`polished is False` 段只補跑）、before/after
+  快照（`polishes/` 回滾源）、content digests、`flush_usage(scope="polish")`。
+- **DEPRECATED**：`Orchestrator.run_polish`（orchestrator.py:770）保留至 unify 刪類，
+  不再有呼叫者。
+
+### 8.4 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 章未 DONE | `ValueError`（與 legacy 相同） |
+| mode 不在 `POLISH_MODES` | `ValueError`（`agents/polisher.py` 定義） |
+| polisher.rewrite 拋錯 | 記 `polish_finished` failed + `save_usage` + `flush_usage`，再 raise（譯文已落盤，不丟） |
+
+### 8.5 Tests Required
+- `tests/test_run_polish.py`：核心行為測試仍走 `Orchestrator.run_polish`（legacy 複製體，
+  行為等價）；**缺口**——新 `PolishService.run` 僅由 CLI mock 覆蓋（test_run_polish.py:616-712），
+  建議補一個 `PolishService(PipelineRuntime(...)).run(...)` 的 fixture 行為測試。
+
+### 8.6 Wrong vs Correct
+#### Wrong
+```python
+# 另建 Polisher 實例：違反「runtime 唯一持有 agent」（Direction B），
+# 且與 translation 章末遍共用同一 agent 的契約斷裂
+self.polisher = Polisher(runtime.client, runtime.config)
+```
+#### Correct
+```python
+# 複用 runtime.polisher（polish.py:30）；run_dir 每次 run 前設置，設後即用
+self.polisher = self._runtime.polisher
+self.polisher.run_dir = store.run_dir
+```
