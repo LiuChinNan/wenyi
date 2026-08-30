@@ -640,3 +640,26 @@ _TERM_TYPE_GUIDE 26 類型描述注入三模板（虛構產物→SETTING）；Em
 ### Status
 
 [OK] **Completed**
+
+
+## Session 30: Merge v0.4 add-on commands into v0.5 workflow
+
+**Date**: 2026-08-30
+**Task**: Merge v0.4 add-on commands into v0.5 workflow
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Brainstorm（geju/goudi）+ 規劃（prd/design/implement）→ 實作：A 修 report KeyError；B1 review 遷 ReviewService 純路徑；B2 新建 PolishService；B3 新建 UnderstandingService 遷 style layer 22 方法。全套件 1301/77/12 baseline 持平。Oracle 複審駁回 glossary 全量注入誤報（chapter 級裁剪）。trellis-update-spec 捕捉 PolishService/UnderstandingService/ReviewService 契約。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0f17f9a` | (see git log) |
+| `453c81c` | (see git log) |
+| `a74043b` | (see git log) |
+
+### Status
+
+[OK] **Completed**
