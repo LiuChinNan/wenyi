@@ -22,6 +22,7 @@ from ..ingest.segmenter import load_document
 from .context import RollingContext
 from .language import normalize_lang
 from .runstore import RunStore, slugify
+from .understanding import UnderstandingService
 
 if TYPE_CHECKING:
     from .runtime import PipelineRuntime
@@ -34,9 +35,10 @@ class PreparationService:
 
     def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
-        # 可注入的全书理解入口（编排器传入自身 _build_understanding，兼容
-        # 用户分支逐章证据/圣经归并流程）；None 时用服务内置实现。
-        self.understanding_fn: Callable | None = None
+        # 全书理解入口（v0.4 style layer，merge-v04-commands B3）：默认指向
+        # UnderstandingService.build（逐章证据 + 圣经归并）；仍可注入替换，
+        # 置 None 时回退本服务内置的轻量预扫实现（ensure_understanding 尾段）。
+        self.understanding_fn: Callable | None = UnderstandingService(runtime).build
 
     # ── 定位与续跑 ────────────────────────────────────────────────────────
     def locate_existing(

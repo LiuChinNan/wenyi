@@ -1702,11 +1702,16 @@ def review(
     ),
 ):
     """全量运行取证、影子修订与盲复审；不修改正式正文。可限定单章。"""
-    from .pipeline.orchestrator import Orchestrator
+    from .llm.factory import build_client
+    from .pipeline.preparation import PreparationService
+    from .pipeline.review_workflow import ReviewService
+    from .pipeline.runtime import PipelineRuntime
 
     _require_input_file(input)
     config = _load_config()
-    orch = Orchestrator(config)
+    runtime = PipelineRuntime(config, client=build_client(config))
+    preparation = PreparationService(runtime)
+    service = ReviewService(runtime)
 
     try:
         store = _runstore_for(config, input)
@@ -1724,12 +1729,19 @@ def review(
             console=console,
         ) as prog:
             cb = _RichProgressBridge(prog, "准备全书审校…")
-            result = orch.run_review(input, chapter=chapter, progress=cb)
+            with store.lock():
+                preparation.activate(store)
+                outcome = service.run_session(
+                    store,
+                    service.session_terms(store),
+                    chapter=chapter,
+                    progress=cb,
+                )
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
 
-    review_result = result["review_result"]
+    review_result = outcome.result
     summary = review_result["summary"]
     scope = f"第 {chapter} 章 " if chapter is not None else ""
     console.print(
@@ -1738,7 +1750,7 @@ def review(
         f"生成 {summary['change_count']} 项修改建议。"
     )
     console.print("审校结果为只读建议，正式章节译文未修改。")
-    console.print(f"审校目录：{result['review_dir']}")
+    console.print(f"审校目录：{outcome.run_dir}")
 
 
 @app.command(rich_help_panel="NLP 標注")
@@ -2056,11 +2068,14 @@ def polish(
     polish/expand/drill 均为等长契约；expand 段内多段以换行分隔（成稿渲染为段内换行）。
     每次运行前后把整章快照写入 polishes/ 目录，before 快照即回滚源。
     """
-    from .pipeline.orchestrator import Orchestrator
+    from .llm.factory import build_client
+    from .pipeline.polish import PolishService
+    from .pipeline.runtime import PipelineRuntime
 
     _require_input_file(input)
     config = _load_config()
-    orch = Orchestrator(config)
+    runtime = PipelineRuntime(config, client=build_client(config))
+    service = PolishService(runtime)
 
     try:
         with Progress(
@@ -2072,7 +2087,7 @@ def polish(
             console=console,
         ) as prog:
             cb = _RichProgressBridge(prog, "准备章节润色…")
-            result = orch.run_polish(input, chapter=chapter, mode=mode, full=full, progress=cb)
+            result = service.run(input, chapter=chapter, mode=mode, full=full, progress=cb)
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None

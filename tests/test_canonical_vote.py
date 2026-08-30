@@ -28,6 +28,7 @@ from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 
 def _config(state_dir: str) -> Config:
@@ -56,6 +57,8 @@ class _OrchFixture:
         d = tempfile.mkdtemp()
         self.cfg = _config(os.path.join(d, "state"))
         self.orch = Orchestrator(self.cfg, client=FakeClient(handler=routing_handler))
+        # style layer 已迁至 UnderstandingService（B3）；归并相关用例改打 service。
+        self.und = UnderstandingService(self.orch._runtime)
         self.store = RunStore(os.path.join(d, "state", "book"))
 
 
@@ -442,10 +445,10 @@ class TestReconcileBible(unittest.TestCase):
 
         self._install(fx.orch, canonicalize=spy_canonicalize, vote=fake_vote)
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
-        fx.orch._reconcile_bible(fx.store, {}, "")
+        fx.und._reconcile_bible(fx.store, {}, "")
         self.assertEqual(len(calls), 1)  # 首轮（canonical 缺失）
         fx.store.save_character_evidence(1, [{"source": "B", "target": "B"}])
-        fx.orch._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(len(calls), 2)  # 未映射 B → 再 canonicalize
         self.assertEqual(sorted(calls[0]), ["A"])
         self.assertEqual(sorted(calls[1]), ["B"])  # 只传未映射 source
@@ -461,7 +464,7 @@ class TestReconcileBible(unittest.TestCase):
         )
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
         fx.store.save_character_evidence(1, [{"source": "A", "target": "A"}])
-        result1, _ = fx.orch._reconcile_bible(fx.store, {}, "")
+        result1, _ = fx.und._reconcile_bible(fx.store, {}, "")
         vote_calls: list[str] = []
 
         def spy_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
@@ -469,7 +472,7 @@ class TestReconcileBible(unittest.TestCase):
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
         fx.orch.analyzer.vote_merge_character = spy_vote
-        result2, merged2 = fx.orch._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        result2, merged2 = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(vote_calls, [])  # 零 LLM
         self.assertEqual(merged2, 0)
         self.assertEqual(result1, result2)  # 逐位元不变
@@ -484,14 +487,14 @@ class TestReconcileBible(unittest.TestCase):
 
         self._install(fx.orch, vote=spy_vote)
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
-        fx.orch._reconcile_bible(fx.store, {}, "")
+        fx.und._reconcile_bible(fx.store, {}, "")
         self.assertEqual(vote_calls, ["A"])
         # 手动 edit：A 加别名 → aliases 进 digest → 受影响角色重 merge
         canon = fx.store.load_canonical()
         canon["characters"]["A"]["aliases"] = ["X"]
         fx.store.save_canonical(canon)
         vote_calls.clear()
-        fx.orch._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(vote_calls, ["A"])
 
     def test_gold_fixture_converges_to_5_clusters(self):
@@ -542,7 +545,7 @@ class TestReconcileBible(unittest.TestCase):
         self._install(fx.orch, canonicalize=gold_canonicalize, vote=fake_vote)
         for i, src in enumerate(raw_sources):
             fx.store.save_character_evidence(i, [{"source": src, "target": src}])
-        analysis, _ = fx.orch._reconcile_bible(fx.store, {}, "")
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
         chars = {c["source"]: c for c in analysis.get("characters", [])}
         self.assertEqual(set(chars), set(gold))  # 25 条 raw → 5 簇
         for canon, aliases in gold.items():
@@ -599,7 +602,7 @@ class TestReduceTerms(unittest.TestCase):
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
         self._install(fx.orch, canonicalize=self._identity_canonicalize, vote_term=fake_vote)
-        analysis, _ = fx.orch._reconcile_bible(fx.store, {}, "")
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
         self.assertEqual(voted, ["T1"])  # 多章才投票；T2 单章收编（零 LLM）
         terms = {t["source"]: t for t in analysis.get("terms", [])}
         self.assertIn("T1", terms)
@@ -628,10 +631,10 @@ class TestReduceTerms(unittest.TestCase):
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
         self._install(fx.orch, canonicalize=self._identity_canonicalize, vote_term=fake_vote)
-        fx.orch._reconcile_bible(fx.store, {}, "")
+        fx.und._reconcile_bible(fx.store, {}, "")
         self.assertEqual(voted, ["T1"])
         voted.clear()
-        fx.orch._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(voted, [])  # digest 命中 → 零重投
 
 
@@ -655,7 +658,7 @@ class TestGlossarySync(unittest.TestCase):
             "terms": {},
             "conflicts": [],
         }
-        fx.orch._sync_glossary_aliases(fx.store, canonical, [])
+        fx.und._sync_glossary_aliases(fx.store, canonical, [])
         g = GlossaryStore(fx.store.glossary_path)
         try:
             main = g.get_term("波多江秀一")
@@ -684,7 +687,7 @@ class TestGlossarySync(unittest.TestCase):
             "conflicts": [],
         }
         new_terms = [{"source": "全裸", "target": "裸体"}]
-        fx.orch._sync_glossary_aliases(fx.store, canonical, new_terms)
+        fx.und._sync_glossary_aliases(fx.store, canonical, new_terms)
         g = GlossaryStore(fx.store.glossary_path)
         try:
             t = g.get_term("全裸")
@@ -716,7 +719,7 @@ class TestRenderAccumulated(unittest.TestCase):
                 "terms": [],
             }
         )
-        out = fx.orch._render_accumulated(fx.store)
+        out = fx.und._render_accumulated(fx.store)
         self.assertIn("波多江秀一", out)
         self.assertIn("别名", out)
         self.assertIn("波多江", out)
@@ -724,7 +727,7 @@ class TestRenderAccumulated(unittest.TestCase):
     def test_empty_bible_falls_back_to_raw_evidence(self):
         fx = _OrchFixture()
         fx.store.save_character_evidence(0, [{"source": "A", "target": "甲"}])
-        out = fx.orch._render_accumulated(fx.store)
+        out = fx.und._render_accumulated(fx.store)
         self.assertIn("甲", out)
         self.assertIn("A", out)
 
@@ -900,7 +903,7 @@ class TestSpeechMarksGlossaryFilter(unittest.TestCase):
             "terms": {},
             "conflicts": [],
         }
-        fx.orch._sync_glossary_aliases(fx.store, canonical, [], drop_speech_marks=True)
+        fx.und._sync_glossary_aliases(fx.store, canonical, [], drop_speech_marks=True)
         g = GlossaryStore(fx.store.glossary_path)
         try:
             ore = g.get_term("俺")
@@ -930,7 +933,7 @@ class TestSpeechMarksGlossaryFilter(unittest.TestCase):
             "terms": {},
             "conflicts": [],
         }
-        fx.orch._sync_glossary_aliases(fx.store, canonical, [], drop_speech_marks=False)
+        fx.und._sync_glossary_aliases(fx.store, canonical, [], drop_speech_marks=False)
         g = GlossaryStore(fx.store.glossary_path)
         try:
             ore = g.get_term("俺")
@@ -979,7 +982,7 @@ class TestConflictsPreserved(unittest.TestCase):
         fx.orch.analyzer.canonicalize_sources = self._identity_canonicalize
         fx.orch.analyzer.vote_merge_character = fake_vote
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
-        fx.orch._reconcile_bible(fx.store, {}, "")
+        fx.und._reconcile_bible(fx.store, {}, "")
         canon = fx.store.load_canonical()
         self.assertEqual(len(canon["conflicts"]), 1)
         # 第二輪：新增術語（角色證據不變）→ 角色 digest 命中，不重 merge
@@ -990,7 +993,7 @@ class TestConflictsPreserved(unittest.TestCase):
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
         fx.orch.analyzer.vote_merge_term = fake_vote_term
-        fx.orch._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         canon = fx.store.load_canonical()
         self.assertTrue(any(c.get("canonical") == "A" for c in canon["conflicts"]))  # F1 保留
 
@@ -1025,7 +1028,7 @@ class TestFinalSyncAfterSeed(unittest.TestCase):
             )
         )
         fx.store.save_character_evidence(0, [{"source": "波多江秀一", "target": "波多江秀一"}])
-        fx.orch._reconcile_bible(fx.store, {}, "")
+        fx.und._reconcile_bible(fx.store, {}, "")
         g = GlossaryStore(fx.store.glossary_path)
         try:
             main = g.get_term("波多江秀一")
@@ -1034,7 +1037,7 @@ class TestFinalSyncAfterSeed(unittest.TestCase):
         finally:
             g.close()
         # 最終 checkpoint（seed 後）→ aliases ∪
-        fx.orch._sync_glossary_aliases(fx.store, fx.store.load_canonical(), [])
+        fx.und._sync_glossary_aliases(fx.store, fx.store.load_canonical(), [])
         g = GlossaryStore(fx.store.glossary_path)
         try:
             main = g.get_term("波多江秀一")

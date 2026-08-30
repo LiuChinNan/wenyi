@@ -21,6 +21,7 @@ from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.llm.usage import UsageSample
 from trans_novel.pipeline.orchestrator import Orchestrator, _normalize_lang
 from trans_novel.pipeline.runstore import STATUS_DONE, STATUS_PENDING, RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 
 def _translated_para_count(calls) -> int:
@@ -910,7 +911,7 @@ class TestBookUnderstanding(unittest.TestCase):
             orch = Orchestrator(
                 _config(state_dir), client=FakeClient(handler=routing_handler)
             )
-            orch._map_chapter_evidence(loaded, chapters, store)
+            UnderstandingService(orch._runtime)._map_chapter_evidence(loaded, chapters, store)
         # 元文本章（ch0/ch1）必须被排除
         self.assertIsNone(
             loaded[0].meta.get("chapter_analysis"), "ch0 元文本章不应被分析"
@@ -1180,6 +1181,7 @@ class TestReviewReporting(unittest.TestCase):
                     "result.json",
                     "rounds",
                     "usage.json",
+                    "chunks",
                 },
             )
 
@@ -1611,7 +1613,7 @@ class TestReviewReporting(unittest.TestCase):
                 }
 
             with (
-                patch.object(orch, "_review_chapter", side_effect=fake_review),
+                patch.object(orch._review, "review_chapter", side_effect=fake_review),
                 patch(
                     "trans_novel.pipeline.orchestrator.ReviewConflictArbiter.arbitrate",
                     new=fake_arbitrate,
@@ -2356,7 +2358,7 @@ class TestReviewReporting(unittest.TestCase):
                     }
                 ]
 
-            with patch.object(orch, "_review_chapter", side_effect=fake_review):
+            with patch.object(orch._review, "review_chapter", side_effect=fake_review):
                 result = orch.run_review(txt)
 
             review_dir = Path(result["review_dir"])
@@ -2584,7 +2586,9 @@ class TestStyleAnalysis(unittest.TestCase):
 
             glossary = GlossaryStore(store.glossary_path)
             try:
-                Orchestrator(cfg, client=FakeClient(handler=title_handler))._translate_titles(store, glossary)
+                UnderstandingService(
+                    Orchestrator(cfg, client=FakeClient(handler=title_handler))._runtime
+                )._translate_titles(store, glossary)
             finally:
                 glossary.close()
 

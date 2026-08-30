@@ -18,6 +18,7 @@ from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 
 def _config(state_dir: str) -> Config:
@@ -94,12 +95,12 @@ class TestChapterBibleReconcile(unittest.TestCase):
         orch.analyzer.canonicalize_sources = fake_canonicalize
         orch.analyzer.vote_merge_character = fake_merge
         # 第一轮：仅 A 证据 → A 为新 source，merge 一次（并落盘正确 digest）
-        orch._incremental_reconcile(store, "（无）")
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
         self.assertEqual(calls, ["A"])
 
         # 第二轮：新增 B 证据 → 仅 B 触发 merge；A 证据未变被 digest 门控跳过
         store.save_character_evidence(1, [{"source": "B", "target": "乙"}])
-        orch._incremental_reconcile(store, "（无）")
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
         second_new = calls[1:]
         self.assertEqual(second_new, ["B"])
 
@@ -149,9 +150,9 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         orch.analyzer.canonicalize_sources = fake_canonicalize
         orch.analyzer.vote_merge_character = fake_merge
-        orch._incremental_reconcile(store, "（无）")
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
         first = list(calls)
-        orch._incremental_reconcile(store, "（无）")
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
         # 第二次证据未变 → 零额外 merge
         self.assertEqual(calls, first)
 
@@ -161,14 +162,14 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         # 无 bible → 退化 raw 证据
         store.save_character_evidence(0, [{"source": "A", "target": "甲"}])
-        out_fallback = orch._render_accumulated(store)
+        out_fallback = UnderstandingService(orch._runtime)._render_accumulated(store)
         self.assertIn("甲", out_fallback)
 
         # 注入 bible（含 gender）
         store.save_analysis(
             {"characters": [{"source": "A", "target": "甲", "gender": "男"}], "terms": []}
         )
-        out_bible = orch._render_accumulated(store)
+        out_bible = UnderstandingService(orch._runtime)._render_accumulated(store)
         self.assertIn("甲", out_bible)
         self.assertIn("男", out_bible)  # bible 的 gender 被渲染
 
@@ -208,7 +209,7 @@ class TestChapterBibleReconcile(unittest.TestCase):
 
         orch.analyzer.canonicalize_sources = fake_canonicalize
         orch.analyzer.vote_merge_character = fake_merge
-        orch._finalize_bible(store, store.load_analysis() or {}, {}, [], "（无）")
+        UnderstandingService(orch._runtime)._finalize_bible(store, store.load_analysis() or {}, {}, [], "（无）")
         # 终局归并同样仅 merge 变化 source（此处 A 为新 → 一次）
         self.assertEqual(merged, ["A"])
         analysis = store.load_analysis() or {}

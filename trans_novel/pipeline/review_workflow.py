@@ -257,9 +257,6 @@ class ReviewService:
 
     def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
-        # 可注入的逐章审校入口（编排器传入自身 _review_chapter 以兼容
-        # 测试对该方法的 patch）；None 时用服务内置实现。
-        self.review_chapter_fn: Callable | None = None
 
     def session_terms(
         self,
@@ -370,8 +367,7 @@ class ReviewService:
                 if progress:
                     progress(done, total, review_label)
 
-            chapter_review = self.review_chapter_fn or self.review_chapter
-            chapter_issues = chapter_review(
+            chapter_issues = self.review_chapter(
                 text_segs,
                 term_snapshot,
                 chapter_index=chapter.index,

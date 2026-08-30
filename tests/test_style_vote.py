@@ -15,6 +15,7 @@ from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 _STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric")
 
@@ -88,19 +89,19 @@ class TestMetaChapter(unittest.TestCase):
     def test_short_meta_chapter(self):
         """短章（<1000 chars）判 meta：标题/版权页。"""
         ch = _chapter(0, ["全人類が全裸で…", "著　者　鵠", "Cover Illustration　睦月堂"])
-        self.assertTrue(Orchestrator._is_meta_chapter(ch))
+        self.assertTrue(UnderstandingService._is_meta_chapter(ch))
 
     def test_long_narrative_chapter_kept(self):
         """长章（≥1000 chars、首段 【…】 标题）判叙事：不得误杀。"""
         body = "【第一章　全裸生活、始まりました】\n" + "本文。" * 500
         ch = _chapter(2, [body])
-        self.assertFalse(Orchestrator._is_meta_chapter(ch))
+        self.assertFalse(UnderstandingService._is_meta_chapter(ch))
 
     def test_bracket_heading_not_meta_signal(self):
         """`^【` 不得作 meta 签名：标题格式章节（有正文）保留。"""
         # 首段 【…】 标题 + 足够正文 → 叙事（即使首 3 段含 【…】）。
         ch = _chapter(3, ["【第二章　柊木さんと与野を自宅へ誘おう】", "正文。" * 400, "继续。" * 300])
-        self.assertFalse(Orchestrator._is_meta_chapter(ch))
+        self.assertFalse(UnderstandingService._is_meta_chapter(ch))
 
 
 class TestVoteMergeStyle(unittest.TestCase):
@@ -180,7 +181,7 @@ class TestStyleFinalize(unittest.TestCase):
         meta = _chapter_with_style(0, {}, 10, is_meta=True)
         loaded = {0: meta, 2: nar}
         chapters = [{"index": 0}, {"index": 2}]
-        cv, meta_idx = Orchestrator._gather_style_evidence(loaded, chapters)
+        cv, meta_idx = UnderstandingService._gather_style_evidence(loaded, chapters)
         self.assertEqual(meta_idx, {0})
         self.assertEqual(cv["tone"], ["冷"])
         self.assertEqual(len(cv["tone"]), 1)
@@ -189,12 +190,12 @@ class TestStyleFinalize(unittest.TestCase):
         """digest 稳定；证据/排除集变化即变。"""
         cv = {k: ["x"] for k in _STYLE_KEYS}
         sp = {k: "x" for k in _STYLE_KEYS}
-        d1 = Orchestrator._style_evidence_digest(cv, sp, {0})
-        d2 = Orchestrator._style_evidence_digest(cv, sp, {0})
+        d1 = UnderstandingService._style_evidence_digest(cv, sp, {0})
+        d2 = UnderstandingService._style_evidence_digest(cv, sp, {0})
         self.assertEqual(d1, d2)
         cv2 = {k: ["y"] for k in _STYLE_KEYS}
-        self.assertNotEqual(d1, Orchestrator._style_evidence_digest(cv2, sp, {0}))
-        self.assertNotEqual(d1, Orchestrator._style_evidence_digest(cv, sp, {0, 1}))
+        self.assertNotEqual(d1, UnderstandingService._style_evidence_digest(cv2, sp, {0}))
+        self.assertNotEqual(d1, UnderstandingService._style_evidence_digest(cv, sp, {0, 1}))
 
     def test_finalize_writes_voted(self):
         """digest 变 → 投票写入 6 键 + style_guide + conflicts + digest。"""
@@ -217,7 +218,7 @@ class TestStyleFinalize(unittest.TestCase):
             analysis: dict = {}
             client = FakeClient(handler=handler)
             orch = Orchestrator(_cfg(), client=client)
-            changed = orch._finalize_style(store, analysis, loaded, chapters, "brief")
+            changed = UnderstandingService(orch._runtime)._finalize_style(store, analysis, loaded, chapters, "brief")
             self.assertTrue(changed)
             self.assertEqual(analysis["tone"], "冷幽默")
             self.assertEqual(analysis["style_guide"], "1. 保持冷幽默\n2. 对话贴口癖")
@@ -244,10 +245,10 @@ class TestStyleFinalize(unittest.TestCase):
             chapters = [{"index": 2}]
             client = FakeClient(handler=handler)
             orch = Orchestrator(_cfg(), client=client)
-            orch._finalize_style(store, {}, loaded, chapters, "brief")
+            UnderstandingService(orch._runtime)._finalize_style(store, {}, loaded, chapters, "brief")
             self.assertEqual(len(client.calls), 1)
             analysis2 = store.load_analysis() or {}
-            orch._finalize_style(store, analysis2, loaded, chapters, "brief")
+            UnderstandingService(orch._runtime)._finalize_style(store, analysis2, loaded, chapters, "brief")
             self.assertEqual(len(client.calls), 1)  # 无新增 LLM
             self.assertEqual(analysis2["tone"], "冷幽默")
 
@@ -313,7 +314,7 @@ class TestMetaPurge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store, loaded, chapters, analysis = self._build(d)
             orch = Orchestrator(_cfg(), client=FakeClient(handler=lambda m, t, j: "{}"))
-            res = orch.purge_meta_evidence(store, loaded, chapters, analysis, confirmed=False)
+            res = UnderstandingService(orch._runtime).purge_meta_evidence(store, loaded, chapters, analysis, confirmed=False)
             self.assertFalse(res["applied"])
             plan = res["plan"]
             self.assertIn("フランス書院", plan["analysis_terms_remove"])
@@ -333,7 +334,7 @@ class TestMetaPurge(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store, loaded, chapters, analysis = self._build(d)
             orch = Orchestrator(_cfg(), client=FakeClient(handler=lambda m, t, j: "{}"))
-            res = orch.purge_meta_evidence(store, loaded, chapters, analysis, confirmed=True)
+            res = UnderstandingService(orch._runtime).purge_meta_evidence(store, loaded, chapters, analysis, confirmed=True)
             self.assertTrue(res["applied"])
             # 第 3 层：analysis terms 仅剩 全裸。
             saved = store.load_analysis() or {}
@@ -380,7 +381,7 @@ class TestMetaPurge(unittest.TestCase):
                 },
             }
             orch = Orchestrator(_cfg(), client=FakeClient(handler=lambda m, t, j: "{}"))
-            orch.purge_meta_evidence(store, loaded, chapters, analysis, confirmed=True)
+            UnderstandingService(orch._runtime).purge_meta_evidence(store, loaded, chapters, analysis, confirmed=True)
             saved = store.load_analysis() or {}
             # terms 仍為 list。
             self.assertIsInstance(saved["terms"], list)

@@ -24,6 +24,7 @@ from trans_novel.ingest.models import Chapter
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 
 def _config(state_dir: str) -> Config:
@@ -114,7 +115,7 @@ class TestAccumulateEvidence(unittest.TestCase):
         term_data = {
             "0": [{"source": "魔法", "target": "魔法", "type": "术语"}],
         }
-        chars, terms = Orchestrator._accumulate_evidence(character_data, term_data)
+        chars, terms = UnderstandingService._accumulate_evidence(character_data, term_data)
         by_source = {c["source"]: c for c in chars}
         # identity first-wins + rich 收集非「不明」值
         self.assertEqual(by_source["綾小路"]["gender"], "男")
@@ -124,7 +125,7 @@ class TestAccumulateEvidence(unittest.TestCase):
         self.assertEqual({t["source"] for t in terms}, {"魔法"})
 
     def test_empty_no_crash(self):
-        chars, terms = Orchestrator._accumulate_evidence({}, {})
+        chars, terms = UnderstandingService._accumulate_evidence({}, {})
         self.assertEqual(chars, [])
         self.assertEqual(terms, [])
 
@@ -243,13 +244,13 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             client = FakeClient(handler=routing_handler)
             orch = Orchestrator(cfg, client=client)
             book_brief = orch.analyzer.style_brief(analysis)
-            orch._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
             first = store.load_analysis() or {}
 
             # 稳定重跑：digest 命中 → 不重 merge、analysis.json 逐位元不变
             calls_before = len(client.calls)
             analysis2 = store.load_analysis() or {}
-            orch._finalize_bible(store, analysis2, loaded, chapters, book_brief)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis2, loaded, chapters, book_brief)
             self.assertEqual(len(client.calls), calls_before)  # 零 LLM
             self.assertEqual(store.load_analysis(), first)  # 逐位元不变
 
@@ -272,7 +273,7 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             client = FakeClient(handler=routing_handler)
             orch = Orchestrator(cfg, client=client)
             book_brief = orch.analyzer.style_brief(analysis)
-            orch._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
 
             # 证据变更（新章证据加入）→ digest 异 → 重 merge
             store.save_character_evidence(
@@ -280,7 +281,7 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             )
             calls_before = len(client.calls)
             analysis2 = store.load_analysis() or {}
-            orch._finalize_bible(store, analysis2, loaded, chapters, book_brief)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis2, loaded, chapters, book_brief)
             self.assertGreater(len(client.calls), calls_before)  # 重 merge
 
     def test_removed_evidence_character_is_removed_from_bible(self):
@@ -299,13 +300,13 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             store.save_term_evidence(0, [])
             orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
             loaded = {0: self._chapter_with_analysis()}
-            orch._finalize_bible(store, analysis, loaded, [{"index": 0}], "")
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, [{"index": 0}], "")
             saved = store.load_analysis() or {}
             self.assertEqual([c["source"] for c in saved["characters"]], ["綾小路", "堀北"])
 
             saved["sampling_characters"] = {"綾小路": {"source": "綾小路", "target": "绫小路"}}
             store.save_analysis(saved)
-            orch._finalize_bible(store, store.load_analysis() or {}, loaded, [{"index": 0}], "")
+            UnderstandingService(orch._runtime)._finalize_bible(store, store.load_analysis() or {}, loaded, [{"index": 0}], "")
             self.assertEqual(
                 [c["source"] for c in (store.load_analysis() or {})["characters"]], ["綾小路"]
             )
@@ -319,7 +320,7 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             store.save_term_evidence(4, [{"source": "魔法", "target": "魔法", "type": "术语"}])
             orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
             loaded = {3: self._chapter_with_analysis()}
-            orch._finalize_bible(store, analysis, loaded, [{"index": 3}], "")
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, [{"index": 3}], "")
             saved = store.load_analysis() or {}
             self.assertEqual(saved["characters"][0]["first_chapter"], 3)
             self.assertEqual(saved["terms"][0]["first_chapter"], 4)

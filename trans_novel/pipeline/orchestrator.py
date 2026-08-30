@@ -195,11 +195,8 @@ class Orchestrator:
         self._review = ReviewService(self._runtime)
         self._report = ReportService(self._runtime)
         self._assembly = AssemblyService(self._runtime)
-        # 全书理解（逐章证据 + 圣经归并）入口指向编排器实现（经 lambda 延迟
-        # 解析，使测试对编排器方法的替换生效）。
-        self._preparation.understanding_fn = (
-            lambda store, progress=None: self._build_understanding(store, progress)
-        )
+        # 全书理解（逐章证据 + 圣经归并）默认走 UnderstandingService（B3 迁移），
+        # 由 PreparationService 自行装配；此处不再注入 legacy lambda。
         # 用户分支风格层：章节级 polish 代理（run_polish 使用）
         self.polisher = Polisher(self._runtime.client, config)
         self.backtrans = BackTranslator(self._runtime.client, config)
@@ -208,11 +205,6 @@ class Orchestrator:
         self.extractor = self._runtime.extractor
         self.synopsizer = self._runtime.synopsizer
         self.annotation_aligner = self._runtime.annotation_aligner
-        # Review 会话的逐章审校入口指向编排器方法（经 lambda 延迟解析，
-        # 使测试 patch.object(orch, "_review_chapter") 生效）。
-        self._review.review_chapter_fn = (
-            lambda text_segs, terms, **kwargs: self._review_chapter(text_segs, terms, **kwargs)
-        )
 
     # ── 公开入口 ──────────────────────────────────────────────────────────
     def prepare(
@@ -329,6 +321,7 @@ class Orchestrator:
             progress=progress,
         )
 
+    # DEPRECATED: review 现经 ReviewService.review_chapter 执行；本方法保留至 unify 任务清理。
     def _review_chapter(
         self,
         text_segs,
@@ -777,6 +770,11 @@ class Orchestrator:
         progress: ProgressFn | None = None,
     ) -> PolishOutcome:
         """章节级 polish（mutation stage）：同拓扑改写指定章 target 并记录快照。
+
+        DEPRECATED（2026-08-29，merge-v04-commands B2）：实现已迁至
+        ``PolishService``（trans_novel/pipeline/polish.py），CLI ``polish`` 已
+        直呼 service。本方法保留至 unify 任务删除 Orchestrator 时一并清理，
+        期间不再被任何调用方使用。
 
         用户分支风格层功能；委托 Polisher（等长契约）覆写正文，段级解耦：
         非 full 且存在未润色段时只补跑这些段。
@@ -1363,6 +1361,8 @@ class Orchestrator:
             text_segment_indices=[s.index for s in text_segs],
         )
         return overlay.get("segments") or []
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _render_accumulated(self, store: RunStore) -> str:
         """把归并后的 bible（优先）或累积 raw 证据渲染成给逐章分析师的回馈情境文本。
 
@@ -1417,6 +1417,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _accumulate_evidence(
         character_data: dict, term_data: dict
     ) -> tuple[list[dict], list[dict]]:
@@ -1470,6 +1472,8 @@ class Orchestrator:
 
 
     @staticmethod
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _evidence_digest(entries: list) -> str:
         """对证据条目列表做确定性 hash（sort_keys + 紧凑分隔符，逐位元稳定）。"""
         canonical = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -1477,6 +1481,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _build_canonical_maps(
         canonical: dict | None,
     ) -> tuple[
@@ -1510,6 +1516,8 @@ class Orchestrator:
         return char_canon_map, char_aliases, term_canon_map, term_aliases
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _reconcile_bible(
         self, store: RunStore, analysis: dict, book_brief: str
     ) -> tuple[dict, int]:
@@ -1839,6 +1847,8 @@ class Orchestrator:
         return analysis, len(needs_merge) + term_merged
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _finalize_style(
         self,
         store: RunStore,
@@ -1878,6 +1888,8 @@ class Orchestrator:
         return True
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _narrative_source_corpus(self, loaded: dict, chapters: list) -> tuple[str, set[str]]:
         """叙事章语料（用于 purge 谓词）。
 
@@ -1906,6 +1918,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _term_kept(source: str, narrative_text: str, narrative_term_srcs: set[str]) -> bool:
         """purge 谓词：术语 source 命中任一叙事章源文/证据则保留。"""
         if source in narrative_term_srcs:
@@ -1913,6 +1927,8 @@ class Orchestrator:
         return source_matches_text(source, narrative_text)
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _plan_meta_purge(
         self, store: RunStore, loaded: dict, chapters: list, analysis: dict
     ) -> dict:
@@ -1978,6 +1994,8 @@ class Orchestrator:
         }
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def purge_meta_evidence(
         self,
         store: RunStore,
@@ -2087,6 +2105,8 @@ class Orchestrator:
         )
         return result, Orchestrator._evidence_digest(digest_input)
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _reduce_terms_v2(
         self,
         sampling_terms: dict[str, dict],
@@ -2188,6 +2208,8 @@ class Orchestrator:
         result = [merged[s] for s in order]
         return result, term_digests, merged_count
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _glossary_aliases(self, store: RunStore) -> dict[str, list[str]]:
         """读 glossary.db 既有 aliases（R1 三源之一）。失败回退空 dict。"""
         try:
@@ -2200,6 +2222,8 @@ class Orchestrator:
             return {}
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _sync_glossary_aliases(
         self,
         store: RunStore,
@@ -2292,6 +2316,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _is_meta_chapter(ch: Chapter) -> bool:
         """元文本章判定（SSOT，所有消费者只读此结果）。
 
@@ -2316,6 +2342,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _collect_style_notes(loaded: dict, chapters: list) -> list[str]:
         """纯 Python 聚合逐章 style_note（维持现状：去重、保序）。"""
         notes: list[str] = []
@@ -2342,6 +2370,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _gather_style_evidence(loaded: dict, chapters: list) -> tuple[dict[str, list[str]], set[int]]:
         """从 narrative 章 ``chapter_analysis`` 收集逐章 6 风格键值（排除 meta 章）。
 
@@ -2374,6 +2404,8 @@ class Orchestrator:
 
     @staticmethod
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _style_evidence_digest(
         chapter_values: dict[str, list[str]],
         sampling: dict[str, str],
@@ -2781,6 +2813,9 @@ class Orchestrator:
 
     # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService.build
+    # （pipeline/understanding.py，经 PreparationService.understanding_fn 缝默认接入）；
+    # 本方法保留至 unify 任务清理。
     def _build_understanding(self, store: RunStore, progress: ProgressFn | None = None) -> str:
         """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，
         终局归并出全书 rich 角色圣经/术语存入 analysis。
@@ -2848,6 +2883,8 @@ class Orchestrator:
             store.log_event("book_synopsis_saved", synopsis=synopsis)
         return synopsis
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _map_chapter_evidence(
         self,
         loaded: dict,
@@ -2929,6 +2966,8 @@ class Orchestrator:
                 progress(n_done, len(todo), "预扫章节证据")
 
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _migrate_staging_if_needed(
         self,
         store: RunStore,
@@ -2962,6 +3001,8 @@ class Orchestrator:
         if migrated:
             store.log_event("staging_migrated_from_chapter_analysis")
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _incremental_reconcile(self, store: RunStore, book_brief: str) -> None:
         """逐章后增量归并：仅合并本章新 source / 证据变化 source 回 bible。
 
@@ -2970,6 +3011,8 @@ class Orchestrator:
         """
         self._reconcile_bible(store, store.load_analysis() or {}, book_brief)
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _finalize_bible(
         self,
         store: RunStore,
@@ -3007,6 +3050,8 @@ class Orchestrator:
 
     # ── 用户分支：标题翻译（风格 + 相邻章梗概注入）──────────────────────
 
+    # DEPRECATED（2026-08-30，merge-v04-commands B3）：已迁至 UnderstandingService
+    # （pipeline/understanding.py）；本方法保留至 unify 任务清理。
     def _translate_titles(
         self,
         store: RunStore,

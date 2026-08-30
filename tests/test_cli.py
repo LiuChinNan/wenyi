@@ -7,6 +7,8 @@ import json
 import os
 import tempfile
 import unittest
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import typer
@@ -44,6 +46,9 @@ class FakeReviewCliStore:
 
     def latest_review_covering(self, chapter=None):
         return None
+
+    def lock(self):
+        return nullcontext()
 
 
 class TestCliConfig(unittest.TestCase):
@@ -659,12 +664,24 @@ class TestCliConfig(unittest.TestCase):
         )
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
-                captured["config"] = config
+        class FakePreparationService:
+            def __init__(self, runtime):
+                captured["runtime"] = runtime
 
-            def run_review(self, input_path, **kwargs):
-                captured["input_path"] = input_path
+            def activate(self, store):
+                captured["activated"] = store
+
+        class FakeReviewService:
+            def __init__(self, runtime):
+                captured["service_runtime"] = runtime
+
+            def session_terms(self, store):
+                captured["terms_store"] = store
+                return []
+
+            def run_session(self, store, terms, **kwargs):
+                captured["store"] = store
+                captured["terms"] = terms
                 captured["kwargs"] = kwargs
                 progress = kwargs["progress"]
                 progress(0, 4, "全书审校 R1")
@@ -675,27 +692,27 @@ class TestCliConfig(unittest.TestCase):
                 progress(0, 4, "全书盲审 R2")
                 progress(4, 4, "全书盲审 R2")
                 progress(1, 2, "干净确认")
-                return {
-                    "store": FakeStore(),
-                    "review_issues": [{"index": 0, "type": "missing"}],
-                    "review_changes": [{"chapter": 0, "index": 0}],
-                    "review_result": {
+                return SimpleNamespace(
+                    result={
                         "termination": "max_rounds",
                         "summary": {"issue_count": 1, "change_count": 1},
                     },
-                    "review_dir": "/tmp/reviews/review-20260801-120000",
-                }
+                    run_dir="/tmp/reviews/review-20260801-120000",
+                )
 
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.preparation.PreparationService", FakePreparationService),
+            patch("trans_novel.pipeline.review_workflow.ReviewService", FakeReviewService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewCliStore()),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
             result = CliRunner().invoke(app, ["review", "input.txt"])
 
         self.assertEqual(result.exit_code, 0, result.output)
-        self.assertEqual(captured["input_path"], "input.txt")
+        self.assertIs(captured["runtime"], captured["service_runtime"])
+        self.assertIs(captured["activated"], captured["store"])
+        self.assertEqual(captured["terms"], [])
         self.assertIn("progress", captured["kwargs"])
         self.assertIn("max_rounds", result.output)
         self.assertIn("仍有 1 项问题", result.output)

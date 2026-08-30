@@ -37,6 +37,7 @@ from trans_novel.ingest.segmenter import load_document
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
+from trans_novel.pipeline.understanding import UnderstandingService
 
 _FB2_WITH_IMAGES = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -1162,7 +1163,7 @@ class TestTitleTranslation(unittest.TestCase):
                     ),
                     self.assertRaisesRegex(RuntimeError, "invalid number"),
                 ):
-                    orchestrator._translate_titles(store, glossary)
+                    UnderstandingService(orchestrator._runtime)._translate_titles(store, glossary)
             finally:
                 glossary.close()
 
@@ -1340,12 +1341,16 @@ class TestReport(unittest.TestCase):
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             store, _ = _run(txt, os.path.join(d, "state"))
+            chapter = store.load_chapter(0)
+            chapter.meta["backtranslation_issues"] = [{"index": 0}, {"index": 1}]
+            store.save_chapter(chapter)
             g = GlossaryStore(store.glossary_path)
             report = build_report(store, g)
             g.close()
             s = report["summary"]
             self.assertEqual(s["chapters_done"], s["chapters_total"])
             self.assertEqual(s["empty_targets"], 0)  # 全部段都有译文
+            self.assertEqual(s["backtranslation_issues"], 2)
             self.assertGreaterEqual(s["terms"], 1)
             self.assertNotIn("low_confidence_terms", report)
             self.assertNotIn("chapters_reviewed", s)

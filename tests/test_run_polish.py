@@ -14,6 +14,7 @@ import os
 import re
 import tempfile
 import unittest
+from contextlib import nullcontext
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -608,6 +609,9 @@ class FakeReviewStore:
     def chapter_digest(self, ci):
         return "current-digest"
 
+    def lock(self):
+        return nullcontext()
+
 
 class TestPolishCli(unittest.TestCase):
     def test_polish_command_summary_and_stale_hint(self):
@@ -619,11 +623,11 @@ class TestPolishCli(unittest.TestCase):
         )
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
-                captured["config"] = config
+        class FakePolishService:
+            def __init__(self, runtime):
+                captured["runtime"] = runtime
 
-            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
+            def run(self, input_path, *, chapter, mode, full=False, progress=None):
                 captured["chapter"] = chapter
                 captured["mode"] = mode
                 return SimpleNamespace(
@@ -643,7 +647,7 @@ class TestPolishCli(unittest.TestCase):
         }
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.polish.PolishService", FakePolishService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore(latest)),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
@@ -664,11 +668,11 @@ class TestPolishCli(unittest.TestCase):
         )
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
-                captured["config"] = config
+        class FakePolishService:
+            def __init__(self, runtime):
+                pass
 
-            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
+            def run(self, input_path, *, chapter, mode, full=False, progress=None):
                 captured["full"] = full
                 return SimpleNamespace(
                     run_dir="/tmp/state/novel/polishes/polish-1",
@@ -682,7 +686,7 @@ class TestPolishCli(unittest.TestCase):
 
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.polish.PolishService", FakePolishService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore({"review_id": "r"})),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
@@ -696,16 +700,16 @@ class TestPolishCli(unittest.TestCase):
     def test_polish_command_error_exits_one(self):
         cfg = Config.from_dict({"llm": {"provider": "fake"}})
 
-        class FailingOrchestrator:
-            def __init__(self, config):
+        class FailingPolishService:
+            def __init__(self, runtime):
                 pass
 
-            def run_polish(self, input_path, *, chapter, mode, full=False, progress=None):
+            def run(self, input_path, *, chapter, mode, full=False, progress=None):
                 raise PolisherError("malformed_json")
 
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FailingOrchestrator),
+            patch("trans_novel.pipeline.polish.PolishService", FailingPolishService),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
             result = CliRunner().invoke(app, ["polish", "input.txt", "--chapter", "0"])
@@ -719,19 +723,29 @@ class TestReviewCliChapter(unittest.TestCase):
         cfg = Config.from_dict({"llm": {"provider": "fake"}})
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
+        class FakePreparationService:
+            def __init__(self, runtime):
                 pass
 
-            def run_review(self, input_path, *, chapter=None, progress=None):
+            def activate(self, store):
+                pass
+
+        class FakeReviewService:
+            def __init__(self, runtime):
+                pass
+
+            def session_terms(self, store):
+                return []
+
+            def run_session(self, store, terms, *, chapter=None, progress=None):
                 captured["chapter"] = chapter
-                return {
-                    "review_result": {
+                return SimpleNamespace(
+                    result={
                         "termination": "clean_confirmed",
                         "summary": {"issue_count": 0, "change_count": 0},
                     },
-                    "review_dir": "/tmp/review-1",
-                }
+                    run_dir="/tmp/review-1",
+                )
 
         latest = {
             "review_id": "review-old",
@@ -740,7 +754,8 @@ class TestReviewCliChapter(unittest.TestCase):
         }
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.preparation.PreparationService", FakePreparationService),
+            patch("trans_novel.pipeline.review_workflow.ReviewService", FakeReviewService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore(latest)),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
@@ -756,19 +771,29 @@ class TestReviewCliChapter(unittest.TestCase):
         cfg = Config.from_dict({"llm": {"provider": "fake"}})
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
+        class FakePreparationService:
+            def __init__(self, runtime):
                 pass
 
-            def run_review(self, input_path, *, chapter=None, progress=None):
+            def activate(self, store):
+                pass
+
+        class FakeReviewService:
+            def __init__(self, runtime):
+                pass
+
+            def session_terms(self, store):
+                return []
+
+            def run_session(self, store, terms, *, chapter=None, progress=None):
                 captured["chapter"] = chapter
-                return {
-                    "review_result": {
+                return SimpleNamespace(
+                    result={
                         "termination": "clean_confirmed",
                         "summary": {"issue_count": 0, "change_count": 0},
                     },
-                    "review_dir": "/tmp/review-1",
-                }
+                    run_dir="/tmp/review-1",
+                )
 
         latest = {
             "review_id": "review-ch2",
@@ -777,7 +802,8 @@ class TestReviewCliChapter(unittest.TestCase):
         }
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.preparation.PreparationService", FakePreparationService),
+            patch("trans_novel.pipeline.review_workflow.ReviewService", FakeReviewService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore(latest)),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):
@@ -792,19 +818,29 @@ class TestReviewCliChapter(unittest.TestCase):
         cfg = Config.from_dict({"llm": {"provider": "fake"}})
         captured = {}
 
-        class FakeOrchestrator:
-            def __init__(self, config):
+        class FakePreparationService:
+            def __init__(self, runtime):
                 pass
 
-            def run_review(self, input_path, *, chapter=None, progress=None):
+            def activate(self, store):
+                pass
+
+        class FakeReviewService:
+            def __init__(self, runtime):
+                pass
+
+            def session_terms(self, store):
+                return []
+
+            def run_session(self, store, terms, *, chapter=None, progress=None):
                 captured["chapter"] = chapter
-                return {
-                    "review_result": {
+                return SimpleNamespace(
+                    result={
                         "termination": "clean_confirmed",
                         "summary": {"issue_count": 0, "change_count": 0},
                     },
-                    "review_dir": "/tmp/review-1",
-                }
+                    run_dir="/tmp/review-1",
+                )
 
         latest = {
             "review_id": "review-new",
@@ -813,7 +849,8 @@ class TestReviewCliChapter(unittest.TestCase):
         }
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
-            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.pipeline.preparation.PreparationService", FakePreparationService),
+            patch("trans_novel.pipeline.review_workflow.ReviewService", FakeReviewService),
             patch("trans_novel.cli._runstore_for", return_value=FakeReviewStore(latest)),
             patch("trans_novel.cli.os.path.isfile", return_value=True),
         ):

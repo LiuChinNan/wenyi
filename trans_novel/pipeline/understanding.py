@@ -1,0 +1,1562 @@
+"""全书理解服务（v0.4 style layer）：逐章证据 map + 书级 scope reduce + 终局归并。
+
+自 Orchestrator 迁入（merge-v04-commands B3）的方法群：
+
+  * ``build``（原 ``_build_understanding``）：逐章证据（digest + chapter_analysis）
+    存入 chapter.meta，终局归并出全书 rich 角色圣经/术语/风格投票存入 analysis，
+    并生成全书概览（注入各章翻译 prompt）；
+  * digest 驱动的归并核心：``_reconcile_bible`` / ``_finalize_bible`` /
+    ``_finalize_style`` / ``_reduce_terms_v2`` / ``_build_canonical_maps`` 等；
+  * ``purge_meta_evidence``：元文本章存量 purge（独立维护入口）；
+  * ``_translate_titles``：标题/目录翻译（风格 + 相邻章梗概注入，独立维护入口）。
+
+经 ``PreparationService.understanding_fn`` 缝默认接入 prepare 流程；Agent 一律
+经 ``self._runtime`` 取用（PipelineRuntime 唯一持有，不新建）。
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Callable
+from typing import TYPE_CHECKING
+
+from ..agents.analyzer import _STYLE_KEYS
+from ..errors import error_record
+from ..glossary.store import GlossaryStore, GlossaryTerm, source_matches_text
+from ..ingest.models import Chapter
+from .runstore import RunStore
+
+if TYPE_CHECKING:
+    from .runtime import PipelineRuntime
+
+ProgressFn = Callable[[int, int, str], None]
+
+# ── 口癖/敬語判定（R6；随 _sync_glossary_aliases 自 orchestrator.py 迁入）──────
+_SPEECH_MARK_PRONOUNS = frozenset(
+    {"俺", "僕", "私", "君", "お前", "あたし", "わし", "自分", "拙者", "我輩", "うち"}
+)
+_SPEECH_MARK_SUFFIXES = ("さん", "くん", "ちゃん", "君", "様", "殿", "先生")
+
+
+def _is_speech_mark(canon: str) -> bool:
+    """判断 canonical 主条目是否为口癖/敬语（R6）。"""
+    return canon in _SPEECH_MARK_PRONOUNS or any(canon.endswith(s) for s in _SPEECH_MARK_SUFFIXES)
+
+
+class UnderstandingService:
+    """全书理解（style layer）领域服务：逐章证据 → 圣经/术语/风格归并 → 全书概览。"""
+
+    def __init__(self, runtime: PipelineRuntime):
+        self._runtime = runtime
+
+    # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
+
+    def build(self, store: RunStore, progress: ProgressFn | None = None) -> str:
+        """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，
+        终局归并出全书 rich 角色圣经/术语存入 analysis。
+
+        幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；终局归并由 digest 驱动，
+        证据不变 → 不重跑 LLM merge、analysis.json 逐位元不变。返回全书概览
+        （注入各章翻译 prompt）。关闭 book_understanding 时直接返回空串。
+        """
+        if not self._runtime.config.pipeline.book_understanding:
+            store.log_event("book_understanding_skipped", reason="disabled")
+            return ""
+        manifest = store.load_manifest()
+        chapters = manifest.get("chapters", [])
+
+        loaded = {
+            c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
+        }
+        # 逐章 map（循序 + 全回馈 + 逐章暂存）：digest(fast) 落 meta["source_digest"]
+        # （既有稳定字段，不动），scope(cheap) 落 meta["chapter_analysis"]（幂等标记）。
+        self._map_chapter_evidence(loaded, chapters, store, progress)
+        # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
+        self._migrate_staging_if_needed(store, loaded, chapters)
+
+        analysis = store.load_analysis() or {}
+        book_brief = self._runtime.analyzer.style_brief(analysis)
+        # 终局归并（digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+        self._finalize_bible(store, analysis, loaded, chapters, book_brief)
+
+        analysis = store.load_analysis() or {}
+        # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
+        has_analysis = any(
+            isinstance((ch := loaded.get(c.get("index", i))), Chapter)
+            and isinstance(ch.meta.get("chapter_analysis"), dict)
+            for i, c in enumerate(chapters)
+        )
+        if has_analysis:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                self._runtime.analyzer.seed_glossary(glossary, analysis, final=True)
+            finally:
+                glossary.close()
+            # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
+            # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
+            self._sync_glossary_aliases(
+                store,
+                store.load_canonical(),
+                analysis.get("terms"),
+                drop_speech_marks=self._runtime.config.canonical.drop_speech_marks,
+            )
+
+        # 按 manifest 章序组装（与并发完成顺序无关）
+        digests = []
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            digest = ch.meta.get("source_digest", "") if isinstance(ch, Chapter) else ""
+            digests.append(digest or "")
+
+        synopsis = analysis.get("book_synopsis", "")
+        if not synopsis and any(d.strip() for d in digests):
+            if progress:
+                progress(0, 0, "生成全书概览…")
+            synopsis = self._runtime.synopsizer.book_synopsis(
+                digests, self._runtime.analyzer.style_brief(analysis)
+            )
+            analysis["book_synopsis"] = synopsis
+            store.save_analysis(analysis)
+            store.log_event("book_synopsis_saved", synopsis=synopsis)
+        return synopsis
+
+    def _map_chapter_evidence(
+        self,
+        loaded: dict,
+        chapters: list,
+        store: RunStore,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """逐章 map（循序，无并行）：同一 pass 产出 digest(fast) + scope(cheap)。
+
+        digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
+        ``meta["chapter_analysis"]``（幂等标记）。每章分析输入 = book_brief +
+        累积 merged {character/term}（纯 Python derive，丢「不明」/空值，全回馈）；
+        每章完 cheap 累积并入 character.json/term.json 暂存（零 LLM），原子写。
+        缺 chapter_analysis 的章循序补跑。
+        """
+        # 元文本章（<1000 字）不分析、不落 chapter_analysis（design.md 3.2）。
+        # 保底：若全书章皆元文本（如测试夹具短章），全跳过会丢失全部证据，
+        # 此时退化为不排除（仍按叙事处理）。
+        def _all_meta() -> bool:
+            if not chapters:
+                return False
+            for i, c in enumerate(chapters):
+                ch = loaded.get(c.get("index", i))
+                if ch is None or not self._is_meta_chapter(ch):
+                    return False
+            return True
+
+        all_meta = _all_meta()
+        todo: list[tuple[int, str, bool]] = []
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            if not all_meta and self._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）
+            ca = ch.meta.get("chapter_analysis")
+            if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
+                continue  # 已有完整分析（含 6 风格键）→ 跳过（幂等）
+            src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+            need_digest = not (ch.meta.get("source_digest") or "")
+            todo.append((ci, src, need_digest))
+        if not todo:
+            return
+        analysis = store.load_analysis() or {}
+        book_brief = self._runtime.analyzer.style_brief(analysis)
+        store.log_event(
+            "book_understanding_chapter_analysis_started",
+            chapters=[ci for ci, _, _ in todo],
+        )
+        if progress:
+            progress(0, len(todo), "预扫章节证据")
+        for n_done, (ci, src, need_digest) in enumerate(todo, 1):
+            # 全回馈：当前累积 merged {character/term}（纯 Python derive，零 LLM）。
+            known_context = self._render_accumulated(store)
+            digest = self._runtime.synopsizer.digest_chapter(src) if need_digest else ""
+            scope = self._runtime.analyzer.analyze_chapter(
+                src, book_brief, known_context=known_context
+            )
+            if digest:
+                loaded[ci].meta["source_digest"] = digest
+            loaded[ci].meta["chapter_analysis"] = {
+                "characters": scope.get("characters", []),
+                "terms": scope.get("terms", []),
+                "style_note": scope.get("style_note", ""),
+                **{k: scope.get(k, "") for k in _STYLE_KEYS},
+            }
+            store.save_chapter(loaded[ci])
+            # cheap 累积并入暂存（零 LLM），原子写。
+            store.save_character_evidence(ci, scope.get("characters", []))
+            store.save_term_evidence(ci, scope.get("terms", []))
+            # 逐章后增量归并新 source / 证据变化 source 回 bible（digest 门控，零全量重 merge）。
+            self._incremental_reconcile(store, book_brief)
+            store.log_event(
+                "book_understanding_chapter_analysis_saved",
+                chapter=ci,
+                characters=len(scope.get("characters", [])),
+                terms=len(scope.get("terms", [])),
+            )
+            if progress:
+                progress(n_done, len(todo), "预扫章节证据")
+
+    def _migrate_staging_if_needed(
+        self,
+        store: RunStore,
+        loaded: dict,
+        chapters: list,
+    ) -> None:
+        """老书迁移：把尚未暂存的 ``meta["chapter_analysis"]`` 逐章写入暂存。
+
+        旧版或中断运行可能只留下部分暂存；按章节 key 补齐，不能因任一已有条目
+        跳过其余章节。digest 缺失会让终局重 merge 一次后写入。
+        """
+        characters = store.load_character_evidence()
+        terms = store.load_term_evidence()
+        migrated = False
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if not isinstance(ch, Chapter):
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            ci = c.get("index", i)
+            if str(ci) not in characters:
+                store.save_character_evidence(ci, ca.get("characters", []) or [])
+                characters[str(ci)] = ca.get("characters", []) or []
+                migrated = True
+            if str(ci) not in terms:
+                store.save_term_evidence(ci, ca.get("terms", []) or [])
+                terms[str(ci)] = ca.get("terms", []) or []
+                migrated = True
+        if migrated:
+            store.log_event("staging_migrated_from_chapter_analysis")
+
+    def _incremental_reconcile(self, store: RunStore, book_brief: str) -> None:
+        """逐章后增量归并：仅合并本章新 source / 证据变化 source 回 bible。
+
+        复用 ``_reconcile_bible`` 的 digest 门控逻辑；既有 bible 条目冻结（rich 字段
+        不覆写）。每章调用一次，使下一章的 known_context 读到已归并的规范名字。
+        """
+        self._reconcile_bible(store, store.load_analysis() or {}, book_brief)
+
+    def _finalize_bible(
+        self,
+        store: RunStore,
+        analysis: dict,
+        loaded: dict,
+        chapters: list,
+        book_brief: str,
+    ) -> None:
+        """终局归并（Phase 3，digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+
+        - ``characters_digest`` = {source: hash}（逐 source；hash = 抽样 entry + 该角色
+          全部章证据）；``terms_digest`` = 全体 hash。
+        - 证据不变（所有 digest 命中且 source 集合一致）→ 不重 merge、不 save，
+          analysis.json 逐位元不变。
+        - 证据变 → 只重 merge 受影响角色（其余保留既有 merged entry）；terms 纯
+          Python reduce（零 LLM）；style_notes 维持纯 Python 聚合（不动 style 主栏位）。
+        - 逐角色 merge 失败 → 回退该角色抽样 entry（error-handling.md 契约）。
+        - 逐章已增量归并，此处通常 digest 命中（幂等）。
+        """
+        analysis, merged = self._reconcile_bible(store, analysis, book_brief)
+        self._finalize_style(store, analysis, loaded, chapters, book_brief)
+        style_notes = self._collect_style_notes(loaded, chapters)
+        if (analysis.get("style_notes") or []) != style_notes:
+            analysis["style_notes"] = style_notes
+            store.save_analysis(analysis)
+        store.log_event(
+            "bible_finalized",
+            characters=len(analysis.get("characters") or []),
+            terms=len(analysis.get("terms") or []),
+            style_notes=len(style_notes),
+            merged_characters=merged,
+        )
+
+    # ── 用户分支：标题翻译（风格 + 相邻章梗概注入）──────────────────────
+
+    def _translate_titles(
+        self,
+        store: RunStore,
+        glossary: GlossaryStore,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """翻译所有逻辑章标题和 NCX/NAV 目录节点并写回 manifest。
+
+        目录节点若已定位到正文 heading Segment，直接复用完整译文，
+        使正文与目录严格一致；其它标题再分批调用标题翻译器。每批立即
+        落盘，续跑只处理尚未完成的项。书名始终保持原文。
+        """
+        from ..agents import prompts
+
+        # 书级风格简报（含内容分级/语域/角色表），注入标题翻译提示词。
+        analysis = store.load_analysis() or {}
+        style = self._runtime.analyzer.style_brief(analysis)
+
+        m = store.load_manifest()
+        chapters = m.get("chapters", [])
+
+        # 标题压成单行，避免内嵌换行破坏 numbered 对齐
+        def _flat(s: object) -> str:
+            """把标题压缩为不含换行和连续空白的单行文本。"""
+            return " ".join(str(s or "").split())
+
+        raw_meta = m.get("meta")
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
+        raw_toc_entries = meta.get("toc_entries", [])
+        toc_entry_items = raw_toc_entries if isinstance(raw_toc_entries, list) else []
+        toc_entries = [
+            entry
+            for entry in toc_entry_items
+            if isinstance(entry, dict) and _flat(entry.get("title", ""))
+        ]
+
+        # 长 heading 可能在摄取后被拆成首段 + cont；按 anchor 重新并回完整
+        # 译文，且只允许 heading 被目录复用。
+        anchor_targets: dict[str, tuple[str, str, str]] = {}
+        loaded_chapters = {
+            chapter.get("index"): store.load_chapter(chapter["index"])
+            for chapter in chapters
+            if isinstance(chapter.get("index"), int)
+        }
+
+        # anchor → 章序：把目录项标题关联到正文章，用于取相邻章摘要。
+        anchor_to_chapter: dict[str, int] = {}
+        for _ci, _ch in loaded_chapters.items():
+            for _seg in _ch.text_segments:
+                if _seg.anchor:
+                    anchor_to_chapter[_seg.anchor] = _ci
+        # 章序 → 源文梗概（meta.source_digest）；缺章不在此表，取摘要时回退空串。
+        digest_by_chapter: dict[int, str] = {}
+        for _ci, _ch in loaded_chapters.items():
+            _dg = _ch.meta.get("source_digest", "") if isinstance(_ch.meta, dict) else ""
+            if _dg:
+                digest_by_chapter[_ci] = _dg
+
+        def flush_anchor(
+            active_anchor: str | None,
+            active_kind: str,
+            complete: bool,
+            source_parts: list[str],
+            parts: list[str],
+        ) -> None:
+            """把一个 anchor 的续段译文合并进索引。"""
+            if active_anchor and active_kind == "heading" and complete and parts:
+                anchor_targets[active_anchor] = (
+                    active_kind,
+                    "".join(source_parts),
+                    "".join(parts),
+                )
+
+        for chapter in loaded_chapters.values():
+            active_anchor: str | None = None
+            active_kind = ""
+            parts: list[str] = []
+            source_parts: list[str] = []
+            complete = True
+
+            for segment in chapter.text_segments:
+                if segment.anchor:
+                    flush_anchor(
+                        active_anchor,
+                        active_kind,
+                        complete,
+                        source_parts,
+                        parts,
+                    )
+                    active_anchor = segment.anchor
+                    active_kind = segment.kind
+                    parts = [segment.target] if segment.target else []
+                    source_parts = [segment.source]
+                    complete = bool(segment.target and segment.target.strip())
+                elif segment.cont and active_anchor:
+                    source_parts.append(segment.source)
+                    if segment.target and segment.target.strip():
+                        parts.append(segment.target)
+                    else:
+                        complete = False
+                else:
+                    flush_anchor(
+                        active_anchor,
+                        active_kind,
+                        complete,
+                        source_parts,
+                        parts,
+                    )
+                    active_anchor = None
+                    active_kind = ""
+                    parts = []
+                    source_parts = []
+                    complete = True
+            flush_anchor(
+                active_anchor,
+                active_kind,
+                complete,
+                source_parts,
+                parts,
+            )
+
+        changed = False
+        for entry in toc_entries:
+            if entry.get("title_translated"):
+                continue
+            anchor = entry.get("segment_anchor")
+            linked = anchor_targets.get(anchor) if isinstance(anchor, str) else None
+            can_reuse = bool(linked and _flat(linked[1]) == _flat(entry.get("title")))
+            target = linked[2] if linked and can_reuse else ""
+            if target.strip():
+                entry["title_translated"] = target.strip()
+                changed = True
+
+        entry_by_id = {
+            entry.get("entry_id"): entry
+            for entry in toc_entries
+            if isinstance(entry.get("entry_id"), str)
+        }
+
+        def sync_chapter_titles() -> None:
+            """让逻辑 Chapter 复用其起始目录节点的同一译名。"""
+            nonlocal changed
+            for manifest_chapter in chapters:
+                if manifest_chapter.get("title_translated"):
+                    continue
+                entry = entry_by_id.get(manifest_chapter.get("toc_entry_id"))
+                translated = entry.get("title_translated") if isinstance(entry, dict) else None
+                if isinstance(translated, str) and translated.strip():
+                    manifest_chapter["title_translated"] = translated.strip()
+                    changed = True
+
+        sync_chapter_titles()
+
+        # spine 回退章没有 toc_entry_id；若章名就是首个 heading，同样复用
+        # 正文译文，避免独立翻译后与页内标题不一致。
+        for manifest_chapter in chapters:
+            if manifest_chapter.get("title_translated"):
+                continue
+            chapter = loaded_chapters.get(manifest_chapter.get("index"))
+            if chapter is None:
+                continue
+            first_heading = next(
+                (segment for segment in chapter.text_segments if segment.kind == "heading"),
+                None,
+            )
+            if (
+                first_heading is not None
+                and first_heading.anchor
+                and _flat(first_heading.source) == _flat(manifest_chapter.get("title"))
+            ):
+                target = anchor_targets.get(first_heading.anchor, ("", "", ""))[2]
+                if target.strip():
+                    manifest_chapter["title_translated"] = target.strip()
+                    changed = True
+
+        pending: list[dict[str, object]] = []
+        for entry in toc_entries:
+            if not entry.get("title_translated"):
+                anchor = entry.get("segment_anchor")
+                ci = (
+                    anchor_to_chapter.get(anchor)
+                    if isinstance(anchor, str)
+                    else None
+                )
+                pending.append(
+                    {
+                        "record": entry,
+                        "source": _flat(entry.get("title")),
+                        "chapter_index": ci,
+                    }
+                )
+        for chapter in chapters:
+            if (
+                _flat(chapter.get("title"))
+                and not chapter.get("title_translated")
+                and not chapter.get("toc_entry_id")
+            ):
+                pending.append(
+                    {
+                        "record": chapter,
+                        "source": _flat(chapter.get("title")),
+                        "chapter_index": chapter.get("index"),
+                    }
+                )
+
+        if changed:
+            store.save_manifest(m)
+        if not pending:
+            store.log_event("titles_skipped", reason="already_translated_or_reused")
+            return
+        if progress:
+            progress(0, len(pending), "翻译章节标题…")
+
+        # 目录可能有数百项；同时限制项数和字符数，避免 JSON 输出被截断。
+        batches: list[list[dict[str, object]]] = []
+        current: list[dict[str, object]] = []
+        current_chars = 0
+        for item in pending:
+            source = str(item["source"])
+            if current and (len(current) >= 40 or current_chars + len(source) > 4000):
+                batches.append(current)
+                current = []
+                current_chars = 0
+            current.append(item)
+            current_chars += len(source)
+        if current:
+            batches.append(current)
+
+        completed = 0
+        glossary_text = prompts.render_glossary(glossary.terms_active())
+        for batch_index, batch in enumerate(batches):
+            titles = [str(item["source"]) for item in batch]
+            # 相邻章摘要：取各标题所属章的 N-1/N/N+1 源文梗概，缺章回退空串；
+            # 与 titles 等长，保证提示词数组契约不被破坏。
+            digests: list[str] = []
+            for item in batch:
+                ci = item.get("chapter_index")
+                parts: list[str] = []
+                if isinstance(ci, int):
+                    for d in (ci - 1, ci, ci + 1):
+                        dg = digest_by_chapter.get(d)
+                        if dg:
+                            parts.append(f"第{d}章：{dg}")
+                digests.append("\n".join(parts))
+            system = prompts.render(
+                "title_translator_system",
+                src=self._runtime.config.source_lang,
+                tgt=self._runtime.config.target_lang,
+                n=len(titles),
+            )
+            user = prompts.render(
+                "title_translator_user",
+                src=self._runtime.config.source_lang,
+                tgt=self._runtime.config.target_lang,
+                glossary=glossary_text,
+                style=style,
+                digests=prompts.numbered(digests),
+                n=len(titles),
+                numbered_titles=prompts.numbered(titles),
+            )
+            try:
+                data = self._runtime.client.complete_json(
+                    [
+                        {"role": "system", "content": system},
+                        {"role": "user", "content": user},
+                    ],
+                    tier="strong",
+                    stage="title_translate",
+                )
+            except Exception as error:
+                store.log_event(
+                    "titles_translation_failed",
+                    batch=batch_index,
+                    count=len(titles),
+                    error=error_record(error),
+                )
+                raise
+            out = data.get("titles") if isinstance(data, dict) else data
+            if not isinstance(out, list) or len(out) != len(titles):
+                store.log_event(
+                    "titles_translation_rejected",
+                    batch=batch_index,
+                    reason="count_mismatch",
+                    expected=len(titles),
+                    actual=len(out) if isinstance(out, list) else None,
+                )
+                raise RuntimeError(
+                    "Chapter/TOC title translation returned an invalid number of items: "
+                    f"expected {len(titles)}, got "
+                    f"{len(out) if isinstance(out, list) else 'non-list'}"
+                )
+            translated = [str(title).strip() for title in out]
+            for item, target in zip(batch, translated):
+                record = item["record"]
+                if isinstance(record, dict):
+                    record["title_translated"] = target or item["source"]
+            sync_chapter_titles()
+            store.save_manifest(m)
+            store.log_event(
+                "titles_translated",
+                batch=batch_index,
+                titles=[
+                    {"source": source, "target": target}
+                    for source, target in zip(titles, translated)
+                ],
+            )
+            completed += len(batch)
+            if progress:
+                progress(completed, len(pending), "翻译章节标题")
+
+    # ── 归并核心（digest 驱动）────────────────────────────────────────────
+
+    def _render_accumulated(self, store: RunStore) -> str:
+        """把归并后的 bible（优先）或累积 raw 证据渲染成给逐章分析师的回馈情境文本。
+
+        优先读 ``analysis["characters"]``（已归并的规范圣经），使模型看到规范化名字/
+        别名；bible 为空时退化为 raw 证据累积（向后兼容）。
+        """
+        analysis = store.load_analysis() or {}
+        bible_chars = analysis.get("characters") or []
+        bible_terms = analysis.get("terms") or []
+        if bible_chars or bible_terms:
+            lines: list[str] = []
+            if bible_chars:
+                lines.append("角色：")
+                for c in bible_chars:
+                    if not isinstance(c, dict):
+                        continue
+                    name = c.get("target") or c.get("source") or ""
+                    g = f"，{c.get('gender')}" if c.get("gender") else ""
+                    alias = c.get("aliases")
+                    alias_txt = ""
+                    if isinstance(alias, list) and alias:
+                        alias_txt = f" [别名: {'、'.join(alias)}]"
+                    lines.append(f"  - {name}({c.get('source', '')}{g}){alias_txt}")
+            if bible_terms:
+                lines.append("术语：")
+                for t in bible_terms:
+                    if not isinstance(t, dict):
+                        continue
+                    alias = t.get("aliases")
+                    alias_txt = ""
+                    if isinstance(alias, list) and alias:
+                        alias_txt = f" [别名: {'、'.join(alias)}]"
+                    lines.append(f"  - {t.get('target', '')}({t.get('source', '')}){alias_txt}")
+            return "\n".join(lines)
+        # fallback：原始证据累积（向后兼容）
+        chars, terms = self._accumulate_evidence(
+            store.load_character_evidence(),
+            store.load_term_evidence(),
+        )
+        lines = []
+        if chars:
+            lines.append("角色：")
+            for c in chars:
+                name = c.get("target") or c.get("source") or ""
+                g = f"，{c.get('gender')}" if c.get("gender") else ""
+                lines.append(f"  - {name}({c.get('source', '')}{g})")
+        if terms:
+            lines.append("术语：")
+            for t in terms:
+                lines.append(f"  - {t.get('target', '')}({t.get('source', '')})")
+        return "\n".join(lines)
+
+    @staticmethod
+    def _accumulate_evidence(
+        character_data: dict, term_data: dict
+    ) -> tuple[list[dict], list[dict]]:
+        """纯 Python 从逐章暂存 derive 累积 merged {character/term}（零 LLM）。
+
+        按 source 归一去重：identity 字段（source/target/reading/gender/type）
+        first-wins；rich 字段（note/age/sexual cues/illustrate_reference 等）
+        收集非「不明」/非空值（drop_unknown）。返回 (characters, terms) 供下一章
+        分析作回馈情境。
+        """
+        from ..agents.analyzer import drop_unknown  # 局部导入避免顶层循环
+
+        def collect(data: dict, identity_fields: tuple, rich_fields: tuple) -> list[dict]:
+            by_source: dict[str, dict] = {}
+            for entries in data.values():
+                for e in entries if isinstance(entries, list) else []:
+                    if not isinstance(e, dict) or not e.get("source"):
+                        continue
+                    src = e["source"]
+                    entry = by_source.setdefault(src, {})
+                    for k in identity_fields:
+                        if k not in entry and e.get(k):
+                            entry[k] = e.get(k)
+                    for k in rich_fields:
+                        if k not in entry:
+                            v = drop_unknown(e.get(k))
+                            if v is not None:
+                                entry[k] = v
+                    fc = e.get("first_chapter")
+                    if isinstance(fc, int):
+                        entry["first_chapter"] = (
+                            fc if "first_chapter" not in entry else min(entry["first_chapter"], fc)
+                        )
+            return list(by_source.values())
+
+        chars = collect(
+            character_data,
+            ("source", "target", "reading", "gender"),
+            (
+                "human",
+                "age",
+                "sexual_excitation_cues",
+                "sexual_inhibition_cues",
+                "sexual_desire_and_arousal",
+                "illustrate_reference",
+                "note",
+            ),
+        )
+        terms = collect(term_data, ("source", "target", "reading", "type"), ("note",))
+        return chars, terms
+
+    @staticmethod
+    def _evidence_digest(entries: list) -> str:
+        """对证据条目列表做确定性 hash（sort_keys + 紧凑分隔符，逐位元稳定）。"""
+        canonical = json.dumps(entries, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+    @staticmethod
+    def _build_canonical_maps(
+        canonical: dict | None,
+    ) -> tuple[
+        dict[str, str],
+        dict[str, list[str]],
+        dict[str, str],
+        dict[str, list[str]],
+    ]:
+        """从 canonical 映射构建 raw→canonical 索引 + 簇 aliases（純函數，R1）。
+
+        返回 (char_canon_map, char_aliases, term_canon_map, term_aliases)；
+        僅含 canonical 條目本身與其 aliases（未映射 source 的自為 canonical
+        由調用方依證據集合補齊）。
+        """
+        char_canon_map: dict[str, str] = {}
+        char_aliases: dict[str, list[str]] = {}
+        term_canon_map: dict[str, str] = {}
+        term_aliases: dict[str, list[str]] = {}
+        for group, canon_map, aliases in (
+            ("characters", char_canon_map, char_aliases),
+            ("terms", term_canon_map, term_aliases),
+        ):
+            for canon, entry in ((canonical or {}).get(group) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                al = [a for a in entry.get("aliases", []) if isinstance(a, str)]
+                aliases[str(canon)] = al
+                canon_map[str(canon)] = str(canon)
+                for a in al:
+                    canon_map[a] = str(canon)
+        return char_canon_map, char_aliases, term_canon_map, term_aliases
+
+    def _reconcile_bible(
+        self, store: RunStore, analysis: dict, book_brief: str
+    ) -> tuple[dict, int]:
+        """digest 驱动的角色/术语归并核心（终局与逐章增量共用，R1-R5）。
+
+        - canonical 层（R1）：证据先经 canonical 映射 de-alias 归一到 canonical
+          source，digest 按 canonical 计（先 de-alias 再 digest）。
+        - 投票归并（R2/R4）：逐 canonical 角色/术语调 ``vote_merge_character`` /
+          ``vote_merge_term``（MAJOR VOTING：多数 → 抽样 tie-break → 信息量最大
+          → LLM 自由裁决 + conflict）。
+        - 门控（R3）：证据 digest 变 OR canonical 映射 hash 变（手动 edit）→
+          重 merge；两者不变 → 不 save、逐位元不变、零 LLM。
+        - conflict 落点（Q-G）：角色 → canonical.json["conflicts"]；术语 →
+          term_conflicts（glossary 同步时记录）。
+        - 返回 ``(analysis, merged_count)``；analysis 若有变化已 save_analysis。
+        """
+        analysis = dict(analysis) if analysis else {}
+        character_data = store.load_character_evidence()
+        term_data = store.load_term_evidence()
+
+        # 抽样 seed（Phase 1 抽样热身的 rich 圣经）：优先用已保存的
+        # ``sampling_characters``/``sampling_terms``（merge 后 analysis["characters"]
+        # 被覆写为 merged bible，seed 需另存保留），否则首次运行取当前 characters
+        # （此时即 seed）。
+        sampling_chars = analysis.get("sampling_characters")
+        if not isinstance(sampling_chars, dict):
+            sampling_chars = {
+                str(c.get("source")): c
+                for c in self._runtime.analyzer.dict_items(analysis.get("characters"))
+                if isinstance(c, dict) and c.get("source")
+            }
+        sampling_terms = analysis.get("sampling_terms")
+        if not isinstance(sampling_terms, dict):
+            sampling_terms = {
+                str(t.get("source")): t
+                for t in self._runtime.analyzer.dict_items(analysis.get("terms"))
+                if isinstance(t, dict) and t.get("source")
+            }
+
+        char_evidence: dict[str, list[dict]] = {}
+        for chapter_key, entries in character_data.items():
+            chapter_index = int(chapter_key) if str(chapter_key).isdigit() else None
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict) and e.get("source"):
+                    evidence = dict(e)
+                    if chapter_index is not None:
+                        evidence.setdefault("first_chapter", chapter_index)
+                    char_evidence.setdefault(str(e["source"]), []).append(evidence)
+        term_evidence: dict[str, list[dict]] = {}
+        for chapter_key, entries in term_data.items():
+            chapter_index = int(chapter_key) if str(chapter_key).isdigit() else None
+            for e in entries if isinstance(entries, list) else []:
+                if isinstance(e, dict) and e.get("source"):
+                    evidence = dict(e)
+                    if chapter_index is not None:
+                        evidence.setdefault("first_chapter", chapter_index)
+                    term_evidence.setdefault(str(e["source"]), []).append(evidence)
+
+        # ---- R1 canonical 层（gating：缺失 / 未映射 source / retryable → LLM）----
+        canonical = store.load_canonical()
+        all_char_sources = set(sampling_chars) | set(char_evidence)
+        all_term_sources = set(sampling_terms) | set(term_evidence)
+
+        def _mapped_sources(canon: dict | None) -> set[str]:
+            mapped: set[str] = set()
+            if not isinstance(canon, dict):
+                return mapped
+            for grp in ("characters", "terms"):
+                for c, e in (canon.get(grp) or {}).items():
+                    mapped.add(str(c))
+                    if isinstance(e, dict):
+                        mapped.update(str(a) for a in e.get("aliases", []) if isinstance(a, str))
+            return mapped
+
+        mapped = _mapped_sources(canonical)
+        unmapped_chars = [s for s in all_char_sources if s not in mapped]
+        unmapped_terms = [s for s in all_term_sources if s not in mapped]
+        retryable_chars = [
+            c
+            for c, e in (canonical or {}).get("characters", {}).items()
+            if isinstance(e, dict) and e.get("retryable")
+        ]
+        retryable_terms = [
+            c
+            for c, e in (canonical or {}).get("terms", {}).items()
+            if isinstance(e, dict) and e.get("retryable")
+        ]
+        needs_canonicalize = (
+            canonical is None
+            or bool(unmapped_chars or unmapped_terms)
+            or bool(retryable_chars or retryable_terms)
+        )
+        if needs_canonicalize:
+            if canonical is None:
+                canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
+            first_run = not (canonical.get("characters") or canonical.get("terms"))
+            proposal = self._runtime.analyzer.canonicalize_sources(
+                sampling_chars,
+                sampling_terms,
+                (unmapped_chars + retryable_chars) if not first_run else list(all_char_sources),
+                (unmapped_terms + retryable_terms) if not first_run else list(all_term_sources),
+                self._glossary_aliases(store),
+                existing=canonical,
+                book_brief=book_brief,
+                drop_speech_marks=self._runtime.config.canonical.drop_speech_marks,
+            )
+            if proposal is None:
+                # 失败：保留既有；未映射/retryable source 标 retryable，
+                # 不写 accepted（重跑收敛，零中断）。
+                for s in unmapped_chars + retryable_chars:
+                    canonical["characters"].setdefault(
+                        s, {"aliases": [], "manual": False, "retryable": True}
+                    )
+                for s in unmapped_terms + retryable_terms:
+                    canonical["terms"].setdefault(
+                        s, {"aliases": [], "manual": False, "retryable": True}
+                    )
+                store.save_canonical(canonical)
+                store.log_event(
+                    "canonical_canonicalize_failed",
+                    retryable=bool(
+                        unmapped_chars or unmapped_terms or retryable_chars or retryable_terms
+                    ),
+                )
+            else:
+                for field in ("characters", "terms"):
+                    cur = canonical.setdefault(field, {})
+                    for c, entry in (proposal.get(field) or {}).items():
+                        if not isinstance(entry, dict):
+                            continue
+                        if c in cur and isinstance(cur[c], dict) and cur[c].get("manual"):
+                            continue  # manual 条目 LLM 不覆写
+                        if c in cur and isinstance(cur[c], dict):
+                            # 扩展既有 canonical 的 aliases（并集，不丢旧别名）。
+                            merged_aliases = sorted(
+                                set(cur[c].get("aliases", [])) | set(entry.get("aliases", []))
+                            )
+                            cur[c] = {
+                                "aliases": merged_aliases,
+                                "manual": cur[c].get("manual", False),
+                            }
+                        else:
+                            cur[c] = {"aliases": list(entry.get("aliases", [])), "manual": False}
+                store.save_canonical(canonical)
+                store.log_event(
+                    "canonical_proposed",
+                    characters=len(canonical.get("characters", {})),
+                    terms=len(canonical.get("terms", {})),
+                )
+                # 空提案（无簇）或既有 canonical 未覆盖的 source：对「有章节证据」的
+                # source 补 identity 条目，使下一轮它们已被 mapped，避免重复
+                # canonicalize（破坏终局幂等契约，见
+                # tests/test_evidence_merge.py::test_stable_rerun_byte_identical_no_merge）。
+                # 仅覆盖有证据者（char_evidence / term_evidence），不覆盖仅抽样 seed
+                # 的 source——后者应可在后续从 sampling 移除时被 bible 剔除
+                # （见同文件 test_removed_evidence_character_is_removed_from_bible）。
+                _represented: set[str] = set()
+                for _grp in ("characters", "terms"):
+                    for _c, _e in (canonical.get(_grp) or {}).items():
+                        _represented.add(str(_c))
+                        if isinstance(_e, dict):
+                            _represented.update(
+                                str(_a) for _a in _e.get("aliases", []) if isinstance(_a, str)
+                            )
+                for _src in char_evidence:
+                    _s = str(_src)
+                    if _s not in _represented:
+                        canonical["characters"].setdefault(_s, {"aliases": [], "manual": False})
+                        _represented.add(_s)
+                for _src in term_evidence:
+                    _s = str(_src)
+                    if _s not in _represented:
+                        canonical["terms"].setdefault(_s, {"aliases": [], "manual": False})
+                        _represented.add(_s)
+                store.save_canonical(canonical)
+
+        # 防御：needs_canonicalize 为 False 时 canonical 已非 None；此处兜底。
+        if canonical is None:
+            canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
+
+        # 构建 raw→canonical 映射 + 簇 aliases（manual 条目优先，LLM 不覆盖）。
+        char_canon_map, char_aliases, term_canon_map, term_aliases = self._build_canonical_maps(
+            canonical
+        )
+        # raw 不在任何簇 → 自为 canonical。
+        for src in set(sampling_chars) | set(char_evidence):
+            char_canon_map.setdefault(str(src), str(src))
+            char_aliases.setdefault(str(src), [])
+        for src in set(sampling_terms) | set(term_evidence):
+            term_canon_map.setdefault(str(src), str(src))
+            term_aliases.setdefault(str(src), [])
+
+        # 证据归一到 canonical + digest（先 de-alias 再 digest）。
+        # digest 输入 = 抽样 entry + 簇内全部章证据 + aliases（vote LLM 的
+        # prompt 输入，主上裁示 based-prompt hash）；aliases 变（手动 edit）→
+        # digest 变 → 受影响 canonical 角色重 merge。
+        all_char_canons = set(char_canon_map.values())
+        stored_digests = analysis.get("characters_digest")
+        if not isinstance(stored_digests, dict):
+            stored_digests = {}
+
+        needs_merge: dict[str, str] = {}
+        for canon in sorted(all_char_canons):
+            digest_input: list[dict] = []
+            for raw, evs in char_evidence.items():
+                if char_canon_map.get(raw) == canon:
+                    digest_input.extend(evs)
+            # 抽样 entry：canonical 自身或簇内任一 raw 的抽样 entry。
+            sampling_entry = sampling_chars.get(canon, {})
+            if not sampling_entry:
+                for raw in char_canon_map:
+                    if char_canon_map[raw] == canon and raw in sampling_chars:
+                        sampling_entry = sampling_chars[raw]
+                        break
+            if sampling_entry:
+                digest_input.insert(0, sampling_entry)
+            digest_input.append({"__aliases__": sorted(char_aliases.get(canon, []))})
+            digest = self._evidence_digest(digest_input)
+            if stored_digests.get(canon) != digest:
+                needs_merge[canon] = digest
+
+        # 术语（R4）：多章出现走 vote_merge_term，单章直接收编。
+        stored_term_digests = analysis.get("terms_digest")
+        if not isinstance(stored_term_digests, dict):
+            stored_term_digests = {}
+        new_terms, terms_digest, term_merged = self._reduce_terms_v2(
+            sampling_terms,
+            term_evidence,
+            term_canon_map,
+            term_aliases,
+            book_brief,
+            stored_digests=stored_term_digests,
+            existing_terms=analysis.get("terms"),
+        )
+
+        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_canons
+        terms_changed = (
+            bool(terms_digest) != bool(stored_term_digests)
+            or set(terms_digest) != set(stored_term_digests)
+            or any(terms_digest.get(k) != v for k, v in stored_term_digests.items())
+        )
+
+        if not chars_changed and not terms_changed:
+            # 证据不变 + aliases 不变 → 不重 merge、不 save（逐位元不变、零 LLM）。
+            store.log_event("bible_merge_skipped", reason="digest_hit")
+            return analysis, 0
+
+        merged_chars: dict[str, dict] = {}
+        all_conflicts: list[dict] = []
+        for canon, digest in needs_merge.items():
+            # 抽样 entry（同上逻辑）。
+            sampling_entry = sampling_chars.get(canon, {})
+            if not sampling_entry:
+                for raw in char_canon_map:
+                    if char_canon_map[raw] == canon and raw in sampling_chars:
+                        sampling_entry = sampling_chars[raw]
+                        break
+            cluster_evidence = [
+                e
+                for raw, evs in char_evidence.items()
+                if char_canon_map.get(raw) == canon
+                for e in evs
+            ]
+            merged, conflicts = self._runtime.analyzer.vote_merge_character(
+                canon,
+                sampling_entry,
+                cluster_evidence,
+                char_aliases.get(canon, []),
+                book_brief=book_brief,
+            )
+            first_chapters = [
+                evidence["first_chapter"]
+                for evidence in cluster_evidence
+                if isinstance(evidence.get("first_chapter"), int)
+            ]
+            if first_chapters:
+                merged["first_chapter"] = min(first_chapters)
+            merged_chars[canon] = merged
+            all_conflicts.extend(conflicts)
+            store.log_event("bible_character_merged", source=canon, digest=digest)
+
+        # 角色 conflict 落点：canonical.json["conflicts"]（Q-G=A）。
+        # F1：只移除 needs_merge 角色的旧 conflict 再合并本轮——术语变更
+        # 不得清空历史角色 conflict。
+        canonical = store.load_canonical() or {
+            "version": 1,
+            "characters": {},
+            "terms": {},
+            "conflicts": [],
+        }
+        old_conflicts = [
+            c
+            for c in (canonical.get("conflicts") or [])
+            if isinstance(c, dict) and c.get("canonical") not in needs_merge
+        ]
+        canonical["conflicts"] = old_conflicts + all_conflicts
+        store.save_canonical(canonical)
+
+        existing = analysis.get("characters")
+        existing = existing if isinstance(existing, list) else []
+        new_chars: list[dict] = []
+        seen: set[str] = set()
+        for c in existing:
+            if not isinstance(c, dict) or not c.get("source"):
+                continue
+            src = c["source"]
+            if src not in all_char_canons:
+                continue
+            seen.add(src)
+            new_chars.append(merged_chars.get(src, c))
+        for src in sorted(all_char_canons - seen):
+            new_chars.append(merged_chars.get(src, sampling_chars.get(src, {})))
+
+        analysis["characters"] = new_chars
+        analysis["characters_digest"] = {
+            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_canons
+        }
+        # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
+        analysis["sampling_characters"] = sampling_chars
+        analysis["sampling_terms"] = sampling_terms
+        analysis["terms"] = new_terms
+        analysis["terms_digest"] = terms_digest
+        store.save_analysis(analysis)
+        # R5 glossary 同步改為 seed_glossary(final=True) 後單一 checkpoint
+        # （F2）：reconcile 內不再同步——逐章時 canonical 主列多未建，
+        # 同步為空操作；final seed 後主列齊全再補 aliases ∪。
+        return analysis, len(needs_merge) + term_merged
+
+    def _finalize_style(
+        self,
+        store: RunStore,
+        analysis: dict,
+        loaded: dict,
+        chapters: list,
+        book_brief: str,
+    ) -> bool:
+        """终局风格投票 + digest 门控（design.md 3.3/3.4）。
+
+        逐章 6 键（排除 meta 章）+ 抽样 6 键 + meta 排除集算 digest：
+        命中 → 不重投、不 save、analysis.json 逐位元不变；变 → 1 次
+        ``vote_merge_style`` 覆写 6 键 + style_guide + style_conflicts + style_digest。
+        返回是否发生了写入。
+        """
+        chapter_values, meta_indices = self._gather_style_evidence(loaded, chapters)
+        # 无风格证据且未初始化 → 不污染 analysis.json（保持既有逐位元不变契约）。
+        if not any(chapter_values.values()) and "style_digest" not in analysis:
+            return False
+        # 采样快照：优先读已固化的 style_sampling（稳定引用），否则取当前 6 键
+        # （首跑/老 analysis）。投票会覆写 analysis[6 键]，故必须快照以保证
+        # digest 跨重跑稳定（design.md 3.4「证据不变重跑 → 零 LLM」）。
+        snapshot = analysis.get("style_sampling")
+        if not isinstance(snapshot, dict):
+            snapshot = {k: analysis.get(k, "") for k in _STYLE_KEYS}
+        style_digest = self._style_evidence_digest(chapter_values, snapshot, meta_indices)
+        if analysis.get("style_digest") == style_digest:
+            return False
+        voted = self._runtime.analyzer.vote_merge_style(chapter_values, snapshot, book_brief)
+        for k in _STYLE_KEYS:
+            analysis[k] = voted.get(k, snapshot.get(k, ""))
+        analysis["style_sampling"] = snapshot
+        analysis["style_guide"] = voted.get("style_guide", "")
+        analysis["style_conflicts"] = voted.get("style_conflicts", [])
+        analysis["style_digest"] = style_digest
+        store.save_analysis(analysis)
+        return True
+
+    def _narrative_source_corpus(self, loaded: dict, chapters: list) -> tuple[str, set[str]]:
+        """叙事章语料（用于 purge 谓词）。
+
+        返回 ``(narrative_text, narrative_term_sources)``：
+        - ``narrative_text`` = 所有叙事章源文拼接（source 字面命中，如 ``全裸``）；
+        - ``narrative_term_sources`` = 所有叙事章 ``chapter_analysis["terms"]`` 的 source 集合。
+        """
+        texts: list[str] = []
+        term_srcs: set[str] = set()
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if ch is None:
+                continue
+            if self._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）：其源文/术语不得进入叙事语料
+            # 叙事章源文無條件進語料：即使未分析/中斷，亦避免合法 auto 術語被誤 purge
+            texts.append("\n".join(s.source or "" for s in ch.text_segments))
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            for t in ca.get("terms", []) or []:
+                if isinstance(t, dict) and t.get("source"):
+                    term_srcs.add(t["source"])
+        return "\n".join(texts), term_srcs
+
+    @staticmethod
+    def _term_kept(source: str, narrative_text: str, narrative_term_srcs: set[str]) -> bool:
+        """purge 谓词：术语 source 命中任一叙事章源文/证据则保留。"""
+        if source in narrative_term_srcs:
+            return True
+        return source_matches_text(source, narrative_text)
+
+    def _plan_meta_purge(
+        self, store: RunStore, loaded: dict, chapters: list, analysis: dict
+    ) -> dict:
+        """规划元文本章 purge 四层（不落盘，供确认后执行）。
+
+        谓词（design.md 3.2 / PRD 谓词验收）：仅由非叙事章贡献、且不命中任一
+        叙事章源文/证据的术语删除；``全裸`` 等命中叙事源文者保留。
+        """
+        meta_indices: set[int] = set()
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if isinstance(ch, Chapter) and self._is_meta_chapter(ch):
+                meta_indices.add(ci)
+        narrative_text, narrative_term_srcs = self._narrative_source_corpus(loaded, chapters)
+
+        meta_chapters_with_ca = [
+            ci for ci in meta_indices
+            if isinstance(loaded.get(ci), Chapter)
+            and isinstance(loaded[ci].meta.get("chapter_analysis"), dict)
+        ]
+        # 第 3 层：analysis terms/sampling_terms/sampling_characters 中仅元文本证据。
+        # 形状保全：terms 為 list；sampling_terms/sampling_characters 為 dict，
+        # 迭代 .items() 以 key 為 source，保留 value 元資料。
+        remove_terms: list[str] = []
+        _LIST_BUCKETS = ("terms",)
+        _DICT_BUCKETS = ("sampling_terms", "sampling_characters")
+        for bucket in _LIST_BUCKETS:
+            for t in analysis.get(bucket, []) or []:
+                src = t.get("source") if isinstance(t, dict) else None
+                if src and not self._term_kept(src, narrative_text, narrative_term_srcs):
+                    remove_terms.append(src)
+        for bucket in _DICT_BUCKETS:
+            val = analysis.get(bucket)
+            if isinstance(val, dict):
+                for src, _dv in val.items():
+                    if not self._term_kept(src, narrative_text, narrative_term_srcs):
+                        remove_terms.append(src)
+            elif isinstance(val, list):
+                for t in val:
+                    src = t.get("source") if isinstance(t, dict) else None
+                    if src and not self._term_kept(src, narrative_text, narrative_term_srcs):
+                        remove_terms.append(src)
+        # 第 4 层：glossary.db provenance=auto 条目中仅元文本证据者。
+        glossary_delete: list[str] = []
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for term in glossary.all_terms():
+                    if term.provenance != "auto":
+                        continue
+                    if not self._term_kept(term.source, narrative_text, narrative_term_srcs):
+                        glossary_delete.append(term.source)
+            finally:
+                glossary.close()
+        except Exception:
+            pass
+        return {
+            "meta_chapters_with_ca": sorted(meta_chapters_with_ca),
+            "meta_ci": sorted(meta_indices),
+            "analysis_terms_remove": sorted(set(remove_terms)),
+            "glossary_delete": sorted(set(glossary_delete)),
+        }
+
+    def purge_meta_evidence(
+        self,
+        store: RunStore,
+        loaded: dict,
+        chapters: list,
+        analysis: dict,
+        *,
+        confirmed: bool = False,
+    ) -> dict:
+        """元文本章存量 purge（四层）。
+
+        ``confirmed=False`` → 仅返回 plan（AGENTS.md 硬门：删除清单先展示确认）。
+        ``confirmed=True`` → 执行四层 purge 并落盘。
+        """
+        plan = self._plan_meta_purge(store, loaded, chapters, analysis)
+        if not confirmed:
+            return {"plan": plan, "applied": False}
+        # 第 1 层：清 meta 章 chapter_analysis。
+        for ci in plan["meta_chapters_with_ca"]:
+            ch = loaded.get(ci)
+            if isinstance(ch, Chapter):
+                ch.meta["chapter_analysis"] = {}
+                store.save_chapter(ch)
+        # 第 2 层：从暂存移除 meta 章证据。
+        for ci in plan["meta_ci"]:
+            store.save_character_evidence(ci, [])
+            store.save_term_evidence(ci, [])
+        # 第 3 层：analysis terms/sampling_terms/sampling_characters。
+        # 形状保全：list 桶用 list-comprehension；dict 桶用 dict-comprehension 保留 value。
+        remove_set = set(plan["analysis_terms_remove"])
+
+        def _kept(src: str) -> bool:
+            return src not in remove_set
+
+        for bucket in ("terms",):
+            if bucket in analysis:
+                analysis[bucket] = [
+                    t for t in analysis[bucket]
+                    if not (isinstance(t, dict) and t.get("source") in remove_set)
+                ]
+        for bucket in ("sampling_terms", "sampling_characters"):
+            if bucket in analysis:
+                val = analysis[bucket]
+                if isinstance(val, dict):
+                    analysis[bucket] = {
+                        src: dv for src, dv in val.items()
+                        if _kept(src)
+                    }
+                elif isinstance(val, list):
+                    analysis[bucket] = [
+                        t for t in val
+                        if not (isinstance(t, dict) and t.get("source") in remove_set)
+                    ]
+        store.save_analysis(analysis)
+        # 第 4 层：glossary.db 自动条目。
+        if plan["glossary_delete"]:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for src in plan["glossary_delete"]:
+                    glossary.delete_term(src)
+            finally:
+                glossary.close()
+        return {"plan": plan, "applied": True}
+
+    def _reduce_terms_v2(
+        self,
+        sampling_terms: dict[str, dict],
+        term_evidence: dict[str, list[dict]],
+        term_canon_map: dict[str, str],
+        term_aliases: dict[str, list[str]],
+        book_brief: str,
+        stored_digests: dict[str, str] | None = None,
+        existing_terms: list[dict] | None = None,
+    ) -> tuple[list[dict], dict[str, str], int]:
+        """术语归并（R4）：多章出现术语走 vote_merge_term，单章直接收编。
+
+        - 证据经 canonical 映射归一到 canonical source。
+        - 多章出现（簇证据来自 ≥2 章）→ ``vote_merge_term``（strong，投票）。
+        - 单章 → 纯 Python 收编（first-wins，零 LLM）。
+        - 返回 (merged_terms, terms_digest, merged_count)。
+        """
+        from ..agents.analyzer import drop_unknown  # 局部导入避免顶层循环
+
+        # 按 canonical 分组簇证据 + 章数。
+        canon_evidence: dict[str, list[dict]] = {}
+        canon_chapters: dict[str, set[int]] = {}
+        for raw, evs in term_evidence.items():
+            canon = term_canon_map.get(raw, raw)
+            bucket = canon_evidence.setdefault(canon, [])
+            chapters = canon_chapters.setdefault(canon, set())
+            for e in evs:
+                bucket.append(e)
+                fc = e.get("first_chapter")
+                if isinstance(fc, int):
+                    chapters.add(fc)
+        all_canons = set(term_canon_map.values()) | set(canon_evidence)
+
+        merged: dict[str, dict] = {}
+        merged_count = 0
+        term_digests: dict[str, str] = {}
+        for canon in sorted(all_canons):
+            evidence = canon_evidence.get(canon, [])
+            sampling_entry = sampling_terms.get(canon, {})
+            if not sampling_entry:
+                for raw in term_canon_map:
+                    if term_canon_map[raw] == canon and raw in sampling_terms:
+                        sampling_entry = sampling_terms[raw]
+                        break
+            # per-canonical digest（含 aliases，使 alias 编辑触发重 merge）。
+            _digest_input = []
+            if sampling_entry:
+                _digest_input.append(sampling_entry)
+            _digest_input.extend(evidence)
+            _digest_input.append({"__aliases__": sorted(term_aliases.get(canon, []))})
+            digest = self._evidence_digest(_digest_input)
+            term_digests[canon] = digest
+            prev = (stored_digests or {}).get(canon)
+            if prev == digest and existing_terms:
+                # digest 命中：复用既有 merged 条目（不重投，零 LLM）。
+                entry = next(
+                    (t for t in existing_terms if isinstance(t, dict) and t.get("source") == canon),
+                    None,
+                )
+                if entry:
+                    merged[canon] = entry
+                    continue
+            if len(canon_chapters.get(canon, set())) >= 2 and evidence:
+                entry, _conflicts = self._runtime.analyzer.vote_merge_term(
+                    canon,
+                    sampling_entry,
+                    evidence,
+                    term_aliases.get(canon, []),
+                    book_brief=book_brief,
+                )
+                merged_count += 1
+            else:
+                # 单章收编：first-wins + note 取较长者（旧 _reduce_terms 语义）。
+                entry = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+                first_chapter: int | None = None
+                for e in [sampling_entry] + evidence:
+                    if not isinstance(e, dict):
+                        continue
+                    for k in ("source", "target", "reading", "type"):
+                        if k not in entry and e.get(k):
+                            entry[k] = e.get(k)
+                    note = drop_unknown(e.get("note"))
+                    if note is not None:
+                        cur = entry.get("note")
+                        if not cur or len(note) > len(cur):
+                            entry["note"] = note
+                    fc = e.get("first_chapter")
+                    if isinstance(fc, int):
+                        first_chapter = fc if first_chapter is None else min(first_chapter, fc)
+                if first_chapter is not None:
+                    entry["first_chapter"] = first_chapter
+                if "aliases" not in entry and term_aliases.get(canon):
+                    entry["aliases"] = list(term_aliases[canon])
+            if entry:
+                merged[canon] = entry
+        order = [s for s in sampling_terms if s in merged] + sorted(
+            set(merged) - set(sampling_terms)
+        )
+        result = [merged[s] for s in order]
+        return result, term_digests, merged_count
+
+    def _glossary_aliases(self, store: RunStore) -> dict[str, list[str]]:
+        """读 glossary.db 既有 aliases（R1 三源之一）。失败回退空 dict。"""
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                return {str(t.source): list(t.aliases) for t in glossary.all_terms() if t.aliases}
+            finally:
+                glossary.close()
+        except Exception:
+            return {}
+
+    def _sync_glossary_aliases(
+        self,
+        store: RunStore,
+        canonical: dict | None,
+        new_terms: list[dict] | None = None,
+        *,
+        drop_speech_marks: bool = False,
+    ) -> None:
+        """R5 glossary 同步：canonical 主条目 upsert aliases（∪ canonical aliases）。
+
+        - **不删被并入行**（terms_in 按 source+aliases 匹配，删行丢正文命中）。
+        - 不覆写既有 target（sacrosanct）；target 冲突记 term_conflicts。
+        - 独立译法行（柊木さん→柊木小姐）保留。
+        - ``drop_speech_marks=True``（R6）：口癖/敬語主條目（俺/君/ちゃん 等）
+          不同步為獨立行（既有行保留）。
+        """
+        try:
+            glossary = GlossaryStore(store.glossary_path)
+            try:
+                for canon, aliases in ((canonical or {}).get("characters") or {}).items():
+                    if not isinstance(aliases, dict) or not aliases.get("aliases"):
+                        continue
+                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                        continue  # R6：口癖/敬語主條目不同步為獨立行
+                    existing = glossary.get_term(str(canon))
+                    if existing is None:
+                        continue
+                    merged_aliases = sorted(set(existing.aliases) | set(aliases["aliases"]))
+                    if set(existing.aliases) == set(merged_aliases):
+                        continue
+                    new_term = GlossaryTerm(
+                        source=existing.source,
+                        target=existing.target,
+                        reading=existing.reading,
+                        type=existing.type,
+                        type_secondary=existing.type_secondary,
+                        gender=existing.gender,
+                        aliases=merged_aliases,
+                        first_chapter=existing.first_chapter,
+                        note=existing.note,
+                        status=existing.status,
+                    )
+                    try:
+                        validated = glossary.validate_term_input(new_term, origin="manual")
+                        glossary.upsert_term(validated, chapter=existing.first_chapter)
+                    except ValueError:
+                        continue
+                # 术语 aliases 同步 + target 冲突记 term_conflicts（R5）。
+                merged_by_source = {
+                    str(t.get("source")): t for t in (new_terms or []) if isinstance(t, dict)
+                }
+                for canon, entry in ((canonical or {}).get("terms") or {}).items():
+                    if not isinstance(entry, dict) or not entry.get("aliases"):
+                        continue
+                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                        continue  # R6：口癖/敬語主條目不同步為獨立行
+                    existing = glossary.get_term(str(canon))
+                    if existing is None:
+                        # 主条目不在 glossary → 保留独立译法行，不擅自插入。
+                        continue
+                    merged = merged_by_source.get(str(canon))
+                    merged_aliases = sorted(set(existing.aliases) | set(entry["aliases"]))
+                    _mt = merged.get("target") if isinstance(merged, dict) else None
+                    proposed_target = _mt if isinstance(_mt, str) and _mt else existing.target
+                    _mr = merged.get("reading") if isinstance(merged, dict) else None
+                    _reading = _mr if isinstance(_mr, str) and _mr else existing.reading
+                    _mty = merged.get("type") if isinstance(merged, dict) else None
+                    _type = _mty if isinstance(_mty, str) and _mty else existing.type
+                    new_term = GlossaryTerm(
+                        source=existing.source,
+                        target=proposed_target,  # 与 existing.target 不同 → upsert_term 记 term_conflicts（sacrosanct 不覆写）
+                        reading=_reading,
+                        type=_type,
+                        type_secondary=existing.type_secondary,
+                        gender=existing.gender,
+                        aliases=merged_aliases,
+                        first_chapter=existing.first_chapter,
+                        note=existing.note,
+                        status=existing.status,
+                    )
+                    try:
+                        validated = glossary.validate_term_input(new_term, origin="manual")
+                        glossary.upsert_term(validated, chapter=existing.first_chapter)
+                    except ValueError:
+                        continue
+            finally:
+                glossary.close()
+        except Exception:
+            return
+
+    @staticmethod
+    def _is_meta_chapter(ch: Chapter) -> bool:
+        """元文本章判定（SSOT，所有消费者只读此结果）。
+
+        - 主信号：源文字符数 < 1000（实证：meta 最长 225 chars，叙事最短
+          4704 chars，间隔清晰；design.md 3.2）。
+        - 兜底签名：首 3 段命中出版字段（著者/発行/Cover Illustration/
+          電子版発行）。
+        - **禁止 `^【` 签名**：真实叙事章首段全为「【第一章…】」标题格式
+          （Oracle 审查实证），`^【` 会误杀全部叙事章。
+        """
+        if not isinstance(ch, Chapter):
+            return True
+        total = sum(len(s.source or "") for s in ch.text_segments)
+        if total < 1000:
+            return True
+        heads = [s.source or "" for s in ch.text_segments[:3]]
+        import re as _re
+
+        if any(_re.search(r"著者|発行|Cover Illustration|電子版発行", h) for h in heads):
+            return True
+        return False
+
+    @staticmethod
+    def _collect_style_notes(loaded: dict, chapters: list) -> list[str]:
+        """纯 Python 聚合逐章 style_note（维持现状：去重、保序）。"""
+        notes: list[str] = []
+        seen: set[str] = set()
+        all_meta = bool(chapters) and all(
+            (ch := loaded.get(c.get("index", i))) is not None
+            and UnderstandingService._is_meta_chapter(ch)
+            for i, c in enumerate(chapters)
+        )
+        for i, c in enumerate(chapters):
+            ch = loaded.get(c.get("index", i))
+            if not isinstance(ch, Chapter):
+                continue
+            if not all_meta and UnderstandingService._is_meta_chapter(ch):
+                continue  # 元文本章排除（design.md 3.2）
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            note = str(ca.get("style_note") or "").strip()
+            if note and note not in seen:
+                seen.add(note)
+                notes.append(note)
+        return notes
+
+    @staticmethod
+    def _gather_style_evidence(loaded: dict, chapters: list) -> tuple[dict[str, list[str]], set[int]]:
+        """从 narrative 章 ``chapter_analysis`` 收集逐章 6 风格键值（排除 meta 章）。
+
+        返回 ``(chapter_values, meta_indices)``：``chapter_values`` 为每键的值列表，
+        ``meta_indices`` 为被排除的元文本章序号集合（参与 digest）。
+        """
+        chapter_values: dict[str, list[str]] = {k: [] for k in _STYLE_KEYS}
+        meta_indices: set[int] = set()
+        all_meta = bool(chapters) and all(
+            (ch := loaded.get(c.get("index", i))) is not None
+            and UnderstandingService._is_meta_chapter(ch)
+            for i, c in enumerate(chapters)
+        )
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if not isinstance(ch, Chapter):
+                continue
+            if not all_meta and UnderstandingService._is_meta_chapter(ch):
+                meta_indices.add(ci)
+                continue
+            ca = ch.meta.get("chapter_analysis")
+            if not isinstance(ca, dict):
+                continue
+            for k in _STYLE_KEYS:
+                v = ca.get(k)
+                if isinstance(v, str) and v.strip():
+                    chapter_values[k].append(v.strip())
+        return chapter_values, meta_indices
+
+    @staticmethod
+    def _style_evidence_digest(
+        chapter_values: dict[str, list[str]],
+        sampling: dict[str, str],
+        meta_indices: set[int],
+    ) -> str:
+        """风格证据 digest = hash(逐章 6 键 + 抽样 6 键 + meta 排除集)。
+
+        证据不变 → 同值；任一变化（含 meta 排除集）→ 异值（触发重投）。
+        """
+        payload = {
+            "cv": {k: chapter_values.get(k, []) for k in _STYLE_KEYS},
+            "sp": {k: sampling.get(k, "") for k in _STYLE_KEYS},
+            "meta": sorted(meta_indices),
+        }
+        return hashlib.sha256(
+            json.dumps(payload, ensure_ascii=False, sort_keys=True).encode("utf-8")
+        ).hexdigest()

@@ -15,11 +15,15 @@ def build_report(store: RunStore, glossary: GlossaryStore) -> dict[str, Any]:
     chapters_done = sum(1 for c in m["chapters"] if c["status"] == STATUS_DONE)
 
     empty_targets: list[dict] = []
+    backtranslation_issues = 0
 
     for c in m["chapters"]:
         if c["status"] != STATUS_DONE:
             continue
         ch = store.load_chapter(c["index"])
+        meta = getattr(ch, "meta", None)
+        if isinstance(meta, dict):
+            backtranslation_issues += len(meta.get("backtranslation_issues") or [])
         for s in ch.text_segments:
             if not (s.target and s.target.strip()):
                 empty_targets.append(
@@ -36,6 +40,7 @@ def build_report(store: RunStore, glossary: GlossaryStore) -> dict[str, Any]:
             "terms": gstats["terms"],
             "open_conflicts": len(conflicts),
             "empty_targets": len(empty_targets),
+            "backtranslation_issues": backtranslation_issues,
         },
         "open_conflicts": conflicts,
         "empty_targets": empty_targets,
