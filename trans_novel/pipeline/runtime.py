@@ -325,6 +325,7 @@ class PipelineRuntime:
             self.translator,
             self.reviewer,
             self.polisher,
+            self.backtrans,
             self.extractor,
             self.annotation_aligner,
         ):

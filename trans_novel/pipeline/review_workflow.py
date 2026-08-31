@@ -11,12 +11,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import random
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
+from ..agents.consistency import ConsistencyChecker
 from ..agents.review_fixer import (
     ProvisionalPatch,
     ReviewFixer,
@@ -679,6 +681,41 @@ class ReviewService:
             failed_count=len(failures),
         )
         return patches, [*skipped, *failures]
+
+    def run_consistency_qa(self, store: RunStore, issues: list, progress) -> list:
+        """跨章一致性收尾扫描：对 Review 结果做全书一致性校验。
+
+        从 Orchestrator 迁移而来（runtime-orchestrator-unify）：一致性检查属于
+        review domain，由 ReviewService 持有 agent 与 glossary store。
+        返回检出的 issue 列表（异常时返回空列表）。
+        """
+        try:
+            checker = ConsistencyChecker(self._runtime.client, self._runtime.config)
+            glossary = GlossaryStore(store.glossary_path)
+            qa_issues = checker.check(store, glossary)
+            store.log_event("consistency_qa_finished", count=len(qa_issues))
+            return qa_issues
+        except Exception as error:  # noqa: BLE001
+            store.log_event("consistency_qa_error", error=str(error))
+            return []
+
+    def run_backtranslate_sample(
+        self, store: RunStore, issues: list, rate: float, progress
+    ) -> None:
+        """回译抽检：对部分 Review 候选做回译校验，结果写入事件日志。"""
+        if not issues or rate <= 0:
+            return
+        sample_n = max(1, int(len(issues) * rate))
+        sampled = random.sample(issues, min(sample_n, len(issues)))
+        for issue in sampled:
+            target = issue.get("target") or issue.get("proposed_value") or ""
+            if not target:
+                continue
+            try:
+                self._runtime.backtrans.backtranslate([target])
+            except Exception as error:  # noqa: BLE001
+                store.log_event("backtranslate_error", error=str(error))
+        store.log_event("backtranslate_sampled", count=len(sampled))
 
     def run_session(
         self,
