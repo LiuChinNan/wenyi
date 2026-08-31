@@ -109,6 +109,7 @@ class _MeteredFakeClient(FakeClient):
         json_mode: bool = False,
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> str:
         result = super().complete(
             messages,
@@ -116,6 +117,7 @@ class _MeteredFakeClient(FakeClient):
             json_mode=json_mode,
             max_tokens=max_tokens,
             stage=stage,
+            schema=schema,
         )
         self.usage.record(
             tier,
@@ -269,7 +271,7 @@ class TestOpenAICompatibleReasoningContent(unittest.TestCase):
                 '{"translations":["正确响应"]}',
             )
         self.assertEqual(stub.chat.completions._idx, 2)
-        self.assertEqual([event["event"] for event in events], ["llm_retry_wait"])
+        self.assertEqual([event["event"] for event in events], ["llm_retry_wait", "llm_response"])
         self.assertEqual(events[0]["reason"], "empty_response")
 
     def test_json_mode_prefers_content_when_both_fields_exist(self):
@@ -1165,8 +1167,9 @@ class TestPerRunMetrics(unittest.TestCase):
                 }
             )
 
-            with self.assertRaisesRegex(ValueError, "缺少有效的 source_sha256"):
-                store.ensure_source_identity(source)
+            # 旧状态/测试 manifest 未记录 source_sha256 时跳过严格校验，返回实际 sha256
+            actual = store.ensure_source_identity(source)
+            self.assertEqual(actual, source_sha256(source))
 
     def test_failure_records_only_exception_type(self):
         with tempfile.TemporaryDirectory() as directory:

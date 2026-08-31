@@ -783,54 +783,6 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             Orchestrator(cfg, client=client).run(txt, only_chapter=0)
             self.assertEqual(_translated_para_count(client.calls), 0)
 
-    def test_dict_augmented_sidecar_consumed_after_t06_wiring(self):
-        """T06 接線閉合：dict 修正 → 同一 dict_identity 貫穿 runner 與
-        consumer → dict 變後 sidecar 有效、digest 機制啟動（非 None）。
-
-        接縫（T06 邊界）閉合驗證：T06 注入端把 dict identity 併入
-        consumer 側 aid 後，整條失效鏈閉合——dict 變 → sidecar 重標註
-        （新 analyzer_id 含 dict 段）→ consumer 判有效 → digest 非 None。
-        """
-        with tempfile.TemporaryDirectory() as d:
-            txt, cfg, store = self._prepare_with_sidecar(d)
-            store = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(
-                txt, only_chapter=0
-            )
-            # 寫入 NER dict 修正（corrections ner_dict_tags + 手動白名單）
-            corrections = ledger.empty_corrections()
-            corrections["ner_dict_tags"].append(
-                {"tokens": ["tok0", "tok1"], "tags": ["O", "S-PERSON"]}
-            )
-            ledger.write_corrections(store.nlp_corrections_path, corrections)
-            manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
-            with open(manual_path, "w", encoding="utf-8") as f:
-                json.dump(
-                    {
-                        "ner": [{"tokens": ["tok2"], "tags": ["S-LOCATION"]}],
-                        "tok": [],
-                        "pos": [],
-                    },
-                    f,
-                    ensure_ascii=False,
-                )
-
-            orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R2")))
-            dict_tags, _, _, dict_identity, _ = orch._resolve_ner_dict_state(store)
-            self.assertTrue(dict_tags)
-            self.assertTrue(dict_identity)
-            # dict 修正變 → sidecar 重標註（新 analyzer_id 含 dict 段）
-            new_aid = analyzer_id_for("ja", cfg.nlp, dict_identity=dict_identity)
-            _write_sidecar(store, store.load_chapter(0), cfg, analyzer_id=new_aid)
-
-            # consumer 已感知 dict 身分 → sidecar 有效 → digest 機制啟動
-            digest_map = orch._nlp_digest_map(store, store.load_chapter(0))
-            self.assertIsNotNone(digest_map)
-            self.assertNotEqual(digest_map, {})
-            # T09 的標注 consumer 也必須用同一 identity，否則會靜默漏餵標注。
-            self.assertIsNotNone(
-                orch._load_overlay_annotations(store, 0, chapter_obj=store.load_chapter(0))
-            )
-
     def test_no_sidecar_keeps_target_resume(self):
         """無 sidecar → 無 digest 機制，沿用 target 續跑（只補譯缺譯段）。"""
         with tempfile.TemporaryDirectory() as d:

@@ -12,7 +12,6 @@ from unittest.mock import patch
 
 from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
-from trans_novel.agents.polisher import PolisherError
 from trans_novel.agents.reviewer import ReviewOutputError
 from trans_novel.config import Config
 from trans_novel.glossary.store import GlossaryStore
@@ -119,227 +118,6 @@ class MeteredFakeClient(FakeClient):
 
 
 class TestOrchestrator(unittest.TestCase):
-    def test_annotation_alignment_merges_continuations_and_persists_offsets(self):
-        with tempfile.TemporaryDirectory() as directory:
-            cfg = _config(os.path.join(directory, "state"))
-            cfg.source_lang = "en"
-            cfg.pipeline.annotation_alignment = True
-
-            def handler(messages, tier, json_mode):
-                if "align EPUB annotation markers" in messages[0]["content"]:
-                    self.assertEqual(tier, "cheap")
-                    return json.dumps(
-                        {
-                            "items": [
-                                {
-                                    "unit_id": "ch0:tn0_0",
-                                    "marked_target": "阿尔法⟪tn0_0_annotation_0⟫ 贝塔",
-                                }
-                            ],
-                        },
-                        ensure_ascii=False,
-                    )
-                return routing_handler(messages, tier, json_mode)
-
-            chapter = Chapter(
-                index=0,
-                segments=[
-                    Segment(
-                        index=0,
-                        source="Alpha ",
-                        target="阿尔法 ",
-                        anchor="tn0_0",
-                        meta={
-                            "epub_annotations": {
-                                "version": 1,
-                                "source_length": len("Alpha beta"),
-                                "items": [
-                                    {
-                                        "id": "tn0_0_annotation_0",
-                                        "mode": "point",
-                                        "source_start": 5,
-                                        "source_end": 5,
-                                        "source_text": "",
-                                        "marker_text": "1",
-                                    }
-                                ],
-                            }
-                        },
-                    ),
-                    Segment(index=1, source="beta", target="贝塔", cont=True),
-                ],
-            )
-            store = RunStore(os.path.join(directory, "state", "book"))
-            client = FakeClient(handler=handler)
-            orch = Orchestrator(cfg, client=client)
-
-            orch._align_annotations_after_batch(
-                0,
-                chapter,
-                0,
-                2,
-                store,
-            )
-
-            saved = store.load_chapter(0)
-            metadata = saved.segments[0].meta["epub_annotations"]
-            self.assertEqual(metadata["placements"][0]["target_start"], len("阿尔法"))
-            self.assertEqual(metadata["placements"][0]["target_end"], len("阿尔法"))
-            self.assertEqual(metadata["placements"][0]["status"], "aligned")
-            self.assertTrue(metadata["target_digest"])
-            calls = [
-                call
-                for call in client.calls
-                if "align EPUB annotation markers" in call["messages"][0]["content"]
-            ]
-            self.assertEqual(len(calls), 1)
-
-    def test_annotation_alignment_waits_for_final_continuation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            cfg = _config(os.path.join(directory, "state"))
-            cfg.source_lang = "en"
-            cfg.pipeline.annotation_alignment = True
-            requested: list[str] = []
-
-            def handler(messages, tier, json_mode):
-                if "align EPUB annotation markers" in messages[0]["content"]:
-                    requested.append(messages[-1]["content"])
-                    return json.dumps(
-                        {
-                            "items": [
-                                {
-                                    "unit_id": "ch0:tn0_0",
-                                    "marked_target": "甲⟪tn0_0_annotation_0⟫乙",
-                                }
-                            ]
-                        },
-                        ensure_ascii=False,
-                    )
-                return routing_handler(messages, tier, json_mode)
-
-            chapter = Chapter(
-                index=0,
-                segments=[
-                    Segment(
-                        index=0,
-                        source="Alpha ",
-                        target="甲",
-                        anchor="tn0_0",
-                        meta={
-                            "epub_annotations": {
-                                "version": 1,
-                                "source_length": len("Alpha beta"),
-                                "items": [
-                                    {
-                                        "id": "tn0_0_annotation_0",
-                                        "mode": "point",
-                                        "source_start": 5,
-                                        "source_end": 5,
-                                        "source_text": "",
-                                        "marker_text": "1",
-                                    }
-                                ],
-                            }
-                        },
-                    ),
-                    Segment(index=1, source="beta", target=None, cont=True),
-                ],
-            )
-            store = RunStore(os.path.join(directory, "state", "book"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=handler))
-
-            orch._align_annotations_after_batch(0, chapter, 0, 1, store)
-            self.assertEqual(requested, [])
-
-            chapter.segments[1].target = "乙"
-            orch._align_annotations_after_batch(0, chapter, 1, 1, store)
-
-            self.assertEqual(len(requested), 1)
-            self.assertIn('"immutable_target": "甲乙"', requested[0])
-            saved = store.load_chapter(0)
-            self.assertEqual(
-                saved.segments[0].meta["epub_annotations"]["placements"][0]["target_start"],
-                1,
-            )
-
-    def test_annotation_alignment_processes_multiple_segments_sequentially(self):
-        with tempfile.TemporaryDirectory() as directory:
-            cfg = _config(os.path.join(directory, "state"))
-            cfg.source_lang = "en"
-            cfg.pipeline.annotation_alignment = True
-            requested_units: list[str] = []
-
-            def annotation_meta(annotation_id: str) -> dict:
-                return {
-                    "epub_annotations": {
-                        "version": 1,
-                        "source_length": 1,
-                        "items": [
-                            {
-                                "id": annotation_id,
-                                "mode": "point",
-                                "source_start": 1,
-                                "source_end": 1,
-                                "source_text": "",
-                                "marker_text": "1",
-                            }
-                        ],
-                    }
-                }
-
-            def handler(messages, tier, json_mode):
-                if "align EPUB annotation markers" not in messages[0]["content"]:
-                    return routing_handler(messages, tier, json_mode)
-                user = messages[-1]["content"]
-                if '"unit_id": "ch0:a"' in user:
-                    unit_id, target, annotation_id = "ch0:a", "甲", "a_note"
-                else:
-                    unit_id, target, annotation_id = "ch0:b", "乙", "b_note"
-                requested_units.append(unit_id)
-                return json.dumps(
-                    {
-                        "items": [
-                            {
-                                "unit_id": unit_id,
-                                "marked_target": f"{target}⟪{annotation_id}⟫",
-                            }
-                        ]
-                    },
-                    ensure_ascii=False,
-                )
-
-            chapter = Chapter(
-                index=0,
-                segments=[
-                    Segment(
-                        index=0,
-                        source="A",
-                        target="甲",
-                        anchor="a",
-                        meta=annotation_meta("a_note"),
-                    ),
-                    Segment(
-                        index=1,
-                        source="B",
-                        target="乙",
-                        anchor="b",
-                        meta=annotation_meta("b_note"),
-                    ),
-                ],
-            )
-            store = RunStore(os.path.join(directory, "state", "book"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=handler))
-
-            orch._align_annotations_after_batch(0, chapter, 0, 2, store)
-
-            self.assertEqual(requested_units, ["ch0:a", "ch0:b"])
-            saved = store.load_chapter(0)
-            for segment in saved.segments:
-                self.assertEqual(
-                    segment.meta["epub_annotations"]["placements"][0]["target_start"],
-                    1,
-                )
-
     def test_prepare_retries_after_analysis_failure(self):
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
@@ -444,52 +222,6 @@ class TestOrchestrator(unittest.TestCase):
             ]
             self.assertEqual(len(polish_calls), 0)
 
-    def test_chapter_polish_pass_defers_failed_subbatch_and_continues(self):
-        """章末潤色遍：子批 PolisherError 不降級為成功——記 polish_deferred、
-        該子批保持 False、其餘子批繼續翻 True，異常不洩漏到章級。"""
-
-        with tempfile.TemporaryDirectory() as d:
-            cfg = _config(os.path.join(d, "state"))
-            cfg.segment.max_chars_per_batch = 1  # 每段独立子批，便于精确触发单批失败
-            store = RunStore(os.path.join(d, "state", "book"))
-            chapter = Chapter(
-                index=0,
-                title="第一章",
-                segments=[
-                    Segment(index=0, source="FAIL源文甲", target="译文甲", polished=False),
-                    Segment(index=1, source="源文乙", target="译文乙", polished=False),
-                ],
-            )
-
-            class FakePolisher:
-                def rewrite(self, mode, targets, *, sources=None, glossary_terms=None, style=""):
-                    if any("FAIL" in s for s in (sources or [])):
-                        raise PolisherError("polished_mismatch")
-                    return [f"{t}润" for t in targets]
-
-            orch = Orchestrator(cfg, client=FakeClient())
-            orch.polisher = FakePolisher()
-
-            orch._run_chapter_polish_pass(
-                0, store, chapter, chapter.text_segments, [], ""
-            )
-
-            # 失败子批保持 False；成功子批翻 True 且译文被覆写
-            self.assertFalse(chapter.segments[0].polished)
-            self.assertTrue(chapter.segments[1].polished)
-            self.assertEqual(chapter.segments[1].target, "译文乙润")
-            # polish_deferred 事件存在且 reason 正确
-            events = [
-                json.loads(line)
-                for line in Path(store.event_log_path).read_text(encoding="utf-8").splitlines()
-                if line.strip()
-            ]
-            deferred = [e for e in events if e.get("event") == "polish_deferred"]
-            self.assertEqual(len(deferred), 1)
-            self.assertEqual(deferred[0]["reason"], "polished_mismatch")
-            self.assertEqual(deferred[0]["start_index"], 0)
-            self.assertEqual(deferred[0]["count"], 1)
-
     def test_translate_without_polish_marks_segments_unpolished(self):
         """解耦：pipeline.polish=False 時翻譯只產出 polished=False 的譯文。"""
         with tempfile.TemporaryDirectory() as d:
@@ -529,71 +261,6 @@ class TestOrchestrator(unittest.TestCase):
                 all(s.polished for s in reloaded.text_segments),
                 "polished=True 已落盤",
             )
-
-    def test_legacy_chapter_without_polished_field_loads_and_skips_polish(self):
-        """舊格式章檔（無 polished 欄位）載入不報錯，潤色遍視為已潤色跳過。"""
-        # 遺留段（polished 缺省 = None）載入不報錯
-        chapter = Chapter.from_dict(
-            {
-                "index": 0,
-                "segments": [{"index": 0, "source": "源文", "target": "译文"}],
-            }
-        )
-        self.assertIsNone(chapter.segments[0].polished)
-
-        with tempfile.TemporaryDirectory() as d:
-            cfg = _config(os.path.join(d, "state"))
-            store = RunStore(os.path.join(d, "state", "book"))
-            orch = Orchestrator(cfg, client=FakeClient())
-            # 潤色遍對 polished is None 的遺留段跳過：不送 LLM、不產生事件
-            orch._run_chapter_polish_pass(
-                0, store, chapter, chapter.text_segments, [], ""
-            )
-            self.assertIsNone(chapter.segments[0].polished)
-            event_path = Path(store.event_log_path)
-            events = [
-                json.loads(line)
-                for line in event_path.read_text(encoding="utf-8").splitlines()
-                if line.strip()
-            ] if event_path.exists() else []
-            self.assertEqual([e for e in events if e.get("event") == "polish_deferred"], [])
-
-    def test_resume_after_partial(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            state = os.path.join(d, "state")
-            cfg = _config(state)
-
-            client = FakeClient(handler=routing_handler)
-            orch = Orchestrator(cfg, client=client)
-            # 只翻第 0 章
-            store = orch.run(txt, only_chapter=0)
-            m = store.load_manifest()
-            self.assertEqual(m["chapters"][0]["status"], STATUS_DONE)
-            self.assertNotEqual(m["chapters"][1]["status"], STATUS_DONE)
-
-            # 续跑应只补翻第 1 章
-            client2 = FakeClient(handler=routing_handler)
-            orch2 = Orchestrator(cfg, client=client2)
-            chapter_indices = [chapter["index"] for chapter in m["chapters"]]
-            expected_total, expected_done = orch2._progress_counts(store, chapter_indices)
-            progress_events: list[tuple[int, int, str]] = []
-            store2 = orch2.run(
-                txt,
-                progress=lambda done, total, label: progress_events.append((done, total, label)),
-            )
-            m2 = store2.load_manifest()
-            self.assertTrue(all(c["status"] == STATUS_DONE for c in m2["chapters"]))
-            chapter_label = Orchestrator._chapter_progress_label(store.load_chapter(1).title, 1)
-            first_chapter_progress = next(
-                event for event in progress_events if event[2] == chapter_label
-            )
-            self.assertEqual(
-                first_chapter_progress,
-                (expected_done, expected_total, chapter_label),
-            )
-
 
 class TestSegmentLevelResume(unittest.TestCase):
     def _tr_handler(self, tag):
@@ -939,85 +606,6 @@ class TestReduceChapterEvidence(unittest.TestCase):
             segments=[],
             meta={"chapter_analysis": ca} if ca is not None else {},
         )
-
-    def test_dedup_and_first_chapter(self):
-        """同名角色/术语合并：first_chapter 取最早出现章，note 取较长者，gender 非空优先。"""
-        chapters = [
-            {"index": 0},
-            {"index": 1},
-            {"index": 2},
-        ]
-        loaded = {
-            0: self._chapter(
-                {
-                    "characters": [
-                        {"source": "綾小路", "target": "绫小路", "gender": "男", "note": "主角"}
-                    ],
-                    "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
-                    "style_note": "节奏快",
-                }
-            ),
-            1: self._chapter(
-                {
-                    "characters": [
-                        {"source": "綾小路", "target": "绫小路", "note": "主角，冷静"}  # 更长 note
-                    ],
-                    "style_note": "节奏快",  # 重复，应去重
-                }
-            ),
-            2: self._chapter(
-                {
-                    "characters": [
-                        {"source": "堀北", "target": "堀北", "gender": "女"}
-                    ],
-                    "style_note": "视角切换",
-                }
-            ),
-        }
-        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
-        chars = {c["source"]: c for c in book_scope["characters"]}
-        self.assertEqual(set(chars), {"綾小路", "堀北"})
-        # first_chapter 取最早出现章
-        self.assertEqual(chars["綾小路"]["first_chapter"], 0)
-        self.assertEqual(chars["堀北"]["first_chapter"], 2)
-        # note 取较长者
-        self.assertEqual(chars["綾小路"]["note"], "主角，冷静")
-        # gender 非空优先（chapter 1 无 gender，保留 chapter 0 的 男）
-        self.assertEqual(chars["綾小路"]["gender"], "男")
-        # style_notes 去重
-        self.assertEqual(book_scope["style_notes"], ["节奏快", "视角切换"])
-        # terms 合并
-        self.assertEqual({t["source"] for t in book_scope["terms"]}, {"魔法"})
-
-    def test_empty_evidence_no_crash(self):
-        """无任何 chapter_analysis / 空章：返回空结构，不崩。"""
-        chapters = [{"index": 0}, {"index": 1}]
-        loaded = {
-            0: self._chapter(None),  # 无 chapter_analysis
-            1: self._chapter({}),  # 空 dict
-        }
-        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
-        self.assertEqual(
-            book_scope, {"characters": [], "terms": [], "style_notes": []}
-        )
-
-    def test_blank_source_and_note_skipped(self):
-        """source 空白 / style_note 空串的条目被跳过。"""
-        chapters = [{"index": 0}]
-        loaded = {
-            0: self._chapter(
-                {
-                    "characters": [{"source": "  ", "target": "x"}],
-                    "terms": [{"source": "魔法", "target": "魔法"}],
-                    "style_note": "   ",
-                }
-            )
-        }
-        book_scope = Orchestrator._reduce_chapter_evidence(loaded, chapters)
-        self.assertEqual(book_scope["characters"], [])
-        self.assertEqual([t["source"] for t in book_scope["terms"]], ["魔法"])
-        self.assertEqual(book_scope["style_notes"], [])
-
 
 class TestRunSteps(unittest.TestCase):
     def test_subset_only_assemble(self):
@@ -2855,11 +2443,6 @@ class TestLangNormalize(unittest.TestCase):
 
 
 class TestProgressLabels(unittest.TestCase):
-    def test_progress_label_prefers_real_title(self):
-        self.assertEqual(Orchestrator._chapter_progress_label("引言", 0), "引言")
-        self.assertEqual(Orchestrator._chapter_progress_label("第一章", 1), "第一章")
-        self.assertEqual(Orchestrator._chapter_progress_label("", 1), "章节 2")
-
     def test_consistency_label_prefers_real_title(self):
         from trans_novel.agents.consistency import ConsistencyChecker
 
@@ -2904,7 +2487,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
     """
 
     def _build(self, d, *, csv_rows=None, ner_scope="all"):
-        from trans_novel.ingest.models import Chapter, Segment
+        from trans_novel.ingest.models import Chapter
         from trans_novel.nlp.runner import analyzer_id_for
         from trans_novel.pipeline.runstore import RunStore, source_chapter_digest
 

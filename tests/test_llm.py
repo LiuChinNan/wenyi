@@ -825,15 +825,42 @@ class TestSamplingConfigPassthrough(unittest.TestCase):
         self.assertEqual(cfg.llm.sampling.top_k, 20)
 
     def test_non_compatible_chat_template_raises(self):
+        # 用真实存在的模板文件，确保 ValueError 来自 provider 门禁而非文件缺失。
+        import os
+        import tempfile
+
         from trans_novel.config import Config
 
-        with self.assertRaises(ValueError):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "t.jinja")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write("{{ messages }}")
+            with self.assertRaisesRegex(ValueError, "不支持 chat_template"):
+                Config.from_dict(
+                    {
+                        "llm": {
+                            "provider": "openai",
+                            "chat_template": p,
+                            "tiers": {"strong": {"model": "m"}},
+                        }
+                    }
+                )
+
+    def test_non_compatible_tier_extended_sampling_raises(self):
+        # 逐档 sampling 的扩展欄位同样只允许兼容家族（deepseek 擋下）。
+        from trans_novel.config import Config
+
+        with self.assertRaisesRegex(ValueError, "tiers.strong.sampling"):
             Config.from_dict(
                 {
                     "llm": {
-                        "provider": "openai",
-                        "chat_template": "x.jinja",
-                        "tiers": {"strong": {"model": "m"}},
+                        "provider": "deepseek",
+                        "tiers": {
+                            "strong": {
+                                "model": "m",
+                                "options": {"sampling": {"top_k": 20}},
+                            }
+                        },
                     }
                 }
             )

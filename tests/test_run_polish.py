@@ -28,8 +28,10 @@ from trans_novel.glossary.store import GlossaryStore
 from trans_novel.ingest.models import Chapter, Document, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.pipeline.review_run import ReviewRunStore
+from trans_novel.pipeline.polish import PolishService
 from trans_novel.pipeline.runstore import STATUS_DONE, RunStore, content_digest
+from trans_novel.pipeline.runtime import PipelineRuntime
+from trans_novel.review.run_store import ReviewRunStore
 
 
 def _cfg(state_dir: str) -> Config:
@@ -111,278 +113,6 @@ def _polished_handler(prefix: str):
         return "{}"
 
     return handler
-
-
-class TestRunPolish(unittest.TestCase):
-    def _run_polish_outcome(self, directory, txt, mode="polish", handler=None):
-        cfg = _cfg(os.path.join(directory, "state"))
-        orch = Orchestrator(cfg, client=FakeClient(handler=handler or _polished_handler("润")))
-        return orch.run_polish(txt, chapter=0, mode=mode), cfg
-
-    def test_polish_mode_writes_back_with_snapshots_and_digests(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            outcome, _ = self._run_polish_outcome(d, txt, mode="polish")
-
-            self.assertEqual(outcome.result["status"], "succeeded")
-            self.assertEqual(outcome.result["termination"], "completed")
-            self.assertEqual(outcome.result["scope"], {"chapter": 0})
-
-            chapter = store.load_chapter(0)
-            self.assertEqual([s.target for s in chapter.text_segments], ["润0", "润1"])
-            # 拓扑不变：index/anchor/source/kind 全不动
-            self.assertEqual([s.index for s in chapter.text_segments], [0, 1])
-            self.assertEqual([s.anchor for s in chapter.text_segments], ["tn0_0", "tn0_1"])
-            self.assertEqual([s.source for s in chapter.text_segments], ["源文甲", "源文乙"])
-            # digest 正确（content_digest SSOT，subject=章 / context=全书）
-            self.assertEqual(
-                outcome.result["content_digests"]["subject"],
-                content_digest([chapter]),
-            )
-            self.assertEqual(
-                outcome.result["content_digests"]["context"],
-                content_digest([store.load_chapter(0), store.load_chapter(1)]),
-            )
-
-            # before / after 快照
-            before = json.loads(
-                open(
-                    os.path.join(outcome.run_dir, "before", "chapter.json"), encoding="utf-8"
-                ).read()
-            )
-            after = json.loads(
-                open(
-                    os.path.join(outcome.run_dir, "after", "chapter.json"), encoding="utf-8"
-                ).read()
-            )
-            self.assertEqual(before["segments"][0]["target"], "译文甲")
-            self.assertEqual(after["segments"][0]["target"], "润0")
-            self.assertEqual(before["segments"][0]["anchor"], after["segments"][0]["anchor"])
-            self.assertTrue(os.path.isdir(os.path.join(d, "state", "novel", "polishes")))
-
-    def test_expand_keeps_topology_with_newline_segments(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-
-            def handler(messages, tier, json_mode):
-                user = messages[-1]["content"]
-                if "潤色编辑" in messages[0]["content"] or "润色编辑" in messages[0]["content"]:
-                    n = _numbered_count(user)
-                    if n == 2:
-                        items = [
-                            {"i": 0, "text": "润甲\n细节A"},
-                            {"i": 1, "text": "润乙"},
-                        ]
-                    else:
-                        items = [{"i": 0, "text": "润丙"}]
-                    return json.dumps({"polished": items}, ensure_ascii=False)
-                return "{}"
-
-            outcome, _ = self._run_polish_outcome(d, txt, mode="expand", handler=handler)
-            chapter = store.load_chapter(0)
-            # 段内多段用 \n 分隔，不新增段
-            self.assertEqual(len(chapter.text_segments), 2)
-            self.assertEqual(chapter.text_segments[0].target, "润甲\n细节A")
-            self.assertEqual([s.index for s in chapter.text_segments], [0, 1])
-            self.assertEqual([s.anchor for s in chapter.text_segments], ["tn0_0", "tn0_1"])
-            self.assertEqual(outcome.result["status"], "succeeded")
-
-    def test_drill_keeps_topology(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            outcome, _ = self._run_polish_outcome(
-                d, txt, mode="drill", handler=_polished_handler("紧")
-            )
-            self.assertEqual(
-                [s.target for s in store.load_chapter(0).text_segments],
-                ["紧0", "紧1"],
-            )
-            self.assertEqual(len(store.load_chapter(0).text_segments), 2)
-            self.assertEqual(outcome.result["status"], "succeeded")
-
-    def test_run_polish_only_polishes_false_segments(self):
-        """段级解耦：存在 polished=False 段且非 full → 只补跑这些段，其餘原样通过。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            ch = store.load_chapter(0)
-            ch.segments[0].polished = False  # 待潤色
-            ch.segments[1].polished = None  # 遺留已潤色
-            store.save_chapter(ch)
-
-            outcome, _ = self._run_polish_outcome(d, txt, mode="polish")
-            reloaded = store.load_chapter(0)
-            # 只補跑 False 段：seg0 被潤色並翻 True；seg1 原樣不變
-            self.assertEqual(reloaded.segments[0].target, "润0")
-            self.assertTrue(reloaded.segments[0].polished)
-            self.assertEqual(reloaded.segments[1].target, "译文乙")
-            self.assertIsNone(reloaded.segments[1].polished)
-            self.assertEqual(outcome.result["status"], "succeeded")
-
-    def test_run_polish_no_false_segments_runs_full(self):
-        """無 polished=False 段 → 全章模式（行為與現行一致），全部翻 True。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            ch = store.load_chapter(0)
-            ch.segments[0].polished = None
-            ch.segments[1].polished = True
-            store.save_chapter(ch)
-
-            outcome, _ = self._run_polish_outcome(d, txt, mode="polish")
-            reloaded = store.load_chapter(0)
-            # 全章重潤：兩段都被改寫並翻 True
-            self.assertEqual(reloaded.segments[0].target, "润0")
-            self.assertEqual(reloaded.segments[1].target, "润1")
-            self.assertTrue(all(s.polished for s in reloaded.text_segments))
-            self.assertEqual(outcome.result["status"], "succeeded")
-
-    def test_run_polish_full_flag_forces_all(self):
-        """--full 強制全章重潤，忽略段级 polished 旗标。"""
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            ch = store.load_chapter(0)
-            ch.segments[0].polished = False
-            ch.segments[1].polished = True
-            store.save_chapter(ch)
-
-            cfg = _cfg(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=_polished_handler("全")))
-            outcome = orch.run_polish(txt, chapter=0, mode="polish", full=True)
-            reloaded = store.load_chapter(0)
-            # 全章重潤：兩段都被改寫並翻 True
-            self.assertEqual(reloaded.segments[0].target, "全0")
-            self.assertEqual(reloaded.segments[1].target, "全1")
-            self.assertTrue(all(s.polished for s in reloaded.text_segments))
-            self.assertEqual(outcome.result["status"], "succeeded")
-
-    def test_untranslated_chapter_is_rejected_without_run_dir(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            _seed_book(d, done=(1,))  # 第 0 章未译
-            cfg = _cfg(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=_polished_handler("润")))
-
-            with self.assertRaisesRegex(ValueError, "尚未完成翻译"):
-                orch.run_polish(txt, chapter=0)
-
-            self.assertFalse(os.path.isdir(os.path.join(d, "state", "novel", "polishes")))
-
-    def test_llm_failure_marks_run_failed_and_does_not_write_body(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            cfg = _cfg(os.path.join(d, "state"))
-
-            def bad_handler(messages, tier, json_mode):
-                return ""  # 不可修复的非 JSON → JsonParseError → PolisherError
-
-            orch = Orchestrator(cfg, client=FakeClient(handler=bad_handler))
-            with self.assertRaises(PolisherError):
-                orch.run_polish(txt, chapter=0, mode="expand")
-
-            # 正文未写
-            self.assertEqual(
-                [s.target for s in store.load_chapter(0).text_segments],
-                ["译文甲", "译文乙"],
-            )
-            # run 标 failed + error code
-            run_dir = os.path.join(d, "state", "novel", "polishes")
-            names = sorted(os.listdir(run_dir))
-            result = json.loads(
-                open(os.path.join(run_dir, names[-1], "result.json"), encoding="utf-8").read()
-            )
-            self.assertEqual(result["status"], "failed")
-            self.assertEqual(result["termination"], "error")
-            self.assertEqual(result["error"]["code"], "malformed_json")
-
-    def test_default_polish_failure_marks_run_failed_and_does_not_write_body(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            cfg = _cfg(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=lambda m, t, j: ""))
-
-            with self.assertRaises(PolisherError):
-                orch.run_polish(txt, chapter=0)
-
-            self.assertEqual(
-                [s.target for s in store.load_chapter(0).text_segments],
-                ["译文甲", "译文乙"],
-            )
-            run_dir = os.path.join(d, "state", "novel", "polishes")
-            name = sorted(os.listdir(run_dir))[-1]
-            result = json.loads(
-                open(os.path.join(run_dir, name, "result.json"), encoding="utf-8").read()
-            )
-            self.assertEqual(result["status"], "failed")
-            self.assertEqual(result["error"]["code"], "malformed_json")
-
-    def test_length_mismatch_raises_and_does_not_write(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-
-            def mismatch_handler(messages, tier, json_mode):
-                # 始终返回空数组：任何段数都不符 → 拆半到单段仍失败 → 上抛
-                return json.dumps({"polished": []}, ensure_ascii=False)
-
-            cfg = _cfg(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=mismatch_handler))
-            with self.assertRaisesRegex(PolisherError, "polished_mismatch"):
-                orch.run_polish(txt, chapter=0, mode="drill")
-
-            self.assertEqual(
-                [s.target for s in store.load_chapter(0).text_segments],
-                ["译文甲", "译文乙"],
-            )
-
-    def test_unknown_mode_rejected_before_any_write(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            _seed_book(d)
-            cfg = _cfg(os.path.join(d, "state"))
-            orch = Orchestrator(cfg, client=FakeClient(handler=_polished_handler("润")))
-
-            with self.assertRaisesRegex(ValueError, "未知润色模式"):
-                orch.run_polish(txt, chapter=0, mode="bogus")
-
-            self.assertFalse(os.path.isdir(os.path.join(d, "state", "novel", "polishes")))
-
-    def test_polish_events_are_logged_to_book_log(self):
-        with tempfile.TemporaryDirectory() as d:
-            txt = os.path.join(d, "novel.txt")
-            write_sample_txt(txt)
-            store = _seed_book(d)
-            self._run_polish_outcome(d, txt, mode="polish")
-
-            events = [
-                json.loads(line)
-                for line in open(store.event_log_path, encoding="utf-8")
-                if line.strip()
-            ]
-            names = [event["event"] for event in events]
-            self.assertIn("polish_started", names)
-            self.assertIn("polish_finished", names)
-            finished = next(e for e in events if e["event"] == "polish_finished")
-            self.assertEqual(finished["chapter"], 0)
-            self.assertEqual(finished["mode"], "polish")
-            self.assertEqual(finished["status"], "succeeded")
 
 
 class TestReviewChapter(unittest.TestCase):
@@ -716,6 +446,121 @@ class TestPolishCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 1)
         self.assertIn("润色输出协议错误", result.output)
+
+
+class TestPolishServiceBehavior(unittest.TestCase):
+    """P1-5：直接调用 PolishService.run()，覆盖写回/快照/失败不写/full/子集润色。
+
+    原 TestRunPolish 行为测试经 Orchestrator.run_polish（DEPRECATED）已删；
+    本类改由 PolishService 直接驱动（Runtime 为唯一 Agent 持有者）。
+    """
+
+    def _service(self, directory: str, handler=None):
+        cfg = _cfg(os.path.join(directory, "state"))
+        runtime = PipelineRuntime(cfg, FakeClient(handler=handler or _polished_handler("润")))
+        return PolishService(runtime)
+
+    def test_polish_writes_back_body(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            service = self._service(d)
+            outcome = service.run(txt, chapter=0, mode="polish")
+
+            chapter = store.load_chapter(0)
+            # 正文写回：两段 target 被改写，polished 翻 True
+            self.assertEqual([s.target for s in chapter.text_segments], ["润0", "润1"])
+            self.assertTrue(all(s.polished for s in chapter.text_segments))
+            # 拓扑不变：index/anchor/source 全不动
+            self.assertEqual([s.index for s in chapter.text_segments], [0, 1])
+            self.assertEqual([s.anchor for s in chapter.text_segments], ["tn0_0", "tn0_1"])
+            self.assertEqual([s.source for s in chapter.text_segments], ["源文甲", "源文乙"])
+            self.assertEqual(outcome.result["status"], "succeeded")
+            self.assertEqual(outcome.result["termination"], "completed")
+            self.assertEqual(outcome.result["scope"], {"chapter": 0})
+
+    def test_polish_creates_before_after_snapshots(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            _seed_book(d)
+            service = self._service(d)
+            outcome = service.run(txt, chapter=0, mode="polish")
+
+            before = json.loads(
+                open(os.path.join(outcome.run_dir, "before", "chapter.json"), encoding="utf-8").read()
+            )
+            after = json.loads(
+                open(os.path.join(outcome.run_dir, "after", "chapter.json"), encoding="utf-8").read()
+            )
+            # before 快照 = 覆写前整章（回滚源），after = 覆写后整章
+            self.assertEqual(before["segments"][0]["target"], "译文甲")
+            self.assertEqual(after["segments"][0]["target"], "润0")
+            self.assertEqual(before["segments"][0]["anchor"], after["segments"][0]["anchor"])
+            # 快照目录存在
+            self.assertTrue(os.path.isdir(os.path.join(d, "state", "novel", "polishes")))
+
+    def test_polish_failure_does_not_write_body(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            service = self._service(d, handler=lambda m, t, j: "")
+            with self.assertRaises(PolisherError):
+                service.run(txt, chapter=0, mode="polish")
+
+            # 失败不写正文：target 保持原译文
+            self.assertEqual(
+                [s.target for s in store.load_chapter(0).text_segments],
+                ["译文甲", "译文乙"],
+            )
+            # run 标 failed + 错误码
+            run_dir = os.path.join(d, "state", "novel", "polishes")
+            name = sorted(os.listdir(run_dir))[-1]
+            result = json.loads(
+                open(os.path.join(run_dir, name, "result.json"), encoding="utf-8").read()
+            )
+            self.assertEqual(result["status"], "failed")
+            self.assertEqual(result["termination"], "error")
+            self.assertEqual(result["error"]["code"], "malformed_json")
+
+    def test_polish_full_repolishes_all_segments(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            ch = store.load_chapter(0)
+            ch.segments[0].polished = False
+            ch.segments[1].polished = True
+            store.save_chapter(ch)
+
+            service = self._service(d, handler=_polished_handler("全"))
+            outcome = service.run(txt, chapter=0, mode="polish", full=True)
+            reloaded = store.load_chapter(0)
+            # full=True：忽略 polished 旗标，两段全量重润
+            self.assertEqual([s.target for s in reloaded.text_segments], ["全0", "全1"])
+            self.assertTrue(all(s.polished for s in reloaded.text_segments))
+            self.assertEqual(outcome.result["status"], "succeeded")
+
+    def test_polish_subset_only_unpolished_segments(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            ch = store.load_chapter(0)
+            ch.segments[0].polished = False
+            ch.segments[1].polished = True
+            store.save_chapter(ch)
+
+            service = self._service(d, handler=_polished_handler("子"))
+            outcome = service.run(txt, chapter=0, mode="polish")
+            reloaded = store.load_chapter(0)
+            # 子集润色：只补跑未润色段（第 0 段），已润色段（第 1 段）保持原译文
+            self.assertEqual(reloaded.text_segments[0].target, "子0")
+            self.assertEqual(reloaded.text_segments[1].target, "译文乙")
+            self.assertTrue(reloaded.text_segments[0].polished)
+            self.assertEqual(outcome.result["status"], "succeeded")
 
 
 class TestReviewCliChapter(unittest.TestCase):

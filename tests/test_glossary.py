@@ -350,7 +350,9 @@ class TestGlossary(unittest.TestCase):
         finally:
             check.close()
 
-    def test_opening_store_removes_legacy_translation_memory_table(self):
+    def test_opening_store_preserves_legacy_translation_memory_table(self):
+        # 构造 GlossaryStore 不得有破坏性副作用：只读路径（review 等）也会打开
+        # 术语库，遗留 translation_memory 表必须原样保留。
         self.store.close()
         with closing(sqlite3.connect(self.store.db_path)) as conn:
             conn.execute(
@@ -368,7 +370,7 @@ class TestGlossary(unittest.TestCase):
             """SELECT 1 FROM sqlite_master
                WHERE type='table' AND name='translation_memory'"""
         ).fetchone()
-        self.assertIsNone(row)
+        self.assertIsNotNone(row)
 
     def test_stats(self):
         self.store.upsert_term(GlossaryTerm(source="A", target="甲"))
