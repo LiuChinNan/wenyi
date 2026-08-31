@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/08-29-runtime-orchestrator-unify/research/handoff-context.md", "reason": "Architecture review baseline, construction cases, constraints for verification"}
+{"file": ".trellis/tasks/08-29-runtime-orchestrator-unify/design.md", "reason": "Architecture decisions and deletion catalog to verify against implementation"}
+{"file": ".trellis/tasks/08-29-runtime-orchestrator-unify/prd.md", "reason": "Acceptance criteria for final validation"}
