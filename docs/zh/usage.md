@@ -192,3 +192,83 @@ after 快照与 content digest。模型输出未通过校验时错误上抛、ru
 
 `qa` 和 `report` 默认只汇总问题，不会修改正文；`assemble` 可在不重新调用模型
 的情况下重新导出已有译文。
+
+## NLP 標注命令
+
+这些命令管理 HanLP 的 token/POS/NER sidecar 与手动 NLP 词典。它们写入
+`corrections.json`、`nlp_dict.manual.json`、`ner_candidates.csv`，从不修改正文译文。
+
+```bash
+uv run trans-novel prepare-nlp book.epub
+uv run trans-novel prepare-nlp book.epub --apply
+uv run trans-novel review-nlp book.epub --chapter 3
+uv run trans-novel fix-nlp book.epub --idx 4/199/12 --to "羽根田" --tag PERSON:MALE
+uv run trans-novel lexicon book.epub --side new --kind entities
+uv run trans-novel apply-nlp book.epub
+uv run trans-novel nlp-util book.epub --grep "羽根田"
+```
+
+- `prepare-nlp` — 用 HanLP 標注源文後，以 LLM 全書修正 POS/NER 並寫入
+  `corrections.json`（sidecar 保持唯讀、不覆寫）。選項：`--confidence`（覆蓋
+  `config.nlp.confidence_upper`）、`--force`（強制重跑 refine）、`--apply`（A2 增量
+  重標：只重標 manual dict surface 命中章 + 套用 `dict_tags`，不跑 LLM refine）。
+- `review-nlp` — 在範圍內以 LLM 審校 POS/NER 標注（只寫 `corrections.json`，不碰
+  sidecar/chapters）。選項：`--chapter N`、`--sentence ch{N}:text{M}:seg{K}`、
+  `--paragraph`（章內段落塊）、`--confidence`、`--show-low`（列低 confidence 修正，
+  不跑 LLM）、`--force`。
+- `fix-nlp` — 人工 NER/tok/pos 修正（A2 重造）。`--idx <章>/<段>/<token>` 錨定位；
+  通道三擇一：NER `--to <surface> --tag <label>`（掃全書錯切型態）、
+  tok `--tok <N-gram> --split a,b`（zh/en；ja 已移除）、
+  pos `--pos <token> --tag <POS>`（zh/en；ja 已移除）；`--extra` 加自由文本註解。
+  寫入 manual dict + `ner_candidates.csv`（reviewed=true）。
+- `lexicon` — 列全書 `lexical_evidence` 四組（entities/nouns × new/reviewed），純唯讀。
+  選項：`--side new|reviewed`（必填）、`--kind nouns|entities|all`（缺省 all）；
+  `--side new` 另寫 `ner_candidates.csv` 待辦清單（reviewed=false 行）。
+- `apply-nlp` — 把 reviewed NER 渲染進 `chapter.json` 的 `source_annotated`（source
+  字串 replace，不覆寫 source）。選項：`--chapter N`（缺省全書）。全面重寫語意：
+  有命中的段渲染 `<X-NER type=... attr=...>surface</X-NER>`，其餘段清空
+  `source_annotated`。
+- `nlp-util` — 全文檢索 / POS 篩選 NLP 標注（純唯讀，不寫任何檔案）。選項：
+  `--grep <子字串>`（可跨 tok 邊界；與 `--pos` 互斥）、`--before N` / `--after M`
+  （命中點前後上下文，缺省 2）、`--chapter N`（限章）、`--pos <tag>`（可重複=OR、
+  case-insensitive）、`--skip-reviewed`（`--grep` 專用，跳過已審核段）。
+
+## 術語庫管理命令
+
+```bash
+uv run trans-novel glossary set book.epub "term" --field target --value "译名"
+uv run trans-novel glossary-set book.epub "term" "译名"
+uv run trans-novel glossary-refine book.epub "term" --apply
+uv run trans-novel glossary-review book.epub
+uv run trans-novel glossary-review book.epub --apply
+uv run trans-novel glossary-keep book.epub "termA" "termB"
+uv run trans-novel glossary-merge book.epub --apply
+```
+
+- `glossary set` — 人工顯式覆寫術語欄位（target/reading/type/gender/note）。
+  選項：`--field` + `--value`，或 gender 快捷 `--female`/`--male`/`--unknown`
+  （三者互斥，且不可與 `--field`/`--value` 並存）。
+- `glossary refine`（子命令）— 用 LLM 深度研究術語並把建議回寫術語庫（沿用衝突機制）。
+  選項：`--source`（缺省列未決衝突供挑選）、`--target`（預填譯名）、`--yes`（跳過確認）。
+- `glossary-set`（頂層命令）— 手動直接設定術語 target（過語言對規則校驗，失敗報錯不寫）；
+  空 target 建 `source_only` 條目。
+- `glossary-refine`（頂層命令）— 用 LLM 重譯單條術語 target（`--dry-run` 預設只顯示
+  舊→新提案、`--apply` 才寫入）。
+- `glossary-review` — 審校術語庫噪音：零 LLM 規則引擎判定 keep/noise（dry-run 寫報告
+  不改庫；`--apply` 停用 noise 條目 + 拆分括號污染源 + 過濾死條目）。選項：`--apply`、
+  `--batch-size`（缺省 100）。
+- `glossary-keep` — 人工白名單標記（純 DB 操作）：`glossary-keep INPUT <source>...
+  [--remove]`；標記後 `glossary-review` 自動無條件判 keep。
+- `glossary-merge` — 合併同實體重述術語：零 LLM 預分組 + LLM 裁決 canonical；dry-run
+  寫報告，`--apply` 吸收成員並停用。選項：`--apply`、`--batch-size`。
+
+## canonical 映射命令
+
+```bash
+uv run trans-novel canonical list book.epub
+uv run trans-novel canonical edit book.epub "羽根田" --canonical "羽根田ゼミ" --type term
+```
+
+- `canonical list` — 列 canonical 映射（實體→別名，標 manual）與衝突（角色/術語兩組 + conflicts）。
+- `canonical edit` — 把 source 改掛到指定 canonical 名（manual:true，觸發重 merge）。
+  選項：`--canonical`（目標名，必填）、`--alias`（可重複）、`--type character|term|auto`（缺省 auto）。

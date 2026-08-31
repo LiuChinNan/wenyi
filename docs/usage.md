@@ -209,3 +209,92 @@ chapter text is not written.
 
 `qa` and `report` collect problems without modifying translated text. `assemble`
 rebuilds output from existing state without calling the model again.
+
+## NLP annotation commands
+
+These commands manage the HanLP token/POS/NER sidecars and the manual NLP dictionary.
+They write to `corrections.json`, `nlp_dict.manual.json`, and `ner_candidates.csv`,
+and never modify the translated body text.
+
+```bash
+uv run trans-novel prepare-nlp book.epub
+uv run trans-novel prepare-nlp book.epub --apply
+uv run trans-novel review-nlp book.epub --chapter 3
+uv run trans-novel fix-nlp book.epub --idx 4/199/12 --to "羽根田" --tag PERSON:MALE
+uv run trans-novel lexicon book.epub --side new --kind entities
+uv run trans-novel apply-nlp book.epub
+uv run trans-novel nlp-util book.epub --grep "羽根田"
+```
+
+- `prepare-nlp` — HanLP-annotates the source, then uses the LLM to correct POS/NER and
+  write `corrections.json` (the sidecar stays read-only). Options: `--confidence`
+  (override `config.nlp.confidence_upper`), `--force` (force re-run refine), `--apply`
+  (A2 incremental re-annotate: re-annotate only chapters where a manual-dict surface hits
+  and apply `dict_tags`; no LLM refine).
+- `review-nlp` — within a scope, use the LLM to audit POS/NER annotations (writes only
+  `corrections.json`, does not touch sidecar or chapters). Options: `--chapter N`,
+  `--sentence ch{N}:text{M}:seg{K}`, `--paragraph` (chapter paragraph blocks),
+  `--confidence`, `--show-low` (list low-confidence fixes without calling the LLM), `--force`.
+- `fix-nlp` — manual NER/tok/pos correction (A2). `--idx <ch>/<seg>/<tok>` anchors the
+  location; pick exactly one channel: NER `--to <surface> --tag <label>` (scans the whole
+  book for mis-segmentation variants), tok `--tok <N-gram> --split a,b` (zh/en; ja removed),
+  pos `--pos <token> --tag <POS>` (zh/en; ja removed); `--extra` adds a free-text note.
+  Writes the manual dict + `ner_candidates.csv` (reviewed=true).
+- `lexicon` — list the whole-book `lexical_evidence` groups (entities/nouns × new/reviewed),
+  read-only. Options: `--side new|reviewed` (required), `--kind nouns|entities|all`
+  (default all); `--side new` also writes the `ner_candidates.csv` todo list (reviewed=false rows).
+- `apply-nlp` — render reviewed NER into `chapter.json` `source_annotated` (source string
+  replace; source is never overwritten). Option: `--chapter N` (default whole book).
+  Full-rewrite semantics: segments with hits render `<X-NER type=... attr=...>surface</X-NER>`;
+  all other segments have `source_annotated` cleared.
+- `nlp-util` — full-text search / POS filter over NLP annotations (read-only, writes nothing).
+  Options: `--grep <substring>` (may cross token boundaries; mutually exclusive with `--pos`),
+  `--before N` / `--after M` (context around hits, default 2), `--chapter N`, `--pos <tag>`
+  (repeatable = OR, case-insensitive), `--skip-reviewed` (grep-only, skip already-reviewed segments).
+
+## Glossary curation commands
+
+```bash
+uv run trans-novel glossary set book.epub "term" --field target --value "译名"
+uv run trans-novel glossary-set book.epub "term" "译名"
+uv run trans-novel glossary-refine book.epub "term" --apply
+uv run trans-novel glossary-review book.epub
+uv run trans-novel glossary-review book.epub --apply
+uv run trans-novel glossary-keep book.epub "termA" "termB"
+uv run trans-novel glossary-merge book.epub --apply
+```
+
+- `glossary set` — manually override a glossary field (target/reading/type/gender/note).
+  Options: `--field` + `--value`, or the gender shortcuts `--female`/`--male`/`--unknown`
+  (mutually exclusive, and not combinable with `--field`/`--value`).
+- `glossary refine` (subcommand) — use the LLM to research a term and write the suggestion
+  back into the glossary (conflict mechanism). Options: `--source` (default lists open
+  conflicts for selection), `--target` (pre-fill a translation), `--yes` (skip confirmation).
+- `glossary-set` (top-level) — directly set a term's target (validated against language-pair
+  rules; a failed validation errors out without writing); an empty target creates a
+  `source_only` entry.
+- `glossary-refine` (top-level) — use the LLM to re-translate a single term's target
+  (`--dry-run` default shows the old→new proposal; `--apply` writes it).
+- `glossary-review` — audit glossary noise: a zero-LLM rule engine judges keep/noise
+  (dry-run writes a report without changing the DB; `--apply` retires noise terms, splits
+  parenthetical-polluted sources, and filters dead terms). Options: `--apply`, `--batch-size`
+  (default 100).
+- `glossary-keep` — mark the manual whitelist (pure DB operation):
+  `glossary-keep INPUT <source>... [--remove]`; once marked, `glossary-review` judges them
+  keep unconditionally.
+- `glossary-merge` — merge duplicate-mention terms: zero-LLM pre-grouping + LLM adjudication
+  of the canonical; dry-run writes a report, `--apply` absorbs members and retires them.
+  Options: `--apply`, `--batch-size`.
+
+## Canonical mapping commands
+
+```bash
+uv run trans-novel canonical list book.epub
+uv run trans-novel canonical edit book.epub "羽根田" --canonical "羽根田ゼミ" --type term
+```
+
+- `canonical list` — list canonical mappings (entity → aliases, marked manual) and conflicts
+  (character/term groups + conflicts).
+- `canonical edit` — re-attach a source to a canonical name (manual:true, triggers re-merge).
+  Options: `--canonical` (target name, required), `--alias` (repeatable),
+  `--type character|term|auto` (default auto).

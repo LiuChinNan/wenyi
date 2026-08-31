@@ -52,6 +52,7 @@ pipeline:
   rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04）
   book_understanding: true
   prescan_concurrency: 2
+  chapter_analysis_concurrency: 2
   annotation_alignment: true
   review_concurrency: 2
   review_output_retries: 2

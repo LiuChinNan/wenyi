@@ -182,6 +182,7 @@ pipeline:
   rolling_context_segments: 6
   book_understanding: true
   prescan_concurrency: 4
+  chapter_analysis_concurrency: 4
   annotation_alignment: true
   review_concurrency: 4
   review_output_retries: 2
@@ -202,6 +203,7 @@ pipeline:
 - `rolling_context_segments`：每批翻译附带的前文译文段数。
 - `book_understanding`：预扫全书，生成章节梗概和全书概览。
 - `prescan_concurrency`：预扫章节梗概的并发数。
+- `chapter_analysis_concurrency`：逐章分析 wave 並行度；wave 內 digest + analyze 的 LLM 呼叫在線程池並行執行，wave 末由主線程把逐章證據歸併進書級 bible。設為 `1` 時逐章循序全回饋（與舊循序行為 byte-identical）。
 - `annotation_alignment`：默认开启。EPUB 中存在脚注、尾注等内部链接时，每个含注释的逻辑段在翻译和标点定稿后立即串行调用一次模型定位；超长续段会先重新合并，不含注释的段落不会调用模型。关闭后，译文侧仍保留链接但退化为段末可点击标记；未翻译原文及双语版原文侧保留源 EPUB 中的原始位置。
 - `review_concurrency`：针对同一份不可变译文快照执行连续审校块和同轮 Fixer 调用的并发上限；设为 `1` 时串行执行。
 - `review_output_retries`：本地 JSON 修复和较大审校块拆分后，单段响应仍缺少有效完成回执时的额外重试次数；设为 `2` 表示连同初次调用最多尝试 3 次。

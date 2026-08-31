@@ -169,6 +169,7 @@ pipeline:
   rolling_context_segments: 6
   book_understanding: true
   prescan_concurrency: 4
+  chapter_analysis_concurrency: 4
   annotation_alignment: true
   review_concurrency: 4
   review_output_retries: 2
@@ -189,6 +190,7 @@ pipeline:
 - `rolling_context_segments`: number of recent translated segments included with each translation batch.
 - `book_understanding`: prescan the book to create chapter digests and a whole-book synopsis.
 - `prescan_concurrency`: number of chapter-digest requests that may run concurrently.
+- `chapter_analysis_concurrency`: concurrency for the per-chapter analysis wave. Within a wave, the chapter digest and chapter analysis LLM calls run concurrently in a thread pool; at the end of each wave the main thread reconciles the chapter evidence into the book-level bible. Set to `1` for sequential per-chapter feedback, which is byte-identical to the legacy sequential behavior.
 - `annotation_alignment`: enabled by default. After each annotated logical paragraph has been fully translated and its punctuation finalized, immediately locate EPUB footnote/endnote links with one sequential model call. Split continuations are rejoined first, and segments without internal links do not call the model. When disabled, translated links remain clickable but fall back to end-of-paragraph markers; untranslated text and the source side of bilingual output retain the original link positions.
 - `review_concurrency`: concurrency limit for contiguous review chunks and same-round Fixer calls against an immutable translation snapshot; set it to `1` for sequential work.
 - `review_output_retries`: extra attempts for a single-segment review whose output still lacks a valid completion receipt after local JSON repair and larger-chunk splitting; `2` means at most three attempts including the first call.
