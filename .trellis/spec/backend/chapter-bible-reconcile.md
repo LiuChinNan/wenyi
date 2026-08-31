@@ -333,3 +333,108 @@ for ci, scope in saved_scopes:
 | review | 並行（塊級 `review_concurrency`） | `review_workflow.py:424/666/1770` |
 | annotation_aligner | 並行（`annotation_alignment_concurrency`） | `annotation_aligner.py:366` |
 - translate/polish 並行化僅審查記錄，留後續獨立任務；建議抽共用 wave helper 供三命令複用。
+
+## 11. 分析結果狀態化 + 指紋完整性（2026-08-31 `08-31-analyzer-state-recovery`）
+
+### 11.1 Scope / Trigger
+- Trigger：改動逐章分析結果的**狀態機**（`chapter_analysis_status`）、**指紋**
+  （`source_window_fingerprint` / `analyzer_profile_fingerprint`）、或 **understand 命令**
+  時必讀。本節記錄 check 階段實證的指紋完整性坑。
+
+### 11.2 指紋必須含 provider 切換維度
+- **坑（check 實證）**：`analyzer_profile_fingerprint` 若只 hash 頂層 `llm_cfg.model`，
+  真實 `LLMConfig` 無頂層 `model`（model 在 `tiers.<tier>.model`）→ `AttributeError`
+  （舊測試用 `SimpleNamespace` 掩蓋，真實 Config 必崩）。
+- **修**：指紋輸入必須含：`base_url`（model identity）、`tiers.<tier>.model`、
+  `tiers.<tier>.options`（thinking / reasoning_effort）、`tiers.<tier>.sampling`（溫度等
+  七鍵）、`max_tokens`、prompt 版本、`source_lang`/`target_lang`。
+- **Why it matters**：主上本地 `config.yaml` 會切換 `base_url`/`model`（local-qwen ↔
+  Qwen3.5-27B）。指紋不含這些維度 → 切換 provider 後指紋不變 → 舊分析永不失效、
+  重跑仍跳過（正是本任務要修的主病「分析失敗被當完成」的變體）。
+- **規則**：寫指紋函數前先 grep 全倉確認 model/base_url 在 config 的真實位置，
+  勿假設頂層有 `model`。
+
+### 11.3 冪等契約
+- 重跑時 `valid` 章且指紋未變 → **跳過（0 請求）**。原碼指紋未變時 `pass` 直接穿透，
+  讓 `valid` 章落進 todo 重投 → 違反 design §2.3 步驟 2。
+- `empty_confirmed` 且 `retry_empty_confirmed=False`（translate/prepare 路徑）→ 跳過（0 請求）。
+- `failed` / `suspect_empty` / 無狀態舊章 / `empty_confirmed` 且 `retry_empty_confirmed=True`
+  → 重投（recovery epoch，每 epoch ≤2 個 HTTP 請求）。
+
+### 11.4 單一 retry owner
+- 重投決策上提到 `UnderstandingService` 管 physical request budget；`Analyzer.analyze_chapter_once(src, window, profile)`
+  只做單次呼叫、回傳 outcome（`scope`/`failure_kind`/`physical_request_count`），不吞例外。
+- 避免「兩級重試」（`analyze_chapter` 內建半窗口重投 + 外層再 recover）導致一次操作 4 請求。
+
+### 11.5 Wrong vs Correct
+#### Wrong
+```python
+# 指紋只 hash 頂層 llm_cfg.model（LLMConfig 無此欄位 → 崩潰）+ 重跑 valid 章穿透重投
+fp = _hash(llm_cfg.model)          # AttributeError on real Config
+if fp == stored_fp:
+    pass                            # valid 章落進 todo 重投（非 0 請求）
+```
+#### Correct
+```python
+# 指紋含 base_url + tier model/options/sampling + max_tokens + prompt 版本 + src/tgt
+# 重跑 valid 且指紋未變 → 跳過（0 請求）
+fp = _hash(base_url, tier_model, tier_options, tier_sampling, max_tokens, prompt_ver, src, tgt)
+if fp == stored_fp and status == "valid":
+    continue  # 0 請求
+```
+
+### 11.6 Tests Required
+- `tests/test_analyzer_recovery.py::TestUnderstandingStateRecovery`（6 整合測試）：
+  指紋確定性、`analyze_chapter_once` 成功/`EmptyContentError`/網路錯誤、
+  `empty_confirmed` 重跑 0 請求、未選章 `analyze_chapter_once` 呼叫數 = 0、
+  指紋失效重投、`valid` 冪等。
+- `tests/test_cli.py::test_understand_command_runs_full_build_with_chapter_filter`：
+  `--chapters` 解析 + `retry_empty_confirmed=True` 傳遞。
+- 真實 Config 整合測試（非 SimpleNamespace）：驗證指紋在真實 `LLMConfig` 下不崩潰、
+  provider 切換時指紋確實變。
+
+### 11.7 MD5 `action_fingerprint` 必須 hash 渲染 messages（2026-08-31 tre-4 check 實證）
+- **坑（tre-4 check 實證）**：`action_fingerprint` 若只 hash 靜態 prompt 模板名
+  （字面量 `"analyzer_chapter_system"`/`"analyzer_chapter_user"`），prompt 模板內容變更
+  不會使舊分析失效 → 指紋恆定、重跑跳過（主病變體）。
+- **修**：`action_fingerprint(input_text, messages)` = `MD5(input_text + "\n" + canonical_json(messages))`
+  （`json.dumps(messages, ensure_ascii=False, sort_keys=True, separators=(",", ":")`）。
+  `messages` 必須是**實際送入 LLM 的完整渲染 messages**（`_fingerprint_messages()` 產生）：
+  - system prompt **完整渲染**（模板實際內容 + src/tgt + NER 內聯規則），非模板名。
+  - user prompt 渲染時 `book_brief`/`known_context` 置空（design §2.2：動態上下文不參與
+    hash，避免前章 evidence 改動連鎖失效後章，保冪等）。
+  - `input_text` = 實際送入的章原文窗口（首次 8000；retry 4000）。
+- **retry 窗口**：retry 用 4000 字窗口時，`input_text` 記**實際用的窗口**（4000），
+  不得把 8000 字指紋套到 4000 字結果上（ora-3 缺口 #2）。
+- **事件名三分支**（tre-4 修）：重投結果 `empty_confirmed` → `analyzer_empty_confirmed`、
+  `failed` → `analyzer_retry_failed`、其餘 → `analyzer_recovered`（避免 `failed` 誤記成
+  `analyzer_recovered` 造成遙測失真）。
+- **MD5 遷移（全倉無 SHA）**：`source_sha256`→`source_md5`、`sha256` key→`md5`、
+  `content_digest`/`source_chapter_digest`/`_review_content_digest` 全改 MD5、regex `{64}`→`{32}`。
+  指紋只當 cache/recompute gate（非加密），MD5 碰撞可接受。
+
+### 11.8 Oracle 接受項修復（2026-08-31 tre-5 implement + tre-4 check 實證）
+- **P0-2 指紋必含 LLM profile 維度**（ora-2 實證：切 provider/model/thinking 時指紋不變）：
+  `action_fingerprint` 第三參數 `profile` 由 `_analyzer_profile(runtime)` 構建，canonical payload 必含
+  `provider` / `base_url` / `tiers.<tier>.model` / `tiers.<tier>.options`（thinking/reasoning_effort）/
+  `tiers.<tier>.sampling` 七鍵 / 全域 `sampling` 七鍵 / `max_tokens` / `src` / `tgt`。
+  動態 `book_brief`/`known_context` 明確排除（避免 cascade 失效）。
+  **規則**：切 provider/model/thinking 後指紋必須變，否則舊分析永不失效（主病變體）。
+- **P0-3 舊 SHA state fail-fast**（state 語料實證：`v10_bad`/`v9_bad` manifest 有 64 位
+  `source_sha256` 無 `source_md5`）：`runstore._validate_source_identity` 偵測到 manifest 有
+  `source_sha256` 而無合法 `source_md5`（32 位）→ 拋 `ValueError` 要求重新初始化 state，
+  不靜默當「未帶身份」接受不同輸入。無任何身份欄位的 state 仍保持原靜默跳過兼容。
+- **P0-4 `all_claims_rejected` 獨立失敗原因**：`Analyzer.analyze_chapter_once` outcome 記
+  `submitted_claim_count` + `accepted_claim_count`；`submitted>0` 且 `accepted==0` 且無有效
+  style → `failure_kind="all_claims_rejected"` → `_classify_chapter_analysis` 映射 `failed`
+  （非 `suspect_empty`）。區分「模型合法全空」（suspect_empty）與「模型回非空但全被准入閘
+  拒收」（all_claims_rejected → failed）。
+- **P1 `understanding_fn` 縫 2 參數**：`preparation.ensure_understanding` 在 `options is None`
+  時維持 2 參數呼叫 `understanding_fn(store, progress)`；僅 `options` 非空才傳第三參數
+  `UnderstandingRunOptions`。型別標註 `UnderstandingRunOptions | None`。
+- **P0-1 六鍵 skip 冪等**：`options is None`（prepare/translate 路徑）對已有完整 `chapter_analysis`
+  （六風格鍵齊全）直接跳過（0 請求，byte-identical）；只有 `understand` 路徑（`options` 非空、
+  `retry_empty_confirmed=True`）才讀/寫 `action_fingerprint` + 重判 legacy state。
+- **Tests**：`tests/test_analyzer_recovery.py`（`test_analyze_chapter_once_all_claims_rejected`、
+  `test_analyze_chapter_once_submitted_accepted_counts`）+ `tests/test_usage.py`
+  （`test_legacy_sha256_without_md5_is_rejected`）。全量 1374 通過 + ruff 全綠（tre-4 複核）。

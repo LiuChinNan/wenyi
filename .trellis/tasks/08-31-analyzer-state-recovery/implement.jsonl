@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "逐章證據 map + 增量歸併契約（understanding.py 是主改動區）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "EmptyContentError 恢復契約 + 響應級/條目級校驗分層（suspect_empty 判定依據）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "禁止因長度丟棄 LLM 輸出（狀態化不得截斷描述性欄位）"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "Orchestrator 薄協調器 + domain service 注入（run_understanding 新方法落點）"}
+{"file": ".trellis/spec/backend/sampling-config.md", "reason": "thinking 開關 / tier 逐鍵覆蓋（有界恢復換設定的依據）"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "JSON schema 能力表（analyzer 未傳 schema 的背景，F 實驗參考）"}

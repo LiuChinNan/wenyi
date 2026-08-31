@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/naming 品質檢查依據"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "驗證狀態化不破壞既有 byte-identical 冪等契約（wave 並行、reconcile 序）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "驗證 suspect_empty/empty_confirmed 恢復行為 + telemetry 留痕"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "驗證 run_understanding 符合薄協調器 + service 注入模式"}
