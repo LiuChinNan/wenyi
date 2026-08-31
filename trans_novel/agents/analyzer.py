@@ -639,6 +639,99 @@ class Analyzer(Agent):
             return {}
         return normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
 
+    def analyze_chapter_once(
+        self,
+        source_text: str,
+        window: int,
+        profile: dict[str, Any] | None = None,
+        book_brief: str = "",
+        known_context: str = "",
+    ) -> dict[str, Any]:
+        """單次逐章分析（指定 window + profile），不做內建重投。
+
+        返回 **outcome** dict：
+        - ``scope``：經 ``normalize_chapter_evidence`` 清洗後的證據 dict
+        - ``failure_kind``：None（成功）或失敗原因字串
+          （network/timeout/json_parse/empty_content/all_claims_rejected）
+        - ``physical_request_count``：本次操作實際 HTTP 請求數（1 或 2）
+        - ``submitted_claim_count``：LLM 回傳的原始角色/術語條數（P0-4）
+        - ``accepted_claim_count``：經准入閘清洗後保留的條數（P0-4）
+
+        不吞例外——讓 ``failed`` 狀態可產生（對齊 design.md §2.1 P0 修訂）。
+        P0-4：submitted>0 且 accepted==0 且無有效風格 → ``failure_kind="all_claims_rejected"``
+        → 狀態機映射 ``failed``（區分「模型明確全空」與「全部被准入閘拒收」）。
+        """
+        if not source_text.strip():
+            return {
+                "scope": {},
+                "failure_kind": None,
+                "physical_request_count": 0,
+                "submitted_claim_count": 0,
+                "accepted_claim_count": 0,
+            }
+        system = prompts.render("analyzer_chapter_system", src=self.src, tgt=self.tgt)
+        if "<X-NER" in source_text:
+            system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        user = prompts.render(
+            "analyzer_chapter_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（無）",
+            known_context=known_context or "（無）",
+            source=source_text[:window],
+        )
+        profile = profile or {}
+        tier = profile.get("tier", "cheap")
+        max_tokens = profile.get("max_tokens")
+        try:
+            data = self._ask_json(
+                system, user, tier=tier, max_tokens=max_tokens
+            )
+        except EmptyContentError:
+            return {
+                "scope": {},
+                "failure_kind": "empty_content",
+                "physical_request_count": 1,
+                "submitted_claim_count": 0,
+                "accepted_claim_count": 0,
+            }
+        except Exception as error:
+            self._log_fallback(error, tier)
+            # 判定 failure_kind
+            kind = "network"
+            err_str = str(error).lower()
+            if "timeout" in err_str or "timed out" in err_str:
+                kind = "timeout"
+            elif "json" in err_str or "parse" in err_str:
+                kind = "json_parse"
+            return {
+                "scope": {},
+                "failure_kind": kind,
+                "physical_request_count": 1,
+                "submitted_claim_count": 0,
+                "accepted_claim_count": 0,
+            }
+        scope = normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+        # P0-4：記錄 submitted/accepted claim 計數，區分「全空」與「全部被准入閘拒收」
+        submitted = 0
+        if isinstance(data, dict):
+            raw_chars = data.get("characters")
+            raw_terms = data.get("terms")
+            submitted += len(raw_chars) if isinstance(raw_chars, list) else 0
+            submitted += len(raw_terms) if isinstance(raw_terms, list) else 0
+        accepted = len(scope.get("characters", [])) + len(scope.get("terms", []))
+        failure_kind = None
+        if submitted > 0 and accepted == 0:
+            # 全部 claims 被准入閘拒收（source 未命中章源文）→ failed
+            failure_kind = "all_claims_rejected"
+        return {
+            "scope": scope,
+            "failure_kind": failure_kind,
+            "physical_request_count": 1,
+            "submitted_claim_count": submitted,
+            "accepted_claim_count": accepted,
+        }
+
     def merge_character_bible(
         self,
         source: str,

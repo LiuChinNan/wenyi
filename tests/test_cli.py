@@ -381,6 +381,47 @@ class TestCliConfig(unittest.TestCase):
         self.assertIn("--chapter 只翻译并保存指定章节", result.output)
         self.assertIn("--qa/--no-qa", result.output)
 
+    def test_understand_command_runs_full_build_with_chapter_filter(self):
+        """understand 命令：解析 --chapters → run_understanding（retry_empty_confirmed=True）。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+        captured = {}
+
+        class UnderstoodStore(FakeStore):
+            def load_manifest(self):
+                return {"chapters": [{"index": 0}, {"index": 1}, {"index": 2}]}
+
+            def load_analysis(self):
+                return {"book_synopsis": "全书概览"}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                captured["config"] = config
+
+            def run_understanding(self, input_path, chapters=None, progress=None):
+                captured["input_path"] = input_path
+                captured["chapters"] = chapters
+                return UnderstoodStore()
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app,
+                ["understand", "input.txt", "--chapters", "2,3"],
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(captured["input_path"], "input.txt")
+        self.assertEqual(captured["chapters"], [2, 3])
+        self.assertIn("全书理解完成", result.output)
+        self.assertIn("已生成", result.output)
+
     def test_top_level_help_exposes_workflow_without_duplicate_aliases(self):
         result = CliRunner().invoke(app, ["--help"])
 

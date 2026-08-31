@@ -499,3 +499,41 @@ class Orchestrator:
             out_path=out_path,
             pdf_engine=pdf_engine,
         )
+
+    @_record_run_metrics("understand", ["understand"])
+    def run_understanding(
+        self,
+        input_path: str,
+        chapters: list[int] | None = None,
+        progress: ProgressFn | None = None,
+    ) -> RunStore:
+        """独立可续跑的 understand 命令：跑完整 UnderstandingService.build()。
+
+        含 migrate/finalize/glossary 同步（非半截）。取 run lock，
+        默认对 ``empty_confirmed`` 章重试（``retry_empty_confirmed=True``，主上定案）。
+        ``chapters`` 限定时只对该范围做 recovery epoch；未选章 0 请求。
+        """
+        from .understanding import UnderstandingRunOptions
+
+        store = self._runtime.measure_stage_call(
+            "prepare",
+            self._preparation.prepare,
+            input_path,
+            progress=progress,
+        )
+        with store.lock():
+            self._preparation.activate(store)
+            options = UnderstandingRunOptions(
+                chapter_indices=chapters,
+                retry_empty_confirmed=True,
+            )
+            self._runtime.measure_stage_call(
+                "understand",
+                self._preparation.ensure_understanding,
+                store,
+                progress=progress,
+                options=options,
+            )
+            self._runtime.flush_usage(store, scope="understand")
+            self._runtime.capture_metrics_state(store)
+        return store

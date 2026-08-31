@@ -1674,6 +1674,72 @@ def prepare(
     _prepare_impl(input, nlp=nlp)
 
 
+@app.command(rich_help_panel="主要流程")
+def understand(
+    input: str = typer.Argument(
+        ...,
+        help="待处理书籍（与 translate / prepare 相同的源文件）",
+    ),
+    chapters: str | None = typer.Option(
+        None,
+        "--chapters",
+        help="逗号分隔章号（如 2,3,6,11,12）；不指定 = 全书",
+    ),
+) -> None:
+    """独立可续跑的全书理解：逐章证据 + 圣经归并 + 全书概览。
+
+    默认对 empty_confirmed 章重试（主上定案，无 --force 参数）。
+    跑完整 build()（含 migrate/finalize/glossary 同步），非半截。
+    """
+    _understand_impl(input, chapters)
+
+
+def _understand_impl(input_path: str, chapters: str | None) -> None:
+    """执行 understand 命令：解析章号 → 调 Orchestrator.run_understanding。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    try:
+        _require_input_file(input_path)
+        config = _load_config()
+        orch = Orchestrator(config)
+        # 解析 --chapters（逗号分隔章号）
+        chapter_indices: list[int] | None = None
+        if chapters:
+            chapter_indices = [int(x.strip()) for x in chapters.split(",") if x.strip()]
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as prog:
+            task = prog.add_task("全书理解中…", total=None)
+
+            def cb(done: int, total: int, label: str) -> None:
+                nonlocal task
+                if total > 0:
+                    prog.update(task, completed=done, total=total, description=label)
+                    return
+                prog.remove_task(task)
+                task = prog.add_task(label, total=None)
+
+            store = orch.run_understanding(input_path, chapters=chapter_indices, progress=cb)
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    analysis = store.load_analysis() or {}
+    manifest = store.load_manifest()
+    chapters_list = manifest.get("chapters", [])
+    console.print(
+        f"[bold green]全书理解完成[/]：{len(chapters_list)} 章，"
+        f"全书概览{' 已生成' if analysis.get('book_synopsis') else ' 未生成'}。"
+    )
+    console.print(f"状态目录：[bold]{store.run_dir}[/]")
+    _print_usage({"usage": store.load_usage() or {}})
+
+
 @app.command(rich_help_panel="NLP 標注")
 def prepare_nlp(
     input: str = typer.Argument(

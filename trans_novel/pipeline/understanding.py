@@ -20,7 +20,8 @@ import hashlib
 import json
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from typing import TYPE_CHECKING
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 from ..agents.analyzer import _STYLE_KEYS
 from ..errors import error_record
@@ -32,6 +33,123 @@ if TYPE_CHECKING:
     from .runtime import PipelineRuntime
 
 ProgressFn = Callable[[int, int, str], None]
+
+
+@dataclass
+class UnderstandingRunOptions:
+    """build() 運行選項（P0-1 修訂：translate/prepare 路徑不顯式傳 False）。
+
+    - ``chapter_indices``：限定 recovery epoch 範圍（understand 命令用）；None = 全書。
+    - ``retry_empty_confirmed``：是否重試已標記 ``empty_confirmed`` 的章。
+    """
+
+    chapter_indices: list[int] | None = None
+    retry_empty_confirmed: bool = False
+
+
+def _classify_chapter_analysis(outcome: dict[str, Any]) -> str:
+    """純函數：依 outcome 判定分析結果狀態。
+
+    輸入：``failure_kind`` + ``submitted_claim_count`` + ``accepted_claim_count`` +
+    ``meaningful_style_count`` + ``style_note``。
+
+    判定規則（design.md §2.4 P1 修訂 + P0-4）：
+    - ``failure_kind`` 非空（含 ``all_claims_rejected``）→ ``failed``
+    - 風格鍵有實值 或 style_note 有值 → ``valid``（角色/術語可空）
+    - 可解析 + 准入後全空（submitted==0）→ ``suspect_empty``
+    - submitted>0 且 accepted==0 → ``failure_kind="all_claims_rejected"`` → ``failed``
+    """
+    failure_kind = outcome.get("failure_kind")
+    if failure_kind:
+        return "failed"
+    scope = outcome.get("scope") or {}
+    # 風格鍵有實值
+    meaningful_style_count = sum(1 for k in _STYLE_KEYS if (scope.get(k) or "").strip())
+    style_note = (scope.get("style_note") or "").strip()
+    accepted_claim_count = len(scope.get("characters", [])) + len(scope.get("terms", []))
+    if meaningful_style_count > 0 or style_note:
+        return "valid"
+    if accepted_claim_count == 0 and meaningful_style_count == 0:
+        return "suspect_empty"
+    return "valid"
+
+
+def action_fingerprint(
+    input_text: str,
+    messages: list[dict],
+    profile: dict[str, Any] | None = None,
+) -> str:
+    """单一 action fingerprint = MD5(输入文字 + 静态 rendered prompt + LLM profile)。
+
+    取代旧双轨 SHA-256（``_source_window_fingerprint`` + ``_analyzer_profile_fingerprint``）。
+    ``input_text`` = 实际送入的章原文窗口；``messages`` = 静态 rendered prompt
+    （system + user，动态 book_brief/known_context 置空排除，避免 cascade 失效）；
+    ``profile`` = 实际 Analyzer 请求 profile（provider / base_url / tier model /
+    tier options / tier+global sampling 七键 / max_tokens / src / tgt）。
+    MD5 只当 cache/recompute gate（非加密），碰撞可接受。
+    """
+    parts = [input_text]
+    if messages:
+        parts.append(json.dumps(messages, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    if profile:
+        parts.append(json.dumps(profile, ensure_ascii=False, sort_keys=True, separators=(",", ":")))
+    canonical = "\n".join(parts)
+    return hashlib.md5(canonical.encode("utf-8")).hexdigest()
+
+
+def _analyzer_profile(runtime: "PipelineRuntime") -> dict[str, Any]:
+    """构建 analyzer 请求 profile（P0-2：指纹须含 LLM profile 维度）。
+
+    含 provider / base_url / tier model / tier options（thinking/reasoning_effort）/
+    tier+global sampling 七键 / max_tokens / src / tgt。动态 book_brief/known_context
+    明确排除（避免 cascade 失效）。
+    """
+    cfg = runtime.config
+    llm = cfg.llm
+    tier_cfg = llm.tiers.get("cheap")
+    profile: dict[str, Any] = {
+        "provider": llm.provider,
+        "base_url": llm.base_url,
+        "tier_model": tier_cfg.model if tier_cfg else None,
+        "tier_options": dict(tier_cfg.options) if tier_cfg else {},
+        "tier_sampling": tier_cfg.sampling.model_dump() if tier_cfg and tier_cfg.sampling else {},
+        "global_sampling": llm.sampling.model_dump() if llm.sampling else {},
+        "max_tokens": llm.max_tokens,
+        "src": cfg.source_lang,
+        "tgt": cfg.target_lang,
+    }
+    return profile
+
+
+def _fingerprint_messages(analyzer, source_text: str, window: int) -> list[dict]:
+    """構建指紋用的 rendered prompt messages（非靜態模板標識）。
+
+    - system prompt **完整渲染**（含 prompt 模板實際內容 + src/tgt 語言 +
+      NER 內聯規則），使 prompt 版本變更 → 指紋變 → 舊分析失效。
+    - user prompt 渲染時將 ``book_brief`` / ``known_context`` 置空——
+      依 design.md §2.2 P1 修訂：動態上下文明定不因 context 變更重跑
+      （避免 cascade 失效），但 ``source`` 欄位保留實際窗口文字。
+    - ``window`` 必須與實際送入 LLM 的窗口一致（retry 章 4000，非 retry 8000）。
+    """
+    from ..agents import prompts as _prompts
+
+    system = _prompts.render(
+        "analyzer_chapter_system", src=analyzer.src, tgt=analyzer.tgt
+    )
+    if "<X-NER" in source_text:
+        system += "\n" + _prompts.INLINE_ANNOTATION_RULE
+    user = _prompts.render(
+        "analyzer_chapter_user",
+        src=analyzer.src,
+        tgt=analyzer.tgt,
+        book_brief="",
+        known_context="",
+        source=source_text[:window],
+    )
+    return [
+        {"role": "system", "content": system},
+        {"role": "user", "content": user},
+    ]
 
 # ── 口癖/敬語判定（R6；随 _sync_glossary_aliases 自 orchestrator.py 迁入）──────
 _SPEECH_MARK_PRONOUNS = frozenset(
@@ -53,13 +171,21 @@ class UnderstandingService:
 
     # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
 
-    def build(self, store: RunStore, progress: ProgressFn | None = None) -> str:
+    def build(
+        self,
+        store: RunStore,
+        progress: ProgressFn | None = None,
+        options: UnderstandingRunOptions | None = None,
+    ) -> str:
         """翻译前预扫源文：逐章证据（digest + chapter_analysis）存入 chapter.meta，
         终局归并出全书 rich 角色圣经/术语存入 analysis。
 
         幂等、可续跑：已有证据的章跳过（不重复消费 LLM）；终局归并由 digest 驱动，
         证据不变 → 不重跑 LLM merge、analysis.json 逐位元不变。返回全书概览
         （注入各章翻译 prompt）。关闭 book_understanding 时直接返回空串。
+
+        ``options`` 控制 recovery 范围（``chapter_indices``）与 ``retry_empty_confirmed``。
+        ``translate``/``prepare`` 路徑不顯式傳 options（保持 byte-identical）。
         """
         if not self._runtime.config.pipeline.book_understanding:
             store.log_event("book_understanding_skipped", reason="disabled")
@@ -70,9 +196,8 @@ class UnderstandingService:
         loaded = {
             c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
         }
-        # 逐章 map（循序 + 全回馈 + 逐章暂存）：digest(fast) 落 meta["source_digest"]
-        # （既有稳定字段，不动），scope(cheap) 落 meta["chapter_analysis"]（幂等标记）。
-        self._map_chapter_evidence(loaded, chapters, store, progress)
+        # 逐章 map（wave 并行 + 全回馈 + 逐章暂存 + 状态机 + 指纹 + 有界恢复）
+        self._map_chapter_evidence(loaded, chapters, store, progress, options)
         # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
         self._migrate_staging_if_needed(store, loaded, chapters)
 
@@ -128,17 +253,20 @@ class UnderstandingService:
         chapters: list,
         store: RunStore,
         progress: ProgressFn | None = None,
+        options: UnderstandingRunOptions | None = None,
     ) -> None:
-        """逐章 map（wave 并行）：同一 pass 产出 digest(fast) + scope(cheap)。
+        """逐章 map（wave 并行 + 状态机 + 指纹 + 有界恢复）。
 
         wave 内 LLM 调用进线程池（``ThreadPoolExecutor`` + ``as_completed``）；
         wave 末主线程落盘 + 增量归并（全回馈到 wave 粒度）。
         ``chapter_analysis_concurrency=1`` 时与循序行为 byte-identical。
 
-        digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
-        ``meta["chapter_analysis"]``（幂等标记）。每 wave 起点的
-        ``known_context`` 快照供 wave 内各章共用；wave 末 ``_incremental_reconcile``
-        更新 bible，下一 wave 的 ``known_context`` 读到上一 wave 归并结果。
+        状态机（R1）：每章 ``meta["chapter_analysis_status"]`` 记录
+        ``valid`` / ``suspect_empty`` / ``empty_confirmed`` / ``failed``；
+        指纹（``source_window_fingerprint`` + ``analyzer_profile_fingerprint``）
+        变化 → 旧分析失效重投；``empty_confirmed`` 且指纹未变 → 跳过（0 请求）。
+        有界恢复：``suspect_empty`` → 换设定重投 1 次（4000 窗口），仍空 →
+        ``empty_confirmed``（attempts=2）。每 recovery epoch 最多 2 个 HTTP 请求。
         """
         # 元文本章（<1000 字）不分析、不落 chapter_analysis（design.md 3.2）。
         # 保底：若全书章皆元文本（如测试夹具短章），全跳过会丢失全部证据，
@@ -153,6 +281,8 @@ class UnderstandingService:
             return True
 
         all_meta = _all_meta()
+        # options 过滤：understand 路径限定 recovery 范围
+        chapter_indices = options.chapter_indices if options else None
         todo: list[tuple[int, str, bool]] = []
         for i, c in enumerate(chapters):
             ci = c.get("index", i)
@@ -161,9 +291,37 @@ class UnderstandingService:
                 continue
             if not all_meta and self._is_meta_chapter(ch):
                 continue  # 元文本章排除（design.md 3.2）
+            # options 路径：只处理指定章
+            if chapter_indices is not None and ci not in chapter_indices:
+                continue
             ca = ch.meta.get("chapter_analysis")
             if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
-                continue  # 已有完整分析（含 6 风格键）→ 跳过（幂等）
+                if options is None:
+                    # P0-1：translate/prepare 路径（options is None）：6 风格键齐全 →
+                    # 直接跳过（0 请求，byte-identical）。不做指纹对比——旧状态无
+                    # action_fingerprint 时不应重烧 LLM。
+                    continue
+                # P0-2：understand 路径（options 非空）：指纹 + 状态机。
+                # 指纹含 LLM profile（provider/base_url/tier/sampling/max_tokens/src/tgt），
+                # 切 provider/model/thinking 时指纹变 → 旧分析失效重投。
+                src_check = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                # 指紋須與落盤值用同一窗口重構：retry 章（attempts==2）記 4000 窗口，
+                # 非 retry 章記 8000 窗口（ora-3 缺口 #2：指紋記實際用的窗口）。
+                attempts = ch.meta.get("attempts", 1)
+                window = 4000 if attempts == 2 else 8000
+                current_fp = action_fingerprint(
+                    src_check[:window],
+                    _fingerprint_messages(self._runtime.analyzer, src_check, window),
+                    _analyzer_profile(self._runtime),
+                )
+                stored_fp = ch.meta.get("action_fingerprint")
+                status = ch.meta.get("chapter_analysis_status")
+                if stored_fp == current_fp:
+                    if status == "valid":
+                        continue  # valid 且指纹未变 → 跳过（幂等）
+                    if status == "empty_confirmed" and not options.retry_empty_confirmed:
+                        continue  # empty_confirmed 且指纹未变 → 跳过（0 请求）
+                # 指纹变 / failed / suspect_empty / empty_confirmed+retry → 重投
             src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
             need_digest = not (ch.meta.get("source_digest") or "")
             todo.append((ci, src, need_digest))
@@ -187,15 +345,90 @@ class UnderstandingService:
             known_context = self._render_accumulated(store)
 
             # wave 内：LLM 调用进线程池（digest(fast) + analyze(cheap) 并行）。
+            # options 路径用 analyze_chapter_once（状态机 + 有界恢复）；
+            # translate/prepare 路径用 analyze_chapter（byte-identical）。
             results: dict[int, tuple[str, dict]] = {}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
                 for ci, src, need_digest in wave:
                     def _run(ci=ci, src=src, need_digest=need_digest):
                         digest = self._runtime.synopsizer.digest_chapter(src) if need_digest else ""
-                        scope = self._runtime.analyzer.analyze_chapter(
-                            src, book_brief, known_context=known_context
-                        )
+                        if options is not None:
+                            # 状态机路径：analyze_chapter_once（单次呼叫）
+                            outcome = self._runtime.analyzer.analyze_chapter_once(
+                                src,
+                                window=8000,
+                                profile=None,
+                                book_brief=book_brief,
+                                known_context=known_context,
+                            )
+                            status = _classify_chapter_analysis(outcome)
+                            # 有界恢复：suspect_empty → 换设定重投 1 次（4000 窗口）
+                            if status == "suspect_empty":
+                                # 換設定重投：縮短輸入 8000→4000（design §2.3「縮短輸入
+                                # 或關 thinking」擇一即滿足；_ask_json 契約暫無 thinking
+                                # 透傳，profile 僅承載 tier/max_tokens）。
+                                retry_profile = {"tier": "cheap"}
+                                outcome2 = self._runtime.analyzer.analyze_chapter_once(
+                                    src,
+                                    window=4000,
+                                    profile=retry_profile,
+                                    book_brief=book_brief,
+                                    known_context=known_context,
+                                )
+                                status2 = _classify_chapter_analysis(outcome2)
+                                if status2 == "suspect_empty":
+                                    status = "empty_confirmed"
+                                    scope = outcome2["scope"]
+                                    attempts = 2
+                                elif status2 == "failed":
+                                    status = "failed"
+                                    scope = outcome2["scope"]
+                                    attempts = 2
+                                else:
+                                    status = status2
+                                    scope = outcome2["scope"]
+                                    attempts = 2
+                                # 事件名按最終狀態區分：empty_confirmed / failed / valid
+                                _event = (
+                                    "analyzer_empty_confirmed" if status == "empty_confirmed"
+                                    else "analyzer_retry_failed" if status == "failed"
+                                    else "analyzer_recovered"
+                                )
+                                store.log_event(
+                                    _event,
+                                    chapter=ci,
+                                    status=status,
+                                    attempts=attempts,
+                                )
+                            else:
+                                scope = outcome["scope"]
+                                attempts = 1
+                            # 写状态机 + 单一 action fingerprint（MD5）
+                            loaded[ci].meta["chapter_analysis_status"] = status
+                            # 指纹记实际用的窗口（retry 用 4000 时记 4000，ora-3 缺口 #2）
+                            # 指纹 messages 使用实际渲染的 prompt（非静态模板标识）
+                            used_window = 4000 if attempts == 2 else 8000
+                            fp_input = src[:used_window]
+                            loaded[ci].meta["action_fingerprint"] = action_fingerprint(
+                                fp_input,
+                                _fingerprint_messages(self._runtime.analyzer, src, used_window),
+                                _analyzer_profile(self._runtime),
+                            )
+                            loaded[ci].meta["attempts"] = attempts
+                        else:
+                            scope = self._runtime.analyzer.analyze_chapter(
+                                src, book_brief, known_context=known_context
+                            )
+                            # 落盘 action_fingerprint（MD5，ora-3 缺口 #1：prepare/translate
+                            # 路径也做指纹比對，續跑 0 請求）。窗口 8000（此路徑無 retry）。
+                            # 指纹 messages 使用实际渲染的 prompt（非静态模板标识），
+                            # profile 含 LLM 配置维度（P0-2）。
+                            loaded[ci].meta["action_fingerprint"] = action_fingerprint(
+                                src[:8000],
+                                _fingerprint_messages(self._runtime.analyzer, src, 8000),
+                                _analyzer_profile(self._runtime),
+                            )
                         return digest, scope
 
                     futs[ex.submit(_run)] = ci

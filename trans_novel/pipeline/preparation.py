@@ -40,7 +40,7 @@ from ..nlp import (
 from .context import RollingContext
 from .language import normalize_lang
 from .runstore import RunStore, slugify
-from .understanding import UnderstandingService
+from .understanding import UnderstandingRunOptions, UnderstandingService
 
 if TYPE_CHECKING:
     from .runtime import PipelineRuntime
@@ -130,7 +130,7 @@ class PreparationService:
                     return store
                 if progress:
                     progress(0, 0, "解析文档…")
-                source_hash = self._runtime.initial_source_sha256(input_path)
+                source_hash = self._runtime.initial_source_md5(input_path)
                 # 转换失败也要留下同源初始化标记，确保重试保留失败运行账本。
                 store.begin_initialization(source_hash)
                 doc = load_document(
@@ -141,7 +141,7 @@ class PreparationService:
                     cache_dir=store.source_dir,
                     source_hash=source_hash,
                 )
-                if self._runtime.source_sha256(input_path) != source_hash:
+                if self._runtime.source_md5(input_path) != source_hash:
                     raise ValueError("PDF 在解析期间发生变化；请确认文件稳定后重试。")
                 return self._prepare_locked(
                     doc,
@@ -153,7 +153,7 @@ class PreparationService:
 
         if progress:
             progress(0, 0, "解析文档…")
-        source_hash = self._runtime.initial_source_sha256(input_path)
+        source_hash = self._runtime.initial_source_md5(input_path)
         # 超长段按句拆分（max_chars_per_segment），续段标 cont 供回填并回
         doc = load_document(
             input_path,
@@ -161,7 +161,7 @@ class PreparationService:
             self._runtime.config.target_lang,
             split_segments=self._runtime.config.segment.max_chars_per_segment,
         )
-        if self._runtime.source_sha256(input_path) != source_hash:
+        if self._runtime.source_md5(input_path) != source_hash:
             raise ValueError("源文件在解析期间发生变化；请确认文件稳定后重试。")
         run_dir = os.path.join(self._runtime.config.state_dir, slugify(doc.title))
         store = RunStore(run_dir)
@@ -191,7 +191,7 @@ class PreparationService:
             store.log_event("run_resumed", input_path=input_path, run_dir=store.run_dir)
             return store  # 已有进度 → 直接续跑，不重置（语言在 run() 里按 manifest 应用）
 
-        initialization_hash = source_hash or self._runtime.source_sha256(input_path)
+        initialization_hash = source_hash or self._runtime.source_md5(input_path)
         store.begin_initialization(initialization_hash)
 
         # 新建：auto 时只使用模型检测主要语言；失败则要求用户显式指定。
@@ -337,14 +337,23 @@ class PreparationService:
         self,
         store: RunStore,
         progress: ProgressFn | None = None,
+        options: UnderstandingRunOptions | None = None,
     ) -> str:
         """翻译前预扫源文：逐章梗概存入 chapter.meta，归并出全书概览存入 analysis。
 
         幂等、可续跑：已有梗概/概览则跳过。返回全书概览（注入各章翻译 prompt）。
         关闭 book_understanding 时直接返回空串。
+
+        ``options``（``UnderstandingRunOptions``）控制 recovery 范围与 retry_empty_confirmed；
+        ``translate``/``prepare`` 路徑不傳 options（保持 byte-identical）。
+
+        P1：``options is None`` 时维持 2 参数调用 ``understanding_fn(store, progress)``；
+        仅 ``options`` 非空才传第三参数——避免破坏注入的 2 参数 lambda（TypeError）。
         """
         if self.understanding_fn is not None:
-            return self.understanding_fn(store, progress)
+            if options is None:
+                return self.understanding_fn(store, progress)
+            return self.understanding_fn(store, progress, options)
         if not self._runtime.config.pipeline.book_understanding:
             store.log_event("book_understanding_skipped", reason="disabled")
             return ""
