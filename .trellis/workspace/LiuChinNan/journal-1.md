@@ -663,3 +663,29 @@ Brainstorm（geju/goudi）+ 規劃（prd/design/implement）→ 實作：A 修 r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 31: Runtime vs Orchestrator Unify — P0/P1 修復與 spec 更新
+
+**Date**: 2026-08-31
+**Task**: Runtime vs Orchestrator Unify — P0/P1 修復與 spec 更新
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+修復 oracle 審查 P0/P1：GlossaryStore 無副作用、review loop 續跑邏輯、schema→json_mode 契約、chat_template 能力閘、SRT 路由、PolishService 行為測試；更新 5 個 backend spec 文件。1354 passed / 0 failed。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `355e23c` | (see git log) |
+| `3264f39` | (see git log) |
+| `07996c5` | (see git log) |
+| `cf6467b` | (see git log) |
+| `971de2d` | (see git log) |
+| `e1de7e3` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 30
-- **Last Active**: 2026-08-30
+- **Total Sessions**: 31
+- **Last Active**: 2026-08-31
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~665 | Active |
+| `journal-1.md` | ~691 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 31 | 2026-08-31 | Runtime vs Orchestrator Unify — P0/P1 修復與 spec 更新 | `355e23c`, `3264f39`, `07996c5`, `cf6467b`, `971de2d`, `e1de7e3` | `my-v0.5.1` |
 | 30 | 2026-08-30 | Merge v0.4 add-on commands into v0.5 workflow | `0f17f9a`, `453c81c`, `a74043b` | `my-v0.5.1` |
 | 29 | 2026-08-29 | 調校 analyzer 術語收錄準則：裁決需求測試 | `4fa3f2a`, `7b2e576`, `a5b68c2` | `feat-v0.4.1` |
 | 28 | 2026-08-29 | 術語 type 指南 + 燒盡二輪修復 | HEAD | `feat-v0.4.1` |
