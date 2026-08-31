@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import threading
 from abc import abstractmethod
@@ -13,6 +14,7 @@ from pydantic import BaseModel
 
 from ...config import LLMConfig, TierConfig
 from ..base import LLMClient, Messages
+from ..errors import EmptyContentError, OutputTruncationError
 from ..retrying import EmptyResponseError, RetryReporter, provider_retry
 from ..tiers import resolve_tier
 from ..usage import (
@@ -23,6 +25,7 @@ from ..usage import (
 )
 
 OptionsT = TypeVar("OptionsT", bound=BaseModel)
+_LOG = logging.getLogger(__name__)
 _JSON_MODE_INSTRUCTION = "Output must be valid json."
 
 
@@ -63,10 +66,14 @@ def base_request_kwargs(
     messages: Messages,
     *,
     json_mode: bool,
+    schema: dict[str, Any] | None = None,
+    supports_json_schema: bool = False,
+    stage: str | None = None,
 ) -> dict[str, Any]:
     """构造 Chat Completions 基础参数，并为 JSON 模式补充明确指令。"""
     request_messages = messages
-    if json_mode:
+    use_json_schema = bool(schema and supports_json_schema)
+    if json_mode and not use_json_schema:
         request_messages = [dict(message) for message in messages]
         for message in request_messages:
             if message.get("role") == "system":
@@ -91,8 +98,26 @@ def base_request_kwargs(
         "messages": request_messages,
         "stream": False,
     }
-    if json_mode:
+    if schema and supports_json_schema:
+        schema_name = stage if stage else "response"
+        kwargs["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": schema_name, "schema": schema},
+        }
+    elif json_mode:
         kwargs["response_format"] = {"type": "json_object"}
+    if schema and not supports_json_schema:
+        _LOG.warning(
+            "当前 provider 不支持 json_schema，已降级为 json_object + prompt 提示（schema 仍注入系统消息）"
+        )
+        schema_blob = json.dumps(schema, ensure_ascii=False)
+        # 将 schema 摘要注入 system 消息，让模型按结构输出
+        for msg in kwargs.get("messages", []):
+            if msg.get("role") == "system":
+                msg["content"] = f"{msg.get('content', '')}\nJSON schema：{schema_blob}"
+                break
+        else:
+            kwargs["messages"].insert(0, {"role": "system", "content": f"JSON schema：{schema_blob}"})
     return kwargs
 
 
@@ -208,6 +233,9 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         *,
         json_mode: bool,
         max_tokens: int | None,
+        tier_name: str = "",
+        stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """把通用调用转换成 provider 的请求方言。"""
         raise NotImplementedError
@@ -220,14 +248,21 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         json_mode: bool = False,
         max_tokens: int | None = None,
         stage: str | None = None,
+        schema: dict[str, Any] | None = None,
     ) -> str:
         """按指定档位调用兼容接口，自动重试并记录标准化用量。"""
+        # base.py 契约：schema 隐式开启 JSON 模式（合法 JSON 结构约束）。
+        if schema is not None:
+            json_mode = True
         tier_config = resolve_tier(self.tiers, tier)
         kwargs = self._build_request_kwargs(
             tier_config,
             messages,
             json_mode=json_mode,
             max_tokens=max_tokens,
+            tier_name=tier,
+            stage=stage,
+            schema=schema,
         )
         client = self._ensure_client()
 
@@ -249,19 +284,63 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
             message = choice.message
             raw_content = getattr(message, "content", None)
             content = raw_content if isinstance(raw_content, str) else ""
+            finish_reason = str(getattr(choice, "finish_reason", "")).lower()
+            completion_tokens = getattr(response, "usage", None)
+            completion_tokens_val = getattr(completion_tokens, "completion_tokens", 0) or 0
+            reasoning_content = getattr(message, "reasoning_content", None) or getattr(message, "reasoning", None)
+            reasoning_len = len(reasoning_content) if isinstance(reasoning_content, str) else 0
+            if finish_reason == "length":
+                self._emit_event(
+                    "llm_truncated",
+                    tier=tier,
+                    stage=stage,
+                    completion_tokens=completion_tokens_val,
+                    finish_reason=finish_reason,
+                )
+                # json_mode + reasoning_fallback 时，截断后拒绝用 reasoning 作为 JSON 备用响应
+                if json_mode and tier_config.options.json_response_fallback == "reasoning_content":
+                    raise RuntimeError(
+                        f"{self.provider_name} 响应因达到 max_tokens 截断，"
+                        "JSON 备用响应（reasoning_content）在截断后不可靠，拒绝使用"
+                    )
+                raise OutputTruncationError(
+                    stage=stage,
+                    tier=tier,
+                    completion_tokens=completion_tokens_val,
+                )
             if not content.strip():
-                if str(getattr(choice, "finish_reason", "")).lower() == "length":
-                    raise RuntimeError("OpenAI-compatible 响应因达到 token 上限而截断")
-                fallback = self._json_response_fallback(tier_config, message) if json_mode else None
-                if fallback is None or not fallback.strip():
-                    raise EmptyResponseError(f"{self.provider_name} 响应的 content 为空")
-                try:
-                    json.loads(fallback)
-                except json.JSONDecodeError as error:
-                    raise EmptyResponseError(
-                        f"{self.provider_name} 配置的 JSON 备用响应不是合法 JSON"
-                    ) from error
-                content = fallback
+                if json_mode:
+                    fallback = self._json_response_fallback(tier_config, message)
+                    if fallback and fallback.strip():
+                        try:
+                            json.loads(fallback)
+                            content = fallback
+                        except json.JSONDecodeError:
+                            raise EmptyResponseError(
+                                f"{self.provider_name} 配置的 JSON 备用响应不是合法 JSON"
+                            )
+                    else:
+                        raise EmptyResponseError(f"{self.provider_name} 响应的 content 为空")
+                elif reasoning_len > 0:
+                    # thinking 模型烧尽预算：content 空但 reasoning 非空
+                    if tier_config.options.json_response_fallback == "reasoning_content":
+                        # plain mode 配置了 reasoning_fallback 时，不用 reasoning 当译文，触发重试
+                        raise EmptyResponseError(f"{self.provider_name} 响应的 content 为空")
+                    raise EmptyContentError(
+                        stage=stage,
+                        tier=tier,
+                        reasoning_len=reasoning_len,
+                        completion_tokens=completion_tokens_val,
+                    )
+                # content 空且 reasoning 也空 → 不拦，维持原行为（返回空串）
+            self._emit_event(
+                "llm_response",
+                tier=tier,
+                stage=stage,
+                content_len=len(content),
+                reasoning_len=reasoning_len,
+                finish_reason=finish_reason,
+            )
             return content
 
         return _call()

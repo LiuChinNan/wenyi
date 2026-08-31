@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
@@ -154,6 +154,18 @@ class LLMConfig(BaseModel):
     # events.jsonl 中 llm_response 是否记录完整 content/reasoning。
     # 预设 False（仅中繼資料 content_len/reasoning_len）；True = debug 用。
     log_raw_llm_io: bool = False
+    # 可选 chat_template 文件路径；加载后缓存为 chat_template_content 透传 extra_body。
+    chat_template: str | None = None
+    chat_template_content: str | None = None
+
+    @model_validator(mode="after")
+    def _load_chat_template(self) -> "LLMConfig":
+        if self.chat_template:
+            path = Path(self.chat_template)
+            if not path.exists():
+                raise ValueError(f"chat_template 文件不存在: {self.chat_template}")
+            self.chat_template_content = path.read_text(encoding="utf-8")
+        return self
 
 
 class SegmentConfig(BaseModel):
@@ -314,10 +326,24 @@ class Config(BaseModel):
         """把 YAML 对应的嵌套字典转换为运行时配置模型。"""
         lang = raw.get("language", {})
         llm_raw = raw.get("llm", {})
-        tiers = {
-            name: TierConfig.model_validate(t)
-            for name, t in (llm_raw.get("tiers", {}) or {}).items()
-        }
+        tiers = {}
+        for name, t in (llm_raw.get("tiers", {}) or {}).items():
+            options = t.get("options") or {}
+            tier_sampling = options.pop("sampling", None)
+            tier = dict(t)
+            tier["options"] = options
+            tier["sampling"] = tier_sampling
+            tiers[name] = TierConfig.model_validate(tier)
+        # chat_template 僅 openai-compatible 家族支援：vllm/ollama 繼承同一請求
+        # 構造（openai_compatible.build_request_kwargs 透傳 chat_template_content）；
+        # deepseek/openai/openrouter 的請求構造不透傳，配置了也是靜默無效。
+        _CHAT_TEMPLATE_PROVIDERS = {"openai-compatible", "vllm", "ollama"}
+        provider_norm = llm_raw.get("provider", "deepseek").replace("_", "-").lower()
+        if llm_raw.get("chat_template") and provider_norm not in _CHAT_TEMPLATE_PROVIDERS:
+            raise ValueError(
+                f"provider={llm_raw.get('provider')} 不支持 chat_template，"
+                "僅 openai-compatible / vllm / ollama 家族可透傳"
+            )
         llm = LLMConfig(
             provider=llm_raw.get("provider", "deepseek"),
             base_url=llm_raw.get("base_url"),
@@ -327,7 +353,29 @@ class Config(BaseModel):
             max_retries=llm_raw.get("max_retries", 4),
             max_tokens=llm_raw.get("max_tokens"),
             tiers=tiers,
+            sampling=llm_raw.get("sampling"),
+            chat_template=llm_raw.get("chat_template"),
         )
+        # 採樣擴展欄位（top_k/min_p/repetition_penalty）僅兼容家族可透傳；
+        # 全域與逐檔 sampling 都要擋，避免對不支援的 provider 靜默傳無效參數。
+        _COMPATIBLE_PROVIDERS = {"openai-compatible", "vllm", "ollama", "openai", "openrouter"}
+        _EXTENDED_KEYS = {"top_k", "min_p", "repetition_penalty"}
+        if provider_norm not in _COMPATIBLE_PROVIDERS:
+            samplings: list[tuple[str, SamplingConfig | None]] = [("llm.sampling", llm.sampling)]
+            samplings += [
+                (f"tiers.{name}.sampling", tier.sampling)
+                for name, tier in tiers.items()
+                if tier.sampling is not None
+            ]
+            for label, sampling in samplings:
+                if sampling is None:
+                    continue
+                extended = set(sampling.model_dump(exclude_none=True).keys()) & _EXTENDED_KEYS
+                if extended:
+                    raise ValueError(
+                        f"{label}: provider={llm.provider} 不支持擴展採樣欄位 {sorted(extended)}，"
+                        "僅 openai-compatible / vllm / ollama 家族可透傳"
+                    )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})
         pipeline = PipelineConfig.model_validate(raw.get("pipeline", {}) or {})
         output = OutputConfig.model_validate(raw.get("output", {}) or {})

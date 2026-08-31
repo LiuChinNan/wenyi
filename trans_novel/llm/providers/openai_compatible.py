@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +17,8 @@ from ._openai_compatible import (
     resolve_provider_tiers,
 )
 
+logger = logging.getLogger(__name__)
+
 
 class OpenAICompatibleTierOptions(BaseModel):
     """通用兼容端点选项；未知字段通过 request_overrides 透传。"""
@@ -26,6 +29,7 @@ class OpenAICompatibleTierOptions(BaseModel):
     reasoning_effort: str = "high"
     json_response_fallback: Literal["none", "reasoning_content"] = "none"
     request_overrides: dict[str, Any] = Field(default_factory=dict)
+    sampling: SamplingConfig | None = None
 
 
 def _reasoning_body(
@@ -88,6 +92,10 @@ def build_request_kwargs(
     stage: str | None = None,
 ) -> dict[str, Any]:
     """按配置的思考方言组装通用兼容端点请求参数。"""
+    if schema and not supports_json_schema:
+        logger.warning(
+            "当前 provider 不支持 json_schema，已降级为 json_object + prompt 提示（schema 仍注入系统消息）"
+        )
     kwargs = base_request_kwargs(
         tier_config.model,
         messages,
@@ -123,6 +131,8 @@ def build_request_kwargs(
 
 
 class OpenAICompatibleClient(OpenAICompatibleBaseClient[OpenAICompatibleTierOptions]):
+    supports_json_schema = False
+
     def __init__(
         self,
         cfg: LLMConfig,
@@ -173,11 +183,12 @@ class OpenAICompatibleClient(OpenAICompatibleBaseClient[OpenAICompatibleTierOpti
         tier_sampling = None
         if tier_name and tier_name in self.cfg.tiers:
             tier_sampling = self.cfg.tiers[tier_name].sampling
+        effective_max_tokens = max_tokens if max_tokens is not None else self.cfg.max_tokens
         return build_request_kwargs(
             tier_config,
             messages,
             json_mode=json_mode,
-            max_tokens=max_tokens,
+            max_tokens=effective_max_tokens,
             reasoning_style=self.reasoning_style,
             tier_sampling=tier_sampling,
             global_sampling=self.cfg.sampling,
