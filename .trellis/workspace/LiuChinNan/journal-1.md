@@ -711,3 +711,25 @@ Brainstorm（geju/goudi）+ 規劃（prd/design/implement）→ 實作：A 修 r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 33: prepare 逐章分析 wave 並行 + 全命令並行審查
+
+**Date**: 2026-08-31
+**Task**: prepare 逐章分析 wave 並行 + 全命令並行審查
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+實作 _map_chapter_evidence wave 並行（chapter_analysis_concurrency 預設4，wave 內 digest+analyze 線程池，wave 末主線程 reconcile）；補 wave 並行測試（含 concurrency=1 逐章回饋 byte-identical）；產出 4 命令並行審查報告；spec 補 wave 並行契約（事件確定性 + reconcile 失敗 propagate）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `986d70b` | (see git log) |
+| `9dc27f3` | (see git log) |
+
+### Status
+
+[OK] **Completed**
