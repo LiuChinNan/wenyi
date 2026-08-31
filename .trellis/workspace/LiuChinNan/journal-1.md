@@ -689,3 +689,25 @@ Brainstorm（geju/goudi）+ 規劃（prd/design/implement）→ 實作：A 修 r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 32: P2/P3 修復 + orchestrator 薄協調器瘦身
+
+**Date**: 2026-08-31
+**Task**: P2/P3 修復 + orchestrator 薄協調器瘦身
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+修復 oracle P2/P3 發現（config 淺拷貝、重複 warning、未用參數、死碼、gitignore）；orchestrator.py 924→501 行（領域邏輯下推 PreparationService/TranslationService）；測試 mock patch 目標跟隨新 owner；spec 捕捉 orchestrator-architecture.md 薄協調器架構契約。1354 tests 全綠，ruff 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6c7aa17` | (see git log) |
+| `c6f0911` | (see git log) |
+
+### Status
+
+[OK] **Completed**
