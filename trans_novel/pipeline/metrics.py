@@ -19,7 +19,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from ..config import Config
 from ..llm.base import LLMClient
 from ..llm.usage import usage_delta
-from .runstore import source_sha256
+from .runstore import source_md5
 
 if TYPE_CHECKING:
     from .runstore import RunStore
@@ -182,7 +182,7 @@ def _capture_input_identity(
     try:
         if before is not None:
             identity["size_bytes"] = before[2]
-        identity["sha256"] = source_sha256(str(path))
+        identity["md5"] = source_md5(str(path))
     except OSError:
         identity["readable"] = False
         return identity, None
@@ -300,9 +300,9 @@ class RunMetricsRecorder:
             _input_signature=input_signature,
         )
 
-    def verify_input_sha256(self, input_path: str) -> str | None:
+    def verify_input_md5(self, input_path: str) -> str | None:
         """廉价确认源文件未变；签名改变时重新哈希并与启动快照比较。"""
-        expected = self.input.get("sha256")
+        expected = self.input.get("md5")
         if not isinstance(expected, str):
             return None
         path = Path(input_path)
@@ -316,7 +316,7 @@ class RunMetricsRecorder:
             return expected
 
         refreshed, signature = _capture_input_identity(input_path)
-        actual = refreshed.get("sha256")
+        actual = refreshed.get("md5")
         if not isinstance(actual, str) or actual != expected:
             raise ValueError("源文件在本次命令执行期间发生变化；请确认文件稳定后重试。")
         self._input_signature = signature

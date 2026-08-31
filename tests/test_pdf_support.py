@@ -22,7 +22,7 @@ from trans_novel.ingest.pdf_reader import pdf_cache_html_path
 from trans_novel.ingest.segmenter import load_document
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.pipeline.runstore import RunStore, source_sha256
+from trans_novel.pipeline.runstore import RunStore, source_md5
 
 _HTML = """\
 <!doctype html>
@@ -59,7 +59,7 @@ class TestPdfIngest(unittest.TestCase):
             with open(pdf_path, "wb") as file:
                 file.write(b"not accessed when cached HTML exists")
             cache_dir = os.path.join(directory, "state", "sample", "source")
-            cached_html = pdf_cache_html_path(cache_dir, source_sha256(pdf_path))
+            cached_html = pdf_cache_html_path(cache_dir, source_md5(pdf_path))
             os.makedirs(os.path.dirname(cached_html))
             with open(cached_html, "w", encoding="utf-8") as file:
                 file.write(_HTML)
@@ -192,7 +192,7 @@ class TestPdfIngest(unittest.TestCase):
                 file.write(b"not accessed when cached HTML exists")
             state_dir = os.path.join(directory, "state")
             cache_dir = os.path.join(state_dir, "sample", "source")
-            cached_html = pdf_cache_html_path(cache_dir, source_sha256(pdf_path))
+            cached_html = pdf_cache_html_path(cache_dir, source_md5(pdf_path))
             os.makedirs(os.path.dirname(cached_html))
             with open(cached_html, "w", encoding="utf-8") as file:
                 file.write(_HTML)
@@ -226,7 +226,7 @@ class TestPdfIngest(unittest.TestCase):
                 file.write(b"old PDF")
             state_dir = os.path.join(directory, "state")
             cache_root = os.path.join(state_dir, "sample", "source")
-            stale_hash = source_sha256(pdf_path)
+            stale_hash = source_md5(pdf_path)
             stale_html = pdf_cache_html_path(cache_root, stale_hash)
             os.makedirs(os.path.dirname(stale_html))
             with open(stale_html, "w", encoding="utf-8") as file:
@@ -254,7 +254,7 @@ class TestPdfIngest(unittest.TestCase):
 
             with open(pdf_path, "wb") as file:
                 file.write(b"new PDF")
-            fresh_hash = source_sha256(pdf_path)
+            fresh_hash = source_md5(pdf_path)
 
             def convert(_input: str, output: str, **_kwargs) -> None:
                 os.makedirs(os.path.dirname(output), exist_ok=True)
@@ -268,7 +268,7 @@ class TestPdfIngest(unittest.TestCase):
                 store = Orchestrator(config, client=FakeClient()).prepare(pdf_path)
 
             conversion.assert_called_once()
-            self.assertEqual(store.load_manifest()["source_sha256"], fresh_hash)
+            self.assertEqual(store.load_manifest()["source_md5"], fresh_hash)
             self.assertIn("Fresh body.", store.load_chapter(0).segments[1].source)
             glossary = GlossaryStore(store.glossary_path)
             try:
@@ -281,7 +281,7 @@ class TestPdfIngest(unittest.TestCase):
             pdf_path = os.path.join(directory, "sample.pdf")
             with open(pdf_path, "wb") as file:
                 file.write(b"PDF before conversion")
-            original_hash = source_sha256(pdf_path)
+            original_hash = source_md5(pdf_path)
             state_dir = os.path.join(directory, "state")
 
             def convert(_input: str, output: str, **_kwargs) -> None:
@@ -347,7 +347,7 @@ class TestPdfIngest(unittest.TestCase):
             with open(pdf_path, "wb") as file:
                 file.write(b"not accessed when cached HTML exists")
             cache_dir = os.path.join(directory, "state", "sample", "source")
-            cached_html = pdf_cache_html_path(cache_dir, source_sha256(pdf_path))
+            cached_html = pdf_cache_html_path(cache_dir, source_md5(pdf_path))
             image_dir = os.path.join(os.path.dirname(cached_html), "images")
             os.makedirs(image_dir)
             with open(os.path.join(image_dir, "chart.svg"), "w", encoding="utf-8") as file:

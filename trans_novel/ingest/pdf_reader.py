@@ -23,9 +23,9 @@ from .html_reader import read_html
 from .models import Document
 
 
-def _source_sha256(path: str) -> str:
-    """流式计算 PDF 内容哈希，供直接调用读取器时绑定缓存。"""
-    digest = hashlib.sha256()
+def _source_md5(path: str) -> str:
+    """流式计算 PDF 内容哈希（MD5），供直接调用读取器时绑定缓存。"""
+    digest = hashlib.md5()
     with open(path, "rb") as source:
         while chunk := source.read(1024 * 1024):
             digest.update(chunk)
@@ -34,8 +34,8 @@ def _source_sha256(path: str) -> str:
 
 def pdf_cache_html_path(cache_dir: str, source_hash: str) -> str:
     """返回由源文件哈希隔离的 MinerU HTML 缓存路径。"""
-    if not re.fullmatch(r"[0-9a-f]{64}", source_hash):
-        raise ValueError("源文件 SHA-256 格式无效")
+    if not re.fullmatch(r"[0-9a-f]{32}", source_hash):
+        raise ValueError("源文件 MD5 格式无效")
     return os.path.join(cache_dir, source_hash, "converted.html")
 
 
@@ -51,7 +51,7 @@ def _check_deps() -> None:
         raise ImportError(
             f"PDF 转换需要额外依赖，请运行：\n"
             f"  uv pip install {' '.join(missing)}\n"
-            f"也可先安装依赖完成一次转换，再检查状态目录 source/<SHA-256>/"
+            f"也可先安装依赖完成一次转换，再检查状态目录 source/<MD5>/"
             f"converted.html。"
         )
 
@@ -68,7 +68,7 @@ def read_pdf(
     """将 PDF 转换为 HTML 后解析为 Document。
 
     中间 HTML 产物保存在本书运行状态目录的
-    ``source/<source_sha256>/converted.html``，
+    ``source/<source_md5>/converted.html``，
     便于人工检查 MinerU 解析质量。若已存在则直接复用，不重复调用 API。
 
     Parameters
@@ -82,7 +82,7 @@ def read_pdf(
     cache_dir : str
         本书运行状态下的输入预处理缓存目录。
     source_hash : str | None
-        调用方已计算的源文件 SHA-256；省略时由读取器计算。
+        调用方已计算的源文件 MD5；省略时由读取器计算。
     api_token : str | None
         MinerU API token，默认读环境变量 ``MINERU_API_KEY``。
 
@@ -91,7 +91,7 @@ def read_pdf(
     Document
         fmt="pdf"，source_path 指向原始 PDF。
     """
-    digest = source_hash or _source_sha256(path)
+    digest = source_hash or _source_md5(path)
     html_path = pdf_cache_html_path(cache_dir, digest)
     os.makedirs(os.path.dirname(html_path), exist_ok=True)
 
@@ -121,7 +121,7 @@ def read_pdf(
 
     # 用 html_reader 解析中间 HTML
     doc = read_html(html_path, source_lang, target_lang)
-    if _source_sha256(path) != digest:
+    if _source_md5(path) != digest:
         if converted:
             shutil.rmtree(os.path.dirname(html_path), ignore_errors=True)
         raise ValueError("PDF 在转换或解析期间发生变化；已放弃本次缓存，请重试。")

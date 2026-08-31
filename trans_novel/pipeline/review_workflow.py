@@ -80,7 +80,7 @@ def _review_overlay_digest(
 
 
 def _review_content_digest(chapters) -> str:
-    """计算本次 Review 实际读取的正式正文摘要。"""
+    """计算本次 Review 实际读取的正式正文摘要（与 runstore.content_digest SSOT 一致，MD5）。"""
     payload = [
         (
             chapter.index,
@@ -99,7 +99,7 @@ def _review_content_digest(chapters) -> str:
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.md5(encoded).hexdigest()
 
 
 def _review_net_changes(
@@ -788,7 +788,7 @@ class ReviewService:
             subject_content_digest=subject_content_digest,
             context_content_digest=context_content_digest,
             metadata={
-                "source_sha256": manifest.get("source_sha256"),
+                "source_md5": manifest.get("source_md5"),
                 "title": manifest.get("title"),
                 "source_lang": self._runtime.config.source_lang,
                 "target_lang": self._runtime.config.target_lang,

@@ -166,7 +166,7 @@ class AssemblyService:
             snapshot = self._runtime.measure_stage_call(
                 "prepare",
                 store.create_export_snapshot,
-                actual_sha256=self._runtime.source_sha256(input_path),
+                actual_md5=self._runtime.source_md5(input_path),
             )
             self._runtime.apply_manifest_languages(snapshot.load_manifest())
             self._runtime.capture_metrics_state(snapshot)

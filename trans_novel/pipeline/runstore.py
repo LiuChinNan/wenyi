@@ -41,9 +41,9 @@ def slugify(name: str) -> str:
     return s or "book"
 
 
-def source_sha256(path: str) -> str:
-    """流式计算源文件 SHA-256，避免把整本书一次性读入内存。"""
-    digest = hashlib.sha256()
+def source_md5(path: str) -> str:
+    """流式计算源文件 MD5（32-char），避免把整本书一次性读入内存。"""
+    digest = hashlib.md5()
     with open(path, "rb") as source:
         while chunk := source.read(1024 * 1024):
             digest.update(chunk)
@@ -208,8 +208,8 @@ class RunStore:
         的失败运行指标和事件也保留。章节、术语、分析等可变派生物一律重建，
         防止上次在 manifest 提交前失败时留下的数据污染新任务。
         """
-        if not re.fullmatch(r"[0-9a-f]{64}", source_hash):
-            raise ValueError("源文件 SHA-256 格式无效")
+        if not re.fullmatch(r"[0-9a-f]{32}", source_hash):
+            raise ValueError("源文件 MD5 格式无效")
 
         previous_hash: str | None = None
         if os.path.isfile(self.initialization_path):
@@ -217,8 +217,8 @@ class RunStore:
                 marker = self._read_json(self.initialization_path)
             except (OSError, json.JSONDecodeError, TypeError):
                 marker = None
-            if isinstance(marker, dict) and isinstance(marker.get("source_sha256"), str):
-                previous_hash = marker["source_sha256"]
+            if isinstance(marker, dict) and isinstance(marker.get("source_md5"), str):
+                previous_hash = marker["source_md5"]
 
         shutil.rmtree(self.chapters_dir, ignore_errors=True)
         os.makedirs(self.chapters_dir, exist_ok=True)
@@ -250,7 +250,7 @@ class RunStore:
         self._batch_glossary_event_cache = None
         self._write_json(
             self.initialization_path,
-            {"source_sha256": source_hash},
+            {"source_md5": source_hash},
         )
 
     def finish_initialization(self) -> None:
@@ -274,9 +274,9 @@ class RunStore:
         """
         digest = source_hash
         if not digest and os.path.exists(doc.source_path):
-            digest = source_sha256(doc.source_path)
-        if digest and not re.fullmatch(r"[0-9a-f]{64}", digest):
-            raise ValueError("源文件 SHA-256 格式无效")
+            digest = source_md5(doc.source_path)
+        if digest and not re.fullmatch(r"[0-9a-f]{32}", digest):
+            raise ValueError("源文件 MD5 格式无效")
         document_meta = dict(doc.meta)
         annotation_contexts = document_meta.pop("epub_annotation_contexts", None)
         if isinstance(annotation_contexts, dict) and annotation_contexts:
@@ -290,7 +290,7 @@ class RunStore:
         manifest = {
             "title": doc.title,
             "fmt": doc.fmt,
-            "source_sha256": digest,
+            "source_md5": digest,
             "source_lang": doc.source_lang,
             "target_lang": doc.target_lang,
             "meta": document_meta,
@@ -313,10 +313,10 @@ class RunStore:
         self,
         input_path: str,
         *,
-        actual_sha256: str | None = None,
+        actual_md5: str | None = None,
     ) -> str:
         """校验输入内容属于当前状态；缺少内容身份的旧状态直接拒绝。"""
-        actual = actual_sha256 or source_sha256(input_path)
+        actual = actual_md5 or source_md5(input_path)
         with self.state_lock():
             self._validate_source_identity(self.load_manifest(), actual)
         return actual
@@ -324,12 +324,20 @@ class RunStore:
     @staticmethod
     def _validate_source_identity(manifest: dict, actual: str) -> None:
         """校验已读取 manifest 的源内容身份。"""
-        if not re.fullmatch(r"[0-9a-f]{64}", actual):
-            raise ValueError("源文件 SHA-256 格式无效")
+        if not re.fullmatch(r"[0-9a-f]{32}", actual):
+            raise ValueError("源文件 MD5 格式无效")
 
-        expected = manifest.get("source_sha256")
-        # 用户分支兼容：测试/旧状态可能未记录 source_sha256，跳过严格校验。
-        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{64}", expected):
+        expected = manifest.get("source_md5")
+        # P0-3：旧状态有 source_sha256（64 位）但无合法 source_md5（32 位）→
+        # fail-fast（要求重新初始化 state），不静默当「未带身份」。
+        legacy_sha256 = manifest.get("source_sha256")
+        if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{32}", expected):
+            if isinstance(legacy_sha256, str) and re.fullmatch(r"[0-9a-f]{64}", legacy_sha256):
+                raise ValueError(
+                    "翻译状态记录了旧版 source_sha256 但缺少 source_md5；"
+                    "请移走该状态目录后重新建立。"
+                )
+            # 用户分支兼容：测试/旧状态可能未记录 source_md5，跳过严格校验。
             return
         if expected != actual:
             raise ValueError(
@@ -337,11 +345,11 @@ class RunStore:
                 "或移走该状态目录后重新建立。"
             )
 
-    def create_export_snapshot(self, *, actual_sha256: str) -> ExportSnapshotStore:
+    def create_export_snapshot(self, *, actual_md5: str) -> ExportSnapshotStore:
         """在短状态锁内冻结导出所需的 manifest 和全部章节。"""
         with self.state_lock():
             manifest = self.load_manifest()
-            self._validate_source_identity(manifest, actual_sha256)
+            self._validate_source_identity(manifest, actual_md5)
             chapter_entries = manifest.get("chapters")
             if not isinstance(chapter_entries, list):
                 raise ValueError("翻译状态中的章节清单格式无效")
@@ -748,7 +756,7 @@ def _review_scope_chapter(result: dict[str, Any]) -> int | None:
     return None
 
 def content_digest(chapters: Iterable[Chapter]) -> str:
-    """计算一组章节正式正文的 SHA-256 摘要（review/polish 新鲜度判定的 SSOT）。
+    """计算一组章节正式正文的 MD5 摘要（review/polish 新鲜度判定的 SSOT）。
 
     payload 固定为 (chapter / text_index / segment.index / anchor / kind /
     source / target)，全书写/单章写共用同一规则；单章调用传 ``[chapter]``。
@@ -771,10 +779,10 @@ def content_digest(chapters: Iterable[Chapter]) -> str:
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.md5(encoded).hexdigest()
 
 def source_chapter_digest(chapter: Chapter) -> str:
-    """計算單章**源文**的 SHA-256 摘要（NLP sidecar 校驗用）。
+    """計算單章**源文**的 MD5 摘要（NLP sidecar 校驗用）。
 
     payload 固定為 (chapter.index / text_index / segment.index / segment.source)，
     僅含源文不含譯文；源文改邊界或章節重排時 digest 改變，觸發 NLP 重跑。
@@ -788,7 +796,7 @@ def source_chapter_digest(chapter: Chapter) -> str:
         ensure_ascii=False,
         separators=(",", ":"),
     ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.md5(encoded).hexdigest()
 
 def write_json_atomic(path: str, data: Any) -> None:
     """通过同目录临时文件原子写入格式化 JSON（RunStore/StageRun 共用 SSOT）。"""

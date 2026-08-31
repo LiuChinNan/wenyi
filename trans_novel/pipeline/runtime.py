@@ -33,7 +33,7 @@ from ..llm.factory import build_client
 from ..llm.usage import merge_usage_summaries, usage_delta
 from .language import normalize_lang
 from .metrics import RunMetricsRecorder
-from .runstore import RunStore, source_sha256
+from .runstore import RunStore, source_md5
 
 ProgressFn = Callable[[int, int, str], None]
 
@@ -281,30 +281,30 @@ class PipelineRuntime:
             )
 
     # ── 源文件身份 ────────────────────────────────────────────────────────
-    def source_sha256(self, input_path: str) -> str:
+    def source_md5(self, input_path: str) -> str:
         """在状态消费边界重新计算源文件哈希，不能信任锁外指标快照。"""
         if self._active_run_metrics is not None:
-            verified = self._active_run_metrics.verify_input_sha256(input_path)
+            verified = self._active_run_metrics.verify_input_md5(input_path)
             if verified is not None:
                 return verified
-        digest = source_sha256(input_path)
+        digest = source_md5(input_path)
         if self._active_run_metrics is not None:
-            self._active_run_metrics.input["sha256"] = digest
+            self._active_run_metrics.input["md5"] = digest
         return digest
 
-    def initial_source_sha256(self, input_path: str) -> str:
+    def initial_source_md5(self, input_path: str) -> str:
         """取得解析前内容快照；有指标时复用其启动快照以少读一次文件。"""
         if self._active_run_metrics is not None:
-            initial = self._active_run_metrics.input.get("sha256")
+            initial = self._active_run_metrics.input.get("md5")
             if isinstance(initial, str):
                 return initial
-        return source_sha256(input_path)
+        return source_md5(input_path)
 
     def ensure_store_source(self, store: RunStore, input_path: str) -> str:
         """校验候选状态确实属于当前输入文件。"""
         return store.ensure_source_identity(
             input_path,
-            actual_sha256=self.source_sha256(input_path),
+            actual_md5=self.source_md5(input_path),
         )
 
     # ── 语言解析 ──────────────────────────────────────────────────────────

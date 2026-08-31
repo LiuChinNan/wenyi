@@ -38,7 +38,7 @@ from trans_novel.llm.usage import (
 )
 from trans_novel.pipeline.metrics import RunMetricsRecorder, config_identity
 from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.pipeline.runstore import RunStore, source_sha256
+from trans_novel.pipeline.runstore import RunStore, source_md5
 
 
 def _make_usage(
@@ -766,9 +766,9 @@ class TestPerRunMetrics(unittest.TestCase):
                 metric["usage"]["totals"]["total_tokens"],
                 len(client.calls) * 10,
             )
-            self.assertEqual(len(metric["input"]["sha256"]), 64)
+            self.assertEqual(len(metric["input"]["md5"]), 32)
             manifest = store.load_manifest()
-            self.assertEqual(manifest["source_sha256"], metric["input"]["sha256"])
+            self.assertEqual(manifest["source_md5"], metric["input"]["md5"])
             self.assertNotIn("source_path", manifest)
             self.assertEqual(len(metric["config"]["fingerprint"]), 64)
             self.assertEqual(
@@ -1059,12 +1059,12 @@ class TestPerRunMetrics(unittest.TestCase):
 
             with (
                 patch(
-                    "trans_novel.pipeline.metrics.source_sha256",
-                    wraps=source_sha256,
+                    "trans_novel.pipeline.metrics.source_md5",
+                    wraps=source_md5,
                 ) as initial_hash,
                 patch(
-                    "trans_novel.pipeline.runtime.source_sha256",
-                    wraps=source_sha256,
+                    "trans_novel.pipeline.runtime.source_md5",
+                    wraps=source_md5,
                 ) as boundary_hash,
             ):
                 resumed.run_assemble(
@@ -1091,12 +1091,12 @@ class TestPerRunMetrics(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "内容与现有翻译状态不一致"):
                 Orchestrator(config, client=FakeClient()).run_report(source)
 
-            self.assertNotEqual(store.load_manifest()["source_sha256"], source_sha256(source))
+            self.assertNotEqual(store.load_manifest()["source_md5"], source_md5(source))
 
     @unittest.skipIf(
         os.name == "nt",
         "Windows 上 os.utime 会重置 ctime，(dev,ino,size,mtime,ctime) 签名无法捕获等长改写；"
-        "与 metrics.verify_input_sha256 的 os.name != 'nt' 快路径一致。",
+        "与 metrics.verify_input_md5 的 os.name != 'nt' 快路径一致。",
     )
     def test_source_change_between_metrics_snapshot_and_state_check_is_rejected(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1167,9 +1167,27 @@ class TestPerRunMetrics(unittest.TestCase):
                 }
             )
 
-            # 旧状态/测试 manifest 未记录 source_sha256 时跳过严格校验，返回实际 sha256
+            # 旧状态/测试 manifest 未记录 source_md5 时跳过严格校验，返回实际 md5
             actual = store.ensure_source_identity(source)
-            self.assertEqual(actual, source_sha256(source))
+            self.assertEqual(actual, source_md5(source))
+
+    def test_legacy_sha256_without_md5_is_rejected(self):
+        """P0-3：manifest 有 source_sha256（64 位）但無合法 source_md5 → fail-fast。"""
+        with tempfile.TemporaryDirectory() as directory:
+            source = os.path.join(directory, "novel.txt")
+            write_sample_txt(source)
+            store = RunStore(os.path.join(directory, "state", "book"))
+            legacy_sha256 = "a" * 64  # 64 位十六進制
+            store.save_manifest(
+                {
+                    "source_path": source,
+                    "chapters": [],
+                    "source_sha256": legacy_sha256,
+                }
+            )
+            with self.assertRaises(ValueError) as ctx:
+                store.ensure_source_identity(source)
+            self.assertIn("source_sha256", str(ctx.exception))
 
     def test_failure_records_only_exception_type(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -1264,7 +1282,7 @@ class TestRunStoreLock(unittest.TestCase):
             source_path = os.path.join(directory, "book.txt")
             with open(source_path, "w", encoding="utf-8") as source:
                 source.write("source")
-            digest = source_sha256(source_path)
+            digest = source_md5(source_path)
             chapter = Chapter(
                 index=0,
                 segments=[Segment(index=0, source="source", target="old translation")],
@@ -1281,7 +1299,7 @@ class TestRunStoreLock(unittest.TestCase):
             manifest = store.stage_document(document, source_hash=digest)
             store.save_manifest(manifest)
 
-            snapshot = store.create_export_snapshot(actual_sha256=digest)
+            snapshot = store.create_export_snapshot(actual_md5=digest)
             live_chapter = store.load_chapter(0)
             live_chapter.segments[0].target = "new translation"
             store.save_chapter(live_chapter)
@@ -1326,11 +1344,11 @@ class TestRunStoreLock(unittest.TestCase):
             )
             store = RunStore(os.path.join(directory, "state", "book"))
 
-            manifest = store.stage_document(document, source_hash="a" * 64)
+            manifest = store.stage_document(document, source_hash="a" * 32)
 
             self.assertNotIn("epub_annotation_contexts", manifest["meta"])
             self.assertEqual(store.load_annotation_contexts(), registry)
-            store.begin_initialization("b" * 64)
+            store.begin_initialization("b" * 32)
             self.assertIsNone(store.load_annotation_contexts())
 
     def test_second_store_waits_for_first_store_lock(self):

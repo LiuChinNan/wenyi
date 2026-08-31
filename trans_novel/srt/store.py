@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 
-from ..pipeline.runstore import slugify, source_sha256
+from ..pipeline.runstore import slugify, source_md5
 
 STATUS_PENDING = "pending"
 STATUS_DONE = "done"
@@ -103,11 +103,11 @@ class SrtRunStore:
         max_concurrent: int = 100,
     ) -> dict[str, Any]:
         """首次写入或校验同源后返回 manifest。"""
-        digest = source_sha256(source_path)
+        digest = source_md5(source_path)
         now = datetime.now().astimezone().isoformat(timespec="seconds")
         if os.path.isfile(self.manifest_path):
             manifest = self._read_json(self.manifest_path)
-            if manifest.get("source_sha256") != digest:
+            if manifest.get("source_md5") != digest:
                 raise ValueError("字幕源文件与现有状态不一致；请更换 state 目录或删除旧状态后重跑")
             return manifest
         stem = os.path.splitext(os.path.basename(source_path))[0]
@@ -115,7 +115,7 @@ class SrtRunStore:
             "fmt": "srt",
             "title": title or stem,
             "source_path": os.path.abspath(source_path),
-            "source_sha256": digest,
+            "source_md5": digest,
             "source_lang": source_lang,
             "target_lang": target_lang,
             "cue_count": cue_count,

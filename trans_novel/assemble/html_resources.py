@@ -171,8 +171,8 @@ def _template_resource_source(
     if manifest.get("fmt") == "pdf":
         from ..ingest.pdf_reader import pdf_cache_html_path
 
-        source_hash = manifest.get("source_sha256")
+        source_hash = manifest.get("source_md5")
         if not isinstance(source_hash, str):
-            raise ValueError("PDF manifest 缺少有效的 source_sha256")
+            raise ValueError("PDF manifest 缺少有效的 source_md5")
         return pdf_cache_html_path(store.source_dir, source_hash)
     return source_path
