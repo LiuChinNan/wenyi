@@ -423,6 +423,20 @@ if reason:
 
 ---
 
+## 1.10 GlossaryStore 構造無 DB 副作用（2026-08-31，oracle P0-1）
+
+> 來源：oracle 審查 P0-1——`GlossaryStore.__init__` 曾無條件執行
+> `DROP TABLE IF EXISTS translation_memory`，Review 只讀路徑（`review_workflow.py:685-700`）
+> 也構造此 store，導致 Review 可改庫並永久刪表。
+
+- **契約**：`GlossaryStore()` 構造**不得有 DB 寫入副作用**。表結構建立用
+  `CREATE TABLE IF NOT EXISTS`；遺留表清理走**顯式一次性遷移**（如 `migrate` 命令或
+  手動 SQL），不得藏在 `__init__`。
+- **理由**：Review 路徑是只讀語義；構造函式是熱路徑（每次 CLI 命令都 new 一個 store），
+  藏 DROP 在構造裡 = 隱式改庫。
+- **實證**：`state/全人類が.../glossary.db` 中 `translation_memory` 表已無引用，
+  舊 `__init__` 的 DROP 是 legacy 清理殘留。
+
 ## 2. 呼叫點與失敗語義
 
 | 呼叫點 | 傳參 | 失敗處理 | 理由 |

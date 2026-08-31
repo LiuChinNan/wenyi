@@ -133,9 +133,12 @@ class PolishService:
 | polisher.rewrite 拋錯 | 記 `polish_finished` failed + `save_usage` + `flush_usage`，再 raise（譯文已落盤，不丟） |
 
 ### 8.5 Tests Required
-- `tests/test_run_polish.py`：核心行為測試仍走 `Orchestrator.run_polish`（legacy 複製體，
-  行為等價）；**缺口**——新 `PolishService.run` 僅由 CLI mock 覆蓋（test_run_polish.py:616-712），
-  建議補一個 `PolishService(PipelineRuntime(...)).run(...)` 的 fixture 行為測試。
+- `tests/test_run_polish.py`：
+  - CLI 轉發測試（既有）：mock `PolishService.run`，斷言 CLI 參數透傳正確。
+  - **`TestPolishServiceBehavior`（2026-08-31 新增，oracle P1-5）**：直接驅動
+    `PolishService.run()` 的五類行為測試——(a) 正文寫回 + 拓撲不變、(b) before/after
+    快照建立、(c) LLM 失敗不寫正文 + run 標 failed、(d) `full=True` 全量重潤、
+    (e) 子集潤色只補跑未潤色段。用 `FakeClient` 模擬 LLM。
 
 ### 8.6 Wrong vs Correct
 #### Wrong

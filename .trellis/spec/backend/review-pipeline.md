@@ -65,6 +65,24 @@ def run_review(...) ...        # 保留（translate --steps review 用），內�
 - **Bad**（禁止）：service 反向導回 façade（`ReviewService` 呼叫 `Orchestrator._review_chapter`）——
   已在 2026-08-30 移除，勿復活。
 
+## 5.1 Review Agent Loop 續跑契約（2026-08-31，oracle P0-2）
+
+> 來源：oracle 審查 P0-2——`review_loop.py` 續跑路徑中，已快取 turn 缺
+> `evidence_results` 時，重執行證據後**未回寫本地變數**，下一輪 LLM 收到
+> `null` 證據；未完成 turn（無 `raw_response`）仍追加 `{"content": None}` 給
+> provider。
+
+- **契約**：
+  - 已快取 turn 有 `raw_response` 但無 `evidence_results` → 重執行證據請求，
+    結果**必須回寫** `cached_results`（`review_loop.py:182` 附近），後續
+    `evidence_message` 與 `allowed_refs` 用新結果。
+  - 已快取 turn 無 `raw_response`（in-flight 中斷）→ **不追加** assistant 訊息；
+    該 turn 在下一輪重新發起 LLM 請求。
+  - 已解析 final turn（`parsed.action == "final"`）→ 跳過 LLM 調用，直接
+    `validate_final` 落盤結果（`review_loop.py` 約 216 行起）。
+- **實證**：`tests/test_review_agent.py::TestReviewAgentLoop` 的 `test_run_resumes_parsed_final_turn_without_calls`
+  與 `test_run_resumes_reexecutes_evidence_without_llm_call` 兩條測試釘住上述行為。
+
 ## 6. Tests Required
 
 - `tests/test_orchestrator.py::TestReviewReporting::test_review_saves_unified_result_and_round_diagnostics`：

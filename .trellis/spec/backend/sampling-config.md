@@ -43,9 +43,14 @@ def build_request_kwargs(..., tier_sampling, global_sampling, chat_template_cont
 - **合併序**：顯式 `complete(...)` 參數 > tier `options.sampling` > `llm.sampling`
   > 不傳（吃服務端預設——vLLM 會套 HF generation_config.json）。tier 是逐鍵覆蓋，
   非整 dict 替換。
-- **家族門禁**：擴展鍵僅 openai-compatible 家族合法；deepseek/openai/openrouter/gemini
-  配了任一擴展鍵 → config 載入即中文 ValueError（fail fast，防打真 OpenAI API）。
-  provider 判定須與 factory 歸一化一致（`openai_compatible` 底線 vs `-` 連字號別名）。
+- **家族門禁**：擴展鍵（`top_k`/`min_p`/`repetition_penalty`）僅 openai-compatible 家族
+  合法；deepseek/openai/openrouter/gemini 配了任一擴展鍵 → config 載入即中文
+  ValueError（fail fast，防打真 OpenAI API）。provider 判定須與 factory 歸一化一致
+  （`openai_compatible` 底線 vs `-` 連字號別名）。
+- **chat_template 能力閘（2026-08-31 補充，oracle P1-2）**：`chat_template` 檔案路徑
+  僅 **openai-compatible 家族**（openai-compatible / vllm / ollama / openai）有效；
+  其他 provider 配置了 `chat_template` → 載入時 ValueError（fail fast）。
+  檔案不存在同樣 ValueError。
 - **chat_template 已知限制**：每請求覆蓋未經本機實證（開發機未裝 vllm 包）；
   若伺服器版本過舊不接受 → 備援為啟動參數 `--chat-template <path>`。
   extra_body 中與 `chat_template_kwargs`（reasoning_style=qwen）並存不互踩。
