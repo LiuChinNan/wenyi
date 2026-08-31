@@ -79,6 +79,7 @@ pipeline:
   rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04：标注变更 → 重译该句 + 后 N 句）
   book_understanding: true # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译
   prescan_concurrency: 4 # 预扫逐章梗概的并发线程数（各章独立，1=串行）
+  chapter_analysis_concurrency: 4 # 逐章分析（digest+scope）的 wave 并发数（wave 内并行 LLM，wave 末主线程归并，1=串行）
   annotation_alignment: true # 逐段定位 EPUB 注释链接；关闭时仅译文侧退化为段末标记
   review_concurrency: 4 # 最终审校连续分块的并发数（只读最终译文/术语快照，1=串行）
   review_output_retries: 2 # 单段审校输出畸形时额外重试次数（初次+2=最多 3 次）
@@ -183,6 +184,7 @@ class PipelineConfig(BaseModel):
     # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译 prompt；关掉可省去预扫成本。
     book_understanding: bool = True
     prescan_concurrency: int = 4  # 预扫逐章梗概的并发线程数（各章独立，1=串行）
+    chapter_analysis_concurrency: int = 4  # 逐章分析 wave 并发数（wave 内并行 LLM，wave 末主线程归并，1=串行）
     annotation_alignment: bool = True  # 每个含注释逻辑段定稿后串行定位链接
     # 单个逻辑段内注释数 >1 时，改为逐条并发请求（每请求只定位一条注释），
     # 避免单次响应要求模型同时摆对多条标记而整体回退到段末；此为并发上限。

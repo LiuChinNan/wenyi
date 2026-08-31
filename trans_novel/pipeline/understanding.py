@@ -19,6 +19,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING
 
 from ..agents.analyzer import _STYLE_KEYS
@@ -128,13 +129,16 @@ class UnderstandingService:
         store: RunStore,
         progress: ProgressFn | None = None,
     ) -> None:
-        """逐章 map（循序，无并行）：同一 pass 产出 digest(fast) + scope(cheap)。
+        """逐章 map（wave 并行）：同一 pass 产出 digest(fast) + scope(cheap)。
+
+        wave 内 LLM 调用进线程池（``ThreadPoolExecutor`` + ``as_completed``）；
+        wave 末主线程落盘 + 增量归并（全回馈到 wave 粒度）。
+        ``chapter_analysis_concurrency=1`` 时与循序行为 byte-identical。
 
         digest 落 ``meta["source_digest"]``（既有稳定字段），scope 落
-        ``meta["chapter_analysis"]``（幂等标记）。每章分析输入 = book_brief +
-        累积 merged {character/term}（纯 Python derive，丢「不明」/空值，全回馈）；
-        每章完 cheap 累积并入 character.json/term.json 暂存（零 LLM），原子写。
-        缺 chapter_analysis 的章循序补跑。
+        ``meta["chapter_analysis"]``（幂等标记）。每 wave 起点的
+        ``known_context`` 快照供 wave 内各章共用；wave 末 ``_incremental_reconcile``
+        更新 bible，下一 wave 的 ``known_context`` 读到上一 wave 归并结果。
         """
         # 元文本章（<1000 字）不分析、不落 chapter_analysis（design.md 3.2）。
         # 保底：若全书章皆元文本（如测试夹具短章），全跳过会丢失全部证据，
@@ -173,35 +177,61 @@ class UnderstandingService:
         )
         if progress:
             progress(0, len(todo), "预扫章节证据")
-        for n_done, (ci, src, need_digest) in enumerate(todo, 1):
-            # 全回馈：当前累积 merged {character/term}（纯 Python derive，零 LLM）。
+
+        workers = max(1, self._runtime.config.pipeline.chapter_analysis_concurrency)
+        # wave 切分：每 wave 最多 workers 个章；wave 内 LLM 调用进线程池，
+        # wave 末主线程落盘 + 增量归并（全回馈到 wave 粒度）。
+        for wave_start in range(0, len(todo), workers):
+            wave = todo[wave_start : wave_start + workers]
+            # wave 起点的 known_context 快照（全回馈：wave 内各章用同一快照）。
             known_context = self._render_accumulated(store)
-            digest = self._runtime.synopsizer.digest_chapter(src) if need_digest else ""
-            scope = self._runtime.analyzer.analyze_chapter(
-                src, book_brief, known_context=known_context
-            )
-            if digest:
-                loaded[ci].meta["source_digest"] = digest
-            loaded[ci].meta["chapter_analysis"] = {
-                "characters": scope.get("characters", []),
-                "terms": scope.get("terms", []),
-                "style_note": scope.get("style_note", ""),
-                **{k: scope.get(k, "") for k in _STYLE_KEYS},
-            }
-            store.save_chapter(loaded[ci])
-            # cheap 累积并入暂存（零 LLM），原子写。
-            store.save_character_evidence(ci, scope.get("characters", []))
-            store.save_term_evidence(ci, scope.get("terms", []))
-            # 逐章后增量归并新 source / 证据变化 source 回 bible（digest 门控，零全量重 merge）。
+
+            # wave 内：LLM 调用进线程池（digest(fast) + analyze(cheap) 并行）。
+            results: dict[int, tuple[str, dict]] = {}
+            with ThreadPoolExecutor(max_workers=workers) as ex:
+                futs = {}
+                for ci, src, need_digest in wave:
+                    def _run(ci=ci, src=src, need_digest=need_digest):
+                        digest = self._runtime.synopsizer.digest_chapter(src) if need_digest else ""
+                        scope = self._runtime.analyzer.analyze_chapter(
+                            src, book_brief, known_context=known_context
+                        )
+                        return digest, scope
+
+                    futs[ex.submit(_run)] = ci
+                for fut in as_completed(futs):
+                    results[futs[fut]] = fut.result()
+
+            # wave 末（主线程）：落盘 + 暂存。按章序遍历（与线程完成顺序无关，
+            # 产物/事件序确定）。
+            saved_scopes: list[tuple[int, dict]] = []
+            for ci, _, _ in wave:
+                digest, scope = results[ci]
+                if digest:
+                    loaded[ci].meta["source_digest"] = digest
+                loaded[ci].meta["chapter_analysis"] = {
+                    "characters": scope.get("characters", []),
+                    "terms": scope.get("terms", []),
+                    "style_note": scope.get("style_note", ""),
+                    **{k: scope.get(k, "") for k in _STYLE_KEYS},
+                }
+                store.save_chapter(loaded[ci])
+                store.save_character_evidence(ci, scope.get("characters", []))
+                store.save_term_evidence(ci, scope.get("terms", []))
+                saved_scopes.append((ci, scope))
+            # 增量归并（digest 门控，零全量重 merge）；saved 事件在归并后记录，
+            # 与旧循序实现的事件序一致（concurrency=1 byte-identical）。
             self._incremental_reconcile(store, book_brief)
-            store.log_event(
-                "book_understanding_chapter_analysis_saved",
-                chapter=ci,
-                characters=len(scope.get("characters", [])),
-                terms=len(scope.get("terms", [])),
-            )
+            for ci, scope in saved_scopes:
+                store.log_event(
+                    "book_understanding_chapter_analysis_saved",
+                    chapter=ci,
+                    characters=len(scope.get("characters", [])),
+                    terms=len(scope.get("terms", [])),
+                )
             if progress:
-                progress(n_done, len(todo), "预扫章节证据")
+                done = min(wave_start + workers, len(todo))
+                progress(done, len(todo), "预扫章节证据")
 
     def _migrate_staging_if_needed(
         self,

@@ -20,7 +20,7 @@ from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
 from trans_novel.agents.analyzer import Analyzer, drop_unknown
 from trans_novel.config import Config
-from trans_novel.ingest.models import Chapter
+from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
@@ -366,6 +366,128 @@ class TestEndToEnd(unittest.TestCase):
             if "文学翻译" in c["messages"][0]["content"]:
                 return c["messages"][-1]["content"]
         return ""
+
+
+class TestChapterAnalysisWaveConcurrency(unittest.TestCase):
+    """wave 并行：chapter_analysis_concurrency>1 时，wave 内 LLM 并发 + wave 末归并 + 下一 wave known_context 推进。"""
+
+    def test_wave_reconcile_propagates_feedback(self):
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            cfg = _config(state_dir)
+            cfg.pipeline.chapter_analysis_concurrency = 2
+            store = RunStore(state_dir)
+            store.save_analysis({"characters": [], "terms": []})
+            chapters = [{"index": 0}, {"index": 1}, {"index": 2}, {"index": 3}]
+            # 源文须 >= 1000 字，避免 _is_meta_chapter 跳过
+            src = "綾小路は教室で本を読み、窓の外には雨が降っていた。" * 45
+
+            def _ch(ci):
+                return Chapter(
+                    index=ci,
+                    title="",
+                    segments=[Segment(index=0, source=src)],
+                    meta={},
+                )
+
+            loaded = {ci: _ch(ci) for ci in (0, 1, 2, 3)}
+            client = FakeClient(handler=routing_handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            svc._map_chapter_evidence(loaded, chapters, store)
+
+            # 全部 4 章都落 chapter_analysis + source_digest
+            for ci in (0, 1, 2, 3):
+                self.assertIn("chapter_analysis", loaded[ci].meta)
+                self.assertTrue(loaded[ci].meta.get("source_digest"))
+            # 暂存 4 章
+            self.assertEqual(set(store.load_character_evidence()), {"0", "1", "2", "3"})
+
+            # wave 边界：wave-1（ch 0,1）known_context 为「（无）」；
+            # wave-2（ch 2,3）known_context 含 wave-1 归并的「綾小路」。
+            # 精确抽取 known_context 区块（「已累积…」与「本章原文…」标记之间），
+            # 避免 book_brief 等其他栏位的「（无）」干扰。
+            chapter_calls = [
+                c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(chapter_calls), 4)
+            blocks = [self._known_context_block(c["messages"][-1]["content"]) for c in chapter_calls]
+            empty_ctx = [b for b in blocks if "（无）" in b]
+            fed_ctx = [b for b in blocks if "綾小路" in b]
+            self.assertEqual(len(empty_ctx), 2)  # wave-1（ch 0,1）
+            self.assertEqual(len(fed_ctx), 2)  # wave-2（ch 2,3）
+
+    def test_concurrency_one_sequential_feedback(self):
+        """concurrency=1：逐章回饋（每章讀到全部前序章歸併結果），等價舊循序語義。
+
+        wave=1 時章 0 空回饋、章 1..3 皆含前章歸併的「綾小路」——與 wave>1
+        （wave 內各章共用同一快照）可區分。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            cfg = _config(state_dir)
+            cfg.pipeline.chapter_analysis_concurrency = 1
+            store = RunStore(state_dir)
+            store.save_analysis({"characters": [], "terms": []})
+            chapters = [{"index": 0}, {"index": 1}, {"index": 2}, {"index": 3}]
+            # 源文须 >= 1000 字，避免 _is_meta_chapter 跳过
+            src = "綾小路は教室で本を読み、窓の外には雨が降っていた。" * 45
+
+            def _ch(ci):
+                return Chapter(
+                    index=ci,
+                    title="",
+                    segments=[Segment(index=0, source=src)],
+                    meta={},
+                )
+
+            loaded = {ci: _ch(ci) for ci in (0, 1, 2, 3)}
+            client = FakeClient(handler=routing_handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            svc._map_chapter_evidence(loaded, chapters, store)
+
+            # R4 byte-identical：每章 meta 含 chapter_analysis + source_digest
+            for ci in (0, 1, 2, 3):
+                self.assertIn("chapter_analysis", loaded[ci].meta)
+                self.assertTrue(loaded[ci].meta.get("source_digest"))
+
+            # 暂存 4 章 character evidence
+            self.assertEqual(set(store.load_character_evidence()), {"0", "1", "2", "3"})
+
+            # 事件章序：book_understanding_chapter_analysis_saved 的 chapter 依序 [0,1,2,3]
+            events_path = store.event_log_path
+            if os.path.isfile(events_path):
+                saved_events = []
+                with open(events_path, encoding="utf-8") as f:
+                    for line in f:
+                        line = line.strip()
+                        if not line:
+                            continue
+                        row = json.loads(line)
+                        if row.get("event") == "book_understanding_chapter_analysis_saved":
+                            saved_events.append(row.get("chapter"))
+                self.assertEqual(saved_events, [0, 1, 2, 3])
+
+            # prompt 回饋断言（保留）
+            chapter_calls = [
+                c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]
+            ]
+            self.assertEqual(len(chapter_calls), 4)
+            blocks = [self._known_context_block(c["messages"][-1]["content"]) for c in chapter_calls]
+            self.assertEqual(sum(1 for b in blocks if "（无）" in b), 1)  # 仅章 0
+            self.assertEqual(sum(1 for b in blocks if "綾小路" in b), 3)  # 章 1..3
+
+    @staticmethod
+    def _known_context_block(user: str) -> str:
+        """抽取 known_context 区块：介於「已累积…知识」与「本章原文」标记之间。"""
+        start_marker = "【已累积的角色/术语知识"
+        end_marker = "【本章原文"
+        start = user.find(start_marker)
+        end = user.find(end_marker)
+        if start < 0 or end < 0 or end < start:
+            return ""
+        return user[start:end]
 
 
 if __name__ == "__main__":
