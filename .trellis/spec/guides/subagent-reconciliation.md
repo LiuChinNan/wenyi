@@ -17,6 +17,7 @@
 **反向案例（同 session）**：
 
 - `trellis-implement` 第二次回傳空結果，這次驗證工作樹**確實零改動**——子代理真的什麼都沒做。
+- **2026-08-31 案例（fix-1/fix-2，`@fixer`）**：兩個 fixer 在 Job Board 標記 `completed, reconciled`（**非空狀態**），但目標檔案（`config.yaml` / `docs/configuration.md` / `docs/usage.md` 等）**零改動**——grep 證實 `chapter_analysis_concurrency` 與 v0.4 命令名（prepare-nlp/glossary/canonical）皆不在盤面。orchestrator 依決策表「非空 | 零改動 → 結果字串不可信，以工作樹為準」，直接 inline 補齊全部編輯並 grep 驗證落盤。
 
 ⇒ **空結果是歧義的**：可能「改了但沒回報」，也可能「真的沒改」。**唯一可靠的對帳方式 = 檢查實際工作樹**，不能靠結果字串猜。
 
