@@ -45,7 +45,7 @@ trans_novel/
 | `agents/` | 各类翻译/审校 Agent | `base.py`（`Agent` 基类），`translator.py`，`reviewer.py` |
 | `glossary/` | 术语抽取/存储 | `store.py`（`GlossaryStore`，SQLite） |
 | `nlp/` | NLP 标注（HanLP MTL 模型）+ **v12 corrections.json / refine** | `runner.py`（`HanLPRunner`，`_PIPE_CACHE`），`errors.py`；v12：`ledger.py`（corrections SSOT：load/upsert/refined/projection）、`refine.py`（`PosNerRefiner` + `apply_fixes` + `apply_pos_ner_overlay` 纯函数） |
-| `pipeline/` | 全流程编排与状态 | `orchestrator.py`（~3072 行），`runstore.py`（`RunStore`） |
+| `pipeline/` | 全流程编排与状态 | `orchestrator.py`（~501 行，薄协调器），`runstore.py`（`RunStore`）；领域服务：`preparation.py`（NLP 标注/词汇证据）、`translation.py`（`TranslationService` + `nlp_digest_map`）、`review_workflow.py`（`ReviewService`）、`understanding.py`（`UnderstandingService`）、`annotations.py`（`AnnotationService`）、`finalization.py`（`AssemblyService`/`ReportService`）、`runtime.py`（`PipelineRuntime`） |
 | `assemble/` | 成稿输出 | `writer.py`（EPUB/HTML/PDF 导出） |
 | `postprocess/` | 确定性标点规范化 | `punct.py` |
 
