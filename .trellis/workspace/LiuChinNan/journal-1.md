@@ -755,3 +755,26 @@ config.yaml 加 chapter_analysis_concurrency；docs en/zh 補 v0.4 NLP/術語庫
 ### Status
 
 [OK] **Completed**
+
+
+## Session 35: Analyzer 分析狀態化 + understand 命令 + MD5 遷移 + P0-P2 修復
+
+**Date**: 2026-09-01
+**Task**: Analyzer 分析狀態化 + understand 命令 + MD5 遷移 + P0-P2 修復
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+08-31-analyzer-state-recovery：逐章分析結果狀態機 + 有界恢復 + 單一 MD5 action_fingerprint（含 LLM profile）+ understand 命令 + 全倉 SHA-256→MD5 遷移 + Oracle 接受項 P0-P2 修復；全量測試 1374 通過 + ruff 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4c85d66` | (see git log) |
+| `71f2392` | (see git log) |
+| `8f72ff1` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 34
-- **Last Active**: 2026-08-31
+- **Total Sessions**: 35
+- **Last Active**: 2026-09-01
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~757 | Active |
+| `journal-1.md` | ~780 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 35 | 2026-09-01 | Analyzer 分析狀態化 + understand 命令 + MD5 遷移 + P0-P2 修復 | `4c85d66`, `71f2392`, `8f72ff1` | `my-v0.5.1` |
 | 34 | 2026-08-31 | config chapter_analysis_concurrency + v0.4 新命令文檔 + spec 同步 | `7082edf`, `042046d` | `my-v0.5.1` |
 | 33 | 2026-08-31 | prepare 逐章分析 wave 並行 + 全命令並行審查 | `986d70b`, `9dc27f3` | `my-v0.5.1` |
 | 32 | 2026-08-31 | P2/P3 修復 + orchestrator 薄協調器瘦身 | `6c7aa17`, `c6f0911` | `my-v0.5.1` |
