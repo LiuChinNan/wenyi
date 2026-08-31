@@ -489,6 +489,21 @@ def _translate_impl_or_raise(
                 "--chapter 只翻译并保存指定章节，不能同时使用收尾选项：" + "、".join(ignored)
             )
 
+    # SRT 字幕走独立翻译路径，不经过 Orchestrator
+    if input_path.lower().endswith(".srt"):
+        from .srt.translate import translate_srt
+
+        if fmt != "epub":
+            raise ValueError(
+                f"字幕翻译不支持 --format {fmt}：SRT 输出与原字幕同为 .srt，请去掉 --format"
+            )
+        result = translate_srt(input_path, config, out=out)
+        console.print(
+            f"[green]字幕翻译完成：{result['translated']} 条字幕[/]"
+        )
+        _print_usage(result.get("usage") or {})
+        return
+
     orch = Orchestrator(config)
 
     with Progress(

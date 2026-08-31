@@ -124,7 +124,7 @@ $ja_pragmatic
 """)
 
 TRANSLATOR_USER = Template("""\
-【角色信息 / 风格指南】
+【角色圣经（rich）】
 $style
 
 【全书概览】
@@ -304,7 +304,7 @@ complete 必须是对象最后一个字段。不要输出解释、思考过程�
 """)
 
 REVIEW_FIXER_USER = Template("""\
-【角色信息 / 风格指南】
+【角色圣经（rich）】
 $style
 
 【全书概览】
@@ -351,7 +351,7 @@ $ja_pragmatic
 """)
 
 POLISHER_USER = Template("""\
-【角色信息 / 风格指南】
+【角色圣经（rich）】
 $style
 
 【专有名词对照表】
@@ -389,7 +389,7 @@ $ja_pragmatic
 """)
 
 POLISHER_EXPAND_USER = Template("""\
-【角色信息 / 风格指南】
+【角色圣经（rich）】
 $style
 
 【专有名词对照表】
@@ -417,7 +417,7 @@ $ja_pragmatic
 """)
 
 POLISHER_DRILL_USER = Template("""\
-【角色信息 / 风格指南】
+【角色圣经（rich）】
 $style
 
 【专有名词对照表】

@@ -9,7 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from ..glossary.store import GlossaryStore
-from ..pipeline.runstore import STATUS_DONE, RunStore
+from ..storage import STATUS_DONE, RunStore
 from . import prompts
 from .base import Agent
 
