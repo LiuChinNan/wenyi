@@ -328,7 +328,7 @@ class Config(BaseModel):
         llm_raw = raw.get("llm", {})
         tiers = {}
         for name, t in (llm_raw.get("tiers", {}) or {}).items():
-            options = t.get("options") or {}
+            options = dict(t.get("options") or {})
             tier_sampling = options.pop("sampling", None)
             tier = dict(t)
             tier["options"] = options

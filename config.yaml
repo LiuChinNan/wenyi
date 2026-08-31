@@ -3,7 +3,8 @@ language:
   target: zh_TW
 llm:
   provider: openai-compatible
-  base_url: http://localhost:18001/v1
+  #base_url: http://localhost:18001/v1
+  base_url: http://192.168.50.127:4000/v1
   api_key_env: API_KEY
   # deepseek | openai | openrouter | qwen | none
   reasoning_style: qwen
@@ -12,7 +13,8 @@ llm:
   # 本機未驗證此 vLLM 是否接受每請求 chat_template；服務端拒絕時改用 --chat-template。
   tiers:
     strong:
-      model: Qwen3.5-27B
+      #model: Qwen3.5-27B
+      model: local-qwen
       options:
         thinking: true
         # 长文必须 medium：high 会让本地 qwen3 推理模型把整个 token 预算烧在
@@ -25,7 +27,8 @@ llm:
     # 偏離模型卡基準 1.0。首跑 0.3 時 12/15 章 EmptyContentError（thinking 燒盡
     # 預算不吐答案，events len=0 reasoning>0 fr=stop），上調 0.5 遠離退化區。
     cheap:
-      model: Qwen3.5-27B
+      #model: Qwen3.5-27B
+      model: local-qwen
       options:
         thinking: true
         # 首跑 medium 時 EmptyContentError 燒盡率 60-80%（thinking 8k-48k tok 不吐答案，
@@ -35,7 +38,8 @@ llm:
     # 机械任务（digest 摘要、回译、review-fix、glossary-refine）不需要推理；
     # 开启 thinking 会把 completion 预算烧光，导致 digest 被截断（content=0）。关掉即可。
     fast:
-      model: Qwen3.5-27B
+      #model: Qwen3.5-27B
+      model: local-qwen
       options:
         thinking: false
         # G3/G4 机械：Qwen3.5 Instruct Mode（低溫 0.3）
@@ -47,9 +51,9 @@ pipeline:
   consistency_qa: true
   rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04）
   book_understanding: true
-  prescan_concurrency: 1
+  prescan_concurrency: 2
   annotation_alignment: true
-  review_concurrency: 1
+  review_concurrency: 2
   review_output_retries: 2
   review_agent_loop: true
   review_agent_tier: cheap
