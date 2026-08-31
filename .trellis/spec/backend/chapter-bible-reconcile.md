@@ -263,3 +263,73 @@ self._preparation.understanding_fn = lambda store, p=None: self._build_understan
 # 預設即 UnderstandingService.build；orchestrator 不再注入
 self._preparation.understanding_fn = UnderstandingService(runtime).build
 ```
+
+## 10. wave 並行（2026-08-31 `08-31-chapter-analysis-wave-concurrency`）
+
+### 10.1 Scope / Trigger
+- Trigger：`prepare` 逐章分析（`understanding.py` `_map_chapter_evidence`）由循序改為
+  wave 並行；`chapter_analysis_concurrency`（PipelineConfig，預設 4，用戶設 2）控制 wave 大小。
+- 屬跨層並行契約（`config.py` 新欄位 + `understanding.py` wave 重構）。
+
+### 10.2 契約
+- **wave 切分**：`todo` 按 `chapter_analysis_concurrency` 切 wave（每 wave 最多 N 章）。
+- **wave 內**：`ThreadPoolExecutor` 提交 `digest_chapter`(fast) + `analyze_chapter`(cheap)；
+  `as_completed` 主線程收結果。LLM 進線程，落盤留主線程（prescan 模式，`preparation.py:373`）。
+- **全回饋（wave 粒度）**：wave 起點 `known_context = _render_accumulated(store)` 快照供 wave 內
+  各章共用；wave 末主線程 `_incremental_reconcile(store, book_brief)` 更新 bible，下一 wave
+  的 `known_context` 讀到上一 wave 歸併結果。
+- **落盤確定性**：wave 末按 **wave 章序**（非 `as_completed` 完成序）遍歷 `results[ci]`，
+  使 **state 落盤 + `book_understanding_chapter_analysis_saved` 事件**按章序（確定）。
+- **LLM telemetry 例外**：`LLMClient._emit_event` 由 worker 線程呼叫，`events.jsonl` 中 LLM
+  telemetry（`llm_retry`/`llm_truncated` 等）保留**真實完成序**，不重排（重排會丟失真實時序且無收益）。
+- **事件序（byte-identical）**：`book_understanding_chapter_analysis_saved` 事件在
+  `_incremental_reconcile` **之後**記錄，與舊循序實作的事件序一致；`chapter_analysis_concurrency=1`
+  時整條管線行為與舊循序 byte-identical（R4）。
+- **線程安全**：LLM client 有 `threading.Lock()` 保護（`llm/base.py:26`、`llm/usage.py:155`）；
+  閉包以 default-arg 綁定 `ci/src/need_digest`，`known_context`/`book_brief` 在 wave 生命週期內唯讀。
+
+### 10.3 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| `chapter_analysis_concurrency=1` | 每 wave 1 章，與舊循序 byte-identical（產物 + 事件序） |
+| `chapter_analysis_concurrency>1` | wave 內 LLM 並行，wave 末主線程落盤 + 歸併 |
+| 重跑證據不變 | digest 命中 → 零 LLM（既有 `test_stable_rerun_byte_identical_no_merge`） |
+| Agent LLM 呼叫失敗 | `Agent._ask_json` 回預設值（`analyze_chapter`/`digest_chapter` 回 `{}`/`""`），不中斷管線 |
+| reconcile / state 未處理失敗 | **propagate**（state integrity 失敗不靜默吞、不新增 fallback 掩蓋） |
+
+### 10.4 Tests Required
+- `tests/test_evidence_merge.py::TestChapterAnalysisWaveConcurrency`：
+  - `test_wave_reconcile_propagates_feedback`（concurrency=2，4 章 → 2 wave；wave-1 `known_context`
+    為「（無）」、wave-2 含 wave-1 歸併的「綾小路」；精確抽取 `known_context` 區塊避開
+    `book_brief`「（無）」干擾）。
+  - `test_concurrency_one_sequential_feedback`（concurrency=1，逐章循序全回饋：章 0 空回饋、
+    章 1..N 各含前章歸併結果，與 wave>1 的 2+2 分佈可區分）。
+
+### 10.5 Wrong vs Correct
+#### Wrong
+```python
+# 按 as_completed 完成序落盤/記事件 → 跨 run 產物寫入序不確定
+for fut in as_completed(futs):
+    ci = futs[fut]
+    store.save_chapter(loaded[ci])  # 完成序 = 非確定
+```
+#### Correct
+```python
+# wave 末按章序遍歷 + 事件在歸併後記錄（確定性 + byte-identical）
+for ci, _, _ in wave:
+    store.save_chapter(loaded[ci])
+self._incremental_reconcile(store, book_brief)
+for ci, scope in saved_scopes:
+    store.log_event("book_understanding_chapter_analysis_saved", ...)
+```
+
+### 10.6 全命令並行現狀（審查結論，詳見 `research/concurrency-review.md`）
+| 命令 | 並行狀態 | 位置 |
+|---|---|---|
+| prepare-digest | 並行（`prescan_concurrency`） | `preparation.py:373` |
+| prepare-chapter_analysis | **本任務 wave 並行** | `understanding.py` `_map_chapter_evidence` |
+| translate | 循序（rolling context 前向依賴） | `translation.py:162` |
+| polish | 循序（章內子批） | `polish.py:32` |
+| review | 並行（塊級 `review_concurrency`） | `review_workflow.py:424/666/1770` |
+| annotation_aligner | 並行（`annotation_alignment_concurrency`） | `annotation_aligner.py:366` |
+- translate/polish 並行化僅審查記錄，留後續獨立任務；建議抽共用 wave helper 供三命令複用。

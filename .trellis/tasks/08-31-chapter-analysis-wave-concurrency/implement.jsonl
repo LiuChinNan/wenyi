@@ -1,0 +1,7 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend spec index：pre-dev checklist + quality check"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "編排器架構：pipeline 服務分層與依賴方向"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "逐章證據/聖經歸併契約（wave 重構直接相關）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 失敗回退契約（LLM 進線程時的錯誤處理）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護：不因長度丟棄"}
+{"file": ".trellis/tasks/08-31-chapter-analysis-wave-concurrency/research/concurrency-review.md", "reason": "全命令並行審查（本任務產出）"}
