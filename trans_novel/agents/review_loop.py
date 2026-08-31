@@ -150,6 +150,7 @@ class _ActionLoop:
                     dict(turn) for turn in existing.get("turns", []) if isinstance(turn, dict)
                 ]
         trace["turns"] = resume_turns
+        skip_llm_call = False
         evidence_rounds = 0
         seen_request_ids: set[str] = set()
         seen_requests: set[tuple[str, str]] = set()
@@ -170,7 +171,21 @@ class _ActionLoop:
             for cached in resume_turns:
                 cached_results = cached.get("evidence_results")
                 cached_raw = cached.get("raw_response")
-                if not isinstance(cached_results, list) or not isinstance(cached_raw, str):
+                if isinstance(cached_results, list) and isinstance(cached_raw, str):
+                    pass  # 已有证据结果，重放
+                else:
+                    # 无证据结果：重新执行证据请求（in-flight 续跑）
+                    cached_parsed = cached.get("parsed")
+                    if isinstance(cached_parsed, dict) and cached_parsed.get("action") == "request_evidence":
+                        requests = cached_parsed.get("requests", [])
+                        if isinstance(requests, list) and requests:
+                            results = [self.evidence.execute(req) for req in requests if isinstance(req, dict)]
+                            cached["evidence_results"] = results
+                            trace["turns"][list(resume_turns).index(cached)] = cached
+                            cached_results = results
+                if not isinstance(cached_raw, str) or not isinstance(cached_results, list):
+                    # 未拿到响应的 turn（LLM 调用中断）无可重放消息：
+                    # 不追加 assistant(None)/证据(None)，原地重入即可。
                     continue
                 messages.append({"role": "assistant", "content": cached_raw})
                 evidence_message = "【证据工具返回 JSON】\n" + json.dumps(
@@ -199,20 +214,53 @@ class _ActionLoop:
                             )
             # 从第一个未完成 turn 续跑：最后一个缓存 turn 若无证据结果
             # （in-flight 请求、取证执行中或 final 已解析未落盘）原地重入。
+            skip_llm_call = False
             start_turn = len(resume_turns)
             if "evidence_results" in resume_turns[-1]:
                 start_turn += 1
+            elif resume_turns[-1].get("status") == "requesting" and "raw_response" not in resume_turns[-1]:
+                start_turn = len(resume_turns) - 1
+            # 已解析的 final turn：跳过 LLM 调用，直接落盘结果
+            elif resume_turns[-1].get("status") == "responded" and isinstance(resume_turns[-1].get("parsed"), dict):
+                parsed = resume_turns[-1]["parsed"]
+                if parsed.get("action") == "final":
+                    # final 已解析，不再调用 LLM
+                    start_turn = max_rounds + 1
+                    skip_llm_call = True
         self.debug.write_json(relative, trace)
+
+        # 已解析 final turn 直接落盘结果，跳过 LLM 调用
+        if skip_llm_call and resume_turns:
+            cached_final = resume_turns[-1].get("parsed")
+            if isinstance(cached_final, dict) and cached_final.get("action") == "final":
+                result = validate_final(cached_final, allowed_refs)
+                trace["status"] = "finished"
+                trace["result"] = result
+                self.debug.write_json(relative, trace)
+                self.debug.log_event(
+                    "review_agent_finished",
+                    agent_id=agent_id,
+                    stage=stage,
+                    turns=len(resume_turns),
+                    evidence_rounds=evidence_rounds,
+                )
+                return result, ""
 
         try:
             for turn_number in range(start_turn, max(start_turn, max_rounds + 1) + 1):
+                if skip_llm_call:
+                    break
                 sent_messages = [dict(message) for message in messages]
                 turn: dict[str, Any] = {
                     "turn": turn_number,
                     "messages": sent_messages,
                     "status": "requesting",
                 }
-                trace["turns"].append(turn)
+                # 原地重入：若 start_turn 指向最后一个缓存 turn（requesting 无数据），替换而非追加
+                if turn_number == len(resume_turns) - 1 and turn_number < len(trace["turns"]):
+                    trace["turns"][turn_number] = turn
+                else:
+                    trace["turns"].append(turn)
                 self.debug.write_json(relative, trace)
                 try:
                     raw = self.client.complete(
