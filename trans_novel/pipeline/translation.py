@@ -73,6 +73,50 @@ class TranslationService:
         # nlp_digest 戳记函数（T04 REDESIGN）：由编排器在锁内注入；
         # None = 不做戳记校验（既有行为）。
         self.digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None
+        # NLP dict state 解析函数：由编排器注入（PreparationService.resolve_ner_dict_state）
+        self.dict_state_fn: Callable[[RunStore], tuple] | None = None
+
+    def nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
+        """计算一章的 per-segment 翻译输入戳记（segment.index → nlp_digest）。"""
+        from ..nlp import analyzer_id_for, apply_pos_overlay, load_corrections, nlp_digest_for
+
+        if self.dict_state_fn is None:
+            return None
+        _, _, _, dict_identity, _ = self.dict_state_fn(store)
+        aid = analyzer_id_for(
+            self._runtime.config.source_lang, self._runtime.config.nlp, dict_identity=dict_identity
+        )
+        if aid is None:
+            return None
+        if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
+            return None
+        sidecar = store.load_nlp_chapter(chapter.index)
+        if not isinstance(sidecar, dict):
+            return None
+        text_segs = chapter.text_segments
+        corrections = load_corrections(store.nlp_corrections_path)
+        overlay = apply_pos_overlay(
+            sidecar,
+            corrections,
+            threshold=self._runtime.config.nlp.confidence_upper,
+            text_segment_indices=[s.index for s in text_segs],
+        )
+        rows_by_index = {seg.get("index"): seg for seg in (overlay.get("segments") or [])}
+        rows = [
+            {
+                "tok": (rows_by_index.get(s.index) or {}).get("tok") or [],
+                "pos": (rows_by_index.get(s.index) or {}).get("pos") or [],
+                "ner": (rows_by_index.get(s.index) or {}).get("ner") or [],
+            }
+            for s in text_segs
+        ]
+        n = max(0, int(self._runtime.config.pipeline.rolling_context_segments))
+        digest_map: dict[int, str] = {}
+        for pos, seg in enumerate(text_segs):
+            digest = nlp_digest_for(aid, rows, pos, n)
+            if digest is not None:
+                digest_map[seg.index] = digest
+        return digest_map
 
     def run(
         self,

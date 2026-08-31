@@ -511,7 +511,7 @@ class TestEndToEnd(unittest.TestCase):
             ledger.write_corrections(legacy_path, corrections)
 
             # 注入端零改動：_resolve_ner_dict_state 直接見到遷移後 dict_tags
-            dict_tags, _tok, _pos, dict_identity, _ = orch._resolve_ner_dict_state(store)
+            dict_tags, _tok, _pos, dict_identity, _ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(dict_tags[("前1", "前2", "秀一くん")], ("O", "O", "S-PERSON"))
             self.assertTrue(dict_identity, "dict identity 非空（失效鏈起點可計算）")
 

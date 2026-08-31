@@ -18,7 +18,8 @@ from trans_novel.glossary.store import GlossaryStore
 from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.llm.usage import UsageSample
-from trans_novel.pipeline.orchestrator import Orchestrator, _normalize_lang
+from trans_novel.pipeline.orchestrator import Orchestrator
+from trans_novel.pipeline.preparation import PreparationService
 from trans_novel.pipeline.runstore import STATUS_DONE, STATUS_PENDING, RunStore
 from trans_novel.pipeline.understanding import UnderstandingService
 
@@ -2046,10 +2047,10 @@ class TestStyleAnalysis(unittest.TestCase):
         """labeled=True 多点采样带三个标注；labeled=False 为纯源文单段。"""
         with tempfile.TemporaryDirectory() as d:
             doc = self._long_doc(d)
-            labeled = Orchestrator._sample_text(doc)
+            labeled = PreparationService.sample_text(doc)
             for tag in ("【开头样章】", "【中部样章】", "【结尾样章】"):
                 self.assertIn(tag, labeled)
-            plain = Orchestrator._sample_text(doc, labeled=False)
+            plain = PreparationService.sample_text(doc, labeled=False)
             self.assertNotIn("样章】", plain)
             self.assertIn("章0の段落0です", plain)
 
@@ -2062,7 +2063,7 @@ class TestStyleAnalysis(unittest.TestCase):
             with open(txt, "w", encoding="utf-8") as f:
                 f.write("# 唯一章\n\n" + "长段落。" + "あ" * 300)
             doc = load_document(txt, "ja", "zh")
-            sample = Orchestrator._sample_text(doc)
+            sample = PreparationService.sample_text(doc)
             self.assertEqual(sample.count("【开头样章】"), 1)
             self.assertNotIn("【中部样章】", sample)
             self.assertNotIn("【结尾样章】", sample)
@@ -2074,7 +2075,7 @@ class TestStyleAnalysis(unittest.TestCase):
             # 给首章首段注入内联标注，其余保持 None
             first_seg = doc.chapters[0].text_segments[0]
             first_seg.source_annotated = '<X-NER type="PERSON">章0の段落0</X-NER>です。' + "あ" * 60
-            sample = Orchestrator._sample_text(doc)
+            sample = PreparationService.sample_text(doc)
             self.assertIn('<X-NER type="PERSON">章0の段落0</X-NER>', sample)
             # 未修正段仍是原始 source（无标签）
             self.assertIn("章0の段落1です", sample)
@@ -2087,7 +2088,7 @@ class TestStyleAnalysis(unittest.TestCase):
             first_seg = doc.chapters[0].text_segments[0]
             # 注入内联标注，验证 labeled=False 不泄漏。
             first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
-            plain = Orchestrator._sample_text(doc, labeled=False)
+            plain = PreparationService.sample_text(doc, labeled=False)
             self.assertNotIn("<X-NER", plain)
             self.assertNotIn("<PERSON", plain)
             # 输出等于纯 source 拼接（无标签）。
@@ -2100,7 +2101,7 @@ class TestStyleAnalysis(unittest.TestCase):
             doc = self._long_doc(d)
             first_seg = doc.chapters[0].text_segments[0]
             first_seg.source_annotated = '<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>です。' + "あ" * 60
-            sample = Orchestrator._sample_text(doc, labeled=True)
+            sample = PreparationService.sample_text(doc, labeled=True)
             self.assertIn('<X-NER type="PERSON:FEMALE">章0の段落0</X-NER>', sample)
 
     def test_style_brief_new_fields(self):
@@ -2433,13 +2434,14 @@ class TestTierRouting(unittest.TestCase):
 
 class TestLangNormalize(unittest.TestCase):
     def test_normalize_lang(self):
-        self.assertEqual(_normalize_lang("Japanese"), "ja")
-        self.assertEqual(_normalize_lang("日语"), "ja")
-        self.assertEqual(_normalize_lang("RU"), "ru")
-        self.assertEqual(_normalize_lang("russian"), "ru")
-        self.assertEqual(_normalize_lang("fr"), "fr")
-        self.assertEqual(_normalize_lang("unknown"), "")
-        self.assertEqual(_normalize_lang(""), "")
+        from trans_novel.pipeline.language import normalize_lang
+        self.assertEqual(normalize_lang("Japanese"), "ja")
+        self.assertEqual(normalize_lang("日语"), "ja")
+        self.assertEqual(normalize_lang("RU"), "ru")
+        self.assertEqual(normalize_lang("russian"), "ru")
+        self.assertEqual(normalize_lang("fr"), "fr")
+        self.assertEqual(normalize_lang("unknown"), "")
+        self.assertEqual(normalize_lang(""), "")
 
 
 class TestProgressLabels(unittest.TestCase):
@@ -2542,7 +2544,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
                     {"chapter": 0, "segment": 1, "occurrence": 1, "surface": "秀一", "label": "PERSON", "reviewed": False, "extra": ""},
                 ],
             )
-            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            out = orch._preparation.load_lexical_evidence(store, 0, chapter_obj=chapter)
             self.assertIsNotNone(out)
             rev = {e["surface"] for e in out["entities_reviewed"]}
             self.assertEqual(rev, {"羽根田"})
@@ -2556,7 +2558,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
     def test_missing_csv_entities_empty_nouns_flow(self):
         with tempfile.TemporaryDirectory() as d:
             orch, store, chapter = self._build(d, csv_rows=None)
-            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            out = orch._preparation.load_lexical_evidence(store, 0, chapter_obj=chapter)
             self.assertEqual(out["entities_reviewed"], [])
             self.assertEqual(out["entities_noreview"], [])
             # 退化不杀名词：名詞仍流（csv 空 → 全 noreview 通道）
@@ -2573,7 +2575,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
                     {"chapter": 1, "segment": 0, "occurrence": 1, "surface": "美佳", "label": "PERSON", "reviewed": True, "extra": ""},
                 ],
             )
-            out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+            out = orch._preparation.load_lexical_evidence(store, 0, chapter_obj=chapter)
             self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
             self.assertNotIn("美佳", {e["surface"] for e in out["entities_reviewed"]})
 
@@ -2589,7 +2591,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
                 ],
             )
             with self.assertLogs(level="WARNING") as cm:
-                out = orch._load_lexical_evidence(store, 0, chapter_obj=chapter)
+                out = orch._preparation.load_lexical_evidence(store, 0, chapter_obj=chapter)
             self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
             self.assertTrue(any("不存在词XYZ" in m for m in cm.output))
 

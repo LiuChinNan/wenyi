@@ -451,7 +451,7 @@ class TestResolveNerDictState(unittest.TestCase):
         """無 dict 修正 → 空三通道 + 空 identity（不附 dict 段、byte 相同）。"""
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
-            dict_tags, tok_dict, pos_dict_tags, dict_identity, _ = orch._resolve_ner_dict_state(
+            dict_tags, tok_dict, pos_dict_tags, dict_identity, _ = orch._preparation.resolve_ner_dict_state(
                 store
             )
             self.assertEqual(dict_tags, {})
@@ -479,7 +479,7 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            dict_tags, *_ = orch._resolve_ner_dict_state(store)
+            dict_tags, *_ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(dict_tags[("前詞", "秀一くん")], ("O", "S-LOCATION"))
 
     def test_identity_deterministic_and_merges_both_sources(self):
@@ -496,8 +496,8 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            dt1, _, _, id1, _ = orch._resolve_ner_dict_state(store)
-            dt2, _, _, id2, _ = orch._resolve_ner_dict_state(store)
+            dt1, _, _, id1, _ = orch._preparation.resolve_ner_dict_state(store)
+            dt2, _, _, id2, _ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(id1, id2)
             self.assertIn(("tokA",), dt1)
             self.assertIn(("tokB",), dt1)
@@ -514,10 +514,10 @@ class TestResolveNerDictState(unittest.TestCase):
             ]
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump({"ner": entries, "tok": [], "pos": []}, f, ensure_ascii=False)
-            first = orch._resolve_ner_dict_state(store)[3]
+            first = orch._preparation.resolve_ner_dict_state(store)[3]
             with open(manual_path, "w", encoding="utf-8") as f:
                 json.dump({"ner": list(reversed(entries)), "tok": [], "pos": []}, f, ensure_ascii=False)
-            self.assertEqual(first, orch._resolve_ner_dict_state(store)[3])
+            self.assertEqual(first, orch._preparation.resolve_ner_dict_state(store)[3])
 
     def test_tok_and_pos_channels_resolved(self):
         """架構 C 三通道：tok（錯切→切分）+ pos（token→tag）都經 resolve 輸出。"""
@@ -535,7 +535,7 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            _, tok_dict, pos_dict, identity, _ = orch._resolve_ner_dict_state(store)
+            _, tok_dict, pos_dict, identity, _ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(tok_dict[("羽根", "田", "ゼミ")], ["羽根田", "ゼミ"])
             self.assertEqual(pos_dict[("羽根田",)], ("NPR",))
             self.assertTrue(identity, "tok/pos 通道亦併入 dict identity（失效鏈起點）")
@@ -562,7 +562,7 @@ class TestResolveNerDictState(unittest.TestCase):
                     f,
                     ensure_ascii=False,
                 )
-            dict_tags, _, _, _, _ = orch._resolve_ner_dict_state(store)
+            dict_tags, _, _, _, _ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(dict_tags[("新", "條目")], ("O", "S-PERSON"))
             self.assertNotIn(("舊", "條目"), dict_tags)
 
@@ -570,7 +570,7 @@ class TestResolveNerDictState(unittest.TestCase):
         """無 blacklist CSV → dict_identity 不變（byte 相同）、第 5 元素為空 set。"""
         with tempfile.TemporaryDirectory() as d:
             orch, store, _ = self._orch_store(d)
-            dt, _, _, identity, blacklist = orch._resolve_ner_dict_state(store)
+            dt, _, _, identity, blacklist = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(dt, {})
             self.assertEqual(identity, "")
             self.assertEqual(blacklist, set())
@@ -590,7 +590,7 @@ class TestResolveNerDictState(unittest.TestCase):
             csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\n金华,地名\nＯＬ,俚語\n")
-            dt, _, _, identity, blacklist = orch._resolve_ner_dict_state(store)
+            dt, _, _, identity, blacklist = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(blacklist, {"金华", "ＯＬ"})
             self.assertTrue(dt, "dict 修正存在 → dict 段非空")
             self.assertIn(f"|blk:{ledger.ner_blacklist_identity({'金华', 'ＯＬ'})}", identity)
@@ -602,7 +602,7 @@ class TestResolveNerDictState(unittest.TestCase):
             csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\n金华,地名\n")
-            _, _, _, identity, _ = orch._resolve_ner_dict_state(store)
+            _, _, _, identity, _ = orch._preparation.resolve_ner_dict_state(store)
             self.assertEqual(identity, f"blk:{ledger.ner_blacklist_identity({'金华'})}")
 
     def test_blacklist_change_changes_identity(self):
@@ -612,10 +612,10 @@ class TestResolveNerDictState(unittest.TestCase):
             csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\n金华,地名\n")
-            first = orch._resolve_ner_dict_state(store)[3]
+            first = orch._preparation.resolve_ner_dict_state(store)[3]
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\n浙江,地名\n")
-            second = orch._resolve_ner_dict_state(store)[3]
+            second = orch._preparation.resolve_ner_dict_state(store)[3]
             self.assertNotEqual(first, second)
 
     def test_blacklist_deterministic_identity(self):
@@ -625,10 +625,10 @@ class TestResolveNerDictState(unittest.TestCase):
             csv_path = os.path.join(store.run_dir, ledger.NER_BLACKLIST_FILE)
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\n金华,a\nＯＬ,b\n")
-            first = orch._resolve_ner_dict_state(store)[3]
+            first = orch._preparation.resolve_ner_dict_state(store)[3]
             with open(csv_path, "w", encoding="utf-8", newline="") as f:
                 f.write("surface,note\nＯＬ,b\n金华,a\n")
-            second = orch._resolve_ner_dict_state(store)[3]
+            second = orch._preparation.resolve_ner_dict_state(store)[3]
             self.assertEqual(first, second)
 
 

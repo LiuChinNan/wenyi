@@ -682,7 +682,7 @@ class ReviewService:
         )
         return patches, [*skipped, *failures]
 
-    def run_consistency_qa(self, store: RunStore, issues: list, progress) -> list:
+    def run_consistency_qa(self, store: RunStore) -> list:
         """跨章一致性收尾扫描：对 Review 结果做全书一致性校验。
 
         从 Orchestrator 迁移而来（runtime-orchestrator-unify）：一致性检查属于
@@ -700,7 +700,7 @@ class ReviewService:
             return []
 
     def run_backtranslate_sample(
-        self, store: RunStore, issues: list, rate: float, progress
+        self, store: RunStore, issues: list, rate: float
     ) -> None:
         """回译抽检：对部分 Review 候选做回译校验，结果写入事件日志。"""
         if not issues or rate <= 0:

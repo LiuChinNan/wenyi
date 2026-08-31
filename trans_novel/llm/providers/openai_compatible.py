@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,8 +15,6 @@ from ._openai_compatible import (
     deep_merge,
     resolve_provider_tiers,
 )
-
-logger = logging.getLogger(__name__)
 
 
 class OpenAICompatibleTierOptions(BaseModel):
@@ -92,10 +89,6 @@ def build_request_kwargs(
     stage: str | None = None,
 ) -> dict[str, Any]:
     """按配置的思考方言组装通用兼容端点请求参数。"""
-    if schema and not supports_json_schema:
-        logger.warning(
-            "当前 provider 不支持 json_schema，已降级为 json_object + prompt 提示（schema 仍注入系统消息）"
-        )
     kwargs = base_request_kwargs(
         tier_config.model,
         messages,

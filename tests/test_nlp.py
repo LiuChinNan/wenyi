@@ -271,7 +271,7 @@ class TestPrepareNlp(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _cfg(os.path.join(d, "state"), source="ja")
             client = FakeClient(handler=lambda m, t, j: "{}")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 store = Orchestrator(cfg, client=client).prepare(txt, nlp=True)
             self.assertTrue(os.path.isdir(store.nlp_dir))
             nlp_files = sorted(os.listdir(store.nlp_dir))
@@ -340,7 +340,7 @@ class TestPrepareNlp(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _cfg(os.path.join(d, "state"), source="ja")
             client = FakeClient(handler=lambda m, t, j: "{}")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 # 1. 先 prepare（無 --nlp），建立書籍但不產生 nlp
                 store = Orchestrator(cfg, client=client).prepare(txt)
                 self.assertFalse(os.path.exists(store.nlp_dir))
@@ -408,7 +408,7 @@ class TestPrepareNlp(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _cfg(os.path.join(d, "state"), source="ja")
             client = FakeClient(handler=lambda m, t, j: "{}")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 # 1. 首次 prepare --nlp
                 store = Orchestrator(cfg, client=client).prepare(txt, nlp=True)
                 self.assertTrue(os.path.isdir(store.nlp_dir))
@@ -474,7 +474,7 @@ class TestPrepareNlp(unittest.TestCase):
             write_sample_txt(txt)
             cfg = _cfg(os.path.join(d, "state"), source="ja")
             client = FakeClient(handler=lambda m, t, j: "{}")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 # 1. 首次 prepare --nlp
                 store = Orchestrator(cfg, client=client).prepare(txt, nlp=True)
                 self.assertTrue(os.path.isdir(store.nlp_dir))
@@ -531,7 +531,7 @@ class TestPrepareNlp(unittest.TestCase):
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             cfg = _cfg(os.path.join(d, "state"), source="ru")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 store = Orchestrator(cfg, client=FakeClient()).prepare(txt, nlp=True)
             # 不失敗、不寫 nlp 檔案，事件記錄跳過
             self.assertFalse(os.path.exists(store.nlp_dir))
@@ -724,7 +724,7 @@ class TestNlpConfigRunner(unittest.TestCase):
         store = RunStore("unused")
 
         with self.assertRaisesRegex(ValueError, "UNKNOWN_MODEL"):
-            Orchestrator(cfg, client=FakeClient())._run_nlp_annotate(store, [], "zh", None)
+            Orchestrator(cfg, client=FakeClient())._preparation.run_nlp_annotate(store, [], "zh", None)
 
 
 class TestApplyNlpAnnotate(unittest.TestCase):
@@ -801,9 +801,9 @@ class TestApplyNlpAnnotate(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = self._make_store(d, [["彼女は微笑んだ。"]])
             cfg = _cfg(os.path.join(d, "state"), source="ja")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 orch = Orchestrator(cfg, client=FakeClient())
-                result = orch.apply_nlp_annotate(store)
+                result = orch._preparation.apply_nlp_annotate(store)
             self.assertEqual(result["affected"], [])
             self.assertEqual(result["surfaces"], set())
             self.assertEqual(reannotated, [])
@@ -844,9 +844,9 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                 ],
             )
             cfg = _cfg(os.path.join(d, "state"), source="ja")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 orch = Orchestrator(cfg, client=FakeClient())
-                result = orch.apply_nlp_annotate(store)
+                result = orch._preparation.apply_nlp_annotate(store)
             self.assertEqual(result["affected"], [])
             self.assertEqual(result["surfaces"], {"羽根田"})
             self.assertEqual(reannotated, [])
@@ -888,9 +888,9 @@ class TestApplyNlpAnnotate(unittest.TestCase):
                 ],
             )
             cfg = _cfg(os.path.join(d, "state"), source="ja")
-            with patch("trans_novel.pipeline.orchestrator.HanLPRunner", StubRunner):
+            with patch("trans_novel.pipeline.preparation.HanLPRunner", StubRunner):
                 orch = Orchestrator(cfg, client=FakeClient())
-                result = orch.apply_nlp_annotate(store)
+                result = orch._preparation.apply_nlp_annotate(store)
             self.assertEqual(result["affected"], [0])
             self.assertEqual(result["surfaces"], {"ペニス"})
             self.assertEqual(reannotated, [0])

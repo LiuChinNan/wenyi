@@ -11,6 +11,7 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -18,7 +19,24 @@ from typing import TYPE_CHECKING, Any
 
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import peek_epub_title
+from ..ingest.models import Chapter
 from ..ingest.segmenter import load_document
+from ..nlp import (
+    MANUAL_DICT_FILE,
+    NER_BLACKLIST_FILE,
+    HanLPRunner,
+    UnsupportedLanguageError,
+    analyzer_id_for,
+    load_manual_dicts,
+    load_ner_blacklist,
+    ner_blacklist_identity_suffix,
+    ner_entities_from_csv,
+    read_ner_candidates_csv,
+    resolve_dict_state,
+    reviewed_surfaces,
+    reviewed_surfaces_from_csv,
+    split_lexical_evidence,
+)
 from .context import RollingContext
 from .language import normalize_lang
 from .runstore import RunStore, slugify
@@ -272,12 +290,29 @@ class PreparationService:
 
     @staticmethod
     def sample_text(doc, *, labeled: bool = True) -> str:
-        """取风格分析样章。labeled=True 时多点采样（开头/中部/结尾各一段，带中文标注），
-        让分析覆盖全书风格全貌；labeled=False 返回单段纯源文（语言检测用，不能混入中文标签）。"""
-        texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
+        """取风格分析样章。
+
+        - labeled=True（风格分析）：多点采样（开头/中部/结尾各一段，带中文标注），
+          优先用内联标注后的 ``source_annotated``（F2 意图），回退原始 ``source``。
+        - labeled=False（语言检测）：必须基于纯 ``source``，禁止混入标注标签。
+        """
+        if labeled:
+            texts = [
+                "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                for ch in doc.chapters
+            ]
+        else:
+            texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
         texts = [t for t in texts if len(t) > 200]
         if not texts:  # 兜底：全书都是短章
-            joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
+            if labeled:
+                joined = "\n".join(
+                    s.source_annotated or s.source
+                    for ch in doc.chapters[:2]
+                    for s in ch.text_segments
+                )
+            else:
+                joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
             return joined[:6000]
         if not labeled:
             return texts[0][:6000]
@@ -370,3 +405,156 @@ class PreparationService:
             store.save_analysis(analysis)
             store.log_event("book_synopsis_saved", synopsis=synopsis)
         return synopsis
+
+    # ── NLP 標註與詞彙證據（自 Orchestrator 遷移）──────────────────────────
+    def resolve_ner_dict_state(self, store: RunStore):
+        """T06 唯一注入 API：三通道白名單 + NER 黑名單合流 + 複合 identity。"""
+        ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = resolve_dict_state(
+            store.nlp_corrections_path, store.run_dir
+        )
+        blacklist = load_ner_blacklist(os.path.join(store.run_dir, NER_BLACKLIST_FILE))
+        blk_suffix = ner_blacklist_identity_suffix(blacklist)
+        if blk_suffix:
+            dict_identity = f"{dict_identity}{blk_suffix}" if dict_identity else blk_suffix[1:]
+        return ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, blacklist
+
+    def run_nlp_annotate(
+        self,
+        store: RunStore,
+        chapters: list[Chapter],
+        source_lang: str,
+        progress: ProgressFn | None,
+    ) -> None:
+        """用 HanLP 逐章標註源文（tok/pos/ner）並落盤 nlp/ch{N}.nlp.json。"""
+        try:
+            ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, ner_blacklist = (
+                self.resolve_ner_dict_state(store)
+            )
+            runner = HanLPRunner(
+                source_lang,
+                nlp_config=self._runtime.config.nlp,
+                dict_identity=dict_identity,
+                dict_tags=ner_dict_tags,
+                tok_dict=tok_dict,
+                pos_dict_tags=pos_dict_tags,
+                ner_blacklist=ner_blacklist,
+            )
+            stats = runner.run_document(chapters, store, progress=progress)
+        except UnsupportedLanguageError:
+            store.log_event("nlp_parse_completed", chapters=0, skipped_lang=source_lang)
+            return
+        except (ImportError, OSError, RuntimeError) as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type=type(error).__name__,
+            )
+            return
+        except ValueError as error:
+            store.log_event(
+                "nlp_parse_skipped",
+                source_lang=source_lang,
+                error_type="ValueError",
+                error=str(error),
+            )
+            raise
+        store.log_event(
+            "nlp_parse_completed",
+            chapters=stats["chapters"],
+            segments=stats["segments"],
+        )
+
+    def apply_nlp_annotate(
+        self,
+        store: RunStore,
+        *,
+        progress: ProgressFn | None = None,
+    ) -> dict:
+        """``prepare-nlp --apply``（A2）：只重標 manual dict 影響的章節。"""
+        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
+        surfaces = reviewed_surfaces(manual["ner"])
+        if not surfaces:
+            return {"affected": [], "surfaces": set()}
+        manifest = store.load_manifest()
+        affected: list[int] = []
+        for item in manifest.get("chapters", []):
+            ci = int(item["index"])
+            try:
+                chapter = store.load_chapter(ci)
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if any(surface in seg.source for seg in chapter.segments for surface in surfaces):
+                affected.append(ci)
+        if not affected:
+            return {"affected": [], "surfaces": surfaces}
+        source_lang = manifest.get("source_lang") or self._runtime.config.source_lang
+        chapters = [store.load_chapter(ci) for ci in affected]
+        self.run_nlp_annotate(store, chapters, source_lang, progress)
+        return {"affected": affected, "surfaces": surfaces}
+
+    def load_lexical_evidence(
+        self,
+        store: RunStore,
+        chapter: int,
+        *,
+        chapter_obj: Chapter | None = None,
+    ) -> Any | None:
+        """加載指定章節的 NLP 詞彙證據；缺文件/校驗不符返回 None。"""
+        _, _, _, dict_identity, _ = self.resolve_ner_dict_state(store)
+        aid = analyzer_id_for(
+            self._runtime.config.source_lang, self._runtime.config.nlp, dict_identity=dict_identity
+        )
+        if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
+            return None
+        nlp_data = store.load_nlp_chapter(chapter)
+        if not isinstance(nlp_data, dict):
+            return None
+        lexical_evidence = nlp_data.get("lexical_evidence")
+        if not isinstance(lexical_evidence, dict):
+            return None
+        _ = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
+
+        scope = self._runtime.config.pipeline.ner_scope
+        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
+        rows = read_ner_candidates_csv(csv_path)
+
+        entities = ner_entities_from_csv(rows, scope=scope, chapter=chapter)
+        reviewed_set = reviewed_surfaces_from_csv(rows, scope=scope, chapter=chapter)
+
+        if scope == "chapter" and entities["entities_reviewed"]:
+            chapter_text = self._chapter_source_text(chapter_obj, store, chapter)
+            kept = []
+            for ent in entities["entities_reviewed"]:
+                if ent["surface"] in chapter_text:
+                    kept.append(ent)
+                else:
+                    logging.getLogger(__name__).warning(
+                        "ner_candidates.csv 實體 %r 不在第 %d 章源文，視為 stale 跳過",
+                        ent["surface"],
+                        chapter,
+                    )
+            entities["entities_reviewed"] = kept
+
+        nouns = split_lexical_evidence(lexical_evidence, reviewed_set)
+        return {
+            "entities_reviewed": entities["entities_reviewed"],
+            "entities_noreview": entities["entities_noreview"],
+            "nouns_reviewed": nouns["nouns_reviewed"],
+            "nouns_noreview": nouns["nouns_noreview"],
+        }
+
+    @staticmethod
+    def _chapter_source_text(
+        chapter_obj: Chapter | None,
+        store: RunStore,
+        chapter: int,
+    ) -> str:
+        """章節源文拼接（chapter scope stale 校驗用）。"""
+        if chapter_obj is None:
+            try:
+                chapter_obj = store.load_chapter(chapter)
+            except (OSError, KeyError, TypeError, ValueError):
+                return ""
+        if not isinstance(chapter_obj, Chapter):
+            return ""
+        return "\n".join(s.source for s in chapter_obj.segments)

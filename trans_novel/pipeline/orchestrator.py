@@ -19,42 +19,16 @@ agents / ingest / glossary / assemble / ThreadPoolExecutor，也不直接读写�
 
 from __future__ import annotations
 
-import logging
-import os
 from collections.abc import Callable
-from dataclasses import dataclass, field
 from typing import Any
 
 from trans_novel.agents.review_loop import (
     ReviewConflictArbiter,  # noqa: F401  # 测试 patch 目标：orchestrator.ReviewConflictArbiter
 )
-from trans_novel.ingest.models import Chapter
-from trans_novel.ingest.segmenter import (  # noqa: F401  # load_document 為測試 patch 目標
-    batch_segments,
-    load_document,
-)
+from trans_novel.ingest.segmenter import load_document  # noqa: F401  # 測試 patch 目標
 from trans_novel.llm.factory import build_client
 
 from ..config import Config
-from ..nlp import (
-    MANUAL_DICT_FILE,
-    NER_BLACKLIST_FILE,
-    HanLPRunner,
-    UnsupportedLanguageError,
-    analyzer_id_for,
-    apply_pos_overlay,
-    load_corrections,
-    load_manual_dicts,
-    load_ner_blacklist,
-    ner_blacklist_identity_suffix,
-    ner_entities_from_csv,
-    nlp_digest_for,
-    read_ner_candidates_csv,
-    resolve_dict_state,
-    reviewed_surfaces,
-    reviewed_surfaces_from_csv,
-    split_lexical_evidence,
-)
 from .annotations import AnnotationService
 from .finalization import AssemblyService, ReportService
 from .preparation import PreparationService
@@ -64,85 +38,6 @@ from .runtime import LLMClient, PipelineRuntime, _record_pipeline_metrics, _reco
 from .translation import TranslationService
 
 ProgressFn = Callable[[int, int, str], None]
-
-
-@dataclass
-class _BatchResult:
-    """单批翻译结果：译文列表 + 可选回译样本。"""
-
-    targets: list[str]
-    bt_samples: list[tuple[str, str]] = field(default_factory=list)
-
-
-# ── 语言归一化（用户分支风格层工具）────────────────────────────────────────
-_LANG_ALIASES = {
-    "japanese": "ja", "日语": "ja", "日文": "ja", "jp": "ja", "jpn": "ja",
-    "english": "en", "英语": "en", "英文": "en", "eng": "en",
-    "russian": "ru", "俄语": "ru", "俄文": "ru", "rus": "ru",
-    "chinese": "zh", "中文": "zh", "汉语": "zh", "zh-cn": "zh", "zho": "zh",
-    "korean": "ko", "韩语": "ko", "韩文": "ko", "kor": "ko",
-    "french": "fr", "法语": "fr", "法文": "fr",
-    "german": "de", "德语": "de", "德文": "de",
-    "spanish": "es", "西班牙语": "es", "西班牙文": "es",
-    "italian": "it", "意大利语": "it", "意大利文": "it",
-    "portuguese": "pt", "葡萄牙语": "pt", "葡萄牙文": "pt",
-    "zh_TW": "zh_TW", "台灣中文": "zh_TW",
-}
-
-
-def _normalize_lang(code: str) -> str:
-    """把模型返回的语言名或别名规整为 ISO 639-1 两字母代码。"""
-    c = (code or "").strip().lower()
-    if not c or c in {"auto", "unknown", "und", "uncertain", "mixed", "多语言", "未知"}:
-        return ""
-    if c in _LANG_ALIASES:
-        return _LANG_ALIASES[c]
-    return c[:2] if c[:2].isalpha() else ""
-
-
-_SPEECH_MARK_PRONOUNS = frozenset(
-    {"俺", "僕", "私", "君", "お前", "あたし", "わし", "自分", "拙者", "我輩", "うち"}
-)
-_SPEECH_MARK_SUFFIXES = ("さん", "くん", "ちゃん", "君", "様", "殿", "先生")
-
-
-def _resume_batches(
-    segments,
-    max_chars: int,
-    retainable: Callable[[Any], bool] | None = None,
-) -> list[list]:
-    """按字符预算分批后，再沿“已完成/待翻译”边界切开。
-
-    用户调整批次预算时，新的批次可能同时包含已有译文和空译文。若直接重跑
-    该混合批次会覆盖已确认内容；按完成状态分组可只补译缺失段。
-
-    ``retainable`` 可选（T04 REDESIGN）：nlp_digest 机制下「完成」=
-    target 非空 **且** 戳记匹配（digest_map 重算 == 存储值）；缺省 =
-    仅 target 非空（既有行为，向后兼容）。
-    """
-    batches: list[list] = []
-    for raw_batch in batch_segments(segments, max_chars):
-        current: list = []
-        current_done: bool | None = None
-        for segment in raw_batch:
-            done = (
-                retainable(segment)
-                if retainable is not None
-                else bool(segment.target and segment.target.strip())
-            )
-            if current and done != current_done:
-                batches.append(current)
-                current = []
-            current.append(segment)
-            current_done = done
-        if current:
-            batches.append(current)
-    return batches
-
-
-def _is_speech_mark(canon: str) -> bool:
-    """判断 canonical 主条目是否为口癖/敬语（R6）。"""
-    return canon in _SPEECH_MARK_PRONOUNS or any(canon.endswith(s) for s in _SPEECH_MARK_SUFFIXES)
 
 
 class Orchestrator:
@@ -228,7 +123,7 @@ class Orchestrator:
                 source_lang = (
                     store.load_manifest().get("source_lang") or self.config.source_lang
                 )
-                self._run_nlp_annotate(store, store.load_chapters(), source_lang, progress)
+                self._preparation.run_nlp_annotate(store, store.load_chapters(), source_lang, progress)
         return store
 
     @_record_run_metrics(
@@ -280,29 +175,14 @@ class Orchestrator:
             progress=progress,
         )
         # nlp_digest 戳记函数经服务属性注入（保持 run() 调用形状与编排契约一致）。
-        self._translation.digest_fn = lambda ch: self._nlp_digest_map(store, ch)
+        self._translation.dict_state_fn = self._preparation.resolve_ner_dict_state
+        self._translation.digest_fn = lambda ch: self._translation.nlp_digest_map(store, ch)
         return self._translation.run(
             store,
             book_synopsis=book_synopsis,
             only_chapter=only_chapter,
             progress=progress,
         )
-
-    # DEPRECATED: review 现经 ReviewService.review_chapter 执行；本方法保留至 unify 任务清理。
-    def _pack_contiguous(segs, budget: int) -> list[list]:
-        """按源文字符预算把段保序打包成若干连续块。"""
-        chunks: list[list] = []
-        cur: list = []
-        size = 0
-        for s in segs:
-            if cur and size + len(s.source) > budget:
-                chunks.append(cur)
-                cur, size = [], 0
-            cur.append(s)
-            size += len(s.source)
-        if cur:
-            chunks.append(cur)
-        return chunks
 
     @_record_run_metrics("review", ["review"])
     def run_review(
@@ -334,9 +214,9 @@ class Orchestrator:
                 session_kwargs["chapter"] = chapter
             outcome = self._review.run_session(store, terms, **session_kwargs)
             if backtranslate_sample and outcome.issues:
-                self._review.run_backtranslate_sample(store, outcome.issues, backtranslate_sample, progress)
+                self._review.run_backtranslate_sample(store, outcome.issues, backtranslate_sample)
             if consistency_qa:
-                self._review.run_consistency_qa(store, outcome.issues, progress)
+                self._review.run_consistency_qa(store)
             self._runtime.capture_metrics_state(store)
         return {
             "store": store,
@@ -547,7 +427,7 @@ class Orchestrator:
                         raise RuntimeError("QA 需要术语库")
                     if progress:
                         progress(0, 0, "一致性 QA…")
-                    qa_issues = self._review.run_consistency_qa(store, [], progress)
+                    qa_issues = self._review.run_consistency_qa(store)
 
                 self._runtime.flush_usage(store, scope="pipeline")
                 if "report" in steps:
@@ -619,308 +499,3 @@ class Orchestrator:
             out_path=out_path,
             pdf_engine=pdf_engine,
         )
-
-    def _resolve_ner_dict_state(
-        self, store: RunStore
-    ) -> tuple[
-        dict[tuple[str, ...], tuple[str, ...]],
-        dict[tuple[str, ...], list[str]],
-        dict[tuple[str, ...], tuple[str, ...]],
-        str,
-        set[str],
-    ]:
-        """T06 唯一注入 API：三通道白名單 + NER 黑名單合流 + 複合 identity。
-
-        回傳 ``(ner_dict_tags, tok_dict, pos_dict_tags, dict_identity,
-        ner_blacklist)``；merge/identity 邏輯由 ledger 純函數
-        ``resolve_dict_state`` 所有（見 ``trans_novel.nlp.ledger``）。
-        """
-        ner_dict_tags, tok_dict, pos_dict_tags, dict_identity = resolve_dict_state(
-            store.nlp_corrections_path, store.run_dir
-        )
-        blacklist = load_ner_blacklist(os.path.join(store.run_dir, NER_BLACKLIST_FILE))
-        blk_suffix = ner_blacklist_identity_suffix(blacklist)
-        if blk_suffix:
-            dict_identity = f"{dict_identity}{blk_suffix}" if dict_identity else blk_suffix[1:]
-        return ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, blacklist
-
-    def _run_nlp_annotate(
-        self,
-        store: RunStore,
-        chapters: list[Chapter],
-        source_lang: str,
-        progress: ProgressFn | None,
-    ) -> None:
-        """用 HanLP 逐章標註源文（tok/pos/ner）並落盤 nlp/ch{N}.nlp.json。
-
-        不支援語言或缺依賴時記錄事件並跳過（不失敗）。
-        """
-        try:
-            ner_dict_tags, tok_dict, pos_dict_tags, dict_identity, ner_blacklist = (
-                self._resolve_ner_dict_state(store)
-            )
-            runner = HanLPRunner(
-                source_lang,
-                nlp_config=self.config.nlp,
-                dict_identity=dict_identity,
-                dict_tags=ner_dict_tags,
-                tok_dict=tok_dict,
-                pos_dict_tags=pos_dict_tags,
-                ner_blacklist=ner_blacklist,
-            )
-            stats = runner.run_document(chapters, store, progress=progress)
-        except UnsupportedLanguageError:
-            store.log_event(
-                "nlp_parse_completed",
-                chapters=0,
-                skipped_lang=source_lang,
-            )
-            return
-        except (ImportError, OSError, RuntimeError) as error:
-            store.log_event(
-                "nlp_parse_skipped",
-                source_lang=source_lang,
-                error_type=type(error).__name__,
-            )
-            return
-        except ValueError as error:
-            store.log_event(
-                "nlp_parse_skipped",
-                source_lang=source_lang,
-                error_type="ValueError",
-                error=str(error),
-            )
-            raise
-        store.log_event(
-            "nlp_parse_completed",
-            chapters=stats["chapters"],
-            segments=stats["segments"],
-        )
-
-    def apply_nlp_annotate(
-        self,
-        store: RunStore,
-        *,
-        progress: ProgressFn | None = None,
-    ) -> dict:
-        """``prepare-nlp --apply``（A2）：只重標 manual dict 影響的章節。
-
-        回傳 ``{"affected": list[int], "surfaces": set[str]}``。
-        """
-        manual = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
-        surfaces = reviewed_surfaces(manual["ner"])
-        if not surfaces:
-            return {"affected": [], "surfaces": set()}
-        manifest = store.load_manifest()
-        affected: list[int] = []
-        for item in manifest.get("chapters", []):
-            ci = int(item["index"])
-            try:
-                chapter = store.load_chapter(ci)
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-            if any(surface in seg.source for seg in chapter.segments for surface in surfaces):
-                affected.append(ci)
-        if not affected:
-            return {"affected": [], "surfaces": surfaces}
-        source_lang = manifest.get("source_lang") or self.config.source_lang
-        chapters = [store.load_chapter(ci) for ci in affected]
-        self._run_nlp_annotate(store, chapters, source_lang, progress)
-        return {"affected": affected, "surfaces": surfaces}
-
-    def _nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
-        """计算一章的 per-stance 翻译输入戳记（segment.index → nlp_digest）。
-
-        T04 REDESIGN（prd 契约 6）：``nlp_digest[i] = sha256(analyzer_id +
-        overlay 后标注[i-N..i])``，N = ``pipeline.rolling_context_segments``
-        （既有 config，默认 6）。窗口含自己 + 前 N 段标注——标注第 k 段变
-        → digest[k..k+N] 变、digest[k-1] 不变（只 +N 语意，主上裁示）。
-
-        overlay 输入使用 ``apply_pos_overlay``：POS corrections 变 → overlay 变
-        → digest 变 → 重译窗口。NER 不走 overlay；其修正已由 T06 的 HanLP
-        ``dict_tags`` 重跑写入 raw sidecar，进而通过 sidecar 的 ``ner`` 数据
-        参与戳记计算。
-
-        回传 None = 本章无有效 sidecar（digest 机制不启动，沿用 target
-        续跑既有行为）。修正档损坏（SSOT 破坏）→ 抛出 ValueError。
-        """
-        _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
-        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
-        if aid is None:
-            return None
-        if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
-            return None
-        sidecar = store.load_nlp_chapter(chapter.index)
-        if not isinstance(sidecar, dict):
-            return None
-        text_segs = chapter.text_segments
-        corrections = load_corrections(store.nlp_corrections_path)
-        overlay = apply_pos_overlay(
-            sidecar,
-            corrections,
-            threshold=self.config.nlp.confidence_upper,
-            text_segment_indices=[s.index for s in text_segs],
-        )
-        rows_by_index = {seg.get("index"): seg for seg in (overlay.get("segments") or [])}
-        rows = [
-            {
-                "tok": (rows_by_index.get(s.index) or {}).get("tok") or [],
-                "pos": (rows_by_index.get(s.index) or {}).get("pos") or [],
-                "ner": (rows_by_index.get(s.index) or {}).get("ner") or [],
-            }
-            for s in text_segs
-        ]
-        n = max(0, int(self.config.pipeline.rolling_context_segments))
-        digest_map: dict[int, str] = {}
-        for pos, seg in enumerate(text_segs):
-            digest = nlp_digest_for(aid, rows, pos, n)
-            if digest is not None:
-                digest_map[seg.index] = digest
-        return digest_map
-
-    def _punctuation_enabled(self) -> bool:
-        """判断当前目标语言是否应启用中文标点规范化。"""
-        target = (self.config.target_lang or "").lower().replace("_", "-")
-        return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
-
-
-    def _load_lexical_evidence(
-        self,
-        store: RunStore,
-        chapter: int,
-        *,
-        chapter_obj: Chapter | None = None,
-    ) -> Any | None:
-        """加载指定章节的 NLP 词汇证据；缺文件/校驗不符返回 None。
-
-        委託 ``RunStore.nlp_chapter_is_valid`` 進行 sidecar 校驗（單一 SSOT）；
-        校驗通過時回傳 ``lexical_evidence``，否則返回 None 使 extractor 退化為不注入。
-
-        T06：analyzer_id 併入 dict identity（同一 identity 貫穿 runner 與
-        三 consumer）——dict 變 → aid 變 → sidecar 判無效重標註。
-
-        **A2（2026-08-16 主上裁示 A）**：回傳前拆四組
-        ``entities/nouns × reviewed/noreview``（``split_lexical_evidence``
-        ——reviewed 判定 = csv reviewed surface 集合；consumer 讀取時比對，
-        **不寫回 nlp.json**）。extractor 只吃 ``*_reviewed``；``*_noreview``
-        退待辦（``lexicon --side new``，2026-08-17 主上裁示 C）。
-
-        **08-18-csv-glossary-ner（机制 B）**：reviewed 實體源改由
-        ``ner_candidates.csv`` 直接驅動（不经 lexical_evidence 候选池，避免
-        analyzer 重跑導致 csv surface 失配的 staleness trap）。nouns 仍走
-        lexical_evidence（csv 無名詞通道）。``ner_scope`` 控制聚合範圍
-        （``all``=全书 / ``chapter``=仅本章）；chapter scope 下 reviewed
-        surface 必須出現於章節源文，否則視為 stale 跳過 + warning。
-        """
-        _, _, _, dict_identity, _ = self._resolve_ner_dict_state(store)
-        aid = analyzer_id_for(self.config.source_lang, self.config.nlp, dict_identity=dict_identity)
-        if not store.nlp_chapter_is_valid(chapter, analyzer_id=aid, chapter_obj=chapter_obj):
-            return None
-        nlp_data = store.load_nlp_chapter(chapter)
-        if not isinstance(nlp_data, dict):
-            return None
-        lexical_evidence = nlp_data.get("lexical_evidence")
-        if not isinstance(lexical_evidence, dict):
-            return None
-        # manual dict 仍保留（apply-nlp / HanLP dict_tags 路徑用），本管線不再依賴它。
-        _ = load_manual_dicts(os.path.join(store.run_dir, MANUAL_DICT_FILE))
-
-        scope = self.config.pipeline.ner_scope
-        csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
-        rows = read_ner_candidates_csv(csv_path)  # 缺文件 → []，實體空但名詞仍流
-
-        entities = ner_entities_from_csv(rows, scope=scope, chapter=chapter)
-        reviewed_set = reviewed_surfaces_from_csv(rows, scope=scope, chapter=chapter)
-
-        # chapter scope：reviewed surface 必須出現於章節源文，否則 stale 跳過
-        if scope == "chapter" and entities["entities_reviewed"]:
-            chapter_text = self._chapter_source_text(chapter_obj, store, chapter)
-            kept = []
-            for ent in entities["entities_reviewed"]:
-                if ent["surface"] in chapter_text:
-                    kept.append(ent)
-                else:
-                    logging.getLogger(__name__).warning(
-                        "ner_candidates.csv 實體 %r 不在第 %d 章源文，視為 stale 跳過（不注入 extractor prompt）",
-                        ent["surface"],
-                        chapter,
-                    )
-            entities["entities_reviewed"] = kept
-
-        nouns = split_lexical_evidence(lexical_evidence, reviewed_set)
-        return {
-            "entities_reviewed": entities["entities_reviewed"],
-            "entities_noreview": entities["entities_noreview"],
-            "nouns_reviewed": nouns["nouns_reviewed"],
-            "nouns_noreview": nouns["nouns_noreview"],
-        }
-
-    @staticmethod
-    def _chapter_source_text(
-        chapter_obj: Chapter | None,
-        store: RunStore,
-        chapter: int,
-    ) -> str:
-        """章節源文拼接（chapter scope stale 校驗用）。
-
-        ``chapter_obj`` 優先；為 None 時從 store 載入（``_load_lexical_evidence``
-        呼叫方多已傳入，避免重複 IO）。
-        """
-        if chapter_obj is None:
-            try:
-                chapter_obj = store.load_chapter(chapter)
-            except (OSError, KeyError, TypeError, ValueError):
-                return ""
-        if not isinstance(chapter_obj, Chapter):
-            return ""
-        return "\n".join(s.source for s in chapter_obj.segments)
-
-
-    def _sample_text(doc, *, labeled: bool = True) -> str:
-        """取风格分析样章。
-
-        - labeled=True（风格分析）：多点采样（开头/中部/结尾各一段，带中文标注），
-          让分析覆盖全书风格全貌；优先用内联标注后的 ``source_annotated``（F2 意图），
-          回退原始 ``source``，保留实体标注供风格分析参考。
-        - labeled=False（语言检测）：必须基于纯 ``source``，禁止混入 ``<X-NER>`` /
-          ``<PERSON:...>`` 等标注标签（否则语言检测契约被违背），故只取 ``s.source``。
-        """
-        if labeled:
-            # F2：样章优先用内联标注后的 source_annotated，回退原始 source。
-            texts = [
-                "\n".join(s.source_annotated or s.source for s in ch.text_segments)
-                for ch in doc.chapters
-            ]
-        else:
-            # 语言检测用纯源文，不能混入中文标注标签。
-            texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
-        texts = [t for t in texts if len(t) > 200]
-        if not texts:  # 兜底：全书都是短章
-            if labeled:
-                joined = "\n".join(
-                    s.source_annotated or s.source
-                    for ch in doc.chapters[:2]
-                    for s in ch.text_segments
-                )
-            else:
-                joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
-            return joined[:6000]
-        if not labeled:
-            return texts[0][:6000]
-        picks = [
-            (0, "开头样章"),
-            (len(texts) // 2, "中部样章"),
-            (len(texts) - 1, "结尾样章"),
-        ]
-        parts: list[str] = []
-        seen: set[int] = set()
-        for idx, tag in picks:
-            if idx in seen:  # 短书（1-2 章）去重，不重复取同一章
-                continue
-            seen.add(idx)
-            t = texts[idx]
-            chunk = t[-2800:] if tag == "结尾样章" else t[:2800]
-            parts.append(f"【{tag}】\n{chunk}")
-        return "\n\n".join(parts)
-
-
