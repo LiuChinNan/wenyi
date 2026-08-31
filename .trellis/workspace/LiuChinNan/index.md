@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 33
+- **Total Sessions**: 34
 - **Last Active**: 2026-08-31
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~735 | Active |
+| `journal-1.md` | ~757 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 34 | 2026-08-31 | config chapter_analysis_concurrency + v0.4 新命令文檔 + spec 同步 | `7082edf`, `042046d` | `my-v0.5.1` |
 | 33 | 2026-08-31 | prepare 逐章分析 wave 並行 + 全命令並行審查 | `986d70b`, `9dc27f3` | `my-v0.5.1` |
 | 32 | 2026-08-31 | P2/P3 修復 + orchestrator 薄協調器瘦身 | `6c7aa17`, `c6f0911` | `my-v0.5.1` |
 | 31 | 2026-08-31 | Runtime vs Orchestrator Unify — P0/P1 修復與 spec 更新 | `355e23c`, `3264f39`, `07996c5`, `cf6467b`, `971de2d`, `e1de7e3` | `my-v0.5.1` |

@@ -733,3 +733,25 @@ Brainstorm（geju/goudi）+ 規劃（prd/design/implement）→ 實作：A 修 r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 34: config chapter_analysis_concurrency + v0.4 新命令文檔 + spec 同步
+
+**Date**: 2026-08-31
+**Task**: config chapter_analysis_concurrency + v0.4 新命令文檔 + spec 同步
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+config.yaml 加 chapter_analysis_concurrency；docs en/zh 補 v0.4 NLP/術語庫/canonical 命令文檔；代碼 spec 校驗已同步 + subagent-reconciliation 加 2026-08-31 fixer 未落盤案例
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7082edf` | (see git log) |
+| `042046d` | (see git log) |
+
+### Status
+
+[OK] **Completed**
