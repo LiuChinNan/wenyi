@@ -586,15 +586,41 @@ def _prepare_impl(input_path: str, *, nlp: bool = False) -> None:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
 
+    from .pipeline.understanding import UnderstandingService
+
     manifest = store.load_manifest()
     chapters = manifest.get("chapters", [])
     analysis = store.load_analysis() or {}
-    digests = sum(
-        bool(store.load_chapter(item["index"]).meta.get("source_digest")) for item in chapters
-    )
+    # F3：预扫分母 = 叙事章数（排除 _is_meta_chapter 章）；meta 章数附注说明。
+    # 分子 digests 统计所有含非空 source_digest 的章（meta 章在 build() 路径
+    # 不产 digest，正常情况分子 == 叙事章中已预扫数）。
+    narrative_count = 0
+    meta_count = 0
+    digests = 0
+    for item in chapters:
+        ci = item.get("index")
+        if ci is None:
+            continue
+        try:
+            ch = store.load_chapter(ci)
+        except (OSError, ValueError, KeyError, TypeError):
+            continue  # 加载失败的章不中断报告（容错）
+        if ch.meta.get("source_digest"):
+            digests += 1
+        if UnderstandingService._is_meta_chapter(ch):
+            meta_count += 1
+        else:
+            narrative_count += 1
+    if narrative_count > 0:
+        denominator = narrative_count
+        meta_note = f"（另 {meta_count} 个元文本章不参与预扫）" if meta_count else ""
+    else:
+        # 全书皆 meta → 分母回退为全部章数（对齐 _all_meta 兜底语义）
+        denominator = len(chapters)
+        meta_note = ""
     console.print(
         f"[bold green]准备完成[/]：解析 {len(chapters)} 章，"
-        f"预扫 {digests}/{len(chapters)} 章，"
+        f"预扫 {digests}/{denominator} 章{meta_note}，"
         f"全书概览{' 已生成' if analysis.get('book_synopsis') else ' 未生成'}。"
     )
     console.print(f"状态目录：[bold]{store.run_dir}[/]")

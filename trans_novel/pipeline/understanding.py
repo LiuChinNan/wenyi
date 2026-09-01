@@ -283,7 +283,7 @@ class UnderstandingService:
         all_meta = _all_meta()
         # options 过滤：understand 路径限定 recovery 范围
         chapter_indices = options.chapter_indices if options else None
-        todo: list[tuple[int, str, bool]] = []
+        todo: list[tuple[int, str, bool, bool]] = []
         for i, c in enumerate(chapters):
             ci = c.get("index", i)
             ch = loaded.get(ci)
@@ -295,11 +295,13 @@ class UnderstandingService:
             if chapter_indices is not None and ci not in chapter_indices:
                 continue
             ca = ch.meta.get("chapter_analysis")
-            if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
+            ca_complete = isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS)
+            has_digest = bool(ch.meta.get("source_digest") or "")
+            # F2：6 风格键齐全且 digest 已存在 → 跳过（0 请求，byte-identical）；
+            # digest 缺失 → 重新入 todo 并标 digest-only（只补 digest，不重跑分析）。
+            if ca_complete and has_digest:
                 if options is None:
-                    # P0-1：translate/prepare 路径（options is None）：6 风格键齐全 →
-                    # 直接跳过（0 请求，byte-identical）。不做指纹对比——旧状态无
-                    # action_fingerprint 时不应重烧 LLM。
+                    # P0-1：translate/prepare 路径（options is None）：直接跳过。
                     continue
                 # P0-2：understand 路径（options 非空）：指纹 + 状态机。
                 # 指纹含 LLM profile（provider/base_url/tier/sampling/max_tokens/src/tgt），
@@ -323,15 +325,16 @@ class UnderstandingService:
                         continue  # empty_confirmed 且指纹未变 → 跳过（0 请求）
                 # 指纹变 / failed / suspect_empty / empty_confirmed+retry → 重投
             src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
-            need_digest = not (ch.meta.get("source_digest") or "")
-            todo.append((ci, src, need_digest))
+            need_digest = not has_digest
+            digest_only = ca_complete and not has_digest
+            todo.append((ci, src, need_digest, digest_only))
         if not todo:
             return
         analysis = store.load_analysis() or {}
         book_brief = self._runtime.analyzer.style_brief(analysis)
         store.log_event(
             "book_understanding_chapter_analysis_started",
-            chapters=[ci for ci, _, _ in todo],
+            chapters=[ci for ci, _, _, _ in todo],
         )
         if progress:
             progress(0, len(todo), "预扫章节证据")
@@ -350,9 +353,14 @@ class UnderstandingService:
             results: dict[int, tuple[str, dict]] = {}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
-                for ci, src, need_digest in wave:
-                    def _run(ci=ci, src=src, need_digest=need_digest):
+                for ci, src, need_digest, digest_only in wave:
+                    def _run(ci=ci, src=src, need_digest=need_digest, digest_only=digest_only):
                         digest = self._runtime.synopsizer.digest_chapter(src) if need_digest else ""
+                        if digest_only:
+                            # F2：digest-only 章——分析已完成，只补 digest，不重跑分析
+                            # （零 analyze 请求）；复用已存的 chapter_analysis 作为 scope。
+                            scope = loaded[ci].meta.get("chapter_analysis") or {}
+                            return digest, scope
                         if options is not None:
                             # 状态机路径：analyze_chapter_once（单次呼叫）
                             outcome = self._runtime.analyzer.analyze_chapter_once(
@@ -438,19 +446,23 @@ class UnderstandingService:
             # wave 末（主线程）：落盘 + 暂存。按章序遍历（与线程完成顺序无关，
             # 产物/事件序确定）。
             saved_scopes: list[tuple[int, dict]] = []
-            for ci, _, _ in wave:
+            for ci, _, _, digest_only in wave:
                 digest, scope = results[ci]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest
-                loaded[ci].meta["chapter_analysis"] = {
-                    "characters": scope.get("characters", []),
-                    "terms": scope.get("terms", []),
-                    "style_note": scope.get("style_note", ""),
-                    **{k: scope.get(k, "") for k in _STYLE_KEYS},
-                }
+                # F2：digest-only 章只回填 digest，不覆写既有 chapter_analysis（保持
+                # 「证据不变重跑 → 零 LLM、analysis.json 逐位元不变」幂等契约）。
+                if not digest_only:
+                    loaded[ci].meta["chapter_analysis"] = {
+                        "characters": scope.get("characters", []),
+                        "terms": scope.get("terms", []),
+                        "style_note": scope.get("style_note", ""),
+                        **{k: scope.get(k, "") for k in _STYLE_KEYS},
+                    }
                 store.save_chapter(loaded[ci])
-                store.save_character_evidence(ci, scope.get("characters", []))
-                store.save_term_evidence(ci, scope.get("terms", []))
+                if not digest_only:
+                    store.save_character_evidence(ci, scope.get("characters", []))
+                    store.save_term_evidence(ci, scope.get("terms", []))
                 saved_scopes.append((ci, scope))
             # 增量归并（digest 门控，零全量重 merge）；saved 事件在归并后记录，
             # 与旧循序实现的事件序一致（concurrency=1 byte-identical）。

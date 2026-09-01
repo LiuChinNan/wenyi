@@ -295,24 +295,38 @@ class PreparationService:
         - labeled=True（风格分析）：多点采样（开头/中部/结尾各一段，带中文标注），
           优先用内联标注后的 ``source_annotated``（F2 意图），回退原始 ``source``。
         - labeled=False（语言检测）：必须基于纯 ``source``，禁止混入标注标签。
+
+        章过滤改用 ``UnderstandingService._is_meta_chapter`` SSOT（F1）：元文本章
+        （<1000 字或首 3 段命中出版字段）不入样；全书皆 meta 时回退为「不排除」
+        （对齐 ``_map_chapter_evidence._all_meta`` 兜底语义）。取样点（开头/中部/结尾）
+        作用在过滤后的章序列上；短书 dedup、2800 字窗口、全 meta 兜底拼接行为保持。
         """
-        if labeled:
-            texts = [
-                "\n".join(s.source_annotated or s.source for s in ch.text_segments)
-                for ch in doc.chapters
-            ]
+
+        def _chapter_text(ch) -> str:
+            if labeled:
+                return "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+            return "\n".join(s.source for s in ch.text_segments)
+
+        chapters = doc.chapters
+        # 全书皆 meta → 不排除（兜底）；否则排除 meta 章。
+        all_meta = bool(chapters) and all(
+            UnderstandingService._is_meta_chapter(ch) for ch in chapters
+        )
+        if all_meta:
+            texts = [_chapter_text(ch) for ch in chapters]
         else:
-            texts = ["\n".join(s.source for s in ch.text_segments) for ch in doc.chapters]
-        texts = [t for t in texts if len(t) > 200]
+            texts = [
+                _chapter_text(ch)
+                for ch in chapters
+                if not UnderstandingService._is_meta_chapter(ch)
+            ]
         if not texts:  # 兜底：全书都是短章
             if labeled:
                 joined = "\n".join(
-                    s.source_annotated or s.source
-                    for ch in doc.chapters[:2]
-                    for s in ch.text_segments
+                    s.source_annotated or s.source for ch in chapters[:2] for s in ch.text_segments
                 )
             else:
-                joined = "\n".join(s.source for ch in doc.chapters[:2] for s in ch.text_segments)
+                joined = "\n".join(s.source for ch in chapters[:2] for s in ch.text_segments)
             return joined[:6000]
         if not labeled:
             return texts[0][:6000]
