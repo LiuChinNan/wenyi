@@ -482,28 +482,19 @@ _TERM_TYPE_GUIDE = (
     "ORG=組織機構（公司/學校/政府/社團）。例：學生會、私立學園。\n"
     "LOCATION=非 GPE 的自然地理實體（山脈/河流/海域）。例：富士山。\n"
     "FAC=建築與設施（機場/車站/校舍/橋樑）。例：圖書館、車站。\n"
-    "LOC=LOCATION 的簡稱別名（與 GPE/LOCATION 並存，取捨照專案現狀，不刪不改）。例：海岸。\n"
     "WORK_OF_ART=作品名（書/歌/畫/電影/遊戲）。例：輕小說標題。\n"
     "EVENT=命名事件（颱風/戰役/祭典/比賽）。例：文化祭、體育祭。\n"
     "NORP=民族/宗教/政治群體。例：日本人、某教派。\n"
-    "PRODUCT=產品/載具/食品（非服務）。例：手機、便當。\n"
+    "PRODUCT=產品/載具/食品（非服務）/物品/器具/家電。例：手機、便當。\n"
     "LANGUAGE=語言/方言。例：日本語。\n"
-    "DATE=日期。例：四月一日。\n"
-    "TIME=時刻/時段。例：放學後。\n"
-    "CARDINAL=基數。例：三。\n"
-    "ORDINAL=序數。例：第一。\n"
-    "PERCENT=百分比。例：五十%。\n"
-    "MONEY=金額/貨幣。例：一千円。\n"
-    "QUANTITY=帶單位的數量（非純數）。例：三公里。\n"
-    "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
     "CONCEPT=抽象概念/制度/學術領域。例：ゼミ（研討課）、民主主義。\n"
     "SETTING=世界觀設定與本書虛構/原創產物（書中才存在的病毒、制度、規則、魔法體系）。【裁決規則】本書虛構/原創產物→SETTING；真實世界存在的事物（如東京、冷蔵庫）不歸 SETTING。例：服食ウイルス（書中虛構病毒）→SETTING，type_secondary 照舊 fictional_disease。\n"
     "BODY_PART=身體部位。例：胸、手。\n"
     "ACTION=動作/行為（特定互動或行為）。例：キス。\n"
     "STATE=狀態（心理/物理/關係狀態）。例：眠り。\n"
     "TITLE=稱謂/頭銜（敬稱/職稱/學位）。例：部長、先輩。\n"
-    "ITEM=物品/器具/家電（可持握的實體物件）。例：冷蔵庫（家電）、眼鏡。\n"
-    "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
+    "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
+    "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM or ITEM 當 catch-all。"
 )
 
 # 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
@@ -529,7 +520,7 @@ _ANALYZER_ENTITY_FIELDS = (
 _ANALYZER_BILINGUAL_POLICY = (
     "【雙語填寫政策】\n"
     "1. 所有描述性欄位值（note/age/sexual_*/style_note/各類分析說明等）一律以流利的 $tgt_label 散文書寫，不得夾雜 $src_label 散文。\n"
-    "2. 僅 source 欄位、reading 欄位、以及引用原文的原文語句可使用 $src_label 原文；其餘欄位不得出現以 $src_label 書寫的描述、分析或說明性內容。\n"
+    "2. 僅 source 欄位、reading 欄位可使用 $src_label 原文；其餘欄位不得出現以 $src_label 書寫的描述、分析或說明性內容。\n"
     "3. 禁止以 $src_label 書寫任何描述性、分析性或說明性文字；若某欄位需引用原文，僅引用該原文 token 本身，不得附加 $src_label 散文。"
 )
 
@@ -996,7 +987,7 @@ CONSISTENCY_SYSTEM = Template("""\
 
 
 CHAPTER_DIGEST_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说章节梗概员。用第一性原則、對抗性審查、思維鍊推理來阅读给定的$src_label单章原文，用$tgt_label写出该章梗概（不超过 200 字）：
+你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说章节梗概员。用第一性原則、對抗性審查、思維鍊推理來阅读给定的$src_label单章原文，用$tgt_label写出该章梗概（不超过 200 字）：
 交代本章关键情节推进、登场人物及其处境、重要信息或转折，去除细枝末节，須具high entropy 的、有鑑別度的，能分辦本章與本書其他章節的精準訊息。只输出梗概正文，不要解释。\
 """)
 
