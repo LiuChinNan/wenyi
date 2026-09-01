@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 36
-- **Last Active**: 2026-09-01
+- **Total Sessions**: 37
+- **Last Active**: 2026-09-02
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~804 | Active |
+| `journal-1.md` | ~828 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 37 | 2026-09-02 | 分析提示詞重構 C1：V0.5 回退收口 + content_rating 白名單修復 | `40fc5e7`, `7994634`, `cbc89b1`, `8d7a265` | `my-v0.5.1` |
 | 36 | 2026-09-01 | 09-01 log-final-analyze-traffic / prompt JSON 白名单 + 全域 I/O 日志 | `af7b9ee`, `0ac9c8a`, `f580f9c`, `c96139a` | `my-v0.5.1` |
 | 35 | 2026-09-01 | Analyzer 分析狀態化 + understand 命令 + MD5 遷移 + P0-P2 修復 | `4c85d66`, `71f2392`, `8f72ff1` | `my-v0.5.1` |
 | 34 | 2026-08-31 | config chapter_analysis_concurrency + v0.4 新命令文檔 + spec 同步 | `7082edf`, `042046d` | `my-v0.5.1` |

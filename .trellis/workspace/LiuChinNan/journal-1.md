@@ -802,3 +802,27 @@ fix(prompts)移$ target_rules出JSON+守卫；feat(llm)模板方法双日志+ Sr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 37: 分析提示詞重構 C1：V0.5 回退收口 + content_rating 白名單修復
+
+**Date**: 2026-09-02
+**Task**: 分析提示詞重構 C1：V0.5 回退收口 + content_rating 白名單修復
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+審查 llm_prompts.jsonl 審計發現 Analyzer prompt 補丁沉積病灶（A1-A6）；C1 四段骨架重構實測未提升品質且疊加 vLLM xgrammar disable_any_whitespace 旗標退化（{"": ""} 三連退化，三輪 bisect 誤歸因後定位雙根因）。主上裁決：分析模板全量回退 V0.5（byte-identical 對齊晨跑實證形狀），C1 設計 PARKED（備份存 task research/rollback-backup）。保留真修復：content_rating 白名單 10→11 鍵（rich_bible_brief 消費端斷糧）+ CHAPTER_DIGEST :999 persona 重複修復。spec §8 白名單更新 + §9 雙根因教訓與排查紀律（server 環境先於 prompt 文本、bisect 須凍結 server 環境）。全測試 1393 passed；主上實證 analysis.json 首次全量成功。C2（merge by subkey）prd 已備未啟動。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `40fc5e7` | (see git log) |
+| `7994634` | (see git log) |
+| `cbc89b1` | (see git log) |
+| `8d7a265` | (see git log) |
+
+### Status
+
+[OK] **Completed**
