@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend spec 入口 + Pre-Development Checklist + Quality Check"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "F2 觸及 digest 驅動冪等契約：證據不變重跑零 LLM、analysis.json 逐位元不變"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "CLI→Orchestrator→PreparationService→UnderstandingService 分層與依賴方向"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "digest 失敗回退空串語境；不得因長度丟 LLM 產出"}
