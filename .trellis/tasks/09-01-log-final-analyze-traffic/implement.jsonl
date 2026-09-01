@@ -1,0 +1,6 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "spec 入口 + Pre-Development Checklist"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "日志追加式 JSONL 契约"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "终局归并 digest 门控 + vote 契约"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "Template render 占位注入约定"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 输出不得因长度丢弃，三闸校验"}
