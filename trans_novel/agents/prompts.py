@@ -520,7 +520,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup_style": "", "outfit_style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast_detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
-    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。"}]\n$target_rules'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。"}]'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
@@ -562,9 +562,10 @@ ANALYZER_SYSTEM = Template(
     + '  "dialogue_style": "对话风格（口癖、语气词、称呼习惯）",\n'
     + '  "rhetoric": "修辞倾向（比喻密度、心理描写方式、sensory_detail:例如: tactile, auditory, proprioceptive等）",\n'
     + _ANALYZER_ENTITY_FIELDS
+    + "\n}"
+    + "\n$target_rules"
     + "\n"
     + _ANALYZER_BILINGUAL_POLICY
-    + "\n}"
 )
 
 ANALYZER_USER = Template(
@@ -604,7 +605,8 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + '  "style_note": "本章相对全书基准的风格偏差；无则空串",\n'
     + '  "tone": "本章语气/文体（短值）", "narration": "本章叙事人称与时态（短值）", "pacing": "本章句式节奏（短值）",\n'
     + '  "register": "本章语域（短值）", "dialogue_style": "本章对话风格（短值）", "rhetoric": "本章修辞倾向（短值）"\n'
-    + "}"
+    + "}\n"
+    + "$target_rules"
 )
 
 ANALYZER_CHAPTER_USER = Template(
@@ -635,6 +637,7 @@ MERGE_CHARACTER_SYSTEM = Template(
     + "{\n"
     + _ANALYZER_ENTITY_FIELDS
     + "\n}"
+    + "\n$target_rules"
 )
 
 MERGE_CHARACTER_USER = Template(
@@ -710,7 +713,8 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + _ANALYZER_ENTITY_FIELDS
     + ",\n"
     + '  "conflicts": [{"key": "gender", "reason": "..."}]\n'
-    + "}"
+    + "}\n"
+    + "$target_rules"
 )
 
 VOTE_MERGE_CHARACTER_USER = Template(

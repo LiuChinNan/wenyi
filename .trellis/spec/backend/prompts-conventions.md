@@ -187,3 +187,39 @@ kwargs.setdefault("target_rules", _target_rules_text())
 - 语言标签/指南来源：`trans_novel/agents/langprofile.py`（`label` / `translate_guidance` / `term_guidance`）。
 - 输出截断/JSON 修复：`error-handling.md`；
   LLM 输出保护（除 glossary SSOT 键外不得因长度丢弃）：`llm-output-preservation.md`。
+
+---
+
+## 8. 禁止：JSON 示例花括号内注入占位/政策文本（2026-09-01 事故）
+
+> **事故**：merge V0.5 后 `_ANALYZER_ENTITY_FIELDS` 尾部为 `"}]\n$target_rules"`，
+> `$target_rules`（多行语言对规则文本）被注进「仅输出 JSON」示例的**花括号内部**
+> （最后一个字段与收尾 `}` 之间），4 个共用该常量的模板全中
+> （`ANALYZER_SYSTEM`/`ANALYZER_CHAPTER_SYSTEM`/`MERGE_CHARACTER_SYSTEM`/`VOTE_MERGE_CHARACTER_SYSTEM`）。
+> 渲染后示例畸形（括号配对扫描：`Expecting ',' delimiter`），book-scope
+> `Analyzer.analyze` 照畸形示例输出 ~11 字退化 JSON（events：`content_len=11,
+> reasoning_len=12344, finish_reason=stop`），`json_repair` 宽松修复成
+> `{",": None}`，`analyze()` 顶层键无白名单 → `analysis.json` 残留 `","` 键 +
+> `genre/tone` 全空（195 字节）。逐章模板同病但输出小，多数被模型容忍——
+> 「逐章成功、书级崩」的错觉来源。
+
+### Convention: 指令文本一律放 JSON 示例收尾 `}` 之后
+
+**What**：模板内 JSON 示例的花括号之间只允许 JSON 字段；
+`$target_rules` / `$speech_marks_rule` / `_ANALYZER_BILINGUAL_POLICY` 等指令文本
+一律放在收尾 `}` 之后。正确范例：`VOTE_MERGE_TERM_SYSTEM` 的 `$target_rules`
+位于 JSON 块外（prompts.py `VOTE_MERGE_TERM_SYSTEM` 定义处）。
+
+**Why**：模型模仿 prompt 里的 JSON 示例；示例畸形 → 输出退化/畸形 JSON，
+`json_repair` 把垃圾键（如 `","`）带进下游 state。
+
+**守卫**：`tests/test_glossary.py::test_analyzer_json_examples_are_valid_json`
+（括号配对扫描断言 analyzer 族模板 JSON 示例全部可解析；豁免
+`vote_merge_character_system` rule 5 的中文伪 JSON 示意 `{子維度鍵: 值}`）。
+
+### 伴生缺口（已知债，待后续任务收口）
+
+- `Analyzer.analyze()` 顶层键无白名单：LLM 回复中的垃圾键（`","`）会原样落盘
+  `analysis.json`。本次仅修 prompt 根因（最小修改），未加白名单。
+- 盘上坏 `analysis.json` 的 `genre/tone` 由下次 `understand` 终局投票覆写；
+  `","` 垃圾键投票不删（cosmetic），需手动清理或重 prepare。

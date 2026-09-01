@@ -663,6 +663,63 @@ class TestGlossary(unittest.TestCase):
             "keep",
         )
 
+    def test_analyzer_json_examples_are_valid_json(self):
+        # 迴歸守衛（2026-09-01 事故）：analyzer 族模板「仅输出 JSON」示例必須是合法 JSON。
+        # 事故根因：_ANALYZER_ENTITY_FIELDS 尾部把 $target_rules 注進花括號內，
+        # 模型照畸形示例輸出退化 JSON（~11 字元），json_repair 修成 {",": null}
+        # 殘留 analysis.json（"," 鍵 + genre/tone 空）。
+        import json
+        import re
+
+        def malformed_blocks(text: str) -> list[str]:
+            bad: list[str] = []
+            for m in re.finditer(r"\{", text):
+                start = m.start()
+                depth = 0
+                in_str = None
+                end = None
+                for i in range(start, len(text)):
+                    c = text[i]
+                    if in_str:
+                        if c == "\\":
+                            continue
+                        if c == in_str:
+                            in_str = None
+                        continue
+                    if c in "\"'":
+                        in_str = c
+                    elif c == "{":
+                        depth += 1
+                    elif c == "}":
+                        depth -= 1
+                        if depth == 0:
+                            end = i + 1
+                            break
+                if end is None:
+                    continue
+                block = text[start:end]
+                try:
+                    json.loads(block)
+                except Exception:
+                    bad.append(block)
+            return bad
+
+        for name in [
+            "analyzer_system",
+            "analyzer_chapter_system",
+            "merge_character_system",
+            "vote_merge_character_system",
+            "vote_merge_term_system",
+            "canonicalize_system",
+        ]:
+            out = prompts_mod.render(name, src="ja", tgt="zh")
+            bad = malformed_blocks(out)
+            # vote_merge_character_system rule 5 的中文偽 JSON 示意
+            # （{子維度鍵: 值} 等）本就不屬合法 JSON，豁免；其餘塊必須全可解析。
+            pseudo = ("子維度鍵", "維度", "票數")
+            real_bad = [b for b in bad if not any(k in b for k in pseudo)]
+            self.assertEqual(real_bad, [], f"{name}: JSON 示例畸形: {real_bad[:1]}")
+
     def test_producer_prompts_have_target_rules(self):
         # Phase D：生產者模板 $target_rules 已注入並替換。
         # analyzer_system 已改為語言無關（僅 $target_rules，無硬編日文例「莉々子」）。
