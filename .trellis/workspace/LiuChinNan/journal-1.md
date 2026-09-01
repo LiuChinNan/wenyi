@@ -778,3 +778,27 @@ config.yaml 加 chapter_analysis_concurrency；docs en/zh 補 v0.4 NLP/術語庫
 ### Status
 
 [OK] **Completed**
+
+
+## Session 36: 09-01 log-final-analyze-traffic / prompt JSON 白名单 + 全域 I/O 日志
+
+**Date**: 2026-09-01
+**Task**: 09-01 log-final-analyze-traffic / prompt JSON 白名单 + 全域 I/O 日志
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+fix(prompts)移$ target_rules出JSON+守卫；feat(llm)模板方法双日志+ SrtRunStore + config透传；analyzer白名单10键SSOT丢","/""";
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `af7b9ee` | (see git log) |
+| `0ac9c8a` | (see git log) |
+| `f580f9c` | (see git log) |
+| `c96139a` | (see git log) |
+
+### Status
+
+[OK] **Completed**
