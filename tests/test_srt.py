@@ -151,6 +151,80 @@ class TestSrtTranslate(unittest.TestCase):
             translate_srt_mock.assert_called_once()
             self.assertIn("字幕翻译完成", result.output)
 
+    def test_llm_io_log_flag_on(self):
+        """flag 开：SRT 翻译后 llm_prompts.jsonl 与 llm_responses.jsonl 各 >=1 行。"""
+
+        def handler(messages, tier, json_mode):
+            if json_mode:
+                return json.dumps(
+                    {"1": "你好世界。", "2": "你好吗？", "3": "我很好。"}, ensure_ascii=False
+                )
+            return "你好世界。"
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "demo.srt")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(_sample_srt())
+            config = Config.from_dict(
+                {
+                    "paths": {"state_dir": os.path.join(directory, "state")},
+                    "output": {"mono": True, "bilingual": False},
+                    "llm": {"provider": "fake", "log_llm_io": True},
+                }
+            )
+            result = translate_srt(path, config, client=FakeClient(handler=handler))
+            run_dir = result["run_dir"]
+
+            prompts_path = os.path.join(run_dir, "llm_prompts.jsonl")
+            responses_path = os.path.join(run_dir, "llm_responses.jsonl")
+            self.assertTrue(os.path.isfile(prompts_path), "llm_prompts.jsonl 应存在")
+            self.assertTrue(os.path.isfile(responses_path), "llm_responses.jsonl 应存在")
+
+            with open(prompts_path, encoding="utf-8") as handle:
+                prompt_lines = [json.loads(line) for line in handle if line.strip()]
+            self.assertGreaterEqual(len(prompt_lines), 1)
+            # 验证 request 行含完整 messages
+            req = prompt_lines[0]
+            self.assertIn("messages", req)
+            self.assertIn("tier", req)
+            self.assertIn("stage", req)
+
+            with open(responses_path, encoding="utf-8") as handle:
+                resp_lines = [json.loads(line) for line in handle if line.strip()]
+            self.assertGreaterEqual(len(resp_lines), 1)
+            # 验证 response 行含完整 content
+            resp = resp_lines[0]
+            self.assertIn("content", resp)
+
+    def test_llm_io_log_flag_off(self):
+        """flag 关（默认）：SRT 翻译后两文件不存在。"""
+
+        def handler(messages, tier, json_mode):
+            if json_mode:
+                return json.dumps(
+                    {"1": "你好世界。", "2": "你好吗？", "3": "我很好。"}, ensure_ascii=False
+                )
+            return "你好世界。"
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "demo.srt")
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(_sample_srt())
+            config = Config.from_dict(
+                {
+                    "paths": {"state_dir": os.path.join(directory, "state")},
+                    "output": {"mono": True, "bilingual": False},
+                    "llm": {"provider": "fake"},
+                }
+            )
+            result = translate_srt(path, config, client=FakeClient(handler=handler))
+            run_dir = result["run_dir"]
+
+            prompts_path = os.path.join(run_dir, "llm_prompts.jsonl")
+            responses_path = os.path.join(run_dir, "llm_responses.jsonl")
+            self.assertFalse(os.path.isfile(prompts_path), "flag 关时 llm_prompts.jsonl 不应存在")
+            self.assertFalse(os.path.isfile(responses_path), "flag 关时 llm_responses.jsonl 不应存在")
+
 
 if __name__ == "__main__":
     unittest.main()

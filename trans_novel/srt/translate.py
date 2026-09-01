@@ -181,6 +181,8 @@ def translate_srt(
     llm = client or build_client(config)
     llm.validate_credentials()
     llm.set_event_sink(store.log_event)
+    if config.llm.log_llm_io:
+        llm.set_io_sink(store.log_llm_io)
     usage_checkpoint = llm.usage_summary()
 
     store.log_event(

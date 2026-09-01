@@ -25,6 +25,10 @@ class _StubClient:
         raise self.error
 
     def complete(self, *args: Any, **kwargs: Any) -> str:
+        """具體 complete 包裝器（鏡像 LLMClient 模板方法）。"""
+        return self._complete(*args, **kwargs)
+
+    def _complete(self, *args: Any, **kwargs: Any) -> str:
         raise self.error
 
 

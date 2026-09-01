@@ -240,7 +240,7 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         """把通用调用转换成 provider 的请求方言。"""
         raise NotImplementedError
 
-    def complete(
+    def _complete(
         self,
         messages: Messages,
         *,

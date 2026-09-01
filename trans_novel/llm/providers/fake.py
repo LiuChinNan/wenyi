@@ -24,7 +24,7 @@ class FakeClient(LLMClient):
         self.handler = handler
         self.calls: list[dict[str, Any]] = []  # 记录调用，便于断言
 
-    def complete(
+    def _complete(
         self,
         messages: Messages,
         *,

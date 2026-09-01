@@ -55,6 +55,16 @@ class SrtRunStore:
     def event_log_path(self) -> str:
         return os.path.join(self.run_dir, "events.jsonl")
 
+    @property
+    def llm_prompts_path(self) -> str:
+        """返回全量 LLM 输入审计日志路径。"""
+        return os.path.join(self.run_dir, "llm_prompts.jsonl")
+
+    @property
+    def llm_responses_path(self) -> str:
+        """返回全量 LLM 输出审计日志路径。"""
+        return os.path.join(self.run_dir, "llm_responses.jsonl")
+
     @contextmanager
     def _file_lock(self, filename: str) -> Iterator[None]:
         """用状态目录内的指定锁文件串行化跨进程操作。"""
@@ -276,6 +286,24 @@ class SrtRunStore:
         with self.event_lock():
             with open(self.event_log_path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+
+    def log_llm_io(self, direction: str, record: dict) -> None:
+        """写入全量 LLM I/O 审计日志（llm_prompts.jsonl / llm_responses.jsonl）。
+
+        direction="request" 写 prompts 文件，"response" 写 responses 文件。
+        镜像主 RunStore.log_llm_io 的追加模式；写失败不中断主流程。
+        """
+        os.makedirs(self.run_dir, exist_ok=True)
+        row = {"ts": datetime.now().astimezone().isoformat(timespec="seconds"), **record}
+        if direction == "request":
+            path = self.llm_prompts_path
+        else:
+            path = self.llm_responses_path
+        try:
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+        except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
+            pass
 
     @staticmethod
     def _read_json(path: str) -> dict[str, Any]:

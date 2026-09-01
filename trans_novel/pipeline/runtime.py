@@ -146,6 +146,8 @@ class PipelineRuntime:
     def bind_llm_events(self, store: RunStore) -> None:
         """把 provider 重试事件实时写入当前书籍的追加式事件日志。"""
         self.client.set_event_sink(store.log_event)
+        if self.config.llm.log_llm_io:
+            self.client.set_io_sink(store.log_llm_io)
 
     def punctuation_enabled(self) -> bool:
         """判断当前目标语言是否应启用中文标点规范化。"""

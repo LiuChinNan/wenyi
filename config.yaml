@@ -5,6 +5,8 @@ llm:
   provider: openai-compatible
   base_url: http://localhost:18001/v1
   api_key_env: API_KEY
+  # 全量 LLM 输入/输出审计日志（llm_prompts.jsonl / llm_responses.jsonl），预设关
+  log_llm_io: false
   # deepseek | openai | openrouter | qwen | none
   reasoning_style: qwen
   max_tokens: 100000

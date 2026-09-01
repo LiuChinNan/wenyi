@@ -88,7 +88,7 @@ def _config(state_dir: str):
 class MeteredFakeClient(FakeClient):
     """每次离线调用都记录一小笔用量，用于验证 Review 用量隔离。"""
 
-    def complete(
+    def _complete(
         self,
         messages,
         *,
@@ -108,7 +108,7 @@ class MeteredFakeClient(FakeClient):
             ),
             stage,
         )
-        return super().complete(
+        return super()._complete(
             messages,
             tier=tier,
             json_mode=json_mode,

@@ -200,7 +200,7 @@ class GeminiClient(LLMClient):
                 self._client = genai.Client(**kwargs)
         return self._client
 
-    def complete(
+    def _complete(
         self,
         messages: Messages,
         *,

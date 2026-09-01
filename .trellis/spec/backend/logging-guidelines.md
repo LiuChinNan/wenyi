@@ -228,3 +228,36 @@ if config.log_raw_llm_io:
     event_data["reasoning"] = reasoning
 self.run_client.emit_event("llm_response", **event_data)
 ```
+
+---
+
+## 全量 LLM I/O 審計日誌（2026-09-01 `09-01-log-final-analyze-traffic`）
+
+> 主上定案：LOG EVERY PROMPT sent to LLM + EVERY RESPONSE back，兩個獨立日誌檔，`llm.log_llm_io` 開關預設關。
+
+### 開關與語意分離
+
+- **`llm.log_llm_io`**（預設 `False`）：控制兩個獨立 JSONL 檔案的全量 I/O 審計。
+- **`llm.log_raw_llm_io`**（預設 `False`）：控制 `events.jsonl` 中 `llm_response` 事件是否含完整 content/reasoning。
+- 兩開關語意獨立，不複用。
+
+### 檔案格式
+
+| 檔案 | 欄位 | 說明 |
+|------|------|------|
+| `state/<slug>/llm_prompts.jsonl` | `{ts, tier, stage, json_mode, max_tokens, messages}` | 每次 LLM 呼叫的完整輸入 |
+| `state/<slug>/llm_responses.jsonl` | `{ts, tier, stage, content}` | 每次 LLM 呼叫的完整輸出 |
+
+### 實作機制（模板方法）
+
+- `LLMClient.complete` 改為具體方法：記 request → 委派 `_complete` → 記 response（`llm/base.py`）。
+- provider 實作改名為 `_complete`（`_openai_compatible.py` / `fake.py` / `gemini.py`）。
+- `RunStore.log_llm_io(direction, record)` 鏡像 `log_event` 追加模式；寫失敗 `try/except` 吞掉不中斷。
+- `Runtime.bind_llm_events` 內 `config.llm.log_llm_io` 為 True 時綁 `store.log_llm_io` 為 io_sink。
+- 線程安全：`_emit_io` 用 `threading.Lock` 保護（同 `_emit_event` 模式）。
+
+### 契約
+
+- 未綁 sink 時（store 未建立前的呼叫，如 `validate_credentials`）：丟棄記錄不報錯。
+- 全文記錄不截斷（主上要求 EVERY prompt/response）。
+- 禁止在 12 個呼叫點散落加日誌；模板方法即止（未來新增呼叫點自動涵蓋）。

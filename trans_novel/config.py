@@ -155,6 +155,9 @@ class LLMConfig(BaseModel):
     # events.jsonl 中 llm_response 是否记录完整 content/reasoning。
     # 预设 False（仅中繼資料 content_len/reasoning_len）；True = debug 用。
     log_raw_llm_io: bool = False
+    # 全量 LLM 输入/输出审计日志（llm_prompts.jsonl / llm_responses.jsonl），预设关。
+    # 与 log_raw_llm_io（events.jsonl 详细度）语义分离：本开关控制独立文件。
+    log_llm_io: bool = False
     # 可选 chat_template 文件路径；加载后缓存为 chat_template_content 透传 extra_body。
     chat_template: str | None = None
     chat_template_content: str | None = None
@@ -357,6 +360,7 @@ class Config(BaseModel):
             tiers=tiers,
             sampling=llm_raw.get("sampling"),
             chat_template=llm_raw.get("chat_template"),
+            log_llm_io=llm_raw.get("log_llm_io", False),
         )
         # 採樣擴展欄位（top_k/min_p/repetition_penalty）僅兼容家族可透傳；
         # 全域與逐檔 sampling 都要擋，避免對不支援的 provider 靜默傳無效參數。

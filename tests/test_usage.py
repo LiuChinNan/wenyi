@@ -101,7 +101,7 @@ class _ClientStub:
 class _MeteredFakeClient(FakeClient):
     """每次离线调用都写入固定 token，供单次运行账本断言。"""
 
-    def complete(
+    def _complete(
         self,
         messages,
         *,
@@ -111,7 +111,7 @@ class _MeteredFakeClient(FakeClient):
         stage: str | None = None,
         schema: dict[str, Any] | None = None,
     ) -> str:
-        result = super().complete(
+        result = super()._complete(
             messages,
             tier=tier,
             json_mode=json_mode,
