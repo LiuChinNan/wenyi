@@ -217,9 +217,7 @@ kwargs.setdefault("target_rules", _target_rules_text())
 （括号配对扫描断言 analyzer 族模板 JSON 示例全部可解析；豁免
 `vote_merge_character_system` rule 5 的中文伪 JSON 示意 `{子維度鍵: 值}`）。
 
-### 伴生缺口（已知债，待后续任务收口）
+### 伴生缺口（DONE — 2026-09-01 `09-01-log-final-analyze-traffic` 白名单收口）
 
-- `Analyzer.analyze()` 顶层键无白名单：LLM 回复中的垃圾键（`","`）会原样落盘
-  `analysis.json`。本次仅修 prompt 根因（最小修改），未加白名单。
-- 盘上坏 `analysis.json` 的 `genre/tone` 由下次 `understand` 终局投票覆写；
-  `","` 垃圾键投票不删（cosmetic），需手动清理或重 prepare。
+- `Analyzer.analyze()` 顶层键白名单已落地（`analyzer.py:52-57` `_ANALYSIS_TOP_LEVEL_KEYS` = 10 键 = `genre/tone/style_guide` + 6 风格键 + `characters/terms`，`_ANALYSIS_TEXT_KEYS` SSOT 派生）：`analyze()` 返回前 `return {k:v for k,v in data.items() if k in _ANALYSIS_TOP_LEVEL_KEYS}` 丢弃垃圾键（`","` / `""` → `R-18+` 实证）；`tests/test_analyzer_whitelist.py` 3 用例守卫。
+- 盘上坏 `analysis.json` 的 `genre/tone` 由下次 `understand` 终局投票覆写；`","` / `""` 垃圾键已由白名单过滤，无需手动清理。

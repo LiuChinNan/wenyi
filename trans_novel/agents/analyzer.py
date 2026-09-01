@@ -49,6 +49,14 @@ _TERM_FIELDS = ("source", "target", "reading", "type", "type_secondary", "note")
 # 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
 _STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric")
 
+# analyze() 顶层文本键（genre/style_guide + 6 个绝对风格键）：归一化循环与
+# 白名单共用此序列，避免多处枚举漂移（单一事实来源）。
+_ANALYSIS_TEXT_KEYS = ("genre", "tone", "style_guide", *_STYLE_KEYS)
+
+# analyze() 顶层键白名单：LLM 回传的 analysis 顶层只保留这 10 个合法键；
+# json_repair 宽松修复产生的垃圾键（如 "," / ""）在此统一丢弃（单一事实来源）。
+_ANALYSIS_TOP_LEVEL_KEYS = {*_ANALYSIS_TEXT_KEYS, "characters", "terms"}
+
 # MAJOR VOTING 身份字段（投票结果权威）与 rich 字段（LLM 综合优先）。
 # 身份字段跨章冲突真实存在（与野 target/reading/gender、龍田川 gender），
 # 投票收敛后为权威；rich 字段（主上自调 sexual/illustrate_reference）由
@@ -498,20 +506,12 @@ class Analyzer(Agent):
         data = self._ask_json(system, user, tier="cheap")
         if not isinstance(data, dict) or not data:
             data = {}
-        for key in (
-            "genre",
-            "tone",
-            "style_guide",
-            "narration",
-            "pacing",
-            "register",
-            "dialogue_style",
-            "rhetoric",
-        ):
+        for key in _ANALYSIS_TEXT_KEYS:
             data[key] = _text(data.get(key))
         data["characters"] = self.dict_items(data.get("characters"))
         data["terms"] = self.dict_items(data.get("terms"))
-        return data
+        # 顶层键白名单过滤：丢弃 LLM 回传中的垃圾键（如 "," / ""），单一事实来源。
+        return {k: v for k, v in data.items() if k in _ANALYSIS_TOP_LEVEL_KEYS}
 
     def seed_glossary(
         self,
