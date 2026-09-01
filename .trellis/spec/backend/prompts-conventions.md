@@ -217,7 +217,58 @@ kwargs.setdefault("target_rules", _target_rules_text())
 （括号配对扫描断言 analyzer 族模板 JSON 示例全部可解析；豁免
 `vote_merge_character_system` rule 5 的中文伪 JSON 示意 `{子維度鍵: 值}`）。
 
-### 伴生缺口（DONE — 2026-09-01 `09-01-log-final-analyze-traffic` 白名单收口）
+### 伴生缺口（DONE — 2026-09-01 `09-01-log-final-analyze-traffic` 白名单收口；2026-09-01 晚間擴充）
 
-- `Analyzer.analyze()` 顶层键白名单已落地（`analyzer.py:52-57` `_ANALYSIS_TOP_LEVEL_KEYS` = 10 键 = `genre/tone/style_guide` + 6 风格键 + `characters/terms`，`_ANALYSIS_TEXT_KEYS` SSOT 派生）：`analyze()` 返回前 `return {k:v for k,v in data.items() if k in _ANALYSIS_TOP_LEVEL_KEYS}` 丢弃垃圾键（`","` / `""` → `R-18+` 实证）；`tests/test_analyzer_whitelist.py` 3 用例守卫。
+- `Analyzer.analyze()` 顶层键白名单已落地（`analyzer.py:52-60` `_ANALYSIS_TOP_LEVEL_KEYS` = **11 键** = `content_rating/genre/tone/style_guide` + 6 风格键 + `characters/terms`，`_ANALYSIS_TEXT_KEYS` SSOT 派生）：`analyze()` 返回前白名单过滤丢弃垃圾键（`","` / `""` → `R-18+` 实证）；`tests/test_analyzer_whitelist.py` 3 用例守卫。
+- **content_rating 白名單缺口修復（2026-09-01 晚）**：prompt schema 自 V0.5 起一直要求輸出
+  `content_rating`、`rich_bible_brief`（analyzer.py:1071）一直消費，舊 10 鍵白名單卻靜默丟棄
+  （v11 晨跑實證 cr=False）→ 補入 `_ANALYSIS_TEXT_KEYS` 成 11 鍵；書級鍵集合守卫
+  （`tests/test_analyzer_prompt_skeleton.py::test_output_key_sets_unchanged`）斷言對齊。
 - 盘上坏 `analysis.json` 的 `genre/tone` 由下次 `understand` 终局投票覆写；`","` / `""` 垃圾键已由白名单过滤，无需手动清理。
+
+---
+
+## 9. 事故教訓：雙根因退化（vLLM xgrammar 旗標 + 短值 schema）與排查紀律（2026-09-01）
+
+> **事故**：書級/逐章 Analyzer 大面積吐退化 JSON——`{"": ""}`（content_len=8、
+> reasoning 14k-29k、finish=stop）、空鍵有值（`{"": {"": [{"": "柊木", …真實值…}]}}`）、
+> 垃圾鍵（`{",": null}`）。三輪 prompt bisect 未消除，主上最終雙管齊下定位。
+
+### 根因一：vLLM server `--structured-outputs-config` xgrammar 旗標（主上實證）
+
+- 旗標：`--structured-outputs-config '{"backend":"xgrammar","disable_any_whitespace":true}'`。
+- **主上移除後 `analysis.json` 首次全量成功**。旗標在場時連 V0.5 長 schema 也 55% 退化
+  （B 版實測 47 次 Analyzer 呼叫 26 次退化）。
+- 症狀簽名：合法 JSON 但鍵/值退化；reasoning 巨量 + content 極短 + finish=stop；
+  同 run 內短輸出呼叫（merge/extractor）存活、長輸出呼叫退化——與輸出長度×文法
+  暴露量相關，與 prompt 文本無關。
+
+### 根因二：C1 短值 schema（「…」佔位）——無旗標下仍失敗（主上裁決 GARBAGE）
+
+- 無旗標對照：B 版（長 schema+新 identity+RULES 塊）→ 滿血成功；C1 精調版
+  （短 schema+RULES 塊+新 identity）→ 仍空。差分 = schema 值風格。
+- **本模型（Qwen3.5-27B + json_object）需要 schema 值內的可模仿具體內容**
+  （V0.5 自我文件長 schema / canonicalize 具體例值皆健康）；抽象佔位 `…` 給不了
+  模仿素材 → 思考迴圈 → 退化。主上判定精調版「低熵」，裁決回退 V0.5。
+
+### Convention: LLM 退化排查順序——server 環境變數先於 prompt 文本
+
+**What**：json_mode 大面積退化時，先查 **server 啟動參數/版本/後端**（vLLM
+structured-outputs、xgrammar、量化、chat template），再 bisect prompt 文本。
+prompt bisect 每輪成本 = 全書 prepare 重跑（~40min / ~40 萬 token）；server 環境
+檢查成本 ≈ 0。
+
+**Bisect 紀律（本日教訓）**：
+1. **凍結 server 環境**再 bisect prompt——本日「回退 V0.5 成功」與「旗標移除」
+   先後交疊，單變量歸因不可分離，浪費三輪。
+2. 一次只動一個變量；每輪保留完整 events/responses 證據（v-bad 目錄快照）。
+3. schema 值寫法歸入 prompt bisect 範疇時，先對照「同 run 內成功呼叫的 schema
+   形狀」（merge/canonicalize 的具體例值）再改。
+
+### 收尾狀態（2026-09-01 主上裁決）
+
+- 分析模板**全量回退 V0.5**（byte-identical 對齊 v11 晨跑實證形狀）；C1 四段骨架/
+  RULES 塊/短值 schema **PARKED**（設計與備份存
+  `.trellis/tasks/09-01-analyzer-prompt-refactor/research/rollback-backup/`）。
+- 保留真修復：①content_rating 白名單 11 鍵（§8）②CHAPTER_DIGEST persona 重複修復
+  ③merge 族 identity 不動（V0.5 原文）。
