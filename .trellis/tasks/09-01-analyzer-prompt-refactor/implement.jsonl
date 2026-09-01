@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 模板渲染契約/陷阱/雙語政策/target_rules SSOT/JSON 花括號規則——本任務核心約束"}
+{"file": ".trellis/tasks/09-01-refactor-analyzer-prompts/research/prompt-review-findings.md", "reason": "病灶 A1-A6+歸併機制實證+八條硬約束——重構依據"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "不得因長度丟棄 LLM 輸出；rich 欄位一字不丟約束來源"}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 層 Pre-Development Checklist + Quality Check 入口"}

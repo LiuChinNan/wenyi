@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "驗收對照：persona 單句/雙端政策/花括號/單趟替換"}
+{"file": ".trellis/tasks/09-01-refactor-analyzer-prompts/research/prompt-review-findings.md", "reason": "驗收對照：病灶是否全數消除、範圍外 byte-identity"}
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check 入口（最後一輪全範圍檢查用）"}
