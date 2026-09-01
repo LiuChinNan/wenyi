@@ -2,7 +2,8 @@
 
 背景：merge V0.5 后 LLM 照畸形 JSON 示例输出退化 JSON，json_repair 宽松修复
 产生垃圾键（"," / ""）原样落盘 analysis.json。本测试验证 analyze() 顶层白名单
-过滤丢弃垃圾键，只保留 10 个合法键。
+过滤丢弃垃圾键，只保留 11 个合法键（2026-09-01 補 content_rating：prompt schema
+要求輸出、rich_bible_brief 消費，舊 10 鍵白名單誤濾）。
 """
 
 from __future__ import annotations
@@ -59,11 +60,13 @@ def test_analyze_drops_garbage_top_level_keys() -> None:
     # 垃圾键被丢弃
     assert "," not in result
     assert "" not in result
-    # 合法键保留
+    # 合法键保留（輸入未含 content_rating → 結果不含；白名單 11 鍵見
+    # test_analyze_empty_llm_result）
     assert result["genre"] == "x"
     assert result["tone"] == "冷硬"
     assert result["style_guide"] == "sg"
     assert set(result.keys()) == {
+        "content_rating",
         "genre",
         "tone",
         "style_guide",
@@ -80,11 +83,12 @@ def test_analyze_drops_garbage_top_level_keys() -> None:
 
 
 def test_analyze_empty_llm_result() -> None:
-    """LLM 回传空/非 dict → 仍产出全部 10 个合法键（风格键空串 + 空列表）。"""
+    """LLM 回传空/非 dict → 仍产出全部 11 个合法键（风格键空串 + 空列表）。"""
     client = _StubClient([{}])
     agent = _analyzer(client)
     result = agent.analyze(_sample())
     assert result == {
+        "content_rating": "",
         "genre": "",
         "tone": "",
         "style_guide": "",
@@ -99,7 +103,7 @@ def test_analyze_empty_llm_result() -> None:
 
 
 def test_analyze_non_dict_llm_result() -> None:
-    """LLM 回传非 dict（如 list/str）→ 归一化为 10 键空值，无垃圾键泄漏。"""
+    """LLM 回传非 dict（如 list/str）→ 归一化为 11 键空值，无垃圾键泄漏。"""
     client = _StubClient([[{"source": "テスト", "target": "測試"}]])
     agent = _analyzer(client)
     result = agent.analyze(_sample())

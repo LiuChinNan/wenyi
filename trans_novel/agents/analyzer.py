@@ -49,11 +49,13 @@ _TERM_FIELDS = ("source", "target", "reading", "type", "type_secondary", "note")
 # 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
 _STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric")
 
-# analyze() 顶层文本键（genre/style_guide + 6 个绝对风格键）：归一化循环与
-# 白名单共用此序列，避免多处枚举漂移（单一事实来源）。
-_ANALYSIS_TEXT_KEYS = ("genre", "tone", "style_guide", *_STYLE_KEYS)
+# analyze() 顶层文本键（content_rating/genre/style_guide + 6 个绝对风格键）：
+# 归一化循环与白名单共用此序列，避免多处枚举漂移（单一事实来源）。
+# content_rating（2026-09-01 修復）：prompt schema 一直要求輸出、
+# rich_bible_brief（analyzer.py:1071）一直消費，卻被舊白名單靜默丟棄——補入。
+_ANALYSIS_TEXT_KEYS = ("content_rating", "genre", "tone", "style_guide", *_STYLE_KEYS)
 
-# analyze() 顶层键白名单：LLM 回传的 analysis 顶层只保留这 10 个合法键；
+# analyze() 顶层键白名单：LLM 回传的 analysis 顶层只保留这 11 个合法键；
 # json_repair 宽松修复产生的垃圾键（如 "," / ""）在此统一丢弃（单一事实来源）。
 _ANALYSIS_TOP_LEVEL_KEYS = {*_ANALYSIS_TEXT_KEYS, "characters", "terms"}
 
