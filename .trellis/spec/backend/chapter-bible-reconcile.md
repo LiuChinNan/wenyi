@@ -438,3 +438,56 @@ if fp == stored_fp and status == "valid":
 - **Tests**：`tests/test_analyzer_recovery.py`（`test_analyze_chapter_once_all_claims_rejected`、
   `test_analyze_chapter_once_submitted_accepted_counts`）+ `tests/test_usage.py`
   （`test_legacy_sha256_without_md5_is_rejected`）。全量 1374 通過 + ruff 全綠（tre-4 複核）。
+
+## 12. digest-only 回填 + meta 章 SSOT 消費者（2026-09-02 `09-02-scope-skip-consistency`）
+
+### 12.1 Scope / Trigger
+- Trigger：改動 `_map_chapter_evidence` 冪等 skip 條件、`sample_text` 取樣過濾、
+  CLI prepare 報數時必讀。本節修訂 §11.8 P0-1 的 skip 語義。
+
+### 12.2 契約
+- **skip 條件修訂（amends §11.8 P0-1）**：`chapter_analysis` 六鍵齊全**且**
+  `meta["source_digest"]` 非空 → 跳過（0 請求）。六鍵齊全但 digest 空 →
+  **digest-only 重入 todo**（todo tuple 4 元：`(ci, src, need_digest, digest_only)`）。
+  根因：`digest_chapter` LLM 失敗回退 `""`（Agent 契約），舊 skip 只看 analysis
+  → digest 失敗章永不重試、從 book_synopsis 靜默消失。
+- **digest-only 章 zero-analyze**：wave `_run` 提前返回——只呼叫
+  `digest_chapter`，**不**呼叫 `analyze_chapter`/`analyze_chapter_once`，
+  **不**寫 `chapter_analysis_status`/`action_fingerprint`/`attempts`；scope
+  復用已存 `chapter_analysis`。wave 末只寫 `source_digest`（truthy 才寫），
+  不覆寫既有 `chapter_analysis`、不重存 evidence。
+- **無死循環**：digest 回填再失敗 → `""` → 不寫 → 下次重跑再補。
+- **`_is_meta_chapter` SSOT 消費者（3 處）**：`_map_chapter_evidence`、
+  `PreparationService.sample_text`（取代舊 `len(t) > 200` 過濾——兩套閾值
+  200/1000 曾並存，200–999 字偽敘事章可進風格取樣卻被章級分析排除）、
+  CLI `_prepare_impl` 報數分母。全 meta 書兜底：不排除（sample）/分母回退
+  全章（報數），對齊 `_all_meta` 語義。**禁止在任何消費點重複實作判定**。
+
+### 12.3 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 六鍵齊 + digest 非空 | 跳過（0 請求，冪等不變） |
+| 六鍵齊 + digest 空 | digest-only 回填：1 次 digest 呼叫，0 次 analyze |
+| digest 回填再失敗 | 回 `""` 不寫，下次重跑再補 |
+| 全書皆 meta 章 | sample_text/報數回退「不排除/全章」，不丟樣本 |
+
+### 12.4 Tests Required
+- `tests/test_scope_skip_consistency.py`（3 類 6 測試）：meta 過濾取樣、
+  digest-only 回填（1 digest + 0 analyze + `chapter_analysis` 逐位元不變 +
+  既有 digest 章 0 請求）、CLI 報數分母排除 meta 章含附注。
+
+### 12.5 Wrong vs Correct
+#### Wrong
+```python
+# 六鍵齊全即跳過——digest 失敗章永久丟失（舊行為）
+if isinstance(ca, dict) and all(k in ca for k in _STYLE_KEYS):
+    continue  # digest 空的章也跳過 → book_synopsis 靜默缺章
+```
+#### Correct
+```python
+# 六鍵齊 + digest 非空才跳過；digest 空重入 todo 標 digest_only
+if ca_complete and has_digest:
+    continue  # 0 請求
+if ca_complete:  # digest 空 → 只補 digest
+    todo.append((ci, src, False, True))
+```
