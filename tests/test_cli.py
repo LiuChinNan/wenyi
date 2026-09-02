@@ -3416,6 +3416,73 @@ class TestNlpUtilCommand(unittest.TestCase):
             result = self._invoke(d, "--grep", "羽根田", "--before", "-1")
             self.assertEqual(result.exit_code, 2, result.output)
 
+    # ── 譯文顯示（09-02-nlp-util-grep-translation）────────────────────────
+
+    def test_grep_shows_translation_line(self):
+        """命中段已翻譯（chapters/ch0.json 段 target 非空）→ 命中段下方加印
+        `→ 譯文：{target}`（全文段，非窗口截斷）。"""
+        from trans_novel.ingest.models import Chapter, Segment
+
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_store(d)
+            store.save_chapter(
+                Chapter(
+                    index=0,
+                    title="第一章",
+                    segments=[
+                        Segment(
+                            index=0,
+                            source="羽根田ゼミの皆さんこんにちは！",
+                            target="羽根田ゼミ的各位，你好！",
+                        ),
+                        Segment(
+                            index=1,
+                            source="気持ちいい",
+                            target="心情不錯",
+                        ),
+                    ],
+                )
+            )
+            result = self._invoke(d, "--grep", "羽根田")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("→ 譯文：", result.output)
+            self.assertIn("→ 譯文：羽根田ゼミ的各位，你好！", result.output)
+            self.assertIn("→ 譯文：心情不錯", result.output)
+
+    def test_grep_untranslated_no_translation_line(self):
+        """未翻譯（無 chapters/ch0.json）→ 命中段不印 `→ 譯文：` 行，tok/pos 仍正常顯示。"""
+        with tempfile.TemporaryDirectory() as d:
+            self._make_store(d)
+            result = self._invoke(d, "--grep", "羽根田")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertNotIn("→ 譯文：", result.output)
+
+    def test_pos_hit_also_shows_translation_line(self):
+        """--pos 命中段與 --grep 共用譯文邏輯（PRD R3）：seg0 NN 命中且已翻譯 →
+        顯示 `→ 譯文：` 行。"""
+        from trans_novel.ingest.models import Chapter, Segment
+
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_store(d)
+            store.save_chapter(
+                Chapter(
+                    index=0,
+                    title="第一章",
+                    segments=[
+                        Segment(
+                            index=0,
+                            source="羽根田ゼミの皆さんこんにちは！",
+                            target="羽根田ゼミ的各位，你好！",
+                        ),
+                    ],
+                )
+            )
+            result = self._invoke(d, "--pos", "NN")
+            self.assertEqual(result.exit_code, 0, result.output)
+            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("→ 譯文：羽根田ゼミ的各位，你好！", result.output)
+
 
 class TestGlossaryCliBoundary(unittest.TestCase):
     """08-26-term-write-boundary-sanitize v2：glossary-set / glossary-refine / review 規則化。"""

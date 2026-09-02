@@ -1246,10 +1246,20 @@ trans-novel nlp-util $BOOK [--grep SUBSTRING | --pos TAG ...] \
   [ch5.nlp.json:6]          ← 段標頭 [chN.nlp.json:<segment index>]，bold
   (2) …  (3) …  (4) 波  (5) 多  (6) 江  (7) く  (8) ん……
      PU     PU      PU      PU      PU      PU       NPR
+    → 譯文：波多江くんの……            ← 已翻譯段才顯示（全文段，非窗口截斷）
   ```
   tok 行 `(i) tok`、pos 行垂直對齊 = **EAW 感知 padding**
   （`rich.cells.cell_len`，日文寬字元占 2 / 英文窄字元占 1，勿用 ljust）。
   命中 tok 標 `bold yellow`（P2-9：`Text()` 關閉 markup 解讀）。
+  譯文行用 `Text()` 包裝（防 Rich markup 注入，P2-9 同款）。
+- **譯文行（2026-09-02，`09-02-nlp-util-grep-translation`）**：命中段若
+  `state/<book>/chapters/ch{N}.json` 內 `segments[seg_index].target` 非空
+  （strip 後非空），則在 pos 行下方加印 `  → 譯文：{target}`（**全文段**，
+  非窗口截斷；**禁止因長度丟棄**，見 `llm-output-preservation.md`）；
+  章檔缺失 / JSON 畸形 / segment 缺失 / target 空白 → **靜默跳過**不報錯；
+  同章多命中段共用一次 `load_chapter`（`dict[int, dict[int,str] | None]` 快取，
+  缺檔記 `None` 免重試）；僅針對 `--grep`/`--pos` 命中段觸發，無額外 flag；
+  純唯讀，不寫任何檔案。
 - **reviewed SSOT = manual dict ner occurrences**（fix-nlp 寫入即 reviewed，
   consumer 比對，不寫回 nlp.json）：`load_manual_dicts(run_dir/
   nlp_dict.manual.json)` → ner 條目 occurrences `[{chapter, segment,

@@ -2312,8 +2312,37 @@ def _nlp_ranges_to_tok_indices(
     return hits
 
 
-def _nlp_print_hit_segment(ch: str, seg: dict, hit_toks: set[int], before: int, after: int) -> bool:
-    """對齊顯示一個命中段（段標頭 + tok 行 + pos 行）；回傳是否印出。
+def _nlp_get_cached_translation(
+    store: RunStore, ch_num: int, seg_idx: int, cache: dict[int, dict[int, str] | None]
+) -> str | None:
+    """取某段譯文（讀章檔建 index→target 映射並快取；缺章檔/JSON 畸形/段缺失/空 target 回 None）。
+
+    同章多命中段共用一次章檔讀取（O(chapters) 次 I/O，非 O(hits)）；
+    章檔缺失為常態（未翻譯），靜默跳過不報錯。
+    """
+    if ch_num not in cache:
+        try:
+            chapter = store.load_chapter(ch_num)
+            cache[ch_num] = {
+                seg.index: seg.target
+                for seg in chapter.segments
+                if isinstance(seg.target, str) and seg.target.strip()
+            }
+        except (OSError, ValueError):
+            cache[ch_num] = None
+    mapping = cache[ch_num]
+    if mapping is None:
+        return None
+    target = mapping.get(seg_idx)
+    if isinstance(target, str) and target.strip():
+        return target
+    return None
+
+
+def _nlp_print_hit_segment(
+    ch: str, seg: dict, hit_toks: set[int], before: int, after: int, translation: str | None = None
+) -> bool:
+    """對齊顯示一個命中段（段標頭 + tok 行 + pos 行 + 譯文行）；回傳是否印出。
 
     窗口 = 首命中前 ``before`` + 末命中後 ``after``（token 單位、限同段、
     clamp 到段邊界）；多命中同段顯示一次（窗口 = 並集）。命中 tok Rich
@@ -2345,6 +2374,8 @@ def _nlp_print_hit_segment(ch: str, seg: dict, hit_toks: set[int], before: int, 
     console.print(tok_line)
     if pos:
         console.print(pos_line)
+    if translation:
+        console.print(Text(f"  → 譯文：{translation}"))
     console.print()
     return True
 
@@ -2440,6 +2471,7 @@ def nlp_util(
                     reviewed.add((occurrence["chapter"], occurrence["segment"]))
     pos_tags = {tag.lower() for tag in pos}
     hit_segments = 0
+    translation_cache: dict[int, dict[int, str] | None] = {}
     for path in sidecars:
         ch = os.path.basename(path).partition(".nlp.json")[0]
         with open(path, encoding="utf-8") as f:
@@ -2467,7 +2499,14 @@ def nlp_util(
                 hit_toks = {i for i, tag in enumerate(pos_list) if str(tag).lower() in pos_tags}
                 if not hit_toks:
                     continue
-            if _nlp_print_hit_segment(ch, seg, hit_toks, before, after):
+            ch_num = data.get("chapter")
+            seg_index = seg.get("index")
+            translation = (
+                _nlp_get_cached_translation(store, ch_num, seg_index, translation_cache)
+                if isinstance(ch_num, int) and isinstance(seg_index, int)
+                else None
+            )
+            if _nlp_print_hit_segment(ch, seg, hit_toks, before, after, translation):
                 hit_segments += 1
     if hit_segments == 0:
         console.print("[yellow]無命中。[/]")
