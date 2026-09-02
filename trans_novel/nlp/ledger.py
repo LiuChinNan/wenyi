@@ -616,6 +616,82 @@ def _safe_int(value: Any) -> int | None:
         return None
 
 
+def write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
+    """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed,extra）。
+
+    每行 = 一個錯切出現（主上裁示 B）。fix-nlp（reviewed=true）、
+    ``lexicon --side new``（reviewed=false）與 glossary review loop
+    （選集 reviewed=true）共用同一檔——寫入者一律經本函式 +
+    ``merge_ner_candidates_rows``，禁止各寫各的（2026-09-02 check：
+    helper 自 cli.py 上移至 ledger，消除跨層複製）。
+    """
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fieldnames = ["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"]
+    with open(path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=fieldnames)
+        writer.writeheader()
+        for row in rows:
+            normalized = {key: row.get(key, "") for key in fieldnames}
+            # reviewed 欄正規化為小寫 true/false（D7 契約：reader 接受
+            # true/false/1/0/yes；bool 直接寫會落 Python 的 "True"，對外部
+            # 工具不友善——2026-09-02 check 修，helper 上移 ledger 順帶收口）。
+            normalized["reviewed"] = "true" if row.get("reviewed") else "false"
+            writer.writerow(normalized)
+
+
+def merge_ner_candidates_rows(
+    existing: list[dict],
+    incoming: list[dict],
+    *,
+    keep_existing_reviewed: bool = False,
+    drop_surfaces: set[str] | None = None,
+) -> list[dict]:
+    """合併 csv 行：既有行按條件保留 + 新行追加（D7 共用檔防覆寫）。
+
+    08-18-csv-glossary-ner：csv 升為 glossary 管線 reviewed SSOT 後，任一
+    寫入者整檔覆寫會把另一寫入者的行清掉——多面修正（fix A 後 fix B）或
+    待辦檢視（fix 後 ``lexicon --side new``）都會丟失既有 reviewed 行。
+    此 helper 保證「csv reviewed=true 行 == manual dict surfaces」不變式
+    跨寫入者成立（fix-nlp 同時寫 csv 與 manual dict）。
+
+    - ``keep_existing_reviewed=True``（lexicon --side new）：保留既有
+      reviewed 行，只更新/追加 noreview 行（reviewed 不因跑待辦檢視消失）。
+    - ``drop_surfaces={surface}``（fix-nlp）：只取代當前 surface 的行（既有
+      reviewed + noreview 全丟、以本次全書掃描結果重建），其他 surface 的
+      行原樣保留（多面修正不互相覆寫）。
+    - key = (chapter, segment, occurrence, surface) 去重；incoming 後寫勝。
+    """
+    merged: list[dict] = []
+    for row in existing:
+        if keep_existing_reviewed and not row.get("reviewed"):
+            continue
+        if drop_surfaces and row.get("surface") in drop_surfaces:
+            continue
+        merged.append(row)
+    seen: set[tuple] = set()
+    for row in merged:
+        seen.add(
+            (
+                row.get("chapter"),
+                row.get("segment"),
+                row.get("occurrence"),
+                row.get("surface"),
+            )
+        )
+    for row in incoming:
+        key = (
+            row.get("chapter"),
+            row.get("segment"),
+            row.get("occurrence"),
+            row.get("surface"),
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        merged.append(row)
+    return merged
+
+
 def reviewed_surfaces_from_csv(
     rows: list[dict],
     *,

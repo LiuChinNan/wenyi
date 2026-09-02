@@ -271,76 +271,6 @@ def _parse_idx(idx: str) -> tuple[int, int, int]:
     return values  # type: ignore[return-value]
 
 
-def _write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
-    """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed,extra）。
-
-    每行 = 一個錯切出現（主上裁示 B）。fix-nlp（reviewed=true）與
-    ``lexicon --side new``（reviewed=false）共用同一檔。
-    """
-    import csv as _csv
-
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fieldnames = ["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"]
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        writer = _csv.DictWriter(f, fieldnames=fieldnames)
-        writer.writeheader()
-        for row in rows:
-            writer.writerow({key: row.get(key, "") for key in fieldnames})
-
-
-def _merge_ner_candidates_rows(
-    existing: list[dict],
-    incoming: list[dict],
-    *,
-    keep_existing_reviewed: bool = False,
-    drop_surfaces: set[str] | None = None,
-) -> list[dict]:
-    """合併 csv 行：既有行按條件保留 + 新行追加（D7 共用檔防覆寫）。
-
-    08-18-csv-glossary-ner：csv 升為 glossary 管線 reviewed SSOT 後，任一
-    寫入者整檔覆寫會把另一寫入者的行清掉——多面修正（fix A 後 fix B）或
-    待辦檢視（fix 後 ``lexicon --side new``）都會丟失既有 reviewed 行。
-    此 helper 保證「csv reviewed=true 行 == manual dict surfaces」不變式
-    跨寫入者成立（fix-nlp 同時寫 csv 與 manual dict）。
-
-    - ``keep_existing_reviewed=True``（lexicon --side new）：保留既有
-      reviewed 行，只更新/追加 noreview 行（reviewed 不因跑待辦檢視消失）。
-    - ``drop_surfaces={surface}``（fix-nlp）：只取代當前 surface 的行（既有
-      reviewed + noreview 全丟、以本次全書掃描結果重建），其他 surface 的
-      行原樣保留（多面修正不互相覆寫）。
-    - key = (chapter, segment, occurrence, surface) 去重；incoming 後寫勝。
-    """
-    merged: list[dict] = []
-    for row in existing:
-        if keep_existing_reviewed and not row.get("reviewed"):
-            continue
-        if drop_surfaces and row.get("surface") in drop_surfaces:
-            continue
-        merged.append(row)
-    seen: set[tuple] = set()
-    for row in merged:
-        seen.add(
-            (
-                row.get("chapter"),
-                row.get("segment"),
-                row.get("occurrence"),
-                row.get("surface"),
-            )
-        )
-    for row in incoming:
-        key = (
-            row.get("chapter"),
-            row.get("segment"),
-            row.get("occurrence"),
-            row.get("surface"),
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        merged.append(row)
-    return merged
-
-
 def _merge_occurrence_lists(existing: list[dict], incoming: list[dict]) -> list[dict]:
     """合併 occurrence 清單（去重，依 chapter/segment/occurrence 排序）。
 
@@ -1423,9 +1353,9 @@ def _fix_nlp_ner(
         # 其他 surface 的行（多面修正不互相覆寫；否則 fix B 會清掉 A 的
         # reviewed 行，lexicon --side reviewed / extractor 丟失 A）。
         csv_path = os.path.join(store.run_dir, "ner_candidates.csv")
-        _write_ner_candidates_csv(
+        ledger.write_ner_candidates_csv(
             csv_path,
-            _merge_ner_candidates_rows(
+            ledger.merge_ner_candidates_rows(
                 ledger.read_ner_candidates_csv(csv_path),
                 csv_rows,
                 drop_surfaces={surface},
@@ -1548,9 +1478,9 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
         # --side new 只寫 noreview 行，寫入前合併既有 reviewed 行（保留，
         # 只加新 noreview 行）——否則整檔覆寫把已 fix 的 reviewed 行清掉，
         # 後續 --side reviewed / extractor 丟失 reviewed surface。
-        _write_ner_candidates_csv(
+        ledger.write_ner_candidates_csv(
             os.path.join(store.run_dir, "ner_candidates.csv"),
-            _merge_ner_candidates_rows(
+            ledger.merge_ner_candidates_rows(
                 ledger.read_ner_candidates_csv(os.path.join(store.run_dir, "ner_candidates.csv")),
                 rows,
                 keep_existing_reviewed=True,
@@ -2033,8 +1963,10 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
     book 參數契約 = 源檔路徑（2026-08-17 主上指令：全 repo 統一 book 參數
     契約——主上工作流必然用 epub 檔名）：吃原始書檔（``*.epub``），
     ``_runstore_for`` 推 state 目錄（與 lexicon/fix-nlp 共用）。
+    渲染核心委託 ``nlp.apply.apply_manual_ner``（與 glossary review loop
+    共用 SSOT，2026-09-02 check：禁止複製渲染迴圈）。
     """
-    from .nlp import ledger, refine
+    from .nlp.apply import apply_manual_ner, load_manual_ner_entries
 
     try:
         config = _load_config()
@@ -2048,17 +1980,11 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
             available = sorted(index for index in indices if isinstance(index, int))
             valid_range = f"0–{available[-1]}" if available else "無章節"
             raise ValueError(f"章节编号 {chapter} 不存在；可用範圍：{valid_range}")
-        manual_path = os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE)
         try:
-            manual = ledger.load_manual_dicts(manual_path)
+            entries = load_manual_ner_entries(store.run_dir)
         except ValueError as error:
             console.print(Text(f"错误：{error}", style="red"))
             raise typer.Exit(1) from None
-        entries = [
-            entry
-            for entry in (manual["ner"] or [])
-            if entry.get("surface") and entry.get("label") and entry.get("occurrences")
-        ]
     except (IngestError, ImportError, OSError, ValueError) as error:
         # P2-2：動態值（error 內含 book 名/chapter）可能含 Rich markup，
         # 用 Text() 關閉解讀，防終端輸出偽造。
@@ -2071,73 +1997,12 @@ def _apply_nlp_impl(book: str, *, chapter: int | None = None) -> None:
         console.print(
             "manual dict 無 reviewed NER 條目（先 fix-nlp --idx --to --tag）——將清空所有 source_annotated。"
         )
-    targets = [chapter] if chapter is not None else indices
-    total_segments = 0
-    with store.lock():
-        for ci in targets:
-            try:
-                chapter_obj = store.load_chapter(ci)
-            except (OSError, ValueError, KeyError, TypeError):
-                continue
-            sidecar = store.load_nlp_chapter(ci)
-            segs_by_index = (
-                {s.get("index"): s for s in (sidecar.get("segments") or [])} if sidecar else {}
-            )
-            per_seg: dict[int, list[tuple[int, int, str]]] = {}
-            for entry in entries:
-                for occ in entry.get("occurrences", []):
-                    if occ.get("chapter") != ci:
-                        continue
-                    seg_index = occ.get("segment")
-                    occurrence = occ.get("occurrence")
-                    seg_obj = next((s for s in chapter_obj.segments if s.index == seg_index), None)
-                    if seg_obj is None:
-                        continue
-                    sidecar_seg = segs_by_index.get(seg_index)
-                    if sidecar_seg is None:
-                        continue
-                    abs_off = refine.locate_surface_occurrence(
-                        list(sidecar_seg.get("tok") or []),
-                        seg_obj.source,
-                        entry.get("tokens") or [],
-                        entry.get("surface") or "",
-                        occurrence,
-                        surface_offset=entry.get("surface_offset"),
-                    )
-                    if abs_off is None:
-                        continue  # 保真守則：join/offset 驗證任一失敗 → 跳過該 occurrence
-                    surface = entry["surface"]
-                    extra = entry.get("extra") or ""
-                    attr_part = f" attr={refine.escape_ner_attr(extra)}" if extra else ""
-                    tagged = (
-                        f"<X-NER type={refine.escape_ner_attr(entry['label'])}"
-                        f"{attr_part}>{refine.escape_ner_text(surface)}</X-NER>"
-                    )
-                    per_seg.setdefault(seg_index, []).append(
-                        (abs_off, abs_off + len(surface), tagged)
-                    )
-            # 全面重写：有命中的段渲染新格式；其餘所有段清空 source_annotated
-            # （主上刪除 NER 後舊標籤必須消失，translator 回退原始 source）。
-            for seg_obj in chapter_obj.segments:
-                if not seg_obj.source:
-                    seg_obj.source_annotated = None
-                    continue
-                replacements = per_seg.get(seg_obj.index)
-                if not replacements:
-                    seg_obj.source_annotated = None
-                    continue
-                try:
-                    rendered = refine.render_source_annotated(seg_obj.source, replacements)
-                except ValueError as error:
-                    console.print(Text(f"错误：{error}", style="red"))
-                    raise typer.Exit(2) from None
-                # 渲染結果等於 source（無實際標註）→ 視為無標註，清空。
-                if rendered != seg_obj.source:
-                    seg_obj.source_annotated = rendered
-                    total_segments += 1
-                else:
-                    seg_obj.source_annotated = None
-            store.save_chapter(chapter_obj)
+    targets = [chapter] if chapter is not None else None
+    try:
+        total_segments = apply_manual_ner(store, entries, targets=targets)
+    except ValueError as error:
+        console.print(Text(f"错误：{error}", style="red"))
+        raise typer.Exit(2) from None
     console.print(
         f"[bold green]apply-nlp 完成[/]：渲染 {total_segments} 段"
         f"（chapter.json segments[].source_annotated；source 未被覆寫）。"
@@ -2772,6 +2637,208 @@ def glossary_refine(
         console.print(f"[green]{label}[/]：{suggestion.source} → {suggestion.target}")
     finally:
         glossary.close()
+
+
+@glossary_app.command("export")
+def glossary_export(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """导出术语候选 CSV（uniqued 工作清单，7 栏 + keep）。
+
+    从 analysis/{character,term,canonical}.json + glossary.db 生成
+    `glossary_candidates.csv`，供人治术语闭环使用。
+    """
+    from .glossary.export import export_candidates
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    csv_path = export_candidates(store.run_dir, store.glossary_path, pair=pair)
+    console.print(f"[green]已导出术语候选清单：{csv_path}[/]")
+
+
+@glossary_app.command("grep")
+def glossary_grep(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    term: str = typer.Argument(..., help="要搜索的术语（原文 surface）"),
+    skip_reviewed: bool = typer.Option(
+        True,
+        "--skip-reviewed/--all",
+        help="跳过已审核的 occurrence 位点（默认开启；--all 列全部）",
+    ),
+) -> None:
+    """查看术语在全书章节中的出现位点（occurrence 级跳过已审）。
+
+    纯只读预览；选号人审在 `glossary fix` 内完成（svn resolve 式 stdin 选号）。
+    """
+    from .nlp.grep import grep_term
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+
+    occurrences = grep_term(term, store.run_dir, skip_reviewed=skip_reviewed)
+    if not occurrences:
+        console.print(f"「{term}」在源文中未找到出现。")
+        raise typer.Exit(0)
+
+    console.print(f"「{term}」共 {len(occurrences)} 处出现：")
+    _print_occurrences(occurrences)
+
+
+@glossary_app.command("fix")
+def glossary_fix(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    term: str = typer.Argument(..., help="术语原文（source PK）"),
+    type_: str = typer.Option("", "--type", help="术语类型（白名单 26 类）"),
+    subtype: str = typer.Option("", "--subtype", help="受控子类型（自由字符串）"),
+    note: str = typer.Option("", "--note", help="术语说明"),
+    gender: str = typer.Option("", "--gender", help="性别：男/女/未知"),
+    extra: str = typer.Option("", "--extra", help="补充注解（写入 <X-NER attr>，自由文本）"),
+    alias_to: str = typer.Option("", "--alias-to", help="指向的 canonical 名"),
+    label: str = typer.Option("", "--label", help="NER 标注 label（默认沿用术语 type）"),
+    all_occurrences: bool = typer.Option(
+        False,
+        "--all",
+        help="非交互批量：全選所有未審 occurrence（等價選號 a）",
+    ),
+    no_grep: bool = typer.Option(
+        False,
+        "--no-grep",
+        help="跳过 occurrence 选号（只写术语字段，不标注源文）",
+    ),
+) -> None:
+    """人治术语闭环（one command to rule them all）：grep 选号 → 写全链路。
+
+    流程：`grep --skip-reviewed` 列 occurrence 位点 → stdin 选号
+    （`1,2 3-5` / `a`=全选 / `r`=全拒）→ fix_all 闭环：
+    validate_term_claim(manual) → upsert_term（target 查库直读，新词
+    source_only）+ set_keep(1)（alias_to 时 canonical 条目同 keep=1）
+    + upsert_canonical_alias（三闸）→ manual_dict ner 段（仅选集）
+    → ner_candidates.csv reviewed 行 → apply-nlp 全量重写 source_annotated。
+    """
+    from .glossary.review_loop import fix_all
+    from .glossary.store import GlossaryStore
+    from .nlp.grep import grep_term, parse_selection
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+
+    selected: list[dict] = []
+    if all_occurrences and no_grep:
+        console.print("[red]错误：--all 与 --no-grep 互斥。[/]")
+        raise typer.Exit(2)
+    if not no_grep:
+        occurrences = grep_term(term, store.run_dir, skip_reviewed=True)
+        if occurrences and all_occurrences:
+            # 非交互批量：全選（prd「--yes --all 批量」）
+            selected = [
+                {
+                    "chapter": occ.chapter,
+                    "segment": occ.segment,
+                    "occurrence": occ.occurrence,
+                }
+                for occ in occurrences
+            ]
+            console.print(f"[green]--all：全選 {len(selected)} 處未審出現。[/]")
+        elif occurrences:
+            console.print(f"「{term}」共 {len(occurrences)} 处出现（已审位点已跳过）：")
+            _print_occurrences(occurrences)
+            console.print("选号（如 1,2 3-5 / a=全选 / r=全拒；回车=全拒）：")
+            raw = sys.stdin.readline().strip()
+            chosen, accept_all, _reject_all = parse_selection(raw)
+            if accept_all:
+                chosen = set(range(1, len(occurrences) + 1))
+            for idx in sorted(chosen):
+                if not 1 <= idx <= len(occurrences):
+                    console.print(f"[yellow]选号 {idx} 超出范围，忽略。[/]")
+                    continue
+                occ = occurrences[idx - 1]
+                selected.append(
+                    {
+                        "chapter": occ.chapter,
+                        "segment": occ.segment,
+                        "occurrence": occ.occurrence,
+                    }
+                )
+            if selected:
+                console.print(f"[green]已选 {len(selected)} 处。[/]")
+            else:
+                console.print("[yellow]未选任何 occurrence（只写术语字段）。[/]")
+        else:
+            console.print(f"「{term}」在源文中未找到未审出现（先 fix 术语字段）。")
+
+    pair = f"{config.source_lang}->{config.target_lang}"
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        try:
+            result = fix_all(
+                gstore,
+                term=term,
+                type=type_,
+                subtype=subtype,
+                note=note,
+                gender=gender,
+                extra=extra,
+                alias_to=alias_to,
+                label=label,
+                selected=selected,
+                run_dir=store.run_dir,
+            )
+        except (OSError, ValueError) as error:
+            console.print(Text(f"错误：{error}", style="red"))
+            raise typer.Exit(2) from None
+        console.print(
+            f"[green]fix 完成[/]：{result.source} upsert={result.upsert_result} "
+            f"keep_set={result.keep_set} canonical={result.canonical_updated} "
+            f"occurrences={result.occurrences_written}"
+        )
+    finally:
+        gstore.close()
+
+
+def _print_occurrences(occurrences: list) -> None:
+    """列出 occurrence 位点（`[idx] ch:seg occ:N surface ...snippet...`）。"""
+    for i, occ in enumerate(occurrences, 1):
+        console.print(
+            f"  [{i}] ch{occ.chapter}:seg{occ.segment} "
+            f"occ{occ.occurrence} {occ.surface} "
+            f"...{occ.snippet}..."
+        )
+
+
+@glossary_app.command("retire")
+def glossary_retire(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """把 keep=0 的未审术语全部软删（status='retired'）。
+
+    人治术语闭环最后一步：处理完所有 candidate term 后，
+    把剩余未审条目标记停用。
+    """
+    from .glossary.review_loop import retire_unreviewed
+    from .glossary.store import GlossaryStore
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        count = retire_unreviewed(gstore)
+        console.print(f"[green]已停用 {count} 条未审术语（status='retired'）。[/]")
+    finally:
+        gstore.close()
 
 
 @app.command("glossary-set", rich_help_panel="术语库")

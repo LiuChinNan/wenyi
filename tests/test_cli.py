@@ -1878,7 +1878,7 @@ class TestFixNlpCommand(unittest.TestCase):
                 rows = list(_csv.DictReader(f))
             self.assertEqual(len(rows), 5)
             self.assertEqual(rows[0]["chapter"], "0")
-            self.assertEqual(rows[0]["reviewed"], "True")
+            self.assertEqual(rows[0]["reviewed"], "true")
             self.assertEqual(rows[0]["label"], "PERSON:FEMALE")
             # 本命令只寫手動白名單 + csv；不產 corrections（sidecar 亦不變）
             self.assertFalse(os.path.isfile(store.nlp_corrections_path))
@@ -2419,7 +2419,7 @@ class TestLexiconCommand(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(store.run_dir, "ner_candidates.csv")))
             rows = self._csv_rows(store)
             self.assertTrue(rows)
-            self.assertTrue(all(row["reviewed"] == "False" for row in rows))
+            self.assertTrue(all(row["reviewed"] == "false" for row in rows))
             self.assertTrue(any(row["surface"] == "羽根田" for row in rows))
 
     def test_side_new_reviewed_excluded(self):
@@ -2438,11 +2438,11 @@ class TestLexiconCommand(unittest.TestCase):
             rows = self._csv_rows(store)
             # 已 fix surface 不再以 noreview 待辦出現
             self.assertFalse(
-                any(row["surface"] == "羽根田" and row["reviewed"] == "False" for row in rows)
+                any(row["surface"] == "羽根田" and row["reviewed"] == "false" for row in rows)
             )
             # reviewed=true 行保留（csv = reviewed SSOT 不變式）
             self.assertTrue(
-                any(row["surface"] == "羽根田" and row["reviewed"] == "True" for row in rows)
+                any(row["surface"] == "羽根田" and row["reviewed"] == "true" for row in rows)
             )
 
     def test_side_reviewed_lists_fixed(self):
@@ -2472,7 +2472,7 @@ class TestLexiconCommand(unittest.TestCase):
             rows = self._csv_rows(store)
             surfaces = sorted({row["surface"] for row in rows})
             self.assertEqual(surfaces, ["秀一", "羽根田"])
-            self.assertTrue(all(row["reviewed"] == "True" for row in rows))
+            self.assertTrue(all(row["reviewed"] == "true" for row in rows))
             result = self._invoke(d, "--side", "reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("羽根田", result.output)
@@ -2491,7 +2491,7 @@ class TestLexiconCommand(unittest.TestCase):
             result_new = self._invoke(d, "--side", "new")
             self.assertEqual(result_new.exit_code, 0, result_new.output)
             rows = self._csv_rows(store)
-            self.assertTrue(any(row["surface"] == "羽根田" and row["reviewed"] == "True" for row in rows))
+            self.assertTrue(any(row["surface"] == "羽根田" and row["reviewed"] == "true" for row in rows))
             result = self._invoke(d, "--side", "reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("羽根田", result.output)

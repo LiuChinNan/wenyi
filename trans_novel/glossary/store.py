@@ -933,6 +933,24 @@ class GlossaryStore:
             self.conn.rollback()
             raise
 
+    def mark_all_nonreviewed(self) -> int:
+        """全量置 keep=0（非審標記），回傳被改行數。
+
+        人治術語閉環：`export` 後先跑此方法，確保所有條目從「已審」歸零，
+        人審後逐條 `set_keep(1)` 復活。
+        """
+        try:
+            self.conn.execute("BEGIN IMMEDIATE")
+            cur = self.conn.execute(
+                "UPDATE glossary SET keep=0, updated_at=?",
+                (time.time(),),
+            )
+            self.conn.commit()
+            return cur.rowcount
+        except Exception:
+            self.conn.rollback()
+            raise
+
     def retire_term(self, source: str, note_append: str | None = None) -> bool:
         """把指定原文术语标记为停用（status='retired'），不物理删除。
 
