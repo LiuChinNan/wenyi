@@ -826,3 +826,26 @@ fix(prompts)移$ target_rules出JSON+守卫；feat(llm)模板方法双日志+ Sr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 38: 審查 book scope 分析流程 + F1/F2/F3 修正落地
+
+**Date**: 2026-09-02
+**Task**: 審查 book scope 分析流程 + F1/F2/F3 修正落地
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+審查 prepare/book-scope/chapter-scope 三條 no-content 跳過 lane：F1 sample_text 改用 _is_meta_chapter SSOT（廢 len>200）；F2 digest 缺失章 digest-only 回填（零 analyze、不破冪等契約）；F3 CLI prepare 報數分母排除 meta 章。spec §12 落 chapter-bible-reconcile。新增 tests/test_scope_skip_consistency.py 6 測試；pytest 1397 passed（2 個 pre-existing 失敗 test_term_type_guide 與本任務無關）+ ruff 全綠。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dff0977` | (see git log) |
+| `179e2bb` | (see git log) |
+| `103da20` | (see git log) |
+
+### Status
+
+[OK] **Completed**
