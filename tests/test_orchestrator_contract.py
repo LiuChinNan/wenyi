@@ -283,6 +283,7 @@ class TestOrchestratorContract(unittest.TestCase):
                 "review_changes": [],
                 "review_result": None,
                 "review_dir": None,
+                "qa_issues": [],
             },
         )
 

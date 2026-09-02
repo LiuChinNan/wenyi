@@ -471,8 +471,7 @@ class Orchestrator:
             "review_result": review_result,
             "review_dir": review_dir,
         }
-        if "qa" in steps:
-            result["qa_issues"] = qa_issues
+        result["qa_issues"] = qa_issues
         return result
 
     def run_all(

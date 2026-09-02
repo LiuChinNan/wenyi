@@ -538,7 +538,7 @@ def _translate_impl_or_raise(
     s = result["report"]["summary"]
     console.print(
         f"[bold green]完成[/]：{s['chapters_done']}/{s['chapters_total']} 章，"
-        f"术语 {s['terms']}，一致性问题 {len(result['qa_issues'])} 项。"
+        f"术语 {s['terms']}，一致性问题 {len(result.get('qa_issues', []))} 项。"
     )
     _print_usage({"usage": result["store"].load_usage() or {}})
     for path in result.get("outputs") or [result["output"]]:
