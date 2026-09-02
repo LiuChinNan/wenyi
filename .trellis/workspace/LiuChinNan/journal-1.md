@@ -849,3 +849,24 @@ fix(prompts)移$ target_rules出JSON+守卫；feat(llm)模板方法双日志+ Sr
 ### Status
 
 [OK] **Completed**
+
+
+## Session 39: nlp-util grep 顯示對應譯文
+
+**Date**: 2026-09-02
+**Task**: nlp-util grep 顯示對應譯文
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+nlp-util --grep/--pos 命中段加譯文行（_nlp_get_cached_translation 章快取，譯文行 Text 包裝，缺檔靜默跳過，3 例單測 25 passed，spec flow-diagrams 更新）
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `04d7304` | (see git log) |
+
+### Status
+
+[OK] **Completed**
