@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend pre-dev checklist + quality check"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp-util --grep/--pos + EAW + skip-reviewed 現行契約"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "RunStore JSON 原子寫 + chapters/nlp sidecar 持久化"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "CLI exit codes + 翻譯缺檔靜默跳過"}
