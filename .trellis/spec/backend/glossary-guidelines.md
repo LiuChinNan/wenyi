@@ -1811,7 +1811,7 @@ def validate_term_claim(self, term, writer, ...):
 
 ### 1. Scope / Trigger
 - Trigger：pipe_p1 後逐 term 人審（uniqued worklist + grep per-occurrence 選號 + manual_dict/alias/canonical 同步 + retire sweep），需跨 glossary/canonical/NLP 三 SSOT。
-- 域鐵律：glossary=term 級、nlp=occurrence 級。occurrence 命令（grep / fix-all / `<X-NER>` 渲染）歸 `nlp` 域；term 命令（export/retire/mark-nonreviewed/import）歸 `glossary` 域。
+- 域鐵律：glossary=term 級、nlp=occurrence 級。occurrence 命令（grep / fix / `<X-NER>` 渲染）歸 `nlp` 域；term 命令（export/retire/mark-nonreviewed/import）歸 `glossary` 域。
 
 ### 2. Signatures
 ```python
@@ -1826,10 +1826,9 @@ def grep_term(term: str, run_dir: str, *, skip_reviewed: bool = True) -> list[di
 def parse_selection(raw: str, total: int) -> list[int]  # "1,3-5,a/r" svn-resolve
 
 # trans_novel/glossary/review_loop.py
-def fix_all(store, *, term, type="", subtype="", note="", gender="", extra="",
-            alias_to="", label="", selected=None, run_dir=None,
-            target="", reading="", aliases="", status="", provenance="human",
-            to="", tag="") -> FixResult
+def fix_all(store, *, term, type="", subtype="", note="", gender="",
+            alias_to="", selected=None, run_dir=None,
+            target="", reading="", aliases="", status="", provenance="human") -> FixResult
 def retire_unreviewed(store) -> int
 
 # trans_novel/nlp/apply.py (SSOT)
@@ -1837,14 +1836,27 @@ def apply_manual_ner(runstore, entries) -> None  # 全量重寫 source_annotated
 
 # CLI (book 皆源檔路徑，_runstore_for；occurrence 歸 nlp，term 歸 glossary)
 nlp grep <epub> <term> [--skip-reviewed | --all]
-nlp fix-all <epub> <term> [--type/--subtype/--note/--gender/--extra/--alias-to
-        /--target/--reading/--aliases/--status/--provenance/--to/--tag
-        /--female/--male/--unknown] [--all | --no-grep] [--idx <ch>/<seg>/<occ>]
+nlp fix <epub> <term> [--type/--subtype/--note/--gender/--alias-to
+        /--target/--reading/--aliases/--status/--provenance
+        /--extra/--female/--male/--unknown] [--all | --no-grep | --idx <ch>/<seg>/<occ>]
 glossary mark-nonreviewed <epub>
 glossary export <epub>
 glossary retire <epub>
 glossary import <epub> [--from <csv>] [--to-candidate]
 ```
+
+> **命令重命名 + NER 參數清理（task `09-03-ner-record-grep-reviewed`）**：
+> - `nlp fix-all` 重命名為 `nlp fix`；舊 `nlp fix`（fix-nlp 風格，TOK/POS/NER 重對齊）**刪除**（非保留 DEPRECATED）。
+> - NER 標注語意改由 glossary `--type`（`+`/`subtype`）承載：移除 NER 覆寫 `--to`/`--label`/`--tag` 與 TOK/POS 覆寫 `--tok`/`--pos`；**保留** `--extra`（X-NER `extra` 屬性來源）與 `--idx`（單錨點，自 fix-all 沿用）。
+> - NER `label` 由 `nlp fix` 自 glossary `--type`（`+`/`subtype`）派生寫入 `manual_dict.ner`；`nlp grep` / `nlp-util --grep --skip-reviewed` **保持唯讀**，不標記 reviewed（reviewed 由 `nlp fix` 閉環寫 `ner_candidates.csv` + `manual_dict.ner`）。
+
+### NER 記錄指南（`nlp/ch*.nlp.json` sidecar）
+
+- **結構**：`state/<book>/nlp/ch<N>.nlp.json` 是 NER 標注的 SSOT sidecar，由 `prepare-nlp`/`review-nlp` 產生。每章含 `segments[]`，每段含 `tok[]`（token 列表）、`pos[]`（POS 標籤）、`ner[]`（NER 實體）、`sentences[]`（句切分）。
+- **用途**：`apply-nlp` 把 `manual_dict.ner` 的 reviewed NER 渲染進 `chapter.json` 的 `source_annotated`（`<X-NER type="{TYPE}[/{SUBTYPE}]" gender="{GENDER}" extra="{EXTRA}" alias-to="{ALIAS_TO}">surface</X-NER>`；空屬性省略，`note`/`target` 不進 X-NER）。
+- **reviewed 標記**：`nlp fix` 閉環（grep 選號 → 寫 `manual_dict.ner` + `ner_candidates.csv` reviewed=true）承擔；`nlp grep` / `nlp-util --grep --skip-reviewed` 僅唯讀預覽，已審段（`manual_dict.ner` occurrences）在 `--skip-reviewed` 跳過。
+- **敬稱/頭銜（女史/先生/さん）**：依 NER guideline，敬稱放 NER 標籤**外**——`<X-NER type="PERSON">大海渡</X-NER>女史`（flow-diagrams.md:897 實證 `<PERSON>羽根田</PERSON>先生`）。核心名進標籤，頭銜留標籤外。
+- **alias 關係**：`大海渡女史` 是 `大海渡` 的別名 → 用 `--alias-to 大海渡` 建立 canonical 簇 + glossary.db aliases 雙寫（非 `--to` 異構 surface 標注）。
 
 ### 3. Contracts
 - CSV（export_candidates）：每 surface 一行（NFKC+casefold 去重），**13 欄 + idx**
@@ -1854,6 +1866,7 @@ glossary import <epub> [--from <csv>] [--to-candidate]
 - `fix_all` keyword-only → `validate_term_claim(writer="manual")` → `upsert_term(validated, manual=True)` + `set_keep(1)` + `upsert_canonical_alias`（三閘）+ `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源；canonical.json 為 reference-only side-effect）+ 僅選集 `_write_selected_occurrences(selected)`（寫 manual dict ner 段 + `ner_candidates.csv` reviewed=true，攜 ALL glossary 欄位 type/gender/note/reading/target/alias_to/subtype/source）+ `_apply_nlp_rerun(run_dir)` 全量重渲染 `source_annotated`（冪等）。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
+  - **重跑刷新既有 manual entry metadata（2026-09-03 P1 修復）**：同 tokens+offset 既有條目合併選集 occurrences 後，用 partial override 後讀回的 `GlossaryTerm` 刷新 `label/tags/type/subtype/gender/note/reading/target/source`；**tags 隨 primary type 重算**（design §3.2：tags 派生自 glossary type——否則 type 變更後 dict_tags 通道與 X-NER render 分歧）；`extra`/`alias_to` 僅當前呼叫明確提供（非空字串）時覆蓋。回歸測試 `tests/test_glossary_review_loop.py::test_fix_all_rerun_refreshes_existing_entry_metadata`（含 type 變更 → tags 重算斷言）。
 - alias 雙 write：`大海渡女史 --alias-to 大海渡幸代` 兩行 `keep=1`，canonical 簇含 女史，且 `glossary.db 大海渡幸代.aliases` 含 `大海渡女史`（受信源）。
 - `glossary import`：`--from` 預設 `<run_dir>/glossary_candidates.csv`。
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(writer="manual")` → `upsert_term` + `set_keep(keep 欄)`；`idx` 非空 → `_write_selected_occurrences` 重套 NER + `_apply_nlp_rerun`（reentrant，重跑結果一致）。**單行非法**（target 含 々/假名 → `validate_term_claim` 拋 `ValueError` 或 `upsert_term` 回 `"rejected"`）→ 跳過該行 + 警告，整批續跑。
@@ -1889,12 +1902,12 @@ glossary import <epub> [--from <csv>] [--to-candidate]
 
 ### 5. Good/Base/Bad Cases
 - Good：`大海渡女史 --alias-to 大海渡幸代` 選 3/5 → 3 筆 manual、`source_annotated` 3 段 `<X-NER>`、2 段清空、glossary 雙 keep 去重 1 hit、`glossary.db 大海渡幸代.aliases` 含 `大海渡女史`。
-- Base：新詞 `新術語` 無 alias_to → `source_only` 空 target 容忍，後 `nlp fix-all --term 新術語 --type TERM` 補。
+- Base：新詞 `新術語` 無 alias_to → `source_only` 空 target 容忍，後 `nlp fix --term 新術語 --type TERM` 補。
 - Bad：整句 source 或 `target` 含假名 → `validate` 直接拒，不寫 manual；import 時該行被跳過而非中斷。
 
 ### 6. Tests Required
 - `tests/test_glossary_review_loop.py`：選集僅 N 筆、既有 target 保留、partial override、invalid_gender、三閘、canonical both-keep 去重、occurrence 級 skip、渲染冪等、CSV 13 欄+idx、alias 雙 write（glossary.db + canonical）、`--idx` 單錨點、import 冪等、import `--to-candidate` 不碰 db。
-- `tests/test_glossary_review_loop_integration.py`：複製 `All.v7_bad` 真書 state 跑全流程（mark→export→fix-all→apply 冪等→retire→import 往返），原始 state 不變。
+- `tests/test_glossary_review_loop_integration.py`：複製 `All.v7_bad` 真書 state 跑全流程（mark→export→fix→apply 冪等→retire→import 往返），原始 state 不變。
 
 ### 7. Wrong vs Correct
 #### Wrong

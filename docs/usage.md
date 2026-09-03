@@ -220,7 +220,7 @@ and never modify the translated body text.
 uv run trans-novel prepare-nlp book.epub
 uv run trans-novel prepare-nlp book.epub --apply
 uv run trans-novel review-nlp book.epub --chapter 3
-uv run trans-novel fix-nlp book.epub --idx 4/199/12 --to "羽根田" --tag PERSON:MALE
+uv run trans-novel nlp fix book.epub "羽根田" --idx 4/199/12 --type PERSON
 uv run trans-novel lexicon book.epub --side new --kind entities
 uv run trans-novel apply-nlp book.epub
 uv run trans-novel nlp-util book.epub --grep "羽根田"
@@ -235,17 +235,16 @@ uv run trans-novel nlp-util book.epub --grep "羽根田"
   `corrections.json`, does not touch sidecar or chapters). Options: `--chapter N`,
   `--sentence ch{N}:text{M}:seg{K}`, `--paragraph` (chapter paragraph blocks),
   `--confidence`, `--show-low` (list low-confidence fixes without calling the LLM), `--force`.
-- `fix-nlp` — manual NER/tok/pos correction (A2). `--idx <ch>/<seg>/<tok>` anchors the
-  location; pick exactly one channel: NER `--to <surface> --tag <label>` (scans the whole
-  book for mis-segmentation variants), tok `--tok <N-gram> --split a,b` (zh/en; ja removed),
-  pos `--pos <token> --tag <POS>` (zh/en; ja removed); `--extra` adds a free-text note.
-  Writes the manual dict + `ner_candidates.csv` (reviewed=true).
+- `nlp fix` — human-in-the-loop term/occurrence closing loop (grep selection or `--idx`
+  single anchor; NER label derived from glossary `--type`/`--subtype`). Writes the glossary
+  DB, manual dict + `ner_candidates.csv` (reviewed=true), then re-renders `source_annotated`.
+  Full option table: see the glossary manual review loop section below.
 - `lexicon` — list the whole-book `lexical_evidence` groups (entities/nouns × new/reviewed),
   read-only. Options: `--side new|reviewed` (required), `--kind nouns|entities|all`
   (default all); `--side new` also writes the `ner_candidates.csv` todo list (reviewed=false rows).
 - `apply-nlp` — render reviewed NER into `chapter.json` `source_annotated` (source string
   replace; source is never overwritten). Option: `--chapter N` (default whole book).
-  Full-rewrite semantics: segments with hits render `<X-NER type=... attr=...>surface</X-NER>`;
+  Full-rewrite semantics: segments with hits render `<X-NER type=... extra=... alias-to=...>surface</X-NER>`;
   all other segments have `source_annotated` cleared.
 - `nlp-util` — full-text search / POS filter over NLP annotations (read-only, writes nothing).
   Options: `--grep <substring>` (may cross token boundaries; mutually exclusive with `--pos`),
@@ -312,9 +311,9 @@ uv run trans-novel glossary export book.epub
 
 # 3. 單 term 人審：grep 列 occurrence → 選號 → 寫全鏈路
 uv run trans-novel nlp grep book.epub "大海渡" --skip-reviewed
-uv run trans-novel nlp fix-all book.epub "大海渡" --alias-to "大海渡幸代" --female
+uv run trans-novel nlp fix book.epub "大海渡" --alias-to "大海渡幸代" --female
 #    互動選號：stdin 輸入選集（1,2,3,5 / a=全選 / r=全拒）
-#    單錨點：uv run trans-novel nlp fix-all book.epub "大海渡" --idx 0/12/3
+#    單錨點：uv run trans-novel nlp fix book.epub "大海渡" --idx 0/12/3
 #    只寫 term 不標源文：--no-grep；批量全選：--all
 
 # 4. 未審 term 退休（keep=0 → status=retired 軟刪）
@@ -332,7 +331,7 @@ uv run trans-novel glossary import other.epub --to-candidate
   glossary.db 為優先源，analysis 僅補空缺欄。
 - `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
   跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
-- `nlp fix-all <input> <term>` — 人治閉環核心（one command to rule them all）。
+- `nlp fix <input> <term>` — 人治閉環核心（one command to rule them all）。
   - **位置參數**：`<input>`（已建翻譯狀態的源檔，如 `book.epub`）、`<term>`（術語原文 source PK）。
   - **完整選項**（皆選填，partial override：提供才覆蓋 DB 原值，未提供保留原值）：
 
@@ -343,16 +342,13 @@ uv run trans-novel glossary import other.epub --to-candidate
     | `--note <text>` | 術語說明 |
     | `--gender 男\|女\|未知` | 性別 |
     | `--female` / `--male` / `--unknown` | 性別快捷（與 `--gender` 互斥，`--gender` 優先） |
-    | `--extra <text>` | 補充註解（寫入 `<X-NER attr>`，自由文本） |
+    | `--extra <text>` | 補充註解（寫入 `<X-NER extra>`，自由文本） |
     | `--alias-to <canonical>` | 指向的 canonical 名（觸發 alias 雙寫：glossary.db 受信源 + canonical.json side-effect） |
     | `--target <譯法>` | 提供則覆蓋 DB 原 target |
     | `--reading <讀音>` | 提供則覆蓋 DB 原 reading |
     | `--aliases <a,b\|>` | 別名（逗號/、\| 分隔，提供則覆蓋 DB 原 aliases） |
     | `--status <str>` | 提供則覆蓋 DB 原 status |
     | `--provenance <str>` | 來源標記（預設 human） |
-    | `--to <surface>` | NER surface 覆蓋（預設 = term） |
-    | `--label <label>` | NER 標注 label（預設沿用術語 type） |
-    | `--tag <label>` | NER 標籤（label 優先，其次 tag，再否則術語 type） |
     | `--idx <ch>/<seg>/<occ>` | 單錨點模式（跳過 grep 直接標單處；錨點須存在於 NLP sidecar，否則 `Exit 2`） |
     | `--all` | 非交互批量：全選所有未審 occurrence（等價選號 `a`） |
     | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |

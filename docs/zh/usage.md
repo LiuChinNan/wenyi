@@ -202,7 +202,7 @@ after 快照与 content digest。模型输出未通过校验时错误上抛、ru
 uv run trans-novel prepare-nlp book.epub
 uv run trans-novel prepare-nlp book.epub --apply
 uv run trans-novel review-nlp book.epub --chapter 3
-uv run trans-novel fix-nlp book.epub --idx 4/199/12 --to "羽根田" --tag PERSON:MALE
+uv run trans-novel nlp fix book.epub "羽根田" --idx 4/199/12 --type PERSON
 uv run trans-novel lexicon book.epub --side new --kind entities
 uv run trans-novel apply-nlp book.epub
 uv run trans-novel nlp-util book.epub --grep "羽根田"
@@ -216,17 +216,16 @@ uv run trans-novel nlp-util book.epub --grep "羽根田"
   sidecar/chapters）。選項：`--chapter N`、`--sentence ch{N}:text{M}:seg{K}`、
   `--paragraph`（章內段落塊）、`--confidence`、`--show-low`（列低 confidence 修正，
   不跑 LLM）、`--force`。
-- `fix-nlp` — 人工 NER/tok/pos 修正（A2 重造）。`--idx <章>/<段>/<token>` 錨定位；
-  通道三擇一：NER `--to <surface> --tag <label>`（掃全書錯切型態）、
-  tok `--tok <N-gram> --split a,b`（zh/en；ja 已移除）、
-  pos `--pos <token> --tag <POS>`（zh/en；ja 已移除）；`--extra` 加自由文本註解。
-  寫入 manual dict + `ner_candidates.csv`（reviewed=true）。
+- `nlp fix` — 人治閉環核心（grep 選號或 `--idx` 單錨點；NER label 由 glossary
+  `--type`/`--subtype` 派生）。寫 glossary DB + manual dict + `ner_candidates.csv`
+  （reviewed=true），並重渲染 `source_annotated`。完整參數表見下方 glossary
+  人治閉環段。
 - `lexicon` — 列全書 `lexical_evidence` 四組（entities/nouns × new/reviewed），純唯讀。
   選項：`--side new|reviewed`（必填）、`--kind nouns|entities|all`（缺省 all）；
   `--side new` 另寫 `ner_candidates.csv` 待辦清單（reviewed=false 行）。
 - `apply-nlp` — 把 reviewed NER 渲染進 `chapter.json` 的 `source_annotated`（source
   字串 replace，不覆寫 source）。選項：`--chapter N`（缺省全書）。全面重寫語意：
-  有命中的段渲染 `<X-NER type=... attr=...>surface</X-NER>`，其餘段清空
+  有命中的段渲染 `<X-NER type=... extra=... alias-to=...>surface</X-NER>`，其餘段清空
   `source_annotated`。
 - `nlp-util` — 全文檢索 / POS 篩選 NLP 標注（純唯讀，不寫任何檔案）。選項：
   `--grep <子字串>`（可跨 tok 邊界；與 `--pos` 互斥）、`--before N` / `--after M`
@@ -286,9 +285,9 @@ uv run trans-novel glossary export book.epub
 
 # 3. 單 term 人審：grep 列 occurrence → 選號 → 寫全鏈路
 uv run trans-novel nlp grep book.epub "大海渡" --skip-reviewed
-uv run trans-novel nlp fix-all book.epub "大海渡" --alias-to "大海渡幸代" --female
+uv run trans-novel nlp fix book.epub "大海渡" --alias-to "大海渡幸代" --female
 #    互動選號：stdin 輸入選集（1,2,3,5 / a=全選 / r=全拒）
-#    單錨點：uv run trans-novel nlp fix-all book.epub "大海渡" --idx 0/12/3
+#    單錨點：uv run trans-novel nlp fix book.epub "大海渡" --idx 0/12/3
 #    只寫 term 不標源文：--no-grep；批量全選：--all
 
 # 4. 未審 term 退休（keep=0 → status=retired 軟刪）
@@ -306,7 +305,7 @@ uv run trans-novel glossary import other.epub --to-candidate
   glossary.db 為優先源，analysis 僅補空缺欄。
 - `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
   跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
-- `nlp fix-all <input> <term>` — 人治閉環核心（one command to rule them all）。
+- `nlp fix <input> <term>` — 人治閉環核心（one command to rule them all）。
   - **位置參數**：`<input>`（已建翻譯狀態的源檔，如 `book.epub`）、`<term>`（術語原文 source PK）。
   - **完整選項**（皆選填，partial override：提供才覆蓋 DB 原值，未提供保留原值）：
 
@@ -317,16 +316,13 @@ uv run trans-novel glossary import other.epub --to-candidate
     | `--note <text>` | 術語說明 |
     | `--gender 男\|女\|未知` | 性別 |
     | `--female` / `--male` / `--unknown` | 性別快捷（與 `--gender` 互斥，`--gender` 優先） |
-    | `--extra <text>` | 補充註解（寫入 `<X-NER attr>`，自由文本） |
+    | `--extra <text>` | 補充註解（寫入 `<X-NER extra>`，自由文本） |
     | `--alias-to <canonical>` | 指向的 canonical 名（觸發 alias 雙寫：glossary.db 受信源 + canonical.json side-effect） |
     | `--target <譯法>` | 提供則覆蓋 DB 原 target |
     | `--reading <讀音>` | 提供則覆蓋 DB 原 reading |
     | `--aliases <a,b\|>` | 別名（逗號/、\| 分隔，提供則覆蓋 DB 原 aliases） |
     | `--status <str>` | 提供則覆蓋 DB 原 status |
     | `--provenance <str>` | 來源標記（預設 human） |
-    | `--to <surface>` | NER surface 覆蓋（預設 = term） |
-    | `--label <label>` | NER 標注 label（預設沿用術語 type） |
-    | `--tag <label>` | NER 標籤（label 優先，其次 tag，再否則術語 type） |
     | `--idx <ch>/<seg>/<occ>` | 單錨點模式（跳過 grep 直接標單處；錨點須存在於 NLP sidecar，否則 `Exit 2`） |
     | `--all` | 非交互批量：全選所有未審 occurrence（等價選號 `a`） |
     | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |
