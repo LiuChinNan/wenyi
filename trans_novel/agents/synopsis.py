@@ -24,9 +24,9 @@ class Synopsizer(Agent):
         if not source_text.strip():
             return ""
         system = prompts.render("chapter_digest_system", src=self.src, tgt=self.tgt)
-        # F2：章源文含内联 <X-NER> 标注时，附加内联标注理解规则。
-        if "<X-NER" in source_text:
-            system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        # 前缀缓存：内联标注规则恒在 system（规则内含「无标注则忽略」语义），
+        # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
+        system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render(
             "chapter_digest_user", src=self.src, tgt=self.tgt, source=source_text[:8000]
         )

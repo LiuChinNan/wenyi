@@ -85,13 +85,10 @@ class Translator(Agent):
             tgt=self.tgt,
             lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
         )
-        # REDESIGN（T09）：NLP 標注規則僅在有標注時動態附加，
-        # None/空時 system prompt byte 相同（既有測試不破）。
-        if nlp_annotations:
-            system += "\n" + prompts.NLP_ANNOTATION_RULE
-        # F2：源文含内联 <X-NER> 标注时，附加内联标注理解规则（与 T09 互斥）。
-        elif any("<X-NER" in s for s in sources):
-            system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        # 前缀缓存：NLP 与内联标注规则恒在 system（规则内含「无标注则忽略」语义），
+        # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
+        system += "\n" + prompts.NLP_ANNOTATION_RULE
+        system += "\n" + prompts.INLINE_ANNOTATION_RULE
         user = prompts.render(
             "translator_user",
             src=self.src,

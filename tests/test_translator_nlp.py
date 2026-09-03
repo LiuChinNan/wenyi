@@ -66,7 +66,8 @@ class TestTranslatorNlpAnnotations(unittest.TestCase):
 
         t = Translator(FakeClient(handler=handler), _config())
         t.translate_batch(["あ", "い"])
-        self.assertNotIn("NLP 標注", captured["system"])
+        # 前缀缓存：NLP 规则恒在 system（无标注则忽略），故 nlp_annotations=None 时 system 仍含规则文本。
+        self.assertIn("NLP 標注", captured["system"])
         # user prompt 不含任何標注格式（index: tok/pos）
         self.assertFalse(re.search(r"^\d+:\s", captured["user"], re.MULTILINE))
         # 確認 user prompt 與原生 byte 相同（無額外空行）
@@ -103,6 +104,9 @@ class TestTranslatorNlpAnnotations(unittest.TestCase):
             tgt="zh",
             lang_guidance=prompts.langprofile.translate_guidance("ja"),
         )
+        # 前缀缓存：两条标注规则恒在 system（无标注则忽略），故无标注时 system 也含两规则。
+        expected_system += "\n" + prompts.NLP_ANNOTATION_RULE
+        expected_system += "\n" + prompts.INLINE_ANNOTATION_RULE
         self.assertEqual(captured["system"], expected_system)
 
     def test_pos_overlay_correction_in_prompt(self):
@@ -162,8 +166,9 @@ class TestTranslatorInlineNer(unittest.TestCase):
         captured = self._capture(
             ['<X-NER type="PERSON:FEMALE" attr="女主">羽根田</X-NER>先生走了進來。', "他跟在後面。"]
         )
+        # 前缀缓存：两条规则恒在 system（无标注则忽略），inline 模式与 legacy 模式 system 前缀一致。
         self.assertIn("内联实体标注", captured["system"])
-        self.assertNotIn("NLP 標注", captured["system"])
+        self.assertIn("NLP 標注", captured["system"])
         # T09 独立块被抑制：nlp_annotations 为空
         self.assertNotIn("0: 私", captured["user"])
 
@@ -171,21 +176,24 @@ class TestTranslatorInlineNer(unittest.TestCase):
         # orchestrator 在 inline 模式传空 nlp_annotations（T09 块被抑制），
         # inline 检测只看 sources 是否含 <X-NER>。
         captured = self._capture(['<X-NER type="PERSON">波多江</X-NER>笑了。'])
-        # inline 模式优先：system 附 INLINE 规则，不附 NLP 规则
+        # 前缀缓存：两条规则恒在 system（无标注则忽略），inline 模式 system 同时含两规则。
         self.assertIn("内联实体标注", captured["system"])
-        self.assertNotIn("NLP 標注", captured["system"])
+        self.assertIn("NLP 標注", captured["system"])
 
     def test_legacy_mode_without_xner_uses_nlp_rule(self):
         captured = self._capture(
             ["あの人は走った。"], nlp_annotations="0: あの人/N は/P [あの人/PERSON]"
         )
+        # 前缀缓存：两条规则恒在 system（无标注则忽略），legacy 模式 system 同时含两规则。
         self.assertIn("NLP 標注", captured["system"])
-        self.assertNotIn("内联实体标注", captured["system"])
+        self.assertIn("内联实体标注", captured["system"])
 
     def test_legacy_mode_no_annotations_no_rules(self):
+        # 前缀缓存：无标注时 system 仍含两条规则（规则内含「无标注则忽略」语义），
+        # 使 system 前缀逐 token 稳定，vLLM 前缀缓存跨章命中。
         captured = self._capture(["あの人は走った。"])
-        self.assertNotIn("NLP 標注", captured["system"])
-        self.assertNotIn("内联实体标注", captured["system"])
+        self.assertIn("NLP 標注", captured["system"])
+        self.assertIn("内联实体标注", captured["system"])
 
     def test_leakage_stripped_from_output(self):
         """模型照抄 <X-NER> 标签进译文 → 强制剥离。"""

@@ -825,7 +825,8 @@ class TestInlineNerAgentRules(unittest.TestCase):
 
         a = Analyzer(FakeClient(handler=handler), _cfg())
         a.analyze("普通样章文本。")
-        self.assertNotIn("内联实体标注", captured["system"])
+        # 前缀缓存：内联标注规则恒在 system（无标注则忽略），无 X-NER 时仍含规则文本。
+        self.assertIn("内联实体标注", captured["system"])
 
     def test_synopsis_appends_inline_rule_when_source_has_xner(self):
         from trans_novel.agents.synopsis import Synopsizer
@@ -851,7 +852,8 @@ class TestInlineNerAgentRules(unittest.TestCase):
 
         s = Synopsizer(FakeClient(handler=handler), _cfg())
         s.digest_chapter("普通章節源文。")
-        self.assertNotIn("内联实体标注", captured["system"])
+        # 前缀缓存：内联标注规则恒在 system（无标注则忽略），无 X-NER 时仍含规则文本。
+        self.assertIn("内联实体标注", captured["system"])
 
 
 class TestGlossaryProvenance(unittest.TestCase):

@@ -1,8 +1,8 @@
 #!/bin/bash
+chmod 0 /usr/local/bin/
 brew update
 brew upgrade opencode
-AUTH_TYPE=key
-cp ~/.local/share/opencode/auth.google.${AUTH_TYPE}.json ~/.local/share/opencode/auth.json
+chmod 755 /usr/local/bin/
 
 export HEADROOM_CODE_AWARE_ENABLED=1
 export ANTHROPIC_API_KEY="sk-yN7nADDWUIChOeWU1Fi1YJmkKLcqZULp9F9DpUf8Frmwh4pncDwltG9llDbsrOif"
