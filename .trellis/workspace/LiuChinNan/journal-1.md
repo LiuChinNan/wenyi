@@ -894,3 +894,26 @@ nlp-util --grep/--pos 命中段加譯文行（_nlp_get_cached_translation 章快
 ### Status
 
 [OK] **Completed**
+
+
+## Session 41: NER 記錄指南：fix-all→fix + 刪 fix_nlp + X-NER glossary type + P1 元資料刷新 + grep_count
+
+**Date**: 2026-09-04
+**Task**: NER 記錄指南：fix-all→fix + 刪 fix_nlp + X-NER glossary type + P1 元資料刷新 + grep_count
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+nlp fix-all 重命名為 nlp fix、刪 fix_nlp、X-NER 渲染改 glossary type 屬性、P1 重跑刷新既有 entry metadata、glossary export CSV 加 grep_count 欄 + 預設降序
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9086ad1` | (see git log) |
+| `dd6c6c9` | (see git log) |
+| `39cc8ce` | (see git log) |
+
+### Status
+
+[OK] **Completed**
