@@ -1851,13 +1851,27 @@ glossary import <epub> [--from <csv>] [--to-candidate]
   `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep,idx`。
   - glossary.db 優先（target/reading/aliases/status 以 SSOT 為準），analysis 僅補 type/subtype/gender/note/extra/alias_to 空缺欄。
   - `idx` = occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接（取自 `nlp_dict.manual.json` ner 段），供 import 重套；無 manual dict 或 term 無 occurrence 時為空。
-- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → `upsert_term(validated)` + `set_keep(1)` + `upsert_canonical_alias`（三閘）+ `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源；canonical.json 為 reference-only side-effect）+ 僅選集 `_write_selected_occurrences(selected)`（寫 manual dict ner 段 + `ner_candidates.csv` reviewed=true，攜 ALL glossary 欄位 type/gender/note/reading/target/alias_to/subtype/source）+ `_apply_nlp_rerun(run_dir)` 全量重渲染 `source_annotated`（冪等）。
-  - **partial override**：提供欄位覆蓋 glossary.db 該 entry；未提供保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
-  - `--idx <ch>/<seg>/<occ>` 單錨點：直接建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
+- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → `upsert_term(validated, manual=True)` + `set_keep(1)` + `upsert_canonical_alias`（三閘）+ `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源；canonical.json 為 reference-only side-effect）+ 僅選集 `_write_selected_occurrences(selected)`（寫 manual dict ner 段 + `ner_candidates.csv` reviewed=true，攜 ALL glossary 欄位 type/gender/note/reading/target/alias_to/subtype/source）+ `_apply_nlp_rerun(run_dir)` 全量重渲染 `source_annotated`（冪等）。
+  - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
+  - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
 - alias 雙 write：`大海渡女史 --alias-to 大海渡幸代` 兩行 `keep=1`，canonical 簇含 女史，且 `glossary.db 大海渡幸代.aliases` 含 `大海渡女史`（受信源）。
 - `glossary import`：`--from` 預設 `<run_dir>/glossary_candidates.csv`。
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(writer="manual")` → `upsert_term` + `set_keep(keep 欄)`；`idx` 非空 → `_write_selected_occurrences` 重套 NER + `_apply_nlp_rerun`（reentrant，重跑結果一致）。**單行非法**（target 含 々/假名 → `validate_term_claim` 拋 `ValueError` 或 `upsert_term` 回 `"rejected"`）→ 跳過該行 + 警告，整批續跑。
-  - `--to-candidate`：合併進 `<input>` 書的 `glossary_candidates.csv`（NFKC+casefold 歸一 term 為 key，導入行覆蓋/新 term 追加），**不開 GlossaryStore、不碰 db/annotation**。
+   - `--to-candidate`：合併進 `<input>` 書的 `glossary_candidates.csv`（NFKC+casefold 歸一 term 為 key，導入行覆蓋/新 term 追加），**不開 GlossaryStore、不碰 db/annotation**。
+
+### Design Decision: manual 顯式覆寫路徑（`upsert_term(manual=True)`）
+
+**Context**：`upsert_term` 對 target 不同一律走 extractor 衝突保護（保留舊 target + 標 `status='conflict'`）。人工（manual）路徑若復用同一 `upsert_term` 無參數調用，human override 實際不覆蓋——舊 `甲→舊譯` 經 `fix_all(target=新譯)` 後讀回仍是舊譯 + conflict（2026-09-03 oracle 高，state 實證 `与野/静音=conflict`、`全裸生活=provisional`）。
+
+**Options**：
+1. 改寫既有 `upsert_term` 主邏輯讓 manual 也覆寫 → 污染 extractor 直寫語意（extractor 仍需衝突保護）。
+2. 加 `manual: bool = False` 參數 + 獨立顯式覆寫分支（`replaced`）→ 兩條語意分離，extractor 行為不變。
+
+**Decision**：選 2。`GlossaryStore.upsert_term(term, manual=True)` 在既有条目存在時顯式覆寫 target/reading/type/type_secondary/gender/aliases/first_chapter/note/status/provenance，回傳 `replaced`，**不標 conflict、不保留舊值**。`fix_all`（review_loop.py）改調 `upsert_term(validated, manual=True)`；仍先經 `validate_term_claim(writer="manual")` 收斂（type 白名單 + target pair 規則 + alias 清洗），不繞過校驗。
+
+**Why**：人治閉環需「人工裁決勝過自動抽取」——manual 是最高權威，必須能真正覆寫；extractor 是低權威自動流，需衝突保護避免未確認改寫。兩語意必須分叉，不能共用同一衝突保護分支。
+
+**Extensibility**：未來新增 writer 語意時，沿用「加參數 + 獨立分支」模式，不破壞既有 extractor/refiner 路徑。
 
 ### 4. Validation & Error Matrix
 | 條件 | 行為 |
@@ -1869,6 +1883,7 @@ glossary import <epub> [--from <csv>] [--to-candidate]
 | 交叉重疊 | `_resolve_ner_overlaps` raise → Exit 2 |
 | `--idx` 與 `--all`/`--no-grep` 同時 | Exit 2 |
 | `--idx` 格式非 `ch/seg/occ` | Exit 2 |
+| `--idx` 錨點不存在於 NLP sidecar（`_nlp_anchor_exists`：sidecar 缺失 / segment 索引無效 / 段內 term 出現次數 < occ） | 早退 Exit 2，不寫 term、不 keep=1 |
 | import 單行 target 含 々/假名（pair 規則拒） | 跳過該行 + `[yellow]跳过...[/]`，整批續跑（不 raise、不 Exit） |
 | import `upsert_term` 回 `"rejected"` | 同上，跳過該行 |
 
