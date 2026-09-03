@@ -6,7 +6,7 @@ llm:
   base_url: http://localhost:18001/v1
   api_key_env: API_KEY
   # 全量 LLM 输入/输出审计日志（llm_prompts.jsonl / llm_responses.jsonl），预设关
-  log_llm_io: false
+  log_llm_io: true
   # deepseek | openai | openrouter | qwen | none
   reasoning_style: qwen
   max_tokens: 100000
@@ -50,10 +50,10 @@ pipeline:
   consistency_qa: true
   rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04）
   book_understanding: true
-  prescan_concurrency: 1
-  chapter_analysis_concurrency: 1
+  prescan_concurrency: 2
+  chapter_analysis_concurrency: 2
   annotation_alignment: true
-  review_concurrency: 1
+  review_concurrency: 2
   review_output_retries: 2
   review_agent_loop: true
   review_agent_tier: cheap
