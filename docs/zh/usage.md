@@ -306,16 +306,35 @@ uv run trans-novel glossary import other.epub --to-candidate
   glossary.db 為優先源，analysis 僅補空缺欄。
 - `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
   跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
-- `nlp fix-all` — 人治閉環核心（one command to rule them all）。超集簽名：
-  - glossary 欄位：`--type --subtype --note --gender/--female/--male/--unknown --extra --alias-to --target --reading --aliases --status --provenance`
-  - NER 通道：`--to <surface>`（預設=term）、`--tag/--label <label>`、`--idx <ch>/<seg>/<occ>` 單錨點
-  - 選擇：`--all`（全選未審）/ `--no-grep`（僅寫 term）/ stdin 選號（`1,2 3-5` / `a` / `r`）
-  - 流程：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
-    （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫（glossary.db 受信源
-    + canonical.json side-effect）→ 僅選集寫 manual dict + `ner_candidates.csv` → apply-nlp
-    全量重寫 `source_annotated`（冪等）。
-  - `--idx` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`），
-    不存在 → `Exit 2`（不寫 term、不 keep=1）。
+- `nlp fix-all <input> <term>` — 人治閉環核心（one command to rule them all）。
+  - **位置參數**：`<input>`（已建翻譯狀態的源檔，如 `book.epub`）、`<term>`（術語原文 source PK）。
+  - **完整選項**（皆選填，partial override：提供才覆蓋 DB 原值，未提供保留原值）：
+
+    | 選項 | 說明 |
+    |---|---|
+    | `--type <26類白名單>` | 術語類型 |
+    | `--subtype <str>` | 受控子類型（自由字串） |
+    | `--note <text>` | 術語說明 |
+    | `--gender 男\|女\|未知` | 性別 |
+    | `--female` / `--male` / `--unknown` | 性別快捷（與 `--gender` 互斥，`--gender` 優先） |
+    | `--extra <text>` | 補充註解（寫入 `<X-NER attr>`，自由文本） |
+    | `--alias-to <canonical>` | 指向的 canonical 名（觸發 alias 雙寫：glossary.db 受信源 + canonical.json side-effect） |
+    | `--target <譯法>` | 提供則覆蓋 DB 原 target |
+    | `--reading <讀音>` | 提供則覆蓋 DB 原 reading |
+    | `--aliases <a,b\|>` | 別名（逗號/、\| 分隔，提供則覆蓋 DB 原 aliases） |
+    | `--status <str>` | 提供則覆蓋 DB 原 status |
+    | `--provenance <str>` | 來源標記（預設 human） |
+    | `--to <surface>` | NER surface 覆蓋（預設 = term） |
+    | `--label <label>` | NER 標注 label（預設沿用術語 type） |
+    | `--tag <label>` | NER 標籤（label 優先，其次 tag，再否則術語 type） |
+    | `--idx <ch>/<seg>/<occ>` | 單錨點模式（跳過 grep 直接標單處；錨點須存在於 NLP sidecar，否則 `Exit 2`） |
+    | `--all` | 非交互批量：全選所有未審 occurrence（等價選號 `a`） |
+    | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |
+
+  - **互動選號**（非 `--all`/`--no-grep` 時）：stdin 輸入 `1,2 3-5` / `a`=全選 / `r`=全拒。
+  - **流程**：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
+    （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫 → 僅選集寫 manual dict
+    + `ner_candidates.csv` → apply-nlp 全量重寫 `source_annotated`（冪等）。
 - `glossary retire` — 把 `keep=0` 剩餘全 `retire_term` 軟刪（`status=retired`）；全拒 term 亦退。
 - `glossary import` — reviewed CSV 往返：
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(manual)` → `upsert_term` +
