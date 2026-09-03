@@ -306,7 +306,7 @@ Pipe_p1 後逐 term 人審的 5 步閉環。域鐵律：glossary=term 級、nlp=
 # 1. 全量置未審（keep=0）
 uv run trans-novel glossary mark-nonreviewed book.epub
 
-# 2. 匯出術語候選 CSV（uniqued，13 欄 + idx 錨點清單）
+# 2. 匯出術語候選 CSV（uniqued，14 欄 + idx + grep_count）
 uv run trans-novel glossary export book.epub
 
 # 3. 單 term 人審：grep 列 occurrence → 選號 → 寫全鏈路
@@ -326,9 +326,10 @@ uv run trans-novel glossary import other.epub --to-candidate
 
 - `glossary mark-nonreviewed` — 將 glossary.db 全量 `keep=0`（閉環第一步，重置所有條目為未審）。
 - `glossary export` — 匯出 `glossary_candidates.csv`：每 surface 一行（NFKC+casefold 去重），
-  13 欄 `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep`
-  + `idx`（occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接，供 import 重套）。
-  glossary.db 為優先源，analysis 僅補空缺欄。
+  14 欄 `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep`
+   + `idx`（occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接，供 import 重套）
+   + `grep_count`（term 在全書 source 中的總出現次數，預設降序排列）。
+   glossary.db 為優先源，analysis 僅補空缺欄。
 - `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
   跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
 - `nlp fix <input> <term>` — 人治閉環核心（one command to rule them all）。

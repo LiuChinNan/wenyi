@@ -204,6 +204,36 @@ def _load_manual_idx(run_dir: str) -> dict[str, list[tuple[int, int, int]]]:
     return idx_map
 
 
+def _count_term_occurrences(term: str, run_dir: str) -> int:
+    """統計 term 在全書段 source 中的總出現次數（grep count）。
+
+    掃 `chapters/*.json` 所有段，`source.count(term)` 累加。
+    缺 manifest / 章檔 → 0（退化不炸）。
+    """
+    from ..pipeline.runstore import RunStore
+
+    try:
+        store = RunStore(run_dir, create=False)
+    except (OSError, TypeError, ValueError):
+        return 0
+    try:
+        manifest = store.load_manifest()
+        indices = [item["index"] for item in manifest.get("chapters", [])]
+    except (OSError, KeyError, TypeError, ValueError):
+        return 0
+    count = 0
+    for ci in indices:
+        try:
+            chapter_obj = store.load_chapter(ci)
+        except (OSError, KeyError, TypeError, ValueError):
+            continue
+        for seg in chapter_obj.segments:
+            source = seg.source or ""
+            if source:
+                count += source.count(term)
+    return count
+
+
 def export_candidates(
     run_dir: str,
     glossary_db_path: str,
@@ -277,7 +307,7 @@ def export_candidates(
     # idx 來源：nlp_dict.manual.json ner 段
     idx_map = _load_manual_idx(run_dir)
 
-    # 寫 CSV（13 欄 + idx）
+    # 寫 CSV（14 欄 + idx + grep_count）
     csv_path = os.path.join(run_dir, "glossary_candidates.csv")
     fieldnames = [
         "term",
@@ -293,30 +323,38 @@ def export_candidates(
         "alias_to",
         "keep",
         "idx",
+        "grep_count",
     ]
+    # 預設按 grep_count 降序排列（高頻 term 優先）
+    rows = []
+    for key, c in seen.items():
+        occs = idx_map.get(key, [])
+        idx_str = ";".join(f"{ch}:{seg}:{oc}" for ch, seg, oc in occs)
+        grep_count = _count_term_occurrences(c.get("term", ""), run_dir)
+        rows.append(
+            {
+                "term": c.get("term", ""),
+                "target": c.get("target", ""),
+                "reading": c.get("reading", ""),
+                "type": c.get("type", ""),
+                "subtype": c.get("subtype", ""),
+                "gender": c.get("gender", ""),
+                "aliases": c.get("aliases", ""),
+                "note": c.get("note", ""),
+                "status": c.get("status", ""),
+                "extra": c.get("extra", ""),
+                "alias_to": c.get("alias_to", ""),
+                "keep": c.get("keep", 0),
+                "idx": idx_str,
+                "grep_count": grep_count,
+            }
+        )
+    rows.sort(key=lambda r: r["grep_count"], reverse=True)
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        for key, c in seen.items():
-            occs = idx_map.get(key, [])
-            idx_str = ";".join(f"{ch}:{seg}:{oc}" for ch, seg, oc in occs)
-            writer.writerow(
-                {
-                    "term": c.get("term", ""),
-                    "target": c.get("target", ""),
-                    "reading": c.get("reading", ""),
-                    "type": c.get("type", ""),
-                    "subtype": c.get("subtype", ""),
-                    "gender": c.get("gender", ""),
-                    "aliases": c.get("aliases", ""),
-                    "note": c.get("note", ""),
-                    "status": c.get("status", ""),
-                    "extra": c.get("extra", ""),
-                    "alias_to": c.get("alias_to", ""),
-                    "keep": c.get("keep", 0),
-                    "idx": idx_str,
-                }
-            )
+        for row in rows:
+            writer.writerow(row)
     return csv_path
 
 

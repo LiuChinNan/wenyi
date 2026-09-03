@@ -1859,10 +1859,11 @@ glossary import <epub> [--from <csv>] [--to-candidate]
 - **alias 關係**：`大海渡女史` 是 `大海渡` 的別名 → 用 `--alias-to 大海渡` 建立 canonical 簇 + glossary.db aliases 雙寫（非 `--to` 異構 surface 標注）。
 
 ### 3. Contracts
-- CSV（export_candidates）：每 surface 一行（NFKC+casefold 去重），**13 欄 + idx**
-  `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep,idx`。
+- CSV（export_candidates）：每 surface 一行（NFKC+casefold 去重），**14 欄 + idx + grep_count**
+  `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep,idx,grep_count`。
   - glossary.db 優先（target/reading/aliases/status 以 SSOT 為準），analysis 僅補 type/subtype/gender/note/extra/alias_to 空缺欄。
   - `idx` = occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接（取自 `nlp_dict.manual.json` ner 段），供 import 重套；無 manual dict 或 term 無 occurrence 時為空。
+  - `grep_count` = term 在全書 `chapters/*.json` 段 source 中的總出現次數（`_count_term_occurrences`：掃全書段 `source.count(term)` 累加）。CSV 預設按 `grep_count` 降序排列（高頻 term 優先）。
 - `fix_all` keyword-only → `validate_term_claim(writer="manual")` → `upsert_term(validated, manual=True)` + `set_keep(1)` + `upsert_canonical_alias`（三閘）+ `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源；canonical.json 為 reference-only side-effect）+ 僅選集 `_write_selected_occurrences(selected)`（寫 manual dict ner 段 + `ner_candidates.csv` reviewed=true，攜 ALL glossary 欄位 type/gender/note/reading/target/alias_to/subtype/source）+ `_apply_nlp_rerun(run_dir)` 全量重渲染 `source_annotated`（冪等）。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
