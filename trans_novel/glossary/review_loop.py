@@ -4,8 +4,8 @@
 note/gender/extra/alias_to）→ `validate_term_claim(writer="manual")` →
 `upsert_term` + `set_keep(1)`（alias_to 時 canonical 條目同時 keep=1）+
 `upsert_canonical_alias`（三閘：控字元 / self-alias / canonical 已存在）+
-選集 occurrences → `nlp_dict.manual.json` ner 段（複用 fix-nlp 的
-`collect_surface_variants` 型態機制）+ `ner_candidates.csv` reviewed=true 行
+選集 occurrences → `nlp_dict.manual.json` ner 段（複用
+`refine.collect_surface_variants` 型態機制）+ `ner_candidates.csv` reviewed=true 行
 → apply-nlp 全量重寫 `source_annotated`（共用 `nlp.apply.apply_manual_ner`
 SSOT，2026-09-02 check：禁止複製渲染迴圈）。
 
@@ -54,7 +54,6 @@ def fix_all(
     gender: str = "",
     extra: str = "",
     alias_to: str = "",
-    label: str = "",
     selected: list[dict] | None = None,
     run_dir: str | None = None,
     target: str = "",
@@ -62,8 +61,6 @@ def fix_all(
     aliases: str = "",
     status: str = "",
     provenance: str = "human",
-    to: str = "",
-    tag: str = "",
 ) -> FixResult:
     """超集 fix_all：7 參數 + `target`/`reading`/`aliases`/`status`/`provenance`。
 
@@ -85,8 +82,8 @@ def fix_all(
       status="ok"）。
     - `aliases`：以 `，、|` 分隔成清單（提供則覆蓋、未提供保留 DB 原 aliases）。
     - `provenance`：預設 "human"。
-    - `to`：NER surface 覆蓋（預設 = term）；`tag`：NER label（`label` 優先、
-      其次 `tag`、再否則術語 type）。
+    - NER label 由 glossary `type`/`subtype` 派生（`type/subtype` 或 `type`），
+      不再接受 `label`/`to`/`tag` 覆寫參數（design §3.2）。
 
     違約（超長/控制字元/假名 target/gender 非法/label 非法）拋 `ValueError`
     （CLI 層轉 Exit 2，與 glossary-set 契約一致）。
@@ -137,13 +134,10 @@ def fix_all(
     if selected and run_dir:
         # 讀回 partial override 後合併的完整 GlossaryTerm，套用到 NER 標註。
         full_term = store.get_term(term)
-        ner_surface = to or term
-        ner_label = label or tag or validated.type
         occurrences_written = _write_selected_occurrences(
             run_dir,
-            ner_surface,
+            term,
             selected,
-            label=ner_label,
             extra=extra,
             term_obj=full_term,
             alias_to=alias_to,
@@ -223,18 +217,18 @@ def _write_selected_occurrences(
     term: str,
     selected: list[dict],
     *,
-    label: str,
     extra: str = "",
     term_obj: GlossaryTerm | None = None,
     alias_to: str = "",
 ) -> int:
     """把選集 occurrence 寫入 `nlp_dict.manual.json` ner 段 + `ner_candidates.csv`。
 
-    manual dict 條目複用 fix-nlp 同一型態機制（`refine.collect_surface_variants`：
+    manual dict 條目複用 `refine.collect_surface_variants` 同一型態機制：
     tokens = minimal covering 錯切窗口、tags = BMESO、partial 帶
     `surface_offset`），僅保留**人選**的 occurrences（prd：選 1,2,3,5 →
-    manual_dict 3 條）；同 tokens+offset 既有條目合併 occurrence 清單、
-    tags 衝突 manual-over-generated 保留既有。
+    manual_dict 3 條）；同 tokens+offset 既有條目合併 occurrence 清單，
+    重跑時依 glossary term 刷新 metadata（label/tags/type/gender/note/
+    reading/target/source；extra/alias_to 僅明確提供時覆蓋，P1 修復）。
 
     超集：`term_obj` 為 partial override 後讀回的完整 `GlossaryTerm`，其
     **所有欄位**（type/gender/note/reading/target/alias_to/source）寫入
@@ -247,15 +241,26 @@ def _write_selected_occurrences(
     """
     from ..nlp import ledger, refine
 
-    # label 閘門前移（早退）：BMESO 標籤合法才掃全書
-    if not refine.is_valid_ner_tag(f"S-{label}"):
-        raise ValueError(f"invalid_ner_label:{label}")
+    # NER label 由 glossary type 派生（design §3.2）。BMESO tags 只吃 primary
+    # type（_BMESO_TAG_RE 不允許 `/`，且 tags 進 HanLP dict_tags 注入）；
+    # subtype 僅進 entry["subtype"] + X-NER render（`type="TYPE/SUBTYPE"`，
+    # 2026-09-03 新 schema）——兩者分流，subtype 不污染 dict_tags 通道。
+    if term_obj is not None:
+        primary = term_obj.type or term
+        label = f"{primary}/{term_obj.type_secondary}" if term_obj.type_secondary else primary
+    else:
+        primary = term
+        label = term
+
+    # label 閘門前移（早退）：BMESO 標籤合法才掃全書（驗 primary——tags 場）
+    if not refine.is_valid_ner_tag(f"S-{primary}"):
+        raise ValueError(f"invalid_ner_label:{primary}")
 
     runstore = _get_runstore(run_dir)
     if runstore is None:
         return 0
 
-    # 全書掃描型態（與 fix-nlp 同一 tokens/tags 源；缺 sidecar 章跳過）
+    # 全書掃描型態（同一 tokens/tags 源；缺 sidecar 章跳過）
     chapters: list = []
     sidecars: list[dict] = []
     for item in runstore.load_manifest().get("chapters", []):
@@ -292,8 +297,8 @@ def _write_selected_occurrences(
         key = (tuple(tokens), variant.get("surface_offset", 0))
         prior = by_key.get(key)
         if prior is not None:
-            # 同型態既有條目：合併選集 occurrences；tags 衝突保留既有（manual
-            # 白名單為最高權威，fix-nlp 同語意）。
+            # 同型態既有條目：合併選集 occurrences（重跑不重複）；重跑時
+            # metadata 依 glossary 刷新（下方 P1 修復）。
             existing_occ = {
                 (o["chapter"], o["segment"], o["occurrence"])
                 for o in (prior.get("occurrences") or [])
@@ -305,15 +310,35 @@ def _write_selected_occurrences(
                     merged.append(occ)
             prior["occurrences"] = merged
             # 既有無 offset 完整項遇 offset=0 partial 同鍵碰撞 → 升級補
-            # surface_offset（partial 才正確 render-only；fix-nlp 同語意，
+            # surface_offset（partial 才正確 render-only，
             # 2026-08-16 復審契約）。
             if variant.get("is_partial") and "surface_offset" not in prior:
                 prior["surface_offset"] = variant["surface_offset"]
+            # 重跑時刷新既有 entry 的 metadata（P1 修復）：
+            # 用 term_obj（partial override 後讀回的完整 GlossaryTerm）
+            # 刷新 label/tags/type/subtype/gender/note/reading/target/source；
+            # tags 隨 primary type 重算（design §3.2：tags 派生自 glossary
+            # type——否則 type 變更後 dict_tags 通道與 X-NER render 分歧）。
+            # extra/alias_to 僅在當前呼叫明確提供（非空字串）時覆蓋。
+            if term_obj is not None:
+                prior["label"] = label
+                prior["tags"] = refine.bmeso_tags_for_surface(primary, len(tokens))
+                prior["type"] = term_obj.type or ""
+                prior["subtype"] = term_obj.type_secondary or ""
+                prior["gender"] = term_obj.gender or ""
+                prior["note"] = term_obj.note or ""
+                prior["reading"] = term_obj.reading or ""
+                prior["target"] = term_obj.target or ""
+                prior["source"] = term_obj.source or term
+            if extra:
+                prior["extra"] = extra
+            if alias_to:
+                prior["alias_to"] = alias_to
             row_extra = prior.get("extra") or ""
         else:
             entry = {
                 "tokens": tokens,
-                "tags": refine.bmeso_tags_for_surface(label, len(tokens)),
+                "tags": refine.bmeso_tags_for_surface(primary, len(tokens)),
                 "surface": term,
                 "label": label,
                 "occurrences": occs,

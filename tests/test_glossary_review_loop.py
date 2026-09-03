@@ -341,7 +341,6 @@ class TestFixAll:
                 {"chapter": 0, "segment": 0, "occurrence": 1},
                 {"chapter": 0, "segment": 1, "occurrence": 1},
             ],
-            label="PERSON",
             run_dir=run_dir,
         )
         assert result.occurrences_written == 2
@@ -529,8 +528,8 @@ class TestFixAll:
         assert "大海渡女史" in canon["characters"]["大海渡幸代"]["aliases"]
         store.close()
 
-    def test_fix_all_to_and_tag(self, tmp_path: Path):
-        """--to（NER surface 覆蓋，預設 = term）+ --tag（NER label，label 優先、其次 tag）。"""
+    def test_fix_all_label_derived_from_type(self, tmp_path: Path):
+        """NER label 由 glossary type 派生（無 to/tag 覆寫參數）。"""
         run_dir = str(tmp_path)
         db_path = str(tmp_path / "glossary.db")
         manifest = {"chapters": [{"index": 0}]}
@@ -541,7 +540,7 @@ class TestFixAll:
             "index": 0,
             "title": "第1章",
             "segments": [
-                {"index": 0, "source": "渡在教室。"},
+                {"index": 0, "source": "大海渡在教室。"},
             ],
         }
         with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
@@ -552,7 +551,7 @@ class TestFixAll:
             "analyzer_id": "test",
             "source_digest": "x",
             "segments": [
-                {"index": 0, "tok": ["渡", "在", "教室", "。"], "pos": [], "ner": []},
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
             ],
         }
         with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
@@ -564,20 +563,79 @@ class TestFixAll:
             term="大海渡",
             type="PERSON",
             selected=[{"chapter": 0, "segment": 0, "occurrence": 1}],
-            to="渡",
-            tag="PERSON:FEMALE",
             run_dir=run_dir,
         )
         assert result.occurrences_written == 1
         with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
             manual = json.load(f)
         entry = manual["ner"][0]
-        assert entry["surface"] == "渡"  # to 覆蓋 NER surface
-        assert entry["label"] == "PERSON:FEMALE"  # tag 作為 NER label
+        assert entry["surface"] == "大海渡"  # surface = term（無 to 覆寫）
+        assert entry["label"] == "PERSON"  # label 由 type 派生
         # 術語欄位（type/gender/note/reading/target/alias_to/source）寫入 manual dict
         assert entry["type"] == "PERSON"
         assert entry["source"] == "大海渡"
         store.close()
+
+    def test_fix_all_subtype_split_bmeso_and_render(self, tmp_path: Path):
+        """--subtype：BMESO tags 吃 primary type（dict_tags 通道不含 `/`），
+        label/subtype 帶 subtype 供 X-NER render（`type="PERSON/FEMALE"`，
+        2026-09-03 新 schema）。subtype 含 `/` 字元曾使 label 閘門誤拒
+        （invalid_ner_label:PERSON/FEMALE，check 階段實測）——本測試釘住分流。"""
+        run_dir = str(tmp_path)
+        db_path = str(tmp_path / "glossary.db")
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "大海渡在教室。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        (tmp_path / "nlp").mkdir()
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+
+        store = GlossaryStore(db_path)
+        result = fix_all(
+            store,
+            term="大海渡",
+            type="PERSON",
+            subtype="FEMALE",
+            selected=[{"chapter": 0, "segment": 0, "occurrence": 1}],
+            run_dir=run_dir,
+        )
+        assert result.occurrences_written == 1
+        with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
+            manual = json.load(f)
+        entry = manual["ner"][0]
+        assert entry["label"] == "PERSON/FEMALE"  # render 顯示用（type/subtype 合成）
+        assert entry["tags"] == ["S-PERSON"]  # BMESO 場只吃 primary（dict_tags 通道）
+        assert entry["type"] == "PERSON"
+        assert entry["subtype"] == "FEMALE"
+        store.close()
+
+        # X-NER render：type="PERSON/FEMALE"（apply_manual_ner 由 type/subtype 組）
+        from trans_novel.nlp.apply import apply_manual_ner, load_manual_ner_entries
+
+        runstore = RunStore(run_dir)
+        apply_manual_ner(runstore, load_manual_ner_entries(run_dir))
+        chapter = store_read_chapter(run_dir, 0)
+        assert chapter.segments[0].source_annotated == (
+            '<X-NER type="PERSON/FEMALE">大海渡</X-NER>在教室。'
+        )
 
     def test_fix_all_single_anchor_selected(self, tmp_path: Path):
         """--idx 單錨點模式（CLI 解析 ch/seg/occ → selected 單項、跳過 grep）。"""
@@ -627,6 +685,90 @@ class TestFixAll:
         # 超集 additive 欄位存在（target/reading/type/subtype/gender/note/alias_to）
         for col in ("target", "reading", "type", "subtype", "gender", "note", "alias_to"):
             assert col in rows[0], f"ner_candidates.csv 缺欄位 {col}"
+        store.close()
+
+    def test_fix_all_rerun_refreshes_existing_entry_metadata(self, tmp_path: Path):
+        """重跑 nlp fix 時，既有 entry 的 metadata 應被 term_obj 刷新。
+
+        場景：第一次 fix 建立 entry（type=PERSON，無 subtype/gender/extra/alias_to），
+        第二次 fix 帶 subtype=FEMALE + gender=女 + extra="new" + alias_to="Canonical"，
+        既有 entry 的 label/gender/extra/alias_to 必須被刷新。
+        """
+        run_dir = str(tmp_path)
+        db_path = str(tmp_path / "glossary.db")
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "大海渡在教室。"},
+                {"index": 1, "source": "大海渡回家了。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        (tmp_path / "nlp").mkdir()
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
+                {"index": 1, "tok": ["大海渡", "回", "家", "了", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+
+        store = GlossaryStore(db_path)
+        selected = [
+            {"chapter": 0, "segment": 0, "occurrence": 1},
+            {"chapter": 0, "segment": 1, "occurrence": 1},
+        ]
+
+        # 第一次：建立 entry（type=PERSON，無 subtype/gender/extra/alias_to）
+        fix_all(store, term="大海渡", type="PERSON", selected=selected, run_dir=run_dir)
+
+        # 第二次：帶新 metadata 重跑
+        fix_all(
+            store,
+            term="大海渡",
+            type="PERSON",
+            subtype="FEMALE",
+            gender="女",
+            extra="new",
+            alias_to="Canonical",
+            selected=selected,
+            run_dir=run_dir,
+        )
+
+        # 斷言：既有 entry 的 metadata 已被刷新
+        with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
+            manual = json.load(f)
+        assert len(manual["ner"]) == 1
+        entry = manual["ner"][0]
+        assert entry["label"] == "PERSON/FEMALE", f"label 未刷新: {entry['label']}"
+        assert entry["tags"] == ["S-PERSON"]  # primary 未變 → tags 不變
+        assert entry["gender"] == "女", f"gender 未刷新: {entry['gender']}"
+        assert entry["extra"] == "new", f"extra 未刷新: {entry['extra']}"
+        assert entry["alias_to"] == "Canonical", f"alias_to 未刷新: {entry['alias_to']}"
+        assert entry["subtype"] == "FEMALE"
+        # occurrences 合併（不重複）
+        assert len(entry["occurrences"]) == 2
+
+        # 第三次：type 變更重跑——tags 必須隨 primary type 重算（design §3.2：
+        # tags 派生自 glossary type；否則 dict_tags 通道與 X-NER render 分歧）。
+        # subtype 未提供 → partial override 沿用 DB 既有 FEMALE。
+        fix_all(store, term="大海渡", type="LOCATION", selected=selected, run_dir=run_dir)
+        with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
+            manual = json.load(f)
+        entry = manual["ner"][0]
+        assert entry["label"] == "LOCATION/FEMALE", f"label 未刷新: {entry['label']}"
+        assert entry["tags"] == ["S-LOCATION"], f"tags 未刷新: {entry['tags']}"
+        assert entry["type"] == "LOCATION"
         store.close()
 
 

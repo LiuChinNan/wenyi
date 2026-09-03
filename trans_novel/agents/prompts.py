@@ -87,11 +87,11 @@ NLP_ANNOTATION_RULE = (
 # 注入内联标注，实体语义随原文一并呈现，故不再附加独立的 T09 标注块。
 INLINE_ANNOTATION_RULE = (
     "源文中可能含有内联实体标注，形如 "
-    '<X-NER type="实体类别" attr="语义补充">实体原文</X-NER>：'
-    "type 为该实体的类别（如 PERSON / LOCATION / BODY 等），"
-    "attr 为可选的语义补充说明（如敬称、性别、关系）。"
+    '<X-NER type="实体类别" extra="语义补充">实体原文</X-NER>：'
+    "type 为该实体的类别（如 PERSON / LOCATION / BODY 等，可含子类型如 PERSON/FEMALE），"
+    "extra 为可选的语义补充说明（如敬称、关系）。"
     "这些标注是理解辅助 —— 帮助你准确把握实体身份与语境，避免误译；"
-    "翻译时按实体本意自然译出，不得照抄 <X-NER> 标签或 type/attr 字样，"
+    "翻译时按实体本意自然译出，不得照抄 <X-NER> 标签或 type/extra 字样，"
     "译文须为纯中文、不含任何标签。"
 )
 
@@ -927,7 +927,7 @@ NER_REFINE_INSTRUCTION = (
     "    tags；\n"
     "  - **同段多次出現**：系統無法自動消歧，該條建議會被整批拒絕——同一段\n"
     "    內多次出現的 target 不要提修正（改選批內唯一出現者；人工定位可用\n"
-    "    fix-nlp --idx <章>/<段>/<token> --to <surface> --tag <label>）；\n"
+    "    nlp fix --idx <章>/<段>/<occ> 單錨點標注）；\n"
     "  - comment 可省略（僅供紀錄修正理由，不影響注入）；\n"
     "  - 不要拿髒 token（如 HTML 實體殘留 '&#8211'）當 target。\n"
     "  例：日文「アヌス」被錯標成 PERSON（身體詞）→ target=アヌス、\n"

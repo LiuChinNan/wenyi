@@ -44,7 +44,7 @@ def apply_manual_ner(
       清空 ``source_annotated``（主上刪除 NER 後舊標籤必須消失）。
     - 渲染結果等於 source（無實際標註）→ 視為無標註，清空。
     - 保真守則：join/offset 驗證失敗 → 跳過該 occurrence（不靜默錯標）。
-    - 交叉/等長 NER 重疊 → ``ValueError``（交人工 fix-nlp 消歧，不靜默丟失）。
+    - 交叉/等長 NER 重疊 → ``ValueError``（交人工 nlp fix 消歧，不靜默丟失）。
 
     回傳渲染段數。caller owns ``store.lock()`` 語意——本函式內部取鎖。
     """
@@ -88,11 +88,23 @@ def apply_manual_ner(
                     if abs_off is None:
                         continue  # 保真守則：join/offset 驗證任一失敗 → 跳過該 occurrence
                     surface = entry["surface"]
-                    extra = entry.get("extra") or ""
-                    attr_part = f" attr={refine.escape_ner_attr(extra)}" if extra else ""
+                    # X-NER 新 schema：type 自 entry.type/subtype 派生，
+                    # gender/extra/alias-to 空則省略（design §3.2）。
+                    type_val = entry.get("type") or entry.get("label") or ""
+                    if entry.get("subtype"):
+                        type_val = f"{type_val}/{entry['subtype']}"
+                    attrs: list[str] = []
+                    if type_val:
+                        attrs.append(f"type={refine.escape_ner_attr(type_val)}")
+                    if entry.get("gender"):
+                        attrs.append(f"gender={refine.escape_ner_attr(entry['gender'])}")
+                    if entry.get("extra"):
+                        attrs.append(f"extra={refine.escape_ner_attr(entry['extra'])}")
+                    if entry.get("alias_to"):
+                        attrs.append(f"alias-to={refine.escape_ner_attr(entry['alias_to'])}")
+                    attr_str = " ".join(attrs)
                     tagged = (
-                        f"<X-NER type={refine.escape_ner_attr(entry['label'])}"
-                        f"{attr_part}>{refine.escape_ner_text(surface)}</X-NER>"
+                        f"<X-NER {attr_str}>{refine.escape_ner_text(surface)}</X-NER>"
                     )
                     per_seg.setdefault(seg_index, []).append(
                         (abs_off, abs_off + len(surface), tagged)

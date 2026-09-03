@@ -58,7 +58,7 @@ def escape_ner_attr(value: str) -> str:
 
 
 #: 内联 NER 标注标签（apply-nlp 写入 segment.source_annotated，F1/F2）。
-#: 形如 ``<X-NER type="LABEL" attr="EXTRA">SURFACE</X-NER>``；attr 可缺省。
+#: 形如 ``<X-NER type="{TYPE}[/{SUBTYPE}]" gender="{GENDER}" extra="{EXTRA}" alias-to="{ALIAS_TO}">SURFACE</X-NER>``；空属性省略。
 _XNER_RE = re.compile(r"<X-NER[^>]*>([^<]*)</X-NER>")
 #: 残留裸标签（模型可能输出未闭合的 ``<X-NER ...>``）。
 _XNER_BARE_RE = re.compile(r"<X-NER[^>]*>")
@@ -93,9 +93,9 @@ def escape_ner_text(value: str) -> str:
 def is_valid_ner_tag(tag: str) -> bool:
     """BMESO 標注是否為合法實體 tag（``O | [BMESI]-TYPE`` 且非 ``O``）。
 
-    CLI（``fix-nlp --tag`` 自由 label 經 ``S-`` 前綴套用）與
+    CLI（``nlp fix`` 術語 type 派生 label 經 ``S-`` 前綴套用）與
     ``validate_ner_dict_tag_items`` 共用同一規則；``O`` 是合法 BMESO 標注
-    但**不是實體修正**（fix-nlp 不接受標 O）。
+    但**不是實體修正**（nlp fix 不接受標 O）。
     """
     return bool(_BMESO_TAG_RE.match(tag)) and tag != "O"
 
@@ -532,7 +532,7 @@ def scan_shared_context_ngrams(
 
 
 def bmeso_tags_for_surface(label: str, width: int) -> list[str]:
-    """依錯切窗口寬度產 BMESO tags（A2，fix-nlp ``--tag`` 自由 label）。
+    """依錯切窗口寬度產 BMESO tags（A2，nlp fix 術語 type 派生 label）。
 
     width==1 → ``["S-<label>"]``；width==2 → ``["B-<label>", "E-<label>"]``；
     width>=3 → ``["B-<label>", "M-<label>"..., "E-<label>"]``（BMESO 標注集，
@@ -620,7 +620,7 @@ def collect_surface_variants(
     sidecars: Sequence[dict],
     surface: str,
 ) -> list[dict]:
-    """掃全書 surface 出現 → 逐型態彙總（fix-nlp ``--to`` 通道，主上裁示 B）。
+    """掃全書 surface 出現 → 逐型態彙總（nlp fix occurrence 選集掃描，主上裁示 B）。
 
     每型態 = 一個 minimal covering token 窗口（``tok[start_tok:end_tok+1]``，
     **實際錯切 token 序列**）+ partial 偏移。回傳 ``[{tokens, surface_offset,
@@ -638,7 +638,7 @@ def collect_surface_variants(
     - ``occurrences``：該型態出現清單 ``[{chapter, segment, occurrence}]``
       ——``occurrence`` = 段內第 k 次 **surface 出現**（1 起，全 surface
       出現計序、非型態內計序；apply-nlp 以段內 surface 序號消歧，與
-      fix-nlp 收集同一語意）。
+      nlp fix 收集同一語意）。
 
     保真：**座標保守契約**（surface 結尾前 source/join 逐字元相等）的段才
     列入；無 sidecar 章跳過；全書無出現 → ``[]``。回傳順序依 chapter →
@@ -756,7 +756,7 @@ def _resolve_ner_overlaps(
       丟棄較短者（子串實體視為長實體一部分，不雙標）；
     - **交叉重疊或等長重疊 → 報錯**：兩條互不包含且區間相交（或等長相交）→
       視為衝突，拋 ``ValueError``（不靜默丟失任一真實實體，交由人工
-      ``fix-nlp`` 消歧）；
+      ``nlp fix`` 消歧）；
     - 完全相同區間 → 去重保留一條。
 
     輸入先按 ``(start, -length)`` 排序：同 start 長者在前，使「長者勝」在
@@ -784,7 +784,7 @@ def _resolve_ner_overlaps(
             # 交叉重疊 / 等長重疊（互不包含）→ 衝突
             raise ValueError(
                 f"NER 標註重疊衝突：區間 [{a0},{a1}) 與 [{b0},{b1}) 交叉或等長，"
-                "無法依長度解析；請用 fix-nlp 對該 segment 消歧。"
+                "無法依長度解析；請用 nlp fix 對該 segment 消歧。"
             )
         if not drop:
             result.append(item)
@@ -847,7 +847,7 @@ def derive_ner_dict_tag_entries(
     - **全書共享語境擴散**（主上定案 2026-08-15，取代「取首個」）：錨窗口
        之外，凡與錨共享相同 N-gram 語境的出現也各產一條 entry（同 tags；
       tokens 各異）——不同 context 的出現由另給建議或人工白名單
-      （``fix-nlp --idx ... --to <surface> --tag <label>``，A2）處理，
+      （``nlp fix --idx`` 單錨點 / 手編 manual dict，A2）處理，
       不屬靜默丟棄（主上原則）。``sidecars`` 由 CLI 傳入全書 sidecar；
       缺省時只掃 ``segments``，維持既有直接呼叫者相容；
     - 髒 token（``_DIRTY_TOKEN_RE`` 不匹配，如 HTML 實體 ``&#8211``）→

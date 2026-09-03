@@ -334,7 +334,7 @@ def resolve_ner_dict_state(
 
 
 def load_manual_ner_dict_tags(path: str) -> list[dict]:
-    """讀取手動 NER 白名單並逐條驗證（fix-nlp 寫入路徑的即時防護）。
+    """讀取手動 NER 白名單並逐條驗證（nlp fix 寫入路徑的即時防護）。
 
     此 legacy helper 僅處理呼叫端明確提供的 list-of-objects 白名單；現行
     consumer 一律使用 run_dir 根目錄的 ``nlp_dict.manual.json``。逐條用
@@ -365,7 +365,7 @@ def load_manual_ner_dict_tags(path: str) -> list[dict]:
 def write_manual_ner_dict_tags(path: str, entries: list[dict]) -> None:
     """原子寫入手動 NER 白名單（``write_json_atomic`` 慣例）。
 
-    寫入前逐條驗證（同 ``load_manual_ner_dict_tags``），確保 fix-nlp 不會
+    寫入前逐條驗證（同 ``load_manual_ner_dict_tags``），確保 nlp fix 不會
     把畸形條目落盤（ora-1 二輪 P1-b）。
     """
     for item in entries:
@@ -525,7 +525,7 @@ def load_manual_dicts(path: str) -> dict:
 def write_manual_dicts(path: str, data: dict) -> None:
     """原子寫入三通道手動白名單（``write_json_atomic`` 慣例，Q7-B 單檔）。
 
-    寫入前整檔驗證（``_validate_manual_dicts_shape``），確保 fix-nlp 不會
+    寫入前整檔驗證（``_validate_manual_dicts_shape``），確保 nlp fix 不會
     把畸形條目落盤。缺 key 視為空補齊。
     """
     _validate_manual_dicts_shape(data)
@@ -545,7 +545,7 @@ def reviewed_surfaces(manual_ner_entries: list[dict]) -> set[str]:
     / ``ner_entities_from_csv``）。本函式僅供 apply-nlp / HanLP dict_tags 路徑
     （manual dict 仍保留作為該路徑 SSOT）使用，不得用於 glossary 管線拆分。
 
-    **reviewed SSOT = manual dict occurrences**：fix-nlp 寫入 ner 條目
+    **reviewed SSOT = manual dict occurrences**：nlp fix 寫入 ner 條目
     （含 ``surface``）即 reviewed；consumer（lexicon 拆分）讀取時比對本
     集合，**不寫回 nlp.json**（nlp.json 維持 raw MTL list 形狀，真書實錘
     1533 條）。
@@ -626,17 +626,17 @@ def _safe_int(value: Any) -> int | None:
 def write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
     """寫 ``ner_candidates.csv``（D7：欄位 chapter,segment,occurrence,surface,label,reviewed,extra）。
 
-    每行 = 一個錯切出現（主上裁示 B）。fix-nlp（reviewed=true）、
+    每行 = 一個錯切出現（主上裁示 B）。nlp fix（reviewed=true）、
     ``lexicon --side new``（reviewed=false）與 glossary review loop
     （選集 reviewed=true）共用同一檔——寫入者一律經本函式 +
     ``merge_ner_candidates_rows``，禁止各寫各的（2026-09-02 check：
     helper 自 cli.py 上移至 ledger，消除跨層複製）。
     """
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    # D7 共用檔（fix-nlp / lexicon --side new / glossary review loop）：
+    # D7 共用檔（nlp fix / lexicon --side new / glossary review loop）：
     # 前 7 欄為既有契約，後 7 欄（target/reading/type/subtype/gender/note/
     # alias_to）為超集 additive 欄位——其他寫入者未提供時預設空字串，不影響
-    # 既有 fix-nlp / lexicon 行為。
+    # 既有 nlp fix / lexicon 行為。
     fieldnames = [
         "chapter",
         "segment",
@@ -678,11 +678,11 @@ def merge_ner_candidates_rows(
     寫入者整檔覆寫會把另一寫入者的行清掉——多面修正（fix A 後 fix B）或
     待辦檢視（fix 後 ``lexicon --side new``）都會丟失既有 reviewed 行。
     此 helper 保證「csv reviewed=true 行 == manual dict surfaces」不變式
-    跨寫入者成立（fix-nlp 同時寫 csv 與 manual dict）。
+    跨寫入者成立（nlp fix 同時寫 csv 與 manual dict）。
 
     - ``keep_existing_reviewed=True``（lexicon --side new）：保留既有
       reviewed 行，只更新/追加 noreview 行（reviewed 不因跑待辦檢視消失）。
-    - ``drop_surfaces={surface}``（fix-nlp）：只取代當前 surface 的行（既有
+    - ``drop_surfaces={surface}``（nlp fix）：只取代當前 surface 的行（既有
       reviewed + noreview 全丟、以本次全書掃描結果重建），其他 surface 的
       行原樣保留（多面修正不互相覆寫）。
     - key = (chapter, segment, occurrence, surface) 去重；incoming 後寫勝。
