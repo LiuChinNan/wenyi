@@ -598,6 +598,13 @@ def read_ner_candidates_csv(path: str) -> list[dict]:
                     "label": (raw.get("label") or "").strip(),
                     "reviewed": reviewed,
                     "extra": raw.get("extra") or "",
+                    "target": (raw.get("target") or "").strip(),
+                    "reading": (raw.get("reading") or "").strip(),
+                    "type": (raw.get("type") or "").strip(),
+                    "subtype": (raw.get("subtype") or "").strip(),
+                    "gender": (raw.get("gender") or "").strip(),
+                    "note": (raw.get("note") or "").strip(),
+                    "alias_to": (raw.get("alias_to") or "").strip(),
                 }
             )
     return rows
@@ -626,7 +633,26 @@ def write_ner_candidates_csv(path: str, rows: list[dict]) -> None:
     helper 自 cli.py 上移至 ledger，消除跨層複製）。
     """
     os.makedirs(os.path.dirname(path), exist_ok=True)
-    fieldnames = ["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"]
+    # D7 共用檔（fix-nlp / lexicon --side new / glossary review loop）：
+    # 前 7 欄為既有契約，後 7 欄（target/reading/type/subtype/gender/note/
+    # alias_to）為超集 additive 欄位——其他寫入者未提供時預設空字串，不影響
+    # 既有 fix-nlp / lexicon 行為。
+    fieldnames = [
+        "chapter",
+        "segment",
+        "occurrence",
+        "surface",
+        "label",
+        "reviewed",
+        "extra",
+        "target",
+        "reading",
+        "type",
+        "subtype",
+        "gender",
+        "note",
+        "alias_to",
+    ]
     with open(path, "w", encoding="utf-8", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()

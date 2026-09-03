@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import csv
 import os
 import re
 import sys
@@ -119,6 +120,11 @@ canonical_app = typer.Typer(
     no_args_is_help=True,
     help="查看与编辑 canonical 实体归一映射（canonical.json）。",
 )
+nlp_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="NLP 标注：术语出现位点（occurrence 级）查询与闭环。",
+)
 console = Console()
 
 
@@ -223,6 +229,19 @@ def _validate_output_format(fmt: str) -> str:
         console.print(f"[red]不支持的输出格式：{fmt}（可选 epub / txt / html / markdown / pdf）[/]")
         raise typer.Exit(2)
     return normalized
+
+
+def _resolve_output_format(input_path: str, explicit: str | None) -> str:
+    """从输入路径推导输出格式；显式指定优先。
+
+    测试契约（tests/test_docx.py）：``_resolve_output_format("a.docx", None)=="docx"``、
+    ``_resolve_output_format("a.epub", None)=="epub"``、显式 ``"epub"`` 覆盖扩展名、
+    未知扩展名回退显式值。
+    """
+    if explicit:
+        return explicit.strip().lower()
+    ext = os.path.splitext(input_path)[1].lower().lstrip(".")
+    return ext or "epub"
 
 
 def _validate_pdf_engine(engine: str) -> str:
@@ -428,9 +447,7 @@ def _translate_impl_or_raise(
                 f"字幕翻译不支持 --format {fmt}：SRT 输出与原字幕同为 .srt，请去掉 --format"
             )
         result = translate_srt(input_path, config, out=out)
-        console.print(
-            f"[green]字幕翻译完成：{result['translated']} 条字幕[/]"
-        )
+        console.print(f"[green]字幕翻译完成：{result['translated']} 条字幕[/]")
         _print_usage(result.get("usage") or {})
         return
 
@@ -2643,10 +2660,10 @@ def glossary_refine(
 def glossary_export(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
 ) -> None:
-    """导出术语候选 CSV（uniqued 工作清单，7 栏 + keep）。
+    """导出术语候选 CSV（uniqued 工作清单，13 栏 + idx）。
 
     从 analysis/{character,term,canonical}.json + glossary.db 生成
-    `glossary_candidates.csv`，供人治术语闭环使用。
+    `glossary_candidates.csv`（13 栏 + idx 锚点列表），供人治术语闭环使用。
     """
     from .glossary.export import export_candidates
 
@@ -2660,8 +2677,8 @@ def glossary_export(
     console.print(f"[green]已导出术语候选清单：{csv_path}[/]")
 
 
-@glossary_app.command("grep")
-def glossary_grep(
+@nlp_app.command("grep")
+def nlp_grep(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     term: str = typer.Argument(..., help="要搜索的术语（原文 surface）"),
     skip_reviewed: bool = typer.Option(
@@ -2672,7 +2689,7 @@ def glossary_grep(
 ) -> None:
     """查看术语在全书章节中的出现位点（occurrence 级跳过已审）。
 
-    纯只读预览；选号人审在 `glossary fix` 内完成（svn resolve 式 stdin 选号）。
+    纯只读预览；选号人审在 `nlp fix-all` 内完成（svn resolve 式 stdin 选号）。
     """
     from .nlp.grep import grep_term
 
@@ -2691,8 +2708,8 @@ def glossary_grep(
     _print_occurrences(occurrences)
 
 
-@glossary_app.command("fix")
-def glossary_fix(
+@nlp_app.command("fix-all")
+def nlp_fix_all(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     term: str = typer.Argument(..., help="术语原文（source PK）"),
     type_: str = typer.Option("", "--type", help="术语类型（白名单 26 类）"),
@@ -2702,6 +2719,21 @@ def glossary_fix(
     extra: str = typer.Option("", "--extra", help="补充注解（写入 <X-NER attr>，自由文本）"),
     alias_to: str = typer.Option("", "--alias-to", help="指向的 canonical 名"),
     label: str = typer.Option("", "--label", help="NER 标注 label（默认沿用术语 type）"),
+    target: str = typer.Option("", "--target", help="译法（target 列，提供则覆盖 DB 原值）"),
+    reading: str = typer.Option("", "--reading", help="读音（reading 列，提供则覆盖 DB 原值）"),
+    aliases: str = typer.Option(
+        "", "--aliases", help="别名（逗号/、| 分隔，提供则覆盖 DB 原 aliases）"
+    ),
+    status: str = typer.Option("", "--status", help="状态（status 列，提供则覆盖 DB 原值）"),
+    provenance: str = typer.Option("human", "--provenance", help="来源标记（默认 human）"),
+    to: str = typer.Option("", "--to", help="NER surface 覆盖（默认 = 术语原文）"),
+    tag: str = typer.Option("", "--tag", help="NER 标签（label 优先，其次 tag，再否则术语 type）"),
+    idx: str = typer.Option(
+        "", "--idx", help="单锚点模式 <ch>/<seg>/<occ>（跳过 grep 直接标单处）"
+    ),
+    female: bool = typer.Option(False, "--female", help="性别快捷：女"),
+    male: bool = typer.Option(False, "--male", help="性别快捷：男"),
+    unknown_gender: bool = typer.Option(False, "--unknown", help="性别快捷：未知"),
     all_occurrences: bool = typer.Option(
         False,
         "--all",
@@ -2732,11 +2764,39 @@ def glossary_fix(
         console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
         raise typer.Exit(1)
 
+    # 性别快捷标志 → gender 值（显式 --gender 提供时优先）
+    if female and not gender:
+        gender = "女"
+    elif male and not gender:
+        gender = "男"
+    elif unknown_gender and not gender:
+        gender = "未知"
+
     selected: list[dict] = []
-    if all_occurrences and no_grep:
+    if idx:
+        # 单锚点模式：解析 <ch>/<seg>/<occ>，跳过 grep 直接标单处（fix-nlp 风格）
+        if all_occurrences:
+            console.print("[red]错误：--idx 与 --all 互斥。[/]")
+            raise typer.Exit(2)
+        parts = idx.split("/")
+        if len(parts) != 3:
+            console.print(f"[red]错误：--idx 需为 <ch>/<seg>/<occ>，收到「{idx}」。[/]")
+            raise typer.Exit(2)
+        try:
+            ch, seg, occ = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            console.print(f"[red]错误：--idx 需为整数 <ch>/<seg>/<occ>，收到「{idx}」。[/]")
+            raise typer.Exit(2)
+        # 存在性早退：--idx 锚点须在 NLP sidecar 实际存在（segment 索引 + occurrence 索引有效）
+        if not _nlp_anchor_exists(store, ch, seg, occ, term):
+            console.print(f"[red]错误：--idx 锚点 ch{ch}/seg{seg}/occ{occ} 在 NLP 侧不存在。[/]")
+            raise typer.Exit(2)
+        selected = [{"chapter": ch, "segment": seg, "occurrence": occ}]
+        console.print(f"[green]--idx 单锚点：ch{ch}:seg{seg} occ{occ}。[/]")
+    elif all_occurrences and no_grep:
         console.print("[red]错误：--all 与 --no-grep 互斥。[/]")
         raise typer.Exit(2)
-    if not no_grep:
+    elif not no_grep:
         occurrences = grep_term(term, store.run_dir, skip_reviewed=True)
         if occurrences and all_occurrences:
             # 非交互批量：全選（prd「--yes --all 批量」）
@@ -2757,11 +2817,11 @@ def glossary_fix(
             chosen, accept_all, _reject_all = parse_selection(raw)
             if accept_all:
                 chosen = set(range(1, len(occurrences) + 1))
-            for idx in sorted(chosen):
-                if not 1 <= idx <= len(occurrences):
-                    console.print(f"[yellow]选号 {idx} 超出范围，忽略。[/]")
+            for sel_idx in sorted(chosen):
+                if not 1 <= sel_idx <= len(occurrences):
+                    console.print(f"[yellow]选号 {sel_idx} 超出范围，忽略。[/]")
                     continue
-                occ = occurrences[idx - 1]
+                occ = occurrences[sel_idx - 1]
                 selected.append(
                     {
                         "chapter": occ.chapter,
@@ -2792,6 +2852,13 @@ def glossary_fix(
                 label=label,
                 selected=selected,
                 run_dir=store.run_dir,
+                target=target,
+                reading=reading,
+                aliases=aliases,
+                status=status,
+                provenance=provenance,
+                to=to,
+                tag=tag,
             )
         except (OSError, ValueError) as error:
             console.print(Text(f"错误：{error}", style="red"))
@@ -2803,6 +2870,31 @@ def glossary_fix(
         )
     finally:
         gstore.close()
+
+
+def _nlp_anchor_exists(store, ch: int, seg: int, occ: int, term: str) -> bool:
+    """校验 --idx 锚点在 NLP sidecar 实际存在（segment 索引 + occurrence 索引有效）。
+
+    载入 `store.load_nlp_chapter(ch)`：sidecar 缺失 / segment 索引不存在 /
+    段内 term 出现次数 < occ → 锚点不存在（早退，不写 term、不 keep=1）。
+    """
+    sidecar = store.load_nlp_chapter(ch)
+    if sidecar is None:
+        return False
+    segs = {s.get("index"): s for s in (sidecar.get("segments") or [])}
+    seg_data = segs.get(seg)
+    if seg_data is None:
+        return False
+    source = "".join(seg_data.get("tok") or [])
+    # 统计 term 在段内出现次数（1 起）；occ 须在 1..count 内。
+    count = 0
+    start = -1
+    while True:
+        start = source.find(term, start + 1)
+        if start == -1:
+            break
+        count += 1
+    return occ >= 1 and occ <= count
 
 
 def _print_occurrences(occurrences: list) -> None:
@@ -2837,6 +2929,218 @@ def glossary_retire(
     try:
         count = retire_unreviewed(gstore)
         console.print(f"[green]已停用 {count} 条未审术语（status='retired'）。[/]")
+    finally:
+        gstore.close()
+
+
+@glossary_app.command("mark-nonreviewed")
+def glossary_mark_nonreviewed(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """人治术语闭环第一步：将所有术语置为未审（keep=0）。
+
+    调用 `GlossaryStore.mark_all_nonreviewed`（store.py:936，`UPDATE keep=0`），
+    返回被改行数；供 export 前重置所有条目为未审，便于逐条人审后 set_keep(1) 复活。
+    """
+    from .glossary.store import GlossaryStore
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        count = gstore.mark_all_nonreviewed()
+        console.print(f"[green]已将所有术语置为未审（keep=0）：{count} 条。[/]")
+    finally:
+        gstore.close()
+
+
+def _parse_idx_list(idx: str) -> list[dict]:
+    """解析候选 CSV 的 ``idx`` 栏位（``ch:seg:oc;ch:seg:oc``）→ occurrence 位点清单。
+
+    每个位点 = ``{"chapter": ch, "segment": seg, "occurrence": oc}``；
+    畸形片段（非 3 段 / 非整数）跳过，不炸。
+    """
+    out: list[dict] = []
+    for part in idx.split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        fields = part.split(":")
+        if len(fields) != 3:
+            continue
+        try:
+            ch, seg, oc = int(fields[0]), int(fields[1]), int(fields[2])
+        except ValueError:
+            continue
+        out.append({"chapter": ch, "segment": seg, "occurrence": oc})
+    return out
+
+
+#: 候选 CSV 13 栏位（与 ``export.export_candidates`` 同序，供 import 写回一致）。
+_CANDIDATE_FIELDNAMES = [
+    "term",
+    "target",
+    "reading",
+    "type",
+    "subtype",
+    "gender",
+    "aliases",
+    "note",
+    "status",
+    "extra",
+    "alias_to",
+    "keep",
+    "idx",
+]
+
+
+def _import_candidates(rows: list[dict], run_dir: str, gstore) -> tuple[int, int]:
+    """同书导入：逐行 upsert glossary.db（``validate_term_claim`` 不绕过）+ 按 idx 重套 NER。
+
+    - 每行建 ``GlossaryTerm``（13 栏 → 字段映射，aliases 按 ``，、|`` 拆清单）
+    - ``idx`` 非空 → 解析位点清单，经 ``_write_selected_occurrences`` 重套 NER
+      （reentrant：重跑结果一致）
+    回傳 ``(upserted, ner_applied)``。
+    """
+    from .glossary.review_loop import _apply_nlp_rerun, _write_selected_occurrences
+    from .glossary.store import GlossaryTerm
+
+    upserted = 0
+    ner_applied = 0
+    for row in rows:
+        term = (row.get("term") or "").strip()
+        if not term:
+            continue
+        aliases_str = row.get("aliases") or ""
+        aliases = [a.strip() for a in re.split(r"[,、|]", aliases_str) if a.strip()]
+        try:
+            gt = GlossaryTerm(
+                source=term,
+                target=row.get("target") or "",
+                reading=row.get("reading") or "",
+                type=row.get("type") or "TERM",
+                type_secondary=row.get("subtype") or "",
+                gender=row.get("gender") or "",
+                aliases=aliases,
+                note=row.get("note") or "",
+                status=row.get("status") or "ok",
+                provenance="human",
+            )
+            validated = gstore.validate_term_claim(gt, writer="manual")
+            result = gstore.upsert_term(validated)
+            if result == "rejected":
+                # pair 规则拒收（如 target 含 々/假名）：不写、不计数、不 set_keep
+                console.print(f"[yellow]跳过被 pair 规则拒收的术语行 {term!r}[/]")
+                continue
+            gstore.set_keep(term, bool(int(row.get("keep") or 0)))
+        except ValueError as error:
+            # 批量导入：单行非法（如 target 含 々 被 pair 规则拒）不应中断整批
+            console.print(f"[yellow]跳过无效术语行 {term!r}：{error}[/]")
+            continue
+        upserted += 1
+        idx_str = (row.get("idx") or "").strip()
+        if idx_str:
+            selected = _parse_idx_list(idx_str)
+            if selected:
+                ner_applied += _write_selected_occurrences(
+                    run_dir,
+                    term,
+                    selected,
+                    label=row.get("type") or validated.type,
+                    extra=row.get("extra") or "",
+                    term_obj=validated,
+                    alias_to=row.get("alias_to") or "",
+                )
+    # 重套 NER 后全量重渲染 source_annotated（与设计「重套 NER」一致，reentrant）
+    if run_dir and ner_applied:
+        _apply_nlp_rerun(run_dir)
+    return upserted, ner_applied
+
+
+def _merge_candidates_to_target(import_rows: list[dict], target_csv_path: str) -> int:
+    """--to-candidate：合并进目标书候选清单（不写 db / 不标源文）。
+
+    按 NFKC+casefold 归一 ``term`` 为 key：导入行覆盖既有行、新 term 追加；
+    写回与 ``export.export_candidates`` 同序的 13 栏 CSV。回傳导入行数。
+    """
+    from .glossary.export import _normalize_key
+
+    merged: dict[str, dict] = {}
+    if os.path.isfile(target_csv_path):
+        with open(target_csv_path, encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                merged[_normalize_key(row.get("term") or "")] = row
+    for row in import_rows:
+        merged[_normalize_key(row.get("term") or "")] = row
+    with open(target_csv_path, "w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=_CANDIDATE_FIELDNAMES)
+        writer.writeheader()
+        for row in merged.values():
+            writer.writerow({col: (row.get(col) or "") for col in _CANDIDATE_FIELDNAMES})
+    return len(import_rows)
+
+
+@glossary_app.command("import")
+def glossary_import(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    from_csv: str = typer.Option(
+        "",
+        "--from",
+        help="要导入的候选 CSV 路径（默认 <run_dir>/glossary_candidates.csv）",
+    ),
+    to_candidate: bool = typer.Option(
+        False,
+        "--to-candidate",
+        help="仅合并进目标书候选清单（不写 db / 不标源文）",
+    ),
+) -> None:
+    """导入术语候选 CSV：同书默认 upsert db + 按 idx 重套 NER；--to-candidate 仅合并进目标书候选清单。
+
+    同书导入（默认）：
+    - 逐行 upsert glossary.db（``validate_term_claim(writer="manual")`` 不绕过）+ ``set_keep``
+    - ``idx`` 非空时按 idx 重套 NER（``_write_selected_occurrences``，reentrant——重跑结果一致）
+
+    --to-candidate：
+    - 读目标书既有 ``glossary_candidates.csv``，按 NFKC+casefold 归一 term 合并
+      （导入行覆盖既有行、新 term 追加），写回 13 栏 CSV
+    - 不写 db、不碰 ``nlp_dict.manual.json`` / ``source_annotated`` / ``ner_candidates.csv``
+    """
+    from .glossary.store import GlossaryStore
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+
+    # 读取导入的候选 CSV（默认 <run_dir>/glossary_candidates.csv）
+    import_path = from_csv or os.path.join(store.run_dir, "glossary_candidates.csv")
+    if not os.path.isfile(import_path):
+        console.print(f"[yellow]导入 CSV 不存在：{import_path}（先运行 glossary export）。[/]")
+        raise typer.Exit(1)
+    with open(import_path, encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f))
+
+    if to_candidate:
+        # 仅合并进目标书候选清单（不写 db / 不标源文）
+        target_csv = os.path.join(store.run_dir, "glossary_candidates.csv")
+        count = _merge_candidates_to_target(rows, target_csv)
+        console.print(f"[green]已合并 {count} 行进目标书候选清单：{target_csv}（未写 db）。[/]")
+        return
+
+    # 同书导入：upsert db + 按 idx 重套 NER（reentrant）
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        upserted, ner_applied = _import_candidates(rows, store.run_dir, gstore)
+        console.print(f"[green]导入完成[/]：upsert {upserted} 条、重套 NER {ner_applied} 处。")
+    except (OSError, ValueError) as error:
+        console.print(Text(f"错误：{error}", style="red"))
+        raise typer.Exit(2) from None
     finally:
         gstore.close()
 
@@ -2997,9 +3301,7 @@ def glossary_refine_target(
         try:
             glossary.validate_term_input(candidate, origin="manual")
         except ValueError as error:
-            console.print(
-                Text(f"错误：提案 target 校验失败（{error}），未写入。", style="red")
-            )
+            console.print(Text(f"错误：提案 target 校验失败（{error}），未写入。", style="red"))
             raise typer.Exit(2) from None
         # 人工显式覆写（与 glossary set --field target 同语义）：resolve_term 直接
         # 覆写 target 并把 status 转正为 ok、provenance 标 human，不触发 conflict 保护。
@@ -3405,7 +3707,9 @@ def glossary_keep(
                 marked += 1
             else:
                 missing += 1
-                console.print(f"[yellow]库里没有「{source}」，未{'清除' if remove else '标记'}。[/]")
+                console.print(
+                    f"[yellow]库里没有「{source}」，未{'清除' if remove else '标记'}。[/]"
+                )
     finally:
         gstore.close()
     action = "清除白名单" if remove else "白名单标记"
@@ -3439,9 +3743,7 @@ def _run_glossary_merge(
         decision = merger.merge_group(group)
         if decision is None:
             last = merger.dropped[-1] if merger.dropped else ("unknown", "")
-            dropped.append(
-                {"group": [t.source for t in group], "reason": f"{last[0]}:{last[1]}"}
-            )
+            dropped.append({"group": [t.source for t in group], "reason": f"{last[0]}:{last[1]}"})
             continue
         plans.append(decision)
 
@@ -3628,6 +3930,7 @@ def canonical_edit(
 
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")
 app.add_typer(canonical_app, name="canonical", rich_help_panel="术语库")
+app.add_typer(nlp_app, name="nlp", rich_help_panel="NLP 標注")
 
 
 def main() -> None:

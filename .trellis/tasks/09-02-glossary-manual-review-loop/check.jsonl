@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check checklist"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "SSOT, type whitelist, keep/retire lifecycle"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest gates"}

@@ -21,6 +21,7 @@ surface 寫進 target = 假名閘拒收 / 污染 SSOT）。
 from __future__ import annotations
 
 import os
+import re
 import unicodedata
 from dataclasses import dataclass
 
@@ -56,19 +57,36 @@ def fix_all(
     label: str = "",
     selected: list[dict] | None = None,
     run_dir: str | None = None,
+    target: str = "",
+    reading: str = "",
+    aliases: str = "",
+    status: str = "",
+    provenance: str = "human",
+    to: str = "",
+    tag: str = "",
 ) -> FixResult:
-    """7 參數對 `GlossaryTerm` 欄，`alias_to` 指 canonical 名。
+    """超集 fix_all：7 參數 + `target`/`reading`/`aliases`/`status`/`provenance`。
 
     - `validate_term_claim(writer="manual")` 收斂入庫（type 白名單歸一 +
       target pair 規則 + alias 清洗）
-    - `upsert_term` 寫入/更新（target 查 DB 直讀：既有沿用、新 term 走
-      `source_only`）
+    - `upsert_term` 寫入/更新（**partial override**：提供欄位覆蓋 DB 原值、
+      未提供保留原值；新 term 空 target 走 `source_only`）
     - `set_keep(term, 1)` 標 reviewed；`alias_to` 時 canonical 條目同時
       `set_keep(1)`（prd「both keep=1 not retired」）
-    - `alias_to` 非空時 `upsert_canonical_alias`（三閘）
+    - `alias_to` 非空時 `upsert_canonical_alias`（三閘）+ glossary.db
+      `aliases` 雙寫（受信源，`merge_absorb` 去重）
     - `selected` + `run_dir` 非空時：寫 `nlp_dict.manual.json` ner 段 +
       `ner_candidates.csv` reviewed=true 行（僅選集，per-occurrence）
     - `run_dir` 非空時觸發 apply-nlp 全量重寫 `source_annotated`（冪等）
+
+    超集欄位語意：
+    - `target`/`reading`/`status`：提供則覆蓋 DB 原值，未提供保留原值
+      （partial override）；新 term 未提供時用預設（target=""、reading=""、
+      status="ok"）。
+    - `aliases`：以 `，、|` 分隔成清單（提供則覆蓋、未提供保留 DB 原 aliases）。
+    - `provenance`：預設 "human"。
+    - `to`：NER surface 覆蓋（預設 = term）；`tag`：NER label（`label` 優先、
+      其次 `tag`、再否則術語 type）。
 
     違約（超長/控制字元/假名 target/gender 非法/label 非法）拋 `ValueError`
     （CLI 層轉 Exit 2，與 glossary-set 契約一致）。
@@ -76,44 +94,59 @@ def fix_all(
     if gender and gender not in _VALID_GENDERS:
         raise ValueError(f"invalid_gender:{gender}")
 
-    # target 查 DB 直讀（design 契約）：既有沿用、新 term 空 target →
-    # validate_term_input(manual) 轉 status=source_only。
+    # partial override：提供欄位覆蓋 DB 原值、未提供保留原值；新 term 用預設。
     existing = store.get_term(term)
+    parsed_aliases = (
+        [a.strip() for a in re.split(r"[,、|]", aliases) if a.strip()] if aliases else []
+    )
     gt = GlossaryTerm(
         source=term,
-        target=existing.target if existing is not None else "",
-        reading=existing.reading if existing is not None else "",
-        type=type or "TERM",
-        type_secondary=subtype,
-        gender=gender,
-        note=note,
-        status=existing.status if existing is not None else "ok",
-        provenance="human",
+        target=target if target else (existing.target if existing is not None else ""),
+        reading=reading if reading else (existing.reading if existing is not None else ""),
+        type=type if type else (existing.type if existing is not None else "TERM"),
+        type_secondary=subtype
+        if subtype
+        else (existing.type_secondary if existing is not None else ""),
+        gender=gender if gender else (existing.gender if existing is not None else ""),
+        note=note if note else (existing.note if existing is not None else ""),
+        aliases=parsed_aliases if aliases else (existing.aliases if existing is not None else []),
+        status=status if status else (existing.status if existing is not None else "ok"),
+        provenance=provenance if provenance else "human",
     )
 
     # validate_term_claim（manual 路徑，無 source_evidence）
     validated = store.validate_term_claim(gt, writer="manual")
 
-    # upsert_term + set_keep(1)
-    result = store.upsert_term(validated)
+    # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）+ set_keep(1)
+    result = store.upsert_term(validated, manual=True)
     keep_set = store.set_keep(term, True)
 
-    # alias_to → canonical 簇（三閘）+ canonical 條目 both keep=1
+    # alias_to → canonical 簇（三閘）+ glossary.db aliases 雙寫（受信源）
     canonical_updated = False
     if alias_to:
         canonical_updated = upsert_canonical_alias(run_dir, term, alias_to)
-        if canonical_updated and store.get_term(alias_to) is not None:
+        canonical_entry = store.get_term(alias_to)
+        if canonical_entry is not None:
+            # 把 alias surface 併入 canonical 條目 aliases 列（merge_absorb 去重、
+            # 不覆寫既有 aliases）。
+            store.merge_absorb(alias_to, aliases=[term])
             store.set_keep(alias_to, True)
 
     # 選集 occurrences → manual dict ner 段 + ner_candidates.csv reviewed 行
     occurrences_written = 0
     if selected and run_dir:
+        # 讀回 partial override 後合併的完整 GlossaryTerm，套用到 NER 標註。
+        full_term = store.get_term(term)
+        ner_surface = to or term
+        ner_label = label or tag or validated.type
         occurrences_written = _write_selected_occurrences(
             run_dir,
-            term,
+            ner_surface,
             selected,
-            label=label or validated.type,
+            label=ner_label,
             extra=extra,
+            term_obj=full_term,
+            alias_to=alias_to,
         )
 
     # apply-nlp 全量重寫 source_annotated（冪等；畸形 manual dict 靜默退化
@@ -192,6 +225,8 @@ def _write_selected_occurrences(
     *,
     label: str,
     extra: str = "",
+    term_obj: GlossaryTerm | None = None,
+    alias_to: str = "",
 ) -> int:
     """把選集 occurrence 寫入 `nlp_dict.manual.json` ner 段 + `ner_candidates.csv`。
 
@@ -200,6 +235,11 @@ def _write_selected_occurrences(
     `surface_offset`），僅保留**人選**的 occurrences（prd：選 1,2,3,5 →
     manual_dict 3 條）；同 tokens+offset 既有條目合併 occurrence 清單、
     tags 衝突 manual-over-generated 保留既有。
+
+    超集：`term_obj` 為 partial override 後讀回的完整 `GlossaryTerm`，其
+    **所有欄位**（type/gender/note/reading/target/alias_to/source）寫入
+    manual dict ner 條目 + `ner_candidates.csv`（非僅 label+extra）；
+    `term_obj` 未提供時各術語欄位寫空字串（後向相容）。
 
     csv 行（reviewed SSOT）僅寫選集行（reviewed=true，per-occurrence，
     design P2-1），經 `ledger.merge_ner_candidates_rows` 防覆寫其他 surface。
@@ -278,6 +318,14 @@ def _write_selected_occurrences(
                 "label": label,
                 "occurrences": occs,
                 "extra": extra,
+                "type": term_obj.type if term_obj else "",
+                "subtype": term_obj.type_secondary if term_obj else "",
+                "gender": term_obj.gender if term_obj else "",
+                "note": term_obj.note if term_obj else "",
+                "reading": term_obj.reading if term_obj else "",
+                "target": term_obj.target if term_obj else "",
+                "alias_to": alias_to,
+                "source": term_obj.source if term_obj else term,
             }
             if variant.get("is_partial"):
                 entry["surface_offset"] = variant["surface_offset"]
@@ -295,6 +343,13 @@ def _write_selected_occurrences(
                     "label": label,
                     "reviewed": True,
                     "extra": row_extra,
+                    "target": term_obj.target if term_obj else "",
+                    "reading": term_obj.reading if term_obj else "",
+                    "type": term_obj.type if term_obj else "",
+                    "subtype": term_obj.type_secondary if term_obj else "",
+                    "gender": term_obj.gender if term_obj else "",
+                    "note": term_obj.note if term_obj else "",
+                    "alias_to": alias_to,
                 }
             )
     ledger.write_manual_dicts(manual_path, manual)

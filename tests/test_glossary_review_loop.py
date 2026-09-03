@@ -149,7 +149,16 @@ class TestGrepTerm:
         csv_path = tmp_path / "ner_candidates.csv"
         with open(csv_path, "w", encoding="utf-8", newline="") as f:
             writer = csv.DictWriter(
-                f, fieldnames=["chapter", "segment", "occurrence", "surface", "label", "reviewed", "extra"]
+                f,
+                fieldnames=[
+                    "chapter",
+                    "segment",
+                    "occurrence",
+                    "surface",
+                    "label",
+                    "reviewed",
+                    "extra",
+                ],
             )
             writer.writeheader()
             writer.writerow(
@@ -236,7 +245,8 @@ class TestFixAll:
         store = GlossaryStore(db_path)
         store.upsert_term(GlossaryTerm(source="はうあーゆー", target="你好悠"))
         result = fix_all(store, term="はうあーゆー", type="TERM", note="音寫英語")
-        assert result.upsert_result == "unchanged"
+        # manual 路徑顯式覆寫 → replaced（非 unchanged；不標 conflict、不保留舊值）
+        assert result.upsert_result == "replaced"
         term = store.get_term("はうあーゆー")
         assert term is not None
         assert term.target == "你好悠"  # 未被日文 surface 覆寫
@@ -429,6 +439,196 @@ class TestFixAll:
         assert store.get_term("大海渡幸代").keep is True
         store.close()
 
+    def test_fix_all_partial_override_preserves_existing(self, tmp_path: Path):
+        """partial override：提供欄位覆蓋 DB 原值、未提供保留原值。"""
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(
+            GlossaryTerm(source="はうあーゆー", target="你好悠", note="音寫英語", status="ok")
+        )
+        result = fix_all(
+            store,
+            term="はうあーゆー",
+            type="TERM",
+            reading="はうあーゆー",
+        )
+        # manual 路徑顯式覆寫 → replaced（非 unchanged；不標 conflict、不保留舊值）
+        assert result.upsert_result == "replaced"
+        term = store.get_term("はうあーゆー")
+        assert term.target == "你好悠"  # 未提供 → 保留
+        assert term.reading == "はうあーゆー"  # 提供 → 覆蓋
+        assert term.note == "音寫英語"  # 未提供 → 保留
+        assert term.status == "ok"  # 未提供 → 保留
+        store.close()
+
+    def test_fix_all_manual_override_replaces_target(self, tmp_path: Path):
+        """manual override 真覆蓋：舊 target=舊譯，fix_all(target=新譯) → 讀回 target=新譯、status 非 conflict。"""
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="はうあーゆー", target="舊譯"))
+        result = fix_all(store, term="はうあーゆー", type="TERM", target="新譯")
+        assert result.upsert_result == "replaced"
+        term = store.get_term("はうあーゆー")
+        assert term is not None
+        assert term.target == "新譯"  # 顯式覆寫舊譯
+        assert term.status != "conflict"  # 不標 conflict
+        assert term.keep is True
+        store.close()
+
+    def test_fix_all_new_params_write_db(self, tmp_path: Path):
+        """超集欄位 target/reading/aliases/status/provenance 寫入 glossary.db。"""
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        fix_all(
+            store,
+            term="大海渡女史",
+            type="PERSON",
+            target="大海渡幸代",
+            reading="おおみわた",
+            aliases="大海渡,幸代|女史",
+            status="ok",
+            provenance="human",
+        )
+        term = store.get_term("大海渡女史")
+        assert term.target == "大海渡幸代"
+        assert term.reading == "おおみわた"
+        assert term.aliases == ["大海渡", "幸代", "女史"]  # 逗号/、| 分隔成清單
+        assert term.status == "ok"
+        assert term.provenance == "human"
+        store.close()
+
+    def test_fix_all_alias_dual_write_db(self, tmp_path: Path):
+        """alias 雙寫：canonical.json 簇（reference-only）+ glossary.db aliases 列（受信源）。"""
+        db_path = str(tmp_path / "glossary.db")
+        run_dir = str(tmp_path)
+        with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "version": 1,
+                    "characters": {"大海渡幸代": {"aliases": ["大海渡"], "manual": False}},
+                },
+                f,
+                ensure_ascii=False,
+            )
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="大海渡幸代", target="大海渡幸代", type="PERSON"))
+        result = fix_all(
+            store,
+            term="大海渡女史",
+            type="PERSON",
+            alias_to="大海渡幸代",
+            run_dir=run_dir,
+        )
+        assert result.canonical_updated is True
+        # 受信源：glossary.db 大海渡幸代.aliases 含 大海渡女史
+        canon_term = store.get_term("大海渡幸代")
+        assert "大海渡女史" in canon_term.aliases
+        # reference-only：canonical.json 簇含 大海渡女史
+        with open(tmp_path / "canonical.json", encoding="utf-8") as f:
+            canon = json.load(f)
+        assert "大海渡女史" in canon["characters"]["大海渡幸代"]["aliases"]
+        store.close()
+
+    def test_fix_all_to_and_tag(self, tmp_path: Path):
+        """--to（NER surface 覆蓋，預設 = term）+ --tag（NER label，label 優先、其次 tag）。"""
+        run_dir = str(tmp_path)
+        db_path = str(tmp_path / "glossary.db")
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "渡在教室。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        (tmp_path / "nlp").mkdir()
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["渡", "在", "教室", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+
+        store = GlossaryStore(db_path)
+        result = fix_all(
+            store,
+            term="大海渡",
+            type="PERSON",
+            selected=[{"chapter": 0, "segment": 0, "occurrence": 1}],
+            to="渡",
+            tag="PERSON:FEMALE",
+            run_dir=run_dir,
+        )
+        assert result.occurrences_written == 1
+        with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
+            manual = json.load(f)
+        entry = manual["ner"][0]
+        assert entry["surface"] == "渡"  # to 覆蓋 NER surface
+        assert entry["label"] == "PERSON:FEMALE"  # tag 作為 NER label
+        # 術語欄位（type/gender/note/reading/target/alias_to/source）寫入 manual dict
+        assert entry["type"] == "PERSON"
+        assert entry["source"] == "大海渡"
+        store.close()
+
+    def test_fix_all_single_anchor_selected(self, tmp_path: Path):
+        """--idx 單錨點模式（CLI 解析 ch/seg/occ → selected 單項、跳過 grep）。"""
+        run_dir = str(tmp_path)
+        db_path = str(tmp_path / "glossary.db")
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "大海渡在教室。"},
+                {"index": 1, "source": "大海渡回家了。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        (tmp_path / "nlp").mkdir()
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
+                {"index": 1, "tok": ["大海渡", "回", "家", "了", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+
+        store = GlossaryStore(db_path)
+        # --idx 0/0/1 → selected 單錨點（跳過 grep）
+        result = fix_all(
+            store,
+            term="大海渡",
+            type="PERSON",
+            selected=[{"chapter": 0, "segment": 0, "occurrence": 1}],
+            run_dir=run_dir,
+        )
+        assert result.occurrences_written == 1
+        with open(tmp_path / "ner_candidates.csv", encoding="utf-8") as f:
+            rows = list(csv.DictReader(f))
+        assert len(rows) == 1
+        assert rows[0]["reviewed"] == "true"
+        # 超集 additive 欄位存在（target/reading/type/subtype/gender/note/alias_to）
+        for col in ("target", "reading", "type", "subtype", "gender", "note", "alias_to"):
+            assert col in rows[0], f"ner_candidates.csv 缺欄位 {col}"
+        store.close()
+
 
 class TestRetireUnreviewed:
     """Step 6: retire_unreviewed。"""
@@ -444,6 +644,189 @@ class TestRetireUnreviewed:
         assert count == 1
         assert store.get_term("A").status == "ok"
         assert store.get_term("B").status == "retired"
+        store.close()
+
+
+class TestGlossaryImport:
+    """T5: glossary import（同书 upsert + idx 重套 NER / --to-candidate 合并）。"""
+
+    _FIELDNAMES = [
+        "term",
+        "target",
+        "reading",
+        "type",
+        "subtype",
+        "gender",
+        "aliases",
+        "note",
+        "status",
+        "extra",
+        "alias_to",
+        "keep",
+        "idx",
+    ]
+
+    def _write_candidate_csv(self, path: str, rows: list[dict]) -> None:
+        with open(path, "w", encoding="utf-8", newline="") as f:
+            w = csv.DictWriter(f, fieldnames=TestGlossaryImport._FIELDNAMES)
+            w.writeheader()
+            for r in rows:
+                w.writerow({col: (r.get(col) or "") for col in TestGlossaryImport._FIELDNAMES})
+
+    def test_import_idempotent_ner(self, tmp_path: Path):
+        """同书导入重套 NER 冪等：跑两次 → manual dict / ner_candidates.csv 状态一致。"""
+        from trans_novel.cli import _import_candidates
+
+        run_dir = str(tmp_path)
+        db_path = str(tmp_path / "glossary.db")
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "大海渡在教室。"},
+                {"index": 1, "source": "大海渡回家了。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        (tmp_path / "nlp").mkdir()
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
+                {"index": 1, "tok": ["大海渡", "回", "家", "了", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(tmp_path / "nlp" / "ch0.nlp.json", "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+
+        # 候选 CSV（含 idx 栏位 0:0:1;0:1:1）
+        import_csv = str(tmp_path / "import.csv")
+        self._write_candidate_csv(
+            import_csv,
+            [
+                {
+                    "term": "大海渡",
+                    "target": "大海渡",
+                    "reading": "",
+                    "type": "PERSON",
+                    "subtype": "",
+                    "gender": "女",
+                    "aliases": "",
+                    "note": "主角",
+                    "status": "ok",
+                    "extra": "",
+                    "alias_to": "",
+                    "keep": "1",
+                    "idx": "0:0:1;0:1:1",
+                }
+            ],
+        )
+        with open(import_csv, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+
+        store = GlossaryStore(db_path)
+        # 第一次导入
+        up1, ner1 = _import_candidates(rows, run_dir, store)
+        assert up1 == 1
+        assert ner1 == 2
+        with open(os.path.join(run_dir, "nlp_dict.manual.json"), encoding="utf-8") as f:
+            manual1 = json.load(f)
+        with open(os.path.join(run_dir, "ner_candidates.csv"), encoding="utf-8", newline="") as f:
+            ner_csv1 = list(csv.DictReader(f))
+        # 第二次导入（相同 rows）→ 冪等
+        up2, ner2 = _import_candidates(rows, run_dir, store)
+        with open(os.path.join(run_dir, "nlp_dict.manual.json"), encoding="utf-8") as f:
+            manual2 = json.load(f)
+        with open(os.path.join(run_dir, "ner_candidates.csv"), encoding="utf-8", newline="") as f:
+            ner_csv2 = list(csv.DictReader(f))
+        # 冪等：两次状态一致
+        assert manual1 == manual2, "manual dict 应冪等"
+        assert ner_csv1 == ner_csv2, "ner_candidates.csv 应冪等"
+        store.close()
+
+    def test_to_candidate_merges_without_db(self, tmp_path: Path):
+        """--to-candidate：合并进目标书候选清单，不写 db（db 条目数不变）。"""
+        from trans_novel.cli import _merge_candidates_to_target
+
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="既有", target="既有譯法"))
+        count_before = len(store.all_terms())
+
+        # 目标书既有候选 CSV
+        target_csv = str(tmp_path / "glossary_candidates.csv")
+        self._write_candidate_csv(
+            target_csv,
+            [
+                {
+                    "term": "既有",
+                    "target": "既有譯法",
+                    "reading": "",
+                    "type": "PERSON",
+                    "subtype": "",
+                    "gender": "",
+                    "aliases": "",
+                    "note": "",
+                    "status": "ok",
+                    "extra": "",
+                    "alias_to": "",
+                    "keep": "1",
+                    "idx": "",
+                }
+            ],
+        )
+
+        # 导入行（来自另一本书）：新術語（追加）+ 既有（覆盖既有行）
+        import_rows = [
+            {
+                "term": "新術語",
+                "target": "新譯法",
+                "reading": "",
+                "type": "TERM",
+                "subtype": "",
+                "gender": "",
+                "aliases": "",
+                "note": "",
+                "status": "ok",
+                "extra": "",
+                "alias_to": "",
+                "keep": "0",
+                "idx": "",
+            },
+            {
+                "term": "既有",
+                "target": "新譯法2",
+                "reading": "",
+                "type": "PERSON",
+                "subtype": "",
+                "gender": "",
+                "aliases": "",
+                "note": "",
+                "status": "ok",
+                "extra": "",
+                "alias_to": "",
+                "keep": "1",
+                "idx": "",
+            },
+        ]
+        count = _merge_candidates_to_target(import_rows, target_csv)
+        assert count == 2
+        # 目标 CSV 合并结果：既有行被覆盖 + 新術語追加
+        with open(target_csv, encoding="utf-8", newline="") as f:
+            merged = list(csv.DictReader(f))
+        terms = {r["term"] for r in merged}
+        assert "新術語" in terms
+        jiyou = next(r for r in merged if r["term"] == "既有")
+        assert jiyou["target"] == "新譯法2"
+        # db 未变（to-candidate 不写 db）
+        assert len(store.all_terms()) == count_before
         store.close()
 
 

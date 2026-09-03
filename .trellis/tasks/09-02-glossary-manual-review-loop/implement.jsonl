@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend Pre-Development Checklist + Quality Check"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT validate_term_claim, keep, retire, aliases"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "no length discard except glossary SSOT _MAX_TERM_LEN=64"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "ValueError error codes + retry"}

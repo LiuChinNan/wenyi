@@ -695,6 +695,7 @@ class GlossaryStore:
         chapter: int | None = None,
         *,
         replace_provisional: bool = False,
+        manual: bool = False,
     ) -> str:
         """插入或更新术语，返回 'inserted'|'unchanged'|'conflict'|'replaced'。
 
@@ -706,6 +707,12 @@ class GlossaryStore:
         target/reading/gender/aliases/first_chapter/note 并把状态转 ``ok``
         （PROVISIONAL → FINAL）；对 status=ok/conflict 的人工/已核准条目
         绝不覆写 target——不同则记冲突（sacrosanct）。
+
+        ``manual=True``（人工覆写路径）：既有条目存在时显式覆写全部提供
+        字段（target/reading/type/type_secondary/gender/aliases/first_chapter/
+        note/status/provenance），不标 conflict、不保留旧值——与 extractor
+        直写路径（走冲突保护）区分；仍经方法顶部的 target 语言对校验与
+        type 归一（§1.9 人工显式覆写语义）。
         """
         # 写库前校验 target 语言对不变量（08-26-term-write-boundary-sanitize v2）。
         # 空 target 合法（source_only 条目）；违规直接拒收，绝不启发式改写。
@@ -745,6 +752,29 @@ class GlossaryStore:
                     ),
                 )
                 result = "inserted"
+            elif manual:
+                # 人工覆写路径：显式覆写全部提供字段，不标 conflict、不保留旧值。
+                # extractor 直写路径（manual=False）仍走冲突保护（target 不同 → conflict）。
+                self.conn.execute(
+                    """UPDATE glossary SET target=?, reading=?, type=?, type_secondary=?,
+                        gender=?, aliases=?, first_chapter=?, note=?, status=?,
+                        provenance=?, updated_at=? WHERE source=?""",
+                    (
+                        term.target,
+                        term.reading,
+                        term.type,
+                        term.type_secondary,
+                        term.gender,
+                        json.dumps(term.aliases, ensure_ascii=False),
+                        term.first_chapter if term.first_chapter is not None else chapter,
+                        term.note,
+                        term.status,
+                        term.provenance,
+                        now,
+                        term.source,
+                    ),
+                )
+                result = "replaced"
             elif existing.status == "provisional" and replace_provisional:
                 # 书级最终 scope 覆写抽样热身占位（PROVISIONAL → FINAL）。
                 self.conn.execute(

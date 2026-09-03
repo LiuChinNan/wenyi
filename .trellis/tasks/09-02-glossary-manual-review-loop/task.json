@@ -1,0 +1,33 @@
+{
+  "id": "glossary-manual-review-loop",
+  "name": "glossary-manual-review-loop",
+  "title": "glossary manual review loop",
+  "description": "",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-09-02",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-03-t1-nlp-app-move",
+    "09-03-t2-mark-nonreviewed",
+    "09-03-t3-fixall-superset",
+    "09-03-t4-csv-full-cols",
+    "09-03-t5-import-csv",
+    "09-03-t6-integration-test"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1455,6 +1455,23 @@ class TestNlpCliCommands(unittest.TestCase):
             # 第一輪 1 條有效修正 → revision 1；第二輪空修正 → 不遞增
             self.assertEqual(corrections["revision"], 1)
 
+    def test_nlp_fix_all_idx_anchor_not_in_nlp_sidecar(self):
+        """--idx 錨點在 NLP sidecar 不存在 → 早退 Exit 2（不寫 term、不 keep=1）。"""
+        cfg = Config.from_dict({"llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}}})
+        with tempfile.TemporaryDirectory() as d:
+            src = _write_txt(d)
+            store = _make_nlp_store(d)
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+            ):
+                result = CliRunner().invoke(
+                    app, ["nlp", "fix-all", src, "大海渡", "--idx", "999/999/999"]
+                )
+            # ch=999 無 sidecar → 錨點不存在 → 早退 Exit 2
+            self.assertEqual(result.exit_code, 2, result.output)
+            self.assertIn("在 NLP 侧不存在", result.output)
+
 
 def _book_arg(d: str, book: str) -> str:
     """book 參數轉換：path-like（. / .. / 含分隔符 / 已存在檔案）原樣返回；純書名 → 造同名標題 sample epub 並回傳其路徑。

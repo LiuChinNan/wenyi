@@ -35,12 +35,17 @@ def _collect_from_character(data: dict | None) -> list[dict]:
             out.append(
                 {
                     "term": source,
+                    "target": e.get("target") or "",
+                    "reading": e.get("reading") or "",
                     "type": "PERSON",
                     "subtype": "",
                     "gender": e.get("gender") or "",
+                    "aliases": e.get("aliases") or "",
                     "note": e.get("note") or "",
+                    "status": "",
                     "extra": e.get("extra") or "",
                     "alias_to": e.get("alias_to") or "",
+                    "keep": 0,
                 }
             )
     return out
@@ -59,12 +64,17 @@ def _collect_from_term(data: dict | None) -> list[dict]:
             out.append(
                 {
                     "term": source,
+                    "target": e.get("target") or "",
+                    "reading": e.get("reading") or "",
                     "type": e.get("type") or "TERM",
                     "subtype": e.get("type_secondary") or "",
                     "gender": e.get("gender") or "",
+                    "aliases": e.get("aliases") or "",
                     "note": e.get("note") or "",
+                    "status": "",
                     "extra": e.get("extra") or "",
                     "alias_to": e.get("alias_to") or "",
+                    "keep": 0,
                 }
             )
     return out
@@ -85,12 +95,17 @@ def _collect_from_canonical(data: dict | None) -> list[dict]:
             out.append(
                 {
                     "term": canon,
+                    "target": "",
+                    "reading": "",
                     "type": "PERSON" if field_name == "characters" else "TERM",
                     "subtype": "",
                     "gender": "",
+                    "aliases": "",
                     "note": "",
+                    "status": "",
                     "extra": "",
                     "alias_to": "",
+                    "keep": 0,
                 }
             )
             # aliases → alias_to 指向 canonical
@@ -99,29 +114,39 @@ def _collect_from_canonical(data: dict | None) -> list[dict]:
                     out.append(
                         {
                             "term": alias,
+                            "target": "",
+                            "reading": "",
                             "type": "PERSON" if field_name == "characters" else "TERM",
                             "subtype": "",
                             "gender": "",
+                            "aliases": "",
                             "note": "",
+                            "status": "",
                             "extra": "",
                             "alias_to": canon,
+                            "keep": 0,
                         }
                     )
     return out
 
 
 def _collect_from_glossary(store: "GlossaryStore") -> list[dict]:
-    """從 glossary.db 提取既有條目（keep 標記 + 別名）。"""
+    """從 glossary.db 提取既有條目（SSOT 全欄位 + 別名）。"""
     out: list[dict] = []
     all_terms = store.all_terms()
     for t in all_terms:
+        aliases_str = "|".join(t.aliases)
         out.append(
             {
                 "term": t.source,
+                "target": t.target,
+                "reading": t.reading,
                 "type": t.type,
                 "subtype": t.type_secondary,
                 "gender": t.gender,
+                "aliases": aliases_str,
                 "note": t.note,
+                "status": t.status,
                 "extra": "",
                 "alias_to": "",
                 "keep": 1 if t.keep else 0,
@@ -132,10 +157,14 @@ def _collect_from_glossary(store: "GlossaryStore") -> list[dict]:
             out.append(
                 {
                     "term": alias,
+                    "target": t.target,
+                    "reading": t.reading,
                     "type": t.type,
                     "subtype": t.type_secondary,
                     "gender": t.gender,
+                    "aliases": aliases_str,
                     "note": t.note,
+                    "status": t.status,
                     "extra": "",
                     "alias_to": t.source,
                     "keep": 1 if t.keep else 0,
@@ -144,16 +173,49 @@ def _collect_from_glossary(store: "GlossaryStore") -> list[dict]:
     return out
 
 
+def _load_manual_idx(run_dir: str) -> dict[str, list[tuple[int, int, int]]]:
+    """從 `nlp_dict.manual.json` ner 段讀取 occurrence 錨點。
+
+    回傳 dict: normalized surface → [(chapter, segment, occurrence), ...]。
+    缺檔或無 ner 段 → 空 dict。
+    """
+    manual_path = os.path.join(run_dir, "nlp_dict.manual.json")
+    data = _read_json_safe(manual_path)
+    if not data:
+        return {}
+    idx_map: dict[str, list[tuple[int, int, int]]] = {}
+    for entry in data.get("ner") or []:
+        if not isinstance(entry, dict):
+            continue
+        surface = entry.get("surface") or ""
+        if not surface:
+            continue
+        key = _normalize_key(surface)
+        occs = entry.get("occurrences") or []
+        for occ in occs:
+            if not isinstance(occ, dict):
+                continue
+            ch = occ.get("chapter")
+            seg = occ.get("segment")
+            oc = occ.get("occurrence")
+            if ch is None or seg is None or oc is None:
+                continue
+            idx_map.setdefault(key, []).append((int(ch), int(seg), int(oc)))
+    return idx_map
+
+
 def export_candidates(
     run_dir: str,
     glossary_db_path: str,
     *,
     pair: str = "ja->zh-TW",
 ) -> str:
-    """匯出術語候選 CSV（uniqued，7 欄 + keep）。
+    """匯出術語候選 CSV（uniqued，13 欄 + idx）。
 
     讀取 `character.json` / `term.json` / `canonical.json` + `glossary.db`，
     NFKC+casefold 去重，寫 `glossary_candidates.csv`。
+    glossary.db 為 SSOT，其欄位（target/reading/aliases/status/keep）優先；
+    analysis 僅補全 db 缺少的欄位。
 
     回傳 CSV 路徑。
     """
@@ -166,43 +228,93 @@ def export_candidates(
     term_data = _read_json_safe(term_path)
     canon_data = _read_json_safe(canon_path)
 
-    # 收集候選
-    candidates: list[dict] = []
-    candidates.extend(_collect_from_character(char_data))
-    candidates.extend(_collect_from_term(term_data))
-    candidates.extend(_collect_from_canonical(canon_data))
-
-    # 從 glossary.db 讀取既有條目
+    # 從 glossary.db 讀取既有條目（SSOT，先處理）
     store = GlossaryStore(glossary_db_path, pair=pair)
     try:
-        candidates.extend(_collect_from_glossary(store))
+        db_candidates = _collect_from_glossary(store)
     finally:
         store.close()
 
-    # NFKC + casefold 去重（同 merge.py pre_group_terms 基準）
+    # 收集 analysis 候選
+    analysis_candidates: list[dict] = []
+    analysis_candidates.extend(_collect_from_character(char_data))
+    analysis_candidates.extend(_collect_from_term(term_data))
+    analysis_candidates.extend(_collect_from_canonical(canon_data))
+
+    # 合併：db 先入（SSOT 優先），analysis 僅補全空欄位
     seen: dict[str, dict] = {}
-    for c in candidates:
+    # 1) db 條目先入（authoritative）
+    for c in db_candidates:
         key = _normalize_key(c["term"])
         if key not in seen:
             seen[key] = c
 
-    # 寫 CSV
+    # 2) analysis 條目：key 已存在 → 僅補全空欄位；不存在 → 新增
+    for c in analysis_candidates:
+        key = _normalize_key(c["term"])
+        if key in seen:
+            base = seen[key]
+            for field in (
+                "target",
+                "reading",
+                "aliases",
+                "status",
+                "type",
+                "subtype",
+                "gender",
+                "note",
+                "extra",
+                "alias_to",
+            ):
+                if not base.get(field) and c.get(field):
+                    base[field] = c[field]
+            # db keep 優先（db 已設 keep=1 則保留）
+            if base.get("keep", 0) == 0 and c.get("keep", 0) == 1:
+                base["keep"] = 1
+        else:
+            seen[key] = c
+
+    # idx 來源：nlp_dict.manual.json ner 段
+    idx_map = _load_manual_idx(run_dir)
+
+    # 寫 CSV（13 欄 + idx）
     csv_path = os.path.join(run_dir, "glossary_candidates.csv")
-    fieldnames = ["term", "type", "subtype", "gender", "note", "extra", "alias_to", "keep"]
+    fieldnames = [
+        "term",
+        "target",
+        "reading",
+        "type",
+        "subtype",
+        "gender",
+        "aliases",
+        "note",
+        "status",
+        "extra",
+        "alias_to",
+        "keep",
+        "idx",
+    ]
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)
         writer.writeheader()
-        for c in seen.values():
+        for key, c in seen.items():
+            occs = idx_map.get(key, [])
+            idx_str = ";".join(f"{ch}:{seg}:{oc}" for ch, seg, oc in occs)
             writer.writerow(
                 {
                     "term": c.get("term", ""),
+                    "target": c.get("target", ""),
+                    "reading": c.get("reading", ""),
                     "type": c.get("type", ""),
                     "subtype": c.get("subtype", ""),
                     "gender": c.get("gender", ""),
+                    "aliases": c.get("aliases", ""),
                     "note": c.get("note", ""),
+                    "status": c.get("status", ""),
                     "extra": c.get("extra", ""),
                     "alias_to": c.get("alias_to", ""),
                     "keep": c.get("keep", 0),
+                    "idx": idx_str,
                 }
             )
     return csv_path
