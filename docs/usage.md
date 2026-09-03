@@ -298,3 +298,52 @@ uv run trans-novel canonical edit book.epub "羽根田" --canonical "羽根田�
 - `canonical edit` — re-attach a source to a canonical name (manual:true, triggers re-merge).
   Options: `--canonical` (target name, required), `--alias` (repeatable),
   `--type character|term|auto` (default auto).
+
+## Glossary manual review loop（人治術語閉環）
+
+Pipe_p1 後逐 term 人審的 5 步閉環。域鐵律：glossary=term 級、nlp=occurrence 級。
+
+```bash
+# 1. 全量置未審（keep=0）
+uv run trans-novel glossary mark-nonreviewed book.epub
+
+# 2. 匯出術語候選 CSV（uniqued，13 欄 + idx 錨點清單）
+uv run trans-novel glossary export book.epub
+
+# 3. 單 term 人審：grep 列 occurrence → 選號 → 寫全鏈路
+uv run trans-novel nlp grep book.epub "大海渡" --skip-reviewed
+uv run trans-novel nlp fix-all book.epub "大海渡" --alias-to "大海渡幸代" --female
+#    互動選號：stdin 輸入選集（1,2,3,5 / a=全選 / r=全拒）
+#    單錨點：uv run trans-novel nlp fix-all book.epub "大海渡" --idx 0/12/3
+#    只寫 term 不標源文：--no-grep；批量全選：--all
+
+# 4. 未審 term 退休（keep=0 → status=retired 軟刪）
+uv run trans-novel glossary retire book.epub
+
+# 5. reviewed 檔往返（同書重套 / 異書 merge）
+uv run trans-novel glossary import book.epub --from reviewed.csv
+uv run trans-novel glossary import other.epub --to-candidate
+```
+
+- `glossary mark-nonreviewed` — 將 glossary.db 全量 `keep=0`（閉環第一步，重置所有條目為未審）。
+- `glossary export` — 匯出 `glossary_candidates.csv`：每 surface 一行（NFKC+casefold 去重），
+  13 欄 `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep`
+  + `idx`（occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接，供 import 重套）。
+  glossary.db 為優先源，analysis 僅補空缺欄。
+- `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
+  跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
+- `nlp fix-all` — 人治閉環核心（one command to rule them all）。超集簽名：
+  - glossary 欄位：`--type --subtype --note --gender/--female/--male/--unknown --extra --alias-to --target --reading --aliases --status --provenance`
+  - NER 通道：`--to <surface>`（預設=term）、`--tag/--label <label>`、`--idx <ch>/<seg>/<occ>` 單錨點
+  - 選擇：`--all`（全選未審）/ `--no-grep`（僅寫 term）/ stdin 選號（`1,2 3-5` / `a` / `r`）
+  - 流程：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
+    （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫（glossary.db 受信源
+    + canonical.json side-effect）→ 僅選集寫 manual dict + `ner_candidates.csv` → apply-nlp
+    全量重寫 `source_annotated`（冪等）。
+  - `--idx` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`），
+    不存在 → `Exit 2`（不寫 term、不 keep=1）。
+- `glossary retire` — 把 `keep=0` 剩餘全 `retire_term` 軟刪（`status=retired`）；全拒 term 亦退。
+- `glossary import` — reviewed CSV 往返：
+  - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(manual)` → `upsert_term` +
+    `set_keep`；`idx` 非空 → 重套 NER + apply-nlp（reentrant）。
+  - `--to-candidate`：合併進目標書 `glossary_candidates.csv`（seed worklist），不碰 db/annotation。
