@@ -870,3 +870,27 @@ nlp-util --grep/--pos 命中段加譯文行（_nlp_get_cached_translation 章快
 ### Status
 
 [OK] **Completed**
+
+
+## Session 40: glossary manual review loop：oracle 審查 + 3 項修復 + spec/usage 更新
+
+**Date**: 2026-09-03
+**Task**: glossary manual review loop：oracle 審查 + 3 項修復 + spec/usage 更新
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+委派 @oracle 對 09-02 glossary manual review loop 做第一性/對抗性架構審查（9 項 file:line 證據）。Senior 二審依「空想錯誤不參與決策」用 state 真實語料驗證：接受 #1 manual override 顯式覆寫、#2 --idx 存在性早退、#8 help 文案；拒絕 #3/#4/#5/#6/#7（無 state 實例）。@fixer 實作 3 項修復 + 2 條單元測試（manual override replaces target / --idx 不存在→Exit 2）。更新 spec §15（顯式覆寫 design decision + --idx 早退）與 usage.md 5 步閉環用法。Commit 拆 4 個（fix/spec/config/usage），archive parent + 6 子任務。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `f34af38` | (see git log) |
+| `e8c7b53` | (see git log) |
+| `8372736` | (see git log) |
+| `9ee336e` | (see git log) |
+
+### Status
+
+[OK] **Completed**

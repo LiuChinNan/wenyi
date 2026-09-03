@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 39
-- **Last Active**: 2026-09-02
+- **Total Sessions**: 40
+- **Last Active**: 2026-09-03
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~872 | Active |
+| `journal-1.md` | ~896 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 40 | 2026-09-03 | glossary manual review loop：oracle 審查 + 3 項修復 + spec/usage 更新 | `f34af38`, `e8c7b53`, `8372736`, `9ee336e` | `my-v0.5.1` |
 | 39 | 2026-09-02 | nlp-util grep 顯示對應譯文 | `04d7304` | `my-v0.5.1` |
 | 38 | 2026-09-02 | 審查 book scope 分析流程 + F1/F2/F3 修正落地 | `dff0977`, `179e2bb`, `103da20` | `my-v0.5.1` |
 | 37 | 2026-09-02 | 分析提示詞重構 C1：V0.5 回退收口 + content_rating 白名單修復 | `40fc5e7`, `7994634`, `cbc89b1`, `8d7a265` | `my-v0.5.1` |
