@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§15 NER 閉環契約：命令重命名、NER 參數清理、X-NER schema、manual_dict.ner SSOT"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp-util 唯讀契約（--grep/--pos/--skip-reviewed）與 NER 渲染消費 source_annotated"}

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§15 簽名/契約/驗收校驗：命令重命名、X-NER schema、reviewed SSOT"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp-util 唯讀契約與 X-NER 消費端校驗"}
