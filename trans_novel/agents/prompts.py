@@ -841,8 +841,8 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
    (a) 原文直出的外語（正文直接寫英文/法文詞）；
    (b) 經源文文字/片假名轉寫的外國語（如オナニー=英文 onanism、フリーター=英文 freeter）。
    每條須標明原文語言（英文/法文…）+ 具體原字（寫進 note）。
-   target 不得直譯原文外語：依當地語言（如日文）轉化後的語義定譯；
-   書級 scope（$aging 年齡演變、$gene 基因/種族）供 target 推導參考，不硬編碼。
+    target 不得直譯原文外語：依當地語言（如日文）轉化後的語義定譯；
+    書級 scope（【書級風格簡報】的 content_rating/genre/tone/style_guide）供 target 推導參考，不硬編碼。
    收錄門檻：只收「譯者需要裁決」（前後譯名一致性）的外國語；常見片假名外語（マンション/コンビニ）不收，防炸量。
 不要抽取（日常用語，翻譯有出入不會影響全書一致性）：
 - 常見物品/器具（如リモコン→遙控器、クローゼット→衣櫃、鞄→皮包）
@@ -1164,11 +1164,6 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
-    # 書級 scope 變數（09-04-foreign-lang-extract-type）：外國語 target 推導掛書級
-    # scope（aging 年齡演變、gene 基因/種族）；預設空串，向後兼容。
-    # 依 prompts-conventions §2 單遍規則：以 setdefault 值注入，值內不得再含 $ 佔位。
-    kwargs.setdefault("aging", "")
-    kwargs.setdefault("gene", "")
     return tmpl.safe_substitute(**kwargs)
 
 

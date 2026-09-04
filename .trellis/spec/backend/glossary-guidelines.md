@@ -264,12 +264,12 @@ def validate_term_claim(
 - **target 校驗 SSOT**：`validate_target_for_pair(target, rules)` 為純 predicate（None=valid，非 None=機器可讀 rejection reason），規則來自資料 `LANGUAGE_PAIR_RULES`（per-pair；現僅填 `ja->zh-TW`：禁假名 `[ぁ-んァ-ヶ]`、禁 `々`、禁括註含日文；「ー」豁免）。**只驗證不改寫**——違規條目 `upsert_term` 回 `"rejected"`，不拆段、不猜測替代譯法（v2 定案，取代已刪除的 `_sanitize_term_target` salvage）。空 target（manual source_only 條目）跳過 target 規則。
 - **subtype**：`type_secondary` 新欄位存 subtype（如 `speech_habit/slang/colloquial`），不影響 primary 白名單判定。
 - **擴充白名單的代價**：只能改 `TERM_TYPE_PRIMARY_ORDER` 一處（store.py），並同步更新 `TERM_TYPE_PRIMARY_SET`；改完跑 `pytest tests/ -k glossary`。
-- **27 類型白名單（09-04-foreign-lang-extract-type）**：新增 `FOREIGN_LANG`（外國語）為一級類型；`_TERM_TYPE_GUIDE` 補齊全部 27 類（DATE/TIME/CARDINAL/ORDINAL/PERCENT/MONEY/QUANTITY/ITEM/FOREIGN_LANG），總則改「禁止以 TERM 當 catch-all」；`GLOSSARY_EXTRACTOR_SYSTEM` 新增「外國語」單獨抽取段（原文直出 + 片假名轉寫，標原文語言+原字，target 掛書級 scope 變數 `$aging`/`$gene`，收錄門檻=裁決需求）；`render()` 註冊 `$aging`/`$gene`（預設空串，向後兼容）。防漂移測試 `test_term_type_guide.py` 8/8 綠。
+- **27 類型白名單（09-04-foreign-lang-extract-type）**：新增 `FOREIGN_LANG`（外國語）為一級類型；`_TERM_TYPE_GUIDE` 補齊全部 27 類（DATE/TIME/CARDINAL/ORDINAL/PERCENT/MONEY/QUANTITY/ITEM/FOREIGN_LANG），總則改「禁止以 TERM 當 catch-all」；`GLOSSARY_EXTRACTOR_SYSTEM` 新增「外國語」單獨抽取段（原文直出 + 片假名轉寫，標原文語言+原字，target 依書級風格簡報（content_rating/genre/tone/style_guide）定譯，收錄門檻=裁決需求）。防漂移測試 `test_term_type_guide.py` 8/8 綠。
 - **可執行契約（外國語）**：
   - **type 流通**：LLM 回傳 `type=FOREIGN_LANG` → `extractor.extract` 讀取（extractor.py:191 讀 `type_primary`/`type`）→ `validate_term_claim` → `_normalize_term_type`：`FOREIGN_LANG` 已入白名單 → **保留**（白名單外才歸一 `TYPE_TERM`，store.py:24）。
   - **source 錨定**：外國語 source 仍走既有 deterministic gate（`source_matches_text(source, source_text)`，extractor.py:177）——source 必須是源文【字面出現】的單一 token（原文直出外語或片假名轉寫外語），不命中即 `continue` 整條丟棄。
   - **target 語義契約**：外國語 target = 當地語言（如日文）轉化後的語義，**不得直譯原文外語**（例：フリーター target=自由職業者，非 "freeter" 直譯）；`note` 標明原文語言+具體原字（例：「英文 freeter 的片假名轉寫」）。
-  - **書級 scope 變數**：`render()` 的 `kwargs.setdefault("aging","")` / `kwargs.setdefault("gene","")`（prompts.py，預設空串）；外國語段引用 `$aging`（年齡演變 scope）、`$gene`（基因/種族 scope）供 target 推導參考。依 prompts-conventions §2 單遍規則：以 setdefault 值注入，值內不得再含 `$` 佔位；`render(name, src="ja")` 無裸 `$aging`/`$gene` 殘留。
+  - **書級 scope（style brief）**：外國語 target 推導掛**既有** `style` 參數（`Analyzer.style_brief`，analyzer.py:1068）——簡報已帶 `content_rating`/`genre`/`tone`/`style_guide`（+ 6 風格鍵 + 角色），經 `glossary_extractor_user` 的 `【書級風格簡報】`（`$style`）注入；**不新增** `$aging`/`$gene` 等獨立變數（YAGNI，複用既有 style 簡報漏斗，見 §2.1 風格單漏斗）。
   - **收錄門檻（防炸量）**：只收「譯者需要裁決」（前後譯名一致性）的外國語；常見片假名外語（マンション/コンビニ）不收。
   - **驗收**：`uv run ruff check`（綠）+ `uv run pytest tests/test_term_type_guide.py`（8/8 綠）+ `uv run pytest tests/ -k glossary`（166 過，1 既有紅燈 `test_full_closed_loop` 基線也紅，非本任務）。
 
