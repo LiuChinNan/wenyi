@@ -47,13 +47,21 @@ def _annotation_payload(segment: dict[str, Any]) -> str:
     )
 
 
+# 渲染 schema 版本常數：``source_annotated`` 渲染格式（``<X-NER>`` 內聯標注）
+# 改變時 bump 此常數，使舊戳記自然全失效一次（見 design.md「取捨」）。
+RENDER_VERSION = "xner-v1"
+
+
 def nlp_digest_for(
     analyzer_id: str | None,
     segments: Sequence[dict[str, Any]],
     i: int,
     n: int,
 ) -> str | None:
-    """計算第 ``i`` 個翻譯 stance 的 nlp_digest（翻譯輸入戳記）。
+    """[LEGACY] 舊 tok/pos/ner 戳記（T04 原設計），保留供回滾；v2 用
+    ``nlp_digest_for_v2``（source + source_annotated 基）。
+
+    計算第 ``i`` 個翻譯 stance 的 nlp_digest（翻譯輸入戳記）。
 
     Parameters
     ----------
@@ -81,4 +89,36 @@ def nlp_digest_for(
     return hasher.hexdigest()
 
 
-__all__ = ["nlp_digest_for"]
+def nlp_digest_for_v2(
+    segments: Sequence[tuple[str, str]],
+    i: int,
+    n: int,
+    render_version: str,
+) -> str:
+    """v2 翻譯輸入戳記：``sha256(render_version + window[i-N..i] of (source \\x00 annotated_or_empty))``。
+
+    Parameters
+    ----------
+    segments: ``(source, annotated_or_empty)`` 序列（與 translator 消費的 text
+        stances 同序；``annotated_or_empty`` 為 ``source_annotated or ""``）。
+    i: 目標 stance 位置（0 起）。
+    n: 前文窗口 N（``config.pipeline.rolling_context_segments``）。
+    render_version: 渲染 schema 版本（``RENDER_VERSION``）。
+
+    只 +N 語意：標注第 k 段變 → digest[k..k+n] 變、digest[k-1] 不變。
+    長度前綴 + ``\\x00`` 分隔，防 ``<X-NER>`` 字面碰撞（雙欄編碼無歧義）。
+    """
+    window = segments[max(0, i - n) : i + 1]
+    hasher = hashlib.sha256()
+    hasher.update(render_version.encode("utf-8"))
+    for source, annotated in window:
+        # 每段：\x00 分隔 + 長度前綴，防 <X-NER> 字面碰撞
+        hasher.update(b"\x00")
+        hasher.update(f"{len(source)}:".encode("utf-8"))
+        hasher.update(source.encode("utf-8"))
+        hasher.update(f"{len(annotated)}:".encode("utf-8"))
+        hasher.update(annotated.encode("utf-8"))
+    return hasher.hexdigest()
+
+
+__all__ = ["nlp_digest_for", "nlp_digest_for_v2", "RENDER_VERSION"]

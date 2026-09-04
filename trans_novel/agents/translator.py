@@ -153,6 +153,7 @@ class Translator(Agent):
         self,
         sources: list[str],
         *,
+        raw_sources: list[str] | None = None,
         glossary_terms: list[GlossaryTerm] | None = None,
         style: str = "",
         context: str = "",
@@ -161,15 +162,24 @@ class Translator(Agent):
         annotation_contexts: list[list[dict[str, str]]] | None = None,
         nlp_annotations: str | None = None,
     ) -> list[str]:
-        """翻译一批源段，返回与之等长的译文列表。"""
+        """翻译一批源段，返回与之等长的译文列表。
+
+        ``sources`` 为喂给 LLM 的源文（R1 用 ``eff``）；``raw_sources`` 为原始
+        ``source``，供 ``_needs_translation`` 过滤（R1：过滤仍看 raw source，
+        避免 ``<X-NER>`` 标签内的字母让纯数字/符号段被误判为需翻译）。
+        """
         glossary_terms = glossary_terms or []
         n = len(sources)
+        if raw_sources is not None and len(raw_sources) != n:
+            raise ValueError(f"raw_sources 长度（{len(raw_sources)}）与 sources（{n}）不一致")
         annotation_contexts = self._validate_annotation_contexts(sources, annotation_contexts)
         if n == 0:
             return []
 
+        # R1：_needs_translation 仍看 raw source（raw_sources 缺省回退 sources）。
+        filter_sources = raw_sources if raw_sources is not None else sources
         translated_indices = [
-            index for index, source in enumerate(sources) if self._needs_translation(source)
+            index for index, source in enumerate(filter_sources) if self._needs_translation(source)
         ]
         if not translated_indices:
             return list(sources)

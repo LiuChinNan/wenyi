@@ -23,7 +23,7 @@ from tests.sample_data import write_sample_txt
 from trans_novel.config import Config, NlpConfig
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.nlp import ledger
-from trans_novel.nlp.digest import nlp_digest_for
+from trans_novel.nlp.digest import RENDER_VERSION, nlp_digest_for, nlp_digest_for_v2
 from trans_novel.nlp.runner import HanLPRunner, analyzer_id_for
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import STATUS_PENDING, RunStore, source_chapter_digest
@@ -667,8 +667,9 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
                 assert s.target is not None
                 self.assertTrue(s.target.startswith("R1"))
 
-    def test_pos_correction_retranslates_window_only(self):
-        """POS corrections（overlay）變 → 只重譯失效窗口 k..k+N，其餘保留。"""
+    def test_annotation_add_retranslates_window_only(self):
+        """v2（R2）：加標（第 1 段 source_annotated 從無標變有標）→ 只重譯失效窗口
+        k..k+N = 1..3（N=2），其餘保留；[k-1]=0 保留（前綴緩存命中）。"""
         with tempfile.TemporaryDirectory() as d:
             n = 2
             txt, cfg, store = self._prepare_with_sidecar(d, n=n)
@@ -680,29 +681,11 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             total = len(stances)
             self.assertGreaterEqual(total, 3)
 
-            # 改第 1 段（k=1）的 POS：tok0 現標注 "N" → "X"（from-match 成立）
+            # 加標：第 1 段（k=1）source_annotated 從 None 變 <X-NER> 標注
             target_seg = stances[1]
-            corrections = ledger.empty_corrections()
-            corrections["pos"].append(
-                {
-                    "target": f"tok{target_seg.index}",
-                    "to": "X",
-                    "from": "N",
-                    "occurrences": [
-                        {
-                            "chapter": 0,
-                            "text_index": 1,
-                            "segment_index": target_seg.index,
-                            "token": 0,
-                        }
-                    ],
-                    "scope": "global",
-                    "confidence": 0.99,
-                    "comment": "test",
-                    "source": "test",
-                }
-            )
-            ledger.write_corrections(store.nlp_corrections_path, corrections)
+            target_seg.source_annotated = f'<X-NER type="PERSON">{target_seg.source}</X-NER>'
+            store.save_chapter(ch)
+            store.set_chapter_status(0, STATUS_PENDING)
 
             c2 = FakeClient(handler=_tr_handler("R2"))
             store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
@@ -718,15 +701,12 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             for pos in range(n + 2, total):
                 assert stances2[pos].target is not None
                 self.assertTrue(stances2[pos].target.startswith("R1"), f"stance {pos} 應保留")
-            # 重譯窗口的戳記已更新為 overlay 後值
+            # 重譯窗口的戳記已更新為 v2 值
             self.assertIsNotNone(stances2[1].meta.get("nlp_digest"))
 
-    def test_ner_change_same_aid_retranslates_window(self):
-        """NER 標注變（analyzer_id 不變）→ 只重譯失效窗口 k..k+N，其餘保留。
-
-        對應 T04 契約 6 失效鏈的消費端半段：sidecar 重標註後 NER 變 →
-        digest 變 → 重譯窗口（本任務 owns；dict 身分併入 analyzer_id 的
-        注入端屬 T06）。
+    def test_annotation_remove_retranslates_window(self):
+        """v2（R2）：刪標（第 1 段 source_annotated 從有標清空為 None）→ 只重譯
+        失效窗口 k..k+N = 1..3（N=2），其餘保留。對應「刪標（apply 清空）觸發重譯」。
         """
         with tempfile.TemporaryDirectory() as d:
             n = 2
@@ -739,29 +719,32 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             total = len(stances)
             self.assertGreaterEqual(total, 3)
 
-            # 重寫 sidecar：analyzer_id 不變，僅第 1 段（k=1）NER 變
-            # （模擬 dict 重標註後標注變更；dict 身分段由 T06 提供後 aid 才會變）
-            sidecar = store.load_nlp_chapter(0)
-            assert sidecar is not None
-            for seg in sidecar["segments"]:
-                if seg.get("index") == stances[1].index:
-                    seg["ner"] = [["秀一くん", "PERSON", 0, 1]]
-            store.save_nlp_chapter(0, sidecar)
-
-            c2 = FakeClient(handler=_tr_handler("R2"))
+            # 先給第 1 段（k=1）加標，再刪標（清空）→ 觸發窗口重譯
+            target_seg = stances[1]
+            target_seg.source_annotated = f'<X-NER type="PERSON">{target_seg.source}</X-NER>'
+            store.save_chapter(ch)
+            store.set_chapter_status(0, STATUS_PENDING)
+            # 重跑（R2a）：加標 → 窗口 1..3 重譯
+            c2 = FakeClient(handler=_tr_handler("R2a"))
             store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
-            # 只重譯 k..k+N = 1..3（N=2）
             self.assertEqual(_translated_para_count(c2.calls), n + 1)
+
+            # 刪標：第 1 段 source_annotated 清空為 None → 窗口 1..3 再重譯
             ch2 = store2.load_chapter(0)
             stances2 = ch2.text_segments
-            assert stances2[0].target is not None
-            self.assertTrue(stances2[0].target.startswith("R1"))  # 窗口外保留
+            stances2[1].source_annotated = None
+            store2.save_chapter(ch2)
+            store2.set_chapter_status(0, STATUS_PENDING)
+            c3 = FakeClient(handler=_tr_handler("R2b"))
+            store3 = Orchestrator(cfg, client=c3).run(txt, only_chapter=0)
+            self.assertEqual(_translated_para_count(c3.calls), n + 1)
+            ch3 = store3.load_chapter(0)
+            stances3 = ch3.text_segments
+            assert stances3[0].target is not None
+            self.assertTrue(stances3[0].target.startswith("R1"))  # 窗口外保留
             for pos in range(1, n + 2):
-                assert stances2[pos].target is not None
-                self.assertTrue(stances2[pos].target.startswith("R2"), f"stance {pos} 應重譯")
-            for pos in range(n + 2, total):
-                assert stances2[pos].target is not None
-                self.assertTrue(stances2[pos].target.startswith("R1"), f"stance {pos} 應保留")
+                assert stances3[pos].target is not None
+                self.assertTrue(stances3[pos].target.startswith("R2b"), f"stance {pos} 應重譯")
 
     def test_legacy_ner_correction_does_not_overlay_sidecar(self):
         """NER corrections 不得走舊 overlay 通道；需由 dict_tags 重跑 sidecar。"""
@@ -784,7 +767,8 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             self.assertEqual(_translated_para_count(client.calls), 0)
 
     def test_no_sidecar_keeps_target_resume(self):
-        """無 sidecar → 無 digest 機制，沿用 target 續跑（只補譯缺譯段）。"""
+        """v2：digest 基於 source+annotated，不再依賴 sidecar → 無 sidecar 也有 digest。
+        清最後段譯文 → 只補譯 1 段。"""
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
@@ -795,8 +779,8 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             ch = store.load_chapter(0)
             stances = ch.text_segments
             self.assertTrue(all(s.target for s in stances))
-            # 所有段無 digest（無 sidecar → 不啟動機制）
-            self.assertTrue(all("nlp_digest" not in s.meta for s in stances))
+            # v2：digest 現在總有（不再依賴 sidecar）
+            self.assertTrue(all("nlp_digest" in s.meta for s in stances))
 
             # 模擬中斷：清空最後一段譯文
             ch.text_segments[-1].target = ""
@@ -807,15 +791,126 @@ class TestNlpDigestOrchestrator(unittest.TestCase):
             Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
             self.assertEqual(_translated_para_count(c2.calls), 1)  # 僅缺譯 1 段
 
-    def test_corrupt_corrections_fails_fast(self):
-        """corrections.json 損壞 → 不靜默降級（SSOT 嚴格契約），translate 拋錯。"""
+    def _read_events(self, store) -> list[dict]:
+        """读取事件日志（JSONL），供断言 batch_skipped/batch_translated。"""
+        events: list[dict] = []
+        path = store.event_log_path
+        if os.path.isfile(path):
+            with open(path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        events.append(json.loads(line))
+                    except json.JSONDecodeError:
+                        continue
+        return events
+
+    def test_single_chapter_annotation_change_events(self):
+        """验收 1：单章改一 NER → 仅 [k..k+N] 失效重译、[k-1] 保留，
+        前缀批次 batch_skipped、重译窗口 batch_translated（事件为证）。"""
+        with tempfile.TemporaryDirectory() as d:
+            n = 2
+            txt, cfg, store = self._prepare_with_sidecar(d, n=n)
+            Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1"))).run(txt, only_chapter=0)
+            ch = store.load_chapter(0)
+            stances = ch.text_segments
+            stances[1].source_annotated = f'<X-NER type="PERSON">{stances[1].source}</X-NER>'
+            store.save_chapter(ch)
+            store.set_chapter_status(0, STATUS_PENDING)
+            c2 = FakeClient(handler=_tr_handler("R2"))
+            store2 = Orchestrator(cfg, client=c2).run(txt, only_chapter=0)
+            events = self._read_events(store2)
+            skipped = [e for e in events if e.get("event") == "batch_skipped"]
+            translated = [e for e in events if e.get("event") == "batch_translated"]
+            # 前缀批（text 位置 0）被跳过（[k-1] 保留）
+            self.assertTrue(
+                any(0 in [s["index"] for s in e.get("segments", [])] for e in skipped),
+                "应有 batch_skipped 覆盖前缀段",
+            )
+            # 重译窗口（text 位置 1..3）被重译
+            self.assertTrue(
+                any(1 in [s["index"] for s in e.get("segments", [])] for e in translated),
+                "应有 batch_translated 覆盖重译窗口",
+            )
+
+    def test_corrupt_corrections_no_longer_blocks_v2(self):
+        """v2：digest 不讀 corrections.json → 損壞 corrections 不再阻擋翻譯
+        （舊 tok/pos/ner fail-fast 屬 LEGACY；corrections 僅由 nlp fix/list CLI 讀取）。"""
         with tempfile.TemporaryDirectory() as d:
             txt, cfg, store = self._prepare_with_sidecar(d)
             with open(store.nlp_corrections_path, "w", encoding="utf-8") as f:
                 f.write("{not-json")
             orch = Orchestrator(cfg, client=FakeClient(handler=_tr_handler("R1")))
-            with self.assertRaises(ValueError):
-                orch.run(txt, only_chapter=0)
+            store2 = orch.run(txt, only_chapter=0)  # v2 不讀 corrections → 不拋錯
+            ch = store2.load_chapter(0)
+            self.assertTrue(all(s.target for s in ch.text_segments))
+
+
+class TestNlpDigestForV2(unittest.TestCase):
+    """v2 戳記（source + source_annotated 基，R2）：只 +N 語意、確定性、空標退化。"""
+
+    def test_add_annotation_only_plus_n(self):
+        """加標：第 4 段 annotated 從 "" 變有標 → digest[4..4+N] 變、digest[3] 不變。"""
+        n = 2
+        segs = [(f"s{i}", "") for i in range(12)]
+        before = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        segs[4] = ("s4", '<X-NER type="PERSON">s4</X-NER>')
+        after = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        for i in range(4, 7):  # 4..4+N=6
+            self.assertNotEqual(after[i], before[i], f"digest[{i}] 應變")
+        self.assertEqual(after[3], before[3])
+        self.assertEqual(after[7], before[7])
+
+    def test_remove_annotation_changes(self):
+        """刪標（apply 清空）：第 4 段有標 → "" → digest[4..4+N] 變。"""
+        n = 2
+        segs = [(f"s{i}", f'<X-NER type="PERSON">s{i}</X-NER>') for i in range(12)]
+        before = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        segs[4] = ("s4", "")
+        after = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        for i in range(4, 7):
+            self.assertNotEqual(after[i], before[i])
+        self.assertEqual(after[3], before[3])
+
+    def test_source_change_changes(self):
+        """改 source（未重跑 apply）→ digest[4..4+N] 變（stale 必爆）。"""
+        n = 2
+        segs = [(f"s{i}", f'<X-NER type="PERSON">s{i}</X-NER>') for i in range(12)]
+        before = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        segs[4] = ("s4_changed", '<X-NER type="PERSON">s4_changed</X-NER>')
+        after = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        for i in range(4, 7):
+            self.assertNotEqual(after[i], before[i])
+        self.assertEqual(after[3], before[3])
+
+    def test_other_chapter_window_unchanged(self):
+        """他章改（本章窗口未變）→ 本章 digest 不變（無過度失效）。"""
+        n = 2
+        segs = [(f"s{i}", f'<X-NER type="PERSON">s{i}</X-NER>') for i in range(12)]
+        before = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        segs[10] = ("s10_changed", '<X-NER type="PERSON">s10_changed</X-NER>')
+        after = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        for i in range(0, 10):  # 0..9 窗口不含 10
+            self.assertEqual(after[i], before[i], f"digest[{i}] 應不變")
+        for i in range(10, 12):  # 10..11 窗口含 10
+            self.assertNotEqual(after[i], before[i])
+
+    def test_empty_annotated_degrades(self):
+        """空 annotated（""）退化：無標段 digest 確定可重算比對。"""
+        n = 2
+        segs = [(f"s{i}", "") for i in range(12)]
+        d = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        d2 = [nlp_digest_for_v2(segs, i, n, RENDER_VERSION) for i in range(12)]
+        self.assertEqual(d, d2)
+
+    def test_deterministic(self):
+        """同輸入 → 同 digest（重算可比對）。"""
+        segs = [(f"s{i}", f'<X-NER type="PERSON">s{i}</X-NER>') for i in range(12)]
+        a = [nlp_digest_for_v2(segs, i, 2, RENDER_VERSION) for i in range(12)]
+        b = [nlp_digest_for_v2(segs, i, 2, RENDER_VERSION) for i in range(12)]
+        self.assertEqual(a, b)
 
 
 if __name__ == "__main__":

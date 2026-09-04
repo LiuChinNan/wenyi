@@ -35,6 +35,22 @@ class Segment(BaseModel):
     polished: bool | None = None
     meta: dict[str, Any] = Field(default_factory=dict)
 
+    @property
+    def eff(self) -> str:
+        """显示/LLM 消费入口：优先用内联标注后的 ``source_annotated``，回退原始 ``source``。
+
+        translation/polish/review/qa 的 prompt、风格取样、术语快照统一调它；
+        ``_needs_translation`` 仍看 raw ``source``。
+        """
+        return self.source_annotated or self.source
+
+    def annotated_or_empty(self) -> str:
+        """digest 用：``source_annotated`` 或空字符串（None → ""）。
+
+        供 ``nlp_digest_for_v2`` 计算 per-stance 翻译输入戳记（R2）。
+        """
+        return self.source_annotated or ""
+
     def to_dict(self) -> dict[str, Any]:
         """序列化为可写入章节状态文件的普通字典。"""
         return self.model_dump()

@@ -77,45 +77,20 @@ class TranslationService:
         self.dict_state_fn: Callable[[RunStore], tuple] | None = None
 
     def nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
-        """计算一章的 per-segment 翻译输入戳记（segment.index → nlp_digest）。"""
-        from ..nlp import analyzer_id_for, apply_pos_overlay, load_corrections, nlp_digest_for
+        """计算一章的 per-segment 翻译输入戳记（segment.index → nlp_digest）。
 
-        if self.dict_state_fn is None:
-            return None
-        _, _, _, dict_identity, _ = self.dict_state_fn(store)
-        aid = analyzer_id_for(
-            self._runtime.config.source_lang, self._runtime.config.nlp, dict_identity=dict_identity
-        )
-        if aid is None:
-            return None
-        if not store.nlp_chapter_is_valid(chapter.index, analyzer_id=aid, chapter_obj=chapter):
-            return None
-        sidecar = store.load_nlp_chapter(chapter.index)
-        if not isinstance(sidecar, dict):
-            return None
+        v2（R2）：基于 ``source + source_annotated``（经 ``Segment.eff`` /
+        ``annotated_or_empty``），不依赖 sidecar / dict_state_fn。旧 tok/pos/ner
+        戳记（``nlp_digest_for``）标 LEGACY。
+        """
+        from ..nlp.digest import RENDER_VERSION, nlp_digest_for_v2
+
         text_segs = chapter.text_segments
-        corrections = load_corrections(store.nlp_corrections_path)
-        overlay = apply_pos_overlay(
-            sidecar,
-            corrections,
-            threshold=self._runtime.config.nlp.confidence_upper,
-            text_segment_indices=[s.index for s in text_segs],
-        )
-        rows_by_index = {seg.get("index"): seg for seg in (overlay.get("segments") or [])}
-        rows = [
-            {
-                "tok": (rows_by_index.get(s.index) or {}).get("tok") or [],
-                "pos": (rows_by_index.get(s.index) or {}).get("pos") or [],
-                "ner": (rows_by_index.get(s.index) or {}).get("ner") or [],
-            }
-            for s in text_segs
-        ]
+        pairs = [(s.source, s.annotated_or_empty()) for s in text_segs]
         n = max(0, int(self._runtime.config.pipeline.rolling_context_segments))
         digest_map: dict[int, str] = {}
         for pos, seg in enumerate(text_segs):
-            digest = nlp_digest_for(aid, rows, pos, n)
-            if digest is not None:
-                digest_map[seg.index] = digest
+            digest_map[seg.index] = nlp_digest_for_v2(pairs, pos, n, RENDER_VERSION)
         return digest_map
 
     def run(
@@ -192,7 +167,12 @@ class TranslationService:
     def load_translation_inputs(
         store: RunStore,
     ) -> tuple[dict[tuple[int, int], TranslatedSegmentEvidence], str]:
-        """一次读取章节，重建历史译文索引并拼接完整源文。"""
+        """一次读取章节，重建历史译文索引并拼接完整源文。
+
+        历史索引（``history``）与源文语料（``source_corpus``）保持 raw
+        ``source``（R4 打包/续跑按 ``len(source)`` 冻结；语料供术语复现匹配，
+        不用 ``eff`` 以免 ``<X-NER>`` 标签污染术语匹配）。
+        """
         history: dict[tuple[int, int], TranslatedSegmentEvidence] = {}
         source_parts: list[str] = []
         manifest = store.load_manifest()
@@ -568,7 +548,7 @@ class TranslationService:
         terms = glossary.all_terms()
         if self._runtime.config.pipeline.glossary_scope != "chapter":
             return terms
-        src_text = "\n".join(s.source for s in text_segs)
+        src_text = "\n".join(s.eff for s in text_segs)
         hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
         return [t for t in terms if t.source in hit]
 
@@ -977,9 +957,11 @@ class TranslationService:
         标点规范化在章末统一执行，以维持跨段引号状态。
         LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
         """
-        sources = [s.source for s in batch]
+        sources = [s.eff for s in batch]
+        raw_sources = [s.source for s in batch]
         targets = self._runtime.translator.translate_batch(
             sources,
+            raw_sources=raw_sources,
             glossary_terms=terms,
             style=style,
             context=ctx_text,

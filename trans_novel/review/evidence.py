@@ -43,6 +43,12 @@ class SegmentRef:
     baseline_target: str
     target_origin: str
     chapter_title: str
+    source_annotated: str | None = None
+
+    @property
+    def eff(self) -> str:
+        """显示/LLM 消费入口（R1）：优先内联标注 ``source_annotated``，回退 ``source``。"""
+        return self.source_annotated or self.source
 
     @property
     def ref(self) -> str:
@@ -113,6 +119,7 @@ class BookEvidenceIndex:
                         baseline_target=baseline_target,
                         target_origin=("shadow_override" if has_override else "formal"),
                         chapter_title=chapter.title,
+                        source_annotated=segment.source_annotated,
                     )
                 )
                 by_location[location] = position

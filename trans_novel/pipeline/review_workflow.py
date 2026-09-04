@@ -80,7 +80,13 @@ def _review_overlay_digest(
 
 
 def _review_content_digest(chapters) -> str:
-    """计算本次 Review 实际读取的正式正文摘要（与 runstore.content_digest SSOT 一致，MD5）。"""
+    """计算本次 Review 实际读取的正文摘要（MD5）。
+
+    2026-09-04 起 Review 读取 ``Segment.eff``（source_annotated or source，
+    R1/R3），故摘要基于 ``eff``：仅 ``source_annotated`` 变化（nlp fix 加/删
+    标）也能使续跑检查点失效（translation DONE + annotated 变 → stale 重跑）。
+    有意与 ``runstore.content_digest``（polish 快照 SSOT，raw source 基）分叉。
+    """
     payload = [
         (
             chapter.index,
@@ -88,7 +94,7 @@ def _review_content_digest(chapters) -> str:
             segment.index,
             segment.anchor or "",
             segment.kind,
-            segment.source,
+            segment.eff,
             segment.target or "",
         )
         for chapter in chapters
@@ -357,7 +363,7 @@ class ReviewService:
         for chapter in loaded:
             text_segs = chapter.text_segments
             if self._runtime.config.pipeline.glossary_scope == "chapter":
-                source_text = "\n".join(segment.source for segment in text_segs)
+                source_text = "\n".join(segment.eff for segment in text_segs)
                 term_snapshot = GlossaryStore.terms_in(all_terms, source_text)
             else:
                 term_snapshot = all_terms
@@ -600,7 +606,7 @@ class ReviewService:
             )
             relevant_terms = GlossaryStore.terms_in(
                 all_terms,
-                context_source or segment.source,
+                context_source or segment.eff,
             )
             trace_path = f"fixers/ch{chapter}-text{index}.json"
             trace: dict[str, Any] = {
@@ -622,7 +628,7 @@ class ReviewService:
                     segment.ref,
                     chapter,
                     index,
-                    segment.source,
+                    segment.eff,
                     segment.target,
                     issues,
                     style=style,
@@ -1470,7 +1476,7 @@ class ReviewService:
 
         def review_once(chunk_base: int, chunk: list, *, attempt: int = 1) -> list[dict]:
             """调用一次审校，并把合法块内索引映射为章内索引。"""
-            srcs = [s.source for s in chunk]
+            srcs = [s.eff for s in chunk]
             overrides = target_overrides or {}
 
             def target_for(local_index: int, segment) -> str:

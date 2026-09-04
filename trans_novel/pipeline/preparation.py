@@ -304,7 +304,7 @@ class PreparationService:
 
         def _chapter_text(ch) -> str:
             if labeled:
-                return "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                return "\n".join(s.eff for s in ch.text_segments)
             return "\n".join(s.source for s in ch.text_segments)
 
         chapters = doc.chapters
@@ -322,9 +322,7 @@ class PreparationService:
             ]
         if not texts:  # 兜底：全书都是短章
             if labeled:
-                joined = "\n".join(
-                    s.source_annotated or s.source for ch in chapters[:2] for s in ch.text_segments
-                )
+                joined = "\n".join(s.eff for ch in chapters[:2] for s in ch.text_segments)
             else:
                 joined = "\n".join(s.source for ch in chapters[:2] for s in ch.text_segments)
             return joined[:6000]

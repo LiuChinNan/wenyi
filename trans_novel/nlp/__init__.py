@@ -18,7 +18,7 @@ HanLP ``dict_tags`` 通道（T06 注入），POS 修正走 corrections overlay�
 from __future__ import annotations
 
 from .annotations import render_source_annotations
-from .digest import nlp_digest_for
+from .digest import RENDER_VERSION, nlp_digest_for, nlp_digest_for_v2
 from .errors import UnsupportedLanguageError
 from .ledger import (
     MANUAL_DICT_FILE,
@@ -81,6 +81,8 @@ __all__ = [
     "ner_dict_tags_for_hanlp",
     "ner_entities_from_csv",
     "nlp_digest_for",
+    "nlp_digest_for_v2",
+    "RENDER_VERSION",
     "normalize_occurrences",
     "read_ner_candidates_csv",
     "resolve_dict_state",

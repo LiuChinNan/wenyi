@@ -13,6 +13,7 @@ from trans_novel.errors import error_record
 from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import parse_json_result
 from ..llm.tiers import next_tier_below
+from ..nlp.refine import strip_inline_ner
 from . import prompts
 from .base import Agent
 
@@ -317,6 +318,8 @@ class ReviewFixer(Agent):
         if not isinstance(replacement, str) or not replacement.strip():
             raise ReviewFixerProtocolError("empty_replacement")
         replacement = replacement.strip()
+        # F2 泄漏网（R4）：源文（eff）含 <X-NER> 标注，译文必须纯净。
+        replacement = strip_inline_ner(replacement)
         if replacement == current_target.strip():
             raise ReviewFixerProtocolError("unchanged_replacement")
         required_quote_pairs = min(

@@ -13,6 +13,8 @@ from __future__ import annotations
 from ..agents.polisher import POLISH_MODES
 from ..glossary.store import GlossaryStore
 from ..llm.usage import usage_delta
+from ..nlp.digest import RENDER_VERSION, nlp_digest_for_v2
+from ..nlp.refine import strip_inline_ner
 from .polish_run import PolishOutcome, PolishRunStore
 from .preparation import PreparationService, ProgressFn
 from .runstore import STATUS_DONE, content_digest
@@ -28,6 +30,22 @@ class PolishService:
         # PipelineRuntime 是唯一 Agent 持有者；run_dir 是单次调用期间的调试
         # 输出位置，调用前设置即可，不另建 Polisher。
         self.polisher = self._runtime.polisher
+
+    def _check_translation_fresh(self, chapter_obj) -> None:
+        """polish 前校驗（R3）：重算 v2 戳記，任已譯段 ``meta.nlp_digest`` 不符 →
+        翻譯過期，拋錯指引先重譯（拒絕靜默潤舊譯）。"""
+        text_segs = chapter_obj.text_segments
+        pairs = [(s.source, s.annotated_or_empty()) for s in text_segs]
+        n = max(0, int(self._runtime.config.pipeline.rolling_context_segments))
+        for pos, seg in enumerate(text_segs):
+            if not (seg.target and seg.target.strip()):
+                continue
+            fresh = nlp_digest_for_v2(pairs, pos, n, RENDER_VERSION)
+            if seg.meta.get("nlp_digest") != fresh:
+                raise ValueError(
+                    f"章節 {chapter_obj.index} 第 {seg.index} 段翻譯已過期（source/標注已變），"
+                    "請先重譯該章再潤色。"
+                )
 
     def run(
         self,
@@ -64,11 +82,12 @@ class PolishService:
                     "无法润色。请先完成该章翻译。"
                 )
             chapter_obj = store.load_chapter(chapter)
+            self._check_translation_fresh(chapter_obj)
             analysis = store.load_analysis() or {}
             style = self._runtime.analyzer.style_brief(analysis)
             terms = GlossaryStore.load_active_readonly(store.glossary_path)
             if self._runtime.config.pipeline.glossary_scope == "chapter":
-                src_text = "\n".join(s.source for s in chapter_obj.text_segments)
+                src_text = "\n".join(s.eff for s in chapter_obj.text_segments)
                 hit = {t.source for t in GlossaryStore.terms_in(terms, src_text)}
                 term_snapshot = [t for t in terms if t.source in hit]
             else:
@@ -82,7 +101,7 @@ class PolishService:
             use_subset = (not full) and has_false
             sub_segs = [s for s in text_segs if s.polished is False] if use_subset else text_segs
             targets = [s.target or "" for s in sub_segs]
-            sources = [s.source for s in sub_segs]
+            sources = [s.eff for s in sub_segs]
             run = PolishRunStore(store.run_dir)
             run.start(chapter=chapter, before=chapter_obj.to_dict())
             store.log_event(
@@ -101,6 +120,8 @@ class PolishService:
                     glossary_terms=term_snapshot,
                     style=style,
                 )
+                # F2 洩漏網：源文（eff）含 <X-NER> 標注，譯文必須純淨（R4）。
+                polished = [strip_inline_ner(t) for t in polished]
                 for segment, new_target in zip(sub_segs, polished):
                     segment.target = new_target
                     segment.polished = True

@@ -306,7 +306,7 @@ class UnderstandingService:
                 # P0-2：understand 路径（options 非空）：指纹 + 状态机。
                 # 指纹含 LLM profile（provider/base_url/tier/sampling/max_tokens/src/tgt），
                 # 切 provider/model/thinking 时指纹变 → 旧分析失效重投。
-                src_check = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+                src_check = "\n".join(s.eff for s in ch.text_segments)
                 # 指紋須與落盤值用同一窗口重構：retry 章（attempts==2）記 4000 窗口，
                 # 非 retry 章記 8000 窗口（ora-3 缺口 #2：指紋記實際用的窗口）。
                 attempts = ch.meta.get("attempts", 1)
@@ -324,7 +324,7 @@ class UnderstandingService:
                     if status == "empty_confirmed" and not options.retry_empty_confirmed:
                         continue  # empty_confirmed 且指纹未变 → 跳过（0 请求）
                 # 指纹变 / failed / suspect_empty / empty_confirmed+retry → 重投
-            src = "\n".join(s.source_annotated or s.source for s in ch.text_segments)
+            src = "\n".join(s.eff for s in ch.text_segments)
             need_digest = not has_digest
             digest_only = ca_complete and not has_digest
             todo.append((ci, src, need_digest, digest_only))

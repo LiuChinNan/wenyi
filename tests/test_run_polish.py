@@ -27,6 +27,7 @@ from trans_novel.config import Config
 from trans_novel.glossary.store import GlossaryStore
 from trans_novel.ingest.models import Chapter, Document, Segment
 from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.nlp.digest import RENDER_VERSION, nlp_digest_for_v2
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.polish import PolishService
 from trans_novel.pipeline.runstore import STATUS_DONE, RunStore, content_digest
@@ -80,6 +81,15 @@ def _seed_book(directory: str, *, done: tuple[int, ...] = (0, 1)) -> RunStore:
     )
     manifest = store.stage_document(doc)
     store.save_manifest(manifest)
+    # v2：為每段寫入與當前 source+標注匹配的 nlp_digest（polish 前 stale 校驗需匹配）。
+    n = 6  # rolling_context_segments 默認值
+    for c in manifest["chapters"]:
+        ci = c["index"]
+        ch = store.load_chapter(ci)
+        pairs = [(s.source, s.annotated_or_empty()) for s in ch.text_segments]
+        for pos, seg in enumerate(ch.text_segments):
+            seg.meta["nlp_digest"] = nlp_digest_for_v2(pairs, pos, n, RENDER_VERSION)
+        store.save_chapter(ch)
     for ci in done:
         store.set_chapter_status(ci, STATUS_DONE)
     # 真实书籍状态目录必然有 glossary.db（prepare/translate 时创建）；
@@ -524,6 +534,31 @@ class TestPolishServiceBehavior(unittest.TestCase):
             self.assertEqual(result["status"], "failed")
             self.assertEqual(result["termination"], "error")
             self.assertEqual(result["error"]["code"], "malformed_json")
+
+    def test_polish_stale_translation_refuses_silently_polishing(self):
+        """R3：translation DONE 后标注变化（digest miss）→ polish 拒绝静默润旧译，
+        抛错指引先重译；正文与 run 记录均不动。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            # translation 完成后跑 nlp fix 加标注 → 已译段 digest 不再匹配
+            ch = store.load_chapter(0)
+            ch.text_segments[0].source_annotated = '<X-NER type="PERSON">源文甲</X-NER>'
+            store.save_chapter(ch)
+            service = self._service(d, handler=_polished_handler("润"))
+            with self.assertRaisesRegex(ValueError, "重譯|重译"):
+                service.run(txt, chapter=0, mode="polish")
+
+            # 拒绝静默润旧译：target 保持原译文，polished 旗标不动
+            chapter = store.load_chapter(0)
+            self.assertEqual(
+                [s.target for s in chapter.text_segments],
+                ["译文甲", "译文乙"],
+            )
+            self.assertTrue(all(s.polished is None for s in chapter.text_segments))
+            # 校验发生在 run.start 之前：无 polishes 运行记录
+            self.assertFalse(os.path.isdir(os.path.join(d, "state", "novel", "polishes")))
 
     def test_polish_full_repolishes_all_segments(self):
         with tempfile.TemporaryDirectory() as d:

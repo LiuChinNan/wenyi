@@ -364,6 +364,43 @@ class TestReviewFixer(unittest.TestCase):
                 with self.assertRaisesRegex(ReviewFixerProtocolError, reason):
                     self._propose(payload)
 
+    def test_replacement_strips_inline_ner_residue(self):
+        """F2 泄漏网（R4）：fixer 输出的 replacement 含 <X-NER> 残留 → 剥除后
+        ``patch.after`` 纯净（完整标签留内文 / 半截开标签 / 孤立闭标签）。"""
+        cases = [
+            ('<X-NER type="PERSON">羽根田</X-NER>修订后的完整译文。', "完整标签"),
+            ('<X-NER type="PERSON">修订后的完整译文。', "半截开标签"),
+            ("修订后的完整译文。</X-NER>", "孤立闭标签"),
+        ]
+        for residue, label in cases:
+            with self.subTest(label):
+                client = FakeClient(
+                    handler=lambda messages, tier, json_mode: json.dumps(
+                        self._valid_payload(residue),
+                        ensure_ascii=False,
+                    )
+                )
+                patch = ReviewFixer(client, _config()).propose(
+                    1,
+                    "ch0:text1:seg1",
+                    0,
+                    1,
+                    "Original sentence.",
+                    "当前译文。",
+                    [
+                        {
+                            "issue_id": "r1-review-00001",
+                            "chapter": 0,
+                            "index": 1,
+                            "type": "mistranslation",
+                            "detail": "原意不完整",
+                            "suggestion": "补全信息",
+                        }
+                    ],
+                )
+                self.assertNotIn("<X-NER", patch.after)
+                self.assertNotIn("</X-NER", patch.after)
+
     def test_rejects_dropped_dialogue_quotes(self):
         client = FakeClient(
             handler=lambda messages, tier, json_mode: json.dumps(
