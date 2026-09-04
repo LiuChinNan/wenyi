@@ -939,3 +939,25 @@ glossary 白名單 26→27 加 FOREIGN_LANG；_TERM_TYPE_GUIDE 補齊 27 類；e
 ### Status
 
 [OK] **Completed**
+
+
+## Session 43: NLP annotated digest downstream consume
+
+**Date**: 2026-09-04
+**Task**: NLP annotated digest downstream consume
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+nlp fix 渲染 X-NER 後 translation/polish/review 統一消費 eff，v2 雙欄結構戳記只+N續跑；qa 無 source 槽列不做
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `af73556` | (see git log) |
+| `d371e43` | (see git log) |
+
+### Status
+
+[OK] **Completed**

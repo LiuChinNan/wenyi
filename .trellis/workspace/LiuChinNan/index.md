@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 42
+- **Total Sessions**: 43
 - **Last Active**: 2026-09-04
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~941 | Active |
+| `journal-1.md` | ~963 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 43 | 2026-09-04 | NLP annotated digest downstream consume | `af73556`, `d371e43` | `my-v0.5.1` |
 | 42 | 2026-09-04 | 新增 FOREIGN_LANG 外國語抽取類型 | `0fd0bd6`, `9f00381` | `my-v0.5.1` |
 | 41 | 2026-09-04 | NER 記錄指南：fix-all→fix + 刪 fix_nlp + X-NER glossary type + P1 元資料刷新 + grep_count | `9086ad1`, `dd6c6c9`, `39cc8ce` | `my-v0.5.1` |
 | 40 | 2026-09-03 | glossary manual review loop：oracle 審查 + 3 項修復 + spec/usage 更新 | `f34af38`, `e8c7b53`, `8372736`, `9ee336e` | `my-v0.5.1` |
