@@ -917,3 +917,25 @@ nlp fix-all 重命名為 nlp fix、刪 fix_nlp、X-NER 渲染改 glossary type �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 42: 新增 FOREIGN_LANG 外國語抽取類型
+
+**Date**: 2026-09-04
+**Task**: 新增 FOREIGN_LANG 外國語抽取類型
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+glossary 白名單 26→27 加 FOREIGN_LANG；_TERM_TYPE_GUIDE 補齊 27 類；extractor 加外國語單獨抽取段（原文直出+片假名轉寫，標原文語言+原字，target 掛書級風格簡報 content_rating/genre/tone/style_guide，收錄門檻=裁決需求）；render() 複用既有 style 簡報漏斗（YAGNI，不新增獨立變數）；spec §1.8.4.1 記入可執行契約。驗證：ruff 綠、防漂移 8/8、glossary 166 過（1 既有紅燈 test_full_closed_loop 基線也紅）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0fd0bd6` | (see git log) |
+| `9f00381` | (see git log) |
+
+### Status
+
+[OK] **Completed**
