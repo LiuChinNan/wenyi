@@ -58,6 +58,8 @@ PRAGMATIC_FAITHFULNESS = (
 )
 
 # 日语专属语用机制（仅 src==ja 时由 render() 注入 ja_pragmatic 占位）。
+# LEGACY: render() 已強制 ja_pragmatic=""（prompts.py:1154 原邏輯注釋、:1155 現行），
+# 此常數定義為死碼，保留待啟用；勿刪（最小修改原則）。
 JA_PRAGMATIC = (
     "日语专属语用机制（仅当源语言为日文时适用）：\n"
     "1. 漢字与振假名双層语义：如「敵（とも）」视觉是敌人、读音是朋友，两层意思须同时补偿。\n"
@@ -478,7 +480,7 @@ _ANALYZER_IDENTITY = (
 # 注入三处模板：_ANALYZER_ENTITY_FIELDS、VOTE_MERGE_TERM_SYSTEM、GLOSSARY_EXTRACTOR_SYSTEM。
 # 不含 $ 占位符（safe_substitute 不递归），语言名由模板层 $src_label/$tgt_label 替换。
 _TERM_TYPE_GUIDE = (
-    "【術語 type 分類指南】下列為白名單 27 類型的語義與書中例詞，分類時依此判斷：\n"
+    "【術語 type 分類指南】下列為白名單 26 類型的語義與書中例詞，分類時依此判斷：\n"
     "PERSON=人（含虛構人物）。例：綾小路、波多江。\n"
     "GPE=國家/都市/州/行政區等政治地理實體。例：渋谷、東京。\n"
     "ORG=組織機構（公司/學校/政府/社團）。例：學生會、私立學園。\n"
@@ -521,6 +523,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup_style": "", "outfit_style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast_detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
+    '"speech": { "jishou": {"surface": "自稱詞原文（如 アタシ/俺/僕）", "script": "hiragana/katakana/kanji"}, "address": {"對方角色名": "對該角色的稱呼"}, "keigo": {"level": "tame/teineigo/sonkeigo/kenjougo/maze"}, "enders": ["句尾助詞/口癖"], "fillers": ["填充詞"], "register": "語域一行（如 爽利直接/溫柔/丁寧）" }, '
     '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
     '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。"}]'
 )
@@ -1061,6 +1064,32 @@ $numbered_terms
 """)
 
 
+# ── 對話歸屬（說話人初判）────────────────────────────────────────────────
+DIALOG_ATTRIBUTION_SYSTEM = Template("""\
+你是一位精通$src_label與$tgt_label的對話分析專家。
+任務：對給定的原文段落判定每段的說話人（speaker）與置信度（conf）。
+
+規則：
+1. 說話人必須來自【角色表】中的角色名（source 欄位）。
+2. 若段落非對話（敘事/描寫/獨白不明）→ speaker 設為 null，conf=0.0。
+3. conf 為 0-1 浮點數；≥0.7 標 auto，<0.7 標 unresolved（不硬判）。
+4. 一段多聲（mixed）→ 標 unresolved（首版不處理句級切分）。
+5. 僅輸出 JSON，含完整性回執 "complete": true。
+
+輸出格式（僅 JSON）：
+{"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0,"status":"auto|unresolved"},...],"complete":true}
+""")
+
+DIALOG_ATTRIBUTION_USER = Template("""\
+【角色表】
+$characters
+
+【待判定段落】
+$segments
+
+請對每段判定說話人與置信度，輸出上述 JSON。\
+""")
+
 _DEFAULTS = {
     "translator_system": TRANSLATOR_SYSTEM,
     "translator_user": TRANSLATOR_USER,
@@ -1112,6 +1141,8 @@ _DEFAULTS = {
     "book_synopsis_user": BOOK_SYNOPSIS_USER,
     "glossary_merge_system": GLOSSARY_MERGE_SYSTEM,
     "glossary_merge_user": GLOSSARY_MERGE_USER,
+    "dialog_attribution_system": DIALOG_ATTRIBUTION_SYSTEM,
+    "dialog_attribution_user": DIALOG_ATTRIBUTION_USER,
 }
 
 
