@@ -15,7 +15,9 @@
   - `lang_guidance` / `term_guidance` ← `langprofile.translate_guidance(src)` / `term_guidance(src)`
   - `punct_rule` ← `PUNCT_RULE`
   - `pragmatic` ← `PRAGMATIC_FAITHFULNESS`（语言无关，常驻）
-  - `ja_pragmatic` ← `JA_PRAGMATIC if src == "ja" else ""`（**仅日文时非空**）
+  - `ja_pragmatic` ← `""`（**LEGACY 死位**：`JA_PRAGMATIC` 常量仍在 `prompts.py:63`，
+    但 `render()` 現行無條件強制空字串（`:1155`；舊條件邏輯已註釋 `:1154`），
+    任何 `src` 下皆不注入。啟用前勿依賴本佔位；見 `09-04-prompt-audit-000-050` T1。）
   - `review_evidence_tools` / `nlp_annotations` / `ner_instruction`
 
 **新增常驻块**：定义模块常量 → 在 `render()` 里 `setdefault` → 模板里用 `$placeholder` 引用。
@@ -77,8 +79,8 @@ assert "認知語言學教授" not in t               # 旧短语已清
 
 | 条件 | 期望 | 测试点 |
 |------|------|--------|
-| `render(name, src="ja")` | 含 `現代日文語用學`、语用保真块、`敵（とも）`（JA 标记） | 直接断言子串 |
-| `render(name, src="en")` | **不含** JA 专属标记（`敵（とも）`/`マンション`/`義理チョコ`） | `ja_pragmatic==""` 生效 |
+| `render(name, src="ja")` | 含 `現代日文語用學`、语用保真块；**不含** `敵（とも）` 等 JA 标记（`ja_pragmatic` 已死，見 §1） | 直接断言子串 |
+| `render(name, src="en")` | **不含** JA 专属标记（`敵（とも）`/`マンション`/`義理チョコ`） | `ja_pragmatic==""` 生效（全 src 皆空） |
 | 任意 persona `src="ja"` | 身份句恰好 1 句；无 `$src_label`/`$tgt_label` 残留 | 见 §3 |
 | 输出 JSON 契约不变 | translator `{"translations":[...]}`、polisher `{"polished":[...]}` 等 | 回归既有契约 |
 
