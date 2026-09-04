@@ -2190,3 +2190,12 @@ cli.py
 4. **review 並發**：多章並行寫需 lock + 原子寫（v9：ledger 寫入沿用）
 5. **LLM 品質**：候選只污染 pending，不污染 SSOT/DB（v3 概念；v9 由 confidence
    門檻 + --show-low 承接精神）
+
+## XNER 結構戳記 v2（2026-09-04，`09-04-nlp-annotated-consume`）[CURRENT]
+
+> F2「顯示吃 `eff`」的戳記對應：舊 tok/pos/ner digest 標 LEGACY，自然 miss 重譯一次。
+
+- **顯示**：`Segment.eff = source_annotated or source`（`ingest/models.py` 唯一 accessor）；`_needs_translation` 仍看 raw；打包/續跑切分按 `len(source)` 凍結。
+- **戳記**：`nlp_digest_for_v2 = sha256(RENDER_VERSION + window[i-N..i] of (source \x00 annotated_or_empty))`（`nlp/digest.py`，`RENDER_VERSION="xner-v1"`，`\x00`+長度前綴防字面 `<X-NER` 碰撞）；N 沿用 `rolling_context_segments`，只+N；全局 `dict_identity` 不進戳記（防跨章過度失效）。
+- **級聯**：translation 單一戳記；polish 消費 `eff` + stale 擋（任段 miss 即報錯去重譯）；review 續跑鍵 `_review_content_digest` 哈希 `eff`（與 polish `content_digest` 快照有意分叉，見 `review_workflow.py:82`）；寫 target 輸出全經 `strip_inline_ner`。
+- **Gotcha**：`TranslationService.dict_state_fn` 暫留死接線（待後續刪）；`evidence.SegmentRef.compact()` 仍出 raw（展示載荷，未動）。
