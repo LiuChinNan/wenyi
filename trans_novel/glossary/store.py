@@ -30,6 +30,8 @@ TERM_TYPE_PRIMARY_ORDER = (
     "DATE", "TIME", "CARDINAL", "ORDINAL", "PERCENT", "MONEY", "QUANTITY",
     # 非 NER 受控 enum
     "TERM", "CONCEPT", "SETTING", "BODY_PART", "ACTION", "STATE", "TITLE", "ITEM",
+    # 外國語（09-04-foreign-lang-extract-type）：外語在源文直出或經源文文字/片假名轉寫
+    "FOREIGN_LANG",
 )
 TERM_TYPE_PRIMARY_SET: frozenset[str] = frozenset(TERM_TYPE_PRIMARY_ORDER)
 

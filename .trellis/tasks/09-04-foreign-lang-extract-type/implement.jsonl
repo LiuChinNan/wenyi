@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 契約：type 白名單（§1.8.4.1）、validate_term_claim 入庫入口（§1.8）、R-18 源文錨定（§5）、oracle 駁回範圍（§3）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 渲染契約：safe_substitute 單遍（§2）、persona 身份句（§3）、target_rules 注入（§6）、JSON 示例花括號（§8）、模型退化排查（§9）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護：除 glossary SSOT 鍵外不得因長度丟棄 LLM 回傳"}

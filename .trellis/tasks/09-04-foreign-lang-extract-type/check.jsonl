@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "check 端核對 glossary 白名單擴充與入庫契約（§1.8.4 閘門、§3 駁回範圍）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "check 端核對 prompt 渲染契約（§2 單遍、§8 JSON 花括號、§9 退化）"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "品質把關：改動最小化、測試覆蓋"}

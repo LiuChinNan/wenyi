@@ -478,7 +478,7 @@ _ANALYZER_IDENTITY = (
 # 注入三处模板：_ANALYZER_ENTITY_FIELDS、VOTE_MERGE_TERM_SYSTEM、GLOSSARY_EXTRACTOR_SYSTEM。
 # 不含 $ 占位符（safe_substitute 不递归），语言名由模板层 $src_label/$tgt_label 替换。
 _TERM_TYPE_GUIDE = (
-    "【術語 type 分類指南】下列為白名單 26 類型的語義與書中例詞，分類時依此判斷：\n"
+    "【術語 type 分類指南】下列為白名單 27 類型的語義與書中例詞，分類時依此判斷：\n"
     "PERSON=人（含虛構人物）。例：綾小路、波多江。\n"
     "GPE=國家/都市/州/行政區等政治地理實體。例：渋谷、東京。\n"
     "ORG=組織機構（公司/學校/政府/社團）。例：學生會、私立學園。\n"
@@ -489,14 +489,23 @@ _TERM_TYPE_GUIDE = (
     "NORP=民族/宗教/政治群體。例：日本人、某教派。\n"
     "PRODUCT=產品/載具/食品（非服務）/物品/器具/家電。例：手機、便當。\n"
     "LANGUAGE=語言/方言。例：日本語。\n"
+    "DATE=日期（具體日/月/年）。例：4月1日。\n"
+    "TIME=時間（具體時刻/時段）。例：午後3時。\n"
+    "CARDINAL=基數（數量/數字）。例：三、五。\n"
+    "ORDINAL=序數（順序/第N）。例：第一、第三。\n"
+    "PERCENT=百分比。例：50%。\n"
+    "MONEY=貨幣/金額。例：100円。\n"
+    "QUANTITY=數量/度量（長度/重量/容量）。例：2kg、3杯。\n"
     "CONCEPT=抽象概念/制度/學術領域。例：ゼミ（研討課）、民主主義。\n"
     "SETTING=世界觀設定與本書虛構/原創產物（書中才存在的病毒、制度、規則、魔法體系）。【裁決規則】本書虛構/原創產物→SETTING；真實世界存在的事物（如東京、冷蔵庫）不歸 SETTING。例：服食ウイルス（書中虛構病毒）→SETTING，type_secondary 照舊 fictional_disease。\n"
     "BODY_PART=身體部位。例：胸、手。\n"
     "ACTION=動作/行為（特定互動或行為）。例：キス。\n"
     "STATE=狀態（心理/物理/關係狀態）。例：眠り。\n"
     "TITLE=稱謂/頭銜（敬稱/職稱/學位）。例：部長、先輩。\n"
+    "ITEM=物品/器具（泛型實體物件，未歸入 PRODUCT 者）。例：某道具、某器物。\n"
     "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
-    "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM or ITEM 當 catch-all。"
+    "FOREIGN_LANG=外國語（英文/法文等外語，在源文直出，或經源文文字/片假名轉寫；須標明原文語言與具體原字，target 依當地語言轉化語義定譯，不得直譯原文外語）。例：オナニー（英文 onanism 轉寫）、フリーター（英文 freeter 轉寫）。\n"
+    "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
 )
 
 # 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
@@ -828,6 +837,13 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
    aliases 用于记录同一 source 的其它原文写法/拼写/简称，不用于替代 source→target 的独立映射。
 3. 需要全书统一的固定表达：人物口癖、反复出现且具有辨识度的称呼句、咒语/标语/固定台词、带设定含义的短语。
    只抽取会影响后续一致性的表达；不要抽普通寒暄、普通语气词、一次性修辞或常见词汇。
+4. 外國語（單獨一類）：源文中出現的外國語——
+   (a) 原文直出的外語（正文直接寫英文/法文詞）；
+   (b) 經源文文字/片假名轉寫的外國語（如オナニー=英文 onanism、フリーター=英文 freeter）。
+   每條須標明原文語言（英文/法文…）+ 具體原字（寫進 note）。
+   target 不得直譯原文外語：依當地語言（如日文）轉化後的語義定譯；
+   書級 scope（$aging 年齡演變、$gene 基因/種族）供 target 推導參考，不硬編碼。
+   收錄門檻：只收「譯者需要裁決」（前後譯名一致性）的外國語；常見片假名外語（マンション/コンビニ）不收，防炸量。
 不要抽取（日常用語，翻譯有出入不會影響全書一致性）：
 - 常見物品/器具（如リモコン→遙控器、クローゼット→衣櫃、鞄→皮包）
 - 常見身體部位（非書中虛構解剖術語）
@@ -1148,6 +1164,11 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
+    # 書級 scope 變數（09-04-foreign-lang-extract-type）：外國語 target 推導掛書級
+    # scope（aging 年齡演變、gene 基因/種族）；預設空串，向後兼容。
+    # 依 prompts-conventions §2 單遍規則：以 setdefault 值注入，值內不得再含 $ 佔位。
+    kwargs.setdefault("aging", "")
+    kwargs.setdefault("gene", "")
     return tmpl.safe_substitute(**kwargs)
 
 
