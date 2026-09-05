@@ -25,7 +25,12 @@ from typing import TYPE_CHECKING, Any
 
 from ..agents.analyzer import _STYLE_KEYS
 from ..errors import error_record
-from ..glossary.store import GlossaryStore, GlossaryTerm, source_matches_text
+from ..glossary.store import (
+    GlossaryStore,
+    GlossaryTerm,
+    is_speech_mark,
+    source_matches_text,
+)
 from ..ingest.models import Chapter
 from .runstore import RunStore
 
@@ -150,18 +155,6 @@ def _fingerprint_messages(analyzer, source_text: str, window: int) -> list[dict]
         {"role": "system", "content": system},
         {"role": "user", "content": user},
     ]
-
-# ── 口癖/敬語判定（R6；随 _sync_glossary_aliases 自 orchestrator.py 迁入）──────
-_SPEECH_MARK_PRONOUNS = frozenset(
-    {"俺", "僕", "私", "君", "お前", "あたし", "わし", "自分", "拙者", "我輩", "うち"}
-)
-_SPEECH_MARK_SUFFIXES = ("さん", "くん", "ちゃん", "君", "様", "殿", "先生")
-
-
-def _is_speech_mark(canon: str) -> bool:
-    """判断 canonical 主条目是否为口癖/敬语（R6）。"""
-    return canon in _SPEECH_MARK_PRONOUNS or any(canon.endswith(s) for s in _SPEECH_MARK_SUFFIXES)
-
 
 class UnderstandingService:
     """全书理解（style layer）领域服务：逐章证据 → 圣经/术语/风格归并 → 全书概览。"""
@@ -1711,7 +1704,7 @@ class UnderstandingService:
                 for canon, aliases in ((canonical or {}).get("characters") or {}).items():
                     if not isinstance(aliases, dict) or not aliases.get("aliases"):
                         continue
-                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                    if drop_speech_marks and is_speech_mark(str(canon)):
                         continue  # R6：口癖/敬語主條目不同步為獨立行
                     existing = glossary.get_term(str(canon))
                     if existing is None:
@@ -1743,7 +1736,7 @@ class UnderstandingService:
                 for canon, entry in ((canonical or {}).get("terms") or {}).items():
                     if not isinstance(entry, dict) or not entry.get("aliases"):
                         continue
-                    if drop_speech_marks and _is_speech_mark(str(canon)):
+                    if drop_speech_marks and is_speech_mark(str(canon)):
                         continue  # R6：口癖/敬語主條目不同步為獨立行
                     existing = glossary.get_term(str(canon))
                     if existing is None:

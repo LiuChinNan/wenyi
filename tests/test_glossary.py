@@ -814,6 +814,9 @@ class TestSpeechMarkerStoplist(unittest.TestCase):
         # 敬语后缀命中
         for src in ("さん", "くん", "ちゃん", "様", "殿", "先生"):
             self.assertTrue(is_speech_marker(src), src)
+        # 并集新增（Q1-A）：understanding 侧代名词并入 store 准入
+        for src in ("自分", "拙者", "我輩", "うち", "わし"):
+            self.assertTrue(is_speech_marker(src), src)
         # 普通专名不命中
         self.assertFalse(is_speech_marker("綾小路"))
         self.assertFalse(is_speech_marker("冰箱"))

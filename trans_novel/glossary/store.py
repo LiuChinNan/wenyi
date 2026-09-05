@@ -374,11 +374,14 @@ def source_matches_text(source: str, text: str) -> bool:
     return key in normalized_text
 
 
-# 代名词/敬语/口癖 stoplist（09-04-speech-dialog-attrib）：这些词是说话标记
-# （第一/第二人称代名词 + 敬语后缀），不該成為 glossary 主条目——只可作人名
-# alias。stoplist 经 _match_text 规范化（NFKC + casefold）后比对，与
+# 代名词/敬语/口癖 stoplist（09-04-speech-dialog-attrib + 09-05-speech-marker-ssot）：
+# 这些词是说话标记（第一/第二人称代名词 + 敬语后缀），不该成为 glossary 主条目——
+# 只可作人名 alias。stoplist 经 _match_text 规范化（NFKC + casefold）后比对，与
 # source_matches_text 同一归一。
-_SPEECH_MARKER_RAW = (
+#
+# SSOT 并集（09-05-speech-marker-ssot）：合并 store 侧与 understanding 侧两套表，
+# 消除双源漂移。代名词取并集（Q1-A，主上 2026-09-05 确认）；敬语后缀两处一致。
+_SPEECH_PRONOUNS_RAW = (
     # 第一人称代名词
     "俺", "僕", "私", "あたし", "わたし", "アタシ",
     # 第二人称代名词
@@ -387,10 +390,15 @@ _SPEECH_MARKER_RAW = (
     "あんた", "テメェ", "てめえ",
     # 指示代名词（state 实证：ヤツ 以 ok 入库）
     "ヤツ", "やつ",
-    # 敬语后缀
-    "さん", "くん", "ちゃん", "様", "殿", "先生",
+    # 并集新增（Q1-A）：understanding 侧代名词并入 store 准入
+    "自分", "拙者", "我輩", "うち", "わし",
 )
-_SPEECH_MARKER_STOPLIST: frozenset = frozenset(_match_text(s) for s in _SPEECH_MARKER_RAW)
+_HONORIFIC_SUFFIXES_RAW = (
+    "さん", "くん", "ちゃん", "君", "様", "殿", "先生",
+)
+_SPEECH_MARKER_STOPLIST: frozenset = frozenset(
+    _match_text(s) for s in (*_SPEECH_PRONOUNS_RAW, *_HONORIFIC_SUFFIXES_RAW)
+)
 
 
 def is_speech_marker(source: str) -> bool:
@@ -400,6 +408,19 @@ def is_speech_marker(source: str) -> bool:
     使「アタシ」/「アタシ」大小写/全半角变体都能命中。
     """
     return _match_text(source).strip() in _SPEECH_MARKER_STOPLIST
+
+
+def is_speech_mark(canon: str) -> bool:
+    """判断 canonical 主条目是否为口癖/敬语（R6）。
+
+    由 ``understanding._is_speech_mark`` 上移公开化：裸词精确命中，或归一后
+    ``endswith`` 任一敬语后缀（如 田中さん）。与 ``is_speech_marker`` 同一
+    ``_match_text`` 归一（NFKC + casefold），半角/兼容变体新命中属预期收紧。
+    """
+    normalized = _match_text(canon).strip()
+    if normalized in _SPEECH_MARKER_STOPLIST:
+        return True
+    return any(normalized.endswith(_match_text(s)) for s in _HONORIFIC_SUFFIXES_RAW)
 
 
 _PAREN_SPLIT = re.compile(r"^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$")
