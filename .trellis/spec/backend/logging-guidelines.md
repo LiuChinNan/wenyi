@@ -231,33 +231,104 @@ self.run_client.emit_event("llm_response", **event_data)
 
 ---
 
-## 全量 LLM I/O 審計日誌（2026-09-01 `09-01-log-final-analyze-traffic`）
+## 全量 LLM I/O 審計日誌（2026-09-01 定案；2026-09-05 `09-05-llm-request-logs` 改單檔）
 
-> 主上定案：LOG EVERY PROMPT sent to LLM + EVERY RESPONSE back，兩個獨立日誌檔，`llm.log_llm_io` 開關預設關。
+> 主上定案：LOG EVERY PROMPT sent to LLM + EVERY RESPONSE back，`llm.log_llm_io` 開關預設關。
+> **2026-09-05 推翻舊定案（雙檔 → 單檔）**：新跑改寫單一 `state/<slug>/llm_request_logs.jsonl`，
+> request 行 + response 行成對相鄰（呼叫序即檔案序），無需事後 merge 腳本配對。
+> 舊 `llm_prompts.jsonl` / `llm_responses.jsonl` 屬性已刪除；既有 state 雙檔留置不遷移，
+> `scrips/merge_llm_pairs.py` 照跑供舊檔配對。
 
 ### 開關與語意分離
 
-- **`llm.log_llm_io`**（預設 `False`）：控制兩個獨立 JSONL 檔案的全量 I/O 審計。
+- **`llm.log_llm_io`**（預設 `False`）：控制單一 JSONL 檔案的全量 I/O 審計。
 - **`llm.log_raw_llm_io`**（預設 `False`）：控制 `events.jsonl` 中 `llm_response` 事件是否含完整 content/reasoning。
 - 兩開關語意獨立，不複用。
 
 ### 檔案格式
 
-| 檔案 | 欄位 | 說明 |
-|------|------|------|
-| `state/<slug>/llm_prompts.jsonl` | `{ts, tier, stage, json_mode, max_tokens, messages}` | 每次 LLM 呼叫的完整輸入 |
-| `state/<slug>/llm_responses.jsonl` | `{ts, tier, stage, content}` | 每次 LLM 呼叫的完整輸出 |
+單檔 `state/<slug>/llm_request_logs.jsonl`，一次 `complete` 呼叫 = 連續兩行（行數恆偶）：
 
-### 實作機制（模板方法）
+| 行位置 | 欄位 | 說明 |
+|--------|------|------|
+| 行 `2k`（request） | `{ts, tier, stage, json_mode, max_tokens, messages}` | ts = 進入 `complete` 時刻 |
+| 行 `2k+1`（response） | `{ts, tier, stage, content}` | ts = `_complete` 返回時刻 |
+| 行 `2k+1`（error，呼叫拋錯時） | `{ts, tier, stage, content: "", error}` | 保「兩行一對」不變式不斷 |
 
-- `LLMClient.complete` 改為具體方法：記 request → 委派 `_complete` → 記 response（`llm/base.py`）。
-- provider 實作改名為 `_complete`（`_openai_compatible.py` / `fake.py` / `gemini.py`）。
-- `RunStore.log_llm_io(direction, record)` 鏡像 `log_event` 追加模式；寫失敗 `try/except` 吞掉不中斷。
-- `Runtime.bind_llm_events` 內 `config.llm.log_llm_io` 為 True 時綁 `store.log_llm_io` 為 io_sink。
-- 線程安全：`_emit_io` 用 `threading.Lock` 保護（同 `_emit_event` 模式）。
+- 行形狀 `sort_keys=True, ensure_ascii=False`（與 `log_event` 一致）。
+- 不變式：行數恆偶；行 `2k`/`2k+1` 同屬一次 `complete`，同對 `stage` 一致（失敗對 error 行有 `error` 鍵）。
+
+### 實作機制（模板方法 + pair 原子寫）
+
+- `LLMClient.complete` 具體方法：進門記 `request_ts` 組 request record（含 `ts`）→ 委派 `_complete` → 成功組 response record / 失敗組 error record → `_emit_pair` 後原樣 `raise`（`llm/base.py`）。
+- `_emit_pair(req, resp)` 持 `_io_pair_lock` 依序 `sink("request", req)`、`sink("response", resp)`——pair 鎖放 base 而非 store：store 只見單行不知配對，base 才知一次呼叫的兩行。
+- provider 實作為 `_complete`（`_openai_compatible.py` / `fake.py` / `gemini.py`），不感知日誌。
+- `RunStore.log_llm_io(direction, record)` / `SrtRunStore.log_llm_io`：兩 direction 皆寫 `llm_request_logs_path` 同一檔；各持實例級 `threading.Lock` 單行 append（防大行 `O_APPEND` 跨執行緒撕裂）；寫失敗 `try/except` 吞掉不中斷。
+- ts 由 base 打戳進 record；store 沿用 `{ts: now, **record}` → record 自帶 `ts` 勝出（request=開始、response=完成）。
+- `Runtime.bind_llm_events` / `srt.translate` 內 `config.llm.log_llm_io` 為 True 時綁 `store.log_llm_io` 為 io_sink。
 
 ### 契約
 
 - 未綁 sink 時（store 未建立前的呼叫，如 `validate_credentials`）：丟棄記錄不報錯。
 - 全文記錄不截斷（主上要求 EVERY prompt/response）。
-- 禁止在 12 個呼叫點散落加日誌；模板方法即止（未來新增呼叫點自動涵蓋）。
+- sink 拋錯吞掉記 `_LOGGER`，不改變模型呼叫語意（同 `_emit_event` 模式）。
+- 禁止在呼叫點散落加日誌；模板方法即止（未來新增呼叫點自動涵蓋）。
+- SRT 並發（`ThreadPoolExecutor`）下配對仍相鄰：pair 鎖序列化同一 client 的兩行寫入，store 寫鎖防撕裂。
+
+### 單檔配對契約（code-spec，2026-09-05 `09-05-llm-request-logs`）
+
+#### 1. Scope / Trigger
+
+- 範圍：`LLMClient.complete` → io_sink → `RunStore`/`SrtRunStore.log_llm_io` → `state/<slug>/llm_request_logs.jsonl`。
+- 觸發：`log_llm_io=True` 的任何新跑；跨 `llm`/`pipeline`/`srt` 三層契約變更，故需本節深度。
+
+#### 2. Signatures
+
+```python
+# llm/base.py — sink 簽名不變，pair 由呼叫順序 + 鎖保證
+def set_io_sink(self, sink: Callable[..., None] | None) -> None: ...
+def _emit_pair(self, req: dict, resp: dict) -> None: ...  # 持 _io_pair_lock 依序 sink("request") → sink("response")
+
+# pipeline/runstore.py / srt/store.py
+@property
+def llm_request_logs_path(self) -> str: ...  # state/<slug>/llm_request_logs.jsonl
+def log_llm_io(self, direction: str, record: dict) -> None: ...  # 雙 direction 同檔，持實例 threading.Lock
+```
+
+#### 3. Contracts
+
+- 行形狀（`sort_keys=True, ensure_ascii=False`）：request `{ts, tier, stage, json_mode, max_tokens, messages}`；response `{ts, tier, stage, content}`；error `{ts, tier, stage, content: "", error}`。
+- ts：request = 進入 `complete` 時刻（base 打戳進 record，store `{ts: now, **record}` 不覆蓋）；response/error = 完成/拋錯時刻。
+- 不變式：行數恆偶；行 `2k` request、行 `2k+1` response/error，同對 `stage` 一致。
+
+#### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|------|------|
+| sink 未綁定 | 兩行皆丟棄，不報錯 |
+| `_complete` 拋錯 | 寫 request + error 行後原樣 `raise`（不包裝） |
+| sink / 檔案寫入拋錯 | 吞掉記 `_LOGGER`，不改變呼叫語意 |
+| SRT 多線程並發 | pair 鎖保相鄰；完成序即檔案序 |
+
+#### 5. Good / Base / Bad Cases
+
+- Good：`2k` 行有 `messages` 無 `content`，`2k+1` 行有 `content` 無 `messages`，同 `stage`。
+- Base：失敗對 `2k+1` 行 `content == ""` 且有 `error` 鍵。
+- Bad：奇數行數 / `2k` 行出現 `content` / 相鄰兩行 `stage` 不一致 → 配對破裂，查 pair 鎖或外部寫入者。
+
+#### 6. Tests Required
+
+- `tests/test_llm_io_log.py`：單檔存在 + 舊雙檔不存在；偶數行；`2k`/`2k+1` 配對（stage 一致、request 有 `messages`、response 有 `content`）；失敗對 error 行；`complete_json` 照樣記；10 萬字符全文不斷言截斷；多線程並發 `complete` 逐對相鄰。
+- `tests/test_srt.py`：flag 開單檔有行、flag 關單檔不存在。
+
+#### 7. Wrong vs Correct
+
+```python
+# Wrong：在 complete 內 request/response 各自 _emit_io（併發下 reqA reqB respA respB 錯位）
+self._emit_io("request", ...); text = self._complete(...); self._emit_io("response", ...)
+
+# Correct：完成後 _emit_pair 原子寫兩行（request_ts 進門先記）
+self._emit_pair(req_with_start_ts, resp_or_error_with_end_ts)
+```
+
+> 禁止回退雙檔：舊 `llm_prompts_path` / `llm_responses_path` 已刪除；舊 state 雙檔僅留置，`scrips/merge_llm_pairs.py` 只服務舊檔。
