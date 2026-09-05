@@ -72,7 +72,7 @@ JA_PRAGMATIC = (
     "6. 方言：先判功能；仅塑地域口吻用自然目标语口语补偿；若方言本身参与笑点（如某词仅在某腔下与另一词同音），必须保留/补偿。\n"
     "7. 日式外来语：如「マンション」指集合住宅/公寓，非英语 mansion 豪宅；以日语实际词义为准。\n"
     "8. 日中同形词/同形成語：汉字相同 ≠ 现代中日语义语用相同；如裸体语境「局部」常指私密处、「四苦八苦」常表费尽苦心，不得照抄汉字。\n"
-    "9. 文化信息：如「義理チョコ」优先自然化「只是人情巧克力，不是那个意思」；缺背景会造成剧情损失才加译注；"
+    "9. 文化信息：如「義理チョコ」优先自然化「只是人情巧克力」；会造成剧情损失時，必須加译注；"
     "普通词（如「浴衣」）正常翻，不自动加百科。\n"
     "10. 敬語变化：敬语突然消失表示态度/权力/关系变化，目标语语气须反映。\n"
     "11. 「大丈夫」等语用词依言语行为判断（如「不用了，谢谢」而非「我没事」）。\n"
@@ -529,13 +529,6 @@ _TERM_TYPE_GUIDE = (
     "NORP=民族/宗教/政治群體。例：日本人、某教派。\n"
     "PRODUCT=產品/載具/食品（非服務）/物品/器具/家電。例：手機、便當。\n"
     "LANGUAGE=語言/方言。例：日本語。\n"
-    "DATE=日期（具體日/月/年）。例：4月1日。\n"
-    "TIME=時間（具體時刻/時段）。例：午後3時。\n"
-    "CARDINAL=基數（數量/數字）。例：三、五。\n"
-    "ORDINAL=序數（順序/第N）。例：第一、第三。\n"
-    "PERCENT=百分比。例：50%。\n"
-    "MONEY=貨幣/金額。例：100円。\n"
-    "QUANTITY=數量/度量（長度/重量/容量）。例：2kg、3杯。\n"
     "CONCEPT=抽象概念/制度/學術領域。例：ゼミ（研討課）、民主主義。\n"
     "SETTING=世界觀設定與本書虛構/原創產物（書中才存在的病毒、制度、規則、魔法體系）。【裁決規則】本書虛構/原創產物→SETTING；真實世界存在的事物（如東京、冷蔵庫）不歸 SETTING。例：服食ウイルス（書中虛構病毒）→SETTING，type_secondary 照舊 fictional_disease。\n"
     "BODY_PART=身體部位。例：胸、手。\n"
@@ -543,9 +536,9 @@ _TERM_TYPE_GUIDE = (
     "STATE=狀態（心理/物理/關係狀態）。例：眠り。\n"
     "TITLE=稱謂/頭銜（敬稱/職稱/學位）。例：部長、先輩。\n"
     "ITEM=物品/器具（泛型實體物件，未歸入 PRODUCT 者）。例：某道具、某器物。\n"
-    "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
     "FOREIGN_LANG=外國語（英文/法文等外語，在源文直出，或經源文文字/片假名轉寫；target 依當地語言轉化語義定譯，不得直譯原文外語；note 必須標明原字拼寫，格式 `原語: <語言> <原字拼寫>`，例 `原語: 英語 propaganda`）。例：オナニー（原語: 英語 onanism）、フリーター（原語: 英語 freeter）。\n"
     "IDIOM=俗語/諺語/成語/歌詞核心短語/劇文短語/文化承載/雙關/轉用隱喻等不建議直翻者；type_secondary 載 idiom_kind（proverb/saying/lyric/drama_quote/wordplay/cultural_ref/metaphor）。出現 1 次亦收（豁免日常通用詞不收門檻）。例：快楽の電気椅子（比喻→metaphor）、あばたもえくぼ（歌詞→lyric）。\n"
+    "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
     "【類型優先序】文化/雙關義主導者歸 IDIOM（優先於 FOREIGN_LANG）；僅「譯法依賴知曉原文」的外語才歸 FOREIGN_LANG（日常借詞如サラリーマン/ゼミ維持 NORP/CONCEPT，不歸 FOREIGN_LANG）。\n"
     "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
 )
@@ -1226,8 +1219,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("term_guidance", langprofile.term_guidance(src))
     kwargs.setdefault("punct_rule", PUNCT_RULE)
     kwargs.setdefault("pragmatic", PRAGMATIC_FAITHFULNESS)
-    #kwargs.setdefault("ja_pragmatic", JA_PRAGMATIC if src == "ja" else "")
-    kwargs.setdefault("ja_pragmatic", "")
+    kwargs.setdefault("ja_pragmatic", JA_PRAGMATIC if src == "ja" else "")
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
     kwargs.setdefault("nlp_annotations", "")
     kwargs.setdefault("annotation_contexts", "")

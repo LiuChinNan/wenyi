@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "check對照入庫契約"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff+pytest驗收"}
