@@ -1006,3 +1006,26 @@ Merged store/understanding pronoun lists into store.py union SSOT (Q1-A) with du
 ### Status
 
 [OK] **Completed**
+
+
+## Session 46: Unify chapter pre-scan into 2-req (digest folded into analyzer)
+
+**Date**: 2026-09-06
+**Task**: Unify chapter pre-scan into 2-req (digest folded into analyzer)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Pilot PASS then pipeline migration: digest merged into analyzer JSON (1 logic req/ch), dialog kept separate (whitelist defense), spec section 13, 1519 passed with 3 pre-existing failures
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2a18c08` | (see git log) |
+| `6559b85` | (see git log) |
+| `da0f609` | (see git log) |
+
+### Status
+
+[OK] **Completed**
