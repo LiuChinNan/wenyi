@@ -78,9 +78,9 @@ class TestChapterStyleKeys(unittest.TestCase):
         a = Analyzer(client, _cfg())
         result = a.analyze_chapter("……綾小路與魔法……", "全书风格基准")
         for key in _STYLE_KEYS:
-            self.assertIn(key, result, f"analyze_chapter 应输出风格键 {key}")
-        self.assertEqual(result["tone"], "冷幽默吐槽")
-        self.assertEqual(result["style_note"], "本章节奏加快")
+            self.assertIn(key, result["scope"], f"analyze_chapter 应输出风格键 {key}")
+        self.assertEqual(result["scope"]["tone"], "冷幽默吐槽")
+        self.assertEqual(result["scope"]["style_note"], "本章节奏加快")
 
 
 class TestMetaChapter(unittest.TestCase):

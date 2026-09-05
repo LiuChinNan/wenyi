@@ -69,7 +69,8 @@ def test_empty_content_retries_with_halved_window() -> None:
     }
     client = _StubClient([EmptyContentError(stage="Analyzer", tier="cheap", reasoning_len=999, completion_tokens=1), ok])
     agent = _analyzer(client)
-    scope = agent.analyze_chapter(_source(), book_brief="b")
+    result = agent.analyze_chapter(_source(), book_brief="b")
+    scope = result["scope"]
     assert len(client.calls) == 2
     first_user = client.calls[0][1]["content"]
     second_user = client.calls[1][1]["content"]
@@ -88,7 +89,8 @@ def test_empty_content_second_failure_returns_empty() -> None:
         ]
     )
     agent = _analyzer(client)
-    scope = agent.analyze_chapter(_source(), book_brief="b")
+    result = agent.analyze_chapter(_source(), book_brief="b")
+    scope = result["scope"]
     assert scope["terms"] == [] and scope["characters"] == []
     assert len(client.calls) == 2
     assert any(e == "llm_ask_fallback" for e, _ in client.events)
@@ -98,8 +100,8 @@ def test_other_error_no_retry() -> None:
     """非 EmptyContentError 不重投：直接回退 {}，遙測留痕。"""
     client = _StubClient([ValueError("network boom")])
     agent = _analyzer(client)
-    scope = agent.analyze_chapter(_source(), book_brief="b")
-    assert scope == {}
+    result = agent.analyze_chapter(_source(), book_brief="b")
+    assert result == {"digest": "", "scope": {}}
     assert len(client.calls) == 1
     assert any(e == "llm_ask_fallback" for e, _ in client.events)
     assert not any(e == "analyzer_empty_retry" for e, _ in client.events)

@@ -118,9 +118,9 @@ class TestAnalyzer(unittest.TestCase):
         client = FakeClient(handler=handler)
         a = Analyzer(client, _cfg())
         result = a.analyze_chapter("……綾小路與魔法……", "全书风格基准")
-        self.assertEqual([c["source"] for c in result["characters"]], ["綾小路"])
-        self.assertEqual([t["source"] for t in result["terms"]], ["魔法"])
-        self.assertEqual(result["style_note"], "本章节奏加快")
+        self.assertEqual([c["source"] for c in result["scope"]["characters"]], ["綾小路"])
+        self.assertEqual([t["source"] for t in result["scope"]["terms"]], ["魔法"])
+        self.assertEqual(result["scope"]["style_note"], "本章节奏加快")
         self.assertEqual(tiers, ["cheap"])
 
     def test_analyze_chapter_fallback_empty(self):
@@ -128,12 +128,12 @@ class TestAnalyzer(unittest.TestCase):
         # 非 dict 响应 → 回退 {}
         client = FakeClient(handler=lambda m, t, j: "[1,2,3]")
         a = Analyzer(client, _cfg())
-        self.assertEqual(a.analyze_chapter("……本章源文……", ""), {})
+        self.assertEqual(a.analyze_chapter("……本章源文……", ""), {"digest": "", "scope": {}})
 
-        # 空源文 → 直接回退 {}（不调用 LLM）
+        # 空源文 → 直接回退（不调用 LLM）
         client2 = FakeClient(handler=lambda m, t, j: json.dumps({"characters": []}))
         a2 = Analyzer(client2, _cfg())
-        self.assertEqual(a2.analyze_chapter("   ", ""), {})
+        self.assertEqual(a2.analyze_chapter("   ", ""), {"digest": "", "scope": {}})
         self.assertEqual(len(client2.calls), 0)
 
     def test_normalize_chapter_evidence_gate(self):

@@ -149,8 +149,8 @@ class TestDigestOnlyBackfill(unittest.TestCase):
         client = FakeClient(handler=routing_handler)
         return cfg, store, client
 
-    def test_digest_only_backfill_one_digest_zero_analyze(self):
-        """analysis 六键齐全但 source_digest 空 → build() 只 1 次 digest 呼叫、0 次 analyze 呼叫，digest 落盘，chapter_analysis 不变。"""
+    def test_digest_only_backfill_unified_scan_plus_fallback(self):
+        """analysis 六键齐全但 source_digest 空 → 走統掃（analyze 1 次）+ digest 回退 1 次，digest 落盘，chapter_analysis 不变。"""
         with tempfile.TemporaryDirectory() as d:
             cfg, store, client = self._seed_store(d, with_digest=False)
             orch = Orchestrator(cfg, client=client)
@@ -159,8 +159,8 @@ class TestDigestOnlyBackfill(unittest.TestCase):
 
             digest_calls = [c for c in client.calls if "章节梗概员" in c["messages"][0]["content"]]
             analyze_calls = [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]]
-            self.assertEqual(len(digest_calls), 1)  # 只补 1 次 digest
-            self.assertEqual(len(analyze_calls), 0)  # 零 analyze 请求
+            self.assertEqual(len(analyze_calls), 1)  # 統掃 1 次（取代舊 digest_chapter 並行支）
+            self.assertEqual(len(digest_calls), 1)  # 統掃 digest 空 → 回退 digest_chapter 1 次
 
             ch = store.load_chapter(0)
             self.assertTrue(ch.meta.get("source_digest"))  # digest 落盘
