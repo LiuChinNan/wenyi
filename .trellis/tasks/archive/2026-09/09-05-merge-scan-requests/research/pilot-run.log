@@ -1,0 +1,7 @@
+LLM request retrying: provider=OpenAI-compatible stage=Analyzer tier=cheap attempt=1/5 wait=0.139s reason=empty_response error=EmptyResponseError request_id=unknown
+ch3: unified parse_ok=True chars=5 terms=10 style=6/6 | baseline chars=4 terms=10 style=6/6
+ch14: unified parse_ok=True chars=6 terms=7 style=6/6 | baseline chars=6 terms=7 style=6/6
+ch2: unified parse_ok=True chars=7 terms=27 style=6/6 | baseline chars=7 terms=11 style=6/6
+
+FALSIFIER: PASS
+report -> /Users/cnliu/project_cn/github.work.wenyi/.trellis/tasks/09-05-merge-scan-requests/research/pilot-3chapters.md

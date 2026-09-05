@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "統掃 prompt 合併入口：Pre-Development Checklist + Quality Check"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "digest/characters 欄位不得因長度丟棄（除 glossary SSOT 鍵）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 模板渲染與前綴緩存約定"}
