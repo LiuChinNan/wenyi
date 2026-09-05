@@ -961,3 +961,25 @@ nlp fix 渲染 X-NER 後 translation/polish/review 統一消費 eff，v2 雙欄�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 44: Character pragmatics dialog attribution
+
+**Date**: 2026-09-05
+**Task**: Character pragmatics dialog attribution
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Implemented character pragmatics schema, dialog attribution, speech fix CLI, prompt injection, QA warnings, glossary speech-marker stoplist, state cleanup, full trellis-check validation, and backend spec updates.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ed8ee60` | (see git log) |
+| `353a409` | (see git log) |
+
+### Status
+
+[OK] **Completed**
