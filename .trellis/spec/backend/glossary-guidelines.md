@@ -379,6 +379,15 @@ if reason:
 > 被自動抽取成 glossary 主條，target 多為「我/你」。這會把角色語氣污染為全書術語。
 > 語氣歸 `analysis.characters[].pragmatics`；glossary 只存需裁決的 lexical mapping。
 
+> Why（09-05-speech-marker-ssot，主上確認）：glossary 是全局 `source→target`
+> 靜態指稱契約，自称/敬语是隨說話人×聽者×場景變化的語用指示——同一 `君/俺/さん`
+> 在不同關係下中文譯法不同（你/他/小X/零主語），靜態映射在語言學上是錯誤抽象。
+> 訊號由 pragmatics 七欄（`target_voice` 须寫目標語可執行指令，不得抄 `俺/アタシ` 等
+> 源標記，`prompts.py:559`）+ canonical alias（`波多江秀一` 收 `俺`，`prompts.py:702`）
+> 承載，經 `render_pragmatics_lock`（`translator.py:98`）注入翻譯。此條是 NER
+> 手册之外的獨立 MT 理由：勿以「NER 不標」為據，亦勿因「分析需第一人稱判性別」
+> 而把輸入信號写成输出映射（`langprofile.py:65` 輸入側不動）。
+
 - **入口**：`is_speech_marker(source)` 是 glossary 准入 predicate；`review_term_verdict`、`validate_term_claim` 的 auto writer gate、`GlossaryExtractor.extract`、`Analyzer.seed_glossary` 共用。
 - **第二 predicate（09-05-speech-marker-ssot）**：`is_speech_mark(canon)` 為 R6 派生判定——裸詞精確命中**或**歸一後 `endswith` 任一敬語後綴（如 `田中さん`），供 `understanding._sync_glossary_aliases` 的 `drop_speech_marks` 門。兩 predicate 共用同一 SSOT 底層元組（`_SPEECH_PRONOUNS_RAW` + `_HONORIFIC_SUFFIXES_RAW`，經 `_match_text` 歸一），消除 store/understanding 雙源漂移（代名詞取並集，Q1-A）。
 - **作用域**：只攔自動 writer（extractor/refiner/analyzer seed）。manual 路徑不攔，主上可顯式保留例外。
