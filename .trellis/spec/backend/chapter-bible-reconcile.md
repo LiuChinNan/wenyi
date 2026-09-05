@@ -491,3 +491,61 @@ if ca_complete and has_digest:
 if ca_complete:  # digest 空 → 只補 digest
     todo.append((ci, src, False, True))
 ```
+
+## 13. 統掃合併（digest 折進 analyzer，2026-09-06 `09-05-merge-scan-requests`）
+
+### 13.1 Scope / Trigger
+- Trigger：改動逐章預掃請求結構、`analyze_chapter[_once]` 回傳形狀、`source_digest`
+  寫入路徑時必讀。本節修訂 §12 的 digest-only 語義（digest 獨立並行支已刪除）。
+- 前置實證：離線 3 章試點 PASS（3/3 解析、`research/pilot-3chapters.md`）；
+  1-req 全包（統掃+dialog）被拒：白名單自引用殺防線 + Dialog 8 次 max_tokens
+  截斷實證 + 別名一致性丟失（PRD D5）。
+
+### 13.2 Signatures
+- `prompts.py::_UNIFIED_DIGEST_FIELD`：串接進 `ANALYZER_CHAPTER_SYSTEM` 本體
+  （`$target_rules` 之後）；輸出 JSON 頂層首欄新增 `"digest"`（`$tgt_label`
+  梗概，≤200 字，high-entropy 鑑別度）。`ANALYZER_CHAPTER_USER` 不動。
+- `Analyzer.analyze_chapter[_once]` 回傳 `{"digest": str, "scope": dict}`
+  sibling 鍵；`normalize_chapter_evidence` whitelist 不動（digest 先取後進閘）。
+- `_map_chapter_evidence._run`：wave 內統掃 1 請；`source_digest` 由統掃 digest
+  回填；digest 空 → 回退 `digest_chapter` 單請；`action_fingerprint` 經新模板重構。
+
+### 13.3 Contracts
+- 每章預掃邏輯請求：常規 1（統掃）；digest 空回退 +1；suspect_empty 重投 1
+  （4000 窗）→ 上限 3（PRD D1 邏輯計數口徑，物理批切不計）。
+- §12 digest-only 快捷改統掃-only：digest 缺失章重入 todo 跑完整統掃
+  （todo tuple 4→3 元，`need_digest` 死管道已刪）。
+- 指紋切換一次性重掃：模板變 → 舊指紋全失效 → 下次跑全書重掃一次，後穩定
+  （重跑已完成書 → 續跑 0 analyze 請求）。
+
+### 13.4 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 統掃 JSON 解析成功 + digest 非空 | 寫 `source_digest` + `chapter_analysis`，1 請求 |
+| digest 空（模型未產） | 回退 `digest_chapter` 單請（stop rule），失敗域不放大 |
+| `OutputTruncationError` | 不重試；`{digest:"",scope:{}}` + digest 回退；once 路徑 failure_kind 進狀態機 |
+| `test_analyzer_json_examples_are_valid_json` | 必過（§13 禁第二 JSON 範例即為此守衛） |
+
+### 13.5 Good / Base / Bad Cases
+- Good：統掃 1 請回 `{digest, characters, terms, 6鍵}`，digest≤200 字中文。
+- Base：digest 空 → 回退舊 digest 支，`chapter_analysis` 照常落盤。
+- Bad：把 dialog speaker 併入統掃 JSON（白名單自引用 + 輸出爆炸，D5 已拒）。
+
+### 13.6 Tests Required
+- 契約更新檔：`test_analyzer_recovery.py`、`test_glossary_agents.py`、
+  `test_style_vote.py`、`test_scope_skip_consistency.py`
+  （`result["scope"]` / `result["digest"]` 新形狀；digest 回退 1+1）。
+- 禁止為 prompt 模板新增專門單元測試（既有迴歸守衛：JSON 範例測試 +
+  `test_analyzer_prompt_skeleton.py` 鍵集合斷言）。
+
+### 13.7 Wrong vs Correct
+#### Wrong
+```python
+# digest 指令 render 後追加含 $tgt_label 常量 → 字面殘留進 prompt（§2 不遞迴）
+system += DIGEST_INSTRUCTION  # 內含 $tgt_label
+```
+#### Correct
+```python
+# 串接進 Template 本體（同 _ANALYZER_BILINGUAL_POLICY §5 模式），經 render 解析
+ANALYZER_CHAPTER_SYSTEM = Template(... + "\n$target_rules" + _UNIFIED_DIGEST_FIELD)
+```
