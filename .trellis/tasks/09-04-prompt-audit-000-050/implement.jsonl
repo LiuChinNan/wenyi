@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt模板SSOT寫法與render注入規範, audit比對基準"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM輸出保護紅線C2, dummy字段刪除禁區"}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "reviewer回執/對齊契約C1邊界"}
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "polisher等長與風格契約邊界"}

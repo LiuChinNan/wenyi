@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 入口 + Pre-Development Checklist"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "Orchestrator 薄协调器契约，run_all/_finish_steps_locked 归属"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "CLI 错误转译与退出码契约"}

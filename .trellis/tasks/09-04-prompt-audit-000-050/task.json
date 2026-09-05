@@ -1,7 +1,7 @@
 {
-  "id": "speech-dialog-attrib",
-  "name": "speech-dialog-attrib",
-  "title": "Character speech fields + dialog attribution",
+  "id": "prompt-audit-000-050",
+  "name": "prompt-audit-000-050",
+  "title": "LLM prompt redundancy audit 000-050",
   "description": "",
   "status": "in_progress",
   "dev_type": null,
