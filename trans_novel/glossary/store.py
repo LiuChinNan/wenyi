@@ -32,6 +32,9 @@ TERM_TYPE_PRIMARY_ORDER = (
     "TERM", "CONCEPT", "SETTING", "BODY_PART", "ACTION", "STATE", "TITLE", "ITEM",
     # 外國語（09-04-foreign-lang-extract-type）：外語在源文直出或經源文文字/片假名轉寫
     "FOREIGN_LANG",
+    # 成語/俗語/歌詞/劇文/文化承載詞（09-05-glossary-idiom-split）：不建議直翻的
+    # 文化承載短語；出現 1 次亦收（豁免日常通用詞不收門檻）。
+    "IDIOM",
 )
 TERM_TYPE_PRIMARY_SET: frozenset[str] = frozenset(TERM_TYPE_PRIMARY_ORDER)
 
@@ -691,6 +694,12 @@ class GlossaryStore:
         # 0) type 归一到白名单（R1，08-25-glossary-extract-gates）：幻覺 type 归一到 TYPE_TERM。
         #    SSOT 规则见 _normalize_term_type（upsert_term 亦调用，analyzer 直写路径同受其覆盖）。
         term = replace(term, type=_normalize_term_type(term.type))
+
+        # 0.5) FOREIGN_LANG 硬閘（09-05-glossary-idiom-split，Q2 note 原語約定）：
+        #    type 歸一後為 FOREIGN_LANG 且 note 未標 `原語: <語言> <原字拼寫>` → 拒收。
+        #    目的：外語術語必須可追溯原文拼寫，防止「外語轉寫卻不知原字」的條目進 SSOT。
+        if term.type == "FOREIGN_LANG" and "原語:" not in (term.note or ""):
+            raise ValueError("missing_orig_spelling")
 
         # 1) writer 合法性
         if writer not in ("extractor", "refiner", "manual"):

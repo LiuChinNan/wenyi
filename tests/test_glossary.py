@@ -325,6 +325,43 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(set(TERM_TYPE_PRIMARY_ORDER), set(TERM_TYPE_PRIMARY_SET))
         self.assertIn(TYPE_TERM, TERM_TYPE_PRIMARY_SET)
 
+    def test_idiom_type_is_in_whitelist_and_preserved(self):
+        # 09-05-glossary-idiom-split：IDIOM 入白名單，_normalize_term_type 原樣保留。
+        self.assertIn("IDIOM", TERM_TYPE_PRIMARY_SET)
+        kept = self.store.validate_term_claim(
+            GlossaryTerm(
+                source="快楽の電気椅子",
+                target="快樂電椅",
+                type="IDIOM",
+                type_secondary="metaphor",
+            ),
+            writer="manual",
+        )
+        self.assertEqual(kept.type, "IDIOM")
+        self.assertEqual(kept.type_secondary, "metaphor")
+
+    def test_foreign_lang_missing_orig_spelling_rejected(self):
+        # 09-05-glossary-idiom-split Q2：FOREIGN_LANG 缺 `原語:` 原字拼寫 → 拒收。
+        with self.assertRaisesRegex(ValueError, "missing_orig_spelling"):
+            self.store.validate_term_claim(
+                GlossaryTerm(source="オナニー", target="自慰", type="FOREIGN_LANG"),
+                writer="manual",
+            )
+
+    def test_foreign_lang_with_orig_spelling_passes(self):
+        # 有 `原語:` 標記 → 放行（note 保留原字拼寫，不截斷）。
+        ok = self.store.validate_term_claim(
+            GlossaryTerm(
+                source="オナニー",
+                target="自慰",
+                type="FOREIGN_LANG",
+                note="原語: 英語 onanism。片假名轉寫。",
+            ),
+            writer="manual",
+        )
+        self.assertEqual(ok.type, "FOREIGN_LANG")
+        self.assertIn("原語:", ok.note)
+
     def test_concurrent_upserts_make_one_atomic_conflict_decision(self):
         path = os.path.join(self.tmp.name, "concurrent.db")
         initial = GlossaryStore(path)

@@ -513,11 +513,12 @@ _ANALYZER_IDENTITY = (
     "現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、性社會學教授、兩性心理學教授、資深R-18文學編輯與R-18小说翻译项目的前期分析师。"
 )
 
-# 术语 type 分类指南（单一来源，见 glossary.store.TERM_TYPE_PRIMARY_ORDER 白名單 26 類型）。
+# 术语 type 分类指南（单一来源，见 glossary.store.TERM_TYPE_PRIMARY_ORDER 白名單；
+# 不寫死類型數量——白名單擴充時數字易漂移，09-04 加 FOREIGN_LANG 即漏改一次）。
 # 注入三处模板：_ANALYZER_ENTITY_FIELDS、VOTE_MERGE_TERM_SYSTEM、GLOSSARY_EXTRACTOR_SYSTEM。
 # 不含 $ 占位符（safe_substitute 不递归），语言名由模板层 $src_label/$tgt_label 替换。
 _TERM_TYPE_GUIDE = (
-    "【術語 type 分類指南】下列為白名單 26 類型的語義與書中例詞，分類時依此判斷：\n"
+    "【術語 type 分類指南】下列為白名單類型的語義與書中例詞，分類時依此判斷：\n"
     "PERSON=人（含虛構人物）。例：綾小路、波多江。\n"
     "GPE=國家/都市/州/行政區等政治地理實體。例：渋谷、東京。\n"
     "ORG=組織機構（公司/學校/政府/社團）。例：學生會、私立學園。\n"
@@ -543,7 +544,9 @@ _TERM_TYPE_GUIDE = (
     "TITLE=稱謂/頭銜（敬稱/職稱/學位）。例：部長、先輩。\n"
     "ITEM=物品/器具（泛型實體物件，未歸入 PRODUCT 者）。例：某道具、某器物。\n"
     "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
-    "FOREIGN_LANG=外國語（英文/法文等外語，在源文直出，或經源文文字/片假名轉寫；須標明原文語言與具體原字，target 依當地語言轉化語義定譯，不得直譯原文外語）。例：オナニー（英文 onanism 轉寫）、フリーター（英文 freeter 轉寫）。\n"
+    "FOREIGN_LANG=外國語（英文/法文等外語，在源文直出，或經源文文字/片假名轉寫；target 依當地語言轉化語義定譯，不得直譯原文外語；note 必須標明原字拼寫，格式 `原語: <語言> <原字拼寫>`，例 `原語: 英語 propaganda`）。例：オナニー（原語: 英語 onanism）、フリーター（原語: 英語 freeter）。\n"
+    "IDIOM=俗語/諺語/成語/歌詞核心短語/劇文短語/文化承載/雙關/轉用隱喻等不建議直翻者；type_secondary 載 idiom_kind（proverb/saying/lyric/drama_quote/wordplay/cultural_ref/metaphor）。出現 1 次亦收（豁免日常通用詞不收門檻）。例：快楽の電気椅子（比喻→metaphor）、あばたもえくぼ（歌詞→lyric）。\n"
+    "【類型優先序】文化/雙關義主導者歸 IDIOM（優先於 FOREIGN_LANG）；僅「譯法依賴知曉原文」的外語才歸 FOREIGN_LANG（日常借詞如サラリーマン/ゼミ維持 NORP/CONCEPT，不歸 FOREIGN_LANG）。\n"
     "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
 )
 
@@ -562,7 +565,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup_style": "", "outfit_style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast_detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"pragmatics": { "tenor": "權力/親疏/距離", "deixis": "人稱與稱呼（$tgt_label 用詞）", "stance": "立場姿態", "act": "言語行為/客套程度", "modality": "情態（確定性/義務/欲望）", "register": "語域（正式度/口語度/節奏）", "target_voice": "$tgt_label 可執行生成規約（具體偏好/禁用詞）；必須寫成譯入語可執行指令，不得只抄錄 $src_label 自稱/語尾標記（如 俺/アタシ/ぞ）——source 標記僅可作欄內證據引用" }, '
     '"note":"性格/语气特征，須有精準鑑別度的、能分別此人物跟此書中其他人物；只保留能鑑別此角色與其他角色的關鍵資訊（語用特徵已結構化於 pragmatics，note 不重複）"}],'
-    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。"}]'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。type 為 FOREIGN_LANG 時，note 必須含 `原語: <語言> <原字拼寫>`（例 `原語: 英語 propaganda`），缺失視為不完整。"}]'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
@@ -881,7 +884,7 @@ GLOSSARY_EXTRACTOR_SYSTEM = Template("""\
 4. 外國語（單獨一類）：源文中出現的外國語——
    (a) 原文直出的外語（正文直接寫英文/法文詞）；
    (b) 經源文文字/片假名轉寫的外國語（如オナニー=英文 onanism、フリーター=英文 freeter）。
-   每條須標明原文語言（英文/法文…）+ 具體原字（寫進 note）。
+   每條須在 note 標明原字拼寫，格式 `原語: <語言> <原字拼寫>`（例 `原語: 英語 onanism`）；缺 `原語:` 標記的條目入庫時會被拒收。
     target 不得直譯原文外語：依當地語言（如日文）轉化後的語義定譯；
     書級 scope（【書級風格簡報】的 content_rating/genre/tone/style_guide）供 target 推導參考，不硬編碼。
    收錄門檻：只收「譯者需要裁決」（前後譯名一致性）的外國語；常見片假名外語（マンション/コンビニ）不收，防炸量。

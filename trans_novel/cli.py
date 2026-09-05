@@ -2256,7 +2256,7 @@ def nlp_grep(
 def nlp_fix(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     term: str = typer.Argument(..., help="术语原文（source PK）"),
-    type_: str = typer.Option("", "--type", help="术语类型（白名单 26 类）"),
+    type_: str = typer.Option("", "--type", help="术语类型（白名单见 store.TERM_TYPE_PRIMARY_ORDER）"),
     subtype: str = typer.Option("", "--subtype", help="受控子类型（自由字符串）"),
     note: str = typer.Option("", "--note", help="术语说明"),
     gender: str = typer.Option("", "--gender", help="性别：男/女/未知"),
