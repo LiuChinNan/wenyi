@@ -128,3 +128,10 @@ cli.py ──> config.py ──> pipeline/orchestrator.py
 - 實際案例：舊 `analyzer._valid_claim` 對所有標量欄位套 64 上限，導致逐章角色分析 19/21 章全空；修復詳見 `.trellis/spec/backend/llm-output-preservation.md`。
 - 全仓 audit 結論：除 glossary 外，其餘長度判斷皆為「截斷餵給 LLM 的 INPUT」或「不丟資料的校驗」，不在此限（改它們反而增成本）。
 <!-- LLM-OUTPUT-PRESERVATION:END -->
+
+<!-- ORCHESTRATION:START -->
+# 調度硬約束（2026-09-04 主上定案）
+
+- **一次只派一個 agent**：多 lane 工作一律串行，一個完成並 reconcile 後才派下一個。禁止並行 dispatch 多個寫碼 agent（並行只造成衝突與重工）。
+- **prompt 不寫單元測試**：prompt 模板只靠既有迴歸測試守衛（byte-identical / 關鍵子串斷言散落在現有測試中即可）；禁止為 prompt 新增專門的單元測試檔。確定性邏輯（計數、切分、校驗函數）仍照常寫測試。
+<!-- ORCHESTRATION:END -->
