@@ -983,3 +983,26 @@ Implemented character pragmatics schema, dialog attribution, speech fix CLI, pro
 ### Status
 
 [OK] **Completed**
+
+
+## Session 45: speech-marker SSOT merge
+
+**Date**: 2026-09-05
+**Task**: speech-marker SSOT merge
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Merged store/understanding pronoun lists into store.py union SSOT (Q1-A) with dual predicates; 123 tests green, ruff green; 3 work commits
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `742e467` | (see git log) |
+| `5cb164c` | (see git log) |
+| `d26cd20` | (see git log) |
+
+### Status
+
+[OK] **Completed**
