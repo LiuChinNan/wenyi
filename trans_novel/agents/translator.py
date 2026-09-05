@@ -76,6 +76,9 @@ class Translator(Agent):
         chapter_digest: str = "",
         annotation_contexts: list[list[dict[str, str]]] | None = None,
         nlp_annotations: str | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """调用一次批量翻译，并严格校验输出类型、数量和非空性。"""
         n = len(sources)
@@ -89,6 +92,10 @@ class Translator(Agent):
         # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
         system += "\n" + prompts.NLP_ANNOTATION_RULE
         system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        # 角色語用鎖規則恆在 system（規則內含「無角色語用資料則忽略」語義，前綴穩定）。
+        system += "\n" + prompts.PRAGMATICS_RULE
+        # 角色語用鎖區塊：無角色語用/無說話人時渲染為空串（向後相容，與現況 byte 相同）。
+        pragmatics_lock = prompts.render_pragmatics_lock(characters, speakers, statuses)
         user = prompts.render(
             "translator_user",
             src=self.src,
@@ -109,6 +116,7 @@ class Translator(Agent):
             n_minus_1=n - 1,
             numbered_source=prompts.numbered(sources),
             nlp_annotations=nlp_annotations or "",
+            pragmatics_lock=pragmatics_lock,
         )
         # Provider 瞬时错误只由传输层重试；这里仅把成功响应中的 JSON
         # 协议错误归入对齐恢复，避免 401/403/5xx 被业务层再次放大。
@@ -135,6 +143,9 @@ class Translator(Agent):
         chapter_digest,
         annotation_context,
         nlp_annotations: str | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> str:
         """借用批量协议翻译单段，作为批量对齐失败后的最终兜底。"""
         out = self._call_batch(
@@ -146,6 +157,9 @@ class Translator(Agent):
             chapter_digest,
             [annotation_context],
             nlp_annotations=nlp_annotations,
+            characters=characters,
+            speakers=[speakers[0]] if speakers else None,
+            statuses=[statuses[0]] if statuses else None,
         )
         return out[0]
 
@@ -161,6 +175,9 @@ class Translator(Agent):
         chapter_digest: str = "",
         annotation_contexts: list[list[dict[str, str]]] | None = None,
         nlp_annotations: str | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """翻译一批源段，返回与之等长的译文列表。
 
@@ -188,6 +205,10 @@ class Translator(Agent):
             annotation_contexts[index] for index in translated_indices
         ]
 
+        # 角色語音鎖：speakers/statuses 與 sources 等長，按需翻譯段下標裁剪後喂入。
+        translated_speakers = [speakers[i] for i in translated_indices] if speakers else None
+        translated_statuses = [statuses[i] for i in translated_indices] if statuses else None
+
         attempts = self.config.pipeline.align_retry_limit + 1
         for _ in range(attempts):
             try:
@@ -200,6 +221,9 @@ class Translator(Agent):
                     chapter_digest,
                     translated_annotation_contexts,
                     nlp_annotations=nlp_annotations,
+                    characters=characters,
+                    speakers=translated_speakers,
+                    statuses=translated_statuses,
                 )
                 targets = list(sources)
                 for index, target in zip(translated_indices, translated):
@@ -227,6 +251,9 @@ class Translator(Agent):
                     chapter_digest,
                     annotation_context,
                     nlp_annotations=nlp_annotations,
+                    characters=characters,
+                    speakers=[speakers[index]] if speakers else None,
+                    statuses=[statuses[index]] if statuses else None,
                 )
             except Exception as error:
                 raise AlignmentError(f"逐段兜底翻译在第 {index} 段失败") from error

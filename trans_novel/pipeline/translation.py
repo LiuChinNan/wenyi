@@ -114,7 +114,10 @@ class TranslationService:
             store.load_context() or {},
             min_recent_keep=max(40, self._runtime.config.pipeline.rolling_context_segments),
         )
-        style = self._runtime.analyzer.style_brief(store.load_analysis() or {})
+        analysis = store.load_analysis() or {}
+        style = self._runtime.analyzer.style_brief(analysis)
+        # 角色語用檔案（pragmatics）：從 analysis.json characters 提取，供翻譯批注入語用鎖。
+        characters = analysis.get("characters") or []
 
         if only_chapter is not None:
             targets = [only_chapter]
@@ -149,6 +152,7 @@ class TranslationService:
                         done=done,
                         total=total,
                         digest_map=self.digest_fn(store.load_chapter(ci)) if self.digest_fn else None,
+                        characters=characters,
                     )
                     store.save_context(context.to_dict())
                     self._runtime.flush_usage(store, scope="chapter")
@@ -265,6 +269,7 @@ class TranslationService:
         done: int = 0,
         total: int = 0,
         digest_map: dict[int, str] | None = None,
+        characters: list[dict] | None = None,
     ) -> int:
         """翻译、润色和抽取单章并落盘，返回更新后的完成段数。"""
         chapter = store.load_chapter(ci)
@@ -385,6 +390,9 @@ class TranslationService:
                 term_snapshot_stale = False
 
             ctx_text = context.render(self._runtime.config.pipeline.rolling_context_segments)
+            # 角色語音鎖：逐段說話人/狀態取自 segment.meta（dialog 預填產物）。
+            batch_speakers = [s.meta.get("speaker") for s in b]
+            batch_statuses = [s.meta.get("status") for s in b]
             targets = self.process_batch(
                 b,
                 term_snapshot,
@@ -393,6 +401,9 @@ class TranslationService:
                 book_synopsis,
                 chapter_digest,
                 annotation_contexts=annotation_contexts[batch_start : batch_start + len(b)],
+                characters=characters,
+                speakers=batch_speakers,
+                statuses=batch_statuses,
             )
             # 回译抽检抽样（rate>0 时按概率入样；章末统一回译比对）。
             rate = self._runtime.config.pipeline.backtranslate_sample
@@ -487,7 +498,9 @@ class TranslationService:
         # 此處對未潤色段按字元預算打包成子批逐批送 LLM，成功即翻旗並增量落盤。
         # 任何子批失敗（PolisherError / EmptyContentError）不影響章完成狀態。
         if self._runtime.config.pipeline.polish:
-            self.run_chapter_polish_pass(ci, store, chapter, text_segs, term_snapshot, style)
+            self.run_chapter_polish_pass(
+                ci, store, chapter, text_segs, term_snapshot, style, characters=characters
+            )
             # 逐批翻译和标点规范化已将本章旧译文写入滚动上下文；章末润色会
             # 改写 target，必须在进入下一章前替换上下文尾部，并同步术语抽取
             # 所用的翻译历史。
@@ -577,6 +590,7 @@ class TranslationService:
         term_snapshot: list,
         style: str,
         polisher=None,
+        characters: list[dict] | None = None,
     ) -> None:
         """章末潤色遍（polished 段級解耦模型）。
 
@@ -599,6 +613,8 @@ class TranslationService:
         for sub in sub_batches:
             sources = [s.source for s in sub]
             targets = [s.target or "" for s in sub]
+            speakers = [(s.meta or {}).get("speaker") for s in sub]
+            statuses = [(s.meta or {}).get("status") for s in sub]
             try:
                 polished_targets = polisher.rewrite(
                     "polish",
@@ -606,6 +622,9 @@ class TranslationService:
                     sources=sources,
                     glossary_terms=term_snapshot,
                     style=style,
+                    characters=characters,
+                    speakers=speakers,
+                    statuses=statuses,
                 )
             except (PolisherError, EmptyContentError) as error:
                 code = getattr(error, "reason", None) or type(error).__name__
@@ -949,6 +968,9 @@ class TranslationService:
         book_synopsis: str = "",
         chapter_digest: str = "",
         annotation_contexts: list[list[dict[str, str]]] | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """单个批次：整批翻译 → 润色。
 
@@ -968,6 +990,9 @@ class TranslationService:
             book_synopsis=book_synopsis,
             chapter_digest=chapter_digest,
             annotation_contexts=annotation_contexts,
+            characters=characters,
+            speakers=speakers,
+            statuses=statuses,
         )
         # 模型偶发把源文注音标记〘假名〙抄进译文时剥掉。
         targets = [strip_ruby_markers(target) for target in targets]

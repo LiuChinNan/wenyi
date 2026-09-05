@@ -554,6 +554,24 @@ class TestExtractor(unittest.TestCase):
         # 整句被结构闸丢弃，仅普通术语入库
         self.assertEqual([t.source for t in result], ["屋上"])
 
+    def test_extract_rejects_speech_marker_source(self):
+        # 代名词/敬语 stoplist（09-04-speech-dialog-attrib）：说话标记 source
+        # 命中 stoplist → 抽取端整条丢弃（不進 glossary 主条目），普通术语保留。
+        terms = {
+            "terms": [
+                {"source": "きみ", "target": "你"},
+                {"source": "屋上", "target": "天台"},
+            ]
+        }
+        client = FakeClient(handler=lambda m, t, j: json.dumps(terms, ensure_ascii=False))
+        ext = GlossaryExtractor(client, _cfg())
+        result = ext.extract(
+            "きみと屋上。",
+            "你和天台。",
+            [],
+        )
+        self.assertEqual([t.source for t in result], ["屋上"])
+
     def test_structural_reject_rule_boundaries(self):
         # 直接验证 _is_structural_reject 判定边界：只整条拒收，不截断。
         # 句末标点终止

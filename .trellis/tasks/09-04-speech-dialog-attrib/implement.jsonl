@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "層級邊界與持久化契約：正文/狀態全JSON、sqlite僅術語庫；speech/speaker sidecar 不得另起 DB"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "drop_speech_marks 與 SSOT 鍵約束：代名詞/敬語禁入 glossary 主條，speech 必須走 analysis.json 結構欄"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 產出保護：除 glossary SSOT 鍵外禁因長度丟棄；speech 逐章證據只守三閘"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "逐章證據投票收斂機制：speech 離散欄沿用 多數→抽樣tie-break→LLM裁決"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "translator prompt 注入形狀：角色語音鎖硬規則與預設語域回退"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "schema 白名單與准入閘：speech 欄位 shape 與非法鍵丟棄規則"}

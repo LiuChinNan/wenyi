@@ -19,6 +19,7 @@ from .store import (
     GlossaryStore,
     GlossaryTerm,
     _is_structural_reject,
+    is_speech_marker,
     source_matches_text,
     split_parenthetical_source,
 )
@@ -171,6 +172,10 @@ class GlossaryExtractor(Agent):
                 continue
             # R2 結構性拒收：整句 / 超長 source 直接丟棄，不進 deterministic 驗證。
             if _is_structural_reject(source):
+                continue
+            # 代名詞/敬語 stoplist（09-04-speech-dialog-attrib）：說話標記不進
+            # glossary 主條目，auto 抽取路徑在此丟棄（只可作人名 alias）。
+            if is_speech_marker(source):
                 continue
             # deterministic 驗證：source 必須命中源文、target 必須命中譯文，
             # 防止模型憑空捏造術語污染 glossary SSOT；未命中直接 reject。

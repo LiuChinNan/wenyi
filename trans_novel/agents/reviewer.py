@@ -48,16 +48,32 @@ def _backtrans_compare_system(src: str) -> str:
 
 class Reviewer(Agent):
     def review(
-        self, sources: list[str], targets: list[str], glossary_terms=None
+        self,
+        sources: list[str],
+        targets: list[str],
+        glossary_terms=None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[dict[str, Any]]:
         """返回问题列表：[{index,type,detail,suggestion}]。"""
-        return self.review_result(sources, targets, glossary_terms).issues
+        return self.review_result(
+            sources,
+            targets,
+            glossary_terms,
+            characters=characters,
+            speakers=speakers,
+            statuses=statuses,
+        ).issues
 
     def review_result(
         self,
         sources: list[str],
         targets: list[str],
         glossary_terms=None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
         *,
         trace: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> ReviewResult:
@@ -72,6 +88,7 @@ class Reviewer(Agent):
             glossary=prompts.render_glossary(glossary_terms or []),
             n=len(sources),
             pairs=prompts.numbered_pairs(sources, targets),
+            pragmatics_lock=prompts.render_pragmatics_lock(characters, speakers, statuses),
         )
         messages = [
             {"role": "system", "content": system},

@@ -124,6 +124,11 @@ nlp_app = typer.Typer(
     no_args_is_help=True,
     help="NLP 标注：术语出现位点（occurrence 级）查询与闭环。",
 )
+speech_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="角色語用：對話歸屬人工複核（segment 級 speaker 標記）。",
+)
 console = Console()
 
 
@@ -2405,6 +2410,171 @@ def nlp_fix(
         gstore.close()
 
 
+@speech_app.command("fix")
+def speech_fix(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    chapter: int = typer.Option(-1, "--chapter", help="章节索引（0 起）"),
+    idx: str = typer.Option("", "--idx", help="单锚点模式 <ch>/<seg>（跳过列表直接标单段）"),
+    speaker: str = typer.Option("", "--speaker", help="说话人名称（--idx 模式必填）"),
+    no_grep: bool = typer.Option(
+        False,
+        "--no-grep",
+        help="跳过选号（只列段，不交互）",
+    ),
+) -> None:
+    """角色語音人工複核：列該章 dialog 段，stdin 選號或 --idx 單錨定 speaker。
+
+    流程：`--chapter N` 列 dialog 段（seg id + 原文頭 + AI 歸屬 + conf + status）
+    → stdin 選號定 speaker → 寫回 `chapters/ch{n}.json`（`meta.status=confirmed`，
+    provenance=human）。`--idx <ch>/<seg>` 單錨直標，跳過列表。
+    `confirmed` 段不被 AI 預填覆蓋；重跑冪等。
+    """
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    # --speaker 僅在 --idx 單錨模式生效；列表模式由 stdin 逐段輸入，早退防靜默忽略。
+    if speaker.strip() and not idx:
+        console.print("[red]错误：--speaker 仅在 --idx 模式生效；列表模式请在交互中输入。[/]")
+        raise typer.Exit(2)
+    from .nlp.grep import parse_selection
+
+    if idx:
+        # 單錨點模式
+        if no_grep:
+            console.print("[red]错误：--idx 与 --no-grep 互斥。[/]")
+            raise typer.Exit(2)
+        if chapter >= 0:
+            console.print("[red]错误：--idx 与 --chapter 互斥。[/]")
+            raise typer.Exit(2)
+        parts = idx.split("/")
+        if len(parts) != 2:
+            console.print(f"[red]错误：--idx 需为 <ch>/<seg>，收到「{idx}」。[/]")
+            raise typer.Exit(2)
+        try:
+            ch, seg = int(parts[0]), int(parts[1])
+        except ValueError:
+            console.print(f"[red]错误：--idx 需为整数 <ch>/<seg>，收到「{idx}」。[/]")
+            raise typer.Exit(2)
+        speaker = speaker.strip()
+        if not speaker:
+            console.print("[red]错误：--idx 模式必须提供 --speaker。[/]")
+            raise typer.Exit(2)
+        # 锁内读改写（对齐 store.lock() 状态变更惯例，防并发章节文件对冲）
+        with store.lock():
+            # 校驗章/段存在
+            try:
+                ch_obj = store.load_chapter(ch)
+            except (OSError, ValueError, KeyError):
+                console.print(f"[red]错误：章 {ch} 不存在。[/]")
+                raise typer.Exit(2)
+            if seg < 0 or seg >= len(ch_obj.segments):
+                console.print(
+                    f"[red]错误：seg {seg} 超出范围（该章共 {len(ch_obj.segments)} 段）。[/]"
+                )
+                raise typer.Exit(2)
+            # 寫回：逐鍵合併 meta（保留 dialog 預填寫入的其他鍵，不整包替換）
+            ch_obj.segments[seg].meta["speaker"] = speaker
+            ch_obj.segments[seg].meta["conf"] = 1.0
+            ch_obj.segments[seg].meta["status"] = "confirmed"
+            store.save_chapter(ch_obj)
+            store.log_event(
+                "speech_fix",
+                chapter=ch,
+                segment=seg,
+                speaker=speaker,
+                provenance="human",
+            )
+        console.print(
+            f"[green]speech fix 完成[/]：ch{ch} seg{seg} speaker={speaker} status=confirmed"
+        )
+        return
+
+    # --chapter 列表模式
+    if chapter < 0:
+        console.print("[red]错误：请提供 --chapter N 或 --idx <ch>/<seg>。[/]")
+        raise typer.Exit(2)
+    try:
+        ch_obj = store.load_chapter(chapter)
+    except (OSError, ValueError, KeyError):
+        console.print(f"[red]错误：章 {chapter} 不存在。[/]")
+        raise typer.Exit(2)
+
+    # 篩選 dialog 段（有 meta.speaker 或 meta.status 的段）
+    dialog_segs = [
+        (i, seg)
+        for i, seg in enumerate(ch_obj.segments)
+        if isinstance(seg.meta, dict) and ("speaker" in seg.meta or "status" in seg.meta)
+    ]
+
+    if not dialog_segs:
+        console.print(f"[yellow]章 {chapter} 無可審 dialog 段。[/]")
+        return
+
+    # 列出
+    console.print(f"章 {chapter} 共 {len(dialog_segs)} 個 dialog 段：")
+    for i, (seg_idx, seg) in enumerate(dialog_segs, 1):
+        speaker = seg.meta.get("speaker", "")
+        conf = seg.meta.get("conf", 0)
+        status = seg.meta.get("status", "auto")
+        source_head = seg.source[:30]
+        console.print(
+            f"  [{i}] seg{seg_idx} {source_head}… speaker={speaker} conf={conf} status={status}"
+        )
+
+    if no_grep:
+        return
+
+    # stdin 選號
+    console.print("选号（如 1,2 3-5 / a=全选 / 回车=全拒）：")
+    raw = sys.stdin.readline().strip()
+    chosen, accept_all, _reject_all = parse_selection(raw)
+    if accept_all:
+        chosen = set(range(1, len(dialog_segs) + 1))
+    selected = []
+    for sel_idx in sorted(chosen):
+        if not 1 <= sel_idx <= len(dialog_segs):
+            console.print(f"[yellow]选号 {sel_idx} 超出范围，忽略。[/]")
+            continue
+        seg_idx = dialog_segs[sel_idx - 1][0]
+        selected.append(seg_idx)
+
+    if not selected:
+        console.print("[yellow]未选任何段（不寫回）。[/]")
+        return
+
+    # 逐段確認 speaker（可更正 AI 預填的誤判，複用 --idx 原子寫入語義）
+    speaker_overrides: dict[int, str] = {}
+    for seg_idx in selected:
+        current = ch_obj.segments[seg_idx].meta.get("speaker", "")
+        console.print(f"seg{seg_idx} 當前 speaker={current}，要改嗎？(輸入新 speaker 或回車保留)")
+        new_speaker = sys.stdin.readline().strip()
+        if new_speaker:
+            speaker_overrides[seg_idx] = new_speaker
+
+    # 寫回：選中段 status=confirmed。锁内重新加载（stdin 等待期间章节文件
+    # 可能被 AI 预填/翻译更新，避免用过期快照整档对冲）；逐鍵合併 meta。
+    # 有 override 的段複用 --idx 語義：speaker + conf=1.0 + status=confirmed + provenance=human。
+    with store.lock():
+        ch_obj = store.load_chapter(chapter)
+        for seg_idx in selected:
+            ch_obj.segments[seg_idx].meta["status"] = "confirmed"
+            if seg_idx in speaker_overrides:
+                ch_obj.segments[seg_idx].meta["speaker"] = speaker_overrides[seg_idx]
+                ch_obj.segments[seg_idx].meta["conf"] = 1.0
+        store.save_chapter(ch_obj)
+        for seg_idx in selected:
+            store.log_event(
+                "speech_fix",
+                chapter=chapter,
+                segment=seg_idx,
+                speaker=ch_obj.segments[seg_idx].meta.get("speaker", ""),
+                provenance="human",
+            )
+    console.print(f"[green]speech fix 完成[/]：已確認 {len(selected)} 段（status=confirmed）")
+
+
 def _nlp_anchor_exists(store, ch: int, seg: int, occ: int, term: str) -> bool:
     """校验 --idx 锚点在 NLP sidecar 实际存在（segment 索引 + occurrence 索引有效）。
 
@@ -3463,6 +3633,7 @@ def canonical_edit(
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")
 app.add_typer(canonical_app, name="canonical", rich_help_panel="术语库")
 app.add_typer(nlp_app, name="nlp", rich_help_panel="NLP 標注")
+app.add_typer(speech_app, name="speech", rich_help_panel="角色語用")
 
 
 def main() -> None:

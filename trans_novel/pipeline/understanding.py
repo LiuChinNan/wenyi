@@ -198,6 +198,8 @@ class UnderstandingService:
         }
         # 逐章 map（wave 并行 + 全回馈 + 逐章暂存 + 状态机 + 指纹 + 有界恢复）
         self._map_chapter_evidence(loaded, chapters, store, progress, options)
+        # 對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
+        self._prefill_dialog(loaded, chapters, store)
         # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
         self._migrate_staging_if_needed(store, loaded, chapters)
 
@@ -477,6 +479,44 @@ class UnderstandingService:
             if progress:
                 done = min(wave_start + workers, len(todo))
                 progress(done, len(todo), "预扫章节证据")
+
+    def _prefill_dialog(self, loaded: dict, chapters: list, store: RunStore) -> None:
+        """對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
+
+        - 冪等：任一段已有 status in ("auto","confirmed") → 跳過該章（重跑 0 LLM）。
+        - 全 unresolved（LLM 失敗）→ 重跑重試（attribute_chapter 會重投）。
+        - 元文本章不預填；但全书皆 meta 時回退不排除（與 _map_chapter_evidence 一致）。
+        - LLM 失敗由 Agent 契約回退預設值（unresolved），不中斷管線。
+        """
+        analysis = store.load_analysis() or {}
+        characters = analysis.get("characters") or []
+        # 元文本章不預填；全书皆 meta 時回退不排除。
+        all_meta = bool(chapters) and all(
+            (ch := loaded.get(c.get("index", i))) is not None and self._is_meta_chapter(ch)
+            for i, c in enumerate(chapters)
+        )
+        for i, c in enumerate(chapters):
+            ci = c.get("index", i)
+            ch = loaded.get(ci)
+            if not isinstance(ch, Chapter):
+                continue
+            if not all_meta and self._is_meta_chapter(ch):
+                continue
+            # 冪等：任一段已 auto/confirmed → 跳過（重跑 0 LLM）
+            if any(seg.meta.get("status") in ("auto", "confirmed") for seg in ch.text_segments):
+                continue
+            attributions = self._runtime.dialog_attributor.attribute_chapter(ch, characters)
+            store.save_chapter(ch)
+            # 診斷：只記總數看不出預填是否有效，下鑽 auto/unresolved 分布
+            # （全 unresolved 即 LLM 失敗回退，如 max_tokens 截斷）。
+            resolved = sum(1 for a in attributions if a.get("status") == "auto")
+            store.log_event(
+                "dialog_prefill",
+                chapter=ci,
+                segments=len(attributions),
+                auto=resolved,
+                unresolved=len(attributions) - resolved,
+            )
 
     def _migrate_staging_if_needed(
         self,
@@ -965,6 +1005,7 @@ class UnderstandingService:
                 "sexual_desire_and_arousal",
                 "illustrate_reference",
                 "note",
+                "pragmatics",
             ),
         )
         terms = collect(term_data, ("source", "target", "reading", "type"), ("note",))

@@ -15,7 +15,9 @@ render() 按 src 自动注入 langprofile 默认值（调用方可显式覆盖�
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from string import Template
+from typing import Any
 
 from ..glossary.store import (
     GlossaryTerm,
@@ -99,6 +101,35 @@ INLINE_ANNOTATION_RULE = (
     "（若源文无内联 <X-NER> 标注，本规则不适用，直接忽略。）"
 )
 
+# 角色語用鎖硬規則 — 恆在 system（無角色語用資料時語用鎖區塊自動省略，規則本身保留前綴穩定）。
+# 語用檔案（pragmatics）由 analysis.json characters 提供；7 欄扁平字串 schema。
+# 注意：本常數在 render() 之後以純字串附加進 translator system（前綴快取），
+# 禁用 $ 佔位符（不會被替換，會以字面漏進 prompt）——語言名一律寫「目標語」。
+PRAGMATICS_RULE = (
+    "【角色語用鎖】每段對話依段內說話人（meta.speaker）套用對應角色的語用檔案（pragmatics 7 欄）：\n"
+    "1. tenor（人際語域）：權力/親疏/距離，決定對話的社交距離與權力關係。\n"
+    "2. deixis（人稱與稱呼）：決定目標語中用「我/你」還是「您/貴方」，直呼名字還是用稱呼。\n"
+    "3. stance（立場姿態）：角色在對話中的立場（害羞/吐槽/支配/順從等）。\n"
+    "4. act（言語行為）：直接回應/低緩和/客套程度，決定句子的語用功能。\n"
+    "5. modality（情態）：確定性/義務/欲望強度，影響用詞的斷言程度。\n"
+    "6. register（語域）：正式度/口語度/節奏，決定句長與用詞層次。\n"
+    "7. target_voice（目標語生成規約）：可執行的目標語生成規約（含具體偏好/禁用詞），翻譯時依此重生成語氣。\n"
+    "8. 段內 meta.status 為 unresolved/mixed 時，不套角色強規則，僅用書級預設語域（不猜角色）。\n"
+    "（若本批無角色語用資料或無說話人歸屬，本規則不適用，直接忽略。）"
+)
+
+# 角色語用鎖 7 欄渲染順序（與 analyzer `_PRAGMATICS_FIELDS` 白名單同一 schema；
+# 此處獨立常數避免 prompts 反向依賴 analyzer 模組）。
+_PRAGMATICS_LOCK_FIELDS = (
+    "tenor",
+    "deixis",
+    "stance",
+    "act",
+    "modality",
+    "register",
+    "target_voice",
+)
+
 # ── 默认模板 ───────────────────────────────────────────────────────────────
 TRANSLATOR_SYSTEM = Template("""\
 你是一位守序中立陣營的资深的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授與資深R-18文学翻译，精通将$src_label小说，使用第一性原則、對抗性審查、思維鍊推理來翻译为$tgt_label，专精长篇小说/轻小说。严格遵守：
@@ -143,6 +174,7 @@ $glossary
 【段落专属注释参考】（JSON；仅供 applies_to 对应段落理解，不是待译正文）
 $annotation_contexts
 $nlp_annotations
+$pragmatics_lock
 【前文译文（最近）】
 $context
 
@@ -165,6 +197,7 @@ REVIEWER_SYSTEM = Template("""\
 除字面漏译/增译/误译外，还须核查语用与文学效果损失（人物声音、暧昧、反讽、双关、反转、garden-path 是否丢失）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，須逐句核查 tenor/deixis/stance/act/modality/register 是否符合說話人語用檔案與 target_voice 規約，串味即在 suggestion 給出改寫後的譯文；段內 meta.status 為 unresolved/mixed 的段只用預設語域，不套角色強規則；改寫不得增加、減少、合併或拆分任何一段。
 必须完成本批全部段落后，才输出对象末尾的完整性回执；仅输出 JSON：
 {"issues":[{"index":整数段号,"type":"...","detail":"简述","suggestion":"修改后的译文或具体改法"}],"reviewed_segments":本批段数,"complete":true}
 没有问题时 issues 为空数组，但仍须保留完整性回执。\
@@ -176,7 +209,7 @@ $glossary
 
 【逐段对照】（共 $n 段）
 $pairs
-
+$pragmatics_lock
 请审校全部 $n 段并输出 JSON。对象最后两个字段必须依次为
 "reviewed_segments":$n 和 "complete":true；它们相当于本批完成回执，不得提前输出。\
 """)
@@ -351,6 +384,7 @@ POLISHER_SYSTEM = Template("""\
 语用保真（见下）：润色只提升流畅度与文学表现，不得稀释原文语域、人物声音与语用/文学效果（双关、暧昧、反讽、反转须保留）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，潤色不得稀釋角色語用特徵（tenor/deixis/stance/act/modality/register/target_voice 規約）；unresolved/mixed 段只用預設語域。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，其中 i 为 0 至段数-1 的整数、text 为非空白字符串；索引必须恰为 0..n-1 一一对应，禁止增加、减少、合併或重排任何一段。\
 """)
 
@@ -366,6 +400,7 @@ $numbered_target
 
 $numbered_source
 $corrective
+$pragmatics_lock
 输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增加、减少、合併或重排任何一段。\
 """)
 
@@ -404,6 +439,7 @@ $numbered_target
 
 $numbered_source
 $corrective
+$pragmatics_lock
 请沿风格指南与术语方向扩写以上每一段，段内多層次用換行符 \\n 分隔；输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增删合併。\
 """)
 
@@ -432,6 +468,7 @@ $numbered_target
 
 $numbered_source
 $corrective
+$pragmatics_lock
 请以剃刀式原則精简以上每一段，段内既有層次用換行符 \\n 分隔；输出 JSON：{"polished":[{"i":0,"text":"…"},…]}，索引必须恰为 0..$n-1 一一对应（共 $n 段），禁止增删合併。\
 """)
 
@@ -523,8 +560,8 @@ _ANALYZER_ENTITY_FIELDS = (
     '"sexual_inhibition_cues": "角色的性慾心理激發情結(性癖好)是什麼? 例如: 戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR、BD/SM？角色的身上有哪些? 為什麼有效？效果是什麼？肉體反應是哪些?", '
     '"sexual_desire_and_arousal": { "spontaneous_desire": "欲望是否在直接刺激前出現、以及如何出現。", "responsive_desire": "欲望是否在脈絡、關係、情緒或感官觸發後浮現、以及如何浮現。", "objects_of_desire": "戀父、戀母、戀兄、戀妹、戀大胸、曝露癖、NTR的對象各是誰?", "desire_cues": "性慾對象的有效刺激？效果是什麼？肉體反應是哪些?", "subjective_sexual_arousal": "角色如何有意識地體驗或辨識性興奮。", "physiological_sexual_arousal": "身體性興奮如何獨立於有意識欲望而呈現。" }, '
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup_style": "", "outfit_style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast_detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
-    '"speech": { "jishou": {"surface": "自稱詞原文（如 アタシ/俺/僕）", "script": "hiragana/katakana/kanji"}, "address": {"對方角色名": "對該角色的稱呼"}, "keigo": {"level": "tame/teineigo/sonkeigo/kenjougo/maze"}, "enders": ["句尾助詞/口癖"], "fillers": ["填充詞"], "register": "語域一行（如 爽利直接/溫柔/丁寧）" }, '
-    '"note":"性格/语气特征，须包含说话方式：自称、口癖、敬语习惯，須有精準鑑別度的、能分別此人物跟此書中其他人物"}],'
+    '"pragmatics": { "tenor": "權力/親疏/距離", "deixis": "人稱與稱呼（$tgt_label 用詞）", "stance": "立場姿態", "act": "言語行為/客套程度", "modality": "情態（確定性/義務/欲望）", "register": "語域（正式度/口語度/節奏）", "target_voice": "$tgt_label 可執行生成規約（具體偏好/禁用詞）；必須寫成譯入語可執行指令，不得只抄錄 $src_label 自稱/語尾標記（如 俺/アタシ/ぞ）——source 標記僅可作欄內證據引用" }, '
+    '"note":"性格/语气特征，須有精準鑑別度的、能分別此人物跟此書中其他人物；只保留能鑑別此角色與其他角色的關鍵資訊（語用特徵已結構化於 pragmatics，note 不重複）"}],'
     '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。"}]'
 )
 
@@ -712,6 +749,7 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "5. rich 欄位請改為結構化物件：{\"sub_attrs\": {子維度鍵: 值}, \"conflicts\": [{\"dimension\": 維度, \"values\": {值: 票數}, \"evidence_refs\": [章序]}], \"evidence_refs\": [章序]}（舊巢狀寫法亦接受，host 自動包裝）。\n"
     + "6. 矛盾（如 C杯 vs F杯、男胸 vs 女胸、年齡演變）記入 conflicts 並附 evidence_refs，【不得靜態多數刪除少數】；章證據非獨立觀測（同 cheap prompt + 相鄰章重複描述會產生假多數），性別/身體/時間演變欄位禁用靜態多數刪除。\n"
     + "7. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + "8. 【pragmatics 七欄投票】pragmatics 為平鋪七欄（tenor/deixis/stance/act/modality/register/target_voice 皆短字串）：逐欄位逐值計票；與身份字欄位同一 MAJOR VOTING 裁決鏈。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
@@ -1066,28 +1104,33 @@ $numbered_terms
 
 # ── 對話歸屬（說話人初判）────────────────────────────────────────────────
 DIALOG_ATTRIBUTION_SYSTEM = Template("""\
-你是一位精通$src_label與$tgt_label的對話分析專家。
-任務：對給定的原文段落判定每段的說話人（speaker）與置信度（conf）。
+你是一位精通$src_label與$tgt_label對話語用學、認知語言學與文學語感的守序中立陣營教授級歸屬專家，
+運用第一性原則、對抗性審查與思維鏈推理，判定待判定段號內每段話的說話人。
 
 規則：
-1. 說話人必須來自【角色表】中的角色名（source 欄位）。
-2. 若段落非對話（敘事/描寫/獨白不明）→ speaker 設為 null，conf=0.0。
-3. conf 為 0-1 浮點數；≥0.7 標 auto，<0.7 標 unresolved（不硬判）。
-4. 一段多聲（mixed）→ 標 unresolved（首版不處理句級切分）。
-5. 僅輸出 JSON，含完整性回執 "complete": true。
+1. 說話人（speaker）必須來自【角色表】中的角色名（source 欄位）；判不出時設 null，不得捏造角色名。
+2. 只判定【待判定段號】列出的段；【本批文本】是上下文（含說話輪替、第一人稱、稱呼形式），僅供判斷參考。
+3. 判定階梯：自閉合「」≈對話；行首 ──＝廣播/旁白續段（批次邊界截斷 → 降 conf，不猜未見前文）；『』＝內心獨白（取外層說話人）；英文 ""／中文 "" 視同「」。
+4. 排除：敘事中術語引號（如「服を食う」病毒說明）→ null；【】標題 → null；第一人稱敘事（俺）非發言 → null；〜／… 是填充符非標記。
+5. 一段多聲（mixed）→ 標 unresolved；conf < 0.7 → 省略該條（host 標 unresolved）。
+6. conf 為 0-1 浮點數，≥0.7 才算 auto。
 
-輸出格式（僅 JSON）：
-{"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0,"status":"auto|unresolved"},...],"complete":true}
+輸出格式（僅 JSON，花括號內只放欄位）：
+{"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0},...],"complete":true}
+只輸出 JSON。
 """)
 
 DIALOG_ATTRIBUTION_USER = Template("""\
 【角色表】
 $characters
 
-【待判定段落】
-$segments
+【本批文本（編號段落，上下文）】
+$batch_text
 
-請對每段判定說話人與置信度，輸出上述 JSON。\
+【待判定段號（如 103-142，只判這些）】
+$judge_ranges
+
+請只對【待判定段號】內的段判定說話人與置信度，輸出上述 JSON。
 """)
 
 _DEFAULTS = {
@@ -1195,6 +1238,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 书级风格/相邻章摘要占位：未注入时渲染为空，向后兼容旧调用方
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
+    kwargs.setdefault("pragmatics_lock", "")
     return tmpl.safe_substitute(**kwargs)
 
 
@@ -1265,3 +1309,92 @@ def numbered_pairs_with_refs(
         ref = refs[index] if index < len(refs) else ""
         out.append(f"[{index}] ref={ref or '（无）'} 原文：{source}\n    译文：{target}")
     return "\n".join(out)
+
+
+def _character_note(characters: Sequence[dict] | None, speaker: str | None) -> str:
+    """按說話人名找角色的 note（鑑別點短行）；找不到回空串。
+
+    只回傳 note 短行（不 dump 整包角色 JSON），供 reviewer/translator/polisher
+    看到該說話人的語氣特徵（REDESIGN：reviewer 缺口——注入歸屬說話人的 note）。
+    """
+    if not speaker:
+        return ""
+    for c in characters or []:
+        if not isinstance(c, dict):
+            continue
+        if c.get("source") == speaker or c.get("target") == speaker:
+            note = c.get("note")
+            return note if isinstance(note, str) else ""
+    return ""
+
+
+def _pragmatics_field_text(val: Any) -> str:
+    """pragmatics 欄值規整為可注入文本；未知占位（`不明…`/`未知…`/空白）回空串。
+
+    與 analyzer `_is_unknown_value` 同語意（merge/投票把未知占位視為 absence、
+    「不作為有意義的 target_voice 文本」）：render 端同樣不得把 `不明（本章截斷…）`
+    當規約注入 prompt。此處內聯前綴判定，避免 prompts 反向依賴 analyzer 模組。
+    """
+    if not isinstance(val, str):
+        return ""
+    s = val.strip()
+    if not s or s.startswith("不明") or s.startswith("未知"):
+        return ""
+    return s
+
+
+def render_pragmatics_lock(
+    characters: Sequence[dict] | None,
+    speakers: Sequence[str | None] | None = None,
+    statuses: Sequence[str | None] | None = None,
+) -> str:
+    """渲染角色語用鎖區塊（角色語用檔案 + 逐段說話人 + 說話人 note）。
+
+    無角色語用資料（characters 皆無可用 pragmatics 欄值）且無說話人歸層時回傳
+    空串，使 translator user prompt 與現況 byte 相同（向後相容）。
+
+    pragmatics 為平鋪七欄：tenor/deixis/stance/act/modality/register/target_voice
+    （皆短字串，$tgt_label 可執行生成規約）；未知占位欄值不注入。
+    """
+    characters = characters or []
+    speakers = speakers or []
+    statuses = statuses or []
+
+    # 只列含可用 pragmatics 欄值的角色（缺失或全為未知占位的角色不進語用檔案）。
+    prag_chars = [
+        c
+        for c in characters
+        if isinstance(c, dict)
+        and isinstance(c.get("pragmatics"), dict)
+        and any(_pragmatics_field_text(c["pragmatics"].get(f)) for f in _PRAGMATICS_LOCK_FIELDS)
+    ]
+    has_speakers = any(s is not None for s in speakers)
+    if not prag_chars and not has_speakers:
+        return ""
+
+    lines = ["【角色語用鎖】"]
+    if prag_chars:
+        lines.append("角色語用檔案：")
+        for c in prag_chars:
+            name = c.get("target") or c.get("source") or ""
+            lines.append(f"- {name}({c.get('source', '')})")
+            prag = c.get("pragmatics") or {}
+            for field in _PRAGMATICS_LOCK_FIELDS:
+                val = _pragmatics_field_text(prag.get(field))
+                if val:
+                    lines.append(f"  {field}: {val}")
+    if has_speakers:
+        lines.append("逐段說話人（段號: 說話人/狀態）：")
+        for i, sp in enumerate(speakers):
+            if sp is None:
+                continue
+            status = statuses[i] if i < len(statuses) else ""
+            # 用「段N:」而非「[N]」編號，避免與逐段對照的「[N] 原文：」格式撞車，
+            # 防模型把語用鎖行誤認為待譯/待審段落條目。
+            seg_line = f"段{i}: {sp}" + (f"（{status}）" if status else "")
+            # 注入該段說話人的 note（鑑別點短行），讓 reviewer/translator/polisher 看到角色語氣特徵。
+            note = _character_note(characters, sp)
+            if note:
+                seg_line += f"｜note: {note}"
+            lines.append(seg_line)
+    return "\n".join(lines)

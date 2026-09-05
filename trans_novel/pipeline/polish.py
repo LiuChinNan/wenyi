@@ -119,6 +119,9 @@ class PolishService:
                     sources=sources,
                     glossary_terms=term_snapshot,
                     style=style,
+                    characters=analysis.get("characters") or None,
+                    speakers=[(s.meta or {}).get("speaker") for s in sub_segs],
+                    statuses=[(s.meta or {}).get("status") for s in sub_segs],
                 )
                 # F2 洩漏網：源文（eff）含 <X-NER> 標注，譯文必須純淨（R4）。
                 polished = [strip_inline_ner(t) for t in polished]

@@ -106,6 +106,9 @@ class Polisher(Agent):
         sources: list[str] | None = None,
         glossary_terms: list[GlossaryTerm] | None = None,
         style: str = "",
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """按指定 mode 执行一次严格等长润色，返回与输入一一对应的译文列表。
 
@@ -133,9 +136,9 @@ class Polisher(Agent):
             raise PolisherError("source_target_mismatch")
 
         budget = int(self.config.segment.max_chars_per_batch * 2 / 3)
-        chunks = self._pack_by_budget(targets, sources, budget)
+        chunks = self._pack_by_budget(targets, sources, budget, speakers, statuses)
         result: list[str] = []
-        for sub_targets, sub_sources in chunks:
+        for sub_targets, sub_sources, sub_speakers, sub_statuses in chunks:
             result.extend(
                 self._adaptive(
                     mode,
@@ -143,6 +146,9 @@ class Polisher(Agent):
                     sub_sources,
                     glossary_terms,
                     style,
+                    characters=characters,
+                    speakers=sub_speakers,
+                    statuses=sub_statuses,
                 )
             )
         return result
@@ -152,28 +158,57 @@ class Polisher(Agent):
         targets: list[str],
         sources: list[str] | None,
         budget: int,
-    ) -> list[tuple[list[str], list[str] | None]]:
-        """按源文字符预算把 targets（及对应 sources）保序打包成若干连续子批。
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
+    ) -> list[tuple[list[str], list[str] | None, list[str | None] | None, list[str | None] | None]]:
+        """按源文字符预算把 targets（及对应 sources / speakers / statuses）保序打包成若干连续子批。
 
         预算口径优先用 source（原文）；sources 为 None 时退化用 targets 字符数。
         单段超预算仍独立成批（不能拆段），与 orchestrator._pack_contiguous 语义一致。
+        speakers/statuses 与 targets 等长时按同一切口切片，否则子批取 None（回退旧行为）。
         """
-        chunks: list[tuple[list[str], list[str] | None]] = []
+        chunks: list[
+            tuple[list[str], list[str] | None, list[str | None] | None, list[str | None] | None]
+        ] = []
         cur_t: list[str] = []
         cur_s: list[str] = []
+        cur_sp: list[str | None] = []
+        cur_st: list[str | None] = []
+        has_sp = speakers is not None and len(speakers) == len(targets)
+        has_st = statuses is not None and len(statuses) == len(targets)
         size = 0
         for i, target in enumerate(targets):
             length = len(sources[i]) if sources is not None else len(target)
             if cur_t and size + length > budget:
-                chunks.append((cur_t, cur_s if sources is not None else None))
-                cur_t, cur_s = [], []
+                chunks.append(
+                    (
+                        cur_t,
+                        cur_s if sources is not None else None,
+                        cur_sp if has_sp else None,
+                        cur_st if has_st else None,
+                    )
+                )
+                cur_t, cur_s, cur_sp, cur_st = [], [], [], []
                 size = 0
             cur_t.append(target)
             if sources is not None:
                 cur_s.append(sources[i])
+            if has_sp:
+                assert speakers is not None
+                cur_sp.append(speakers[i])
+            if has_st:
+                assert statuses is not None
+                cur_st.append(statuses[i])
             size += length
         if cur_t:
-            chunks.append((cur_t, cur_s if sources is not None else None))
+            chunks.append(
+                (
+                    cur_t,
+                    cur_s if sources is not None else None,
+                    cur_sp if has_sp else None,
+                    cur_st if has_st else None,
+                )
+            )
         return chunks
 
     def _log_structural_error(
@@ -242,6 +277,9 @@ class Polisher(Agent):
         style: str,
         depth: int,
         empty_splits: int,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """对半拆两份各重投一次（缩短思考长度）；调用方须先确认批 >1 且未砍过。"""
         mid = len(targets) // 2
@@ -253,6 +291,9 @@ class Polisher(Agent):
             style,
             depth=depth,
             empty_splits=empty_splits + 1,
+            characters=characters,
+            speakers=speakers[:mid] if speakers is not None else None,
+            statuses=statuses[:mid] if statuses is not None else None,
         )
         right = self._adaptive(
             mode,
@@ -262,6 +303,9 @@ class Polisher(Agent):
             style,
             depth=depth,
             empty_splits=empty_splits + 1,
+            characters=characters,
+            speakers=speakers[mid:] if speakers is not None else None,
+            statuses=statuses[mid:] if statuses is not None else None,
         )
         return left + right
 
@@ -275,6 +319,9 @@ class Polisher(Agent):
         depth: int = 0,
         corrective: PolisherError | None = None,
         empty_splits: int = 0,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """对单个子批执行润色；可自愈的结构化错误走整批纠偏重投（不缩小上下文）。
 
@@ -294,7 +341,15 @@ class Polisher(Agent):
         """
         try:
             return self._rewrite_once(
-                mode, targets, sources, glossary_terms, style, corrective=corrective
+                mode,
+                targets,
+                sources,
+                glossary_terms,
+                style,
+                corrective=corrective,
+                characters=characters,
+                speakers=speakers,
+                statuses=statuses,
             )
         except EmptyContentError:
             # thinking 模型烧尽预算、正文为空：不纠偏重投（原输入重投已证无效且
@@ -302,7 +357,16 @@ class Polisher(Agent):
             if len(targets) <= 1 or empty_splits >= 1:
                 raise
             return self._halve_retry(
-                mode, targets, sources, glossary_terms, style, depth, empty_splits
+                mode,
+                targets,
+                sources,
+                glossary_terms,
+                style,
+                depth,
+                empty_splits,
+                characters=characters,
+                speakers=speakers,
+                statuses=statuses,
             )
         except PolisherError as error:
             # 元素真值错误（型别违例）：重投改不了值，硬抛（维持非静默契约）
@@ -315,7 +379,16 @@ class Polisher(Agent):
                 if len(targets) <= 1 or empty_splits >= 1:
                     raise
                 return self._halve_retry(
-                    mode, targets, sources, glossary_terms, style, depth, empty_splits
+                    mode,
+                    targets,
+                    sources,
+                    glossary_terms,
+                    style,
+                    depth,
+                    empty_splits,
+                    characters=characters,
+                    speakers=speakers,
+                    statuses=statuses,
                 )
             # 已到单段仍不符契约 → 真正的模型失败，无法再纠偏，上抛
             if len(targets) <= 1:
@@ -333,6 +406,9 @@ class Polisher(Agent):
                         style,
                         depth=depth + 1,
                         corrective=error,
+                        characters=characters,
+                        speakers=speakers,
+                        statuses=statuses,
                     )
                 except PolisherError:
                     pass  # 仍失败 → 下方硬抛
@@ -354,6 +430,9 @@ class Polisher(Agent):
         glossary_terms: list[GlossaryTerm] | None,
         style: str,
         corrective: PolisherError | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
     ) -> list[str]:
         """对单个子批执行一次润色并校验带索引对象契约，返回按 i 升序的译文列表。
 
@@ -382,6 +461,7 @@ class Polisher(Agent):
                 else ""
             ),
             corrective=_corrective_note(corrective, n),
+            pragmatics_lock=prompts.render_pragmatics_lock(characters, speakers, statuses),
         )
         try:
             text = self.client.complete(

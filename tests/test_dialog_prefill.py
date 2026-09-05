@@ -1,0 +1,991 @@
+"""Ticket 02 — dialog AI 預填（speaker/conf/status 寫入 Segment.meta）。
+
+覆蓋：
+- DialogAttributor agent：LLM 回傳 speaker+conf，低 conf → unresolved。
+- 冪等：status=confirmed 段不被 AI 預填覆蓋。
+- LLM 失敗回退（Agent 契約）：回預設值不中斷。
+- 寫回經 runstore.save_chapter（原子寫）。
+- 缺 meta 即 unresolved 路徑（舊行為）。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+
+from trans_novel.agents.dialog_attribution import DialogAttributor
+from trans_novel.config import Config
+from trans_novel.ingest.models import Chapter, Segment
+from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.pipeline.runstore import RunStore
+
+
+def _make_config() -> Config:
+    return Config.from_dict(
+        {
+            "language": {"source": "ja", "target": "zh"},
+            "llm": {
+                "provider": "fake",
+                "tiers": {
+                    "strong": {"model": "p"},
+                    "cheap": {"model": "f"},
+                    "fast": {"model": "x"},
+                },
+            },
+        }
+    )
+
+
+def _make_chapter(ci: int, n_segments: int) -> Chapter:
+    """構建含 n_segments 個候選 text 段的章節（含「」引號 → 候選段，觸發 LLM 判定）。"""
+    segments = []
+    for i in range(n_segments):
+        segments.append(
+            Segment(
+                index=i,
+                source=f"「テスト文 {i}」",
+                kind="text",
+                meta={},
+            )
+        )
+    return Chapter(index=ci, title=f"第{ci}章", segments=segments)
+
+
+class TestDialogAttributor:
+    """DialogAttributor agent 核心行為。"""
+
+    def test_llm_success_writes_speaker_conf(self) -> None:
+        """LLM 回傳 speaker+conf → 寫入 meta，status=auto。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.92},
+                        {"index": 1, "speaker": "波多江", "conf": 0.85},
+                        {"index": 2, "speaker": "与野", "conf": 0.55},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 3)
+        attributions = agent.attribute_chapter(chapter)
+        # 高 conf → auto；低 conf（< 0.7）→ unresolved
+        assert attributions[0]["status"] == "auto"
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[1]["status"] == "auto"
+        assert attributions[1]["speaker"] == "波多江"
+        assert attributions[2]["status"] == "unresolved"  # conf=0.55 < 0.7
+        assert attributions[2]["speaker"] == "与野"
+
+    def test_llm_failure_fallback(self) -> None:
+        """LLM 失敗 → 回退預設值（unresolved），不中斷管線。"""
+
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("LLM timeout")
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 2)
+        attributions = agent.attribute_chapter(chapter)
+        # 失敗時每段回退 unresolved
+        for a in attributions:
+            assert a["status"] == "unresolved"
+            assert a["speaker"] is None
+
+    def test_confidence_threshold(self) -> None:
+        """conf >= 0.7 → auto；conf < 0.7 → unresolved。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.7},
+                        {"index": 1, "speaker": "波多江", "conf": 0.69},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 2)
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["status"] == "auto"
+        assert attributions[1]["status"] == "unresolved"
+
+    def test_null_or_nonstr_speaker_never_auto(self) -> None:
+        """speaker=null/非字串/空串 → 一律 unresolved（status=auto 語義 = AI 預填了
+        speaker；無 speaker + 高 conf 不得產出「auto 無歸屬」矛盾態）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": None, "conf": 0.95},
+                        {"index": 1, "speaker": 123, "conf": 0.9},
+                        {"index": 2, "speaker": "  ", "conf": 0.8},
+                        {"index": 3, "speaker": "与野", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 4)
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["status"] == "unresolved"
+        assert attributions[0]["speaker"] is None
+        assert attributions[1]["status"] == "unresolved"
+        assert attributions[1]["speaker"] is None
+        assert attributions[2]["status"] == "unresolved"
+        assert attributions[2]["speaker"] is None
+        assert attributions[3]["status"] == "auto"
+        assert attributions[3]["speaker"] == "与野"
+
+    def test_large_chapter_subbatching(self) -> None:
+        """大章（300 候選段）雙預算連續打包：段數上限 40 → ceil(300/40)=8 次 LLM 呼叫，
+        全部段歸屬 auto，章序保留。"""
+        import re
+
+        from trans_novel.agents.dialog_attribution import MAX_SEGS_PER_BATCH
+
+        def handler(messages, tier, json_mode):
+            user = messages[1]["content"]
+            # 候選段號在【待判定段號】行；本測試全段皆候選（含「」）
+            indexes = [int(m) for m in re.findall(r"^(\d+):", user, re.M)]
+            attrs = [{"index": i, "speaker": "与野", "conf": 0.9} for i in indexes]
+            return json.dumps({"attributions": attrs, "complete": True}, ensure_ascii=False)
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=i, source=f"「テスト文 {i}」", kind="text", meta={})
+                for i in range(300)
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+
+        # 8 次 LLM 呼叫（ceil(300/40) = 8）
+        assert len(client.calls) == 8
+        # 每批段數 ≤ MAX_SEGS_PER_BATCH（字元預算 1800 遠大於 40 短段，段數上限綁定）
+        for call in client.calls:
+            user = call["messages"][1]["content"]
+            seg_count = len(re.findall(r"^\d+: ", user, re.M))
+            assert seg_count <= MAX_SEGS_PER_BATCH
+        # 全部 300 段歸屬 auto
+        assert len(attributions) == 300
+        assert all(a["status"] == "auto" for a in attributions)
+        # 章序保留
+        assert [a["index"] for a in attributions] == list(range(300))
+
+    def test_index_drift_normalized(self) -> None:
+        """index 漂移對齊 polisher 契約：bool 拒收（不撞鍵污染相鄰段）、
+        float.is_integer() 無損轉 int、其他型別丟棄該條（unresolved 兜底）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": True, "speaker": "与野", "conf": 0.9},
+                        {"index": 1.0, "speaker": "波多江", "conf": 0.9},
+                        {"index": "2", "speaker": "柊木", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 3)
+        attributions = agent.attribute_chapter(chapter)
+        # bool true 不撞鍵：seg1 由 float 1.0 無損命中
+        assert attributions[1]["speaker"] == "波多江"
+        assert attributions[1]["status"] == "auto"
+        # "2"（字串）型別錯誤 → 該條丟棄 → seg2 unresolved 兜底
+        assert attributions[2]["status"] == "unresolved"
+        assert attributions[2]["speaker"] is None
+
+    def test_term_quote_exclusion(self) -> None:
+        """敘事中術語引號（「服を食う」）→ LLM 判 null（非發言段）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": None, "conf": 0.0},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(
+                    index=0,
+                    source="「服を食う」というウイルスが蔓延している。",
+                    kind="text",
+                    meta={},
+                ),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["speaker"] is None
+        assert attributions[0]["status"] == "unresolved"
+        assert chapter.segments[0].meta["speaker"] is None
+        assert chapter.segments[0].meta["status"] == "unresolved"
+
+    def test_heading_exclusion(self) -> None:
+        """【】標題段（含引號候選）→ LLM 判 null。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": None, "conf": 0.0},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="「【第3話】夜」", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["speaker"] is None
+        assert attributions[0]["status"] == "unresolved"
+
+    def test_first_person_narration_exclusion(self) -> None:
+        """第一人稱敘事（俺）非發言 → LLM 判 null。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": None, "conf": 0.0},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="「俺は思った」", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["speaker"] is None
+        assert attributions[0]["status"] == "unresolved"
+
+    def test_out_of_range_index_dropped(self) -> None:
+        """LLM 回傳非候選段號（index ∉ 候選集）→ 結構性反捏造，丟棄該條。
+        非候選段（敘事）不寫入 speaker/conf/status meta。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                        {"index": 1, "speaker": "波多江", "conf": 0.9},
+                        {"index": 2, "speaker": "波多江", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="与野「こんにちは」", kind="text", meta={}),
+                Segment(index=1, source="教室は静かだった。", kind="text", meta={}),
+                Segment(index=2, source="波多江「了解」", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        # 只有候選段（0、2）寫入 meta；非候選段 1（敘事）不寫入
+        assert len(attributions) == 2
+        assert attributions[0]["status"] == "auto"
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[1]["status"] == "auto"
+        assert attributions[1]["speaker"] == "波多江"
+        # 非候選段不寫入 speaker/conf/status
+        assert "speaker" not in chapter.segments[1].meta
+        assert "conf" not in chapter.segments[1].meta
+        assert "status" not in chapter.segments[1].meta
+
+    def test_omission_honored(self) -> None:
+        """LLM 省略某候選段（未回傳該段）→ 該段 unresolved。"""
+
+        def handler(messages, tier, json_mode):
+            # 只回傳 index 0，省略 index 1
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="与野「こんにちは」", kind="text", meta={}),
+                Segment(index=1, source="波多江「了解」", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["status"] == "auto"
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[1]["status"] == "unresolved"
+        assert attributions[1]["speaker"] is None
+
+    def test_dash_continuation_lower_conf(self) -> None:
+        """行首 ── 廣播續段（批次邊界截斷）→ LLM 降 conf（<0.7）→ unresolved。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.5},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(
+                    index=0,
+                    source="──（前文接續）与野「…（續）」",
+                    kind="text",
+                    meta={},
+                ),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        # 行首 ── 是候選（_LEADING_DASH_RE 命中）；conf=0.5 < 0.7 → unresolved
+        assert attributions[0]["status"] == "unresolved"
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[0]["conf"] == 0.5
+
+    def test_zero_candidate_batch_zero_calls(self) -> None:
+        """零候選批（全敘事段）→ 零 LLM 呼叫、零 attributions、零 meta 寫入。"""
+        cfg = _make_config()
+        client = FakeClient(
+            handler=lambda m, t, j: json.dumps(
+                {"attributions": [], "complete": True}, ensure_ascii=False
+            )
+        )
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="教室は静かだった。", kind="text", meta={}),
+                Segment(index=1, source="窓の外は雨だった。", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        # 全敘事段（無引號、無行首 ──）→ 零候選 → 零 LLM 呼叫
+        assert len(client.calls) == 0
+        # 非候選段不寫入 speaker/conf/status → attributions 為空
+        assert len(attributions) == 0
+        assert "speaker" not in chapter.segments[0].meta
+        assert "conf" not in chapter.segments[0].meta
+        assert "status" not in chapter.segments[0].meta
+        assert "speaker" not in chapter.segments[1].meta
+
+    def test_narration_segment_gets_no_meta(self) -> None:
+        """敘事段（非候選）不寫入 speaker/conf/status；既有 meta 其他鍵保留。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="与野「こんにちは」", kind="text", meta={}),
+                Segment(index=1, source="教室は静かだった。", kind="text", meta={"note": "既有 meta 鍵"}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        # 候選段 0 寫入 meta
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[0]["status"] == "auto"
+        # 敘事段 1 不寫入 speaker/conf/status，但保留既有 meta 鍵
+        assert "speaker" not in chapter.segments[1].meta
+        assert "conf" not in chapter.segments[1].meta
+        assert "status" not in chapter.segments[1].meta
+        assert chapter.segments[1].meta.get("note") == "既有 meta 鍵"
+
+    def test_invalid_speaker_whitelist_rejects(self) -> None:
+        """LLM 回傳不在 characters 白名單的 speaker（如 "unresolved"/"unknown"/捏造名）→ 置 None → unresolved。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "unresolved", "conf": 0.95},
+                        {"index": 1, "speaker": "unknown", "conf": 0.9},
+                        {"index": 2, "speaker": "与野", "conf": 0.9},
+                        {"index": 3, "speaker": "捏造角色", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 4)
+        characters = [
+            {"source": "与野", "aliases": ["与野さん"]},
+            {"source": "波多江"},
+        ]
+        attributions = agent.attribute_chapter(chapter, characters)
+        # "unresolved" 不在白名單 → speaker=None → unresolved
+        assert attributions[0]["speaker"] is None
+        assert attributions[0]["status"] == "unresolved"
+        # "unknown" 不在白名單 → speaker=None → unresolved
+        assert attributions[1]["speaker"] is None
+        assert attributions[1]["status"] == "unresolved"
+        # "与野" 在白名單 → auto
+        assert attributions[2]["speaker"] == "与野"
+        assert attributions[2]["status"] == "auto"
+        # "捏造角色" 不在白名單 → speaker=None → unresolved
+        assert attributions[3]["speaker"] is None
+        assert attributions[3]["status"] == "unresolved"
+
+    def test_speaker_alias_in_whitelist(self) -> None:
+        """aliases 也在白名單：LLM 回傳 alias 名（如 "与野さん"）→ 合法 → auto。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野さん", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = _make_chapter(0, 1)
+        characters = [{"source": "与野", "aliases": ["与野さん"]}]
+        attributions = agent.attribute_chapter(chapter, characters)
+        assert attributions[0]["speaker"] == "与野さん"
+        assert attributions[0]["status"] == "auto"
+
+    def test_packing_respects_seg_cap(self) -> None:
+        """段數上限打包：41 個短候選段 → 拆 2 批（40 + 1）。"""
+        cfg = _make_config()
+        client = FakeClient(
+            handler=lambda m, t, j: json.dumps(
+                {"attributions": [], "complete": True}, ensure_ascii=False
+            )
+        )
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=i, source=f"「短{i}」", kind="text", meta={}) for i in range(41)
+            ],
+        )
+        agent.attribute_chapter(chapter)
+        # 41 段 / 40 上限 → 2 批（40 + 1）
+        assert len(client.calls) == 2
+
+    def test_packing_respects_char_budget(self) -> None:
+        """字元預算打包：99 字候選段 × 40 段，預算 1800 → 每批 18 段 → 3 批。"""
+        cfg = _make_config()
+        client = FakeClient(
+            handler=lambda m, t, j: json.dumps(
+                {"attributions": [], "complete": True}, ensure_ascii=False
+            )
+        )
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=i, source="「" + "x" * 97 + "」", kind="text", meta={})
+                for i in range(40)
+            ],
+        )
+        agent.attribute_chapter(chapter)
+        # 每段 99 字；18 段 = 1782 ≤ 1800，19 段 = 1881 > 1800 → 每批 18 段
+        # 40 段 / 18 → 3 批（18 + 18 + 4）
+        assert len(client.calls) == 3
+
+    def test_truncation_splits_batch_and_recovers(self) -> None:
+        """OutputTruncationError 時對半拆小重試：大章截斷不整批丟失。"""
+        import re
+
+        from trans_novel.llm.errors import OutputTruncationError
+
+        def handler(messages, tier, json_mode):
+            user = messages[1]["content"]
+            seg_count = len(re.findall(r"^\d+: ", user, re.M))
+            if seg_count > 5:
+                raise OutputTruncationError(stage="DialogAttributor", tier=tier, completion_tokens=4096)
+            indexes = [int(m) for m in re.findall(r"^(\d+):", user, re.M)]
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": i, "speaker": "与野", "conf": 0.9} for i in indexes
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=i, source=f"「テスト文 {i}」", kind="text", meta={})
+                for i in range(10)
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        # 10 段全 auto（拆小重試恢復，非整批丟失）
+        assert len(attributions) == 10
+        assert all(a["status"] == "auto" for a in attributions)
+        assert all(a["speaker"] == "与野" for a in attributions)
+        # 首次 10 段批截斷 → 拆成 5+5 → 共 3 次 LLM 呼叫（1 截斷 + 2 子批）
+        assert len(client.calls) == 3
+
+
+class TestDialogPrefillPipeline:
+    """管線層：冪等 + 寫回 + confirmed 不覆蓋。"""
+
+    def test_prefill_writes_meta_and_saves_chapter(self) -> None:
+        """預填寫入 meta 並經 save_chapter 落盤。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                        {"index": 1, "speaker": "波多江", "conf": 0.8},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = RunStore(tmp)
+            chapter = _make_chapter(0, 2)
+            # 預填
+            agent.attribute_chapter(chapter)
+            # 寫回
+            store.save_chapter(chapter)
+            # 讀回驗證
+            loaded = store.load_chapter(0)
+            assert loaded.segments[0].meta["speaker"] == "与野"
+            assert loaded.segments[0].meta["status"] == "auto"
+            assert loaded.segments[0].meta["conf"] == 0.9
+            assert loaded.segments[1].meta["speaker"] == "波多江"
+            assert loaded.segments[1].meta["status"] == "auto"
+
+    def test_confirmed_not_overwritten(self) -> None:
+        """status=confirmed 段不被 AI 預填覆蓋（冪等）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                        {"index": 1, "speaker": "波多江", "conf": 0.8},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+
+        chapter = _make_chapter(0, 2)
+        # 模擬人工 confirmed
+        chapter.segments[1].meta = {"speaker": "柊木", "conf": 1.0, "status": "confirmed"}
+        agent.attribute_chapter(chapter)
+        # confirmed 段不被覆蓋
+        assert chapter.segments[1].meta["speaker"] == "柊木"
+        assert chapter.segments[1].meta["status"] == "confirmed"
+        # auto 段被預填
+        assert chapter.segments[0].meta["speaker"] == "与野"
+        assert chapter.segments[0].meta["status"] == "auto"
+
+    def test_missing_meta_is_unresolved_path(self) -> None:
+        """舊 state 缺 meta → 視為 unresolved 路徑（管線不崩潰）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = RunStore(tmp)
+            # 舊 state：segment 無 meta（meta={} 預設）
+            chapter = _make_chapter(0, 1)
+            agent.attribute_chapter(chapter)
+            store.save_chapter(chapter)
+            loaded = store.load_chapter(0)
+            assert loaded.segments[0].meta["status"] == "auto"
+
+
+class TestDialogPrefillPipelineHook:
+    """管線掛鉤（02 驗收）：build() 後 segment.meta 帶 speaker/conf/status。
+
+    票 02 交了 DialogAttributor agent，但全倉零調用者——prepare 路徑沒掛鉤。
+    本測試驗證 UnderstandingService.build() 在存章後自動預填對話歸屬。
+    """
+
+    def test_build_prefills_dialog_meta(self) -> None:
+        """build() 預填對話歸屬：prepare 後 segment.meta 帶 speaker/conf/status。"""
+        import json as _json
+
+        from tests.fake_llm import routing_handler
+        from trans_novel.ingest.models import Document
+        from trans_novel.pipeline.orchestrator import Orchestrator
+        from trans_novel.pipeline.understanding import UnderstandingService
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "歸屬專家" in system:
+                return _json.dumps(
+                    {
+                        "attributions": [
+                            {"index": 0, "speaker": "与野", "conf": 0.9},
+                            {"index": 1, "speaker": "波多江", "conf": 0.85},
+                        ],
+                        "complete": True,
+                    },
+                    ensure_ascii=False,
+                )
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            cfg = Config.from_dict(
+                {
+                    "language": {"source": "ja", "target": "zh"},
+                    "llm": {
+                        "provider": "fake",
+                        "tiers": {
+                            "strong": {"model": "p"},
+                            "cheap": {"model": "f"},
+                            "fast": {"model": "q"},
+                        },
+                    },
+                    "paths": {"state_dir": state_dir},
+                }
+            )
+            store = RunStore(state_dir)
+            # 1 個敘事章（≥1000 字，非 meta），2 個 text 段
+            doc = Document(
+                title="t",
+                source_lang="ja",
+                target_lang="zh",
+                fmt="txt",
+                chapters=[
+                    Chapter(
+                        index=0,
+                        title="",
+                        segments=[
+                            Segment(index=0, source="「" + "叙" * 598 + "」", kind="text", meta={}),
+                            Segment(index=1, source="「" + "対" * 598 + "」", kind="text", meta={}),
+                        ],
+                    )
+                ],
+            )
+            manifest = store.stage_document(doc)
+            store.save_manifest(manifest)
+            store.save_analysis(
+                {"characters": [{"source": "与野"}, {"source": "波多江"}], "terms": []}
+            )
+            client = FakeClient(handler=handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            svc.build(store)
+
+            ch = store.load_chapter(0)
+            assert ch.segments[0].meta["speaker"] == "与野"
+            assert ch.segments[0].meta["status"] == "auto"
+            assert ch.segments[1].meta["speaker"] == "波多江"
+            assert ch.segments[1].meta["status"] == "auto"
+
+    def test_build_prefill_idempotent_rerun(self) -> None:
+        """冪等：重跑 build() 不重複燒 LLM（任一段已有 auto/confirmed 即跳過該章）。"""
+        import json as _json
+
+        from tests.fake_llm import routing_handler
+        from trans_novel.ingest.models import Document
+        from trans_novel.pipeline.orchestrator import Orchestrator
+        from trans_novel.pipeline.understanding import UnderstandingService
+
+        calls = {"dialog": 0}
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "歸屬專家" in system:
+                calls["dialog"] += 1
+                return _json.dumps(
+                    {
+                        "attributions": [
+                            {"index": 0, "speaker": "与野", "conf": 0.9},
+                            {"index": 1, "speaker": "波多江", "conf": 0.85},
+                        ],
+                        "complete": True,
+                    },
+                    ensure_ascii=False,
+                )
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            cfg = Config.from_dict(
+                {
+                    "language": {"source": "ja", "target": "zh"},
+                    "llm": {
+                        "provider": "fake",
+                        "tiers": {
+                            "strong": {"model": "p"},
+                            "cheap": {"model": "f"},
+                            "fast": {"model": "q"},
+                        },
+                    },
+                    "paths": {"state_dir": state_dir},
+                }
+            )
+            store = RunStore(state_dir)
+            doc = Document(
+                title="t",
+                source_lang="ja",
+                target_lang="zh",
+                fmt="txt",
+                chapters=[
+                    Chapter(
+                        index=0,
+                        title="",
+                        segments=[
+                            Segment(index=0, source="「" + "叙" * 598 + "」", kind="text", meta={}),
+                            Segment(index=1, source="「" + "対" * 598 + "」", kind="text", meta={}),
+                        ],
+                    )
+                ],
+            )
+            manifest = store.stage_document(doc)
+            store.save_manifest(manifest)
+            store.save_analysis(
+                {"characters": [{"source": "与野"}, {"source": "波多江"}], "terms": []}
+            )
+            client = FakeClient(handler=handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+
+            svc.build(store)
+            first_dialog_calls = calls["dialog"]
+            assert first_dialog_calls == 1  # 首次預填 1 次
+
+            svc.build(store)
+            assert calls["dialog"] == first_dialog_calls  # 重跑 0 次（冪等）
+
+            ch = store.load_chapter(0)
+            assert ch.segments[0].meta["status"] == "auto"
+
+    def test_build_prefill_partial_auto_skips_chapter(self) -> None:
+        """任一段 auto/confirmed 即整章跳過：seg0=auto、seg1=unresolved 時
+        重跑 0 LLM，unresolved 段保留（交 speech fix 人工複核）。"""
+        import json as _json
+
+        from tests.fake_llm import routing_handler
+        from trans_novel.ingest.models import Document
+        from trans_novel.pipeline.orchestrator import Orchestrator
+        from trans_novel.pipeline.understanding import UnderstandingService
+
+        calls = {"dialog": 0}
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "歸屬專家" in system:
+                calls["dialog"] += 1
+                # 只回 seg0（高 conf auto）；seg1 無回執 → unresolved
+                return _json.dumps(
+                    {
+                        "attributions": [{"index": 0, "speaker": "与野", "conf": 0.9}],
+                        "complete": True,
+                    },
+                    ensure_ascii=False,
+                )
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            state_dir = os.path.join(d, "state")
+            cfg = Config.from_dict(
+                {
+                    "language": {"source": "ja", "target": "zh"},
+                    "llm": {
+                        "provider": "fake",
+                        "tiers": {
+                            "strong": {"model": "p"},
+                            "cheap": {"model": "f"},
+                            "fast": {"model": "q"},
+                        },
+                    },
+                    "paths": {"state_dir": state_dir},
+                }
+            )
+            store = RunStore(state_dir)
+            doc = Document(
+                title="t",
+                source_lang="ja",
+                target_lang="zh",
+                fmt="txt",
+                chapters=[
+                    Chapter(
+                        index=0,
+                        title="",
+                        segments=[
+                            Segment(index=0, source="「" + "叙" * 598 + "」", kind="text", meta={}),
+                            Segment(index=1, source="「" + "対" * 598 + "」", kind="text", meta={}),
+                        ],
+                    )
+                ],
+            )
+            manifest = store.stage_document(doc)
+            store.save_manifest(manifest)
+            store.save_analysis({"characters": [{"source": "与野"}], "terms": []})
+            client = FakeClient(handler=handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+
+            svc.build(store)
+            assert calls["dialog"] == 1
+            ch = store.load_chapter(0)
+            assert ch.segments[0].meta["status"] == "auto"
+            assert ch.segments[1].meta["status"] == "unresolved"
+
+            # 重跑：任一段已 auto → 整章跳過（0 LLM），unresolved 段原樣保留
+            svc.build(store)
+            assert calls["dialog"] == 1
+            ch = store.load_chapter(0)
+            assert ch.segments[1].meta["status"] == "unresolved"
+
+
+class TestPromptTemplates:
+    """prompt 模板存在性。"""
+
+    def test_dialog_attribution_prompts_exist(self) -> None:
+        from trans_novel.agents import prompts as prompts_mod
+
+        system = prompts_mod.render("dialog_attribution_system", src="ja", tgt="zh_TW")
+        assert "說話人" in system or "speaker" in system
+        user = prompts_mod.render(
+            "dialog_attribution_user",
+            src="ja",
+            tgt="zh_TW",
+            characters="与野, 波多江",
+            batch_text="0: 「テスト文 0」\n1: 「テスト文 1」",
+            judge_ranges="0, 1",
+        )
+        assert "テスト文 0" in user
+        assert "与野" in user
+        assert "0, 1" in user
+
+
+if __name__ == "__main__":
+    unittest.main()

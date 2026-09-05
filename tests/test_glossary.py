@@ -751,5 +751,68 @@ class _StyleBriefStub:
         return Analyzer.style_brief(self, analysis)
 
 
+class TestSpeechMarkerStoplist(unittest.TestCase):
+    """代名词/敬语 stoplist（09-04-speech-dialog-attrib）。
+
+    说话标记（第一/第二人称代名词 + 敬语后缀）不該成為 glossary 主条目。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = GlossaryStore(os.path.join(self.tmp.name, "g.db"))
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    def test_is_speech_marker_predicate(self):
+        from trans_novel.glossary.store import is_speech_marker
+
+        # 实証污染詞全命中
+        for src in ("あたし", "アタシ", "俺", "お前", "きみ", "わたし"):
+            self.assertTrue(is_speech_marker(src), src)
+        # 第二人称/指示代名词变体（state 实证：曾以 ok 入库）
+        for src in ("あんた", "テメェ", "てめえ", "ヤツ", "やつ"):
+            self.assertTrue(is_speech_marker(src), src)
+        # 敬语后缀命中
+        for src in ("さん", "くん", "ちゃん", "様", "殿", "先生"):
+            self.assertTrue(is_speech_marker(src), src)
+        # 普通专名不命中
+        self.assertFalse(is_speech_marker("綾小路"))
+        self.assertFalse(is_speech_marker("冰箱"))
+
+    def test_review_verdict_speech_marker_is_noise(self):
+        from trans_novel.glossary.store import review_term_verdict
+
+        verdict, reason = review_term_verdict(
+            GlossaryTerm(source="きみ", target="你", type="TITLE"), "ja->zh"
+        )
+        self.assertEqual(verdict, "noise")
+        self.assertEqual(reason, "speech_marker")
+        # 普通条目仍 keep
+        self.assertEqual(
+            review_term_verdict(GlossaryTerm(source="冰箱", target="冰箱", type="TERM"), "ja->zh"),
+            ("keep", ""),
+        )
+
+    def test_validate_term_claim_rejects_speech_marker_for_auto_writers(self):
+        # auto writer（extractor/refiner）命中 stoplist → raise ValueError("speech_marker")
+        for writer in ("extractor", "refiner"):
+            with self.assertRaises(ValueError) as ctx:
+                self.store.validate_term_claim(
+                    GlossaryTerm(source="あたし", target="我", type="TERM"),
+                    writer=writer,
+                    expected_source="あたし",
+                    source_evidence="あたしは学生だ。" if writer == "extractor" else None,
+                )
+            self.assertIn("speech_marker", str(ctx.exception))
+        # manual 覆写路径不拦截（人工显式意图保留）
+        t = self.store.validate_term_claim(
+            GlossaryTerm(source="きみ", target="你", type="TITLE"),
+            writer="manual",
+        )
+        self.assertEqual(t.source, "きみ")
+
+
 if __name__ == "__main__":
     unittest.main()

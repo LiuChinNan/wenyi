@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from collections.abc import Iterator
 from typing import Any
@@ -16,6 +17,7 @@ from ..glossary.store import (
     GlossaryStore,
     GlossaryTerm,
     get_pair_rules,
+    is_speech_marker,
     source_matches_text,
     validate_target_for_pair,
 )
@@ -42,8 +44,23 @@ _CHARACTER_FIELDS = (
     "sexual_inhibition_cues",
     "sexual_desire_and_arousal",
     "illustrate_reference",
+    "pragmatics",
 )
 _TERM_FIELDS = ("source", "target", "reading", "type", "type_secondary", "note")
+
+# pragmatics 7 欄固定白名單（design.md D1，扁平字串 schema）。
+# 准入閘按此白名單收口：白名單外子鍵（含舊 speech schema 的
+# jishou/keigo/habits 等 source-echo 欄位）一律丟棄，防模型把日語本位
+# 欄位塞回 state（D1a 禁 source echo）。
+_PRAGMATICS_FIELDS = (
+    "tenor",
+    "deixis",
+    "stance",
+    "act",
+    "modality",
+    "register",
+    "target_voice",
+)
 
 # 逐章绝对风格键（本章实际风格观察，短值；与书级 style 主栏位同名）。
 # 投票 merge 时以逐章值为证据、抽样值为 tie-break 权威（design.md 3.3）。
@@ -167,6 +184,67 @@ def _clean_field(value: Any) -> Any:
     return ""
 
 
+def _is_unknown_value(value: Any) -> bool:
+    """判断值是否为「未知」占位（None / 空白 / 不明 / 未知 及其前缀形式）。
+
+    用於 unknown-prefix 清理：LLM 常把「不明（本章截斷…）」「未知：…」這類
+    占位當真值寫進 state；此判定讓 merge/投票把未知占位視為 absence——
+    不覆寫已知值、不作為有意義的 target_voice 文本。
+    """
+    if value is None:
+        return True
+    if isinstance(value, str):
+        s = value.strip()
+        if not s:
+            return True
+        if s.startswith("不明") or s.startswith("未知"):
+            return True
+    return False
+
+
+def _pragmatics_leaf(value: Any) -> str:
+    """pragmatics 子值規整為字串（7 欄扁平字串 schema，prompts-conventions §7.4）。
+
+    字串 strip；未知占位（`不明…`/`未知…`/空白）→ 空串；非 bool 標量轉字串；
+    巢狀 dict 展開為「k: v」文本（保內容不丟）；list/其他 → 空串。
+    不設長度上限（LLM 輸出保護原則）。
+    """
+    if isinstance(value, str):
+        s = value.strip()
+        if _is_unknown_value(s):
+            return ""
+        return s
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return str(value)
+    if isinstance(value, dict):
+        return _rich_to_text(value)
+    return ""
+
+
+def _clean_pragmatics(value: Any) -> Any:
+    """pragmatics 欄清洗：按 7 欄白名單收口（缺欄補空串，白名單外子鍵丟棄）。
+
+    - 非 dict（空/畸形/字串）→ 交回 `_clean_field`（回空串或原字串）；
+    - dict → 僅保留 7 欄，子值規整為扁平字串（`_pragmatics_leaf`）；
+      不設長度上限（LLM 輸出保護原則）。
+    """
+    if not isinstance(value, dict):
+        return _clean_field(value)
+    return {k: _pragmatics_leaf(value.get(k)) for k in _PRAGMATICS_FIELDS}
+
+
+def _normalize_pragmatics_dict(value: Any) -> dict:
+    """把任意 pragmatics 值規整為穩定 7 欄 dict（缺欄補空串，白名單外丟棄，未知占位清空）。
+
+    - dict → 僅保留 7 欄，子值經 `_pragmatics_leaf`（未知占位 → 空串）；
+    - 非 dict（None/字串/畸形）→ 全空 7 欄 dict。
+    不設長度上限（LLM 輸出保護原則）。
+    """
+    if isinstance(value, dict):
+        return {k: _pragmatics_leaf(value.get(k)) for k in _PRAGMATICS_FIELDS}
+    return {k: "" for k in _PRAGMATICS_FIELDS}
+
+
 def _rich_to_text(value: Any) -> str:
     """把 rich 欄位值（字符串 或 結構化物件）轉為渲染用文本（向下兼容）。
 
@@ -284,7 +362,7 @@ def drop_unknown(value: Any) -> Any:
     """
     if isinstance(value, str):
         s = value.strip()
-        if not s or s == "不明":
+        if _is_unknown_value(s):
             return None
         return s
     if isinstance(value, dict):
@@ -324,6 +402,11 @@ def _prefer_known(base: Any, override: Any) -> Any:
     return drop_unknown(base)
 
 
+# 列表叶键（``_iter_leaf_values`` 平铺产物 ``key[i]``）的还原规则。
+# 支持单层下标；更深层（list 套 list）的平铺键当前 schema 不产生，不展开。
+_LIST_INDEX_RE = re.compile(r"^(.*)\[(\d+)\]$")
+
+
 def _iter_leaf_values(key: str, value: Any) -> Iterator[tuple[str, Any]]:
     """把字段展开为 (leaf_key, leaf_value) 对；嵌套 dict 逐叶键，list 逐元素。
 
@@ -357,7 +440,7 @@ def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
                 if _is_rich_leaf(leaf_key):
                     continue
                 sv = str(leaf_value).strip()
-                if not sv or sv == "不明":
+                if _is_unknown_value(sv):
                     continue
                 bucket = counts.setdefault(leaf_key, {})
                 bucket[sv] = bucket.get(sv, 0) + 1
@@ -408,20 +491,35 @@ def _resolve_votes(
 
 
 def _leaf_value(entry: dict, leaf_key: str) -> Any:
-    """按平铺 leaf key（``parent.child`` / ``parent[i]``）取 entry 内的值。"""
+    """按平铺 leaf key（``parent.child`` / ``parent[i]``）取 entry 内的值。
+
+    ``key[i]`` 段（``_iter_leaf_values`` 对 list 的平铺产物）先取 dict 键
+    再下标进 list，保证抽樣 tie-break 对列表叶键同样有效。
+    """
     node: Any = entry
     for part in leaf_key.split("."):
+        m = _LIST_INDEX_RE.match(part)
+        if m is None:
+            if isinstance(node, dict):
+                node = node.get(part)
+            else:
+                return None
+            continue
+        name, idx = m.group(1), int(m.group(2))
         if isinstance(node, dict):
-            node = node.get(part)
-        else:
+            node = node.get(name)
+        if not isinstance(node, list) or idx >= len(node):
             return None
+        node = node[idx]
     return node
 
 
 def _reconstruct_nested(flat: dict[str, str]) -> dict[str, Any]:
-    """把平铺 leaf key（``illustrate_reference.hair``）重建为巢状 dict。
+    """把平铺 leaf key（``illustrate_reference.hair`` / ``enders[0]``）重建为巢状结构。
 
-    供 vote_merge 把确定性投票结果还原为 schema 字段形状（含嵌套 dict）。
+    供 vote_merge 把确定性投票结果还原为 schema 字段形状（含嵌套 dict）；
+    列表叶键（``key[i]``，``_iter_leaf_values`` 的平铺产物）重建回 list，
+    缺 index 以 None 占位（下游 drop_unknown/_prefer_known 会滤除）。
     """
     result: dict[str, Any] = {}
     for key, value in flat.items():
@@ -429,8 +527,24 @@ def _reconstruct_nested(flat: dict[str, str]) -> dict[str, Any]:
         node = result
         for part in parts[:-1]:
             node = node.setdefault(part, {})
-        node[parts[-1]] = value
+        _set_list_or_leaf(node, parts[-1], value)
     return result
+
+
+def _set_list_or_leaf(container: dict[str, Any], part: str, value: Any) -> None:
+    """在容器上落叶子值；``key[i]`` 段重建回 list（缺 index 以 None 占位）。"""
+    m = _LIST_INDEX_RE.match(part)
+    if m is None:
+        container[part] = value
+        return
+    name, idx = m.group(1), int(m.group(2))
+    bucket = container.get(name)
+    if not isinstance(bucket, list):
+        bucket = []
+        container[name] = bucket
+    while len(bucket) <= idx:
+        bucket.append(None)
+    bucket[idx] = value
 
 
 def normalize_chapter_evidence(
@@ -459,6 +573,11 @@ def normalize_chapter_evidence(
         if not isinstance(item, dict):
             continue
         cleaned = {k: _clean_field(item.get(k)) for k in _CHARACTER_FIELDS}
+        prag_raw = item.get("pragmatics")
+        if prag_raw is not None:
+            # pragmatics 走 7 欄白名單收口（design.md D1：7 欄固定扁平字串）。
+            # 畸形/非 dict → 空 7 欄 dict（穩定形狀），未知占位清空。
+            cleaned["pragmatics"] = _normalize_pragmatics_dict(prag_raw)
         if not _valid_claim(cleaned["source"], list(cleaned.values()), source_text):
             continue
         characters.append(cleaned)
@@ -538,6 +657,10 @@ class Analyzer(Agent):
             target = _text(ch.get("target"))
             if not source or not target:
                 continue
+            # 代名词/敬语 stoplist（09-04-speech-dialog-attrib）：说话标记不种入
+            # glossary 主条目（只可作人名 alias），auto 写入路径在此拦截。
+            if is_speech_marker(source):
+                continue
             fc = int(ch.get("first_chapter", 0)) if final else 0
             _res = store.upsert_term(
                 GlossaryTerm(
@@ -560,6 +683,10 @@ class Analyzer(Agent):
             source = _text(tm.get("source"))
             target = _text(tm.get("target"))
             if not source or not target:
+                continue
+            # 代名词/敬语 stoplist（09-04-speech-dialog-attrib）：说话标记不种入
+            # glossary 主条目（只可作人名 alias），auto 写入路径在此拦截。
+            if is_speech_marker(source):
                 continue
             fc = int(tm.get("first_chapter", 0)) if final else 0
             # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
@@ -768,7 +895,14 @@ class Analyzer(Agent):
         data = self._ask_json(system, user, tier="cheap", default=None)
         if not isinstance(data, dict) or not data:
             return base
-        merged = {k: _clean_field(data.get(k)) for k in _CHARACTER_FIELDS}
+        merged = {
+            k: (
+                _normalize_pragmatics_dict(data.get(k))
+                if k == "pragmatics"
+                else _clean_field(data.get(k))
+            )
+            for k in _CHARACTER_FIELDS
+        }
         # 身份绑定：source 以期望值为准（模型不得换掉 source）。
         merged["source"] = source
         # LLM 可能漏掉实际章证据中的 rich 字段；先以抽样为优先基底补全这些
@@ -905,13 +1039,26 @@ class Analyzer(Agent):
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
         if not isinstance(data, dict) or not data:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
+            # pragmatics 為巢狀部分投票：未命中的子鍵保留抽樣值，不得整包覆寫。
             merged = dict(base)
-            merged.update({k: v for k, v in resolved_nested.items() if v is not None})
+            for k, v in resolved_nested.items():
+                if v is None:
+                    continue
+                if k == "pragmatics":
+                    merged["pragmatics"] = _normalize_pragmatics_dict(
+                        _prefer_known(base.get("pragmatics"), v)
+                    )
+                else:
+                    merged[k] = v
             merged["source"] = source
             merged["aliases"] = list(aliases)
             return merged, conflicts
         merged = {
-            k: _clean_field(data.get(k))
+            k: (
+                _normalize_pragmatics_dict(data.get(k))
+                if k == "pragmatics"
+                else _clean_field(data.get(k))
+            )
             for k in _CHARACTER_FIELDS
             if k not in _RICH_FIELD_SET
         }
@@ -934,6 +1081,17 @@ class Analyzer(Agent):
             for key in _CHARACTER_FIELDS:
                 evidence_base[key] = _prefer_known(evidence.get(key), evidence_base.get(key))
         evidence_base["source"] = source
+        # pragmatics 離散欄位投票結果應用（多數→抽樣 tie-break→LLM 裁決）。
+        # 巢狀部分投票：基底 = 抽樣/章節證據與 LLM 輸出（未投票子鍵保底，
+        # 已知值不丟失），投票結果權威覆寫已裁決子鍵。
+        pragmatics_resolved = resolved_nested.get("pragmatics")
+        if pragmatics_resolved is not None:
+            merged["pragmatics"] = _normalize_pragmatics_dict(
+                _prefer_known(
+                    _prefer_known(evidence_base.get("pragmatics"), merged.get("pragmatics")),
+                    pragmatics_resolved,
+                )
+            )
         for k in _CHARACTER_FIELDS:
             if k in ("source", "aliases"):
                 continue

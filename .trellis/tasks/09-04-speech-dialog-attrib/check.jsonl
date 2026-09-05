@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "驗收口徑：lint/typecheck/跨層一致性，speech 缺即回退舊行為不斷管線"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 失敗回退契約：LLM 失敗回預設值，unresolved 段走預設語域不中斷"}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "reviewer 逐句核表邊界：人稱/稱呼/句尾改寫 vs QA 告警不阻斷"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary 零污染驗收：audit 無代名詞/敬語新增主條"}

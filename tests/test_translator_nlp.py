@@ -104,9 +104,11 @@ class TestTranslatorNlpAnnotations(unittest.TestCase):
             tgt="zh",
             lang_guidance=prompts.langprofile.translate_guidance("ja"),
         )
-        # 前缀缓存：两条标注规则恒在 system（无标注则忽略），故无标注时 system 也含两规则。
+        # 前缀缓存：NLP/内联标注/角色語用鎖三條規則恆在 system（無資料則忽略），
+        # 故無標注時 system 也含三規則。
         expected_system += "\n" + prompts.NLP_ANNOTATION_RULE
         expected_system += "\n" + prompts.INLINE_ANNOTATION_RULE
+        expected_system += "\n" + prompts.PRAGMATICS_RULE
         self.assertEqual(captured["system"], expected_system)
 
     def test_pos_overlay_correction_in_prompt(self):
@@ -217,6 +219,210 @@ class TestTranslatorInlineNer(unittest.TestCase):
         )
         self.assertEqual(out[0], "羽根田先生走了進來。")
         self.assertNotIn("<X-NER", out[0])
+
+
+class TestRenderSpeechLock(unittest.TestCase):
+    """render_pragmatics_lock 直接單元：純函數、零 LLM（確定性斷言）。"""
+
+    _CHARACTERS = [
+        {
+            "source": "与野",
+            "target": "与野",
+            "pragmatics": {
+                "tenor": "平輩、親近",
+                "deixis": "用「我/你」，直呼名字",
+                "register": "口語、短句、自然男性青年語感",
+                "target_voice": "台灣繁中自然口語；不用「您/請」",
+            },
+        },
+        {
+            "source": "柊木",
+            "target": "柊木",
+            "pragmatics": {
+                "tenor": "平輩、親近",
+                "deixis": "用「我/你」",
+                "register": "口語、短句",
+                "target_voice": "自然口語；不用「您/請」",
+            },
+        },
+        {
+            "source": "OL",
+            "target": "OL",
+            "pragmatics": {
+                "register": "丁寧、書面",
+                "target_voice": "用「您/請」",
+            },
+        },
+    ]
+    _SPEAKERS = ["与野", "柊木", "OL"]
+    _STATUSES = ["auto", "auto", "unresolved"]
+
+    def test_three_pair_contrast(self):
+        out = prompts.render_pragmatics_lock(self._CHARACTERS, self._SPEAKERS, self._STATUSES)
+        self.assertIn("【角色語用鎖】", out)
+        self.assertIn("与野", out)
+        self.assertIn("柊木", out)
+        self.assertIn("OL", out)
+        self.assertIn("段2: OL（unresolved）", out)
+
+    def test_empty_when_no_pragmatics(self):
+        self.assertEqual(prompts.render_pragmatics_lock(None, None, None), "")
+        self.assertEqual(prompts.render_pragmatics_lock([], [], []), "")
+        self.assertEqual(prompts.render_pragmatics_lock([{"source": "X"}], None, None), "")
+
+    def test_unknown_placeholders_not_rendered(self):
+        """未知占位（不明…/未知…）不注入語用鎖（unknown = absence，非規約文本）。"""
+        chars = [
+            {
+                "source": "女性",
+                "target": "女性",
+                "pragmatics": {
+                    "tenor": "威壓、距離感強",
+                    "target_voice": "不明（本章截斷於「臆面」）",
+                    "deixis": "不明（本章截斷）",
+                    "act": "未知：…",
+                    "stance": "",
+                },
+            },
+        ]
+        out = prompts.render_pragmatics_lock(chars, None, None)
+        self.assertIn("tenor: 威壓、距離感強", out)
+        self.assertNotIn("不明", out)
+        self.assertNotIn("未知", out)
+
+    def test_all_unknown_pragmatics_char_excluded(self):
+        """全欄未知占位/空白的角色整體不進語用檔案（無可用語用資料）。"""
+        chars = [
+            {
+                "source": "路人",
+                "target": "路人",
+                "pragmatics": {
+                    "tenor": "不明（本章截斷）",
+                    "deixis": "",
+                    "stance": "未知：…",
+                    "act": "",
+                    "modality": "",
+                    "register": "",
+                    "target_voice": "",
+                },
+            },
+        ]
+        self.assertEqual(prompts.render_pragmatics_lock(chars, None, None), "")
+
+    def test_speakers_only(self):
+        out = prompts.render_pragmatics_lock(None, ["与野", "柊木"], ["auto", "mixed"])
+        self.assertIn("逐段說話人", out)
+        self.assertIn("段0: 与野", out)
+        self.assertIn("段1: 柊木（mixed）", out)
+
+
+class TestPolishModePragmaticsLockTemplate(unittest.TestCase):
+    """polisher polish/expand/drill 三模式模板含 pragmatics_lock 佔位（確定性 render 斷言）。"""
+
+    def test_polish_expand_drill_carry_pragmatics_lock(self):
+        for name in ("polisher_user", "polisher_expand_user", "polisher_drill_user"):
+            user = prompts.render(
+                name,
+                src="ja",
+                tgt="zh",
+                glossary="",
+                style="",
+                n=1,
+                numbered_target="[0] 甲",
+                numbered_source="",
+                corrective="",
+                pragmatics_lock="【角色語用鎖】測試",
+            )
+            self.assertIn("【角色語用鎖】測試", user)
+            self.assertNotIn("$pragmatics_lock", user)
+
+    def test_reviewer_template_carry_pragmatics_lock(self):
+        """reviewer_user 模板含 pragmatics_lock 佔位（issue 05 review 核表）。"""
+        user = prompts.render(
+            "reviewer_user",
+            src="ja",
+            tgt="zh",
+            glossary="",
+            n=1,
+            pairs="[0] 原文：甲\n    译文：乙",
+            pragmatics_lock="【角色語用鎖】測試",
+        )
+        self.assertIn("【角色語用鎖】測試", user)
+        self.assertNotIn("$pragmatics_lock", user)
+
+
+class TestTranslatorPragmaticsLock(unittest.TestCase):
+    """translator 端到端：translate_batch 把 characters.pragmatics + 逐段 speaker 渲染進 user prompt。"""
+
+    def test_translate_batch_carry_pragmatics_lock(self):
+        """translate_batch 攜 characters/speakers/statuses → user prompt 含角色語用鎖區塊。"""
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["user"] = messages[1]["content"]
+            n = _count_segments(messages[1]["content"])
+            return json.dumps({"translations": [f"译{i}" for i in range(n)]}, ensure_ascii=False)
+
+        characters = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "pragmatics": {
+                    "tenor": "平輩、親近",
+                    "target_voice": "台灣繁中自然口語；不用「您/請」",
+                },
+            },
+            {
+                "source": "柊木",
+                "target": "柊木",
+                "pragmatics": {
+                    "tenor": "平輩、親近",
+                    "target_voice": "自然口語；不用「您/請」",
+                },
+            },
+        ]
+        t = Translator(FakeClient(handler=handler), _config())
+        t.translate_batch(
+            ["与野が言った。", "柊木が笑った。"],
+            characters=characters,
+            speakers=["与野", "柊木"],
+            statuses=["auto", "auto"],
+        )
+        # 角色語用鎖區塊進 user prompt（含角色名 + target_voice 規約）
+        self.assertIn("【角色語用鎖】", captured["user"])
+        self.assertIn("与野", captured["user"])
+        self.assertIn("柊木", captured["user"])
+        self.assertIn("target_voice", captured["user"])
+
+    def test_unresolved_mixed_use_default_register(self):
+        """PRAGMATICS_RULE 規則 8：unresolved/mixed 段不套角色強規則，只用書級預設語域。"""
+        system = prompts.render("translator_system", src="ja", tgt="zh")
+        system += "\n" + prompts.PRAGMATICS_RULE
+        self.assertIn("unresolved", system)
+        self.assertIn("mixed", system)
+        self.assertIn("預設語域", system)
+
+    def test_swap_pragmatics_changes_block(self):
+        """換掉角色 target_voice → 渲染區塊可觀測差異（与野≠柊木，OL 丁寧不串味）。"""
+        chars_a = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "pragmatics": {"target_voice": "自然口語；不用「您/請」"},
+            },
+        ]
+        chars_b = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "pragmatics": {"target_voice": "書面、正式；用「您/請」"},
+            },
+        ]
+        out_a = prompts.render_pragmatics_lock(chars_a, ["与野"], ["auto"])
+        out_b = prompts.render_pragmatics_lock(chars_b, ["与野"], ["auto"])
+        self.assertNotEqual(out_a, out_b)
+        self.assertIn("自然口語", out_a)
+        self.assertIn("書面、正式", out_b)
 
 
 if __name__ == "__main__":

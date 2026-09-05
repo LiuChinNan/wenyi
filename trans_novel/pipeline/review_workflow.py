@@ -350,6 +350,7 @@ class ReviewService:
         review_round: int,
         target_overrides: Mapping[tuple[int, int], str],
         progress: ProgressFn | None = None,
+        characters: list[dict] | None = None,
     ) -> _ReviewRoundResult:
         """对同一份只读影子译文完成一轮全书审校和冲突仲裁。"""
         total = sum(len(chapter.text_segments) for chapter in loaded)
@@ -384,6 +385,7 @@ class ReviewService:
                 target_overrides=target_overrides,
                 review_round=review_round,
                 on_chunk_finished=on_chunk_finished,
+                characters=characters,
             )
             for issue in chapter_issues:
                 issue["chapter"] = chapter.index
@@ -694,16 +696,45 @@ class ReviewService:
         从 Orchestrator 迁移而来（runtime-orchestrator-unify）：一致性检查属于
         review domain，由 ReviewService 持有 agent 与 glossary store。
         返回检出的 issue 列表（异常时返回空列表）。
+
+        角色語用 QA（issue 06）：确定性 ``pragmatics_mismatch`` 計數（零 LLM），
+        只记事件 ``pragmatics_qa_finished``，不抛错、不阻断管线（exit 0）。
         """
         try:
             checker = ConsistencyChecker(self._runtime.client, self._runtime.config)
             glossary = GlossaryStore(store.glossary_path)
             qa_issues = checker.check(store, glossary)
             store.log_event("consistency_qa_finished", count=len(qa_issues))
+            store.log_event(
+                "pragmatics_qa_finished",
+                pragmatics_mismatch=self._count_pragmatics_mismatch(store),
+            )
             return qa_issues
         except Exception as error:  # noqa: BLE001
             store.log_event("consistency_qa_error", error=str(error))
             return []
+
+    @staticmethod
+    def _count_pragmatics_mismatch(store: RunStore) -> int:
+        """全书 DONE 章角色語用違規段數（確定性計數，缺資料回 0）。"""
+        from ..agents.speech_qa import count_pragmatics_mismatch
+
+        analysis = store.load_analysis() or {}
+        characters = analysis.get("characters") or []
+        total = 0
+        for c in (store.load_manifest() or {}).get("chapters", []):
+            if c.get("status") != STATUS_DONE:
+                continue
+            ch = store.load_chapter(c["index"])
+            segs = ch.text_segments
+            count, _ = count_pragmatics_mismatch(
+                [s.target or "" for s in segs],
+                [(s.meta or {}).get("speaker") for s in segs],
+                [(s.meta or {}).get("status") for s in segs],
+                characters,
+            )
+            total += count
+        return total
 
     def run_backtranslate_sample(
         self, store: RunStore, issues: list, rate: float
@@ -1041,6 +1072,7 @@ class ReviewService:
                             review_round=review_round,
                             target_overrides=target_overrides,
                             progress=progress,
+                            characters=analysis.get("characters") or None,
                         )
                         # 断点续跑：扫描完成，保存 mid-round 检查点
                         _save_checkpoint(review_round, phase="scan_done", latest=latest)
@@ -1446,6 +1478,7 @@ class ReviewService:
         target_overrides: Mapping[tuple[int, int], str] | None = None,
         review_round: int | None = None,
         on_chunk_finished: Callable[[int], None] | None = None,
+        characters: list[dict] | None = None,
     ) -> list[dict]:
         """把一章切成连续块并行审校，返回映射到章内段号的问题。
 
@@ -1594,6 +1627,9 @@ class ReviewService:
                         srcs,
                         tgts,
                         terms,
+                        characters=characters,
+                        speakers=[(s.meta or {}).get("speaker") for s in chunk],
+                        statuses=[(s.meta or {}).get("status") for s in chunk],
                         trace=trace if debug is not None else None,
                     )
                 except Exception as error:

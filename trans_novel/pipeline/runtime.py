@@ -22,6 +22,7 @@ from typing import Any
 
 from ..agents.analyzer import Analyzer
 from ..agents.annotation_aligner import AnnotationAligner
+from ..agents.dialog_attribution import DialogAttributor
 from ..agents.polisher import Polisher
 from ..agents.reviewer import BackTranslator, Reviewer
 from ..agents.synopsis import Synopsizer
@@ -135,6 +136,7 @@ class PipelineRuntime:
         self.extractor = GlossaryExtractor(self.client, config)
         self.annotation_aligner = AnnotationAligner(self.client, config)
         self.backtrans = BackTranslator(self.client, config)
+        self.dialog_attributor = DialogAttributor(self.client, config)
         self._active_run_metrics: RunMetricsRecorder | None = None
         self._run_metrics_suppressed = False
 

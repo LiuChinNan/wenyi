@@ -212,6 +212,10 @@ def review_term_verdict(
         return "noise", "source_control_char"
     if _is_structural_reject(term.source):
         return "noise", "source_structural"
+    # 代名词/敬语 stoplist（09-04-speech-dialog-attrib）：命中即 noise，
+    # 使 glossary-review --apply 经既有 retire_term 安全停用（软删，不物理删）。
+    if is_speech_marker(term.source):
+        return "noise", "speech_marker"
     # 2) target 校验
     if term.target:
         if not (0 < len(term.target) <= _MAX_TERM_LEN):
@@ -365,6 +369,34 @@ def source_matches_text(source: str, text: str) -> bool:
     if pattern := _source_pattern(key):
         return pattern.search(normalized_text) is not None
     return key in normalized_text
+
+
+# 代名词/敬语/口癖 stoplist（09-04-speech-dialog-attrib）：这些词是说话标记
+# （第一/第二人称代名词 + 敬语后缀），不該成為 glossary 主条目——只可作人名
+# alias。stoplist 经 _match_text 规范化（NFKC + casefold）后比对，与
+# source_matches_text 同一归一。
+_SPEECH_MARKER_RAW = (
+    # 第一人称代名词
+    "俺", "僕", "私", "あたし", "わたし", "アタシ",
+    # 第二人称代名词
+    "お前", "きみ", "君", "おまえ",
+    # 第二人称代名词变体（state 实证：あんた/テメェ 曾以 ok 入库污染 SSOT）
+    "あんた", "テメェ", "てめえ",
+    # 指示代名词（state 实证：ヤツ 以 ok 入库）
+    "ヤツ", "やつ",
+    # 敬语后缀
+    "さん", "くん", "ちゃん", "様", "殿", "先生",
+)
+_SPEECH_MARKER_STOPLIST: frozenset = frozenset(_match_text(s) for s in _SPEECH_MARKER_RAW)
+
+
+def is_speech_marker(source: str) -> bool:
+    """判断 source 是否命中代名词/敬语 stoplist（命中即不该作 glossary 主条目）。
+
+    与 ``source_matches_text`` 同一 ``_match_text`` 归一（NFKC + casefold），
+    使「アタシ」/「アタシ」大小写/全半角变体都能命中。
+    """
+    return _match_text(source).strip() in _SPEECH_MARKER_STOPLIST
 
 
 _PAREN_SPLIT = re.compile(r"^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$")
@@ -663,6 +695,12 @@ class GlossaryStore:
         # 1) writer 合法性
         if writer not in ("extractor", "refiner", "manual"):
             raise ValueError(f"invalid_writer:{writer}")
+
+        # 代名词/敬语 stoplist（09-04-speech-dialog-attrib）：auto writer
+        # （extractor/refiner）的 source 命中 stoplist → 拒收，不進 SSOT 主条目；
+        # 人工 manual 覆写路径不拦截（人工显式意图，保留）。
+        if writer in ("extractor", "refiner") and is_speech_marker(term.source):
+            raise ValueError("speech_marker")
 
         # 2) identity binding：extractor/refiner 必须显式声明 expected_source 且与 term.source 一致
         if writer in ("extractor", "refiner"):

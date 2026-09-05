@@ -49,6 +49,7 @@ _EXPECTED_COLS = [
     "alias_to",
     "keep",
     "idx",
+    "grep_count",
 ]
 
 
