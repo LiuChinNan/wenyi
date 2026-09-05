@@ -372,6 +372,35 @@ if reason:
     return "rejected"  # 或 raise / skip；原值不動，人工可用 glossary-refine 補救
 ```
 
+#### 1.8.4.8 語氣/代名詞 stoplist：speech markers 不進 glossary SSOT（2026-09-05）
+
+> 事故：`あたし/アタシ/俺/お前/きみ/わたし` 以及實測追加的 `あんた/テメェ/ヤツ`
+> 被自動抽取成 glossary 主條，target 多為「我/你」。這會把角色語氣污染為全書術語。
+> 語氣歸 `analysis.characters[].pragmatics`；glossary 只存需裁決的 lexical mapping。
+
+- **入口**：`is_speech_marker(source)` 是唯一 predicate；`review_term_verdict`、`validate_term_claim` 的 auto writer gate、`GlossaryExtractor.extract`、`Analyzer.seed_glossary` 共用。
+- **作用域**：只攔自動 writer（extractor/refiner/analyzer seed）。manual 路徑不攔，主上可顯式保留例外。
+- **資料形狀**：stoplist 包含常見日語第一/第二/第三人稱與語氣 marker 變體；新增變體需先有 state 實例或測試 fixture，不靠空想擴表。
+- **清庫**：存量污染用 `GlossaryStore.retire_term()` 或 glossary-audit 生成的冪等 repair 腳本軟刪，禁止手寫裸 SQL UPDATE。
+
+| 條件 | 行為 |
+|---|---|
+| auto writer 產出 speech marker source | 拒收/跳過；不進 `ok` SSOT |
+| glossary-review 遇 speech marker | verdict=`noise`, reason=`speech_marker` |
+| 存量 auto speech marker | `status='retired'`，保留 provenance/note 歷史 |
+| manual writer 明確寫入 | 不被 stoplist 阻擋；仍過 target pair 規則 |
+
+**Tests Required**：`test_is_speech_marker_predicate`、extractor 拒收 speech marker、analyzer seed 不寫 speech marker、review verdict=`noise/speech_marker`。
+
+#### Wrong
+```python
+GlossaryTerm(source="俺", target="我", provenance="auto")  # 角色聲音污染 glossary SSOT
+```
+#### Correct
+```python
+is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 pragmatics
+```
+
 ---
 
 ## 1.9 `set_term_field` 契約（Q6，2026-08-15 主上裁示 + 2026-08-16 快捷 flag 定案）

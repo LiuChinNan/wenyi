@@ -30,7 +30,8 @@
 
 `Template.safe_substitute` 是**单遍**替换。任何被注入为占位**值**的常量，
 若其内部仍含 `$src_label` / `$tgt_label` / 任意 `$placeholder`，
-这些内层占位**不会被解析**，会以字面量残留进渲染结果。
+这些内层占位**不会被解析**，会以字面量残留进渲染结果。`render()` 後再拼接到
+system/user prompt 的常量同理：已经错过 `safe_substitute`，常量內禁止任何 `$...` 占位。
 
 #### Wrong
 ```python
@@ -46,6 +47,8 @@ kwargs.setdefault("ja_pragmatic", JA_PRAGMATIC)
 JA_PRAGMATIC = "日语专属语用机制（仅当源语言为日文时适用）：..."   # prompts.py:56-71
 # 若常量必须随语言变化：注入前用 langprofile.label(src) 预先解析成具体字符串，
 # 或把 $src_label/$tgt_label 留在模板正文（由外层 setdefault 解析），不在常量内用占位。
+# 若常量在 render() 之後追加（如 system += RULE），只能使用「源語/目標語」等通用措辭，
+# 不能含 $tgt_label，否則會原樣洩漏進 prompt。
 ```
 
 **验证**：`render(name, src="ja")` 结果不得含裸 `$src_label`/`$tgt_label`/`$placeholder`；
@@ -184,7 +187,102 @@ kwargs.setdefault("target_rules", _target_rules_text())
 
 ---
 
-## 7. 关联
+## 7. 角色 pragmatics 語用檔契約（2026-09-05）
+
+### 1. Scope / Trigger
+
+- Trigger：改動角色語氣、dialog speaker attribution、translator/polisher/reviewer 的角色語氣注入、或 analyzer characters schema。
+- 目的：角色語氣不是日語 `jishou/keigo/habits` 抄錄；state 應保存「語用分類 + 目標語生成規約」，供後續 batch 重生成一致語氣。
+
+### 2. Signatures
+
+```json
+"pragmatics": {
+  "tenor": "權力/親疏/距離：平輩、親近、可直接說話",
+  "deixis": "人稱與稱呼：中文用「我/你」，直呼名字，不升格為您/先生",
+  "stance": "立場姿態：害羞但願意、吐槽式接受、非支配",
+  "act": "言語行為：直接回應、低緩和、少客套",
+  "modality": "情態：確定性中等，欲望高，義務低",
+  "register": "語域：口語、短句、自然男性青年語感",
+  "target_voice": "目標語生成規約：台灣繁中用自然口語；不用老子/本大爺/您；避免密集語尾詞模仿日文"
+}
+```
+
+- 欄位固定為 7 個 flat string key：`tenor/deixis/stance/act/modality/register/target_voice`。
+- `render_pragmatics_lock(characters, speakers=None, statuses=None)` 為 translator/polisher/reviewer 共用注入入口；模板 placeholder 為 `$pragmatics_lock`，`render()` 預設空串。
+- QA counter/event 使用 `pragmatics_mismatch` / `pragmatics_qa_finished`。
+- CLI `speech fix` 名稱保留；它修 speaker attribution (`Segment.meta.speaker`)，不是修 `pragmatics` schema。
+
+### 3. Contracts
+
+- `tenor`：SFL 人際語域（權力、親疏、距離、情感取向）合併欄。
+- `deixis`：人稱、稱呼、社會指示；必須轉成目標語可用的稱呼策略。
+- `stance`：角色立場姿態（害羞、挑釁、順從、吐槽、支配等）。
+- `act`：言語行為與 politeness strategy（命令/請求/拒絕/調情、直接度、緩和度）。
+- `modality`：確定性、義務、欲望、可能性等情態。
+- `register`：正式度、口語度、節奏、粗細。
+- `target_voice`：唯一目標語生成規約 SSOT；必須用 `$tgt_label` 寫，可含具體偏好/禁用詞；不得只重述 `$src_label` markers。
+- 禁止第二 SSOT：不得另建 `keigo -> 中文規則` 或任一 source-language enum → target rule 映射表。
+- 禁止 source-echo 主欄：`jishou/keigo/habits` 不得作 characters schema key；`俺/アタシ/ぞ/ぜ` 只能作欄內證據引用。
+- 舊 `speech` 欄視為 legacy 草稿；新程式不讀、不轉、不 fallback。缺 `pragmatics` 即走無角色語用鎖路徑。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `pragmatics` 非 dict | 視為缺失，不注入語用鎖 |
+| 子鍵不在 7 欄 | 准入閘丟棄該子鍵 |
+| 缺任一 7 欄 | 補空字串，保持 shape 穩定 |
+| 子值非字串 | 轉字串或空串；不因長度丟棄 |
+| 子值含控制字元 | 丟棄/清空該值，防不可見注入 |
+| 子值為空白、`不明...`、`未知...` | 視為 absence；render 時不注入角色語用鎖 |
+| 角色 7 欄全為 absence | `render_pragmatics_lock` 排除該角色，避免把未知占位當規約 |
+| LLM 回 `jishou/keigo/habits` | 子鍵白名單丟棄，不落盤 |
+| 舊 state 只有 `speech` | 不讀；視為沒有角色語用檔 |
+
+> LLM 輸出保護：`pragmatics` 是描述性欄位，**不得**因長度上限丟棄；只守 source 命中、控制字符、schema 白名單。
+
+### 5. Good / Base / Bad Cases
+
+- Good：`tenor="平輩親近"` + `deixis="中文用我/你"` + `target_voice="不用您/老子；短句自然口語"` → translator 可跨章重生成同一角色語氣。
+- Base：角色無 `pragmatics` 或 segment `status=mixed/unresolved` → 不套角色強規則，只用書級語域。
+- Bad：`speech={"jishou":"俺","keigo":"tame","habits":["ぜ"]}` → 日語本位 source echo；translator 還要猜中文，且不可審計。
+
+### 6. Tests Required
+
+- Analyzer 准入：`normalize_chapter_evidence` 對 `pragmatics` 只保留 7 欄、缺欄補空、`jishou/keigo/habits` 丟棄。
+- Vote merge：`vote_merge_character` 對 `pragmatics` 走同一 7 欄收口，不把舊 speech 子鍵帶進 `analysis.json`。
+- Prompt render：`render_pragmatics_lock` 輸出「角色語用鎖」，且無 `$speech_lock` / `render_speech_lock` 殘留。
+- Prompt render：`render_pragmatics_lock` 輸出「角色語用鎖」，過濾空白/`不明`/`未知` 占位；全空角色不輸出；且無 `$speech_lock` / `render_speech_lock` 殘留。
+- Translation/polish/review：kwargs 使用 `pragmatics_lock`；無鎖時 byte-compatible 空串路徑。
+- Dialog attribution：`speaker` 非空字串且 conf 達標才 `auto`；`null`/空/非字串即 `unresolved`；`confirmed`/`mixed` 不被 AI 覆蓋。
+- QA：`count_pragmatics_mismatch` 僅告警計數，不阻斷。
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```json
+"speech": {"jishou":"俺", "keigo":"tame", "habits":["ぜ", "かなあ"]}
+```
+
+#### Correct
+
+```json
+"pragmatics": {
+  "tenor": "平輩、近距離、可直接說話",
+  "deixis": "目標語用我/你，不升格敬稱",
+  "stance": "直率但不支配",
+  "act": "低緩和、直接回應",
+  "modality": "欲望高，義務低",
+  "register": "口語短句",
+  "target_voice": "台灣繁中自然口語；不用老子/本大爺/您；避免用密集語尾詞硬模仿日文"
+}
+```
+
+---
+
+## 8. 关联
 
 - 语言标签/指南来源：`trans_novel/agents/langprofile.py`（`label` / `translate_guidance` / `term_guidance`）。
 - 输出截断/JSON 修复：`error-handling.md`；
@@ -192,7 +290,7 @@ kwargs.setdefault("target_rules", _target_rules_text())
 
 ---
 
-## 8. 禁止：JSON 示例花括号内注入占位/政策文本（2026-09-01 事故）
+## 9. 禁止：JSON 示例花括号内注入占位/政策文本（2026-09-01 事故）
 
 > **事故**：merge V0.5 后 `_ANALYZER_ENTITY_FIELDS` 尾部为 `"}]\n$target_rules"`，
 > `$target_rules`（多行语言对规则文本）被注进「仅输出 JSON」示例的**花括号内部**
@@ -230,7 +328,7 @@ kwargs.setdefault("target_rules", _target_rules_text())
 
 ---
 
-## 9. 事故教訓：雙根因退化（vLLM xgrammar 旗標 + 短值 schema）與排查紀律（2026-09-01）
+## 10. 事故教訓：雙根因退化（vLLM xgrammar 旗標 + 短值 schema）與排查紀律（2026-09-01）
 
 > **事故**：書級/逐章 Analyzer 大面積吐退化 JSON——`{"": ""}`（content_len=8、
 > reasoning 14k-29k、finish=stop）、空鍵有值（`{"": {"": [{"": "柊木", …真實值…}]}}`）、
