@@ -6,6 +6,7 @@ import logging
 import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from .json_parser import parse_json_loose
@@ -26,6 +27,7 @@ class LLMClient(ABC):
         self._event_sink_lock = threading.Lock()
         self._io_sink: Callable[..., None] | None = None
         self._io_sink_lock = threading.Lock()
+        self._io_pair_lock = threading.Lock()
 
     def set_event_sink(self, sink: EventSink | None) -> None:
         """绑定运行事件出口；Orchestrator 用它把重试实时写入书籍日志。"""
@@ -44,20 +46,9 @@ class LLMClient(ABC):
                 _LOGGER.exception("Failed to write LLM event: %s", event)
 
     def set_io_sink(self, sink: Callable[..., None] | None) -> None:
-        """绑定全量 LLM I/O 审计日志出口（llm_prompts.jsonl / llm_responses.jsonl）。"""
+        """绑定全量 LLM I/O 审计日志出口（llm_request_logs.jsonl 单文件双行成对）。"""
         with self._io_sink_lock:
             self._io_sink = sink
-
-    def _emit_io(self, direction: str, **data: Any) -> None:
-        """线程安全地写入 I/O 审计日志；sink 未绑定时直接丢弃，sink 抛错吞掉。"""
-        with self._io_sink_lock:
-            sink = self._io_sink
-            if sink is None:
-                return
-            try:
-                sink(direction, data)
-            except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
-                _LOGGER.exception("Failed to write LLM I/O log: %s", direction)
 
     def usage_summary(self) -> dict[str, Any]:
         """返回累计 token 用量快照（totals + by_tier + cache_hit_rate）。"""
@@ -95,24 +86,56 @@ class LLMClient(ABC):
         schema: dict[str, Any] | None = None,
     ) -> str:
         """记录 I/O 后委派 provider 实现（log_llm_io 开时全量落盘）。"""
-        self._emit_io(
-            "request",
-            messages=messages,
-            tier=tier,
-            stage=stage,
-            json_mode=json_mode,
-            max_tokens=max_tokens,
-        )
-        text = self._complete(
-            messages,
-            tier=tier,
-            json_mode=json_mode,
-            max_tokens=max_tokens,
-            stage=stage,
-            schema=schema,
-        )
-        self._emit_io("response", content=text, tier=tier, stage=stage)
+        request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        request_record = {
+            "ts": request_ts,
+            "tier": tier,
+            "stage": stage,
+            "json_mode": json_mode,
+            "max_tokens": max_tokens,
+            "messages": messages,
+        }
+        try:
+            text = self._complete(
+                messages,
+                tier=tier,
+                json_mode=json_mode,
+                max_tokens=max_tokens,
+                stage=stage,
+                schema=schema,
+            )
+        except Exception as exc:
+            error_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+            error_record = {
+                "ts": error_ts,
+                "tier": tier,
+                "stage": stage,
+                "content": "",
+                "error": str(exc),
+            }
+            self._emit_pair(request_record, error_record)
+            raise
+        response_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        response_record = {
+            "ts": response_ts,
+            "tier": tier,
+            "stage": stage,
+            "content": text,
+        }
+        self._emit_pair(request_record, response_record)
         return text
+
+    def _emit_pair(self, request_record: dict, response_record: dict) -> None:
+        """线程安全地成对写入 I/O 审计日志；sink 未绑定时直接丢弃，sink 抛错吞掉。"""
+        with self._io_pair_lock:
+            sink = self._io_sink
+            if sink is None:
+                return
+            try:
+                sink("request", request_record)
+                sink("response", response_record)
+            except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
+                _LOGGER.exception("Failed to write LLM I/O log pair")
 
     def complete_json(
         self,

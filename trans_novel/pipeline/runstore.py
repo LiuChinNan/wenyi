@@ -56,6 +56,7 @@ class RunStore:
         self.run_dir = run_dir
         self.chapters_dir = os.path.join(run_dir, "chapters")
         self._batch_glossary_event_cache: dict[int, set[str]] | None = None
+        self._llm_io_lock = Lock()
         if create:
             self.ensure_dirs()
 
@@ -168,14 +169,9 @@ class RunStore:
         return os.path.join(self.run_dir, "events.jsonl")
 
     @property
-    def llm_prompts_path(self) -> str:
-        """返回全量 LLM 输入审计日志路径。"""
-        return os.path.join(self.run_dir, "llm_prompts.jsonl")
-
-    @property
-    def llm_responses_path(self) -> str:
-        """返回全量 LLM 输出审计日志路径。"""
-        return os.path.join(self.run_dir, "llm_responses.jsonl")
+    def llm_request_logs_path(self) -> str:
+        """返回全量 LLM I/O 审计日志路径（单文件，request/response 成对相邻）。"""
+        return os.path.join(self.run_dir, "llm_request_logs.jsonl")
 
     def chapter_path(self, ci: int) -> str:
         """返回指定章节索引对应的状态文件路径。"""
@@ -554,22 +550,20 @@ class RunStore:
                 )
 
     def log_llm_io(self, direction: str, record: dict) -> None:
-        """写入全量 LLM I/O 审计日志（llm_prompts.jsonl / llm_responses.jsonl）。
+        """写入全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件）。
 
-        direction="request" 写 prompts 文件，"response" 写 responses 文件。
+        direction="request" 和 "response" 都写同一文件，成对相邻。
         镜像 log_event 的追加模式；写失败不中断主流程。
         """
         self.ensure_dirs()
         row = {"ts": datetime.now().astimezone().isoformat(timespec="seconds"), **record}
-        if direction == "request":
-            path = self.llm_prompts_path
-        else:
-            path = self.llm_responses_path
-        try:
-            with open(path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-        except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
-            pass
+        path = self.llm_request_logs_path
+        with self._llm_io_lock:
+            try:
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
+                pass
 
     def _iter_review_results_newest(self) -> Iterator[tuple[str, dict[str, Any]]]:
         """按目录时间倒序迭代所有可解析的 Review 结果。

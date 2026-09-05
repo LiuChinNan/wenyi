@@ -152,7 +152,7 @@ class TestSrtTranslate(unittest.TestCase):
             self.assertIn("字幕翻译完成", result.output)
 
     def test_llm_io_log_flag_on(self):
-        """flag 开：SRT 翻译后 llm_prompts.jsonl 与 llm_responses.jsonl 各 >=1 行。"""
+        """flag 开：SRT 翻译后 llm_request_logs.jsonl 存在，旧双文件不存在。"""
 
         def handler(messages, tier, json_mode):
             if json_mode:
@@ -175,29 +175,26 @@ class TestSrtTranslate(unittest.TestCase):
             result = translate_srt(path, config, client=FakeClient(handler=handler))
             run_dir = result["run_dir"]
 
-            prompts_path = os.path.join(run_dir, "llm_prompts.jsonl")
-            responses_path = os.path.join(run_dir, "llm_responses.jsonl")
-            self.assertTrue(os.path.isfile(prompts_path), "llm_prompts.jsonl 应存在")
-            self.assertTrue(os.path.isfile(responses_path), "llm_responses.jsonl 应存在")
+            logs_path = os.path.join(run_dir, "llm_request_logs.jsonl")
+            self.assertTrue(os.path.isfile(logs_path), "llm_request_logs.jsonl 应存在")
+            # 旧双文件不存在
+            self.assertFalse(os.path.isfile(os.path.join(run_dir, "llm_prompts.jsonl")))
+            self.assertFalse(os.path.isfile(os.path.join(run_dir, "llm_responses.jsonl")))
 
-            with open(prompts_path, encoding="utf-8") as handle:
-                prompt_lines = [json.loads(line) for line in handle if line.strip()]
-            self.assertGreaterEqual(len(prompt_lines), 1)
-            # 验证 request 行含完整 messages
-            req = prompt_lines[0]
-            self.assertIn("messages", req)
-            self.assertIn("tier", req)
-            self.assertIn("stage", req)
-
-            with open(responses_path, encoding="utf-8") as handle:
-                resp_lines = [json.loads(line) for line in handle if line.strip()]
-            self.assertGreaterEqual(len(resp_lines), 1)
-            # 验证 response 行含完整 content
-            resp = resp_lines[0]
-            self.assertIn("content", resp)
+            with open(logs_path, encoding="utf-8") as handle:
+                lines = [json.loads(line) for line in handle if line.strip()]
+            # 行数为偶数，逐对相邻
+            self.assertGreaterEqual(len(lines), 2)
+            self.assertEqual(len(lines) % 2, 0, "行数应为偶数（request+response 成对）")
+            for i in range(0, len(lines), 2):
+                req = lines[i]
+                resp = lines[i + 1]
+                self.assertIn("messages", req, f"行 {i} 应为 request")
+                self.assertIn("content", resp, f"行 {i+1} 应为 response")
+                self.assertEqual(req.get("stage"), resp.get("stage"))
 
     def test_llm_io_log_flag_off(self):
-        """flag 关（默认）：SRT 翻译后两文件不存在。"""
+        """flag 关（默认）：SRT 翻译后 llm_request_logs.jsonl 不存在。"""
 
         def handler(messages, tier, json_mode):
             if json_mode:
@@ -220,10 +217,8 @@ class TestSrtTranslate(unittest.TestCase):
             result = translate_srt(path, config, client=FakeClient(handler=handler))
             run_dir = result["run_dir"]
 
-            prompts_path = os.path.join(run_dir, "llm_prompts.jsonl")
-            responses_path = os.path.join(run_dir, "llm_responses.jsonl")
-            self.assertFalse(os.path.isfile(prompts_path), "flag 关时 llm_prompts.jsonl 不应存在")
-            self.assertFalse(os.path.isfile(responses_path), "flag 关时 llm_responses.jsonl 不应存在")
+            logs_path = os.path.join(run_dir, "llm_request_logs.jsonl")
+            self.assertFalse(os.path.isfile(logs_path), "flag 关时 llm_request_logs.jsonl 不应存在")
 
 
 if __name__ == "__main__":

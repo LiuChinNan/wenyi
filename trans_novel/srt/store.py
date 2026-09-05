@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
@@ -31,6 +32,7 @@ class SrtRunStore:
         self.run_dir = run_dir
         self.batches_dir = os.path.join(run_dir, "batches")
         os.makedirs(self.batches_dir, exist_ok=True)
+        self._llm_io_lock = threading.Lock()
 
     @classmethod
     def for_source(cls, state_dir: str, source_path: str) -> "SrtRunStore":
@@ -56,14 +58,9 @@ class SrtRunStore:
         return os.path.join(self.run_dir, "events.jsonl")
 
     @property
-    def llm_prompts_path(self) -> str:
-        """返回全量 LLM 输入审计日志路径。"""
-        return os.path.join(self.run_dir, "llm_prompts.jsonl")
-
-    @property
-    def llm_responses_path(self) -> str:
-        """返回全量 LLM 输出审计日志路径。"""
-        return os.path.join(self.run_dir, "llm_responses.jsonl")
+    def llm_request_logs_path(self) -> str:
+        """返回全量 LLM I/O 审计日志路径（单文件，request/response 成对相邻）。"""
+        return os.path.join(self.run_dir, "llm_request_logs.jsonl")
 
     @contextmanager
     def _file_lock(self, filename: str) -> Iterator[None]:
@@ -288,22 +285,20 @@ class SrtRunStore:
                 handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
 
     def log_llm_io(self, direction: str, record: dict) -> None:
-        """写入全量 LLM I/O 审计日志（llm_prompts.jsonl / llm_responses.jsonl）。
+        """写入全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件）。
 
-        direction="request" 写 prompts 文件，"response" 写 responses 文件。
+        direction="request" 和 "response" 都写同一文件，成对相邻。
         镜像主 RunStore.log_llm_io 的追加模式；写失败不中断主流程。
         """
         os.makedirs(self.run_dir, exist_ok=True)
         row = {"ts": datetime.now().astimezone().isoformat(timespec="seconds"), **record}
-        if direction == "request":
-            path = self.llm_prompts_path
-        else:
-            path = self.llm_responses_path
-        try:
-            with open(path, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
-        except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
-            pass
+        path = self.llm_request_logs_path
+        with self._llm_io_lock:
+            try:
+                with open(path, "a", encoding="utf-8") as handle:
+                    handle.write(json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n")
+            except Exception:  # noqa: BLE001 - 可观察性故障不能改变模型调用语义
+                pass
 
     @staticmethod
     def _read_json(path: str) -> dict[str, Any]:

@@ -155,7 +155,7 @@ class LLMConfig(BaseModel):
     # events.jsonl 中 llm_response 是否记录完整 content/reasoning。
     # 预设 False（仅中繼資料 content_len/reasoning_len）；True = debug 用。
     log_raw_llm_io: bool = False
-    # 全量 LLM 输入/输出审计日志（llm_prompts.jsonl / llm_responses.jsonl），预设关。
+    # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关。
     # 与 log_raw_llm_io（events.jsonl 详细度）语义分离：本开关控制独立文件。
     log_llm_io: bool = False
     # 可选 chat_template 文件路径；加载后缓存为 chat_template_content 透传 extra_body。
