@@ -727,9 +727,15 @@ class Analyzer(Agent):
 
         返回结果经 ``normalize_chapter_evidence`` 准入闸清洗（纯函数）：捏造
         source / 控制字符 / 超长 / 非 schema 字段一律丢弃，绝不写入无效数据。
+
+        統掃契約：LLM 單次呼叫同時產出 ``digest``（章節梗概，≤200 字）與
+        逐章證據（characters/terms/風格鍵）。回傳 dict 含 ``digest`` 與 ``scope``
+        兩個 sibling 鍵；``digest`` 在 ``normalize_chapter_evidence`` 准入閘**之前**
+        取出（守 llm-output-preservation：digest 是描述性欄位，不因長度丟棄，
+        僅做 ≤200 字截斷語義）。
         """
         if not source_text.strip():
-            return {}
+            return {"digest": "", "scope": {}}
         system = prompts.render("analyzer_chapter_system", src=self.src, tgt=self.tgt)
         # 前缀缓存：内联标注规则恒在 system（规则内含「无标注则忽略」语义），
         # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
@@ -765,8 +771,12 @@ class Analyzer(Agent):
             data = self._ask_json(system, user_half, tier="cheap", default={})
         except Exception as error:
             self._log_fallback(error, "cheap")
-            return {}
-        return normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+            return {"digest": "", "scope": {}}
+        # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
+        _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
+        digest = str(_raw_digest or "")[:200]
+        scope = normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+        return {"digest": digest, "scope": scope}
 
     def analyze_chapter_once(
         self,
@@ -779,6 +789,7 @@ class Analyzer(Agent):
         """單次逐章分析（指定 window + profile），不做內建重投。
 
         返回 **outcome** dict：
+        - ``digest``：統掃章節梗概（≤200 字，先取再進准入閘；失敗/空源文為 ""）
         - ``scope``：經 ``normalize_chapter_evidence`` 清洗後的證據 dict
         - ``failure_kind``：None（成功）或失敗原因字串
           （network/timeout/json_parse/empty_content/all_claims_rejected）
@@ -792,6 +803,7 @@ class Analyzer(Agent):
         """
         if not source_text.strip():
             return {
+                "digest": "",
                 "scope": {},
                 "failure_kind": None,
                 "physical_request_count": 0,
@@ -819,6 +831,7 @@ class Analyzer(Agent):
             )
         except EmptyContentError:
             return {
+                "digest": "",
                 "scope": {},
                 "failure_kind": "empty_content",
                 "physical_request_count": 1,
@@ -835,12 +848,16 @@ class Analyzer(Agent):
             elif "json" in err_str or "parse" in err_str:
                 kind = "json_parse"
             return {
+                "digest": "",
                 "scope": {},
                 "failure_kind": kind,
                 "physical_request_count": 1,
                 "submitted_claim_count": 0,
                 "accepted_claim_count": 0,
             }
+        # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
+        _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
+        digest = str(_raw_digest or "")[:200]
         scope = normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
         # P0-4：記錄 submitted/accepted claim 計數，區分「全空」與「全部被准入閘拒收」
         submitted = 0
@@ -855,6 +872,7 @@ class Analyzer(Agent):
             # 全部 claims 被准入閘拒收（source 未命中章源文）→ failed
             failure_kind = "all_claims_rejected"
         return {
+            "digest": digest,
             "scope": scope,
             "failure_kind": failure_kind,
             "physical_request_count": 1,

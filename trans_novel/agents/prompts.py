@@ -578,6 +578,17 @@ _ANALYZER_FILL_RULE = (
     + _ANALYZER_BILINGUAL_POLICY
 )
 
+# 統掃 digest 欄位（與 _ANALYZER_BILINGUAL_POLICY 同模式：串接進模板本體，
+# $src_label/$tgt_label 經 render() 解析；禁止 render 後追加含 $ 佔位的常量）。
+# 不加第二個 JSON 範例（守衛 test_analyzer_json_examples_are_valid_json，prompts-conventions §9）。
+_UNIFIED_DIGEST_FIELD = (
+    "\n【額外產出：章節梗概 digest】\n"
+    "輸出 JSON 頂層首欄新增 \"digest\"：$tgt_label 梗概，不超過 200 字，"
+    "交代本章關鍵情節推進、登場人物及其處境、重要信息或轉折，去除細枝末節，"
+    "須具 high entropy、有鑑別度、能分辦本章與本書其他章節；"
+    "以流利 $tgt_label 散文書寫，純正文，不含解釋或標籤。"
+)
+
 # 书级 ANALYZER（strong tier）——抽样热身，产出全書风格基准 + 角色/术语草稿。
 # 用 Python 字串串接组合共享片段，使片段内的 $tgt_label 等占位成为模板串本体，
 # 于 render() 时正常替换（string.Template 只做单趟替换，不会递归替换已替换值）。
@@ -645,6 +656,7 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + '  "register": "本章语域（短值）", "dialogue_style": "本章对话风格（短值）", "rhetoric": "本章修辞倾向（短值）"\n'
     + "}\n"
     + "$target_rules"
+    + _UNIFIED_DIGEST_FIELD
 )
 
 ANALYZER_CHAPTER_USER = Template(
