@@ -129,7 +129,8 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 - 開啟（長篇家族）：口癖/敬語——代名詞（俺/僕/私/君/お前 等）+ 敬語後綴
   （さん/くん/ちゃん/君/様/殿/先生，含 人名+敬語 如 波多江くん）——
   **不得獨立成 canonical 主條目**（prompt 規則注入）、不同步為 glossary 獨立行
-  （`_sync_glossary_aliases` 過濾 `_is_speech_mark`）；僅可作人名 alias（需同章
+  （`_sync_glossary_aliases` 過濾 `is_speech_mark`——09-05-speech-marker-ssot
+  起 SSOT 在 `glossary/store.py`，understanding 只 import）；僅可作人名 alias（需同章
   共現語境證據）。
 - 關閉（小品 R-18，預設）：俺 等 1-vs-1 解消照舊。**不刪既有 alias**。
 - 語意限制：alias 歸一僅限「主條目用該自稱」的語境事實——不可反推

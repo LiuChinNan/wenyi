@@ -379,7 +379,8 @@ if reason:
 > 被自動抽取成 glossary 主條，target 多為「我/你」。這會把角色語氣污染為全書術語。
 > 語氣歸 `analysis.characters[].pragmatics`；glossary 只存需裁決的 lexical mapping。
 
-- **入口**：`is_speech_marker(source)` 是唯一 predicate；`review_term_verdict`、`validate_term_claim` 的 auto writer gate、`GlossaryExtractor.extract`、`Analyzer.seed_glossary` 共用。
+- **入口**：`is_speech_marker(source)` 是 glossary 准入 predicate；`review_term_verdict`、`validate_term_claim` 的 auto writer gate、`GlossaryExtractor.extract`、`Analyzer.seed_glossary` 共用。
+- **第二 predicate（09-05-speech-marker-ssot）**：`is_speech_mark(canon)` 為 R6 派生判定——裸詞精確命中**或**歸一後 `endswith` 任一敬語後綴（如 `田中さん`），供 `understanding._sync_glossary_aliases` 的 `drop_speech_marks` 門。兩 predicate 共用同一 SSOT 底層元組（`_SPEECH_PRONOUNS_RAW` + `_HONORIFIC_SUFFIXES_RAW`，經 `_match_text` 歸一），消除 store/understanding 雙源漂移（代名詞取並集，Q1-A）。
 - **作用域**：只攔自動 writer（extractor/refiner/analyzer seed）。manual 路徑不攔，主上可顯式保留例外。
 - **資料形狀**：stoplist 包含常見日語第一/第二/第三人稱與語氣 marker 變體；新增變體需先有 state 實例或測試 fixture，不靠空想擴表。
 - **清庫**：存量污染用 `GlossaryStore.retire_term()` 或 glossary-audit 生成的冪等 repair 腳本軟刪，禁止手寫裸 SQL UPDATE。

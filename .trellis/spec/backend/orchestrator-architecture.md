@@ -22,7 +22,7 @@ progress 轉發），不做領域邏輯。領域邏輯必須下推到對應 serv
 | `PreparationService` | `pipeline/preparation.py` | NLP 標註（`resolve_ner_dict_state`、`run_nlp_annotate`、`apply_nlp_annotate`）、詞彙證據（`load_lexical_evidence`）、`sample_text`（`source_annotated` 優先） |
 | `TranslationService` | `pipeline/translation.py` | 正文翻譯、術語抽取、`nlp_digest_map`（per-segment 戳記）、`dict_state_fn` 注入 |
 | `ReviewService` | `pipeline/review_workflow.py` | Review 狀態機、consistency QA、backtranslate sample |
-| `UnderstandingService` | `pipeline/understanding.py` | 角色分析、bible reconcile、`_is_speech_mark` SSOT |
+| `UnderstandingService` | `pipeline/understanding.py` | 角色分析、bible reconcile、R6 口癖/敬語判定（`is_speech_mark` 已合併至 `glossary/store.py` SSOT，understanding 只 import） |
 | `AnnotationService` | `pipeline/annotations.py` | 標註對齊、回寫 |
 | `AssemblyService` / `ReportService` | `pipeline/finalization.py` | 成稿匯出、報告 |
 | `PipelineRuntime` | `pipeline/runtime.py` | 跨切面（LLM client、metrics、punctuation_enabled） |
@@ -88,7 +88,7 @@ options = dict(t.get("options") or {})  # 淺拷貝，防調用方輸入被原�
 |---------|-----------|----------|
 | `_LANG_ALIASES` / `_normalize_lang` | `pipeline/language.py`（`normalize_lang`） | `orchestrator.py` 內的重複定義 |
 | `_resume_batches` | `pipeline/translation.py`（模組級 `_resume_batches`） | `orchestrator.py` 內的重複定義 |
-| `_is_speech_mark` | `pipeline/understanding.py`（`_is_speech_mark`） | `orchestrator.py` 內的重複定義 |
+| `is_speech_mark` | `glossary/store.py`（`is_speech_mark`，09-05-speech-marker-ssot 合併後 SSOT） | `orchestrator.py` 內的重複定義 + `pipeline/understanding.py` 的本地表（`_SPEECH_MARK_PRONOUNS`/`_SPEECH_MARK_SUFFIXES`）已刪除，改 import |
 | `_pack_contiguous` | `TranslationService._pack_contiguous` | `orchestrator.py` 內的 deprecated 重複 |
 
 **規則**：orchestrator 不自己實作已有 SSOT 的函數；一律 import 或呼叫
