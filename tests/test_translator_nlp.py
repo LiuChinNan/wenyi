@@ -315,6 +315,26 @@ class TestRenderSpeechLock(unittest.TestCase):
         self.assertIn("段0: 与野", out)
         self.assertIn("段1: 柊木（mixed）", out)
 
+    def test_note_once_same_speaker_single_note(self):
+        """note_once=True：同一說話人跨段 note 只注首段一次（R5）；預設 False 每段都注。"""
+        chars = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "note": "直率吐槽",
+                "pragmatics": {"target_voice": "自然口語"},
+            },
+        ]
+        out_once = prompts.render_pragmatics_lock(
+            chars, ["与野", "与野"], ["auto", "auto"], note_once=True
+        )
+        self.assertEqual(out_once.count("｜note: 直率吐槽"), 1)
+        self.assertIn("段0: 与野（auto）｜note: 直率吐槽", out_once)
+        self.assertIn("段1: 与野（auto）", out_once)
+        # 預設（reviewer/polisher 不傳參）→ 每段都注，既有行為 byte 不變。
+        out_default = prompts.render_pragmatics_lock(chars, ["与野", "与野"], ["auto", "auto"])
+        self.assertEqual(out_default.count("｜note: 直率吐槽"), 2)
+
 
 class TestPolishModePragmaticsLockTemplate(unittest.TestCase):
     """polisher polish/expand/drill 三模式模板含 pragmatics_lock 佔位（確定性 render 斷言）。"""
@@ -401,6 +421,86 @@ class TestTranslatorPragmaticsLock(unittest.TestCase):
         self.assertIn("unresolved", system)
         self.assertIn("mixed", system)
         self.assertIn("預設語域", system)
+
+    def test_batch_speaker_prefilter_rich_and_lock(self):
+        """批級去重（09-06-translator-rich-dedup）：當批說話人 rich+lock、非說話人不注、
+        mixed-only 說話人不入選、note 只在命中段 lock 行一次（確定性斷言，零 LLM）。"""
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["user"] = messages[1]["content"]
+            n = _count_segments(messages[1]["content"])
+            return json.dumps({"translations": [f"译{i}" for i in range(n)]}, ensure_ascii=False)
+
+        characters = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "gender": "male",
+                "note": "直率吐槽",
+                "pragmatics": {"target_voice": "台灣繁中自然口語；不用「您/請」"},
+            },
+            {
+                "source": "柊木",
+                "target": "柊木",
+                "gender": "female",
+                "note": "內斂",
+                "pragmatics": {"target_voice": "自然口語"},
+            },
+            {
+                "source": "OL",
+                "target": "OL",
+                "pragmatics": {"target_voice": "用「您/請」"},
+            },
+        ]
+        t = Translator(FakeClient(handler=handler), _config())
+        t.translate_batch(
+            ["与野が言った。", "OL が来た。", "静かだ。"],
+            characters=characters,
+            speakers=["与野", "OL", None],
+            statuses=["auto", "mixed", None],
+        )
+        user = captured["user"]
+        # 說話人 A（与野，auto）：rich 8 欄區塊 + lock 檔案，note 只在命中段行一次。
+        self.assertIn("【說話人角色檔（rich）】", user)
+        self.assertIn("性别: male", user)
+        self.assertIn("【角色語用鎖】", user)
+        self.assertEqual(user.count("｜note: 直率吐槽"), 1)
+        # rich 區不帶 note（R5）：note 只出現在 lock 命中段行。
+        self.assertNotIn("性格/语气: 直率吐槽", user)
+        # 索引內非當批說話人 B（柊木）：零注入（rich/lock/profiles 全無）。
+        self.assertNotIn("柊木", user)
+        # mixed-only 說話人 C（OL）：不注 rich/lock 檔案；逐段行仍列（帶狀態）。
+        self.assertNotIn("target_voice: 用「您/請」", user)
+        self.assertIn("段1: OL（mixed）", user)
+        # 無語用資料的 null 段（段2）不列行。
+        self.assertNotIn("段2:", user)
+
+    def test_note_once_translator_same_speaker_two_segments(self):
+        """translator 批內同一說話人兩段 → ｜note: 恰一次（R5 note 唯一性，真調用路徑）。"""
+        captured: dict = {}
+
+        def handler(messages, tier, json_mode):
+            captured["user"] = messages[1]["content"]
+            n = _count_segments(messages[1]["content"])
+            return json.dumps({"translations": [f"译{i}" for i in range(n)]}, ensure_ascii=False)
+
+        chars = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "note": "直率吐槽",
+                "pragmatics": {"target_voice": "自然口語"},
+            },
+        ]
+        t = Translator(FakeClient(handler=handler), _config())
+        t.translate_batch(
+            ["与野が言った。", "与野は笑った。"],
+            characters=chars,
+            speakers=["与野", "与野"],
+            statuses=["auto", "auto"],
+        )
+        self.assertEqual(captured["user"].count("｜note: 直率吐槽"), 1)
 
     def test_swap_pragmatics_changes_block(self):
         """換掉角色 target_voice → 渲染區塊可觀測差異（与野≠柊木，OL 丁寧不串味）。"""

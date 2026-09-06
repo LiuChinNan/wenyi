@@ -13,7 +13,9 @@ from ..glossary.store import GlossaryTerm
 from ..llm.json_parser import JsonParseError
 from ..nlp import refine
 from . import langprofile, prompts
+from .analyzer import render_character_rich_brief
 from .base import Agent
+from .char_index import char_keys, normalize_text
 
 
 class AlignmentError(Exception):
@@ -94,8 +96,42 @@ class Translator(Agent):
         system += "\n" + prompts.INLINE_ANNOTATION_RULE
         # 角色語用鎖規則恆在 system（規則內含「無角色語用資料則忽略」語義，前綴穩定）。
         system += "\n" + prompts.PRAGMATICS_RULE
-        # 角色語用鎖區塊：無角色語用/無說話人時渲染為空串（向後相容，與現況 byte 相同）。
-        pragmatics_lock = prompts.render_pragmatics_lock(characters, speakers, statuses)
+        # 批級角色過濾（09-06-translator-rich-dedup）：lock/rich 只注當批說話人。
+        # - 章級索引外角色已在 translation.py 擋掉；此處批內去重：非當批說話人
+        #   只留 style_brief 身份短行（章級 style 內），不進 lock/rich。
+        # - status 為 unresolved/mixed 的段不套角色強規則（PRAGMATICS_RULE 規則 8）；
+        #   說話人僅出現在該類段時，其角色不注 rich/lock（R3 口徑）。
+        # - 無當批說話人 → lock/rich 全空（與「非當批說話人身份行 only」一致）。
+        # - 匹配口徑：NFKC + casefold 正規化（與 char_index 四信號同口徑，SSOT）。
+        rich_text = ""
+        lock_text = ""
+        if characters:
+            speaker_norm_set = {normalize_text(sp) for sp in (speakers or []) if sp is not None}
+            active: list[dict] = []
+            for c in characters:
+                if not isinstance(c, dict):
+                    continue
+                keys = char_keys(c, include_target=True)
+                if not (keys & speaker_norm_set):
+                    continue
+                # status 條件：存在任一「該說話人 + 非 unresolved/mixed」段才入選。
+                for i, sp in enumerate(speakers or []):
+                    if sp is None or normalize_text(sp) not in keys:
+                        continue
+                    status = statuses[i] if statuses and i < len(statuses) else ""
+                    if status not in ("unresolved", "mixed"):
+                        active.append(c)
+                        break
+            if active:
+                # rich（8 欄去 note）：當批說話人角色檔；note 只留在 lock 命中段行。
+                rich_text = render_character_rich_brief(
+                    active, include_note=False, header="【說話人角色檔（rich）】"
+                )
+                lock_text = prompts.render_pragmatics_lock(
+                    active, speakers, statuses, note_once=True
+                )
+        # 角色語用鎖區塊：rich + lock 串接；兩者皆空 → 空串（向後相容，與現況 byte 相同）。
+        pragmatics_lock = "\n".join(x for x in (rich_text, lock_text) if x)
         user = prompts.render(
             "translator_user",
             src=self.src,

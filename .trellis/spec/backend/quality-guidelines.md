@@ -169,3 +169,23 @@ repos:
 - **在 JSON state 写入时不用原子替换**：必须用 `tmp + os.replace` (`pipeline/runstore.py:138`)，否则写中断导致 state 文件损坏
 - **引入新依赖**：检查 `pyproject.toml` 依赖列表 (`pyproject.toml:7-21`)，不得随意添加库
 - **提交前不跑 pre-commit**：`ruff-check --fix` + `ruff-format` 是强制钩子 (`.pre-commit-config.yaml`)
+
+### Common Mistake: 用本地 ruff 版本跑 format
+
+**Symptom**：本地 `ruff format` 全綠，pre-commit / CI 仍報 format 漂移（2026-09-06 實證：本地 ruff 0.16 vs pinned 0.12.7 互不相容的格式化差分）。
+
+**Cause**：ruff format 輸出隨版本變；以本地新版格式化的檔案，在 pinned 舊版下即漂移。
+
+**Fix**：格式爭議以 pre-commit pinned 版本為準（`uvx ruff@0.12.7 format` 或直接跑 pre-commit）；本地高版本 ruff 只做 `check`，不用它寫 format。
+
+**Prevention**：改動涉及格式化時，先看 `.pre-commit-config.yaml` 的 `rev` 再動手。
+
+### Common Mistake: 用本地 ruff 版本跑 format
+
+**Symptom**：本地 `ruff format` 全綠，pre-commit / CI 仍報 format 漂移（2026-09-06 實證：本地 ruff 0.16 vs pinned 0.12.7 互不相容的格式化差分）。
+
+**Cause**：ruff format 輸出隨版本變；以本地新版格式化的檔案，在 pinned 舊版下即漂移。
+
+**Fix**：格式爭議以 pre-commit pinned 版本為準（`uvx ruff@0.12.7 format` 或直接跑 pre-commit）；本地高版本 ruff 只做 `check`，不用它寫 format。
+
+**Prevention**：改動涉及格式化時，先看 `.pre-commit-config.yaml` 的 `rev` 再動手。

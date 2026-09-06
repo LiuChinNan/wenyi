@@ -17,6 +17,7 @@ import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from ..agents.char_index import chapter_character_index
 from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
 from ..glossary.store import GlossaryStore
@@ -253,6 +254,52 @@ class TranslationService:
                     done += len(batch)
         return total, done
 
+    def _chapter_char_index(
+        self,
+        ci: int,
+        store: RunStore,
+        characters: list[dict] | None,
+        text_segs: list[Segment],
+        style: str,
+    ) -> tuple[list[dict], str]:
+        """章級角色索引 + 章 style 重渲染（09-06-translator-rich-dedup）。
+
+        四信號併集過濾書級 characters（章文本 = 本章全部 ``source`` 拼接 +
+        ``annotated_or_empty()`` 拼接，X-NER 表面形在 annotated 內）：
+        空索引 → 回退書級全量 + ``chapter_char_index_empty_fallback`` 事件；
+        count ≤ 3 → 直通書級全量 + ``chapter_char_index_small_passthrough`` 事件；
+        書級 characters 非空但回退後仍空 → ``ValueError``（永不空契約 R1，
+        顯式報錯不靜默空注；書級本無 characters 的書不受影響）。
+        章 style 以 ``include_note=False`` 重渲染（角色行只留身份短行，note 去重）。
+        回傳 ``(ch_index, chapter_style)``。
+        """
+        ch_speakers = [s.meta.get("speaker") for s in text_segs]
+        ch_annotated = [s.annotated_or_empty() for s in text_segs]
+        ch_text = "\n".join(s.source for s in text_segs) + "\n" + "\n".join(ch_annotated)
+        ch_index = chapter_character_index(
+            characters or [],
+            speakers=ch_speakers,
+            annotated_texts=ch_annotated,
+            chapter_text=ch_text,
+        )
+        if not ch_index:
+            store.log_event("chapter_char_index_empty_fallback", chapter=ci)
+            ch_index = characters or []
+        elif len(ch_index) <= 3:
+            store.log_event("chapter_char_index_small_passthrough", chapter=ci, count=len(ch_index))
+            ch_index = characters or []
+        if characters and not ch_index:
+            raise ValueError(f"第 {ci} 章角色索引為空，但書級 characters 非空（回退失敗）")
+
+        if ch_index:
+            chapter_style = self._runtime.analyzer.style_brief(
+                {**(store.load_analysis() or {}), "characters": ch_index},
+                include_note=False,
+            )
+        else:
+            chapter_style = style
+        return ch_index, chapter_style
+
     def translate_chapter(
         self,
         ci: int,
@@ -283,6 +330,9 @@ class TranslationService:
             text_segs,
             annotation_context_registry,
         )
+
+        # 章級角色索引 + 章 style 重渲染（09-06-translator-rich-dedup）。
+        ch_index, chapter_style = self._chapter_char_index(ci, store, characters, text_segs, style)
 
         # T04 REDESIGN：nlp_digest 戳记感知续跑。digest_map 有效时，仅「target
         # 非空 AND 戳记匹配」的段视为可保留，否则重译（含其后 N 句窗口）。
@@ -397,11 +447,11 @@ class TranslationService:
                 b,
                 term_snapshot,
                 ctx_text,
-                style,
+                chapter_style,
                 book_synopsis,
                 chapter_digest,
                 annotation_contexts=annotation_contexts[batch_start : batch_start + len(b)],
-                characters=characters,
+                characters=ch_index,
                 speakers=batch_speakers,
                 statuses=batch_statuses,
             )

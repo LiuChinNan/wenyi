@@ -1365,8 +1365,13 @@ def render_pragmatics_lock(
     characters: Sequence[dict] | None,
     speakers: Sequence[str | None] | None = None,
     statuses: Sequence[str | None] | None = None,
+    *,
+    note_once: bool = False,
 ) -> str:
     """渲染角色語用鎖區塊（角色語用檔案 + 逐段說話人 + 說話人 note）。
+
+    ``note_once=True`` 時，同一說話人的 note 只在其首段注入一次（R5 note 唯一性）；
+    預設 False 保持 reviewer/polisher 既有行為（每段都注 note）。
 
     無角色語用資料（characters 皆無可用 pragmatics 欄值）且無說話人歸層時回傳
     空串，使 translator user prompt 與現況 byte 相同（向後相容）。
@@ -1403,6 +1408,7 @@ def render_pragmatics_lock(
                     lines.append(f"  {field}: {val}")
     if has_speakers:
         lines.append("逐段說話人（段號: 說話人/狀態）：")
+        seen_speakers: set[str] = set()
         for i, sp in enumerate(speakers):
             if sp is None:
                 continue
@@ -1411,8 +1417,16 @@ def render_pragmatics_lock(
             # 防模型把語用鎖行誤認為待譯/待審段落條目。
             seg_line = f"段{i}: {sp}" + (f"（{status}）" if status else "")
             # 注入該段說話人的 note（鑑別點短行），讓 reviewer/translator/polisher 看到角色語氣特徵。
-            note = _character_note(characters, sp)
-            if note:
-                seg_line += f"｜note: {note}"
+            # note_once=True 時同一說話人只注一次（R5 note 唯一性）。
+            if note_once:
+                if sp not in seen_speakers:
+                    seen_speakers.add(sp)
+                    note = _character_note(characters, sp)
+                    if note:
+                        seg_line += f"｜note: {note}"
+            else:
+                note = _character_note(characters, sp)
+                if note:
+                    seg_line += f"｜note: {note}"
             lines.append(seg_line)
     return "\n".join(lines)

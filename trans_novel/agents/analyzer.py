@@ -256,7 +256,10 @@ def _rich_to_text(value: Any) -> str:
     if value is None:
         return ""
     if isinstance(value, str):
-        return value.strip()
+        s = value.strip()
+        if _is_unknown_value(s):
+            return ""
+        return s
     if isinstance(value, dict):
         sub = value.get("sub_attrs")
         items: dict[Any, Any] = sub if isinstance(sub, dict) and sub else (
@@ -269,6 +272,50 @@ def _rich_to_text(value: Any) -> str:
         ]
         return "；".join(parts)
     return _text(value)
+
+
+# rich 角色欄渲染順序（8 欄；include_note=False 時跳過 note，供 note 去重契約）。
+_RICH_BRIEF_FIELDS: tuple[tuple[str, str], ...] = (
+    ("gender", "性别"),
+    ("human", "种族"),
+    ("age", "年龄"),
+    ("note", "性格/语气"),
+    ("sexual_excitation_cues", "性唤起线索"),
+    ("sexual_inhibition_cues", "性抑制线索"),
+    ("sexual_desire_and_arousal", "性欲与唤起"),
+    ("illustrate_reference", "插画参考"),
+)
+
+
+def render_character_rich_brief(
+    characters: list[dict[str, Any]] | None,
+    *,
+    include_note: bool = True,
+    header: str = "【角色圣经（rich）】",
+) -> str:
+    """把 rich 角色列表渲染成译者 side-info（純函數，零 LLM）。
+
+    - 每个角色一段，含完整 rich 欄位（「不明」/空值跳過）；
+    - ``include_note=False`` 時省略 note 欄（translator 批級說話人 rich 用，
+      note 去重契約：只在命中段 lock speaker 行保留一次 ``｜note:``）；
+    - ``header`` 可換區塊標題（translator 批級用「說話人角色檔」避免與
+      user 模板既有「角色圣经（rich）」標題重複）；空列表回空串。
+    """
+    if not characters:
+        return ""
+    lines = [header]
+    for c in characters:
+        if not isinstance(c, dict):
+            continue
+        name = c.get("target") or c.get("source") or ""
+        lines.append(f"- {name}({c.get('source', '')})")
+        for key, tag in _RICH_BRIEF_FIELDS:
+            if key == "note" and not include_note:
+                continue
+            text = _rich_to_text(c.get(key))
+            if text:
+                lines.append(f"  {tag}: {text}")
+    return "\n".join(lines)
 
 
 def _validate_rich_struct(raw: dict, base: Any) -> Any:
@@ -1212,37 +1259,25 @@ class Analyzer(Agent):
         result["style_conflicts"] = conflicts if isinstance(conflicts, list) else []
         return result
 
-    def rich_bible_brief(self, analysis: dict[str, Any]) -> str:
+    def rich_bible_brief(self, analysis: dict[str, Any], *, include_note: bool = True) -> str:
         """把 merged rich 角色圣经渲染成给译者的 side-info（age/sexual cues/illustrate_reference/note）。
 
         仅当 analysis 含 rich 角色时返回非空串；每个角色一段，含完整 rich 字段
         （「不明」/空值跳过）。供翻译 prompt 注入，作为角色一致性 side-info。
+        ``include_note=False`` 時省略 note 欄（translator 批級說話人 rich 用，
+        note 去重契約：只在命中段 lock speaker 行保留一次）。
         """
         chars = self.dict_items(analysis.get("characters"))
-        if not chars:
-            return ""
-        lines = ["【角色圣经（rich）】"]
-        for c in chars:
-            name = c.get("target") or c.get("source") or ""
-            lines.append(f"- {name}({c.get('source', '')})")
-            for key, tag in (
-                ("gender", "性别"),
-                ("human", "种族"),
-                ("age", "年龄"),
-                ("note", "性格/语气"),
-                ("sexual_excitation_cues", "性唤起线索"),
-                ("sexual_inhibition_cues", "性抑制线索"),
-                ("sexual_desire_and_arousal", "性欲与唤起"),
-                ("illustrate_reference", "插画参考"),
-            ):
-                val = c.get(key)
-                text = _rich_to_text(val)
-                if text:
-                    lines.append(f"  {tag}: {text}")
-        return "\n".join(lines)
+        return render_character_rich_brief(chars, include_note=include_note)
 
-    def style_brief(self, analysis: dict[str, Any]) -> str:
-        """把分析结果浓缩成给译者注入的风格/角色简报。"""
+    def style_brief(self, analysis: dict[str, Any], *, include_note: bool = True) -> str:
+        """把分析结果浓缩成给译者注入的风格/角色简报。
+
+        ``include_note=False`` 時角色行走身份短行模式：只留 ``target(source)``，
+        省略 gender 與 note（translator 章級 style 渲染用，R3 去重契約；
+        gender 由當批說話人的 rich 區注入）。預設 True 保持既有 6 處調用點
+        byte-identical。
+        """
         lines = []
         if analysis.get("genre"):
             lines.append(f"体裁：{analysis['genre']}")
@@ -1273,8 +1308,9 @@ class Analyzer(Agent):
         if chars:
             lines.append("角色：")
             for c in chars:
-                g = f"，{c.get('gender')}" if c.get("gender") else ""
-                note = f"，{c.get('note')}" if c.get("note") else ""
+                # include_note=False 時走身份短行模式：target(source)，無 gender 無 note（R3）。
+                g = f"，{c.get('gender')}" if (include_note and c.get("gender")) else ""
+                note = f"，{c.get('note')}" if (include_note and c.get("note")) else ""
                 lines.append(
                     f"  - {c.get('target', c.get('source', ''))}({c.get('source', '')}{g}{note})"
                 )
