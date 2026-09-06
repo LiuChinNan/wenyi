@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 48
-- **Last Active**: 2026-09-06
+- **Total Sessions**: 49
+- **Last Active**: 2026-09-07
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1076 | Active |
+| `journal-1.md` | ~1097 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 49 | 2026-09-07 | translator-rich-dedup 章索引去重 | `97d9549` | `my-v0.5.1` |
 | 48 | 2026-09-06 | known_context身份映射蒸餾+B檔重跑 | `4a42f3d`, `e1910e5`, `4e7a22b` | `my-v0.5.1` |
 | 47 | 2026-09-06 | glossary-dump-trim rework: full-field export | `697b485`, `a0115e2` | `my-v0.5.1` |
 | 46 | 2026-09-06 | Unify chapter pre-scan into 2-req (digest folded into analyzer) | `2a18c08`, `6559b85`, `da0f609` | `my-v0.5.1` |

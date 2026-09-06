@@ -1074,3 +1074,24 @@ render只留身份映射去gender+空跳過；ch6/11/14/15掉失角色逐字回�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 49: translator-rich-dedup 章索引去重
+
+**Date**: 2026-09-07
+**Task**: translator-rich-dedup 章索引去重
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+章級四信號角色索引永不空+count≤3直通；批級說話人rich+lock去重，note全域一次；oracle審查4MAJOR中2擋merge已修、控制字元駁回、spec重複段另案；1540 passed
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `97d9549` | (see git log) |
+
+### Status
+
+[OK] **Completed**
