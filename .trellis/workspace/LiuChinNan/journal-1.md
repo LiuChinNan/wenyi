@@ -1029,3 +1029,25 @@ Pilot PASS then pipeline migration: digest merged into analyzer JSON (1 logic re
 ### Status
 
 [OK] **Completed**
+
+
+## Session 47: glossary-dump-trim rework: full-field export
+
+**Date**: 2026-09-06
+**Task**: glossary-dump-trim rework: full-field export
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+First-pass trim revoked for entropy loss; render_glossary now exports all nlp-fix fields without type gating plus conflict-only marker; terms_active rowid kept; spec §16 added; title scope split to child task
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `697b485` | (see git log) |
+| `a0115e2` | (see git log) |
+
+### Status
+
+[OK] **Completed**

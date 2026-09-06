@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 46
+- **Total Sessions**: 47
 - **Last Active**: 2026-09-06
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1031 | Active |
+| `journal-1.md` | ~1053 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 47 | 2026-09-06 | glossary-dump-trim rework: full-field export | `697b485`, `a0115e2` | `my-v0.5.1` |
 | 46 | 2026-09-06 | Unify chapter pre-scan into 2-req (digest folded into analyzer) | `2a18c08`, `6559b85`, `da0f609` | `my-v0.5.1` |
 | 45 | 2026-09-05 | speech-marker SSOT merge | `742e467`, `5cb164c`, `d26cd20` | `my-v0.5.1` |
 | 44 | 2026-09-05 | Character pragmatics dialog attribution | `ed8ee60`, `353a409` | `my-v0.5.1` |
