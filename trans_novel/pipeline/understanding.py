@@ -947,23 +947,29 @@ class UnderstandingService:
                 for c in bible_chars:
                     if not isinstance(c, dict):
                         continue
-                    name = c.get("target") or c.get("source") or ""
-                    g = f"，{c.get('gender')}" if c.get("gender") else ""
+                    source = c.get("source") or ""
+                    target = c.get("target") or ""
+                    if not source and not target:
+                        continue
                     alias = c.get("aliases")
                     alias_txt = ""
                     if isinstance(alias, list) and alias:
                         alias_txt = f" [别名: {'、'.join(alias)}]"
-                    lines.append(f"  - {name}({c.get('source', '')}{g}){alias_txt}")
+                    lines.append(f"  - {target}({source}){alias_txt}")
             if bible_terms:
                 lines.append("术语：")
                 for t in bible_terms:
                     if not isinstance(t, dict):
                         continue
+                    source = t.get("source") or ""
+                    target = t.get("target") or ""
+                    if not source and not target:
+                        continue
                     alias = t.get("aliases")
                     alias_txt = ""
                     if isinstance(alias, list) and alias:
                         alias_txt = f" [别名: {'、'.join(alias)}]"
-                    lines.append(f"  - {t.get('target', '')}({t.get('source', '')}){alias_txt}")
+                    lines.append(f"  - {target}({source}){alias_txt}")
             return "\n".join(lines)
         # fallback：原始证据累积（向后兼容）
         chars, terms = self._accumulate_evidence(
@@ -974,13 +980,19 @@ class UnderstandingService:
         if chars:
             lines.append("角色：")
             for c in chars:
-                name = c.get("target") or c.get("source") or ""
-                g = f"，{c.get('gender')}" if c.get("gender") else ""
-                lines.append(f"  - {name}({c.get('source', '')}{g})")
+                source = c.get("source") or ""
+                target = c.get("target") or ""
+                if not source and not target:
+                    continue
+                lines.append(f"  - {target}({source})")
         if terms:
             lines.append("术语：")
             for t in terms:
-                lines.append(f"  - {t.get('target', '')}({t.get('source', '')})")
+                source = t.get("source") or ""
+                target = t.get("target") or ""
+                if not source and not target:
+                    continue
+                lines.append(f"  - {target}({source})")
         return "\n".join(lines)
 
     @staticmethod

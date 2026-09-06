@@ -157,7 +157,7 @@ class TestChapterBibleReconcile(unittest.TestCase):
         self.assertEqual(calls, first)
 
     def test_render_accumulated_prefers_bible_over_raw_evidence(self):
-        """有 bible 时渲染 bible（含 gender）；bible 为空时退化为 raw 证据。"""
+        """有 bible 时渲染 bible（身份映射，无 gender）；bible 为空时退化为 raw 证据。"""
         orch, store = self._orch_and_store()
 
         # 无 bible → 退化 raw 证据
@@ -165,13 +165,13 @@ class TestChapterBibleReconcile(unittest.TestCase):
         out_fallback = UnderstandingService(orch._runtime)._render_accumulated(store)
         self.assertIn("甲", out_fallback)
 
-        # 注入 bible（含 gender）
+        # 注入 bible（含 gender，但渲染只取身份映射）
         store.save_analysis(
             {"characters": [{"source": "A", "target": "甲", "gender": "男"}], "terms": []}
         )
         out_bible = UnderstandingService(orch._runtime)._render_accumulated(store)
         self.assertIn("甲", out_bible)
-        self.assertIn("男", out_bible)  # bible 的 gender 被渲染
+        self.assertNotIn("男", out_bible)  # gender 不再渲染
 
     def test_finalize_bible_uses_shared_core(self):
         """终局归并复用 _reconcile_bible 核心：新 source 触发一次 merge，返回 merged 计数。"""
