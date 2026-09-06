@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-Development Checklist + Quality Check entry; change touches translator pipeline + analyzer render"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "render() single-pass trap + pragmatics 7-field contract section 7 + JSON-example section 9; lock/style rendering boundaries"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "Attribution-only selection allowed; length-based drop of rich/pragmatics forbidden"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Naming/docstring/test patterns for new deterministic char_index module + ruff/pytest gates"}
