@@ -1051,3 +1051,26 @@ First-pass trim revoked for entropy loss; render_glossary now exports all nlp-fi
 ### Status
 
 [OK] **Completed**
+
+
+## Session 48: known_context身份映射蒸餾+B檔重跑
+
+**Date**: 2026-09-06
+**Task**: known_context身份映射蒸餾+B檔重跑
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+render只留身份映射去gender+空跳過；ch6/11/14/15掉失角色逐字回歸稀釋實錘；oracle SHIP；spec§14；title-scope pending封存P-Q1/P-Q2+design
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4a42f3d` | (see git log) |
+| `e1910e5` | (see git log) |
+| `4e7a22b` | (see git log) |
+
+### Status
+
+[OK] **Completed**
