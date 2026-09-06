@@ -44,6 +44,11 @@ TYPE_TERM = "TERM"
 # 角色类型（新词表命名实体）。
 TYPE_PERSON = "PERSON"
 
+# 外國語類型（09-04-foreign-lang-extract-type）。供 FOREIGN_LANG 硬閘引用，
+# 避免跨模組字面量漂移。（09-06-glossary-dump-trim 返工：prompt 注入層已改
+# 有值必 export、不分 type，不再引用本常量。）
+TYPE_FOREIGN_LANG = "FOREIGN_LANG"
+
 # legacy 中文类型常量（DEPRECATED by 2026-08-26 新词表）：仅保留供旧资料
 # 读取与匹配向后兼容（_SOURCE_ONLY_TYPES 旧列相容），
 # 新代码与 prompt 不得再引入第二份中文清单。
@@ -719,7 +724,7 @@ class GlossaryStore:
         # 0.5) FOREIGN_LANG 硬閘（09-05-glossary-idiom-split，Q2 note 原語約定）：
         #    type 歸一後為 FOREIGN_LANG 且 note 未標 `原語: <語言> <原字拼寫>` → 拒收。
         #    目的：外語術語必須可追溯原文拼寫，防止「外語轉寫卻不知原字」的條目進 SSOT。
-        if term.type == "FOREIGN_LANG" and "原語:" not in (term.note or ""):
+        if term.type == TYPE_FOREIGN_LANG and "原語:" not in (term.note or ""):
             raise ValueError("missing_orig_spelling")
 
         # 1) writer 合法性
@@ -997,9 +1002,12 @@ class GlossaryStore:
         retired 为软删除的噪音/已合并条目，不应再注入翻译 prompt，也不应在
         glossary-review / glossary-merge 中重复审校。provisional 草稿保留
         （由 terms_in 与各消费方自行决定是否注入）。
+
+        排序用 rowid（与 all_terms 前缀缓存契约一致）：新词只追加末尾，
+        既有行逐位元不动，保证 LLM 前缀缓存持续命中。
         """
         rows = self.conn.execute(
-            "SELECT * FROM glossary WHERE status != 'retired' ORDER BY type, source"
+            "SELECT * FROM glossary WHERE status != 'retired' ORDER BY rowid"
         ).fetchall()
         return [GlossaryTerm.from_row(r) for r in rows]
 

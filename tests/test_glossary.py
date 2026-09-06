@@ -551,15 +551,65 @@ class TestGlossary(unittest.TestCase):
         )
         self.assertEqual(self.store.get_term("ゼミ").type, "CONCEPT")
 
-    def test_render_glossary_includes_type_secondary(self):
-        # P2-1：render_glossary 渲染 type + type_secondary（下游 LLM 消費子類型）。
+    def test_render_glossary_full_field_export(self):
+        # 09-06-glossary-dump-trim 返工（0906-1114）：有值必 export，不分 type 门控。
+        # 行格式：- source → target(type；读音:R；性别:G；子类型:S；备注:N；状态:冲突)[别名: a, b]
+        # 空值整段省略；label 全词中文；provenance/keep/first_chapter/updated_at 永不进 prompt。
+
+        # 1) 无门控：CONCEPT 带 gender/note/subtype 也渲染
         out = prompts_mod.render_glossary([
-            GlossaryTerm(source="冷蔵庫", target="冰箱", type="ITEM", type_secondary="家電"),
-            GlossaryTerm(source="ゼミ", target="研讨课", type="CONCEPT"),
+            GlossaryTerm(source="ゼミ", target="研讨课", type="CONCEPT",
+                         gender="男", note="大学ゼミナール", type_secondary="academic"),
         ])
-        self.assertIn("ITEM", out)
-        self.assertIn("子類型:家電", out)  # 子類型渲染
-        self.assertIn("CONCEPT", out)
+        self.assertIn("研讨课(CONCEPT；性别:男；子类型:academic；备注:大学ゼミナール)", out)
+
+        # 2) 空值省略：无 reading/gender/note/subtype 时只留 type
+        out2 = prompts_mod.render_glossary([
+            GlossaryTerm(source="冷蔵庫", target="冰箱", type="ITEM"),
+        ])
+        self.assertIn("冰箱(ITEM)", out2)
+        self.assertNotIn("；", out2)
+
+        # 3) conflict 单标记
+        out3 = prompts_mod.render_glossary([
+            GlossaryTerm(source="与野", target="静音", type="PERSON", status="conflict"),
+        ])
+        self.assertIn("状态:冲突", out3)
+        # ok 不标状态
+        out4 = prompts_mod.render_glossary([
+            GlossaryTerm(source="波多江", target="波多江", type="PERSON", status="ok"),
+        ])
+        self.assertNotIn("状态", out4)
+
+        # 4) 真实实例（research/real-state-evidence.md:87-106）
+        out5 = prompts_mod.render_glossary([
+            GlossaryTerm(source="波多江", target="波多江", type="PERSON",
+                         reading="はたえ", gender="男",
+                         aliases=["俺", "波多江くん", "波多江秀一", "秀一", "秀一くん"]),
+        ])
+        self.assertIn("波多江(PERSON；读音:はたえ；性别:男)", out5)
+        self.assertIn("[别名: 俺, 波多江くん, 波多江秀一, 秀一, 秀一くん]", out5)
+
+        out6 = prompts_mod.render_glossary([
+            GlossaryTerm(source="プロパガンダ", target="宣傳", type="FOREIGN_LANG",
+                         note="原語: 英語 propaganda"),
+        ])
+        self.assertIn("宣傳(FOREIGN_LANG；备注:原語: 英語 propaganda)", out6)
+
+        out7 = prompts_mod.render_glossary([
+            GlossaryTerm(source="ハーレム乱交三昧", target="群交三昧", type="IDIOM",
+                         type_secondary="cultural_ref"),
+        ])
+        self.assertIn("群交三昧(IDIOM；子类型:cultural_ref)", out7)
+
+        # 5) 永不渲染字段
+        out8 = prompts_mod.render_glossary([
+            GlossaryTerm(source="テスト", target="测试", type="TERM",
+                         provenance="auto", keep=True, first_chapter=3),
+        ])
+        self.assertNotIn("auto", out8)
+        self.assertNotIn("first_chapter", out8)
+        self.assertNotIn("updated_at", out8)
 
     def test_from_row_missing_type_secondary_column_is_tolerated(self):
         # 旧 glossary.db（无 type_secondary 列）开起后 from_row 不炸，默认空串。

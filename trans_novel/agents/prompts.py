@@ -1251,19 +1251,30 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
 
 # ── 渲染辅助 ───────────────────────────────────────────────────────────────
 def render_glossary(terms: list[GlossaryTerm]) -> str:
-    """把术语对象渲染为适合注入模型提示词的逐行对照表。"""
+    """把术语对象渲染为适合注入模型提示词的逐行对照表。
+
+    行格式：`- source → target(type；读音:R；性别:G；子类型:S；备注:N；状态:冲突)[别名: a, b]`
+    有值必 export，不分 type 门控；空值整段省略。
+    永不渲染：provenance / keep / first_chapter / updated_at / extra / alias_to。
+    """
     if not terms:
         return "（暂无）"
     lines = []
     for t in terms:
-        extra = []
-        if t.gender:
-            extra.append(t.gender)
+        # 括号内字段：type 必现；其余有值才渲染，空值省略
+        inner = [t.type]
         if t.reading:
-            extra.append(f"读音:{t.reading}")
+            inner.append(f"读音:{t.reading}")
+        if t.gender:
+            inner.append(f"性别:{t.gender}")
         if t.type_secondary:
-            extra.append(f"子類型:{t.type_secondary}")
-        tag = f"（{t.type}{('，' + '，'.join(extra)) if extra else ''}）"
+            inner.append(f"子类型:{t.type_secondary}")
+        if t.note:
+            inner.append(f"备注:{t.note}")
+        if t.status == "conflict":
+            inner.append("状态:冲突")
+        inner_str = "；".join(inner)
+        tag = f"({inner_str})"
         alias = f" [别名: {', '.join(t.aliases)}]" if t.aliases else ""
         lines.append(f"- {t.source} → {t.target}{tag}{alias}")
     return "\n".join(lines)
