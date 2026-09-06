@@ -1967,3 +1967,67 @@ fix_all(term, target=term)  # positional + 假 target 覆蓋既有譯法，繞 v
 ```python
 fix_all(store, term=alias, alias_to=canonical, selected=[...], run_dir=run_dir)  # keyword-only, validate, 選集寫，非全量
 ```
+
+## 16. 術語行注入格式：nlp-fix 全字段 export（2026-09-06，task `09-06-glossary-dump-trim` 返工）
+
+> 首版 trim（全删 gender/note/type_secondary，只留 PERSON/FOREIGN_LANG reading）熵损实锤后返工：
+> 全裸书实测 PERSON gender 34/37、FOREIGN_LANG 原語 124/126、IDIOM kind 45/58，
+> 而 trim 后三者 ingen prompt 替代路径（term 级字段只经 `render_glossary` 注入；
+> 角色级 gender/note 走 `style_brief`/`pragmatics_lock`，glossary-only 人物无覆盖）。
+> 证据全文见 `.trellis/tasks/09-06-glossary-dump-trim/research/real-state-evidence.md`。
+
+### 1. Scope / Trigger
+- 触发：任何改动 `render_glossary` 行格式、增删注入字段、或给注入加 per-type 门控的工作。
+- 规则（主上 0906-1114 定案）：**nlp-fix 会输入的字段，有值必 export，不分 type 门控**。
+  nlp-fix 可写 = `target/reading/type/type_secondary/gender/aliases/note/status/provenance`
+  （+隐性 `keep`；`first_chapter/updated_at` 不可写，见 exp-3 裁决表）。
+
+### 2. Signatures
+```python
+# trans_novel/agents/prompts.py:1255-
+def render_glossary(terms: list[GlossaryTerm]) -> str
+# 行格式：- {source} → {target}({type}[；读音:{reading}][；性别:{gender}][；子类型:{subtype}][；备注:{note}][；状态:冲突])[别名: {aliases}]
+# [] = 该字段非空才出现；label 全词中文，禁单字简写（Q5：读/性/类/注/冲一律不得出现）
+```
+
+### 3. Contracts
+- `reading/gender/type_secondary/note` 非空即渲染，**不分 type**
+ （CONCEPT/TERM 带 gender/note/subtype 照出；首版 per-type 门控已废）。
+- `note` 全量 export，不截断不解析（实测 max 89 字；守 `llm-output-preservation.md` 描述性字段无上限）。
+- 仅 `status=conflict` 标 `；状态:冲突`；`ok` 不标。
+- 永不进 prompt：`provenance/keep/first_chapter/updated_at` + `extra/alias_to`
+ （后两者走 X-NER/canonical 侧通道，`apply.py:93-104` occurrence 层已带，术语行重复即双注）。
+- `terms_active()` 排序 `ORDER BY rowid`（对齐 `all_terms` 前缀缓存契约；`store.py:999-1012`）；
+  retired 零注入；DB schema 不动。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 任一 export 字段为空/空串 | 整段省略（`冷蔵庫 → 冰箱(ITEM)` 无括号后缀） |
+| `status=conflict` | 追加 `；状态:冲突`；`ok`/`provisional` 不标 |
+| label 出现单字简写（`；读:`/`；性:`/`；类:`/`；注:`/`；冲:`） | 测试失败，当 bug 修 |
+| `provenance/keep/first_chapter/updated_at/extra/alias_to` 出现在输出 | 测试失败，当泄漏修 |
+| 新增 per-type 门控（如 reading 仅 PERSON） | 违新规则，除非主上明示 |
+
+### 5. Good/Base/Bad Cases
+- Good（真实例，全裸书）：`- 波多江 → 波多江(PERSON；读音:はたえ；性别:男；备注:本作男主角…；状态:冲突) [别名: 俺, …]`；
+  `- プロパガンダ → 宣傳(FOREIGN_LANG；读音:プロパガンダ；子类型:slang；备注:原語: 英語 propaganda；…)`；
+  `- ハーレム乱交三昧 → 群交三昧(IDIOM；读音:…；子类型:cultural_ref；备注:固定表達…)`。
+- Base：无元数据条目只剩骨架 `- 冷蔵庫 → 冰箱(ITEM)`。
+- Bad：首版 trim 行 `- ゼミ → 研讨课(CONCEPT)` 丢 gender/note/subtype（已返工，不得回退）。
+
+### 6. Tests Required
+- `tests/test_glossary.py::test_render_glossary_full_field_export`：无门控（CONCEPT 带三字段照渲染）/
+  空值省略 / conflict 标 + ok 不标 / 3 真实实例 / 禁字段零出现 / 单字简写零命中。
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+reading = f" 读音:{t.reading}" if t.reading and t.type in (TYPE_PERSON, "FOREIGN_LANG") else ""  # per-type 门控：CONCEPT/TERM 的 reading/gender/note 全丢
+```
+#### Correct
+```python
+parts = [f"；读音:{t.reading}" if t.reading else "", f"；性别:{t.gender}" if t.gender else "",
+         f"；子类型:{t.type_secondary}" if t.type_secondary else "", f"；备注:{t.note}" if t.note else ""]
+# 有值必出，不分 type；空值整段省略
+```
