@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "bible归并/§9.4空{}债/_render回馈契约"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "analyzer检出端三闸、描述栏不限长、渲染端可动边界"}
