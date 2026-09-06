@@ -549,3 +549,76 @@ system += DIGEST_INSTRUCTION  # 內含 $tgt_label
 # 串接進 Template 本體（同 _ANALYZER_BILINGUAL_POLICY §5 模式），經 render 解析
 ANALYZER_CHAPTER_SYSTEM = Template(... + "\n$target_rules" + _UNIFIED_DIGEST_FIELD)
 ```
+
+## 14. 回饋身份映射化 + 稀釋干預實證（2026-09-06 `09-06-known-context-distill`）
+
+### 14.1 Scope / Trigger
+- Trigger：改動 `_render_accumulated` 輸出形狀、或重跑已完成書的逐章分析驗證
+  回饋假說時必讀。本節關閉 §9.4 的渲染側（根治另行），並以干預實證確認稀釋假說。
+
+### 14.2 Contracts（渲染層）
+- `_render_accumulated` 四循環（bible chars/terms、fallback chars/terms）只渲染
+  `  - target(source)[别名]`；gender 永不渲染；`source` 與 `target` 皆空 → 整行跳過
+  （`()` 零出現）。`source` 有值、`target` 空 → 渲染 `  - (source)`（source_only 合法，
+  不回退 `target or source` 顯示名，避免 `X(X)` 冗餘破形狀統一）。
+- 檢出端（`normalize_chapter_evidence`、analyzer schema、prompt 模板）零動；
+  rich 欄位留 `analysis.json`/bible/glossary-seed 鏈，只斷回流 analyzer 一條。
+
+### 14.3 干預實證（全裸書 ch6/11/14/15，fingerprint 強制重投）
+| 章 | 改前角色 | 改後角色 | 掉失實體是否全回 |
+|---|---|---|---|
+| ch6 | 1 | 6 | ✅ 柊木さん/与野（+莉々子ちゃん） |
+| ch11 | 1 | 5 | ✅ 梅屋敷/龍田川（+柊木/与野） |
+| ch14 | 4 | 7 | ✅ 龍田川/梅屋敷/莉々子 |
+| ch15 | 1 | 5 | ✅ 静音/莉々子/羽根田/大海渡幸代 |
+- 術語：ch6 0→9、ch15 0→15（R-18 回收）；ch11 12→5、ch14 22→6 為舊過收
+  回落（舊表盡是二次元/ブルーレイ/マッキー類免裁決普通名詞，ch14 舊 22 條
+  `HANDOFF_0906_1002` 已標疑過收）——計數不可比，以成分合criteria為準。
+- digest 4/4 非空且 ≤200；bible chars 20→20，terms 129→131，synopsis 不變；
+  glossary active 1035→1038（新收 R-18 術語再 seed，合法）。
+- 副作用（by design，非 bug）：章證據變 → digest 門控觸發該 source 重 merge；
+  本次 4 章重掃連帶 32 cheap vote-merge + 2 canon-proposal（`llm_request_logs.jsonl`
+  1920 行；wave 並行故同 wave 雙請求時間戳成對）。
+
+### 14.4 Gotcha：渲染層改動永不觸發重掃
+> **Warning**: `action_fingerprint` 依 §11.7 把 `book_brief`/`known_context` 置空
+> 後 hash——渲染層改動（本節這類）指紋恆等，重跑恒為 0 請求（2026-09-06 實測：
+> 首跑 0 新請求）。要驗證回饋假說必須**清章 `meta["action_fingerprint"]**
+> （`chapter_analysis`/`source_digest` 保留，僅刪指紋一鍵），再
+> `trans-novel understand <epub> --chapters <csv>`。動手前整書狀態目錄先備份
+> （`cp -r state/<book> state/BAK_<task>_<mmdd_hhmm>`）；源文件身份門
+> （manifest `source_md5` vs 檔案位元組）須先過，檔名相近的重下載本會擋。
+>
+> 代價模型（本次實測）：4 章 ≈ 4 統掃 + 32 vote-merge + 2 proposal（全 cheap），
+> wall 約 1 小時（thinking 模型尾部 5min+）；20min/章預算，後台 nohup + 輪詢，
+> 勿用短 timeout 前台跑。
+
+### 14.5 Good / Base / Bad Cases
+- Good：干預後掉失實體逐字回歸（本節表），digest 合規，bible 規模穩定。
+- Base：渲染改完 + 回歸綠（`test_chapter_bible_reconcile`/`test_analyzer_recovery`）
+  即 A 檔驗收；B 檔重跑只為假說驗證，非必選。
+- Bad：為觸發重掃去改 prompt 模板（無辜失效全書指紋致全量重掃）；或繞過
+  `source_md5` 身份門跑別位元組同名書（污染狀態）。
+
+### 14.6 Tests Required
+- `test_chapter_bible_reconcile.py::test_render_accumulated_prefers_bible_over_raw_evidence`：
+  `assertNotIn("男")`（gender 不渲染；既有回歸守衛翻轉，非新測檔）。
+- 只讀渲染斷言（真書 `analysis.json`）：零 `，男`/`，女` 片段、零 `  - ()` 行、
+  前後行數對比（本次 151→149）。
+
+### 14.7 Wrong vs Correct
+#### Wrong
+```python
+# 顯示名回退 target or source → source_only 條目渲染成冗餘 X(X)，破形狀統一
+name = c.get("target") or c.get("source") or ""
+lines.append(f"  - {name}({c.get('source', '')})")  # 柊木() 或 X(X)
+```
+#### Correct
+```python
+# 身份映射固定形狀；空 target 即空位，source 照印
+source = c.get("source") or ""
+target = c.get("target") or ""
+if not source and not target:
+    continue
+lines.append(f"  - {target}({source}){alias_txt}")
+```
