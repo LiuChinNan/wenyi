@@ -622,3 +622,122 @@ if not source and not target:
     continue
 lines.append(f"  - {target}({source}){alias_txt}")
 ```
+
+## 15. understand 三步開關 + X-NER 雙軌（2026-09-07 `09-07-understand-rerunnable-xner`）
+
+### 15.1 Scope / Trigger
+- Trigger：改動 `understand` 命令的步驟開關、`UnderstandingRunOptions`、或 X-NER 雙軌語義時必讀。
+- 本節記錄三步開關契約（extract/dialog/reduce）與 X-NER 雙軌聲明。
+
+### 15.2 Signatures
+
+```python
+# trans_novel/cli.py:1263-1305
+def understand(
+    input: str,
+    chapters: str | None = typer.Option(None, "--chapters", ...),
+    extract: bool | None = typer.Option(None, "--extract/--no-extract", ...),
+    dialog: bool | None = typer.Option(None, "--dialog/--no-dialog", ...),
+    reduce: bool | None = typer.Option(None, "--reduce/--no-reduce", ...),
+)
+# 全關 → exit 2（對齊 nlp fix 互斥守衛風格）
+
+# trans_novel/pipeline/orchestrator.py:503
+def run_understanding(self, input_path, chapters=None, progress=None,
+                     extract=True, dialog=True, reduce=True)
+
+# trans_novel/pipeline/understanding.py:46
+@dataclass
+class UnderstandingRunOptions:
+    chapter_indices: list[int] | None = None
+    retry_empty_confirmed: bool = False
+    run_extract: bool = True
+    run_dialog: bool = True
+    run_reduce: bool = True
+```
+
+### 15.3 Contracts
+
+**三步開關（R1）**：
+- `bool | None`，`None` = 預設全開；`--no-*` 顯式關。
+- 全關 → usage error exit 2。
+- 跳過的步驟記事件：`extract_skipped` / `dialog_skipped` / `reduce_skipped`。
+- `migrate` 併入 reduce 前置（非獨立步驟）。
+- 全開 invocation 與現行 byte-identical（R5）。
+
+**X-NER 雙軌（R3/R4）**：
+
+| 用途 | 軌 | 說明 |
+|---|---|---|
+| LLM 輸入（analyzer prompt、dialog batch_text、pack 預算） | `eff`（`source_annotated or source`） | 無標註時 `eff == source`，全路徑等價 |
+| `normalize_chapter_evidence` 字面命中校驗 | 原文 `source` | 防 `<X-NER>` 標籤破壞 source 命中 |
+| `action_fingerprint` 輸入 | `eff` 窗口 | `apply-nlp` 更新標註 → 指紋變 → 自動重投 |
+| `_is_candidate` 候選門控 | 原文 `source` | 標點判定不受標籤干擾 |
+| `_is_meta_chapter` / purge 語料 / fallback 舊預掃 | 原文 | 結構判定，不屬理解語義 |
+
+**實作錨點**：
+- `analyzer.analyze_chapter_once(source_text, ..., raw_source_text=None)`：
+  prompt 用 `source_text`（eff），`normalize_chapter_evidence` 用 `raw_source_text`（raw source）。
+  `raw_source_text` 為 None 時回退 `source_text`（無標註時兩者相同，向後相容）。
+- `dialog_attribution._pack_contiguous` 預算用 `len(s.eff)`；`batch_text` 用 `seg.eff`。
+- `understanding._map_chapter_evidence` todo tuple 升級 4 元組 `(ci, src, raw_src, digest_only)`；
+  wave 閉包 default-arg 綁定（線程安全）。
+
+### 15.4 Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `--no-extract --no-dialog --no-reduce` | exit 2（usage error） |
+| 單關任一步 | 該步 skip 事件 + 其餘步驟正常 |
+| `--chapters` 指定 | 僅指定章做 recovery；範圍外 0 LLM |
+| 同證據重跑（指紋未變） | 零 LLM、`analysis.json` 逐位元不變 |
+| `apply-nlp` 改標註後重跑 | 指紋變 → 自動重投受影響章 |
+| 無 `source_annotated` | `eff == source`，全路徑與現行 byte-identical |
+
+### 15.5 Tests Required
+
+- `tests/test_cli.py::test_understand_command_flag_passthrough`：旗標透傳斷言。
+- `tests/test_cli.py::test_understand_command_all_off_exits_2`：全關 exit 2。
+- `tests/test_evidence_merge.py::TestBuildStepGating`：skip 事件覆蓋（全關三事件 + 零 LLM；
+  dialog-only / extract-only 部分組合）。
+- 既有迴歸：`test_stable_rerun_byte_identical_no_merge`（R5 全開 byte-identical 守衛）。
+
+### 15.6 Wrong vs Correct
+
+#### Wrong
+```python
+# 三步全量跑、無開關 → 重入需全書重跑
+def build(self, store, progress=None, options=None):
+    self._map_chapter_evidence(...)
+    self._prefill_dialog(...)
+    self._finalize_bible(...)
+```
+
+#### Correct
+```python
+# 三步開關 + skip 事件 + X-NER 雙軌
+if options and not options.run_extract:
+    store.log_event("extract_skipped")
+else:
+    self._map_chapter_evidence(...)
+if options and not options.run_dialog:
+    store.log_event("dialog_skipped")
+else:
+    self._prefill_dialog(...)
+if options and not options.run_reduce:
+    store.log_event("reduce_skipped")
+else:
+    self._migrate_staging_if_needed(...)
+    self._finalize_bible(...)
+```
+
+### 15.7 Gotcha：多行化 `with Progress` 內呼叫時勿 dedent（2026-09-07 P2 實證）
+
+> **Warning**: `_understand_impl` 的 `orch.run_understanding(..., progress=cb)` 必須留在
+> `with Progress(...) as prog:` 塊內（12 空格）。單行改多行加參時若 dedent 到 8 空格，
+> 呼叫跑到 `with` 塊外——`cb` 打已關閉的 `prog`（Rich 不報錯，只凍結舊任務顯示），
+> 長時間 `understand` 無實時進度。state/鎖/原子寫不受影響，故測試全綠、唯人工可見。
+>
+> **伴生測試缺口**：`tests/test_cli.py` 的 fake orchestrator 從不調 `progress`，
+> progress 接線零覆蓋。改 `with Progress` 塊內呼叫時，人眼核對縮排（`sed -n` 看前導空格），
+> 或補一個斷言 `progress` 被調用的測試。

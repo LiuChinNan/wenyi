@@ -164,6 +164,9 @@ uv run trans-novel glossary resolve book.epub "原文术语" "指定译名"
 uv run trans-novel qa book.epub
 uv run trans-novel report book.epub
 uv run trans-novel assemble book.epub
+uv run trans-novel understand book.epub
+uv run trans-novel understand book.epub --chapters 2,3
+uv run trans-novel understand book.epub --no-dialog --no-reduce
 ```
 
 `review` 会使用最终术语库检查完整译文。原有 Reviewer 提示词先并发检查连续
@@ -192,6 +195,13 @@ after 快照与 content digest。模型输出未通过校验时错误上抛、ru
 
 `qa` 和 `report` 默认只汇总问题，不会修改正文；`assemble` 可在不重新调用模型
 的情况下重新导出已有译文。
+
+`understand` 跑全书理解管线，分三步：`extract`（逐章证据：digest + 章分析）、
+`dialog`（说话人归属预填）、`reduce`（canonical + bible + 术语库 + 全书概览归并）。
+默认三步全开；`--no-extract` / `--no-dialog` / `--no-reduce` 可单跑子集
+（三步全关为 usage error）。`--chapters 2,3` 把重跑限定到指定章。有 X-NER
+标注时（`apply-nlp` 已渲染 `source_annotated`），LLM 输入消费标注文本；
+`apply-nlp` 更新后重跑自动重投受影响章（无 `--force`）。
 
 ## NLP 標注命令
 

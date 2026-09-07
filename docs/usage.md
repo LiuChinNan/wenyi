@@ -169,6 +169,9 @@ uv run trans-novel glossary resolve book.epub "source term" "chosen translation"
 uv run trans-novel qa book.epub
 uv run trans-novel report book.epub
 uv run trans-novel assemble book.epub
+uv run trans-novel understand book.epub
+uv run trans-novel understand book.epub --chapters 2,3
+uv run trans-novel understand book.epub --no-dialog --no-reduce
 ```
 
 `review` checks the complete translated book using the final glossary. Its
@@ -209,6 +212,15 @@ chapter text is not written.
 
 `qa` and `report` collect problems without modifying translated text. `assemble`
 rebuilds output from existing state without calling the model again.
+
+`understand` runs the whole-book understanding pipeline in three steps: `extract`
+(per-chapter evidence: digest + chapter analysis), `dialog` (speaker attribution
+prefill), and `reduce` (canonical + bible + glossary + book synopsis merge).
+All three run by default; use `--no-extract` / `--no-dialog` / `--no-reduce` to
+run a subset (turning all three off is a usage error). `--chapters 2,3` limits
+recovery to those chapters. When X-NER annotations exist (`apply-nlp` rendered
+`source_annotated`), the LLM inputs consume the annotated text; re-running after
+`apply-nlp` updates automatically re-throws the affected chapters (no `--force`).
 
 ## NLP annotation commands
 
