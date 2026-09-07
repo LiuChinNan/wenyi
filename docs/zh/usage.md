@@ -242,6 +242,8 @@ uv run trans-novel glossary-review book.epub
 uv run trans-novel glossary-review book.epub --apply
 uv run trans-novel glossary-keep book.epub "termA" "termB"
 uv run trans-novel glossary-merge book.epub --apply
+uv run trans-novel glossary pick-names book.epub
+uv run trans-novel glossary pick-names book.epub --apply
 ```
 
 - `glossary set` — 人工顯式覆寫術語欄位（target/reading/type/gender/note）。
@@ -260,6 +262,9 @@ uv run trans-novel glossary-merge book.epub --apply
   [--remove]`；標記後 `glossary-review` 自動無條件判 keep。
 - `glossary-merge` — 合併同實體重述術語：零 LLM 預分組 + LLM 裁決 canonical；dry-run
   寫報告，`--apply` 吸收成員並停用。選項：`--apply`、`--batch-size`。
+- `glossary pick-names` — 用聯網人名研究重裁 PERSON 譯名（意義優先於讀音，遵 zh-TW
+  慣例），不重譯，零 LLM。預設 dry-run 只出報告不寫術語庫；唯一選項是 `--apply`，
+  經 `validate_term_claim` 收斂（既有 ok 分歧記 conflict，manual 條目跳過）。
 
 ## canonical 映射命令
 

@@ -1503,6 +1503,7 @@ glossary-review 審查判定的噪音條目（短語級/通用詞/重複/錯標�
 glossary-review INPUT [--apply] [--batch-size N]
 glossary-merge  INPUT [--apply] [--batch-size N]
 glossary-keep   INPUT SOURCES... [--remove]
+glossary pick-names INPUT [--apply]
 ```
 
 - `glossary-review`：LLM 逐條判定 keep/noise；dry-run 寫報告不改庫；
@@ -1510,6 +1511,10 @@ glossary-keep   INPUT SOURCES... [--remove]
 - `glossary-merge`：確定性預分組（子串/共享別名/同 target，零 LLM）→ LLM
   裁決 canonical/members → dry-run 報告 / `--apply` 吸收+retired。
 - `glossary-keep`：**純 DB 操作，不調 LLM**——白名單標記應在 review 之前跑。
+- `glossary pick-names`（09-07-term-target-picker）：對既有 PERSON 條目重跑
+  lookup→cache→pick→validate，不重譯，零 LLM；預設 dry-run 只出報告（glossary
+  零寫入，cache 快照照常更新），唯一 option `--apply` 經 `validate_term_claim`
+  收斂——ok 分歧記 conflict 不覆寫，manual 跳過，retired 排除；沿冪等語義。
 
 #### 3. Contracts
 
@@ -1574,7 +1579,7 @@ glossary-review *All.epub
 ### 2. Signatures
 - `trans_novel/glossary/store.py`：
   - ~~`KEEP_JAPANESE_TYPES = frozenset({"口癖"})`~~【已移除 by 08-26-term-write-boundary-sanitize】— 原「保留日文 target 的類型白名單」雙軌設計已退役；現 `validate_target_for_pair` 對所有 type 一視同仁校驗，含假名/々即 reject，無白名單例外。
-  - `_contains_kana(text) -> bool` — 正則 `[ぁ-んァ-ンヴ]`，**刻意不含長音符「ー」**；現供 `validate_target_for_pair` 的 script 檢測使用（不再用於拒收白名單）。
+  - `_contains_kana(text) -> bool` — 正則 `[ぁ-んァ-ンヴ]`，**刻意不含長音符「ー」**；現供 `validate_target_for_pair` 的 script 檢測使用（不再用於拒收白名單）。**假名判定唯一來源**：需判假名一律 `from .store import _contains_kana`，禁在消費端自寫字符類（2026-09-07 實錘：本地副本 `[ぁ-んァ-ヶ]` 漏 `ヴ`，與 SSOT 漂移，trellis-check 修）。
 - prompt 約束三處：GLOSSARY_EXTRACTOR_SYSTEM source 欄位＋抽取原則、analyzer terms source 欄位
 
 ### 3. Contracts

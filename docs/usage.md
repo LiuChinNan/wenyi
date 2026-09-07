@@ -261,6 +261,8 @@ uv run trans-novel glossary-review book.epub
 uv run trans-novel glossary-review book.epub --apply
 uv run trans-novel glossary-keep book.epub "termA" "termB"
 uv run trans-novel glossary-merge book.epub --apply
+uv run trans-novel glossary pick-names book.epub
+uv run trans-novel glossary pick-names book.epub --apply
 ```
 
 - `glossary set` — manually override a glossary field (target/reading/type/gender/note).
@@ -284,6 +286,11 @@ uv run trans-novel glossary-merge book.epub --apply
 - `glossary-merge` — merge duplicate-mention terms: zero-LLM pre-grouping + LLM adjudication
   of the canonical; dry-run writes a report, `--apply` absorbs members and retires them.
   Options: `--apply`, `--batch-size`.
+- `glossary pick-names` — re-resolve PERSON name targets from web name research
+  (meaning over pronunciation, zh-TW conventions), no re-translation, zero LLM.
+  Dry-run (default) prints a report and writes no glossary rows; the ONLY option is
+  `--apply`, which converges through `validate_term_claim` (divergent `ok` entries
+  become conflicts, manual entries are skipped).
 
 ## Canonical mapping commands
 
