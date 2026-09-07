@@ -5,7 +5,7 @@
 - 輸出：每段 `meta = {speaker, conf, status}`
 - 低 conf（< 0.7）→ `status="unresolved"`
 - `status="confirmed"` 段跳過（冪等，人工最高權威）
-- 候選段（含日語引號「」/『』 或行首 ──/――）才送 LLM 判定；非候選段零 LLM 成本
+- 候選段（含「」/『』/“”/‘’引號 或行首 ──/――）才送 LLM 判定；非候選段零 LLM 成本
 - LLM 失敗回退預設值（Agent 契約），不中斷管線
 """
 
@@ -27,19 +27,19 @@ CONFIDENCE_THRESHOLD = 0.7
 # 共同決定分批。
 MAX_SEGS_PER_BATCH = 40
 
-# 候選段判定（JA-only）：含日語引號「」/『』 或行首 ──/――（U+2500 / U+2015 連續）。
-# 〜（U+301C 波浪）與 …（U+2026 省略號）不是標記。en/zh 休眠 → 零候選 → 零 LLM。
-_JA_QUOTE_RE = re.compile(r"[「」『』]")
+# 候選段判定：含日語引號「」/『』、中文引號“”/‘’ 或行首 ──/――（U+2500 / U+2015 連續）。
+# 〜（U+301C 波浪）與 …（U+2026 省略號）不是標記。en/zh 來源書休眠 → 零候選 → 零 LLM（src 閘不動）。
+_QUOTE_RE = re.compile(r"[「」『』\u201c\u201d\u2018\u2019]")
 _LEADING_DASH_RE = re.compile(r"^\s*(?:\u2500{2,}|\u2015{2,})")
 
 __all__ = ["CONFIDENCE_THRESHOLD", "MAX_SEGS_PER_BATCH", "DialogAttributor"]
 
 
 def _is_candidate(source: str, src: str) -> bool:
-    """判定段是否為待判定候選（JA-only；en/zh 休眠 → 零候選 → 零 LLM）。"""
+    """判定段是否為待判定候選（引號「」/『』/“”/‘’ 或行首破折號；en/zh 來源書休眠 → 零候選 → 零 LLM）。"""
     if src != "ja":
         return False
-    if _JA_QUOTE_RE.search(source):
+    if _QUOTE_RE.search(source):
         return True
     if _LEADING_DASH_RE.match(source):
         return True
@@ -75,6 +75,15 @@ def _pack_contiguous(segs, budget: int, max_count: int) -> list[list]:
     return chunks
 
 
+def _coerce_index(raw: Any) -> int | None:
+    """把 LLM 回傳的段號轉為 int；bool/非整數浮點/非數字 → None（結構性反捏造）。"""
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, float) and raw.is_integer():
+        raw = int(raw)
+    return raw if isinstance(raw, int) else None
+
+
 class DialogAttributor(Agent):
     """對話說話人歸屬 Agent。"""
 
@@ -83,16 +92,17 @@ class DialogAttributor(Agent):
         system: str,
         segs: list,
         characters: list[dict[str, Any]] | None,
-    ) -> list[dict[str, Any]]:
-        """對一批段做 LLM 判定，回傳 attributions 清單（僅 dict 項）。
+    ) -> tuple[list[dict[str, Any]], set[int]]:
+        """對一批段做 LLM 判定，回傳 (attributions 清單（僅 dict 項）, non_dialog 段號集）。
 
         遇 OutputTruncationError 且批內 >1 段時對半拆小重試，避免整批歸屬全丟
         （大章截斷恢復）；單段截斷無法再拆 → 回退空清單（該段 unresolved 兜底）
         並記事件。其他例外 → `_log_fallback` 回退空清單（Agent 契約）。
+        non_dialog 僅接受候選段號（結構性反捏造），供 host 跳寫 speaker key。
         """
         candidates = [seg for seg in segs if _is_candidate(seg.source, self.src)]
         if not candidates:
-            return []
+            return [], set()
         chars_text = (
             ", ".join(c.get("source", "") for c in (characters or []) if c.get("source"))
             or "（無角色表）"
@@ -125,21 +135,27 @@ class DialogAttributor(Agent):
                     stage=type(self).__name__,
                     segment_count=len(segs),
                 )
-                return []
+                return [], set()
             mid = len(segs) // 2
-            left = self._ask_attributions(system, segs[:mid], characters)
-            right = self._ask_attributions(system, segs[mid:], characters)
-            return left + right
+            left, left_nd = self._ask_attributions(system, segs[:mid], characters)
+            right, right_nd = self._ask_attributions(system, segs[mid:], characters)
+            return left + right, left_nd | right_nd
         except Exception as error:
             self._log_fallback(error, "cheap")
-            return []
+            return [], set()
         if isinstance(data, dict):
             attributions = data.get("attributions")
+            non_dialog_raw = data.get("non_dialog", [])
         else:
             attributions = data
+            non_dialog_raw = []
         if not isinstance(attributions, list):
-            return []
-        return [a for a in attributions if isinstance(a, dict)]
+            return [], set()
+        if not isinstance(non_dialog_raw, list):
+            non_dialog_raw = []
+        return [a for a in attributions if isinstance(a, dict)], {
+            idx for raw in non_dialog_raw if isinstance((idx := _coerce_index(raw)), int)
+        }
 
     def attribute_chapter(
         self, chapter: Chapter, characters: list[dict[str, Any]] | None = None
@@ -147,9 +163,11 @@ class DialogAttributor(Agent):
         """對一章的 text 段做說話人歸屬，結果寫入 segment.meta。
 
         - 跳過 `status="confirmed"` 段（人工已確認，最高權威）與 `status="mixed"` 段（一段多聲，走書級預設語域，不降級為 auto/unresolved）。
-        - 候選段（含「」/『』 或行首 ──/――）才送 LLM 判定；非候選段零 LLM 成本。
+        - 候選段（含「」/『』/“”/‘’ 或行首 ──/――）才送 LLM 判定；非候選段零 LLM 成本。
         - 分批：字元預算（max_chars_per_batch）+ 段數上限（40）雙預算連續打包。
         - LLM 失敗 → 每段回退 `{speaker: None, conf: 0.0, status: "unresolved"}`。
+        - 模型判非對話（non_dialog：術語引用/標題/第一人稱敘事）→ 不寫 speaker/conf/status，
+          舊 key 一併清除（重跑冪等；09-06-speaker-null-fix 方案 A）。
         - 低 conf（< 0.7）→ `status="unresolved"`；高 conf → `status="auto"`。
         - 非候選段（敘事）不寫入 speaker/conf/status meta（保留既有其他 meta 鍵）。
         - speaker 白名單校驗：LLM 回傳的 speaker 必須在 characters source/aliases 中，
@@ -176,28 +194,36 @@ class DialogAttributor(Agent):
 
         budget = self.config.segment.max_chars_per_batch
         llm_map: dict[int, dict[str, Any]] = {}
+        non_dialog: set[int] = set()
         for batch in _pack_contiguous(targets, budget, MAX_SEGS_PER_BATCH):
             candidates = [seg for seg in batch if _is_candidate(seg.source, self.src)]
             if not candidates:
                 continue  # 零候選批 → 零 LLM 成本
-            attributions = self._ask_attributions(system, batch, characters)
+            batch_attributions, batch_non_dialog = self._ask_attributions(
+                system, batch, characters
+            )
             candidate_idx = {seg.index for seg in candidates}
-            for item in attributions:
-                idx = item.get("index")
-                if isinstance(idx, bool):
-                    continue
-                if isinstance(idx, float) and idx.is_integer():
-                    idx = int(idx)
-                if not isinstance(idx, int):
+            for item in batch_attributions:
+                idx = _coerce_index(item.get("index"))
+                if idx is None:
                     continue
                 if idx not in candidate_idx:
                     continue  # 結構性反捏造：只接受候選段號
                 llm_map[idx] = item
+            # 結構性反捏造：non_dialog 只接受候選段號
+            non_dialog |= {idx for idx in batch_non_dialog if idx in candidate_idx}
 
         attributions: list[dict[str, Any]] = []
         for seg in targets:
             # 非候選段（敘事）不寫 speaker/conf/status，保留既有 meta 其他鍵
             if seg.index not in candidate_indices:
+                continue
+            # 模型判定非對話（術語引用/標題/第一人稱敘事）：不帶 speaker key，
+            # 舊 state 重跑一併清除既有 key（形狀口徑；09-06-speaker-null-fix 方案 A）。
+            if seg.index in non_dialog:
+                seg.meta.pop("speaker", None)
+                seg.meta.pop("conf", None)
+                seg.meta.pop("status", None)
                 continue
 
             entry = llm_map.get(seg.index)

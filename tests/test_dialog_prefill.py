@@ -451,6 +451,90 @@ class TestDialogAttributor:
         assert "status" not in chapter.segments[0].meta
         assert "speaker" not in chapter.segments[1].meta
 
+    def test_zh_quotes_are_candidates(self) -> None:
+        """中文引號（“”/‘’）是候選段 → 觸發 LLM 判定並寫入 meta。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                        {"index": 1, "speaker": "波多江", "conf": 0.9},
+                    ],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="与野“こんにちは”", kind="text", meta={}),
+                Segment(index=1, source="波多江‘了解’", kind="text", meta={}),
+                Segment(index=2, source="教室は静かだった。", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert len(client.calls) == 1
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[0]["status"] == "auto"
+        assert attributions[1]["speaker"] == "波多江"
+        assert "speaker" not in chapter.segments[2].meta
+
+    def test_non_dialog_skips_meta_write_and_clears_stale_keys(self) -> None:
+        """模型判非對話（non_dialog）→ 不寫 speaker/conf/status；舊 key 清除。
+
+        未列 non_dialog 又缺 attributions 者（規則 5 省略/失敗）→ 沿用
+        null + unresolved 回退，不靜默丟失。
+        """
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "attributions": [
+                        {"index": 0, "speaker": "与野", "conf": 0.9},
+                    ],
+                    "non_dialog": [1, 99],
+                    "complete": True,
+                },
+                ensure_ascii=False,
+            )
+
+        cfg = _make_config()
+        client = FakeClient(handler=handler)
+        agent = DialogAttributor(client, cfg)
+        chapter = Chapter(
+            index=0,
+            title="第0章",
+            segments=[
+                Segment(index=0, source="与野「こんにちは」", kind="text", meta={}),
+                # 術語引用：舊 state 殘留 key，重跑須清除
+                Segment(
+                    index=1,
+                    source="「服を食う」というウイルスが蔓延している。",
+                    kind="text",
+                    meta={"speaker": None, "conf": 0.9, "status": "unresolved"},
+                ),
+                # 候選但模型既未判定亦未列 non_dialog → 回退 unresolved
+                Segment(index=2, source="波多江「了解」", kind="text", meta={}),
+            ],
+        )
+        attributions = agent.attribute_chapter(chapter)
+        assert attributions[0]["speaker"] == "与野"
+        assert attributions[0]["status"] == "auto"
+        # non_dialog 段：三鍵全無（舊 key 已清），且不入回傳清單
+        assert "speaker" not in chapter.segments[1].meta
+        assert "conf" not in chapter.segments[1].meta
+        assert "status" not in chapter.segments[1].meta
+        assert [a["index"] for a in attributions] == [0, 2]
+        # 回退段：null + unresolved（non_dialog 的 99 非候選段號被忽略）
+        assert attributions[1]["speaker"] is None
+        assert attributions[1]["status"] == "unresolved"
+
     def test_narration_segment_gets_no_meta(self) -> None:
         """敘事段（非候選）不寫入 speaker/conf/status；既有 meta 其他鍵保留。"""
 

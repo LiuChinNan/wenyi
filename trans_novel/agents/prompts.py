@@ -1119,12 +1119,12 @@ DIALOG_ATTRIBUTION_SYSTEM = Template("""\
 1. 說話人（speaker）必須來自【角色表】中的角色名（source 欄位）；判不出時設 null，不得捏造角色名。
 2. 只判定【待判定段號】列出的段；【本批文本】是上下文（含說話輪替、第一人稱、稱呼形式），僅供判斷參考。
 3. 判定階梯：自閉合「」≈對話；行首 ──＝廣播/旁白續段（批次邊界截斷 → 降 conf，不猜未見前文）；『』＝內心獨白（取外層說話人）；英文 ""／中文 "" 視同「」。
-4. 排除：敘事中術語引號（如「服を食う」病毒說明）→ null；【】標題 → null；第一人稱敘事（俺）非發言 → null；〜／… 是填充符非標記。
+4. 排除（非對話，不入 attributions，改列 non_dialog）：敘事中術語引號（如「服を食う」病毒說明）；【】標題；第一人稱敘事（俺）非發言；〜／… 是填充符非標記。
 5. 一段多聲（mixed）→ 標 unresolved；conf < 0.7 → 省略該條（host 標 unresolved）。
 6. conf 為 0-1 浮點數，≥0.7 才算 auto。
 
 輸出格式（僅 JSON，花括號內只放欄位）：
-{"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0},...],"complete":true}
+{"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0},...],"non_dialog":[7],"complete":true}
 只輸出 JSON。
 """)
 
