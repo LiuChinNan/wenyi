@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff + pytest綠線與命名規範，check最終門"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "寫入契約與provenance語意有無違反（R0抽取全留是否踩形狀維度）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "確認無因長度丟LLM資料的新閘門（validator只FLAG不擋寫入）"}

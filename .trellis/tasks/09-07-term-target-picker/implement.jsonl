@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "validate_term_input契約 + 三路寫入統一入口 + provenance語意，picker輸出必須過此閘"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "R0 prompt文案修改規範（render占位/ persona規則/JSON示例禁注），analyzer+extractor prompt動筆依據"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "除glossary SSOT鍵外禁因長度丟LLM輸出；picker表無命中回退LLM候選的法源"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "canonical manual永遠贏 + vote_merge時序，人工覆寫通道不動的依據"}
