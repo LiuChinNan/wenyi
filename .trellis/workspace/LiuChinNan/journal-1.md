@@ -1141,3 +1141,25 @@ render只留身份映射去gender+空跳過；ch6/11/14/15掉失角色逐字回�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 52: understand 三步開關＋X-NER雙軌
+
+**Date**: 2026-09-07
+**Task**: understand 三步開關＋X-NER雙軌
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+understand 新增 --extract/--no-extract --dialog/--no-dialog --reduce/--no-reduce（全關 exit 2）；build() 分支＋skip 事件；LLM 輸入切 eff、校驗留原文、指紋用 eff 窗口；Oracle P2 進度條縮排回歸已修；spec §15＋中英 usage；ruff 綠、1580 tests 綠（3 pre-existing 失敗）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b6c81d8` | (see git log) |
+| `e57cfa4` | (see git log) |
+
+### Status
+
+[OK] **Completed**
