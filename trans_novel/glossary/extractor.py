@@ -14,6 +14,7 @@ from ..agents import prompts
 from ..agents.base import Agent
 from ..config import Config
 from ..llm.base import LLMClient
+from .picker import pick
 from .store import (
     GlossaryOccurrenceMatcher,
     GlossaryStore,
@@ -32,6 +33,32 @@ def _text(value: object, default: str = "") -> str:
     if isinstance(value, (int, float)) and not isinstance(value, bool):
         return str(value)
     return default
+
+
+def _render_lookup_hits(lookup_cache: dict, source_text: str) -> str:
+    """從 lookup_cache 構建 $lookup_hits 注入段。
+
+    只渲染 source_text 中出現的讀音對應的候選（命中源文才注入）。
+    無命中時回傳空串（行為與未啟用 picker 完全一致）。
+    """
+    lines: list[str] = []
+    for reading, entry in lookup_cache.items():
+        if not isinstance(entry, dict) or entry.get("status") != "hit":
+            continue
+        candidates = entry.get("candidates") or []
+        if not candidates:
+            continue
+        # 只注入 source_text 中出現的讀音（防全量注入炸 prompt）
+        if reading not in source_text:
+            continue
+        # 件數降序（與注入段標頭一致；pick 亦取件數最高者）
+        ranked = sorted(candidates, key=lambda c: c.get("count", 0), reverse=True)
+        items = "、".join(f"{c.get('kanji')}({c.get('count', 0)}件)" for c in ranked)
+        if items:
+            lines.append(f"讀音「{reading}」：{items}")
+    if not lines:
+        return ""
+    return "【聯網查詢候選（人名漢字，件數降序）】\n" + "\n".join(lines) + "\n"
 
 
 def render_nlp_annotations(lexical_evidence: dict | None) -> str:
@@ -137,6 +164,7 @@ class GlossaryExtractor(Agent):
         *,
         nlp_annotations: str | None = None,
         style: str = "",
+        lookup_hits: str = "",
     ) -> list[GlossaryTerm]:
         """从一组原译文中抽取有效术语，并清洗模型返回的字段类型。
 
@@ -144,6 +172,8 @@ class GlossaryExtractor(Agent):
         None 或空串時輸出與未開 NLP 完全一致。
         ``style`` 為书级风格简报（含分级/语域/角色表），供把握全书称呼习惯；
         空串時不注入，向后兼容旧调用方。
+        ``lookup_hits`` 為聯網查詢結果注入段（term-target picker，09-07）；
+        空串時不注入，行為與未啟用 picker 完全一致。
         """
         system = prompts.render("glossary_extractor_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
@@ -153,8 +183,9 @@ class GlossaryExtractor(Agent):
             glossary=prompts.render_glossary(existing),
             source=source_text,
             target=target_text,
-            nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入，避免高頻名詞誘餌炸量；NLP 改由用戶手動 review tokenizer
+            nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入
             style=style,
+            lookup_hits=lookup_hits,
         )
         raw = self._ask_json(system, user, tier="cheap", key="terms", default=[])
         terms: list[GlossaryTerm] = []
@@ -296,6 +327,7 @@ class GlossaryExtractor(Agent):
         source_corpus: str | None = None,
         nlp_annotations: str | None = None,
         style: str = "",
+        lookup_cache: dict | None = None,
     ) -> dict[str, int]:
         """抽取术语并入库；新术语优先沿用其首次历史译法。
 
@@ -319,12 +351,16 @@ class GlossaryExtractor(Agent):
         # 只注入本批源文命中的既有术语：与 translator 的章级裁剪同机制，
         # 避免全量表（可 >100k 字元）随书增长主导每次抽取请求的 prompt。
         existing = GlossaryStore.terms_in(existing, source_text)
+        # term-target picker：從 lookup_cache 構建 $lookup_hits 注入段（有命中才注入，
+        # 無 cache 時空串 → 行為與未啟用 picker 完全一致）。
+        lookup_hits_str = _render_lookup_hits(lookup_cache, source_text) if lookup_cache else ""
         terms = self.extract(
             source_text,
             target_text,
             existing,
             nlp_annotations="",  # R4v2：停用 NLP 注入（見 extract()）
             style=style,
+            lookup_hits=lookup_hits_str,
         )
         occurrences = (
             self._first_occurrences(terms, store, history, before) if before is not None else {}
@@ -341,6 +377,16 @@ class GlossaryExtractor(Agent):
         for t in terms:
             evidence = occurrences.get(t.source)
             t.first_chapter = evidence.chapter if evidence is not None else chapter
+            # term-target picker（B 權威式）：字面證據 gate 之後、validate_term_claim 之前。
+            # 有讀音的術語（如人名）走 picker 定稿；無讀音或無 cache 時保持 LLM 候選。
+            if t.reading and lookup_cache:
+                cached = lookup_cache.get(t.reading)
+                hits: list[dict] = []
+                if cached and cached.get("status") == "hit":
+                    hits = cached.get("candidates") or []
+                picked_target, _reason = pick(t.source, t.reading, t.type, hits, lang=self.src)
+                if picked_target:
+                    t = replace(t, target=picked_target)
             try:
                 t = store.validate_term_claim(
                     t,

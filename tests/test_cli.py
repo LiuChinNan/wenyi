@@ -989,7 +989,20 @@ def _make_nlp_util_store(d: str, book: str = "book"):
                 },
                 {
                     "index": 1,
-                    "tok": ["…", "…", "ああ", "っ", "、", "気持ち", "いい", "……", "羽根", "田", "先生", "……"],
+                    "tok": [
+                        "…",
+                        "…",
+                        "ああ",
+                        "っ",
+                        "、",
+                        "気持ち",
+                        "いい",
+                        "……",
+                        "羽根",
+                        "田",
+                        "先生",
+                        "……",
+                    ],
                     "pos": ["PU", "PU", "N", "N", "PU", "N", "N", "PU", "NN", "NN", "NN", "PU"],
                     "ner": [],
                 },
@@ -1995,7 +2008,9 @@ class TestLexiconCommand(unittest.TestCase):
             result_new = self._invoke(d, "--side", "new")
             self.assertEqual(result_new.exit_code, 0, result_new.output)
             rows = self._csv_rows(store)
-            self.assertTrue(any(row["surface"] == "羽根田" and row["reviewed"] == "true" for row in rows))
+            self.assertTrue(
+                any(row["surface"] == "羽根田" and row["reviewed"] == "true" for row in rows)
+            )
             result = self._invoke(d, "--side", "reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("羽根田", result.output)
@@ -2116,7 +2131,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg199 = next(s for s in chapter.segments if s.index == 199)
             self.assertEqual(
                 seg199.source_annotated,
-                "……俺は今までの学生生活で、<X-NER type=\"PERSON\">羽根田</X-NER>先生のことを"
+                '……俺は今までの学生生活で、<X-NER type="PERSON">羽根田</X-NER>先生のことを'
                 "恋愛対象として見たことは一度としてなかった。",
             )
             # NER label 由 --type 派生（PERSON）
@@ -2125,8 +2140,8 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg342 = next(s for s in chapter.segments if s.index == 342)
             self.assertEqual(
                 seg342.source_annotated,
-                "「はあ、はあ、はあ……<X-NER type=\"PERSON\">羽根田</X-NER>先生……"
-                "<X-NER type=\"PERSON\">羽根田</X-NER>先生……」",
+                '「はあ、はあ、はあ……<X-NER type="PERSON">羽根田</X-NER>先生……'
+                '<X-NER type="PERSON">羽根田</X-NER>先生……」',
             )
             # 非實體文字原樣（seg400 秀一）
             seg400 = next(s for s in chapter.segments if s.index == 400)
@@ -2228,7 +2243,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg7 = next(s for s in chapter.segments if s.index == 7)
             self.assertEqual(
                 seg7.source_annotated,
-                "【エピローグ\u3000<X-NER type=\"PERSON\">与野莉々子</X-NER>ルート】",
+                '【エピローグ\u3000<X-NER type="PERSON">与野莉々子</X-NER>ルート】',
             )
             # source 未被覆寫（原樣保留錯切前的完整標題）
             self.assertEqual(seg7.source, "【エピローグ\u3000与野莉々子ルート】")
@@ -2236,7 +2251,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg8 = next(s for s in chapter.segments if s.index == 8)
             self.assertEqual(
                 seg8.source_annotated,
-                "<X-NER type=\"PERSON\">与野莉々子</X-NER>は微笑んだ。",
+                '<X-NER type="PERSON">与野莉々子</X-NER>は微笑んだ。',
             )
 
     def test_apply_nlp_offset0_partial_render(self):
@@ -2267,7 +2282,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             chapter = store.load_chapter(2)
             seg0 = next(s for s in chapter.segments if s.index == 0)
-            self.assertEqual(seg0.source_annotated, "<X-NER type=\"PERSON\">foobar</X-NER>X")
+            self.assertEqual(seg0.source_annotated, '<X-NER type="PERSON">foobar</X-NER>X')
             self.assertEqual(seg0.source, "foobarX")
 
     def test_apply_nlp_offset0_partial_collision_upgrade(self):
@@ -2320,9 +2335,9 @@ class TestApplyNlpCommand(unittest.TestCase):
             self.assertEqual(result.exit_code, 0, result.output)
             chapter = store.load_chapter(2)
             seg0 = next(s for s in chapter.segments if s.index == 0)
-            self.assertEqual(seg0.source_annotated, "<X-NER type=\"PERSON\">foobar</X-NER>X")
+            self.assertEqual(seg0.source_annotated, '<X-NER type="PERSON">foobar</X-NER>X')
             seg1 = next(s for s in chapter.segments if s.index == 1)
-            self.assertEqual(seg1.source_annotated, "<X-NER type=\"PERSON\">foobar</X-NER>")
+            self.assertEqual(seg1.source_annotated, '<X-NER type="PERSON">foobar</X-NER>')
 
     def test_apply_nlp_full_rewrite_clears_stale_annotations(self):
         """apply-nlp 全面重写：删除某 NER 條目後重跑 → 原命中段 source_annotated 清空為 None、source 不變（Q1）。"""
@@ -2461,8 +2476,8 @@ class TestApplyNlpCommand(unittest.TestCase):
             seg342 = next(s for s in chapter.segments if s.index == 342)
             self.assertEqual(
                 seg342.source_annotated,
-                "「はあ、はあ、はあ……<X-NER type=\"PERSON:FEMALE\">羽根田</X-NER>先生……"
-                "<X-NER type=\"BODY\">羽根田</X-NER>先生……」",
+                '「はあ、はあ、はあ……<X-NER type="PERSON:FEMALE">羽根田</X-NER>先生……'
+                '<X-NER type="BODY">羽根田</X-NER>先生……」',
             )
 
     def test_apply_nlp_missing_sidecar_skips(self):
@@ -2756,7 +2771,9 @@ class TestNlpUtilCommand(unittest.TestCase):
         """--pos 可重複（OR）：pul + pur → 兩類都命中。"""
         with tempfile.TemporaryDirectory() as d:
             self._make_store(d)
-            result = self._invoke(d, "--pos", "pul", "--pos", "pur", "--before", "0", "--after", "0")
+            result = self._invoke(
+                d, "--pos", "pul", "--pos", "pur", "--before", "0", "--after", "0"
+            )
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("(2) ！」", result.output)
             self.assertIn("(5) 。」", result.output)
@@ -2843,15 +2860,18 @@ class TestNlpUtilCommand(unittest.TestCase):
         """
         with tempfile.TemporaryDirectory() as d:
             self._make_store(d)
-            self._write_manual_dict(d, [
-                {
-                    "tokens": ["羽根", "田"],
-                    "tags": ["NN", "NN"],
-                    "surface": "羽根田",
-                    "label": "PERSON",
-                    "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 1}],
-                }
-            ])
+            self._write_manual_dict(
+                d,
+                [
+                    {
+                        "tokens": ["羽根", "田"],
+                        "tags": ["NN", "NN"],
+                        "surface": "羽根田",
+                        "label": "PERSON",
+                        "occurrences": [{"chapter": 0, "segment": 0, "occurrence": 1}],
+                    }
+                ],
+            )
             result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertNotIn("[ch0.nlp.json:0]", result.output)
@@ -2862,15 +2882,18 @@ class TestNlpUtilCommand(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self._make_store(d)
             # 審核 ch0 seg3（こんにちは 命中段之一）→ 只隱藏 seg3，seg0 仍顯示
-            self._write_manual_dict(d, [
-                {
-                    "tokens": ["こんにちは"],
-                    "tags": ["N"],
-                    "surface": "こんにちは",
-                    "label": "WORD",
-                    "occurrences": [{"chapter": 0, "segment": 3, "occurrence": 1}],
-                }
-            ])
+            self._write_manual_dict(
+                d,
+                [
+                    {
+                        "tokens": ["こんにちは"],
+                        "tags": ["N"],
+                        "surface": "こんにちは",
+                        "label": "WORD",
+                        "occurrences": [{"chapter": 0, "segment": 3, "occurrence": 1}],
+                    }
+                ],
+            )
             result = self._invoke(d, "--grep", "こんにちは", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("[ch0.nlp.json:0]", result.output)
@@ -2902,9 +2925,12 @@ class TestNlpUtilCommand(unittest.TestCase):
         （ledger.py:451），空 occurrences 條目不可能落盤。"""
         with tempfile.TemporaryDirectory() as d:
             self._make_store(d)
-            self._write_manual_dict(d, [
-                {"tokens": ["羽根", "田"], "tags": ["NN", "NN"]},
-            ])
+            self._write_manual_dict(
+                d,
+                [
+                    {"tokens": ["羽根", "田"], "tags": ["NN", "NN"]},
+                ],
+            )
             result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
             self.assertIn("[ch0.nlp.json:0]", result.output)
@@ -3043,9 +3069,7 @@ class TestGlossaryCliBoundary(unittest.TestCase):
                 patch("trans_novel.cli._load_config", return_value=cfg),
                 patch("trans_novel.cli._runstore_for", return_value=store),
             ):
-                result = CliRunner().invoke(
-                    app, ["glossary-set", "novel.txt", "冷蔵庫", "冰箱"]
-                )
+                result = CliRunner().invoke(app, ["glossary-set", "novel.txt", "冷蔵庫", "冰箱"])
             self.assertEqual(result.exit_code, 0, result.output)
             g = GlossaryStore(store.glossary_path)
             t = g.get_term("冷蔵庫")
@@ -3089,9 +3113,7 @@ class TestGlossaryCliBoundary(unittest.TestCase):
             with (
                 patch("trans_novel.cli._load_config", return_value=cfg),
                 patch("trans_novel.cli._runstore_for", return_value=store),
-                patch(
-                    "trans_novel.glossary.refiner.Refiner.research", return_value=fixed
-                ),
+                patch("trans_novel.glossary.refiner.Refiner.research", return_value=fixed),
             ):
                 dry = CliRunner().invoke(app, ["glossary-refine", "novel.txt", "舊源"])
                 self.assertEqual(dry.exit_code, 0, dry.output)
@@ -3102,9 +3124,7 @@ class TestGlossaryCliBoundary(unittest.TestCase):
                 self.assertEqual(g.get_term("舊源").target, "舊譯")
                 g.close()
                 # --apply 寫入
-                apply = CliRunner().invoke(
-                    app, ["glossary-refine", "novel.txt", "舊源", "--apply"]
-                )
+                apply = CliRunner().invoke(app, ["glossary-refine", "novel.txt", "舊源", "--apply"])
                 self.assertEqual(apply.exit_code, 0, apply.output)
                 g = GlossaryStore(store.glossary_path)
                 t = g.get_term("舊源")
@@ -3136,13 +3156,9 @@ class TestGlossaryCliBoundary(unittest.TestCase):
             with (
                 patch("trans_novel.cli._load_config", return_value=cfg),
                 patch("trans_novel.cli._runstore_for", return_value=store),
-                patch(
-                    "trans_novel.glossary.refiner.Refiner.research", return_value=bad
-                ),
+                patch("trans_novel.glossary.refiner.Refiner.research", return_value=bad),
             ):
-                apply = CliRunner().invoke(
-                    app, ["glossary-refine", "novel.txt", "舊源", "--apply"]
-                )
+                apply = CliRunner().invoke(app, ["glossary-refine", "novel.txt", "舊源", "--apply"])
             self.assertEqual(apply.exit_code, 2, apply.output)
             g = GlossaryStore(store.glossary_path)
             self.assertEqual(g.get_term("舊源").target, "舊譯")  # 未變
@@ -3190,9 +3206,7 @@ class TestGlossaryCliBoundary(unittest.TestCase):
             g = GlossaryStore(store.glossary_path)
             # target 合法（无日文）→ 规则判 keep；但 source 不出現在源文 → 死条目
             g.upsert_term(
-                GlossaryTerm(
-                    source="大胸（乳首）", target="某譯", type="TERM", status="ok"
-                ),
+                GlossaryTerm(source="大胸（乳首）", target="某譯", type="TERM", status="ok"),
                 chapter=0,
             )
             g.close()
@@ -3200,14 +3214,278 @@ class TestGlossaryCliBoundary(unittest.TestCase):
                 patch("trans_novel.cli._load_config", return_value=cfg),
                 patch("trans_novel.cli._runstore_for", return_value=store),
             ):
-                result = CliRunner().invoke(
-                    app, ["glossary-review", "novel.txt", "--apply"]
-                )
+                result = CliRunner().invoke(app, ["glossary-review", "novel.txt", "--apply"])
             self.assertEqual(result.exit_code, 0, result.output)
             g = GlossaryStore(store.glossary_path)
             dead = g.get_term("大胸（乳首）")
             self.assertIsNotNone(dead)
             self.assertEqual(dead.status, "retired")  # 死条目 → 停用
+
+
+class TestGlossaryPickNames(unittest.TestCase):
+    """glossary pick-names CLI 冒煙測試（dry-run 零寫入 / --apply 收斂 / 冪等）。"""
+
+    def _make_ja_store(self, d: str):
+        """建 JA 源語言 RunStore + GlossaryStore 並寫入測試術語。"""
+        from trans_novel.config import Config
+        from trans_novel.pipeline.runstore import RunStore
+
+        cfg = Config.from_dict(
+            {
+                "paths": {"state_dir": os.path.join(d, "state")},
+                "llm": {"provider": "fake"},
+                "language": {"source": "ja", "target": "zh"},
+            }
+        )
+        store = RunStore(os.path.join(d, "state", "book"), create=False)
+        store.save_manifest(
+            {
+                "title": "測試",
+                "fmt": "txt",
+                "source_lang": "ja",
+                "target_lang": "zh",
+                "chapters": [],
+            }
+        )
+        return cfg, store
+
+    def _make_glossary_with_person(self, store):
+        """在 glossary.db 寫入一條 PERSON 術語（羽根田あやめ，reading=あやめ）。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        g = GlossaryStore(store.glossary_path)
+        g.upsert_term(
+            GlossaryTerm(
+                source="羽根田あやめ",
+                target="羽根田綾目",
+                reading="あやめ",
+                type="PERSON",
+                gender="女",
+                status="ok",
+                provenance="auto",
+            ),
+            chapter=0,
+        )
+        return g
+
+    def test_pick_names_dry_run_zero_writes(self):
+        """dry-run：glossary.db 零寫入（target 不變）；name_lookup_cache memo 照常更新。"""
+        from trans_novel.glossary.lookup_names_ja import LookupResult
+        from trans_novel.glossary.store import GlossaryStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_ja_store(d)
+            g = self._make_glossary_with_person(store)
+            old_target = g.get_term("羽根田あやめ").target
+            g.close()
+
+            # mock lookup：回傳 hit（菖蒲 113 件）
+            fake_result = LookupResult(
+                "hit",
+                candidates=[
+                    {"kanji": "菖蒲", "count": 113, "source_url": "https://pon-navi.net/..."},
+                    {"kanji": "彩芽", "count": 8, "source_url": "https://pon-navi.net/..."},
+                ],
+            )
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.lookup_names_ja.lookup_ja_reading",
+                    return_value=fake_result,
+                ),
+            ):
+                result = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            # dry-run 零寫入：glossary.db target 不變
+            g = GlossaryStore(store.glossary_path)
+            self.assertEqual(g.get_term("羽根田あやめ").target, old_target)
+            g.close()
+            # cache memo 照常更新（聯網結果落書級 cache，供離線重跑）
+            cache_path = os.path.join(store.run_dir, "name_lookup_cache.json")
+            self.assertTrue(os.path.exists(cache_path))
+            with open(cache_path, encoding="utf-8") as f:
+                cache = json.load(f)
+            self.assertEqual(cache["あやめ"]["status"], "hit")
+
+    def test_pick_names_apply_converges_sample(self):
+        """--apply：經 validate_term_claim 收斂寫入；ok 條目 target 分歧記 conflict。"""
+        from trans_novel.glossary.lookup_names_ja import LookupResult
+        from trans_novel.glossary.store import GlossaryStore
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_ja_store(d)
+            g = self._make_glossary_with_person(store)
+            g.close()
+
+            fake_result = LookupResult(
+                "hit",
+                candidates=[
+                    {"kanji": "菖蒲", "count": 113, "source_url": "https://pon-navi.net/..."},
+                ],
+            )
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.lookup_names_ja.lookup_ja_reading",
+                    return_value=fake_result,
+                ),
+            ):
+                result = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt", "--apply"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            # ok 條目 target 分歧 → conflict（不靜默覆寫）
+            g = GlossaryStore(store.glossary_path)
+            term = g.get_term("羽根田あやめ")
+            self.assertEqual(term.status, "conflict")
+            g.close()
+
+    def test_pick_names_manual_wins(self):
+        """manual 條目（provenance=human 或 keep=1）跳過，不覆寫。"""
+        from trans_novel.glossary.lookup_names_ja import LookupResult
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_ja_store(d)
+            g = GlossaryStore(store.glossary_path)
+            # manual 條目：provenance=human
+            g.upsert_term(
+                GlossaryTerm(
+                    source="羽根田あやめ",
+                    target="羽根田綾目",
+                    reading="あやめ",
+                    type="PERSON",
+                    gender="女",
+                    status="ok",
+                    provenance="human",
+                ),
+                chapter=0,
+            )
+            g.close()
+
+            fake_result = LookupResult(
+                "hit",
+                candidates=[
+                    {"kanji": "菖蒲", "count": 113, "source_url": "https://pon-navi.net/..."},
+                ],
+            )
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.lookup_names_ja.lookup_ja_reading",
+                    return_value=fake_result,
+                ),
+            ):
+                result = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt", "--apply"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            # manual 條目跳過 → target 不變
+            g = GlossaryStore(store.glossary_path)
+            self.assertEqual(g.get_term("羽根田あやめ").target, "羽根田綾目")
+            g.close()
+
+    def test_pick_names_idempotent(self):
+        """冪等：--apply 重跑零寫入（第二次無變化）。"""
+        from trans_novel.glossary.lookup_names_ja import LookupResult
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_ja_store(d)
+            g = GlossaryStore(store.glossary_path)
+            # provisional 條目（可覆寫）
+            g.upsert_term(
+                GlossaryTerm(
+                    source="羽根田あやめ",
+                    target="羽根田綾目",
+                    reading="あやめ",
+                    type="PERSON",
+                    gender="女",
+                    status="provisional",
+                    provenance="auto",
+                ),
+                chapter=0,
+            )
+            g.close()
+
+            fake_result = LookupResult(
+                "hit",
+                candidates=[
+                    {"kanji": "菖蒲", "count": 113, "source_url": "https://pon-navi.net/..."},
+                ],
+            )
+
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.lookup_names_ja.lookup_ja_reading",
+                    return_value=fake_result,
+                ),
+            ):
+                # 第一次 apply：provisional → replaced（target 變為 羽根田菖蒲）
+                r1 = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt", "--apply"])
+                self.assertEqual(r1.exit_code, 0, r1.output)
+                g = GlossaryStore(store.glossary_path)
+                term = g.get_term("羽根田あやめ")
+                self.assertEqual(term.target, "羽根田菖蒲")
+                self.assertEqual(term.status, "ok")
+                g.close()
+
+                # 第二次 apply：target 已 == picked_target → 零寫入（冪等）
+                r2 = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt", "--apply"])
+                self.assertEqual(r2.exit_code, 0, r2.output)
+                g = GlossaryStore(store.glossary_path)
+                term = g.get_term("羽根田あやめ")
+                self.assertEqual(term.target, "羽根田菖蒲")  # 不變
+                g.close()
+
+    def test_pick_names_skips_retired(self):
+        """retired 噪音條目不參與 pick-names（不得復活為 conflict）。"""
+        from trans_novel.glossary.lookup_names_ja import LookupResult
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store = self._make_ja_store(d)
+            g = self._make_glossary_with_person(store)
+            # retired 噪音條目（同 type=PERSON 帶 reading）
+            g.upsert_term(
+                GlossaryTerm(
+                    source="ノイズ太郎",
+                    target="噪音太郎",
+                    reading="ノイズ",
+                    type="PERSON",
+                    status="retired",
+                    provenance="auto",
+                ),
+                chapter=0,
+            )
+            g.close()
+
+            fake_result = LookupResult(
+                "hit",
+                candidates=[
+                    {"kanji": "菖蒲", "count": 113, "source_url": "https://pon-navi.net/..."},
+                ],
+            )
+            with (
+                patch("trans_novel.cli._load_config", return_value=cfg),
+                patch("trans_novel.cli._runstore_for", return_value=store),
+                patch(
+                    "trans_novel.glossary.lookup_names_ja.lookup_ja_reading",
+                    return_value=fake_result,
+                ) as mock_lookup,
+            ):
+                result = CliRunner().invoke(app, ["glossary", "pick-names", "novel.txt", "--apply"])
+            self.assertEqual(result.exit_code, 0, result.output)
+            # retired 條目：不查詢、不寫入、status 不變
+            looked = {call.args[0] for call in mock_lookup.call_args_list}
+            self.assertNotIn("ノイズ", looked)
+            g = GlossaryStore(store.glossary_path)
+            self.assertEqual(g.get_term("ノイズ太郎").status, "retired")
+            g.close()
 
 
 if __name__ == "__main__":

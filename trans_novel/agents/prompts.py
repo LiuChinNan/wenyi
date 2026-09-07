@@ -543,6 +543,18 @@ _TERM_TYPE_GUIDE = (
     "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
 )
 
+# 選名規則（term-target picker 的 prompt 注入段，09-07-term-target-picker）。
+# 選名鐵則：意義永遠優先於讀音；遵循 $tgt_label 命名慣例。
+# 裁決序：查詢結果 > 組合規則 > LLM 候選。
+# 本常數不含 $ 占位符（safe_substitute 不遞迴），語言名由模板層 $src_label/$tgt_label 替換。
+_NAME_PICK_RULES = (
+    "【選名規則】\n"
+    "1. 意義永遠優先於讀音：選字時優先匹配語義/字根，而非音近字。\n"
+    "2. 遵循目標語言命名慣例：雙字名為主、吉祥字、敬稱配對（小姐/老師/先生）。\n"
+    "3. 裁決序：聯網查詢結果 > 組合生成規則 > LLM 候選兜底。\n"
+    "4. 有查詢命中時取件數最高（最常用）的漢字；無命中時走組合生成（語素拆分+字根語義拼裝）；皆無時 LLM 候選兜底。"
+)
+
 # 角色/术语 JSON 字段 schema（verbatim 复用原 ANALYZER_SYSTEM 的 characters/terms
 # 两行，含完整 note 约束：自称/口癖/敬语习惯/精準鑑別度；书级与逐章共用同一 schema。
 # 含主上自调的 Sexual Script Theory（sexual_excitation/inhibition/desire_and_arousal）
@@ -914,6 +926,7 @@ $pragmatic
 $ja_pragmatic
 【術語 type 分類指南】
 $term_types
+$pick_rules
 仅输出 JSON：
 {"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景或统一理由，但不得重复拼接。"}]}\
 """)
@@ -929,7 +942,7 @@ $source
 
 【译文（$tgt_label）】
 $target
-
+$lookup_hits
 请抽取新出现或被本批确认的术语、称呼变体和固定表达，输出 JSON：{"terms":[...]}。\
 """)
 
@@ -1246,6 +1259,10 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
     kwargs.setdefault("pragmatics_lock", "")
+    # 選名規則（09-07-term-target-picker）：注入 GLOSSARY_EXTRACTOR_SYSTEM 的 $pick_rules
+    kwargs.setdefault("pick_rules", _NAME_PICK_RULES)
+    # 聯網查詢結果注入位（沿 nlp_annotations 模式：有結果注入、無結果行為不變）
+    kwargs.setdefault("lookup_hits", "")
     return tmpl.safe_substitute(**kwargs)
 
 

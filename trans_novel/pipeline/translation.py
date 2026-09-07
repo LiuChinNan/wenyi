@@ -13,6 +13,7 @@
 
 from __future__ import annotations
 
+import os
 import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
@@ -20,6 +21,13 @@ from typing import TYPE_CHECKING, Any
 from ..agents.char_index import chapter_character_index
 from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
+from ..glossary.lookup_names_ja import (
+    MAX_LOOKUP_REQUESTS_PER_RUN,
+    load_lookup_cache,
+    lookup_ja_reading,
+    merge_lookup_cache,
+    write_lookup_cache,
+)
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import strip_ruby_markers
 from ..ingest.models import Chapter, Segment
@@ -51,8 +59,10 @@ def _resume_batches(segments, max_chars: int, retainable=None) -> list[list]:
         current: list = []
         current_done: bool | None = None
         for segment in raw_batch:
-            done = bool(retainable(segment)) if retainable is not None else bool(
-                segment.target and segment.target.strip()
+            done = (
+                bool(retainable(segment))
+                if retainable is not None
+                else bool(segment.target and segment.target.strip())
             )
             if current and done != current_done:
                 batches.append(current)
@@ -130,11 +140,15 @@ class TranslationService:
         total, done = self.progress_counts(store, progress_chapters, self.digest_fn)
         translation_history, source_corpus = self.load_translation_inputs(store)
         annotation_context_registry = store.load_annotation_contexts()
+        # term-target picker（F1）：加載/補全書級 name_lookup_cache（JA 源語言），
+        # 供逐批術語抽取的 $lookup_hits 注入與 picker 定稿。
+        lookup_cache = self._ensure_lookup_cache(store, glossary)
         store.log_event(
             "translate_run_started",
             only_chapter=only_chapter,
             chapters=targets,
             total_segments=total,
+            lookup_cache_entries=len(lookup_cache),
         )
         try:
             with self._runtime.metric_stage("translate"):
@@ -152,8 +166,11 @@ class TranslationService:
                         progress=progress,
                         done=done,
                         total=total,
-                        digest_map=self.digest_fn(store.load_chapter(ci)) if self.digest_fn else None,
+                        digest_map=self.digest_fn(store.load_chapter(ci))
+                        if self.digest_fn
+                        else None,
                         characters=characters,
+                        lookup_cache=lookup_cache,
                     )
                     store.save_context(context.to_dict())
                     self._runtime.flush_usage(store, scope="chapter")
@@ -317,6 +334,7 @@ class TranslationService:
         total: int = 0,
         digest_map: dict[int, str] | None = None,
         characters: list[dict] | None = None,
+        lookup_cache: dict[str, Any] | None = None,
     ) -> int:
         """翻译、润色和抽取单章并落盘，返回更新后的完成段数。"""
         chapter = store.load_chapter(ci)
@@ -415,6 +433,7 @@ class TranslationService:
                         b,
                         translation_history,
                         source_corpus,
+                        lookup_cache=lookup_cache,
                     )
                     glossary_checkpoints.add(glossary_key)
                     term_snapshot_stale = True
@@ -521,6 +540,7 @@ class TranslationService:
                 b,
                 translation_history,
                 source_corpus,
+                lookup_cache=lookup_cache,
             )
             self.update_translation_history(translation_history, ci, batch_start, b)
             glossary_checkpoints.add(glossary_key)
@@ -572,6 +592,7 @@ class TranslationService:
             history=translation_history.values(),
             before=(ci, len(text_segs)),
             source_corpus=source_corpus,
+            lookup_cache=lookup_cache,
         )
         store.log_event(
             "chapter_glossary_extracted",
@@ -697,6 +718,73 @@ class TranslationService:
         title = (title or "").strip()
         return title or f"章节 {index + 1}"
 
+    def _ensure_lookup_cache(
+        self,
+        store: RunStore,
+        glossary: GlossaryStore,
+    ) -> dict[str, Any]:
+        """加載書級 name_lookup_cache，對 cache 中缺失的讀音跑聯網查詢，合併後寫盤。
+
+        鎖契約（caller-owns-lock）：本方法**不自取鎖**——唯一呼叫鏈是
+        ``Orchestrator.run_translate``（orchestrator.py ``with store.lock():``
+        → ``_run_locked`` → ``TranslationService.run``），書級鎖已由
+        orchestrator 持有；``RunStore.lock`` 是 fcntl flock（不可重入），
+        此處再取鎖會死鎖。寫盤（``write_lookup_cache``）因此合法。
+
+        流程：
+        1. 加載既有 cache
+        2. 對 glossary 中帶 reading 的條目，若 reading 不在 cache → 跑
+           ``lookup_ja_reading``（性別提示：男→m 頁、女/未知→f 頁；
+           未知性別只查 f 頁為已知殘留——雙頁件數比信號留後續 slice）
+        3. 純函數 ``merge_lookup_cache`` 合併（無 I/O）
+        4. ``write_lookup_cache`` 寫盤（lock 內）
+        5. 回傳合併後 cache（供 ``extract_and_store`` 消費）
+
+        請求預算：每 run 至多 ``MAX_LOOKUP_REQUESTS_PER_RUN`` 次查詢；
+        超出部分留待下一 run 漸進補查（miss 亦寫 cache → 每書每 reading
+        每 host 至多一次 miss 請求，超限時記 ``lookup_budget_capped``
+        metadata-only 事件）。查詢失敗（unavailable）不寫 cache，只記
+        metadata-only 事件。僅 JA 源語言觸發。
+        """
+        manifest = store.load_manifest()
+        source_lang = manifest.get("source_lang") or self._runtime.config.source_lang
+        if source_lang != "ja":
+            return {}
+        cache_path = os.path.join(store.run_dir, "name_lookup_cache.json")
+        cache = load_lookup_cache(str(cache_path))
+        # 收集 glossary 中帶 reading 的條目；性別提示選 pon-navi f/m 頁
+        # （男→m、女/未知→f；未知性別只查 f 頁為已知殘留，見 docstring）。
+        reading_gender: dict[str, str] = {}
+        for t in glossary.all_terms():
+            if t.reading:
+                reading_gender.setdefault(t.reading, "m" if t.gender == "男" else "f")
+        # 待查清單排序（set 迭代序不定，排序保證跨 run 確定性 + cap 截斷可重現）
+        pending = sorted(r for r in reading_gender if r not in cache)
+        fetched = 0
+        for reading in pending:
+            if fetched >= MAX_LOOKUP_REQUESTS_PER_RUN:
+                store.log_event(
+                    "lookup_budget_capped",
+                    host="pon-navi.net",
+                    cap=MAX_LOOKUP_REQUESTS_PER_RUN,
+                    pending=len(pending) - fetched,
+                )
+                break
+            result = lookup_ja_reading(reading, gender=reading_gender[reading])
+            fetched += 1
+            if result.status == "unavailable":
+                store.log_event(
+                    "lookup_unavailable",
+                    host="pon-navi.net",
+                    status="unavailable",
+                    reason=result.reason,
+                )
+                continue
+            cache = merge_lookup_cache(cache, reading, result)
+        # 寫盤（lock 內，caller 已持鎖）
+        write_lookup_cache(str(cache_path), cache)
+        return cache
+
     def extract_batch_glossary(
         self,
         glossary: GlossaryStore,
@@ -706,6 +794,7 @@ class TranslationService:
         batch,
         translation_history: dict[tuple[int, int], TranslatedSegmentEvidence],
         source_corpus: str,
+        lookup_cache: dict[str, Any] | None = None,
     ) -> dict[str, int]:
         """每批译完/续跑跳过后即时抽取术语，供同章后续批次使用。"""
         src_text = "\n".join(s.source for s in batch)
@@ -718,6 +807,7 @@ class TranslationService:
             history=translation_history.values(),
             before=(chapter, start_index),
             source_corpus=source_corpus,
+            lookup_cache=lookup_cache,
         )
         store.log_event(
             "batch_glossary_extracted",

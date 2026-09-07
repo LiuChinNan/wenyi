@@ -1136,9 +1136,7 @@ def _lexicon_impl(book: str, *, side: str, kind: str) -> None:
         line.append("待辦清單：")
         line.append(os.path.join(store.run_dir, "ner_candidates.csv"), style="bold")
         console.print(line)
-        console.print(
-            "用 nlp fix --idx ... --type <type> 修正後重跑 lexicon --side new 驗證。"
-        )
+        console.print("用 nlp fix --idx ... --type <type> 修正後重跑 lexicon --side new 驗證。")
 
 
 def _print_usage(report: dict) -> None:
@@ -2256,7 +2254,9 @@ def nlp_grep(
 def nlp_fix(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     term: str = typer.Argument(..., help="术语原文（source PK）"),
-    type_: str = typer.Option("", "--type", help="术语类型（白名单见 store.TERM_TYPE_PRIMARY_ORDER）"),
+    type_: str = typer.Option(
+        "", "--type", help="术语类型（白名单见 store.TERM_TYPE_PRIMARY_ORDER）"
+    ),
     subtype: str = typer.Option("", "--subtype", help="受控子类型（自由字符串）"),
     note: str = typer.Option("", "--note", help="术语说明"),
     gender: str = typer.Option("", "--gender", help="性别：男/女/未知"),
@@ -2843,6 +2843,206 @@ def glossary_import(
     except (OSError, ValueError) as error:
         console.print(Text(f"错误：{error}", style="red"))
         raise typer.Exit(2) from None
+    finally:
+        gstore.close()
+
+
+@glossary_app.command("pick-names")
+def glossary_pick_names(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    apply: bool = typer.Option(
+        False,
+        "--apply",
+        help="应用选名结果：经 validate_term_claim 收敛写入（默认 dry-run 只出报告）",
+    ),
+) -> None:
+    """对既有 glossary PERSON 条目重跑 lookup→cache→pick→validate 选名。
+
+    默认 dry-run：输出报告（source / old_target / picked_target / reason / action），
+    glossary.db 零写入；name_lookup_cache 快照照常补全（聯網 memo，供離線重跑）。
+    --apply：经 ``validate_term_claim(writer="manual")`` 收敛写入；
+    存量 ok 条目 target 分歧记 conflict 不覆写；manual 条目（provenance=human 或 keep=1）跳过。
+    纯 Python 零 LLM；仅 JA 源语言触发。
+    """
+    from .glossary.lookup_names_ja import (
+        MAX_LOOKUP_REQUESTS_PER_RUN,
+        load_lookup_cache,
+        lookup_ja_reading,
+        merge_lookup_cache,
+        write_lookup_cache,
+    )
+    from .glossary.picker import check, pick
+    from .glossary.store import GlossaryStore, GlossaryTerm
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+
+    manifest = store.load_manifest()
+    source_lang = manifest.get("source_lang") or config.source_lang
+    if source_lang != "ja":
+        console.print(f"[yellow]仅 JA 源语言支持 pick-names（当前 source_lang={source_lang}）。[/]")
+        return
+
+    pair = f"{config.source_lang}->{config.target_lang}"
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        # 1) 加载/补全书级 name_lookup_cache（caller-owns-lock：本命令持锁）
+        cache_path = os.path.join(store.run_dir, "name_lookup_cache.json")
+        with store.lock():
+            cache = load_lookup_cache(str(cache_path))
+            # 收集 glossary 中 PERSON 条目带 reading 的条目（retired 噪音條目
+            # 不參與——pick-names 不得把已停用條目復活為 conflict）
+            terms = [
+                t
+                for t in gstore.all_terms()
+                if t.type == "PERSON" and t.reading and t.status != "retired"
+            ]
+            # 对 cache 中缺失的 reading 跑联网查询
+            reading_gender: dict[str, str] = {}
+            for t in terms:
+                reading_gender.setdefault(t.reading, "m" if t.gender == "男" else "f")
+            pending = sorted(r for r in reading_gender if r not in cache)
+            fetched = 0
+            for reading in pending:
+                if fetched >= MAX_LOOKUP_REQUESTS_PER_RUN:
+                    store.log_event(
+                        "lookup_budget_capped",
+                        host="pon-navi.net",
+                        cap=MAX_LOOKUP_REQUESTS_PER_RUN,
+                        pending=len(pending) - fetched,
+                    )
+                    break
+                result = lookup_ja_reading(reading, gender=reading_gender[reading])
+                fetched += 1
+                if result.status == "unavailable":
+                    store.log_event(
+                        "lookup_unavailable",
+                        host="pon-navi.net",
+                        status="unavailable",
+                        reason=result.reason,
+                    )
+                else:
+                    cache = merge_lookup_cache(cache, reading, result)
+            write_lookup_cache(str(cache_path), cache)
+
+        # 2) 逐条 pick + check
+        report_rows: list[dict[str, str]] = []
+        for term in terms:
+            # 从 cache 取 candidates
+            cache_entry = cache.get(term.reading) or {}
+            lookup_hits = (
+                cache_entry.get("candidates", []) if cache_entry.get("status") == "hit" else []
+            )
+            picked_target, reason = pick(
+                term.source, term.reading, term.type, lookup_hits, lang="ja"
+            )
+            # check：用 cache 证据校验既有 target
+            decision = {
+                "source": term.source,
+                "reading": term.reading,
+                "target": picked_target,
+                "candidates": lookup_hits,
+            }
+            flags = check(decision, term.target)
+
+            # 判定 action
+            if term.keep or term.provenance == "human":
+                action = "manual-wins"
+            elif not picked_target:
+                action = "keep"
+            elif picked_target == term.target:
+                action = "keep"
+            elif term.status == "ok":
+                action = "conflict"
+            else:
+                action = "replaced" if term.status == "provisional" else "inserted"
+
+            row = {
+                "source": term.source,
+                "old_target": term.target,
+                "picked_target": picked_target,
+                "reason": reason,
+                "action": action,
+            }
+            if flags:
+                row["flags"] = ",".join(flags)
+            report_rows.append(row)
+
+        # 3) 输出报告
+        if not apply:
+            table = Table(title="术语选名报告（dry-run）")
+            for col in ("source", "old_target", "picked_target", "reason", "action", "flags"):
+                table.add_column(col)
+            for row in report_rows:
+                table.add_row(
+                    row["source"],
+                    row["old_target"],
+                    row["picked_target"],
+                    row["reason"],
+                    row["action"],
+                    row.get("flags", ""),
+                )
+            console.print(table)
+            console.print(
+                f"[dim]共 {len(report_rows)} 条 PERSON 条目"
+                f"（dry-run：glossary.db 零写入；name_lookup_cache 快照已更新）。[/]"
+            )
+            return
+
+        # 4) --apply：经 validate_term_claim 收敛写入
+        applied = 0
+        for term in terms:
+            if term.keep or term.provenance == "human":
+                continue  # manual 永远赢
+            cache_entry = cache.get(term.reading) or {}
+            lookup_hits = (
+                cache_entry.get("candidates", []) if cache_entry.get("status") == "hit" else []
+            )
+            picked_target, _reason = pick(
+                term.source, term.reading, term.type, lookup_hits, lang="ja"
+            )
+            if not picked_target or picked_target == term.target:
+                continue  # 无变化
+            # 构建待写入 term
+            new_term = GlossaryTerm(
+                source=term.source,
+                target=picked_target,
+                reading=term.reading,
+                type=term.type,
+                type_secondary=term.type_secondary,
+                gender=term.gender,
+                aliases=term.aliases,
+                first_chapter=term.first_chapter,
+                note=term.note,
+                status="ok",
+                provenance=term.provenance,
+            )
+            try:
+                validated = gstore.validate_term_claim(new_term, writer="manual")
+            except ValueError as e:
+                store.log_event(
+                    "pick_names_rejected",
+                    source=term.source,
+                    reason=str(e),
+                )
+                continue
+            if term.status == "provisional":
+                result = gstore.upsert_term(validated, replace_provisional=True)
+            else:
+                result = gstore.upsert_term(validated)
+            if result in ("replaced", "inserted", "conflict"):
+                applied += 1
+            store.log_event(
+                "pick_names_applied",
+                source=term.source,
+                old_target=term.target,
+                new_target=picked_target,
+                result=result,
+            )
+        console.print(f"[green]pick-names --apply 完成[/]：处理 {applied} 条。")
     finally:
         gstore.close()
 
