@@ -1095,3 +1095,26 @@ render只留身份映射去gender+空跳過；ch6/11/14/15掉失角色逐字回�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 50: speaker-null-fix: 灰區三分 তিনি方案A + zh引號候選
+
+**Date**: 2026-09-07
+**Task**: speaker-null-fix: 灰區三分 তিনি方案A + zh引號候選
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+實證 speaker null（log 14.5%/落盤 21%）；ch2:7 術語引用與 ch2:13/14 廣播續段定為灰區；方案A non_dialog 跳寫＋zh引號入候選；28 pytest 綠；spec §11 入庫
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `df2b48d` | (see git log) |
+| `4aeff11` | (see git log) |
+| `eced8b8` | (see git log) |
+
+### Status
+
+[OK] **Completed**
