@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff＋pytest＋命名，check 驗收基準"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "核對分支後 digest 門控與冪等契約未破"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "reduce 內 canonical＋vote merge 行為未變"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "模板零改動，只換 source 字串"}

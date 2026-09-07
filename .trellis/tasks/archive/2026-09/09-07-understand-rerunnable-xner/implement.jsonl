@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "extract/reduce 核心：增量歸併、digest 門控、wave 並行、byte-identical 契約"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "薄協調器：run_understanding 透傳三旗、領域邏輯歸 UnderstandingService"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "X-NER F1/F2：source_annotated 渲染與 analyzer/translator 消費通道"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "校驗只守 source 命中＋控制字符＋白名單，不因長度丟棄"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "CLI exit 碼（全關 exit 2）、重試範圍、Agent 失敗回退"}
