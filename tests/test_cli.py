@@ -401,9 +401,20 @@ class TestCliConfig(unittest.TestCase):
             def __init__(self, config):
                 captured["config"] = config
 
-            def run_understanding(self, input_path, chapters=None, progress=None):
+            def run_understanding(
+                self,
+                input_path,
+                chapters=None,
+                progress=None,
+                extract=True,
+                dialog=True,
+                reduce=True,
+            ):
                 captured["input_path"] = input_path
                 captured["chapters"] = chapters
+                captured["extract"] = extract
+                captured["dialog"] = dialog
+                captured["reduce"] = reduce
                 return UnderstoodStore()
 
         with (
@@ -419,8 +430,83 @@ class TestCliConfig(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(captured["input_path"], "input.txt")
         self.assertEqual(captured["chapters"], [2, 3])
+        # 預設（無開關）三旗全開（None → True）
+        self.assertTrue(captured["extract"])
+        self.assertTrue(captured["dialog"])
+        self.assertTrue(captured["reduce"])
         self.assertIn("全书理解完成", result.output)
         self.assertIn("已生成", result.output)
+
+    def test_understand_command_flag_passthrough(self):
+        """understand 命令：--no-* 開關透傳（None→True；顯式 --no-* → False）。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+        captured = {}
+
+        class UnderstoodStore(FakeStore):
+            def load_manifest(self):
+                return {"chapters": [{"index": 0}]}
+
+            def load_analysis(self):
+                return {"book_synopsis": "全书概览"}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                pass
+
+            def run_understanding(
+                self,
+                input_path,
+                chapters=None,
+                progress=None,
+                extract=True,
+                dialog=True,
+                reduce=True,
+            ):
+                captured["extract"] = extract
+                captured["dialog"] = dialog
+                captured["reduce"] = reduce
+                return UnderstoodStore()
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app,
+                ["understand", "input.txt", "--no-dialog", "--no-reduce"],
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["extract"])
+        self.assertFalse(captured["dialog"])
+        self.assertFalse(captured["reduce"])
+        # 步驟狀態行：已執行/已跳過按實際旗標印
+        self.assertIn("已执行：逐章证据提取", result.output)
+        self.assertIn("已跳过：对话预填、终局归并", result.output)
+
+    def test_understand_command_all_off_exits_2(self):
+        """understand 命令：三步全關 → usage error exit 2（R1）。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app,
+                ["understand", "input.txt", "--no-extract", "--no-dialog", "--no-reduce"],
+            )
+
+        self.assertEqual(result.exit_code, 2, result.output)
+        self.assertIn("全关，无步骤可执行", result.output)
 
     def test_top_level_help_exposes_workflow_without_duplicate_aliases(self):
         result = CliRunner().invoke(app, ["--help"])

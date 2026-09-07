@@ -46,10 +46,16 @@ class UnderstandingRunOptions:
 
     - ``chapter_indices``：限定 recovery epoch 範圍（understand 命令用）；None = 全書。
     - ``retry_empty_confirmed``：是否重試已標記 ``empty_confirmed`` 的章。
+    - ``run_extract``：是否執行逐章證據提取（digest + chapter_analysis）。
+    - ``run_dialog``：是否執行對話預填（說話人歸屬）。
+    - ``run_reduce``：是否執行終局歸併（canonical + bible + glossary + synopsis）。
     """
 
     chapter_indices: list[int] | None = None
     retry_empty_confirmed: bool = False
+    run_extract: bool = True
+    run_dialog: bool = True
+    run_reduce: bool = True
 
 
 def _classify_chapter_analysis(outcome: dict[str, Any]) -> str:
@@ -190,57 +196,67 @@ class UnderstandingService:
             c.get("index", i): store.load_chapter(c.get("index", i)) for i, c in enumerate(chapters)
         }
         # 逐章 map（wave 并行 + 全回馈 + 逐章暂存 + 状态机 + 指纹 + 有界恢复）
-        self._map_chapter_evidence(loaded, chapters, store, progress, options)
+        if options and not options.run_extract:
+            store.log_event("extract_skipped")
+        else:
+            self._map_chapter_evidence(loaded, chapters, store, progress, options)
         # 對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
-        self._prefill_dialog(loaded, chapters, store)
-        # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
-        self._migrate_staging_if_needed(store, loaded, chapters)
+        if options and not options.run_dialog:
+            store.log_event("dialog_skipped")
+        else:
+            self._prefill_dialog(loaded, chapters, store)
+        # 終局歸併（reduce）：migrate + finalize_bible + glossary + synopsis。
+        if options and not options.run_reduce:
+            store.log_event("reduce_skipped")
+        else:
+            # 老书迁移：已有 chapter_analysis 但无暂存文件 → 从 chapter_analysis 建暂存。
+            self._migrate_staging_if_needed(store, loaded, chapters)
 
-        analysis = store.load_analysis() or {}
-        book_brief = self._runtime.analyzer.style_brief(analysis)
-        # 终局归并（digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
-        self._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            analysis = store.load_analysis() or {}
+            book_brief = self._runtime.analyzer.style_brief(analysis)
+            # 终局归并（digest 驱动）：逐角色 strong LLM merge + terms 纯 Python reduce。
+            self._finalize_bible(store, analysis, loaded, chapters, book_brief)
 
-        analysis = store.load_analysis() or {}
-        # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
-        has_analysis = any(
-            isinstance((ch := loaded.get(c.get("index", i))), Chapter)
-            and isinstance(ch.meta.get("chapter_analysis"), dict)
-            for i, c in enumerate(chapters)
-        )
-        if has_analysis:
-            glossary = GlossaryStore(store.glossary_path)
-            try:
-                self._runtime.analyzer.seed_glossary(glossary, analysis, final=True)
-            finally:
-                glossary.close()
-            # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
-            # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
-            self._sync_glossary_aliases(
-                store,
-                store.load_canonical(),
-                analysis.get("terms"),
-                drop_speech_marks=self._runtime.config.canonical.drop_speech_marks,
+            analysis = store.load_analysis() or {}
+            # 以汇总结果重 seed 术语库（FINAL，覆写抽样 PROVISIONAL，不覆写人工/已核准）。
+            has_analysis = any(
+                isinstance((ch := loaded.get(c.get("index", i))), Chapter)
+                and isinstance(ch.meta.get("chapter_analysis"), dict)
+                for i, c in enumerate(chapters)
             )
+            if has_analysis:
+                glossary = GlossaryStore(store.glossary_path)
+                try:
+                    self._runtime.analyzer.seed_glossary(glossary, analysis, final=True)
+                finally:
+                    glossary.close()
+                # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
+                # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
+                self._sync_glossary_aliases(
+                    store,
+                    store.load_canonical(),
+                    analysis.get("terms"),
+                    drop_speech_marks=self._runtime.config.canonical.drop_speech_marks,
+                )
 
-        # 按 manifest 章序组装（与并发完成顺序无关）
-        digests = []
-        for i, c in enumerate(chapters):
-            ch = loaded.get(c.get("index", i))
-            digest = ch.meta.get("source_digest", "") if isinstance(ch, Chapter) else ""
-            digests.append(digest or "")
+            # 按 manifest 章序组装（与并发完成顺序无关）
+            digests = []
+            for i, c in enumerate(chapters):
+                ch = loaded.get(c.get("index", i))
+                digest = ch.meta.get("source_digest", "") if isinstance(ch, Chapter) else ""
+                digests.append(digest or "")
 
-        synopsis = analysis.get("book_synopsis", "")
-        if not synopsis and any(d.strip() for d in digests):
-            if progress:
-                progress(0, 0, "生成全书概览…")
-            synopsis = self._runtime.synopsizer.book_synopsis(
-                digests, self._runtime.analyzer.style_brief(analysis)
-            )
-            analysis["book_synopsis"] = synopsis
-            store.save_analysis(analysis)
-            store.log_event("book_synopsis_saved", synopsis=synopsis)
-        return synopsis
+            synopsis = analysis.get("book_synopsis", "")
+            if not synopsis and any(d.strip() for d in digests):
+                if progress:
+                    progress(0, 0, "生成全书概览…")
+                synopsis = self._runtime.synopsizer.book_synopsis(
+                    digests, self._runtime.analyzer.style_brief(analysis)
+                )
+                analysis["book_synopsis"] = synopsis
+                store.save_analysis(analysis)
+                store.log_event("book_synopsis_saved", synopsis=synopsis)
+        return (store.load_analysis() or {}).get("book_synopsis", "")
 
     def _map_chapter_evidence(
         self,
@@ -278,7 +294,7 @@ class UnderstandingService:
         all_meta = _all_meta()
         # options 过滤：understand 路径限定 recovery 范围
         chapter_indices = options.chapter_indices if options else None
-        todo: list[tuple[int, str, bool]] = []
+        todo: list[tuple[int, str, str, bool]] = []
         for i, c in enumerate(chapters):
             ci = c.get("index", i)
             ch = loaded.get(ci)
@@ -321,15 +337,16 @@ class UnderstandingService:
                         continue  # empty_confirmed 且指纹未变 → 跳过（0 请求）
                 # 指纹变 / failed / suspect_empty / empty_confirmed+retry → 重投
             src = "\n".join(s.eff for s in ch.text_segments)
+            raw_src = "\n".join(s.source for s in ch.text_segments)
             digest_only = ca_complete and not has_digest
-            todo.append((ci, src, digest_only))
+            todo.append((ci, src, raw_src, digest_only))
         if not todo:
             return
         analysis = store.load_analysis() or {}
         book_brief = self._runtime.analyzer.style_brief(analysis)
         store.log_event(
             "book_understanding_chapter_analysis_started",
-            chapters=[ci for ci, _, _ in todo],
+            chapters=[ci for ci, _, _, _ in todo],
         )
         if progress:
             progress(0, len(todo), "预扫章节证据")
@@ -349,8 +366,8 @@ class UnderstandingService:
             results: dict[int, tuple[str, dict]] = {}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
-                for ci, src, digest_only in wave:
-                    def _run(ci=ci, src=src, digest_only=digest_only):
+                for ci, src, raw_src, digest_only in wave:
+                    def _run(ci=ci, src=src, raw_src=raw_src, digest_only=digest_only):
                         if digest_only:
                             # 分析已完成，只補 digest：走統掃（analyzer 產 digest+scope），
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）。
@@ -361,6 +378,7 @@ class UnderstandingService:
                                     profile=None,
                                     book_brief=book_brief,
                                     known_context=known_context,
+                                    raw_source_text=raw_src,
                                 )
                                 scope = outcome["scope"]
                                 digest = outcome.get("digest", "")
@@ -368,7 +386,8 @@ class UnderstandingService:
                                     digest = self._runtime.synopsizer.digest_chapter(src)
                             else:
                                 result = self._runtime.analyzer.analyze_chapter(
-                                    src, book_brief, known_context=known_context
+                                    src, book_brief, known_context=known_context,
+                                    raw_source_text=raw_src,
                                 )
                                 scope = result["scope"]
                                 digest = result["digest"]
@@ -384,6 +403,7 @@ class UnderstandingService:
                                 profile=None,
                                 book_brief=book_brief,
                                 known_context=known_context,
+                                raw_source_text=raw_src,
                             )
                             status = _classify_chapter_analysis(outcome)
                             digest = outcome.get("digest", "")
@@ -399,6 +419,7 @@ class UnderstandingService:
                                     profile=retry_profile,
                                     book_brief=book_brief,
                                     known_context=known_context,
+                                    raw_source_text=raw_src,
                                 )
                                 status2 = _classify_chapter_analysis(outcome2)
                                 if status2 == "suspect_empty":
@@ -448,7 +469,8 @@ class UnderstandingService:
                             loaded[ci].meta["attempts"] = attempts
                         else:
                             result = self._runtime.analyzer.analyze_chapter(
-                                src, book_brief, known_context=known_context
+                                src, book_brief, known_context=known_context,
+                                raw_source_text=raw_src,
                             )
                             scope = result["scope"]
                             digest = result["digest"]
@@ -473,7 +495,7 @@ class UnderstandingService:
             # wave 末（主线程）：落盘 + 暂存。按章序遍历（与线程完成顺序无关，
             # 产物/事件序确定）。
             saved_scopes: list[tuple[int, dict]] = []
-            for ci, _, digest_only in wave:
+            for ci, _, _, digest_only in wave:
                 digest, scope = results[ci]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest

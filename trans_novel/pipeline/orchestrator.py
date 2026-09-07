@@ -505,12 +505,16 @@ class Orchestrator:
         input_path: str,
         chapters: list[int] | None = None,
         progress: ProgressFn | None = None,
+        extract: bool = True,
+        dialog: bool = True,
+        reduce: bool = True,
     ) -> RunStore:
         """独立可续跑的 understand 命令：跑完整 UnderstandingService.build()。
 
         含 migrate/finalize/glossary 同步（非半截）。取 run lock，
         默认对 ``empty_confirmed`` 章重试（``retry_empty_confirmed=True``，主上定案）。
         ``chapters`` 限定时只对该范围做 recovery epoch；未选章 0 请求。
+        ``extract``/``dialog``/``reduce`` 控制三步开关（默认全开）。
         """
         from .understanding import UnderstandingRunOptions
 
@@ -525,6 +529,9 @@ class Orchestrator:
             options = UnderstandingRunOptions(
                 chapter_indices=chapters,
                 retry_empty_confirmed=True,
+                run_extract=extract,
+                run_dialog=dialog,
+                run_reduce=reduce,
             )
             self._runtime.measure_stage_call(
                 "understand",

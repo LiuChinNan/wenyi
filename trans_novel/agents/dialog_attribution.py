@@ -60,16 +60,19 @@ def _build_speaker_whitelist(characters: list[dict[str, Any]] | None) -> set[str
 
 
 def _pack_contiguous(segs, budget: int, max_count: int) -> list[list]:
-    """按源文字符預算 + 段數上限把段保序打包成若干連續塊。"""
+    """按 LLM 輸入字元預算 + 段數上限把段保序打包成若干連續塊。
+
+    預算計算用 ``seg.eff``（實際送入 LLM 的文本），非 raw source。
+    """
     chunks: list[list] = []
     cur: list = []
     size = 0
     for s in segs:
-        if cur and (size + len(s.source) > budget or len(cur) >= max_count):
+        if cur and (size + len(s.eff) > budget or len(cur) >= max_count):
             chunks.append(cur)
             cur, size = [], 0
         cur.append(s)
-        size += len(s.source)
+        size += len(s.eff)
     if cur:
         chunks.append(cur)
     return chunks
@@ -107,7 +110,8 @@ class DialogAttributor(Agent):
             ", ".join(c.get("source", "") for c in (characters or []) if c.get("source"))
             or "（無角色表）"
         )
-        batch_text = "\n".join(f"{seg.index}: {seg.source}" for seg in segs)
+        # LLM 輸入用 eff（含 X-NER 標註），候選門控仍看原文（標點判定不受標籤干擾）
+        batch_text = "\n".join(f"{seg.index}: {seg.eff}" for seg in segs)
         judge_ranges = ", ".join(str(seg.index) for seg in candidates)
         user = prompts.render(
             "dialog_attribution_user",

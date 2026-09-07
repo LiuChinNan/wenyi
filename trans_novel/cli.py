@@ -1263,16 +1263,40 @@ def understand(
         "--chapters",
         help="逗号分隔章号（如 2,3,6,11,12）；不指定 = 全书",
     ),
+    extract: bool | None = typer.Option(
+        None,
+        "--extract/--no-extract",
+        help="是否执行逐章证据提取（digest + chapter_analysis）",
+    ),
+    dialog: bool | None = typer.Option(
+        None,
+        "--dialog/--no-dialog",
+        help="是否执行对话预填（说话人归属）",
+    ),
+    reduce: bool | None = typer.Option(
+        None,
+        "--reduce/--no-reduce",
+        help="是否执行终局归并（canonical + bible + glossary + synopsis）",
+    ),
 ) -> None:
     """独立可续跑的全书理解：逐章证据 + 圣经归并 + 全书概览。
 
     默认对 empty_confirmed 章重试（主上定案，无 --force 参数）。
     跑完整 build()（含 migrate/finalize/glossary 同步），非半截。
     """
-    _understand_impl(input, chapters)
+    if extract is False and dialog is False and reduce is False:
+        console.print("[red]错误：--no-extract --no-dialog --no-reduce 全关，无步骤可执行。[/]")
+        raise typer.Exit(2)
+    _understand_impl(input, chapters, extract, dialog, reduce)
 
 
-def _understand_impl(input_path: str, chapters: str | None) -> None:
+def _understand_impl(
+    input_path: str,
+    chapters: str | None,
+    extract: bool | None = None,
+    dialog: bool | None = None,
+    reduce: bool | None = None,
+) -> None:
     """执行 understand 命令：解析章号 → 调 Orchestrator.run_understanding。"""
     from .pipeline.orchestrator import Orchestrator
 
@@ -1302,7 +1326,17 @@ def _understand_impl(input_path: str, chapters: str | None) -> None:
                 prog.remove_task(task)
                 task = prog.add_task(label, total=None)
 
-            store = orch.run_understanding(input_path, chapters=chapter_indices, progress=cb)
+            extract_eff = extract if extract is not None else True
+            dialog_eff = dialog if dialog is not None else True
+            reduce_eff = reduce if reduce is not None else True
+            store = orch.run_understanding(
+                input_path,
+                chapters=chapter_indices,
+                progress=cb,
+                extract=extract_eff,
+                dialog=dialog_eff,
+                reduce=reduce_eff,
+            )
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
@@ -1315,6 +1349,26 @@ def _understand_impl(input_path: str, chapters: str | None) -> None:
         f"全书概览{' 已生成' if analysis.get('book_synopsis') else ' 未生成'}。"
     )
     console.print(f"状态目录：[bold]{store.run_dir}[/]")
+    ran, skipped = [], []
+    if extract_eff:
+        ran.append("逐章证据提取")
+    else:
+        skipped.append("逐章证据提取")
+    if dialog_eff:
+        ran.append("对话预填")
+    else:
+        skipped.append("对话预填")
+    if reduce_eff:
+        ran.append("终局归并")
+    else:
+        skipped.append("终局归并")
+    parts = []
+    if ran:
+        parts.append(f"已执行：{'、'.join(ran)}")
+    if skipped:
+        parts.append(f"已跳过：{'、'.join(skipped)}")
+    if parts:
+        console.print("步骤状态：" + "，".join(parts))
     _print_usage({"usage": store.load_usage() or {}})
 
 

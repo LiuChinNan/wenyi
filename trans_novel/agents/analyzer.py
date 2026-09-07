@@ -763,8 +763,15 @@ class Analyzer(Agent):
         source_text: str,
         book_brief: str,
         known_context: str = "",
+        raw_source_text: str | None = None,
     ) -> dict[str, Any]:
         """逐章分析（cheap tier）：该章角色/术语/风格偏差。失败回退 {}。
+
+        雙軌契約：
+        - ``source_text``（eff，含 X-NER 標註）→ prompt 輸入
+        - ``raw_source_text``（raw source）→ ``normalize_chapter_evidence`` 字面命中校驗
+          （防 ``<X-NER>`` 標籤破壞 source 命中）
+        - ``raw_source_text`` 為 None 時回退用 ``source_text``（無標註時兩者相同）。
 
         EmptyContentError（thinking 燒盡預算不吐答案）→ 對半窗口（8000→4000）
         重投一次；二次仍敗回退 {}。其他異常直接回退 {}（遙測留痕）。
@@ -822,7 +829,9 @@ class Analyzer(Agent):
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
         digest = str(_raw_digest or "")[:200]
-        scope = normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+        # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
+        validate_text = raw_source_text if raw_source_text is not None else source_text
+        scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
         return {"digest": digest, "scope": scope}
 
     def analyze_chapter_once(
@@ -832,8 +841,15 @@ class Analyzer(Agent):
         profile: dict[str, Any] | None = None,
         book_brief: str = "",
         known_context: str = "",
+        raw_source_text: str | None = None,
     ) -> dict[str, Any]:
         """單次逐章分析（指定 window + profile），不做內建重投。
+
+        雙軌契約：
+        - ``source_text``（eff，含 X-NER 標註）→ prompt 輸入
+        - ``raw_source_text``（raw source）→ ``normalize_chapter_evidence`` 字面命中校驗
+          （防 ``<X-NER>`` 標籤破壞 source 命中）
+        - ``raw_source_text`` 為 None 時回退用 ``source_text``（無標註時兩者相同）。
 
         返回 **outcome** dict：
         - ``digest``：統掃章節梗概（≤200 字，先取再進准入閘；失敗/空源文為 ""）
@@ -905,7 +921,9 @@ class Analyzer(Agent):
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
         digest = str(_raw_digest or "")[:200]
-        scope = normalize_chapter_evidence(source_text, data, pair=f"{self.src}->{self.tgt}")
+        # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
+        validate_text = raw_source_text if raw_source_text is not None else source_text
+        scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
         # P0-4：記錄 submitted/accepted claim 計數，區分「全空」與「全部被准入閘拒收」
         submitted = 0
         if isinstance(data, dict):

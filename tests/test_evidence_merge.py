@@ -24,7 +24,7 @@ from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
-from trans_novel.pipeline.understanding import UnderstandingService
+from trans_novel.pipeline.understanding import UnderstandingRunOptions, UnderstandingService
 
 
 def _config(state_dir: str) -> Config:
@@ -488,6 +488,103 @@ class TestChapterAnalysisWaveConcurrency(unittest.TestCase):
         if start < 0 or end < 0 or end < start:
             return ""
         return user[start:end]
+
+
+class TestBuildStepGating(unittest.TestCase):
+    """build() 三步開關（09-07-understand-rerunnable-xner）：skip 事件 + 零 LLM + 部分組合。
+
+    R5：跳過的步驟記事件（extract_skipped/dialog_skipped/reduce_skipped）；
+    單關任一步，其餘步驟正常跑；被跳過步驟零 LLM 請求。
+    """
+
+    SRC = "綾小路は教室で本を読み、窓の外には雨が降っていた。" * 45
+
+    def _make(self, d: str):
+        state_dir = os.path.join(d, "state")
+        cfg = _config(state_dir)
+        store = RunStore(state_dir)
+        store.save_analysis({"characters": [], "terms": []})
+        store.save_manifest({"chapters": [{"index": 0}]})
+        # 源文 >= 1000 字，避免 _is_meta_chapter 跳過
+        store.save_chapter(
+            Chapter(index=0, title="", segments=[Segment(index=0, source=self.SRC)], meta={})
+        )
+        client = FakeClient(handler=routing_handler)
+        orch = Orchestrator(cfg, client=client)
+        svc = UnderstandingService(orch._runtime)
+        return svc, store, client
+
+    @staticmethod
+    def _event_names(store: RunStore) -> list[str]:
+        path = store.event_log_path
+        if not os.path.isfile(path):
+            return []
+        names = []
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                names.append(json.loads(line).get("event"))
+        return names
+
+    def test_all_off_logs_three_skip_events_and_zero_llm(self):
+        """三步全關：三個 skip 事件 + 零 LLM 請求 + 回傳既有 synopsis（空）。"""
+        with tempfile.TemporaryDirectory() as d:
+            svc, store, client = self._make(d)
+            options = UnderstandingRunOptions(
+                retry_empty_confirmed=True,
+                run_extract=False,
+                run_dialog=False,
+                run_reduce=False,
+            )
+            synopsis = svc.build(store, options=options)
+            events = self._event_names(store)
+            for name in ("extract_skipped", "dialog_skipped", "reduce_skipped"):
+                self.assertIn(name, events)
+            self.assertEqual(client.calls, [])  # 零 LLM
+            self.assertEqual(synopsis, "")
+
+    def test_dialog_only_skips_extract_and_reduce(self):
+        """只 dialog：extract/reduce 跳過（skip 事件 + 無 analyzer 呼叫），dialog 照跑。"""
+        with tempfile.TemporaryDirectory() as d:
+            svc, store, client = self._make(d)
+            options = UnderstandingRunOptions(
+                retry_empty_confirmed=True,
+                run_extract=False,
+                run_dialog=True,
+                run_reduce=False,
+            )
+            svc.build(store, options=options)
+            events = self._event_names(store)
+            self.assertIn("extract_skipped", events)
+            self.assertIn("reduce_skipped", events)
+            self.assertIn("dialog_prefill", events)  # dialog 照跑
+            # 零 analyzer 統掃呼叫（extract 被跳過）
+            self.assertEqual(
+                [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]], []
+            )
+
+    def test_extract_only_skips_dialog_and_reduce(self):
+        """只 extract：dialog/reduce 跳過（skip 事件 + 無 dialog_prefill），統掃照跑。"""
+        with tempfile.TemporaryDirectory() as d:
+            svc, store, client = self._make(d)
+            options = UnderstandingRunOptions(
+                retry_empty_confirmed=True,
+                run_extract=True,
+                run_dialog=False,
+                run_reduce=False,
+            )
+            svc.build(store, options=options)
+            events = self._event_names(store)
+            self.assertIn("dialog_skipped", events)
+            self.assertIn("reduce_skipped", events)
+            self.assertIn("book_understanding_chapter_analysis_saved", events)  # extract 照跑
+            self.assertNotIn("dialog_prefill", events)
+            # 統掃呼叫存在
+            self.assertTrue(
+                [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]]
+            )
 
 
 if __name__ == "__main__":
