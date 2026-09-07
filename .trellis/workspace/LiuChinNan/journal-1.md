@@ -1118,3 +1118,26 @@ render只留身份映射去gender+空跳過；ch6/11/14/15掉失角色逐字回�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 51: term-target-picker: JA picker + wiring + pick-names
+
+**Date**: 2026-09-07
+**Task**: term-target-picker: JA picker + wiring + pick-names
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+09-07-term-target-picker slice-1 done: lookup_names_ja + picker + extractor hook + translation wiring + prompts + glossary pick-names (dry-run default, --apply only); 33 tests green, glossary 183 green, ruff clean. Deferred slices: lookup_names_en, translator-side check wiring, compositional generator, conflict-rerun zero-write decision, unknown-gender m-page, negative-cache TTL.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `82f04c0e659b3e4e9bf4bd6c23f1265033d047d1` | (see git log) |
+| `c8e3a54348a214fa20c127399433577ea459e61d` | (see git log) |
+| `e9a854c87083ade3066b3f4698193f5624240589` | (see git log) |
+
+### Status
+
+[OK] **Completed**

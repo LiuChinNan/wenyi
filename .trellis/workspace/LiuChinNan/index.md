@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 50
+- **Total Sessions**: 51
 - **Last Active**: 2026-09-07
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1120 | Active |
+| `journal-1.md` | ~1143 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 51 | 2026-09-07 | term-target-picker: JA picker + wiring + pick-names | `82f04c0e659b3e4e9bf4bd6c23f1265033d047d1`, `c8e3a54348a214fa20c127399433577ea459e61d`, `e9a854c87083ade3066b3f4698193f5624240589` | `my-v0.5.1` |
 | 50 | 2026-09-07 | speaker-null-fix: 灰區三分 তিনি方案A + zh引號候選 | `df2b48d`, `4aeff11`, `eced8b8` | `my-v0.5.1` |
 | 49 | 2026-09-07 | translator-rich-dedup 章索引去重 | `97d9549` | `my-v0.5.1` |
 | 48 | 2026-09-06 | known_context身份映射蒸餾+B檔重跑 | `4a42f3d`, `e1910e5`, `4e7a22b` | `my-v0.5.1` |
