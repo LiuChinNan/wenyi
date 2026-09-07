@@ -372,3 +372,80 @@ prompt bisect 每輪成本 = 全書 prepare 重跑（~40min / ~40 萬 token）�
   `.trellis/tasks/09-01-analyzer-prompt-refactor/research/rollback-backup/`）。
 - 保留真修復：①content_rating 白名單 11 鍵（§8）②CHAPTER_DIGEST persona 重複修復
   ③merge 族 identity 不動（V0.5 原文）。
+
+---
+
+## 11. 對話歸屬 speaker-key 形狀契約（2026-09-07 `09-06-speaker-null-fix`）
+
+### 1. Scope / Trigger
+
+- Trigger：改動 `DialogAttributor` 候選判定、attribution 輸出契約、`Segment.meta.speaker/conf/status` 寫入語義。
+- 目的：非對話段不帶 speaker key（主上口徑）；`null` 只表示「候選對話未解」，不表示「非對話」。
+
+### 2. Signatures
+
+- `_is_candidate(source: str, src: str) -> bool`（`dialog_attribution.py:38-46`）
+- `_coerce_index(raw) -> int | None`（同檔；bool/非整數浮點/非數字 → None）
+- `_ask_attributions(system, segs, characters) -> tuple[list[dict], set[int]]`
+  （attributions 清單，non_dialog 段號集；截斷遞迴合併，例外回退 `([], set())`）
+- `attribute_chapter(chapter, characters) -> list[dict]`（僅實際寫入段；non_dialog 不入列）
+
+### 3. Contracts
+
+- 候選集：`_QUOTE_RE = [「」『』""'']` + 行首 `──/――`（U+2500×2+/U+2015×2+）；
+  `src != "ja"` 恆 False（en/zh 來源書休眠，零 LLM；改閘另議）。
+- Prompt 輸出（`DIALOG_ATTRIBUTION_SYSTEM` 規則 4-5）：非對話（術語引用/【】標題/
+  第一人稱敘事）→ 列 `non_dialog`、不入 `attributions`；`conf < 0.7` → 省略該條；
+  輸出 `{"attributions":[...],"non_dialog":[...],"complete":true}`。
+- Host 寫入：候選＋判定 → 寫三鍵（`speaker` 非空字串＋白名單＋conf≥0.7 才 `auto`，
+  否則 `unresolved`）；候選＋`non_dialog` → 跳寫並 `pop` 舊三鍵（重跑冪等）；
+  候選＋缺條（省略/失敗/截斷）→ `null + 0.0 + unresolved` 回退；
+  非候選 → 不碰三鍵，保留其他 meta。
+- `non_dialog`/index 雙層候選過濾（批內＋全域）：非候選段號一律忽略（結構性反捏造）。
+- `dialog_prefill` 事件口徑：`segments` = 實際寫入段數（non_dialog 不計入）。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `non_dialog` 含非候選段號 | 忽略（不過濾 attributions） |
+| `non_dialog` 非 list | 視為空集 |
+| index 為 bool/非整數浮點/非數字 | `_coerce_index` → None，丟棄該條 |
+| LLM 例外/截斷不可拆 | `([], set())` → 候選段全回退 unresolved |
+| 舊 state 殘留三鍵＋重跑判 non_dialog | `pop` 三鍵，不留 `null` |
+| `understanding.py:530-531` 任一段 auto | 整章跳過（舊 null key 留存；重算策略另議，Q2 未決） |
+
+### 5. Good / Base / Bad Cases
+
+- Good：ch2:7「服を食う」術語引用 → `non_dialog` → 三鍵全無（重跑清除舊 `null/0.9/unresolved`）。
+- Base：ch2:67「おります！すみません」真對話未解 → `null + unresolved` 保留，recall 分母（引用段）計入。
+- Bad：ch2:7 寫 `speaker=null`（舊規則 4 行為）→ 形狀違例，非對話污染 `unresolved` 計數與 translator 過濾。
+
+### 6. Tests Required
+
+- `test_zh_quotes_are_candidates`：`“”/‘’` 觸發判定寫 meta；無引號段不寫（既有 `test_zero_candidate_batch_zero_calls`、`test_narration_segment_gets_no_meta` 同守）。
+- `test_non_dialog_skips_meta_write_and_clears_stale_keys`：跳寫＋清舊鍵＋回傳列 `[0, 2]`＋缺條回退 `null/unresolved`＋非候選號 `99` 被忽略。
+- Prompt 無專門單測（調度硬約束）；改 prompt 文本靠本節既有迴歸測試守衛。
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```python
+# 規則 4 舊行為：術語引用判 null 並落盤
+seg.meta["speaker"] = None  # 非對話段帶 key，污染 unresolved 計數
+```
+
+#### Correct
+
+```python
+# 模型列 non_dialog → host 跳寫並清除
+if seg.index in non_dialog:
+    seg.meta.pop("speaker", None)
+    seg.meta.pop("conf", None)
+    seg.meta.pop("status", None)
+    continue
+```
+
+> 空想錯誤不參與決策：本契約每條行為皆有現場錨點（`state/全人類…_All/chapters/ch2.json:7,13-14`、
+> `llm_request_logs.jsonl` DialogAttributor 段）；無實例的錯誤假設不得加分支。
