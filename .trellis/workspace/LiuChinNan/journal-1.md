@@ -1163,3 +1163,25 @@ understand 新增 --extract/--no-extract --dialog/--no-dialog --reduce/--no-redu
 ### Status
 
 [OK] **Completed**
+
+
+## Session 53: nlp-fix export/import commands
+
+**Date**: 2026-09-08
+**Task**: nlp-fix export/import commands
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+glossary import logic moved to nlp-fix export/import (pack with idx, same-book replay, --candidate cross-book term merge); glossary import kept as deprecated shim; glossary export untouched. oracle review adjudicated: no blockers, follow-ups deferred (shim regression test, drop thin wrappers).
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `577c467` | (see git log) |
+| `c7e05c1` | (see git log) |
+
+### Status
+
+[OK] **Completed**
