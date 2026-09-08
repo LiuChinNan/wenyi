@@ -129,6 +129,11 @@ speech_app = typer.Typer(
     no_args_is_help=True,
     help="角色語用：對話歸屬人工複核（segment 級 speaker 標記）。",
 )
+nlp_fix_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="nlp-fix 匯出/匯入：同書 fix 包回放 + 跨書 term 斷言合併。",
+)
 console = Console()
 
 
@@ -2464,6 +2469,90 @@ def nlp_fix(
         gstore.close()
 
 
+@nlp_fix_app.command("export")
+def nlp_fix_export(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """匯出同書 nlp-fix 包（`nlp_fix_pack.csv`，含 idx occurrence）。
+
+    讀取 analysis 三檔 + glossary.db SSOT + nlp_dict.manual.json idx，
+    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 14 欄 schema）。
+    供同書跨 session / prompt 更新後回放。
+    """
+    from .glossary.export import export_candidates
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    csv_path = export_candidates(
+        store.run_dir,
+        store.glossary_path,
+        pair=pair,
+        filename="nlp_fix_pack.csv",
+    )
+    console.print(f"[green]已匯出 nlp-fix 包：{csv_path}[/]")
+
+
+@nlp_fix_app.command("import")
+def nlp_fix_import(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    from_csv: str = typer.Option(
+        "",
+        "--from",
+        help="要匯入的 nlp-fix 包路徑（默認 <run_dir>/nlp_fix_pack.csv）",
+    ),
+    candidate: bool = typer.Option(
+        False,
+        "--candidate",
+        help="跨書模式：丟棄 occurrence（忽略 idx/grep_count），只把 term 斷言合併進目標書 glossary_candidates.csv",
+    ),
+) -> None:
+    """同書回放 / 跨書 term 斷言合併。
+
+    同書（默認）：upsert glossary.db + 按 idx 重套 NER（reentrant，冪等）。
+    --candidate：把來源包 term 斷言合併進目標書 `glossary_candidates.csv`
+    （13 欄寫回，不開 Store、不碰 db/annotation/manual_dict）。
+    """
+    import csv as csv_mod
+
+    from .nlp.fix_io import import_pack, merge_pack_to_candidates
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+
+    import_path = from_csv or os.path.join(store.run_dir, "nlp_fix_pack.csv")
+    if not os.path.isfile(import_path):
+        console.print(f"[yellow]匯入 CSV 不存在：{import_path}（先運行 nlp-fix export）。[/]")
+        raise typer.Exit(1)
+    with open(import_path, encoding="utf-8", newline="") as f:
+        rows = list(csv_mod.DictReader(f))
+
+    if candidate:
+        target_csv = os.path.join(store.run_dir, "glossary_candidates.csv")
+        count = merge_pack_to_candidates(rows, target_csv)
+        console.print(f"[green]已合併 {count} 行進目標書候選清單：{target_csv}（未寫 db）。[/]")
+        return
+
+    from .glossary.store import GlossaryStore
+
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        upserted, ner_applied = import_pack(rows, store.run_dir, gstore)
+        console.print(f"[green]匯入完成[/]：upsert {upserted} 條、重套 NER {ner_applied} 處。")
+    except (OSError, ValueError) as error:
+        console.print(Text(f"錯誤：{error}", style="red"))
+        raise typer.Exit(2) from None
+    finally:
+        gstore.close()
+
+
 @speech_app.command("fix")
 def speech_fix(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
@@ -2716,128 +2805,27 @@ def glossary_mark_nonreviewed(
 
 
 def _parse_idx_list(idx: str) -> list[dict]:
-    """解析候选 CSV 的 ``idx`` 栏位（``ch:seg:oc;ch:seg:oc``）→ occurrence 位点清单。
+    """解析候选 CSV 的 ``idx`` 栏位（薄 wrapper，委派 fix_io.parse_idx_list）。"""
+    from .nlp.fix_io import parse_idx_list
 
-    每个位点 = ``{"chapter": ch, "segment": seg, "occurrence": oc}``；
-    畸形片段（非 3 段 / 非整数）跳过，不炸。
-    """
-    out: list[dict] = []
-    for part in idx.split(";"):
-        part = part.strip()
-        if not part:
-            continue
-        fields = part.split(":")
-        if len(fields) != 3:
-            continue
-        try:
-            ch, seg, oc = int(fields[0]), int(fields[1]), int(fields[2])
-        except ValueError:
-            continue
-        out.append({"chapter": ch, "segment": seg, "occurrence": oc})
-    return out
+    return parse_idx_list(idx)
 
 
-#: 候选 CSV 13 栏位（与 ``export.export_candidates`` 同序，供 import 写回一致）。
-_CANDIDATE_FIELDNAMES = [
-    "term",
-    "target",
-    "reading",
-    "type",
-    "subtype",
-    "gender",
-    "aliases",
-    "note",
-    "status",
-    "extra",
-    "alias_to",
-    "keep",
-    "idx",
-]
+# 候选 CSV 13 栏位现由 fix_io.CANDIDATE_FIELDNAMES 持有（单一来源）。
 
 
 def _import_candidates(rows: list[dict], run_dir: str, gstore) -> tuple[int, int]:
-    """同书导入：逐行 upsert glossary.db（``validate_term_claim`` 不绕过）+ 按 idx 重套 NER。
+    """同书导入（薄 wrapper，委派 fix_io.import_pack）。"""
+    from .nlp.fix_io import import_pack
 
-    - 每行建 ``GlossaryTerm``（13 栏 → 字段映射，aliases 按 ``，、|`` 拆清单）
-    - ``idx`` 非空 → 解析位点清单，经 ``_write_selected_occurrences`` 重套 NER
-      （reentrant：重跑结果一致）
-    回傳 ``(upserted, ner_applied)``。
-    """
-    from .glossary.review_loop import _apply_nlp_rerun, _write_selected_occurrences
-    from .glossary.store import GlossaryTerm
-
-    upserted = 0
-    ner_applied = 0
-    for row in rows:
-        term = (row.get("term") or "").strip()
-        if not term:
-            continue
-        aliases_str = row.get("aliases") or ""
-        aliases = [a.strip() for a in re.split(r"[,、|]", aliases_str) if a.strip()]
-        try:
-            gt = GlossaryTerm(
-                source=term,
-                target=row.get("target") or "",
-                reading=row.get("reading") or "",
-                type=row.get("type") or "TERM",
-                type_secondary=row.get("subtype") or "",
-                gender=row.get("gender") or "",
-                aliases=aliases,
-                note=row.get("note") or "",
-                status=row.get("status") or "ok",
-                provenance="human",
-            )
-            validated = gstore.validate_term_claim(gt, writer="manual")
-            result = gstore.upsert_term(validated)
-            if result == "rejected":
-                # pair 规则拒收（如 target 含 々/假名）：不写、不计数、不 set_keep
-                console.print(f"[yellow]跳过被 pair 规则拒收的术语行 {term!r}[/]")
-                continue
-            gstore.set_keep(term, bool(int(row.get("keep") or 0)))
-        except ValueError as error:
-            # 批量导入：单行非法（如 target 含 々 被 pair 规则拒）不应中断整批
-            console.print(f"[yellow]跳过无效术语行 {term!r}：{error}[/]")
-            continue
-        upserted += 1
-        idx_str = (row.get("idx") or "").strip()
-        if idx_str:
-            selected = _parse_idx_list(idx_str)
-            if selected:
-                ner_applied += _write_selected_occurrences(
-                    run_dir,
-                    term,
-                    selected,
-                    extra=row.get("extra") or "",
-                    term_obj=validated,
-                    alias_to=row.get("alias_to") or "",
-                )
-    # 重套 NER 后全量重渲染 source_annotated（与设计「重套 NER」一致，reentrant）
-    if run_dir and ner_applied:
-        _apply_nlp_rerun(run_dir)
-    return upserted, ner_applied
+    return import_pack(rows, run_dir, gstore)
 
 
 def _merge_candidates_to_target(import_rows: list[dict], target_csv_path: str) -> int:
-    """--to-candidate：合并进目标书候选清单（不写 db / 不标源文）。
+    """--to-candidate（薄 wrapper，委派 fix_io.merge_pack_to_candidates）。"""
+    from .nlp.fix_io import merge_pack_to_candidates
 
-    按 NFKC+casefold 归一 ``term`` 为 key：导入行覆盖既有行、新 term 追加；
-    写回与 ``export.export_candidates`` 同序的 13 栏 CSV。回傳导入行数。
-    """
-    from .glossary.export import _normalize_key
-
-    merged: dict[str, dict] = {}
-    if os.path.isfile(target_csv_path):
-        with open(target_csv_path, encoding="utf-8", newline="") as f:
-            for row in csv.DictReader(f):
-                merged[_normalize_key(row.get("term") or "")] = row
-    for row in import_rows:
-        merged[_normalize_key(row.get("term") or "")] = row
-    with open(target_csv_path, "w", encoding="utf-8", newline="") as f:
-        writer = csv.DictWriter(f, fieldnames=_CANDIDATE_FIELDNAMES)
-        writer.writeheader()
-        for row in merged.values():
-            writer.writerow({col: (row.get(col) or "") for col in _CANDIDATE_FIELDNAMES})
-    return len(import_rows)
+    return merge_pack_to_candidates(import_rows, target_csv_path)
 
 
 @glossary_app.command("import")
@@ -2854,7 +2842,7 @@ def glossary_import(
         help="仅合并进目标书候选清单（不写 db / 不标源文）",
     ),
 ) -> None:
-    """导入术语候选 CSV：同书默认 upsert db + 按 idx 重套 NER；--to-candidate 仅合并进目标书候选清单。
+    """[DEPRECATED] 导入术语候选 CSV（shim，委派 nlp-fix import 逻辑）。
 
     同书导入（默认）：
     - 逐行 upsert glossary.db（``validate_term_claim(writer="manual")`` 不绕过）+ ``set_keep``
@@ -2864,8 +2852,13 @@ def glossary_import(
     - 读目标书既有 ``glossary_candidates.csv``，按 NFKC+casefold 归一 term 合并
       （导入行覆盖既有行、新 term 追加），写回 13 栏 CSV
     - 不写 db、不碰 ``nlp_dict.manual.json`` / ``source_annotated`` / ``ner_candidates.csv``
+
+    .. deprecated:: 使用 ``nlp-fix import`` 代替；本命令保留為 shim，行為不變。
     """
     from .glossary.store import GlossaryStore
+    from .nlp.fix_io import import_pack, merge_pack_to_candidates
+
+    console.print("[yellow]glossary import 已棄用，建議改用 nlp-fix import。[/]")
 
     config = _load_config()
     store = _runstore_for(config, input)
@@ -2885,14 +2878,14 @@ def glossary_import(
     if to_candidate:
         # 仅合并进目标书候选清单（不写 db / 不标源文）
         target_csv = os.path.join(store.run_dir, "glossary_candidates.csv")
-        count = _merge_candidates_to_target(rows, target_csv)
+        count = merge_pack_to_candidates(rows, target_csv)
         console.print(f"[green]已合并 {count} 行进目标书候选清单：{target_csv}（未写 db）。[/]")
         return
 
     # 同书导入：upsert db + 按 idx 重套 NER（reentrant）
     gstore = GlossaryStore(store.glossary_path, pair=pair)
     try:
-        upserted, ner_applied = _import_candidates(rows, store.run_dir, gstore)
+        upserted, ner_applied = import_pack(rows, store.run_dir, gstore)
         console.print(f"[green]导入完成[/]：upsert {upserted} 条、重套 NER {ner_applied} 处。")
     except (OSError, ValueError) as error:
         console.print(Text(f"错误：{error}", style="red"))
@@ -3887,6 +3880,7 @@ def canonical_edit(
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")
 app.add_typer(canonical_app, name="canonical", rich_help_panel="术语库")
 app.add_typer(nlp_app, name="nlp", rich_help_panel="NLP 標注")
+app.add_typer(nlp_fix_app, name="nlp-fix", rich_help_panel="nlp-fix 匯出/匯入")
 app.add_typer(speech_app, name="speech", rich_help_panel="角色語用")
 
 

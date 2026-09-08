@@ -239,11 +239,12 @@ def export_candidates(
     glossary_db_path: str,
     *,
     pair: str = "ja->zh-TW",
+    filename: str = "glossary_candidates.csv",
 ) -> str:
     """匯出術語候選 CSV（uniqued，13 欄 + idx）。
 
     讀取 `character.json` / `term.json` / `canonical.json` + `glossary.db`，
-    NFKC+casefold 去重，寫 `glossary_candidates.csv`。
+    NFKC+casefold 去重，寫 `filename`（默認 `glossary_candidates.csv`）。
     glossary.db 為 SSOT，其欄位（target/reading/aliases/status/keep）優先；
     analysis 僅補全 db 缺少的欄位。
 
@@ -308,7 +309,7 @@ def export_candidates(
     idx_map = _load_manual_idx(run_dir)
 
     # 寫 CSV（14 欄 + idx + grep_count）
-    csv_path = os.path.join(run_dir, "glossary_candidates.csv")
+    csv_path = os.path.join(run_dir, filename)
     fieldnames = [
         "term",
         "target",
