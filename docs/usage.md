@@ -339,8 +339,10 @@ uv run trans-novel nlp fix book.epub "大海渡" --alias-to "大海渡幸代" --
 uv run trans-novel glossary retire book.epub
 
 # 5. reviewed 檔往返（同書重套 / 異書 merge）
-uv run trans-novel glossary import book.epub --from reviewed.csv
-uv run trans-novel glossary import other.epub --to-candidate
+uv run trans-novel nlp-fix export book.epub
+uv run trans-novel nlp-fix import book.epub
+uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
+# 舊 glossary import 為棄用 shim（行為不變），新流程用 nlp-fix
 ```
 
 - `glossary mark-nonreviewed` — 將 glossary.db 全量 `keep=0`（閉環第一步，重置所有條目為未審）。
@@ -378,7 +380,14 @@ uv run trans-novel glossary import other.epub --to-candidate
     （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫 → 僅選集寫 manual dict
     + `ner_candidates.csv` → apply-nlp 全量重寫 `source_annotated`（冪等）。
 - `glossary retire` — 把 `keep=0` 剩餘全 `retire_term` 軟刪（`status=retired`）；全拒 term 亦退。
-- `glossary import` — reviewed CSV 往返：
+- `glossary import` — reviewed CSV 往返（**已棄用 shim**，建議改用 `nlp-fix import`）：
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(manual)` → `upsert_term` +
     `set_keep`；`idx` 非空 → 重套 NER + apply-nlp（reentrant）。
   - `--to-candidate`：合併進目標書 `glossary_candidates.csv`（seed worklist），不碰 db/annotation。
+- `nlp-fix export <book>` — 匯出同書 nlp-fix 包 `nlp_fix_pack.csv`（含 `idx` occurrence），
+  與 `glossary_candidates.csv` 同 14 欄 schema；供跨 session / prompt 更新後回放。
+- `nlp-fix import <book> [--from <csv>]` — 同書回放：upsert glossary.db + 按 `idx` 重套 NER
+  （reentrant，冪等 double-import 不變）。`--from` 默認 `<run_dir>/nlp_fix_pack.csv`。
+- `nlp-fix import <book> --candidate [--from <csv>]` — 跨書模式：丟棄 occurrence（忽略
+  `idx`/`grep_count`），只把 term 斷言合併進目標書 `glossary_candidates.csv`（13 欄寫回，
+  不開 Store、不碰 db/annotation/manual_dict）。

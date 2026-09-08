@@ -1896,7 +1896,14 @@ glossary mark-nonreviewed <epub>
 glossary export <epub>
 glossary retire <epub>
 glossary import <epub> [--from <csv>] [--to-candidate]
+nlp-fix export <epub>
+nlp-fix import <epub> [--from <csv>] [--candidate]
 ```
+
+> **命令搬遷（task `09-08-nlp-fix-export-import`）**：
+> - `nlp-fix export` = 同書 fix 包匯出（含 `idx` occurrence）→ `nlp_fix_pack.csv`（`export.export_candidates(..., filename="nlp_fix_pack.csv")`；`glossary export` 行為零變更）。
+> - `nlp-fix import`（默認 `<run_dir>/nlp_fix_pack.csv`）= 同書回放（upsert db + 按 `idx` 重套 NER）；`--candidate` = 跨書 term merge（丟 `idx`/`grep_count`，併入目標書 `glossary_candidates.csv`，不碰 db/annotation）。
+> - `glossary import` 已退為 deprecated shim（警告後委派同邏輯；`--to-candidate` ≡ `--candidate` 語義）。實作本體在 `trans_novel/nlp/fix_io.py`（`import_pack` / `merge_pack_to_candidates` / `parse_idx_list`），`cli.py` 只留薄 wrapper——`_write_selected_occurrences` 本體不搬（import 與 `fix` 共用語義）。
 
 > **命令重命名 + NER 參數清理（task `09-03-ner-record-grep-reviewed`）**：
 > - `nlp fix-all` 重命名為 `nlp fix`；舊 `nlp fix`（fix-nlp 風格，TOK/POS/NER 重對齊）**刪除**（非保留 DEPRECATED）。
