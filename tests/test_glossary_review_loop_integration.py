@@ -50,6 +50,7 @@ _EXPECTED_COLS = [
     "keep",
     "idx",
     "grep_count",
+    "no_db",
 ]
 
 

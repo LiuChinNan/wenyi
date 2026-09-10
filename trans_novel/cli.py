@@ -2312,7 +2312,7 @@ def nlp_grep(
 @nlp_app.command("fix")
 def nlp_fix(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
-    term: str = typer.Argument(..., help="术语原文（source PK）"),
+    term: str = typer.Argument("", help="术语原文（source PK；--no-db 下可选）"),
     type_: str = typer.Option(
         "", "--type", help="术语类型（白名单见 store.TERM_TYPE_PRIMARY_ORDER）"
     ),
@@ -2344,6 +2344,11 @@ def nlp_fix(
         "--no-grep",
         help="跳过 occurrence 选号（只写术语字段，不标注源文）",
     ),
+    no_db: bool = typer.Option(
+        False,
+        "--no-db",
+        help="no-DB 模式：跳過 glossary DB 更新，只寫 sidecar / manual dict",
+    ),
 ) -> None:
     """人治术语闭环（one command to rule them all）：grep 选号 → 写全链路。
 
@@ -2373,7 +2378,13 @@ def nlp_fix(
         gender = "未知"
 
     selected: list[dict] = []
-    if idx:
+    # --no-db 下 term 可選：空 term 跳過 grep/選號，直接寫 claim
+    if no_db and not term.strip():
+        if idx:
+            # --idx 綁 anchor 必須有 term；靜默忽略會讓使用者以為已標注
+            console.print("[red]错误：--no-db 未指定 term 时不可用 --idx。[/]")
+            raise typer.Exit(2)
+    elif idx:
         # 单锚点模式：解析 <ch>/<seg>/<occ>，跳过 grep 直接标单处
         if all_occurrences:
             console.print("[red]错误：--idx 与 --all 互斥。[/]")
@@ -2397,45 +2408,162 @@ def nlp_fix(
         console.print("[red]错误：--all 与 --no-grep 互斥。[/]")
         raise typer.Exit(2)
     elif not no_grep:
-        occurrences = grep_term(term, store.run_dir, skip_reviewed=True)
-        if occurrences and all_occurrences:
-            # 非交互批量：全選（prd「--yes --all 批量」）
-            selected = [
-                {
-                    "chapter": occ.chapter,
-                    "segment": occ.segment,
-                    "occurrence": occ.occurrence,
-                }
-                for occ in occurrences
-            ]
-            console.print(f"[green]--all：全選 {len(selected)} 處未審出現。[/]")
-        elif occurrences:
-            console.print(f"「{term}」共 {len(occurrences)} 处出现（已审位点已跳过）：")
-            _print_occurrences(occurrences)
-            console.print("选号（如 1,2 3-5 / a=全选 / r=全拒；回车=全拒）：")
-            raw = sys.stdin.readline().strip()
-            chosen, accept_all, _reject_all = parse_selection(raw)
-            if accept_all:
-                chosen = set(range(1, len(occurrences) + 1))
-            for sel_idx in sorted(chosen):
-                if not 1 <= sel_idx <= len(occurrences):
-                    console.print(f"[yellow]选号 {sel_idx} 超出范围，忽略。[/]")
-                    continue
-                occ = occurrences[sel_idx - 1]
-                selected.append(
+        if not term.strip():
+            console.print("[yellow]未指定 term（--no-db 下 term 可选，只写术语字段）。[/]")
+        else:
+            occurrences = grep_term(term, store.run_dir, skip_reviewed=True)
+            if occurrences and all_occurrences:
+                # 非交互批量：全選（prd「--yes --all 批量」）
+                selected = [
                     {
                         "chapter": occ.chapter,
                         "segment": occ.segment,
                         "occurrence": occ.occurrence,
                     }
-                )
-            if selected:
-                console.print(f"[green]已选 {len(selected)} 处。[/]")
+                    for occ in occurrences
+                ]
+                console.print(f"[green]--all：全選 {len(selected)} 處未審出現。[/]")
+            elif occurrences:
+                console.print(f"「{term}」共 {len(occurrences)} 处出现（已审位点已跳过）：")
+                _print_occurrences(occurrences)
+                console.print("选号（如 1,2 3-5 / a=全选 / r=全拒；回车=全拒）：")
+                raw = sys.stdin.readline().strip()
+                chosen, accept_all, _reject_all = parse_selection(raw)
+                if accept_all:
+                    chosen = set(range(1, len(occurrences) + 1))
+                for sel_idx in sorted(chosen):
+                    if not 1 <= sel_idx <= len(occurrences):
+                        console.print(f"[yellow]选号 {sel_idx} 超出范围，忽略。[/]")
+                        continue
+                    occ = occurrences[sel_idx - 1]
+                    selected.append(
+                        {
+                            "chapter": occ.chapter,
+                            "segment": occ.segment,
+                            "occurrence": occ.occurrence,
+                        }
+                    )
+                if selected:
+                    console.print(f"[green]已选 {len(selected)} 处。[/]")
+                else:
+                    console.print("[yellow]未选任何 occurrence（只写术语字段）。[/]")
             else:
-                console.print("[yellow]未选任何 occurrence（只写术语字段）。[/]")
-        else:
-            console.print(f"「{term}」在源文中未找到未审出现（先 fix 术语字段）。")
+                console.print(f"「{term}」在源文中未找到未审出现（先 fix 术语字段）。")
 
+    # --no-db 路徑：跳過 glossary DB，只寫 sidecar / manual dict
+    if no_db:
+        from .nlp.apply import apply_manual_ner, load_manual_ner_entries
+        from .nlp.fix_io import validate_pack_row
+        from .nlp.ledger import MANUAL_DICT_FILE, load_manual_dicts, write_manual_dicts
+
+        # 校驗（免 store）
+        pack_row = {
+            "term": term,
+            "target": target,
+            "reading": reading,
+            "type": type_,
+            "subtype": subtype,
+            "gender": gender,
+            "aliases": aliases,
+            "note": note,
+            "status": status,
+            "extra": extra,
+            "alias_to": alias_to,
+        }
+        reason = validate_pack_row(pack_row)
+        if reason:
+            console.print(Text(f"錯誤：{reason}", style="red"))
+            raise typer.Exit(2)
+
+        # --all cap 200
+        if all_occurrences and len(selected) > 200:
+            console.print(
+                f"[yellow]--all 選中 {len(selected)} 處（cap 200），請分批 --idx。[/]"
+            )
+            raise typer.Exit(2)
+
+        manual_path = os.path.join(store.run_dir, MANUAL_DICT_FILE)
+        manual = load_manual_dicts(manual_path)
+
+        # alias_to → canonical.json 半保留（三閘，file-based，不碰 DB）
+        canonical_updated = False
+        if alias_to:
+            from .glossary.review_loop import upsert_canonical_alias
+            canonical_updated = upsert_canonical_alias(store.run_dir, term, alias_to)
+
+        if selected:
+            # 有 anchor → 寫 NER entry（no_db=true）+ reviewed CSV + rerender
+            from .glossary.review_loop import _write_selected_occurrences
+            from .glossary.store import GlossaryTerm
+            gt = GlossaryTerm(
+                source=term,
+                target=target,
+                reading=reading,
+                type=type_ or "TERM",
+                type_secondary=subtype,
+                gender=gender,
+                note=note,
+                status=status or "ok",
+                provenance="human",
+            )
+            occurrences_written = _write_selected_occurrences(
+                store.run_dir,
+                term,
+                selected,
+                extra=extra,
+                term_obj=gt,
+                alias_to=alias_to,
+            )
+            # 標記 no_db=true 到 manual dict ner 條目
+            for entry in manual.get("ner") or []:
+                if entry.get("surface") == term:
+                    entry["no_db"] = True
+            write_manual_dicts(manual_path, manual)
+            # rerender
+            entries = load_manual_ner_entries(store.run_dir)
+            apply_manual_ner(store, entries)
+            console.print(
+                f"[green]fix --no-db 完成[/]：{term} occurrences={occurrences_written} "
+                f"canonical={canonical_updated}"
+            )
+        else:
+            # 無 anchor（--no-grep 或無 occurrence）→ 只寫 claim 到 no_db_terms
+            claim = {
+                "term": term,
+                "target": target,
+                "reading": reading,
+                "type": type_ or "TERM",
+                "subtype": subtype,
+                "gender": gender,
+                "aliases": aliases,
+                "note": note,
+                "status": status or "ok",
+                "extra": extra,
+                "alias_to": alias_to,
+                "no_db": True,
+            }
+            terms = manual.setdefault("no_db_terms", [])
+            # partial override：同名 claim 覆蓋
+            for i, existing in enumerate(terms):
+                if (existing.get("term") or "").strip() == term:
+                    terms[i] = claim
+                    break
+            else:
+                terms.append(claim)
+            write_manual_dicts(manual_path, manual)
+            # 仍做 canonical + rerender
+            entries = load_manual_ner_entries(store.run_dir)
+            apply_manual_ner(store, entries)
+            console.print(
+                f"[green]fix --no-db 完成[/]：{term} claim 已存 no_db_terms "
+                f"canonical={canonical_updated}"
+            )
+        return
+
+    # 既有 DB 路徑
+    if not term.strip():
+        console.print("[red]错误：未指定术语原文（--no-db 模式下可省略）。[/]")
+        raise typer.Exit(2)
     pair = f"{config.source_lang}->{config.target_lang}"
     gstore = GlossaryStore(store.glossary_path, pair=pair)
     try:
@@ -2476,7 +2604,7 @@ def nlp_fix_export(
     """匯出同書 nlp-fix 包（`nlp_fix_pack.csv`，含 idx occurrence）。
 
     讀取 analysis 三檔 + glossary.db SSOT + nlp_dict.manual.json idx，
-    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 14 欄 schema）。
+    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 15 欄 schema，含 `no_db`）。
     供同書跨 session / prompt 更新後回放。
     """
     from .glossary.export import export_candidates
@@ -2514,7 +2642,7 @@ def nlp_fix_import(
 
     同書（默認）：upsert glossary.db + 按 idx 重套 NER（reentrant，冪等）。
     --candidate：把來源包 term 斷言合併進目標書 `glossary_candidates.csv`
-    （13 欄寫回，不開 Store、不碰 db/annotation/manual_dict）。
+    （14 欄寫回含 `no_db`，不開 Store、不碰 db/annotation/manual_dict）。
     """
     import csv as csv_mod
 
@@ -2544,8 +2672,18 @@ def nlp_fix_import(
 
     gstore = GlossaryStore(store.glossary_path, pair=pair)
     try:
-        upserted, ner_applied = import_pack(rows, store.run_dir, gstore)
-        console.print(f"[green]匯入完成[/]：upsert {upserted} 條、重套 NER {ner_applied} 處。")
+        upserted, ner_applied, no_db_claims, collisions, skipped = import_pack(
+            rows, store.run_dir, gstore
+        )
+        msg = (
+            f"[green]匯入完成[/]：upsert {upserted} 條、重套 NER {ner_applied} 處、"
+            f"skipped {skipped} 條"
+        )
+        if no_db_claims:
+            msg += f"、no-DB claim {no_db_claims} 條"
+        if collisions:
+            msg += f"、collision {collisions}（DB-backed wins）"
+        console.print(msg)
     except (OSError, ValueError) as error:
         console.print(Text(f"錯誤：{error}", style="red"))
         raise typer.Exit(2) from None
@@ -2814,7 +2952,7 @@ def _parse_idx_list(idx: str) -> list[dict]:
 # 候选 CSV 13 栏位现由 fix_io.CANDIDATE_FIELDNAMES 持有（单一来源）。
 
 
-def _import_candidates(rows: list[dict], run_dir: str, gstore) -> tuple[int, int]:
+def _import_candidates(rows: list[dict], run_dir: str, gstore) -> tuple[int, int, int, int]:
     """同书导入（薄 wrapper，委派 fix_io.import_pack）。"""
     from .nlp.fix_io import import_pack
 
@@ -2885,8 +3023,18 @@ def glossary_import(
     # 同书导入：upsert db + 按 idx 重套 NER（reentrant）
     gstore = GlossaryStore(store.glossary_path, pair=pair)
     try:
-        upserted, ner_applied = import_pack(rows, store.run_dir, gstore)
-        console.print(f"[green]导入完成[/]：upsert {upserted} 条、重套 NER {ner_applied} 处。")
+        upserted, ner_applied, no_db_claims, collisions, skipped = import_pack(
+            rows, store.run_dir, gstore
+        )
+        msg = (
+            f"[green]导入完成[/]：upsert {upserted} 条、重套 NER {ner_applied} 处、"
+            f"skipped {skipped} 条"
+        )
+        if no_db_claims:
+            msg += f"、no-DB claim {no_db_claims} 条"
+        if collisions:
+            msg += f"、collision {collisions}（DB-backed wins）"
+        console.print(msg)
     except (OSError, ValueError) as error:
         console.print(Text(f"错误：{error}", style="red"))
         raise typer.Exit(2) from None

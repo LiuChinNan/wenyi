@@ -480,16 +480,17 @@ def _validate_manual_ner_item(
 
 
 def _validate_manual_dicts_shape(data: Any) -> None:
-    """校驗 ``nlp_dict.manual.json`` 頂層三 key（ner/tok/pos）形狀。
+    """校驗 ``nlp_dict.manual.json`` 頂層 key（ner/tok/pos/no_db_terms）形狀。
 
     任一 key 缺失視為空；多餘 key → 明確錯誤（extra=forbid 精神）。
     逐條驗證：ner 用 ``_validate_manual_ner_item``（tokens/tags 等長 +
     A2 surface/label/occurrences），tok 用 ``_validate_tok_dict_item``
-    （tokens/split）。
+    （tokens/split）。``no_db_terms`` 為 no-DB claim 清單（dict 列表，
+    不做逐條結構校驗——claim 是自由 metadata，不強加 schema）。
     """
     if not isinstance(data, dict):
         raise ValueError("invalid_manual_dicts:not_object")
-    unknown = set(data) - {"ner", "tok", "pos"}
+    unknown = set(data) - {"ner", "tok", "pos", "no_db_terms"}
     if unknown:
         raise ValueError(f"invalid_manual_dicts:unknown_keys:{','.join(sorted(unknown))}")
     for item in data.get("ner") or []:
@@ -498,17 +499,20 @@ def _validate_manual_dicts_shape(data: Any) -> None:
         _validate_tok_dict_item(item)
     for item in data.get("pos") or []:
         _validate_ner_tag_item(item)
+    for item in data.get("no_db_terms") or []:
+        if not isinstance(item, dict):
+            raise ValueError("invalid_manual_dicts:no_db_terms_entry")
 
 
 def load_manual_dicts(path: str) -> dict:
-    """讀取三通道手動白名單（``nlp_dict.manual.json``）並逐條驗證。
+    """讀取手動白名單（``nlp_dict.manual.json``）並逐條驗證。
 
-    缺檔 → ``{"ner": [], "tok": [], "pos": []}``；畸形 → 明確
-    ``ValueError("invalid_manual_dicts:<reason>")``（主上人工續修入口，
-    不延遲到 T06 注入才炸）。
+    缺檔 → ``{"ner": [], "tok": [], "pos": [], "no_db_terms": []}``；
+    畸形 → 明確 ``ValueError("invalid_manual_dicts:<reason>")``
+    （主上人工續修入口，不延遲到 T06 注入才炸）。
     """
     if not os.path.isfile(path):
-        return {"ner": [], "tok": [], "pos": []}
+        return {"ner": [], "tok": [], "pos": [], "no_db_terms": []}
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -519,11 +523,12 @@ def load_manual_dicts(path: str) -> dict:
         "ner": data.get("ner") or [],
         "tok": data.get("tok") or [],
         "pos": data.get("pos") or [],
+        "no_db_terms": data.get("no_db_terms") or [],
     }
 
 
 def write_manual_dicts(path: str, data: dict) -> None:
-    """原子寫入三通道手動白名單（``write_json_atomic`` 慣例，Q7-B 單檔）。
+    """原子寫入手動白名單（``write_json_atomic`` 慣例，Q7-B 單檔）。
 
     寫入前整檔驗證（``_validate_manual_dicts_shape``），確保 nlp fix 不會
     把畸形條目落盤。缺 key 視為空補齊。
@@ -533,6 +538,7 @@ def write_manual_dicts(path: str, data: dict) -> None:
         "ner": data.get("ner") or [],
         "tok": data.get("tok") or [],
         "pos": data.get("pos") or [],
+        "no_db_terms": data.get("no_db_terms") or [],
     }
     write_json_atomic(path, normalized)
 

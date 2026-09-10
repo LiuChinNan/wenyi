@@ -308,7 +308,7 @@ def export_candidates(
     # idx 來源：nlp_dict.manual.json ner 段
     idx_map = _load_manual_idx(run_dir)
 
-    # 寫 CSV（14 欄 + idx + grep_count）
+    # 寫 CSV（15 欄 + idx + grep_count + no_db）
     csv_path = os.path.join(run_dir, filename)
     fieldnames = [
         "term",
@@ -325,6 +325,7 @@ def export_candidates(
         "keep",
         "idx",
         "grep_count",
+        "no_db",
     ]
     # 預設按 grep_count 降序排列（高頻 term 優先）
     rows = []
@@ -348,8 +349,83 @@ def export_candidates(
                 "keep": c.get("keep", 0),
                 "idx": idx_str,
                 "grep_count": grep_count,
+                "no_db": "",
             }
         )
+
+    # 匯出 no-DB 兩類：未綁 anchor 的 no_db_terms（idx 空）+ 已綁 anchor 的
+    # NER entry（idx 有值，no_db=true）
+    manual_data = _read_json_safe(os.path.join(run_dir, "nlp_dict.manual.json"))
+    if manual_data:
+        # 未綁 anchor 的 no_db_terms → no_db=1, idx=""
+        for claim in manual_data.get("no_db_terms") or []:
+            if not isinstance(claim, dict):
+                continue
+            term = (claim.get("term") or "").strip()
+            if not term:
+                continue
+            rows.append(
+                {
+                    "term": term,
+                    "target": claim.get("target") or "",
+                    "reading": claim.get("reading") or "",
+                    "type": claim.get("type") or "TERM",
+                    "subtype": claim.get("subtype") or "",
+                    "gender": claim.get("gender") or "",
+                    "aliases": claim.get("aliases") or "",
+                    "note": claim.get("note") or "",
+                    "status": claim.get("status") or "ok",
+                    "extra": claim.get("extra") or "",
+                    "alias_to": claim.get("alias_to") or "",
+                    "keep": 0,
+                    "idx": "",
+                    "grep_count": 0,
+                    "no_db": "1",
+                }
+            )
+        # 已綁 anchor 的 NER entry（no_db=true）→ no_db=1, idx 有值
+        for entry in manual_data.get("ner") or []:
+            if not isinstance(entry, dict):
+                continue
+            if not entry.get("no_db"):
+                continue
+            surface = (entry.get("surface") or "").strip()
+            if not surface:
+                continue
+            occs = entry.get("occurrences") or []
+            idx_parts = []
+            for occ in occs:
+                if not isinstance(occ, dict):
+                    continue
+                ch = occ.get("chapter")
+                seg = occ.get("segment")
+                oc = occ.get("occurrence")
+                if ch is None or seg is None or oc is None:
+                    continue
+                idx_parts.append(f"{ch}:{seg}:{oc}")
+            idx_str = ";".join(idx_parts)
+            if not idx_str:
+                continue
+            rows.append(
+                {
+                    "term": surface,
+                    "target": entry.get("target") or "",
+                    "reading": entry.get("reading") or "",
+                    "type": entry.get("type") or "TERM",
+                    "subtype": entry.get("subtype") or "",
+                    "gender": entry.get("gender") or "",
+                    "aliases": "",
+                    "note": entry.get("note") or "",
+                    "status": "ok",
+                    "extra": entry.get("extra") or "",
+                    "alias_to": entry.get("alias_to") or "",
+                    "keep": 0,
+                    "idx": idx_str,
+                    "grep_count": 0,
+                    "no_db": "1",
+                }
+            )
+
     rows.sort(key=lambda r: r["grep_count"], reverse=True)
     with open(csv_path, "w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=fieldnames)

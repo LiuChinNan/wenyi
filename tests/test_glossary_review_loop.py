@@ -875,7 +875,7 @@ class TestGlossaryImport:
 
         store = GlossaryStore(db_path)
         # 第一次导入
-        up1, ner1 = _import_candidates(rows, run_dir, store)
+        up1, ner1, nodb1, coll1, skip1 = _import_candidates(rows, run_dir, store)
         assert up1 == 1
         assert ner1 == 2
         with open(os.path.join(run_dir, "nlp_dict.manual.json"), encoding="utf-8") as f:
@@ -883,7 +883,7 @@ class TestGlossaryImport:
         with open(os.path.join(run_dir, "ner_candidates.csv"), encoding="utf-8", newline="") as f:
             ner_csv1 = list(csv.DictReader(f))
         # 第二次导入（相同 rows）→ 冪等
-        up2, ner2 = _import_candidates(rows, run_dir, store)
+        up2, ner2, nodb2, coll2, skip2 = _import_candidates(rows, run_dir, store)
         with open(os.path.join(run_dir, "nlp_dict.manual.json"), encoding="utf-8") as f:
             manual2 = json.load(f)
         with open(os.path.join(run_dir, "ner_candidates.csv"), encoding="utf-8", newline="") as f:
