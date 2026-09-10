@@ -365,3 +365,203 @@ class TestExportNoDbRows:
         assert by_term["未綁詞"]["idx"] == ""
         assert by_term["大海渡"]["no_db"] == "1"
         assert by_term["大海渡"]["idx"] == "0:1:1"
+
+
+class TestExportReviewedOnly:
+    """reviewed_only 過濾邏輯（R1/R2）。"""
+
+    def _seed_db(self, tmp_path) -> str:
+        """建立含 ok + retired 條目的 glossary.db，回傳 db_path。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+
+        db_path = os.path.join(str(tmp_path), "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="ok詞", target="ok譯", status="ok", provenance="auto"))
+        store.upsert_term(GlossaryTerm(source="retired詞", target="retired譯", status="retired", provenance="auto"))
+        store.close()
+        return db_path
+
+    def _seed_analysis(self, tmp_path) -> None:
+        """寫入 character.json 含 1 未審 term（空 target/status，keep=0）。"""
+        import json
+
+        char_data = {
+            "0": [
+                {
+                    "source": "未審詞",
+                    "target": "",
+                    "reading": "",
+                    "gender": "",
+                    "note": "",
+                }
+            ]
+        }
+        with open(os.path.join(str(tmp_path), "character.json"), "w", encoding="utf-8") as f:
+            json.dump(char_data, f, ensure_ascii=False)
+
+    def test_reviewed_only_drops_unreviewed_analysis(self, tmp_path):
+        """reviewed_only=True 時，純未審 analysis 條目（無審查信號）被丟棄。"""
+        db_path = self._seed_db(tmp_path)
+        self._seed_analysis(tmp_path)
+
+        # reviewed_only=True → 僅 db 非 retired 條目 + 有審查信號的 analysis
+        path = export_candidates(str(tmp_path), db_path, reviewed_only=True)
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        terms = {r["term"] for r in rows}
+        assert "ok詞" in terms
+        assert "未審詞" not in terms  # 無審查信號 → 丟棄
+
+        # reviewed_only=False → 全量
+        path2 = export_candidates(str(tmp_path), db_path, reviewed_only=False)
+        with open(path2, encoding="utf-8", newline="") as f:
+            rows2 = list(csv.DictReader(f))
+        terms2 = {r["term"] for r in rows2}
+        assert "未審詞" in terms2  # 全量模式包含
+
+    def test_reviewed_only_excludes_retired(self, tmp_path):
+        """reviewed_only=True 排除 db 中 status=retired 條目；reviewed_only=False 包含。"""
+        db_path = self._seed_db(tmp_path)
+
+        path = export_candidates(str(tmp_path), db_path, reviewed_only=True)
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        terms = {r["term"] for r in rows}
+        assert "ok詞" in terms
+        assert "retired詞" not in terms
+
+        path2 = export_candidates(str(tmp_path), db_path, reviewed_only=False)
+        with open(path2, encoding="utf-8", newline="") as f:
+            rows2 = list(csv.DictReader(f))
+        terms2 = {r["term"] for r in rows2}
+        assert "retired詞" in terms2
+
+    def test_reviewed_only_keeps_no_db(self, tmp_path):
+        """reviewed_only=True 時 no_db 聲明（手動已審）不受影響。"""
+        from trans_novel.nlp.ledger import MANUAL_DICT_FILE, write_manual_dicts
+
+        db_path = self._seed_db(tmp_path)
+        manual = {
+            "ner": [],
+            "tok": [],
+            "pos": [],
+            "no_db_terms": [
+                {"term": "no_db詞", "target": "no_db譯", "type": "TERM", "no_db": True},
+            ],
+        }
+        write_manual_dicts(os.path.join(str(tmp_path), MANUAL_DICT_FILE), manual)
+
+        path = export_candidates(str(tmp_path), db_path, reviewed_only=True)
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        by_term = {r["term"]: r for r in rows}
+        assert "no_db詞" in by_term
+        assert by_term["no_db詞"]["no_db"] == "1"
+
+    def test_reviewed_only_keeps_analysis_with_signal(self, tmp_path):
+        """analysis 行帶 target（審查信號）→ reviewed_only=True 仍保留。"""
+        import json
+
+        db_path = self._seed_db(tmp_path)
+        # 寫入 term.json 含 1 帶 target 的條目（審查信號）
+        term_data = {
+            "0": [
+                {
+                    "source": "帶信號詞",
+                    "target": "帶信號譯",
+                    "reading": "",
+                    "type": "TERM",
+                    "note": "",
+                }
+            ]
+        }
+        with open(os.path.join(str(tmp_path), "term.json"), "w", encoding="utf-8") as f:
+            json.dump(term_data, f, ensure_ascii=False)
+
+        path = export_candidates(str(tmp_path), db_path, reviewed_only=True)
+        with open(path, encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f))
+        terms = {r["term"] for r in rows}
+        assert "帶信號詞" in terms  # 有 target → 審查信號 → 保留
+
+
+class TestImportIdempotentForeignLang:
+    """import_pack 冪等：已存在 SSOT 的 FOREIGN_LANG 缺 原語: 不再 skip（R4）。"""
+
+    def _seed_book(self, tmp_path) -> str:
+        """最小可 render 書（manifest + 1 章 + sidecar），回傳 run_dir。"""
+        import json
+
+        run_dir = str(tmp_path)
+        with open(os.path.join(run_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"chapters": [{"index": 0}]}, f)
+        os.makedirs(os.path.join(run_dir, "chapters"), exist_ok=True)
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [{"index": 0, "source": "大海渡在教室。"}],
+        }
+        with open(os.path.join(run_dir, "chapters", "ch0.json"), "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+        os.makedirs(os.path.join(run_dir, "nlp"), exist_ok=True)
+        sidecar = {
+            "chapter": 0,
+            "analyzer_id": "test",
+            "source_digest": "x",
+            "segments": [
+                {"index": 0, "tok": ["大海渡", "在", "教室", "。"], "pos": [], "ner": []},
+            ],
+        }
+        with open(os.path.join(run_dir, "nlp", "ch0.nlp.json"), "w", encoding="utf-8") as f:
+            json.dump(sidecar, f, ensure_ascii=False)
+        return run_dir
+
+    def _row(self, term="NTR", **overrides) -> dict:
+        from trans_novel.nlp.fix_io import CANDIDATE_FIELDNAMES
+
+        row = {col: "" for col in CANDIDATE_FIELDNAMES}
+        row.update(
+            {
+                "term": term,
+                "target": "NTR",
+                "type": "FOREIGN_LANG",
+                "note": "",  # 缺 原語: → 新 term 會被 FOREIGN_LANG 硬閘拒收
+            }
+        )
+        row.update(overrides)
+        return row
+
+    def test_existing_foreign_lang_not_skipped(self, tmp_path):
+        """db 已有 FOREIGN_LANG 缺 原語: 的 term → import 冪等回放不 skip。"""
+        from trans_novel.glossary.store import GlossaryStore, GlossaryTerm
+        from trans_novel.nlp.fix_io import import_pack
+
+        run_dir = self._seed_book(tmp_path)
+        db_path = os.path.join(run_dir, "glossary.db")
+        store = GlossaryStore(db_path)
+        # seed db 含 FOREIGN_LANG 缺 原語: 的 term（upsert_term 不校驗，可直入）
+        store.upsert_term(
+            GlossaryTerm(source="NTR", target="NTR", type="FOREIGN_LANG", note="", provenance="auto")
+        )
+
+        rows = [self._row()]
+        up, ner, claims, coll, skipped = import_pack(rows, run_dir, store)
+        assert up == 1  # 冪等：已存在 → 跳過 validate 硬閘 → upsert 成功
+        assert skipped == 0
+        store.close()
+
+    def test_new_foreign_lang_still_skipped(self, tmp_path):
+        """新 term（db 無）FOREIGN_LANG 缺 原語: → 仍被硬閘拒收（skipped=1）。"""
+        from trans_novel.glossary.store import GlossaryStore
+        from trans_novel.nlp.fix_io import import_pack
+
+        run_dir = self._seed_book(tmp_path)
+        db_path = os.path.join(run_dir, "glossary.db")
+        store = GlossaryStore(db_path)
+        # db 無 "新外語" → 走 validate_term_claim → FOREIGN_LANG 硬閘 missing_orig_spelling
+
+        rows = [self._row(term="新外語")]
+        up, ner, claims, coll, skipped = import_pack(rows, run_dir, store)
+        assert up == 0
+        assert skipped == 1  # 新 term 缺 原語: → 仍拒收
+        store.close()

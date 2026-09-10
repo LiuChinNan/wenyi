@@ -2374,11 +2374,14 @@ def nlp_grep(
 @nlp_fix_app.command("export")
 def nlp_fix_export(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    all_terms: bool = typer.Option(
+        False, "--all", help="導出全量（含未審 analysis 原始抽取）；默認僅已審"
+    ),
 ) -> None:
     """匯出同書 nlp-fix 包（`nlp_fix_pack.csv`，含 idx occurrence）。
 
-    讀取 analysis 三檔 + glossary.db SSOT + nlp_dict.manual.json idx，
-    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 15 欄 schema，含 `no_db`）。
+    默認僅導出已審 term（glossary.db 非 retired 條目 + no_db 聲明）；
+    `--all` 導出全量（含未審 analysis 原始抽取，等同 `glossary export` 工作清單）。
     供同書跨 session / prompt 更新後回放。
     """
     from .glossary.export import export_candidates
@@ -2394,6 +2397,7 @@ def nlp_fix_export(
         store.glossary_path,
         pair=pair,
         filename="nlp_fix_pack.csv",
+        reviewed_only=not all_terms,
     )
     console.print(f"[green]已匯出 nlp-fix 包：{csv_path}[/]")
 

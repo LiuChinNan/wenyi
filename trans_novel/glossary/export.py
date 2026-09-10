@@ -240,6 +240,7 @@ def export_candidates(
     *,
     pair: str = "ja->zh-TW",
     filename: str = "glossary_candidates.csv",
+    reviewed_only: bool = False,
 ) -> str:
     """匯出術語候選 CSV（uniqued，13 欄 + idx）。
 
@@ -247,6 +248,11 @@ def export_candidates(
     NFKC+casefold 去重，寫 `filename`（默認 `glossary_candidates.csv`）。
     glossary.db 為 SSOT，其欄位（target/reading/aliases/status/keep）優先；
     analysis 僅補全 db 缺少的欄位。
+
+    `reviewed_only=True` 時：
+    - db 條目排除 `status == "retired"`
+    - analysis 條目僅保留帶審查信號（target 非空 / status 非空 / keep==1）者
+    - no_db 聲明不受影響（手動已審）
 
     回傳 CSV 路徑。
     """
@@ -276,6 +282,8 @@ def export_candidates(
     seen: dict[str, dict] = {}
     # 1) db 條目先入（authoritative）
     for c in db_candidates:
+        if reviewed_only and (c.get("status") or "") == "retired":
+            continue
         key = _normalize_key(c["term"])
         if key not in seen:
             seen[key] = c
@@ -303,6 +311,10 @@ def export_candidates(
             if base.get("keep", 0) == 0 and c.get("keep", 0) == 1:
                 base["keep"] = 1
         else:
+            if reviewed_only and not (
+                c.get("target") or c.get("status") or c.get("keep", 0) == 1
+            ):
+                continue
             seen[key] = c
 
     # idx 來源：nlp_dict.manual.json ner 段

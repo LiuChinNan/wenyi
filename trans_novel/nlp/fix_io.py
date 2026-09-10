@@ -236,7 +236,12 @@ def import_pack(rows: list[dict], run_dir: str, gstore) -> tuple[int, int, int, 
                 status=row.get("status") or "ok",
                 provenance="human",
             )
-            validated = gstore.validate_term_claim(gt, writer="manual")
+            existing = gstore.get_term(term)
+            if existing is not None:
+                # 冪等回放：已存在 SSOT 條目 → 跳過 validate 硬閘，直接 upsert
+                validated = gt
+            else:
+                validated = gstore.validate_term_claim(gt, writer="manual")
             result = gstore.upsert_term(validated)
             if result == "rejected":
                 console.print(f"[yellow]跳過被 pair 規則拒收的術語行 {term!r}[/]")
