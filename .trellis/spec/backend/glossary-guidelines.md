@@ -1889,7 +1889,7 @@ def apply_manual_ner(runstore, entries) -> None  # 全量重寫 source_annotated
 
 # CLI (book 皆源檔路徑，_runstore_for；occurrence 歸 nlp，term 歸 glossary)
 nlp grep <epub> <term> [--skip-reviewed | --all]
-nlp fix <epub> <term> [--type/--subtype/--note/--gender/--alias-to
+nlp-fix fix <epub> <term> [--type/--subtype/--note/--gender/--alias-to
         /--target/--reading/--aliases/--status/--provenance
         /--extra/--female/--male/--unknown] [--all | --no-grep | --idx <ch>/<seg>/<occ>]
 glossary mark-nonreviewed <epub>
@@ -1907,14 +1907,15 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 
 > **命令重命名 + NER 參數清理（task `09-03-ner-record-grep-reviewed`）**：
 > - `nlp fix-all` 重命名為 `nlp fix`；舊 `nlp fix`（fix-nlp 風格，TOK/POS/NER 重對齊）**刪除**（非保留 DEPRECATED）。
+> - 2026-09-10（`09-10-nlp-fix-ore-brainstorm`）：`nlp fix` 再併入 `nlp-fix` 群組，成 `nlp-fix fix`（與 `nlp-fix export`/`import` 同群）；`nlp fix` 命令名自此退役。
 > - NER 標注語意改由 glossary `--type`（`+`/`subtype`）承載：移除 NER 覆寫 `--to`/`--label`/`--tag` 與 TOK/POS 覆寫 `--tok`/`--pos`；**保留** `--extra`（X-NER `extra` 屬性來源）與 `--idx`（單錨點，自 fix-all 沿用）。
-> - NER `label` 由 `nlp fix` 自 glossary `--type`（`+`/`subtype`）派生寫入 `manual_dict.ner`；`nlp grep` / `nlp-util --grep --skip-reviewed` **保持唯讀**，不標記 reviewed（reviewed 由 `nlp fix` 閉環寫 `ner_candidates.csv` + `manual_dict.ner`）。
+> - NER `label` 由 `nlp-fix fix` 自 glossary `--type`（`+`/`subtype`）派生寫入 `manual_dict.ner`；`nlp grep` / `nlp-util --grep --skip-reviewed` **保持唯讀**，不標記 reviewed（reviewed 由 `nlp-fix fix` 閉環寫 `ner_candidates.csv` + `manual_dict.ner`）。
 
 ### NER 記錄指南（`nlp/ch*.nlp.json` sidecar）
 
 - **結構**：`state/<book>/nlp/ch<N>.nlp.json` 是 NER 標注的 SSOT sidecar，由 `prepare-nlp`/`review-nlp` 產生。每章含 `segments[]`，每段含 `tok[]`（token 列表）、`pos[]`（POS 標籤）、`ner[]`（NER 實體）、`sentences[]`（句切分）。
 - **用途**：`apply-nlp` 把 `manual_dict.ner` 的 reviewed NER 渲染進 `chapter.json` 的 `source_annotated`（`<X-NER type="{TYPE}[/{SUBTYPE}]" gender="{GENDER}" extra="{EXTRA}" alias-to="{ALIAS_TO}">surface</X-NER>`；空屬性省略，`note`/`target` 不進 X-NER）。
-- **reviewed 標記**：`nlp fix` 閉環（grep 選號 → 寫 `manual_dict.ner` + `ner_candidates.csv` reviewed=true）承擔；`nlp grep` / `nlp-util --grep --skip-reviewed` 僅唯讀預覽，已審段（`manual_dict.ner` occurrences）在 `--skip-reviewed` 跳過。
+- **reviewed 標記**：`nlp-fix fix` 閉環（grep 選號 → 寫 `manual_dict.ner` + `ner_candidates.csv` reviewed=true）承擔；`nlp grep` / `nlp-util --grep --skip-reviewed` 僅唯讀預覽，已審段（`manual_dict.ner` occurrences）在 `--skip-reviewed` 跳過。
 - **敬稱/頭銜（女史/先生/さん）**：依 NER guideline，敬稱放 NER 標籤**外**——`<X-NER type="PERSON">大海渡</X-NER>女史`（flow-diagrams.md:897 實證 `<PERSON>羽根田</PERSON>先生`）。核心名進標籤，頭銜留標籤外。
 - **alias 關係**：`大海渡女史` 是 `大海渡` 的別名 → 用 `--alias-to 大海渡` 建立 canonical 簇 + glossary.db aliases 雙寫（非 `--to` 異構 surface 標注）。
 
@@ -1963,7 +1964,7 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 
 ### 5. Good/Base/Bad Cases
 - Good：`大海渡女史 --alias-to 大海渡幸代` 選 3/5 → 3 筆 manual、`source_annotated` 3 段 `<X-NER>`、2 段清空、glossary 雙 keep 去重 1 hit、`glossary.db 大海渡幸代.aliases` 含 `大海渡女史`。
-- Base：新詞 `新術語` 無 alias_to → `source_only` 空 target 容忍，後 `nlp fix --term 新術語 --type TERM` 補。
+- Base：新詞 `新術語` 無 alias_to → `source_only` 空 target 容忍，後 `nlp-fix fix --term 新術語 --type TERM` 補。
 - Bad：整句 source 或 `target` 含假名 → `validate` 直接拒，不寫 manual；import 時該行被跳過而非中斷。
 
 ### 6. Tests Required
@@ -2044,27 +2045,30 @@ parts = [f"；读音:{t.reading}" if t.reading else "", f"；性别:{t.gender}" 
 # 有值必出，不分 type；空值整段省略
 ```
 
-## 17. `nlp fix --no-db` 全功能減DB + import no-db backup（2026-09-10，task `09-10-nlp-fix-ore-brainstorm`）
+## 17. `nlp-fix fix --no-db` 全功能減DB + import no-db backup（2026-09-10，task `09-10-nlp-fix-ore-brainstorm`）
 
 > 四輪 brainstorm 定案（round-4：全功能減 DB、所有 options 通吃；round-3：pack `no_db` marker + default import 逐 row backup + DB-backed-wins collision）。
 > 證據見 `.trellis/tasks/09-10-nlp-fix-ore-brainstorm/research/`。
 
 ### 1. Scope / Trigger
-- 觸發：任何改動 `nlp fix --no-db`、pack `no_db` 欄、`manual.json no_db_terms`、import backup/collision 的工作。
+- 觸發：任何改動 `nlp-fix fix --no-db`、pack `no_db` 欄、`manual.json no_db_terms`、import backup/collision 的工作。
 
 ### 2. Signatures
 ```python
 # trans_novel/nlp/fix_io.py
-_CANDIDATE_FIELDNAMES = (..., "no_db")  # 尾部追加，15 欄
-def validate_pack_row(row: dict) -> ...  # 免 store pack-style validator
-def import_pack(...) -> tuple[requested, applied, skipped, collision, ...]  # 逐 row 判 no_db=1
+CANDIDATE_FIELDNAMES = [  # 14 欄（含 no_db）
+    "term", "target", "reading", "type", "subtype", "gender", "aliases",
+    "note", "status", "extra", "alias_to", "keep", "idx", "no_db",
+]
+def validate_pack_row(row: dict) -> str | None: ...  # 免 store pack-style validator
+def import_pack(...) -> tuple[upserted, ner_applied, no_db_claims, collisions, skipped]: ...
 # CLI
-nlp fix <book> [TERM] --no-db [--idx/--all/--no-grep + 全部 metadata flags]
+nlp-fix fix <book> <term> --no-db [--idx/--all/--no-grep + 全部 metadata flags]
 nlp-fix import <book> [--from <csv>]  # 無 --no-db flag，逐 row backup
 ```
 
 ### 3. Contracts
-- `nlp fix --no-db`：接受全部 fix options，跳過 store 建構／validate／upsert／`set_keep`／DB alias merge；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`TERM` optional；`--all` 先印 count，cap 200。
+- `nlp-fix fix --no-db`：接受全部 fix options，跳過 store 建構／`validate_term_claim`／upsert／`set_keep`／DB alias merge，但仍經 `validate_pack_row` 校驗欄位；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`TERM` 必填（空 term 經 `validate_pack_row` 回 `missing_term` → Exit 2）；`--all` 先印 count，cap 200。`nlp-fix` 整組免 LLM API key 檢查（export/import/fix 皆無 LLM 呼叫）。
 - entry identity = 顯式 `no_db=1`，禁以「DB 查無 term」判斷；舊 pack 缺欄視 normal。
 - default import：normal 照舊；`no_db=1` 不建 store，只存 claim／materialize／批末 rerender；無 idx 僅 backup claim；`--candidate` 不變。
 - collision：DB-backed wins，與順序無關；回報 requested／applied／skipped／collision。

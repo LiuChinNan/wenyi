@@ -228,8 +228,8 @@ uv run trans-novel nlp-util book.epub --grep "羽根田"
   不跑 LLM）、`--force`。
 - `nlp-fix fix` — 人治閉環核心（grep 選號或 `--idx` 單錨點；NER label 由 glossary
   `--type`/`--subtype` 派生）。寫 glossary DB + manual dict + `ner_candidates.csv`
-  （reviewed=true），並重渲染 `source_annotated`。完整參數表見下方 glossary
-  人治閉環段。
+  （reviewed=true），並重渲染 `source_annotated`。`nlp-fix` 整組免 LLM API key 檢查
+  （export/import/fix 皆無 LLM 呼叫）。完整參數表見下方 glossary 人治閉環段。
 - `lexicon` — 列全書 `lexical_evidence` 四組（entities/nouns × new/reviewed），純唯讀。
   選項：`--side new|reviewed`（必填）、`--kind nouns|entities|all`（缺省 all）；
   `--side new` 另寫 `ner_candidates.csv` 待辦清單（reviewed=false 行）。
@@ -344,9 +344,9 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
     | `--idx <ch>/<seg>/<occ>` | 單錨點模式（跳過 grep 直接標單處；錨點須存在於 NLP sidecar，否則 `Exit 2`） |
     | `--all` | 非交互批量：全選所有未審 occurrence（等價選號 `a`） |
      | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |
-     | `--no-db` | 跳過 glossary DB 寫入（不建 Store／不 validate／不 upsert／不 set_keep／不 DB alias merge）；
-       未綁 anchor 的 term claim 存 `nlp_dict.manual.json.no_db_terms`；已綁 anchor 的存 NER entry（`no_db=true`）+
-       reviewed CSV + 批末 rerender；`TERM` 在此 flag 下為 optional；`--all` 超 cap 200 停止並提示分批 `--idx` |
+     | `--no-db` | 跳過 glossary DB 寫入（不建 Store／不 upsert／不 set_keep／不 DB alias merge），但仍經 `validate_pack_row` 校驗欄位；
+       `TERM` 必填（空 term 經 validator 回 `missing_term` → Exit 2）；未綁 anchor 的 term claim 存 `nlp_dict.manual.json.no_db_terms`；已綁 anchor 的存 NER entry（`no_db=true`）+
+       reviewed CSV + 批末 rerender；`--all` 超 cap 200 停止並提示分批 `--idx`。`nlp-fix` 整組免 LLM API key。 |
 
   - **互動選號**（非 `--all`/`--no-grep` 時）：stdin 輸入 `1,2 3-5` / `a`=全選 / `r`=全拒。
   - **流程**：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
@@ -365,7 +365,7 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
   - `no_db=1` → no-DB row：不建 Store，只保存 claim（`no_db_terms` 或 NER entry `no_db=true`）；
     有效 `idx` 則 materialize manual NER + reviewed CSV 並於批末 rerender；無 `idx` 僅 backup claim。
   - Collision：同 occurrence 同時有 normal 與 no-DB row 時，DB-backed wins（與 import 順序無關）。
-  - 回報 `requested/applied/skipped/collision` counts。
+  - 回報處理計數：upserted / ner_applied / no_db_claims / collisions / skipped。
   `--from` 默認 `<run_dir>/nlp_fix_pack.csv`。
 - `nlp-fix import <book> --candidate [--from <csv>]` — 跨書模式：丟棄 occurrence（忽略
   `idx`/`grep_count`），只把 term 斷言合併進目標書 `glossary_candidates.csv`（14 欄寫回含 `no_db`，
