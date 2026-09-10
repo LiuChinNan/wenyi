@@ -492,6 +492,88 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
 | `extractor.extract_and_store`（extractor.py:304） | `source_text=source_text, origin="extractor"` | `except ValueError: continue`（extractor.py:305-306）——**跳過該 term，不 abort** | 自動化批次：單一 term 不合法不應中斷整章抽取 |
 | `refiner.apply`（refiner.py:89） | `origin="refiner"`（無 source_text） | 不捕獲，`ValueError` 向上傳出 `glossary_refine`（cli.py:880 呼叫點無 except，僅 `finally: glossary.close()`，cli.py:887-888），由 Typer 預設處理 → exit 1 | 互動命令（人工在 loop）：資料格式錯誤應明確失敗 |
 
+## 1.11 nlp-fix pack 匯出/匯入契約（reviewed_only 預設 + 冪等回放，2026-09-11 task `09-11-nlp-fix-export-reviewed`）
+
+> 來源：用戶書 `glossary.db` 含 FOREIGN_LANG 條目（セミフレアパンツ / NTR）缺 `原語:` 硬閘欄位；
+> 舊 `import_pack` 對「已存在 db 的 term」仍走 `validate_term_claim(writer="manual")`，撞
+> `missing_orig_spelling` → 整批 `skipped` 漲，export→import 不冪等。另 `nlp-fix export`
+> 舊行為匯出全量（含 `status=retired` + 未審 analysis 原始抽取），不符合「reviewed 檔往返」語意。
+
+### 1.11.1 Scope / Trigger
+- Trigger：跨 session / prompt 更新後回放 `nlp_fix_pack.csv`；同書 double-import 必須不變（冪等）。
+
+### 1.11.2 Signatures
+```python
+# glossary/export.py
+def export_candidates(
+    glossary: "GlossaryStore",
+    source_path: Path,
+    origin: str,
+    filename: str | None = None,
+    *,
+    reviewed_only: bool = False,   # keyword-only，位於 filename 之後
+    **kwargs,
+) -> Path: ...
+
+# cli.py
+def nlp_fix_export(
+    book: str,
+    all_terms: bool = typer.Option(False, "--all", help="含 retired + 未審 analysis"),
+) -> None:
+    export_candidates(..., reviewed_only=not all_terms)
+
+# nlp/fix_io.py — import_pack 普通行回放
+gt = get_term(term)
+if gt is not None:
+    upsert_term(gt)                      # 命中 db：跳過 validate_term_claim，直接冪等 upsert
+else:
+    validate_term_claim(writer="manual") # 未命中：完整校驗
+    upsert_term(gt)
+```
+
+### 1.11.3 Contracts
+- **export `reviewed_only=True`（預設，`nlp-fix export` 不帶 `--all`）**：
+  - db 迴圈：跳過 `status == "retired"` 的 db 條目。
+  - analysis 迴圈：key 不在 `seen` 且**無審查信號**（`target` 空 且 `status` 空 且 `keep != 1`）→ 視為純未審原始抽取，丟棄。
+  - `no_db` 段：始終追加（手動聲明視為已審）。
+- **export `reviewed_only=False`（`--all`）**：含全量 db（含 retired）+ 全部 analysis 行 + no_db。
+- **import 冪等**：db 已存在 term → 跳 `validate_term_claim` 直接 `upsert_term`，故 FOREIGN_LANG 缺 `原語:` 也能回放（不漲 `skipped`）；未存在 term 才走完整 `validate_term_claim(writer="manual")`。
+
+### 1.11.4 Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| export：db `status=retired` + `reviewed_only=True` | 跳過，不進 pack |
+| export：analysis 純未審（無 target/status/keep） | 丟棄 |
+| import：row term 已存在 db | `get_term` 命中 → 跳 validate → `upsert_term`（冪等） |
+| import：row term 不存在 db | `validate_term_claim(writer="manual")` → 失敗則該 row `skipped` |
+
+### 1.11.5 Good / Base / Bad Cases
+- Good：`nlp-fix export`（預設）→ 僅已審 term；`nlp-fix import` 回放 → `skipped=0`。
+- Base：`--all` 匯出含 retired；舊腳本依賴全量需顯式加 `--all`（見 PRD R1）。
+- Bad（舊）：`import` 對 FOREIGN_LANG 已存在 term 再跑 `validate` → `missing_orig_spelling` → `skipped` 漲，不冪等。
+
+### 1.11.6 Tests Required
+- `tests/test_nlp_fix_io.py`：
+  - `TestExportReviewedOnly`：retired 被排除 / 無審查信號 analysis 丟棄 / no_db 保留 / `--all` 含 retired。
+  - `TestImportIdempotentForeignLang`：已存在 FOREIGN_LANG 缺 `原語:` → 0 skipped；不存在 → 走 validate。
+
+### 1.11.7 Wrong vs Correct
+#### Wrong
+```python
+# 舊 import：無論是否存在都 validate → FOREIGN_LANG 缺原語被拒
+validate_term_claim(gt, writer="manual")
+upsert_term(gt)
+```
+#### Correct
+```python
+gt = get_term(term)
+if gt is not None:
+    upsert_term(gt)                  # 已存在：跳過 validate，冪等
+else:
+    validate_term_claim(gt, writer="manual")
+    upsert_term(gt)
+```
+
 - extractor 的 target 出現性驗證在**更早**的 deterministic gate（extractor.py:149-154）：`source_matches_text(source, source_text)` 與 `source_matches_text(target, target_text)` 任一不命中 → `continue`。這是 P1-5 的落地，**只驗證出現性（occurrence），不驗證映射正確性（mapping）**——固定 seed/人工 resolve 才是權威 mapping 來源（oracle §2 row 7）。
 - refiner 的 `research(source, existing_entry_context="")` 另有一道身份守衛（refiner.py:46-63）：參數 `source` 即 CLI 指定的 glossary PK term；模型回傳的 `source` 必須等於它（source 是 glossary PK，模型不得藉輸出換掉），否則回 `None`。（原 `research(term, existing)` 已 rename——參數語意是 glossary PK source，不是 LLM 提出的 term；`existing_entry_context` 為既有條目的可讀摘要。）
 

@@ -391,8 +391,13 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
 - `nlp-fix export <book>` — 匯出同書 nlp-fix 包 `nlp_fix_pack.csv`（含 `idx` occurrence），
   與 `glossary_candidates.csv` 同 15 欄 schema（含 `no_db` 欄）；供跨 session / prompt 更新後回放。
   `no_db=1` rows：未綁 anchor 者 `idx=""`（claim only），已綁 anchor 者 `idx` 有值（NER entry）。
+  **預設只匯出已審 term**：排除 `status=retired` 的 db 條目，以及 analysis 中無審查信號（target 空 且
+  status 空 且 keep≠1）的純未審原始抽取；`no_db` 手動聲明視為已審、始終保留。加 `--all` 才含全量
+  （含 retired + 未審 analysis）。依賴舊全量 pack 的腳本需顯式加 `--all`。
 - `nlp-fix import <book> [--from <csv>]` — 同書回放：逐 row 判 `no_db` 欄位：
   - `no_db` 空/0 → normal row：upsert glossary.db + 按 `idx` 重套 NER（reentrant，冪等 double-import 不變）。
+    **冪等細節**：row 的 term 已存在 db → 跳過 `validate_term_claim` 直接 `upsert_term`（即便
+    FOREIGN_LANG 缺 `原語:` 也照常回放，不漲 `skipped`）；不存在才走完整 `validate_term_claim(writer="manual")`。
   - `no_db=1` → no-DB row：不建 Store，只保存 claim（`no_db_terms` 或 NER entry `no_db=true`）；
     有效 `idx` 則 materialize manual NER + reviewed CSV 並於批末 rerender；無 `idx` 僅 backup claim。
   - Collision：同 occurrence 同時有 normal 與 no-DB row 時，DB-backed wins（與 import 順序無關）。
