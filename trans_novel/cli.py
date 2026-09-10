@@ -1864,6 +1864,55 @@ def _nlp_print_hit_segment(
     return True
 
 
+def _nlp_render_occurrence(
+    n: int,
+    ch: int,
+    seg_index: int,
+    occurrence: int,
+    surface: str,
+    tok: list[str],
+    pos: list[str],
+    hit_toks: set[int],
+    before: int,
+    after: int,
+    translation: str | None = None,
+) -> bool:
+    """渲染單一 occurrence 塊（`[n] ch:seg:occ surface` + tok 行 + pos 行 + 譯文行）。
+
+    與 ``_nlp_print_hit_segment`` 共用對齊/反白邏輯（EAW 感知 padding、命中
+    bold yellow 反白）。窗口 = 命中前後 ``before``/``after``（token 單位、
+    clamp 到段邊界）。``translation`` 為 None 時省略譯文行。
+    無 tok / 無命中 → 回 False（呼叫端退化為 snippet 行）。
+    """
+    if not tok or not hit_toks:
+        return False
+    first = min(hit_toks)
+    last = max(hit_toks)
+    lo = max(0, first - before)
+    hi = min(len(tok) - 1, last + after)
+    console.print(Text(f"  [{n}] {ch}:{seg_index}:{occurrence} {surface}", style="bold"))
+    tok_line = Text()
+    pos_line = Text()
+    for i in range(lo, hi + 1):
+        col_width = cell_len(f"({i}) {tok[i]}")
+        label = f"({i}) "
+        tok_line.append(label)
+        tok_line.append(tok[i], style="bold yellow" if i in hit_toks else None)
+        tok_line.append(_nlp_pad_display("", col_width - cell_len(label) - cell_len(tok[i])))
+        tok_line.append("  ")
+        pos_value = str(pos[i]) if i < len(pos) else ""
+        pos_line.append(_nlp_pad_display("", col_width - cell_len(pos_value)))
+        pos_line.append(pos_value)
+        pos_line.append("  ")
+    console.print(tok_line)
+    if pos:
+        console.print(pos_line)
+    if translation:
+        console.print(Text(f"    → 譯文：{translation}"))
+    console.print()
+    return True
+
+
 @app.command(rich_help_panel="NLP 標注")
 def nlp_util(
     input: str = typer.Argument(..., help="已建立翻譯狀態的源文件"),
@@ -1955,6 +2004,7 @@ def nlp_util(
                     reviewed.add((occurrence["chapter"], occurrence["segment"]))
     pos_tags = {tag.lower() for tag in pos}
     hit_segments = 0
+    n = 0  # 全局選項號（每匹配遞增）
     translation_cache: dict[int, dict[int, str] | None] = {}
     for path in sidecars:
         ch = os.path.basename(path).partition(".nlp.json")[0]
@@ -1962,11 +2012,18 @@ def nlp_util(
             data = _json.load(f)
         if chapter is not None and data.get("chapter") != chapter:
             continue
+        ch_num = data.get("chapter")
         for seg in data.get("segments", []):
             if not isinstance(seg, dict):
                 continue
             if skip_reviewed and (data.get("chapter"), seg.get("index")) in reviewed:
                 continue
+            seg_index = seg.get("index")
+            translation = (
+                _nlp_get_cached_translation(store, ch_num, seg_index, translation_cache)
+                if isinstance(ch_num, int) and isinstance(seg_index, int)
+                else None
+            )
             if grep is not None:
                 search_text = _nlp_segment_search_text(seg)
                 if search_text is None:
@@ -1975,23 +2032,27 @@ def nlp_util(
                 if not ranges:
                     continue
                 tok = [str(t) for t in (seg.get("tok") or [])]
-                hit_toks = _nlp_ranges_to_tok_indices(ranges, _nlp_tok_offsets(tok))
-                if not hit_toks:
+                offsets = _nlp_tok_offsets(tok)
+                pos_list = seg.get("pos") or []
+                if not isinstance(ch_num, int) or not isinstance(seg_index, int):
                     continue
+                # 每匹配渲染：同段多匹配拆多個 [n] 塊
+                for occ_i, (rstart, rend) in enumerate(ranges, 1):
+                    hit_toks = _nlp_ranges_to_tok_indices([(rstart, rend)], offsets)
+                    if not hit_toks:
+                        continue
+                    n += 1
+                    if _nlp_render_occurrence(
+                        n, ch_num, seg_index, occ_i, grep, tok, pos_list, hit_toks, before, after, translation
+                    ):
+                        hit_segments += 1
             else:
                 pos_list = seg.get("pos") or []
                 hit_toks = {i for i, tag in enumerate(pos_list) if str(tag).lower() in pos_tags}
                 if not hit_toks:
                     continue
-            ch_num = data.get("chapter")
-            seg_index = seg.get("index")
-            translation = (
-                _nlp_get_cached_translation(store, ch_num, seg_index, translation_cache)
-                if isinstance(ch_num, int) and isinstance(seg_index, int)
-                else None
-            )
-            if _nlp_print_hit_segment(ch, seg, hit_toks, before, after, translation):
-                hit_segments += 1
+                if _nlp_print_hit_segment(ch, seg, hit_toks, before, after, translation):
+                    hit_segments += 1
     if hit_segments == 0:
         console.print("[yellow]無命中。[/]")
 
@@ -2307,7 +2368,7 @@ def nlp_grep(
         raise typer.Exit(0)
 
     console.print(f"「{term}」共 {len(occurrences)} 处出现：")
-    _print_occurrences(occurrences)
+    _print_occurrences(occurrences, store, term, 3, 3)
 
 
 @nlp_fix_app.command("export")
@@ -2424,8 +2485,12 @@ def nlp_fix_fix(
     status: str = typer.Option("", "--status", help="状态（status 列，提供则覆盖 DB 原值）"),
     provenance: str = typer.Option("human", "--provenance", help="来源标记（默认 human）"),
     idx: str = typer.Option(
-        "", "--idx", help="单锚点模式 <ch>/<seg>/<occ>（跳过 grep 直接标单处）"
+        "",
+        "--idx",
+        help="单锚点模式 <ch>:<seg>:<occ>（冒号或斜杠均可；跳过 grep 直接标单处）",
     ),
+    before: int = typer.Option(3, "--before", min=0, help="命中点前 N 个 tok（限同 segment，缺省 3）"),
+    after: int = typer.Option(3, "--after", min=0, help="命中点后 M 个 tok（限同 segment，缺省 3）"),
     female: bool = typer.Option(False, "--female", help="性别快捷：女"),
     male: bool = typer.Option(False, "--male", help="性别快捷：男"),
     unknown_gender: bool = typer.Option(False, "--unknown", help="性别快捷：未知"),
@@ -2480,25 +2545,25 @@ def nlp_fix_fix(
             console.print("[red]错误：--no-db 未指定 term 时不可用 --idx。[/]")
             raise typer.Exit(2)
     elif idx:
-        # 单锚点模式：解析 <ch>/<seg>/<occ>，跳过 grep 直接标单处
+        # 单锚点模式：解析 <ch>:<seg>:<occ>（冒号或斜杠均可），跳过 grep 直接标单处
         if all_occurrences:
             console.print("[red]错误：--idx 与 --all 互斥。[/]")
             raise typer.Exit(2)
-        parts = idx.split("/")
+        parts = re.split(r"[/:]", idx)
         if len(parts) != 3:
-            console.print(f"[red]错误：--idx 需为 <ch>/<seg>/<occ>，收到「{idx}」。[/]")
+            console.print(f"[red]错误：--idx 需为 <ch>:<seg>:<occ>（冒号或斜杠均可），收到「{idx}」。[/]")
             raise typer.Exit(2)
         try:
             ch, seg, occ = int(parts[0]), int(parts[1]), int(parts[2])
         except ValueError:
-            console.print(f"[red]错误：--idx 需为整数 <ch>/<seg>/<occ>，收到「{idx}」。[/]")
+            console.print(f"[red]错误：--idx 需为整数 <ch>:<seg>:<occ>（冒号或斜杠均可），收到「{idx}」。[/]")
             raise typer.Exit(2)
         # 存在性早退：--idx 锚点须在 NLP sidecar 实际存在（segment 索引 + occurrence 索引有效）
         if not _nlp_anchor_exists(store, ch, seg, occ, term):
-            console.print(f"[red]错误：--idx 锚点 ch{ch}/seg{seg}/occ{occ} 在 NLP 侧不存在。[/]")
+            console.print(f"[red]错误：--idx 锚点 {ch}:{seg}:{occ} 在 NLP 侧不存在。[/]")
             raise typer.Exit(2)
         selected = [{"chapter": ch, "segment": seg, "occurrence": occ}]
-        console.print(f"[green]--idx 单锚点：ch{ch}:seg{seg} occ{occ}。[/]")
+        console.print(f"[green]--idx 单锚点：{ch}:{seg}:{occ}。[/]")
     elif all_occurrences and no_grep:
         console.print("[red]错误：--all 与 --no-grep 互斥。[/]")
         raise typer.Exit(2)
@@ -2520,7 +2585,7 @@ def nlp_fix_fix(
                 console.print(f"[green]--all：全選 {len(selected)} 處未審出現。[/]")
             elif occurrences:
                 console.print(f"「{term}」共 {len(occurrences)} 处出现（已审位点已跳过）：")
-                _print_occurrences(occurrences)
+                _print_occurrences(occurrences, store, term, before, after)
                 console.print("选号（如 1,2 3-5 / a=全选 / r=全拒；回车=全拒）：")
                 raw = sys.stdin.readline().strip()
                 chosen, accept_all, _reject_all = parse_selection(raw)
@@ -2870,7 +2935,10 @@ def _nlp_anchor_exists(store, ch: int, seg: int, occ: int, term: str) -> bool:
     seg_data = segs.get(seg)
     if seg_data is None:
         return False
-    source = "".join(seg_data.get("tok") or [])
+    # 计数基准确 `_nlp_segment_search_text`（== source 保真），与 grep_term 对齐
+    source = _nlp_segment_search_text(seg_data)
+    if source is None:
+        return False
     # 统计 term 在段内出现次数（1 起）；occ 须在 1..count 内。
     count = 0
     start = -1
@@ -2882,14 +2950,80 @@ def _nlp_anchor_exists(store, ch: int, seg: int, occ: int, term: str) -> bool:
     return occ >= 1 and occ <= count
 
 
-def _print_occurrences(occurrences: list) -> None:
-    """列出 occurrence 位点（`[idx] ch:seg occ:N surface ...snippet...`）。"""
-    for i, occ in enumerate(occurrences, 1):
-        console.print(
-            f"  [{i}] ch{occ.chapter}:seg{occ.segment} "
-            f"occ{occ.occurrence} {occ.surface} "
-            f"...{occ.snippet}..."
+def _nlp_load_sidecar_seg(store, ch: int, cache: dict[int, dict[int, dict]]) -> dict[int, dict]:
+    """載入指定章 NLP sidecar 的 segments，建 ``{seg_index: seg}`` 映射（按章快取）。
+
+    sidecar 缺失 → 回傳空 dict（呼叫端退化為 snippet 行，不崩）。
+    """
+    if ch not in cache:
+        sidecar = store.load_nlp_chapter(ch)
+        cache[ch] = (
+            {s.get("index"): s for s in (sidecar.get("segments") or [])}
+            if sidecar is not None
+            else {}
         )
+    return cache[ch]
+
+
+def _print_occurrences(
+    occurrences: list,
+    store,
+    term: str,
+    before: int,
+    after: int,
+) -> None:
+    """列出 occurrence 位點（完整 morph 塊：`[n] ch:seg:occ surface` + tok 行 + pos 行 + 譯文行）。
+
+    複用共享渲染器 ``_nlp_render_occurrence``；sidecar 缺失 / 無 tok / 無命中
+    → 退化為原 snippet 行（不崩）。索引統一為冒號 ``ch:seg:occ``，可直接貼進 ``--idx``。
+    """
+    sidecar_cache: dict[int, dict[int, dict]] = {}
+    translation_cache: dict[int, dict[int, str] | None] = {}
+    for n, occ in enumerate(occurrences, 1):
+        segs = _nlp_load_sidecar_seg(store, occ.chapter, sidecar_cache)
+        seg = segs.get(occ.segment)
+        if seg is None:
+            console.print(
+                f"  [{n}] {occ.chapter}:{occ.segment}:{occ.occurrence} {occ.surface} "
+                f"...{occ.snippet}..."
+            )
+            continue
+        tok = [str(t) for t in (seg.get("tok") or [])]
+        pos_list = seg.get("pos") or []
+        hit_toks: set[int] = set()
+        search_text = _nlp_segment_search_text(seg)
+        if search_text is not None:
+            # 找第 occ.occurrence 個 term 的 char span（與 grep_term 同基）
+            start = -1
+            found = 0
+            while True:
+                start = search_text.find(term, start + 1)
+                if start == -1:
+                    break
+                found += 1
+                if found == occ.occurrence:
+                    hit_toks = _nlp_ranges_to_tok_indices(
+                        [(start, start + len(term))], _nlp_tok_offsets(tok)
+                    )
+                    break
+        translation = _nlp_get_cached_translation(store, occ.chapter, occ.segment, translation_cache)
+        if not _nlp_render_occurrence(
+            n,
+            occ.chapter,
+            occ.segment,
+            occ.occurrence,
+            occ.surface,
+            tok,
+            pos_list,
+            hit_toks,
+            before,
+            after,
+            translation,
+        ):
+            console.print(
+                f"  [{n}] {occ.chapter}:{occ.segment}:{occ.occurrence} {occ.surface} "
+                f"...{occ.snippet}..."
+            )
 
 
 @glossary_app.command("retire")

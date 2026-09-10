@@ -2801,8 +2801,8 @@ class TestNlpUtilCommand(unittest.TestCase):
             self._make_store(d)
             result = self._invoke(d, "--grep", "羽根田")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch0.nlp.json:0]", result.output)
-            self.assertIn("[ch0.nlp.json:1]", result.output)
+            self.assertIn("0:0:1", result.output)
+            self.assertIn("0:1:1", result.output)
             # 跨 tok 邊界：兩個命中 tok 都顯示（seg0 的 0/1、seg1 的 8/9）
             self.assertIn("(0) 羽根", result.output)
             self.assertIn("(1) 田", result.output)
@@ -2902,8 +2902,8 @@ class TestNlpUtilCommand(unittest.TestCase):
             self._make_store(d)
             result = self._invoke(d, "--grep", "羽根田", "--chapter", "1")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch1.nlp.json:0]", result.output)
-            self.assertNotIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("1:0:1", result.output)
+            self.assertNotIn("0:0:1", result.output)
 
     def test_grep_and_pos_mutually_exclusive_exit2(self):
         with tempfile.TemporaryDirectory() as d:
@@ -2960,8 +2960,8 @@ class TestNlpUtilCommand(unittest.TestCase):
             )
             result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertNotIn("[ch0.nlp.json:0]", result.output)
-            self.assertIn("[ch1.nlp.json:0]", result.output)
+            self.assertNotIn("0:0:1", result.output)
+            self.assertIn("1:0:1", result.output)
 
     def test_skip_reviewed_shows_unreviewed_segments(self):
         """只跳過 occurrence 標記的段；同章其他命中段（未審核）仍顯示。"""
@@ -2982,8 +2982,8 @@ class TestNlpUtilCommand(unittest.TestCase):
             )
             result = self._invoke(d, "--grep", "こんにちは", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch0.nlp.json:0]", result.output)
-            self.assertNotIn("[ch0.nlp.json:3]", result.output)
+            self.assertIn("0:0:1", result.output)
+            self.assertNotIn("0:3:1", result.output)
 
     def test_skip_reviewed_no_manual_dict_shows_all(self):
         """無 manual dict 檔案 → reviewed 集合空 → 全部顯示（不報錯不提示）。"""
@@ -2991,8 +2991,8 @@ class TestNlpUtilCommand(unittest.TestCase):
             self._make_store(d)
             result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch0.nlp.json:0]", result.output)
-            self.assertIn("[ch1.nlp.json:0]", result.output)
+            self.assertIn("0:0:1", result.output)
+            self.assertIn("1:0:1", result.output)
 
     def test_skip_reviewed_malformed_manual_dict_exit1(self):
         """畸形 manual dict 必須 fail-fast，且 CLI 顯示中文錯誤而非 traceback。"""
@@ -3019,7 +3019,7 @@ class TestNlpUtilCommand(unittest.TestCase):
             )
             result = self._invoke(d, "--grep", "羽根田", "--skip-reviewed")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("0:0:1", result.output)
 
     def test_pos_with_skip_reviewed_exit2(self):
         """--pos 與 --skip-reviewed 並用 → Exit 2（skip-reviewed 僅適用 --grep）。"""
@@ -3090,7 +3090,7 @@ class TestNlpUtilCommand(unittest.TestCase):
             self._make_store(d)
             result = self._invoke(d, "--grep", "羽根田")
             self.assertEqual(result.exit_code, 0, result.output)
-            self.assertIn("[ch0.nlp.json:0]", result.output)
+            self.assertIn("0:0:1", result.output)
             self.assertNotIn("→ 譯文：", result.output)
 
     def test_pos_hit_also_shows_translation_line(self):
