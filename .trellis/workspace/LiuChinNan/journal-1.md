@@ -1185,3 +1185,25 @@ glossary import logic moved to nlp-fix export/import (pack with idx, same-book r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 54: 统一 nlp-util --grep 与 nlp-fix fix 的 occurrence 渲染与索引契约
+
+**Date**: 2026-09-11
+**Task**: 统一 nlp-util --grep 与 nlp-fix fix 的 occurrence 渲染与索引契约
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+修复三处确认真问题：nlp-fix fix 选号清单显示譯文+完整 morph；索引统一为 ch:seg:occ 且 --idx 接受冒号与斜杠；nlp-util --grep 改为每匹配渲染并复用共享渲染器 _nlp_render_occurrence。ruff 绿、NLP 测试全绿。已记 spec 索引契约。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5544629` | (see git log) |
+| `0aeb026` | (see git log) |
+
+### Status
+
+[OK] **Completed**

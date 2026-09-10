@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 53
-- **Last Active**: 2026-09-08
+- **Total Sessions**: 54
+- **Last Active**: 2026-09-11
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1187 | Active |
+| `journal-1.md` | ~1209 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 54 | 2026-09-11 | 统一 nlp-util --grep 与 nlp-fix fix 的 occurrence 渲染与索引契约 | `5544629`, `0aeb026` | `my-v0.5.1` |
 | 53 | 2026-09-08 | nlp-fix export/import commands | `577c467`, `c7e05c1` | `my-v0.5.1` |
 | 52 | 2026-09-07 | understand 三步開關＋X-NER雙軌 | `b6c81d8`, `e57cfa4` | `my-v0.5.1` |
 | 51 | 2026-09-07 | term-target-picker: JA picker + wiring + pick-names | `82f04c0e659b3e4e9bf4bd6c23f1265033d047d1`, `c8e3a54348a214fa20c127399433577ea459e61d`, `e9a854c87083ade3066b3f4698193f5624240589` | `my-v0.5.1` |
