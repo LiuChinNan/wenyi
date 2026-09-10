@@ -65,6 +65,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "canonical",
     "glossary",
     "lexicon",
+    "nlp-fix",
     "nlp-util",
     "report",
     "status",
@@ -2309,8 +2310,102 @@ def nlp_grep(
     _print_occurrences(occurrences)
 
 
-@nlp_app.command("fix")
-def nlp_fix(
+@nlp_fix_app.command("export")
+def nlp_fix_export(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """匯出同書 nlp-fix 包（`nlp_fix_pack.csv`，含 idx occurrence）。
+
+    讀取 analysis 三檔 + glossary.db SSOT + nlp_dict.manual.json idx，
+    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 15 欄 schema，含 `no_db`）。
+    供同書跨 session / prompt 更新後回放。
+    """
+    from .glossary.export import export_candidates
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+    csv_path = export_candidates(
+        store.run_dir,
+        store.glossary_path,
+        pair=pair,
+        filename="nlp_fix_pack.csv",
+    )
+    console.print(f"[green]已匯出 nlp-fix 包：{csv_path}[/]")
+
+
+@nlp_fix_app.command("import")
+def nlp_fix_import(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    from_csv: str = typer.Option(
+        "",
+        "--from",
+        help="要匯入的 nlp-fix 包路徑（默認 <run_dir>/nlp_fix_pack.csv）",
+    ),
+    candidate: bool = typer.Option(
+        False,
+        "--candidate",
+        help="跨書模式：丟棄 occurrence（忽略 idx/grep_count），只把 term 斷言合併進目標書 glossary_candidates.csv",
+    ),
+) -> None:
+    """同書回放 / 跨書 term 斷言合併。
+
+    同書（默認）：upsert glossary.db + 按 idx 重套 NER（reentrant，冪等）。
+    --candidate：把來源包 term 斷言合併進目標書 `glossary_candidates.csv`
+    （14 欄寫回含 `no_db`，不開 Store、不碰 db/annotation/manual_dict）。
+    """
+    import csv as csv_mod
+
+    from .nlp.fix_io import import_pack, merge_pack_to_candidates
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    pair = f"{config.source_lang}->{config.target_lang}"
+
+    import_path = from_csv or os.path.join(store.run_dir, "nlp_fix_pack.csv")
+    if not os.path.isfile(import_path):
+        console.print(f"[yellow]匯入 CSV 不存在：{import_path}（先運行 nlp-fix export）。[/]")
+        raise typer.Exit(1)
+    with open(import_path, encoding="utf-8", newline="") as f:
+        rows = list(csv_mod.DictReader(f))
+
+    if candidate:
+        target_csv = os.path.join(store.run_dir, "glossary_candidates.csv")
+        count = merge_pack_to_candidates(rows, target_csv)
+        console.print(f"[green]已合併 {count} 行進目標書候選清單：{target_csv}（未寫 db）。[/]")
+        return
+
+    from .glossary.store import GlossaryStore
+
+    gstore = GlossaryStore(store.glossary_path, pair=pair)
+    try:
+        upserted, ner_applied, no_db_claims, collisions, skipped = import_pack(
+            rows, store.run_dir, gstore
+        )
+        msg = (
+            f"[green]匯入完成[/]：upsert {upserted} 條、重套 NER {ner_applied} 處、"
+            f"skipped {skipped} 條"
+        )
+        if no_db_claims:
+            msg += f"、no-DB claim {no_db_claims} 條"
+        if collisions:
+            msg += f"、collision {collisions}（DB-backed wins）"
+        console.print(msg)
+    except (OSError, ValueError) as error:
+        console.print(Text(f"錯誤：{error}", style="red"))
+        raise typer.Exit(2) from None
+    finally:
+        gstore.close()
+
+
+@nlp_fix_app.command("fix")
+def nlp_fix_fix(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     term: str = typer.Argument("", help="术语原文（source PK；--no-db 下可选）"),
     type_: str = typer.Option(
@@ -2593,100 +2688,6 @@ def nlp_fix(
             f"keep_set={result.keep_set} canonical={result.canonical_updated} "
             f"occurrences={result.occurrences_written}"
         )
-    finally:
-        gstore.close()
-
-
-@nlp_fix_app.command("export")
-def nlp_fix_export(
-    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
-) -> None:
-    """匯出同書 nlp-fix 包（`nlp_fix_pack.csv`，含 idx occurrence）。
-
-    讀取 analysis 三檔 + glossary.db SSOT + nlp_dict.manual.json idx，
-    寫 `nlp_fix_pack.csv`（與 `glossary_candidates.csv` 同 15 欄 schema，含 `no_db`）。
-    供同書跨 session / prompt 更新後回放。
-    """
-    from .glossary.export import export_candidates
-
-    config = _load_config()
-    store = _runstore_for(config, input)
-    if not store.exists():
-        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
-        raise typer.Exit(1)
-    pair = f"{config.source_lang}->{config.target_lang}"
-    csv_path = export_candidates(
-        store.run_dir,
-        store.glossary_path,
-        pair=pair,
-        filename="nlp_fix_pack.csv",
-    )
-    console.print(f"[green]已匯出 nlp-fix 包：{csv_path}[/]")
-
-
-@nlp_fix_app.command("import")
-def nlp_fix_import(
-    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
-    from_csv: str = typer.Option(
-        "",
-        "--from",
-        help="要匯入的 nlp-fix 包路徑（默認 <run_dir>/nlp_fix_pack.csv）",
-    ),
-    candidate: bool = typer.Option(
-        False,
-        "--candidate",
-        help="跨書模式：丟棄 occurrence（忽略 idx/grep_count），只把 term 斷言合併進目標書 glossary_candidates.csv",
-    ),
-) -> None:
-    """同書回放 / 跨書 term 斷言合併。
-
-    同書（默認）：upsert glossary.db + 按 idx 重套 NER（reentrant，冪等）。
-    --candidate：把來源包 term 斷言合併進目標書 `glossary_candidates.csv`
-    （14 欄寫回含 `no_db`，不開 Store、不碰 db/annotation/manual_dict）。
-    """
-    import csv as csv_mod
-
-    from .nlp.fix_io import import_pack, merge_pack_to_candidates
-
-    config = _load_config()
-    store = _runstore_for(config, input)
-    if not store.exists():
-        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
-        raise typer.Exit(1)
-    pair = f"{config.source_lang}->{config.target_lang}"
-
-    import_path = from_csv or os.path.join(store.run_dir, "nlp_fix_pack.csv")
-    if not os.path.isfile(import_path):
-        console.print(f"[yellow]匯入 CSV 不存在：{import_path}（先運行 nlp-fix export）。[/]")
-        raise typer.Exit(1)
-    with open(import_path, encoding="utf-8", newline="") as f:
-        rows = list(csv_mod.DictReader(f))
-
-    if candidate:
-        target_csv = os.path.join(store.run_dir, "glossary_candidates.csv")
-        count = merge_pack_to_candidates(rows, target_csv)
-        console.print(f"[green]已合併 {count} 行進目標書候選清單：{target_csv}（未寫 db）。[/]")
-        return
-
-    from .glossary.store import GlossaryStore
-
-    gstore = GlossaryStore(store.glossary_path, pair=pair)
-    try:
-        upserted, ner_applied, no_db_claims, collisions, skipped = import_pack(
-            rows, store.run_dir, gstore
-        )
-        msg = (
-            f"[green]匯入完成[/]：upsert {upserted} 條、重套 NER {ner_applied} 處、"
-            f"skipped {skipped} 條"
-        )
-        if no_db_claims:
-            msg += f"、no-DB claim {no_db_claims} 條"
-        if collisions:
-            msg += f"、collision {collisions}（DB-backed wins）"
-        console.print(msg)
-    except (OSError, ValueError) as error:
-        console.print(Text(f"錯誤：{error}", style="red"))
-        raise typer.Exit(2) from None
     finally:
         gstore.close()
 

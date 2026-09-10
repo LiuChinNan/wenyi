@@ -232,7 +232,7 @@ and never modify the translated body text.
 uv run trans-novel prepare-nlp book.epub
 uv run trans-novel prepare-nlp book.epub --apply
 uv run trans-novel review-nlp book.epub --chapter 3
-uv run trans-novel nlp fix book.epub "羽根田" --idx 4/199/12 --type PERSON
+uv run trans-novel nlp-fix fix book.epub "羽根田" --idx 4/199/12 --type PERSON
 uv run trans-novel lexicon book.epub --side new --kind entities
 uv run trans-novel apply-nlp book.epub
 uv run trans-novel nlp-util book.epub --grep "羽根田"
@@ -247,7 +247,7 @@ uv run trans-novel nlp-util book.epub --grep "羽根田"
   `corrections.json`, does not touch sidecar or chapters). Options: `--chapter N`,
   `--sentence ch{N}:text{M}:seg{K}`, `--paragraph` (chapter paragraph blocks),
   `--confidence`, `--show-low` (list low-confidence fixes without calling the LLM), `--force`.
-- `nlp fix` — human-in-the-loop term/occurrence closing loop (grep selection or `--idx`
+- `nlp-fix fix` — human-in-the-loop term/occurrence closing loop (grep selection or `--idx`
   single anchor; NER label derived from glossary `--type`/`--subtype`). Writes the glossary
   DB, manual dict + `ner_candidates.csv` (reviewed=true), then re-renders `source_annotated`.
   Full option table: see the glossary manual review loop section below.
@@ -330,9 +330,9 @@ uv run trans-novel glossary export book.epub
 
 # 3. 單 term 人審：grep 列 occurrence → 選號 → 寫全鏈路
 uv run trans-novel nlp grep book.epub "大海渡" --skip-reviewed
-uv run trans-novel nlp fix book.epub "大海渡" --alias-to "大海渡幸代" --female
+uv run trans-novel nlp-fix fix book.epub "大海渡" --alias-to "大海渡幸代" --female
 #    互動選號：stdin 輸入選集（1,2,3,5 / a=全選 / r=全拒）
-#    單錨點：uv run trans-novel nlp fix book.epub "大海渡" --idx 0/12/3
+#    單錨點：uv run trans-novel nlp-fix fix book.epub "大海渡" --idx 0/12/3
 #    只寫 term 不標源文：--no-grep；批量全選：--all
 
 # 4. 未審 term 退休（keep=0 → status=retired 軟刪）
@@ -353,7 +353,7 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
    glossary.db 為優先源，analysis 僅補空缺欄。
 - `nlp grep` — 唯讀預覽 term 在全書的 occurrence 位點（occurrence 級，`--skip-reviewed`
   跳已審、`--all` 列全部）。純只讀，不寫任何檔案。
-- `nlp fix <input> <term>` — 人治閉環核心（one command to rule them all）。
+- `nlp-fix fix <input> <term>` — 人治閉環核心（one command to rule them all）。
   - **位置參數**：`<input>`（已建翻譯狀態的源檔，如 `book.epub`）、`<term>`（術語原文 source PK）。
   - **完整選項**（皆選填，partial override：提供才覆蓋 DB 原值，未提供保留原值）：
 

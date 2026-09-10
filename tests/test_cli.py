@@ -1565,17 +1565,17 @@ class TestNlpCliCommands(unittest.TestCase):
                 patch("trans_novel.cli._runstore_for", return_value=store),
             ):
                 result = CliRunner().invoke(
-                    app, ["nlp", "fix", src, "大海渡", "--idx", "999/999/999"]
+                    app, ["nlp-fix", "fix", src, "大海渡", "--idx", "999/999/999"]
                 )
             # ch=999 無 sidecar → 錨點不存在 → 早退 Exit 2
             self.assertEqual(result.exit_code, 2, result.output)
             self.assertIn("在 NLP 侧不存在", result.output)
 
     def test_nlp_fix_command_exists_and_fix_nlp_removed(self):
-        """nlp fix 命令存在（原 fix-all 重命名）；fix-nlp / nlp fix-all 已移除。"""
+        """nlp-fix fix 命令存在（原 fix-all 重命名）；fix-nlp / nlp fix-all 已移除。"""
         runner = CliRunner()
-        # nlp fix 存在：--help 列出新參數（無 --to/--label/--tag/--tok/--pos）
-        help_res = runner.invoke(app, ["nlp", "fix", "--help"])
+        # nlp-fix fix 存在：--help 列出新參數（無 --to/--label/--tag/--tok/--pos）
+        help_res = runner.invoke(app, ["nlp-fix", "fix", "--help"])
         self.assertEqual(help_res.exit_code, 0, help_res.output)
         for flag in ("--to", "--label", "--tag", "--tok", "--pos"):
             self.assertNotIn(flag, help_res.output)
@@ -1584,7 +1584,7 @@ class TestNlpCliCommands(unittest.TestCase):
         # 舊的頂層 fix-nlp 命令已刪除
         gone = runner.invoke(app, ["fix-nlp", "--help"])
         self.assertNotEqual(gone.exit_code, 0)
-        # nlp fix-all 子命令已重命名為 nlp fix
+        # nlp fix-all 子命令已重命名為 nlp-fix fix
         gone2 = runner.invoke(app, ["nlp", "fix-all", "--help"])
         self.assertNotEqual(gone2.exit_code, 0)
 
@@ -1969,7 +1969,7 @@ class TestLexiconCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["nlp", "fix", _book_arg(d, book), *args])
+            return CliRunner().invoke(app, ["nlp-fix", "fix", _book_arg(d, book), *args])
 
     def _csv_rows(self, store):
         import csv as _csv
@@ -2202,7 +2202,7 @@ class TestApplyNlpCommand(unittest.TestCase):
             }
         )
         with patch("trans_novel.cli._load_config", return_value=cfg):
-            return CliRunner().invoke(app, ["nlp", "fix", _book_arg(d, book), *args])
+            return CliRunner().invoke(app, ["nlp-fix", "fix", _book_arg(d, book), *args])
 
     def test_apply_nlp_renders_full_free_label(self):
         """fix-nlp → apply-nlp：型態 1-4 全產出 <PERSON:FEMALE>羽根田</PERSON:FEMALE>。"""
