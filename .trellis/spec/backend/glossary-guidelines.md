@@ -2043,3 +2043,57 @@ parts = [f"；读音:{t.reading}" if t.reading else "", f"；性别:{t.gender}" 
          f"；子类型:{t.type_secondary}" if t.type_secondary else "", f"；备注:{t.note}" if t.note else ""]
 # 有值必出，不分 type；空值整段省略
 ```
+
+## 17. `nlp fix --no-db` 全功能減DB + import no-db backup（2026-09-10，task `09-10-nlp-fix-ore-brainstorm`）
+
+> 四輪 brainstorm 定案（round-4：全功能減 DB、所有 options 通吃；round-3：pack `no_db` marker + default import 逐 row backup + DB-backed-wins collision）。
+> 證據見 `.trellis/tasks/09-10-nlp-fix-ore-brainstorm/research/`。
+
+### 1. Scope / Trigger
+- 觸發：任何改動 `nlp fix --no-db`、pack `no_db` 欄、`manual.json no_db_terms`、import backup/collision 的工作。
+
+### 2. Signatures
+```python
+# trans_novel/nlp/fix_io.py
+_CANDIDATE_FIELDNAMES = (..., "no_db")  # 尾部追加，15 欄
+def validate_pack_row(row: dict) -> ...  # 免 store pack-style validator
+def import_pack(...) -> tuple[requested, applied, skipped, collision, ...]  # 逐 row 判 no_db=1
+# CLI
+nlp fix <book> [TERM] --no-db [--idx/--all/--no-grep + 全部 metadata flags]
+nlp-fix import <book> [--from <csv>]  # 無 --no-db flag，逐 row backup
+```
+
+### 3. Contracts
+- `nlp fix --no-db`：接受全部 fix options，跳過 store 建構／validate／upsert／`set_keep`／DB alias merge；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`TERM` optional；`--all` 先印 count，cap 200。
+- entry identity = 顯式 `no_db=1`，禁以「DB 查無 term」判斷；舊 pack 缺欄視 normal。
+- default import：normal 照舊；`no_db=1` 不建 store，只存 claim／materialize／批末 rerender；無 idx 僅 backup claim；`--candidate` 不變。
+- collision：DB-backed wins，與順序無關；回報 requested／applied／skipped／collision。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| DB path 空 term | Exit 2（非 raw `invalid_term_source_length:0`） |
+| `--no-db` 空 term + `--idx` | Exit 2（禁靜默忽略） |
+| `--all --no-db` 超 cap 200 | 停止並提示分批 `--idx` |
+| invalid metadata／anchor／collision | 跳過該 row，不猜測寫入 |
+| `--candidate` + no-DB replay | 不做（跨書只合併 candidate CSV） |
+
+### 5. Good/Base/Bad Cases
+- Good：`fix --no-db --idx` 寫 `no_db=true` entry + reviewed row，DB byte-identical；export→import 回放冪等。
+- Base：`fix --no-db` 無 `--idx` 純 render 既有 manual NER。
+- Bad：`--no-db` 空 term + `--idx` 靜默成功（已修為 Exit 2，不得回退）。
+
+### 6. Tests Required
+- `tests/test_nlp_fix_io.py::TestValidatePackRow`（valid／缺 term／控制字元／超長／kana／alias_to-self）。
+- `::TestImportPackNoDb`（claim backup＋DB 不動＋冪等、idx materialize、collision DB-wins、舊 pack 視 normal、skipped 計數）。
+- `::TestExportNoDbRows`（兩類 `no_db=1` rows 匯出）。
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+if not store.get_term(term): is_no_db = True  # 以 DB absence 猜 entry kind：DB 狀態隨時間變，不能當類型
+```
+#### Correct
+```python
+is_no_db = (row.get("no_db") == "1")  # 顯式 marker；舊 pack 缺欄 → normal
+```
