@@ -367,6 +367,9 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
     | `--female` / `--male` / `--unknown` | 性別快捷（與 `--gender` 互斥，`--gender` 優先） |
     | `--extra <text>` | 補充註解（寫入 `<X-NER extra>`，自由文本） |
     | `--alias-to <canonical>` | 指向的 canonical 名（觸發 alias 雙寫：glossary.db 受信源 + canonical.json side-effect） |
+     | `--canonical` | 把本 term 自為 canonical master（寫入 canonical.json，manual=true；與 `--alias-to` 互斥）。
+        若 term 已是別的 master 的 alias，`--canonical` 會將其**提升為 master**（旋轉）：
+        舊 master 降為 alias，其其餘 aliases 搬過來。 |
     | `--target <譯法>` | 提供則覆蓋 DB 原 target |
     | `--reading <讀音>` | 提供則覆蓋 DB 原 reading |
     | `--aliases <a,b\|>` | 別名（逗號/、\| 分隔，提供則覆蓋 DB 原 aliases） |
@@ -374,8 +377,8 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
     | `--provenance <str>` | 來源標記（預設 human） |
     | `--idx <ch>/<seg>/<occ>` | 單錨點模式（跳過 grep 直接標單處；錨點須存在於 NLP sidecar，否則 `Exit 2`） |
     | `--all` | 非交互批量：全選所有未審 occurrence（等價選號 `a`） |
-     | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |
-     | `--no-db` | 跳過 glossary DB 寫入（不建 Store／不 upsert／不 set_keep／不 DB alias merge），但仍經 `validate_pack_row` 校驗欄位；
+    | `--no-grep` | 跳過 occurrence 選號（只寫術語欄位，不標注源文） |
+    | `--no-db` | 跳過 glossary DB 寫入（不建 Store／不 upsert／不 set_keep／不 DB alias merge），但仍經 `validate_pack_row` 校驗欄位；
        `TERM` 必填（空 term 經 validator 回 `missing_term` → Exit 2）；未綁 anchor 的 term claim 存 `nlp_dict.manual.json.no_db_terms`；已綁 anchor 的存 NER entry（`no_db=true`）+
        reviewed CSV + 批末 rerender；`--all` 超 cap 200 停止並提示分批 `--idx`。`nlp-fix` 整組免 LLM API key。 |
 
@@ -383,6 +386,21 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
   - **流程**：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
     （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫 → 僅選集寫 manual dict
     + `ner_candidates.csv` → apply-nlp 全量重寫 `source_annotated`（冪等）。
+    > **Gotcha**：`--alias-to` **空值**（`--alias-to ''`）是 **no-op**——空串在 `fix_all` 被 `if alias_to:`
+    > 跳過，不寫 glossary.db 也不寫 canonical.json（輸出 `canonical=False`）。`--alias-to` 語意是
+    > 「本 term 是某 canonical 的別名」，不是「本 term 升為 master」。
+    > **非空** `--alias-to <master>` 觸發**雙寫**：同時寫 glossary.db `aliases` 列（`merge_absorb` 受信源）
+    > + canonical.json（`build_canonical_update` 驗證先於 DB 寫入，避免半寫）。
+     > 要讓某 term 成為 master/canonical：用 `nlp-fix fix <book> <term> --canonical`（或
+     > `canonical edit <book> <term> --canonical <term> --type character`）註冊進 canonical.json 簇（manual:true）；
+     > 之後其他 term 用 `--alias-to <master>` 才會 `canonical=True`。
+     > `--canonical` 與 `--alias-to` 互斥（同時提供 → Exit 2）。
+     > 重置別名的 master：`canonical edit <book> <alias> --canonical <新master>`；
+     > 脫離變獨立 master：`canonical edit <book> <alias> --canonical <alias>`。
+     > **plain-fix 守門**：`nlp-fix fix <book> <term>`（無 `--canonical` 也無 `--alias-to`）
+     > 若 term 已是某 master 的 alias → 報錯 Exit 2，提示加 `--canonical`（旋轉提升）。
+     > **旋轉（promotion）**：`--canonical` 且 term 已是別 master 的 alias → 旋轉：
+     > term 成為新 master，舊 master 降為 alias，舊 master 的其餘 aliases 搬過來。
 - `glossary retire` — 把 `keep=0` 剩餘全 `retire_term` 軟刪（`status=retired`）；全拒 term 亦退。
 - `glossary import` — reviewed CSV 往返（**已棄用 shim**，建議改用 `nlp-fix import`）：
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(manual)` → `upsert_term` +
@@ -402,7 +420,11 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
     有效 `idx` 則 materialize manual NER + reviewed CSV 並於批末 rerender；無 `idx` 僅 backup claim。
   - Collision：同 occurrence 同時有 normal 與 no-DB row 時，DB-backed wins（與 import 順序無關）。
   - 回報處理計數：upserted / ner_applied / no_db_claims / collisions / skipped。
-  `--from` 默認 `<run_dir>/nlp_fix_pack.csv`。
+   `--from` 默認 `<run_dir>/nlp_fix_pack.csv`。
+   - **canonical.json 是書級 sidecar（book-local）**：`nlp-fix export/import` 只回放其「效果」
+     （glossary.db `aliases` + NER `alias-to`），import **不重建** canonical.json sidecar——
+     同書 export→import 往返後 canonical.json 內容不變（回歸測試
+     `tests/test_nlp_fix_canonical.py::test_canonical_status_roundtrip_same_book` 釘住）。
 - `nlp-fix import <book> --candidate [--from <csv>]` — 跨書模式：丟棄 occurrence（忽略
   `idx`/`grep_count`），只把 term 斷言合併進目標書 `glossary_candidates.csv`（14 欄寫回含 `no_db`，
   不開 Store、不碰 db/annotation/manual_dict）。

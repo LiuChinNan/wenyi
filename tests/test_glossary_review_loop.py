@@ -225,7 +225,6 @@ class TestFixAll:
             term="大海渡女史",
             type="PERSON",
             note="大海渡幸代 變體",
-            alias_to="大海渡幸代",
         )
         assert result.upsert_result == "inserted"
         assert result.keep_set is True
@@ -388,7 +387,7 @@ class TestFixAll:
         store.close()
 
     def test_fix_all_self_alias_rejected(self, tmp_path: Path):
-        """self-alias（alias == canonical）三閘 2 失敗。"""
+        """self-alias（alias_to == term）＝ self-master 語意；無 run_dir 時 canonical 寫入 no-op。"""
         db_path = str(tmp_path / "glossary.db")
         store = GlossaryStore(db_path)
         result = fix_all(
@@ -401,25 +400,49 @@ class TestFixAll:
         store.close()
 
     def test_fix_all_canonical_missing_rejected(self, tmp_path: Path):
-        """三閘 3：canonical 不存在 canonical.json 簇 → 不寫（gate 失敗不拋）。"""
+        """alias-to 指向未註冊 master → ValueError（新行為：strict gate）。"""
         db_path = str(tmp_path / "glossary.db")
         run_dir = str(tmp_path)
         # 空 canonical.json（無 大海渡幸代 簇）
         with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
-            json.dump({"version": 1, "characters": {}, "terms": {}}, f, ensure_ascii=False)
+            json.dump({"version": 1, "characters": {}, "terms": {}, "conflicts": []}, f, ensure_ascii=False)
         store = GlossaryStore(db_path)
-        result = fix_all(
-            store,
-            term="大海渡女史",
-            type="PERSON",
-            alias_to="大海渡幸代",
-            run_dir=run_dir,
-        )
-        assert result.canonical_updated is False
-        with open(tmp_path / "canonical.json", encoding="utf-8") as f:
-            canon = json.load(f)
-        assert canon["characters"] == {}  # 未寫入
-        store.close()
+        try:
+            fix_all(
+                store,
+                term="大海渡女史",
+                type="PERSON",
+                alias_to="大海渡幸代",
+                run_dir=run_dir,
+            )
+            raise AssertionError("應拋 ValueError（master 未註冊）")
+        except ValueError as e:
+            assert "尚未注册" in str(e) or "先运行" in str(e)
+        finally:
+            store.close()
+
+    def test_fix_all_canonical_alias_to_mutually_exclusive_no_db_write(self, tmp_path: Path):
+        """`--canonical` + `--alias-to` 同給 → ValueError，且 DB 零寫入（檢查前置）。"""
+        db_path = str(tmp_path / "glossary.db")
+        run_dir = str(tmp_path)
+        store = GlossaryStore(db_path)
+        try:
+            try:
+                fix_all(
+                    store,
+                    term="大海渡女史",
+                    type="PERSON",
+                    alias_to="大海渡幸代",
+                    canonical=True,
+                    run_dir=run_dir,
+                )
+                raise AssertionError("應拋 ValueError（互斥）")
+            except ValueError as e:
+                assert "互斥" in str(e)
+            # DB 零副作用：upsert/set_keep 未執行
+            assert store.get_term("大海渡女史") is None
+        finally:
+            store.close()
 
     def test_fix_all_alias_marks_canonical_keep(self, tmp_path: Path):
         """prd「both keep=1 not retired」：alias 入簇後 canonical 條目同 keep=1。"""
@@ -732,6 +755,16 @@ class TestFixAll:
         # 第一次：建立 entry（type=PERSON，無 subtype/gender/extra/alias_to）
         fix_all(store, term="大海渡", type="PERSON", selected=selected, run_dir=run_dir)
 
+        # 註冊 Canonical master 進 canonical.json（新 strict gate 要求 master 已註冊）
+        canon = {
+            "version": 1,
+            "characters": {"Canonical": {"aliases": [], "manual": True}},
+            "terms": {},
+            "conflicts": [],
+        }
+        with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
+            json.dump(canon, f, ensure_ascii=False)
+
         # 第二次：帶新 metadata 重跑
         fix_all(
             store,
@@ -762,7 +795,16 @@ class TestFixAll:
         # 第三次：type 變更重跑——tags 必須隨 primary type 重算（design §3.2：
         # tags 派生自 glossary type；否則 dict_tags 通道與 X-NER render 分歧）。
         # subtype 未提供 → partial override 沿用 DB 既有 FEMALE。
-        fix_all(store, term="大海渡", type="LOCATION", selected=selected, run_dir=run_dir)
+        # 大海渡 已是 Canonical 的 alias（第二次 alias_to 建立），第三次重跑需帶 alias_to
+        # 維持關係（plain-fix 守門：無 --canonical 也無 --alias-to 但 term 已是 alias → 報錯）。
+        fix_all(
+            store,
+            term="大海渡",
+            type="LOCATION",
+            alias_to="Canonical",
+            selected=selected,
+            run_dir=run_dir,
+        )
         with open(tmp_path / "nlp_dict.manual.json", encoding="utf-8") as f:
             manual = json.load(f)
         entry = manual["ner"][0]

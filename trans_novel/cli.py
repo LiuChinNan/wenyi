@@ -2513,6 +2513,11 @@ def nlp_fix_fix(
         "--no-db",
         help="no-DB 模式：跳過 glossary DB 更新，只寫 sidecar / manual dict",
     ),
+    canonical: bool = typer.Option(
+        False,
+        "--canonical",
+        help="把 term 自為 canonical master（寫入 canonical.json，manual=true）",
+    ),
 ) -> None:
     """人治术语闭环（one command to rule them all）：grep 选号 → 写全链路。
 
@@ -2520,7 +2525,7 @@ def nlp_fix_fix(
     （`1,2 3-5` / `a`=全选 / `r`=全拒）→ fix_all 闭环：
     validate_term_claim(manual) → upsert_term（target 查库直读，新词
     source_only）+ set_keep(1)（alias_to 时 canonical 条目同 keep=1）
-    + upsert_canonical_alias（三闸）→ manual_dict ner 段（仅选集）
+    + set_canonical_mapping（canonical / alias_to；冲突/未注册报错）→ manual_dict ner 段（仅选集）
     → ner_candidates.csv reviewed 行 → apply-nlp 全量重写 source_annotated。
     """
     from .glossary.review_loop import fix_all
@@ -2649,11 +2654,27 @@ def nlp_fix_fix(
         manual_path = os.path.join(store.run_dir, MANUAL_DICT_FILE)
         manual = load_manual_dicts(manual_path)
 
-        # alias_to → canonical.json 半保留（三閘，file-based，不碰 DB）
+        # canonical / alias_to → canonical.json（共享 helper，file-based，不碰 DB）
+        if canonical and alias_to:
+            console.print("[red]错误：--canonical 与 --alias-to 互斥。[/]")
+            raise typer.Exit(2)
         canonical_updated = False
-        if alias_to:
-            from .glossary.review_loop import upsert_canonical_alias
-            canonical_updated = upsert_canonical_alias(store.run_dir, term, alias_to)
+        if canonical:
+            from .glossary.review_loop import _derive_canonical_type, set_canonical_mapping
+            try:
+                set_canonical_mapping(store.run_dir, term, term, _derive_canonical_type(type_))
+                canonical_updated = True
+            except ValueError as e:
+                console.print(f"[red]错误：{e}[/]")
+                raise typer.Exit(2)
+        elif alias_to:
+            from .glossary.review_loop import _derive_canonical_type, set_canonical_mapping
+            try:
+                set_canonical_mapping(store.run_dir, term, alias_to, _derive_canonical_type(type_))
+                canonical_updated = True
+            except ValueError as e:
+                console.print(f"[red]错误：{e}[/]")
+                raise typer.Exit(2)
 
         if selected:
             # 有 anchor → 寫 NER entry（no_db=true）+ reviewed CSV + rerender
@@ -2748,6 +2769,7 @@ def nlp_fix_fix(
                 aliases=aliases,
                 status=status,
                 provenance=provenance,
+                canonical=canonical,
             )
         except (OSError, ValueError) as error:
             console.print(Text(f"错误：{error}", style="red"))
@@ -4127,39 +4149,33 @@ def canonical_edit(
     if not store.exists():
         console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
         raise typer.Exit(1)
-    canon = store.load_canonical() or {
-        "version": 1,
-        "characters": {},
-        "terms": {},
-        "conflicts": [],
-    }
-    if type_ == "auto":
-        if source in (canon.get("characters") or {}) or any(
-            source in (e.get("aliases", []) if isinstance(e, dict) else [])
-            for e in (canon.get("characters") or {}).values()
-        ):
-            type_ = "character"
-        else:
-            type_ = "term"
-    field = "characters" if type_ == "character" else "terms"
-    # 从其他 canonical 移除该 source（含别名）
-    for grp in ("characters", "terms"):
-        for c, e in list((canon.get(grp) or {}).items()):
-            if isinstance(e, dict) and source in e.get("aliases", []):
-                e["aliases"] = [a for a in e["aliases"] if a != source]
-    # 确保目标 canonical 条目存在并强制 manual
-    target = canon.setdefault(field, {}).setdefault(canonical_name, {"aliases": [], "manual": True})
-    target["manual"] = True
-    new_aliases = list(target.get("aliases", []))
-    if source not in new_aliases:
-        new_aliases.append(source)
-    for a in aliases:
-        if a not in new_aliases:
-            new_aliases.append(a)
-    target["aliases"] = new_aliases
-    store.save_canonical(canon)
+    from .glossary.review_loop import build_canonical_update
+    try:
+        # canonical edit 是顯式改掛工具（衝突解鈴 + 可新建 master）：
+        # 沿用舊語義，不套 nlp-fix fix 的衝突/未註冊閘。
+        # 單一 build_canonical_update 調用（含 extra_aliases），不再二次 load/append。
+        canon = store.load_canonical() or {
+            "version": 1,
+            "characters": {},
+            "terms": {},
+            "conflicts": [],
+        }
+        built = build_canonical_update(
+            canon,
+            source,
+            canonical_name,
+            type_,
+            error_on_conflict=False,
+            require_registered=False,
+            extra_aliases=aliases,
+        )
+        store.save_canonical(built)
+    except ValueError as e:
+        console.print(f"[red]错误：{e}[/]")
+        raise typer.Exit(2)
+
     console.print(
-        f"[green]已更新 {field} canonical「{canonical_name}」，manual:true；"
+        f"[green]已更新 canonical「{canonical_name}」，manual:true；"
         f"重 merge 将在下次归并触发。[/]"
     )
 

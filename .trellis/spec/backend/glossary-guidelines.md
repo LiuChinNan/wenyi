@@ -2007,7 +2007,12 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
   - glossary.db 優先（target/reading/aliases/status 以 SSOT 為準），analysis 僅補 type/subtype/gender/note/extra/alias_to 空缺欄。
   - `idx` = occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接（取自 `nlp_dict.manual.json` ner 段），供 import 重套；無 manual dict 或 term 無 occurrence 時為空。
   - `grep_count` = term 在全書 `chapters/*.json` 段 source 中的總出現次數（`_count_term_occurrences`：掃全書段 `source.count(term)` 累加）。CSV 預設按 `grep_count` 降序排列（高頻 term 優先）。
-- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → `upsert_term(validated, manual=True)` + `set_keep(1)` + `upsert_canonical_alias`（三閘）+ `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源；canonical.json 為 reference-only side-effect）+ 僅選集 `_write_selected_occurrences(selected)`（寫 manual dict ner 段 + `ner_candidates.csv` reviewed=true，攜 ALL glossary 欄位 type/gender/note/reading/target/alias_to/subtype/source）+ `_apply_nlp_rerun(run_dir)` 全量重渲染 `source_annotated`（冪等）。
+- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → **`build_canonical_update` 純函數在記憶體中計算+驗證 canonical 變更**（P1-b：衝突/未註冊即拋，避免半寫）→ 通過後才 `upsert_term(validated, manual=True)` + `set_keep(1)` + `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源）→ 最後 `save_canonical(built_canon)` + 僅選集 `_write_selected_occurrences(selected)` + `_apply_nlp_rerun(run_dir)`（冪等）。
+  - **P1-a（alias-to 以 master 已註冊簇定位 field）**：`build_canonical_update` 在 alias-to 模式（source != canonical_name）以 `canonical_name` 已存在的簇（`characters` 或 `terms`）定位 field，**不再靠 source/type 推測**；self-master 模式（source == canonical_name）才用 type 推導 field。
+  - **衝突偵測僅掃描目標 field 簇**（跨簇同名合法，不誤報）。
+  - `set_canonical_mapping` 為薄包裝（load → `build_canonical_update` → save）。
+  - `canonical edit` 子命令改調 `build_canonical_update(canon, source, canonical_name, type_, error_on_conflict=False, require_registered=False, extra_aliases=aliases)` → `save_canonical`（保留舊語義：可新建 master、衝突作為解鈴入口、`--alias` 值經 `extra_aliases` 一次寫入）。
+  - `upsert_canonical_alias` 已刪除（零 caller）。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
   - **重跑刷新既有 manual entry metadata（2026-09-03 P1 修復）**：同 tokens+offset 既有條目合併選集 occurrences 後，用 partial override 後讀回的 `GlossaryTerm` 刷新 `label/tags/type/subtype/gender/note/reading/target/source`；**tags 隨 primary type 重算**（design §3.2：tags 派生自 glossary type——否則 type 變更後 dict_tags 通道與 X-NER render 分歧）；`extra`/`alias_to` 僅當前呼叫明確提供（非空字串）時覆蓋。回歸測試 `tests/test_glossary_review_loop.py::test_fix_all_rerun_refreshes_existing_entry_metadata`（含 type 變更 → tags 重算斷言）。
@@ -2034,6 +2039,9 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 | 條件 | 行為 |
 |---|---|
 | alias_to 同批無此 canonical | Exit 2 `unknown alias target` |
+| `--canonical` 與 `--alias-to` 同時 | Exit 2 `canonical/alias-to 互斥` |
+| `--canonical` 且 source 已是別 master 的 alias／自身是別 key | Exit 2（raise ValueError+tip：`canonical edit` 改掛） |
+| `--alias-to` 且 master 未註冊 canonical.json | Exit 2（raise ValueError+tip：先 `nlp-fix fix <master> --canonical`） |
 | alias_to=self 或空 | Exit 2 |
 | alias/term 含控字元/超長 | `validate_term_claim` raise → Exit 2 |
 | grep 選號越界/空 | Exit 2 |
@@ -2150,7 +2158,7 @@ nlp-fix import <book> [--from <csv>]  # 無 --no-db flag，逐 row backup
 ```
 
 ### 3. Contracts
-- `nlp-fix fix --no-db`：接受全部 fix options，跳過 store 建構／`validate_term_claim`／upsert／`set_keep`／DB alias merge，但仍經 `validate_pack_row` 校驗欄位；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`TERM` 必填（空 term 經 `validate_pack_row` 回 `missing_term` → Exit 2）；`--all` 先印 count，cap 200。`nlp-fix` 整組免 LLM API key 檢查（export/import/fix 皆無 LLM 呼叫）。
+- `nlp-fix fix --no-db`：接受全部 fix options，跳過 store 建構／`validate_term_claim`／upsert／`set_keep`／DB alias merge，但仍經 `validate_pack_row` 校驗欄位；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`--canonical` 註冊 master + 掛載 alias（衝突/未註冊同 DB 路徑 raise+tip）；`TERM` 必填（空 term 經 `validate_pack_row` 回 `missing_term` → Exit 2）；`--all` 先印 count，cap 200。`nlp-fix` 整組免 LLM API key 檢查（export/import/fix 皆無 LLM 呼叫）。
 - entry identity = 顯式 `no_db=1`，禁以「DB 查無 term」判斷；舊 pack 缺欄視 normal。
 - default import：normal 照舊；`no_db=1` 不建 store，只存 claim／materialize／批末 rerender；無 idx 僅 backup claim；`--candidate` 不變。
 - collision：DB-backed wins，與順序無關；回報 requested／applied／skipped／collision。

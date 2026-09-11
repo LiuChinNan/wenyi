@@ -769,7 +769,7 @@ class TestCanonicalCli(unittest.TestCase):
         fx.store.save_canonical(
             {
                 "version": 1,
-                "characters": {"波多江": {"aliases": ["波多江"], "manual": False}},
+                "characters": {"波多江秀一": {"aliases": [], "manual": True}},
                 "terms": {},
                 "conflicts": [],
             }
@@ -788,6 +788,8 @@ class TestCanonicalCli(unittest.TestCase):
                     "波多江",
                     "--canonical",
                     "波多江秀一",
+                    "--type",
+                    "character",
                     "--alias",
                     "俺",
                 ],
@@ -798,8 +800,8 @@ class TestCanonicalCli(unittest.TestCase):
         self.assertTrue(target["manual"])
         self.assertIn("波多江", target["aliases"])
         self.assertIn("俺", target["aliases"])
-        # source 从旧条目移除
-        self.assertNotIn("波多江", canon["characters"]["波多江"]["aliases"])
+        # source 不再是 master key（已从 characters 簇移除）
+        self.assertNotIn("波多江", canon["characters"])
 
     def test_cli_edit_invalid_type_exits_2(self):
         fx = _OrchFixture()

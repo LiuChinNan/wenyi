@@ -3,7 +3,7 @@
 `fix_all` 是 keyword-only 入口：對單一 term 執行 7 參數（term/type/subtype/
 note/gender/extra/alias_to）→ `validate_term_claim(writer="manual")` →
 `upsert_term` + `set_keep(1)`（alias_to 時 canonical 條目同時 keep=1）+
-`upsert_canonical_alias`（三閘：控字元 / self-alias / canonical 已存在）+
+`set_canonical_mapping`（canonical.json 衝突/未註冊拋 `ValueError(tip)`）+
 選集 occurrences → `nlp_dict.manual.json` ner 段（複用
 `refine.collect_surface_variants` 型態機制）+ `ner_candidates.csv` reviewed=true 行
 → apply-nlp 全量重寫 `source_annotated`（共用 `nlp.apply.apply_manual_ner`
@@ -23,11 +23,18 @@ from __future__ import annotations
 import os
 import re
 import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from .store import GlossaryStore, GlossaryTerm
 
-__all__ = ["FixResult", "fix_all", "retire_unreviewed"]
+__all__ = [
+    "FixResult",
+    "build_canonical_update",
+    "fix_all",
+    "retire_unreviewed",
+    "set_canonical_mapping",
+]
 
 #: gender 值域（與 store.set_term_field 同一契約，glossary-guidelines §1.9.2）。
 _VALID_GENDERS = ("男", "女", "未知")
@@ -61,6 +68,7 @@ def fix_all(
     aliases: str = "",
     status: str = "",
     provenance: str = "human",
+    canonical: bool = False,
 ) -> FixResult:
     """超集 fix_all：7 參數 + `target`/`reading`/`aliases`/`status`/`provenance`。
 
@@ -70,7 +78,8 @@ def fix_all(
       未提供保留原值；新 term 空 target 走 `source_only`）
     - `set_keep(term, 1)` 標 reviewed；`alias_to` 時 canonical 條目同時
       `set_keep(1)`（prd「both keep=1 not retired」）
-    - `alias_to` 非空時 `upsert_canonical_alias`（三閘）+ glossary.db
+    - `canonical` 自為 master / `alias_to` 指向 master：經 `set_canonical_mapping`
+      寫 canonical.json（衝突/未註冊拋 `ValueError(tip)`）+ glossary.db
       `aliases` 雙寫（受信源，`merge_absorb` 去重）
     - `selected` + `run_dir` 非空時：寫 `nlp_dict.manual.json` ner 段 +
       `ner_candidates.csv` reviewed=true 行（僅選集，per-occurrence）
@@ -90,6 +99,9 @@ def fix_all(
     """
     if gender and gender not in _VALID_GENDERS:
         raise ValueError(f"invalid_gender:{gender}")
+    # 互斥檢查前置：任何 DB 寫入（upsert/set_keep）前先擋，避免半寫狀態。
+    if canonical and alias_to:
+        raise ValueError("--canonical 与 --alias-to 互斥")
 
     # partial override：提供欄位覆蓋 DB 原值、未提供保留原值；新 term 用預設。
     existing = store.get_term(term)
@@ -114,18 +126,59 @@ def fix_all(
     # validate_term_claim（manual 路徑，無 source_evidence）
     validated = store.validate_term_claim(gt, writer="manual")
 
+    # plain-fix 守門：無 --canonical 也無 --alias-to 但 term 已是某 master 的 alias
+    # → 報錯提示加 --canonical（旋轉提升）
+    if not (canonical or alias_to) and run_dir:
+        _rs = _get_runstore(run_dir)
+        if _rs is not None:
+            _canon = _rs.load_canonical()
+            if _canon:
+                _owner = _find_master_of_alias(_canon, term)
+                if _owner is not None:
+                    raise ValueError(
+                        f"『{term}』已是 canonical master『{_owner}』的 alias。"
+                        f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'TERM'} --canonical"
+                    )
+
+    # P1-b：canonical 驗證先於 DB 寫入——build_canonical_update 純函數
+    # 先跑（衝突/未註冊即拋），通過後才做 DB 寫入 + save_canonical。
+    # 避免「term 已 keep=1 但 canonical.json 未寫」的半寫狀態。
+    built_canon = None
+    runstore = None
+    if (canonical or alias_to) and run_dir:
+        runstore = _get_runstore(run_dir)
+        if runstore is not None:
+            canon = runstore.load_canonical() or {
+                "version": 1,
+                "characters": {},
+                "terms": {},
+                "conflicts": [],
+            }
+            if canonical:
+                built_canon = build_canonical_update(
+                    canon, term, term, _derive_canonical_type(type)
+                )
+            else:
+                built_canon = build_canonical_update(
+                    canon, term, alias_to, _derive_canonical_type(type)
+                )
+
     # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）+ set_keep(1)
     result = store.upsert_term(validated, manual=True)
     keep_set = store.set_keep(term, True)
 
-    # alias_to → canonical 簇（三閘）+ glossary.db aliases 雙寫（受信源）
+    # glossary.db aliases 雙寫（受信源）
     canonical_updated = False
-    if alias_to:
-        canonical_updated = upsert_canonical_alias(run_dir, term, alias_to)
+    if canonical:
+        if built_canon is not None and runstore is not None:
+            runstore.save_canonical(built_canon)
+            canonical_updated = True
+    elif alias_to:
+        if built_canon is not None and runstore is not None:
+            runstore.save_canonical(built_canon)
+            canonical_updated = True
         canonical_entry = store.get_term(alias_to)
         if canonical_entry is not None:
-            # 把 alias surface 併入 canonical 條目 aliases 列（merge_absorb 去重、
-            # 不覆寫既有 aliases）。
             store.merge_absorb(alias_to, aliases=[term])
             store.set_keep(alias_to, True)
 
@@ -157,59 +210,193 @@ def fix_all(
     )
 
 
-def upsert_canonical_alias(run_dir: str | None, alias: str, canonical: str) -> bool:
-    """三閘：控字元 / self-alias / canonical 必須已存在 canonical.json 簇。
+def _cluster_of_source(canon: dict, source: str) -> str | None:
+    """掃描 characters 再 terms，source 是 key 或任一 entry.aliases 成員 → 回該簇名，否則 None。"""
+    for grp in ("characters", "terms"):
+        cluster = canon.get(grp) or {}
+        if source in cluster:
+            return grp
+        for name, entry in cluster.items():
+            if isinstance(entry, dict) and source in (entry.get("aliases") or []):
+                return grp
+    return None
 
-    寫入語意 = `canonical edit`（cli.py）同源：`canon_map[alias]=canonical`
-    + `aliases+=[alias]` + 目標條目 `manual=True` + 從其他簇移除該 alias
-    （一 alias 只屬一簇）。原子寫（`RunStore.save_canonical`）。
 
-    回傳是否寫入；三閘任一失敗 → False（不寫、不拋）。
+def _find_master_of_alias(canon: dict, source: str) -> str | None:
+    """回 source 所屬的 master 名（僅 alias 情形，不含 source 本身是 key）。"""
+    for grp in ("characters", "terms"):
+        for name, entry in (canon.get(grp) or {}).items():
+            if isinstance(entry, dict) and source in (entry.get("aliases") or []):
+                return name
+    return None
+
+
+def build_canonical_update(
+    canon: dict,
+    source: str,
+    canonical_name: str,
+    type_: str = "auto",
+    *,
+    error_on_conflict: bool = True,
+    require_registered: bool = True,
+    extra_aliases: Iterable[str] = (),
+) -> dict:
+    """記憶體原地變換（in-place）；canonical 操作語意為 move/re-parent，不 delete。
+
+    - self-master 且 source 已是別 master 的 alias → 旋轉提升（promotion/rotation）：
+      新 master = source；其 aliases =（舊 master 的其餘 alias 們）+ 舊 master 本身。
+    - alias-to 且 source 本身是 master key（H1）→ MOVE 不 DELETE：
+      把 source 從原簇移除 key，其 aliases 搬到目標 master。
+    - `type_="auto"` 且 `require_registered=False`（H2）→ 按 source 當前所在簇推斷 field。
+    - 衝突閘僅 `is_alias_to` 觸發；self-master 的提升不經此閘。
+
+    回傳更新後的 canon dict（同物件，已原地修改）。
     """
     # 閘 1：控字元
-    if any(unicodedata.category(ch) == "Cc" for ch in alias):
-        return False
-    # 閘 2：self-alias
-    if alias == canonical:
-        return False
-    # 閘 3：canonical 必須已存在 canonical.json 簇（同批 candidate 已歸一）
-    if not run_dir:
-        return False
-    runstore = _get_runstore(run_dir)
-    if runstore is None:
-        return False
-    canon = runstore.load_canonical()
-    if not canon:
-        return False
-    # canonical 落點以 canonical.json 實際簇為準（非 glossary type 推測——
-    # 2026-09-02 check 修：glossary type=PERSON 但簇在 terms 時舊邏輯誤判不存在）
-    field_name = next(
-        (
-            grp
-            for grp in ("characters", "terms")
-            if canonical in (canon.get(grp) or {})
-            and isinstance((canon.get(grp) or {}).get(canonical), dict)
-        ),
-        None,
-    )
-    if field_name is None:
-        return False
+    if any(unicodedata.category(ch) == "Cc" for ch in source):
+        if error_on_conflict:
+            raise ValueError(f"source 含控制字元: {source!r}")
+        return canon
 
-    # 從其他簇移除該 alias（一 alias 只屬一簇；canonical edit 同語意）
-    for grp in ("characters", "terms"):
+    is_alias_to = source != canonical_name
+
+    # 決定 field_name
+    if is_alias_to and require_registered:
+        # alias-to 嚴格模式：master 必須已註冊在 canonical.json 某簇
+        field_name = next(
+            (
+                grp
+                for grp in ("characters", "terms")
+                if canonical_name in (canon.get(grp) or {})
+                and isinstance((canon.get(grp) or {}).get(canonical_name), dict)
+            ),
+            None,
+        )
+        if field_name is None:
+            raise ValueError(
+                f"canonical master『{canonical_name}』尚未注册进 canonical.json。"
+                f"先运行：nlp-fix fix {canonical_name} --canonical"
+            )
+    elif is_alias_to and not require_registered:
+        # canonical edit 路徑：type_=auto → 按 source 當前所在簇推斷（H2）
+        if type_ == "auto":
+            field_name = _cluster_of_source(canon, source) or "terms"
+        else:
+            derived = _derive_canonical_type(type_)
+            field_name = "characters" if derived == "character" else "terms"
+    else:
+        # self-master（source == canonical_name）
+        if type_ == "auto":
+            field_name = _cluster_of_source(canon, source) or "terms"
+        else:
+            derived = _derive_canonical_type(type_)
+            field_name = "characters" if derived == "character" else "terms"
+
+    # 提升偵測（僅 self-master）：source 已是某 master 的 alias → 旋轉
+    # 注意：promote_from == canonical_name 時是 self-alias（冪等），不需旋轉
+    promote_from: str | None = None
+    promote_grp: str | None = None
+    promote_entry: dict | None = None
+    if not is_alias_to:
+        for grp in ("characters", "terms"):
+            for name, entry in (canon.get(grp) or {}).items():
+                if name == canonical_name:
+                    continue  # self-alias（冪等），不觸發旋轉
+                if isinstance(entry, dict) and source in (entry.get("aliases") or []):
+                    promote_from = name
+                    promote_grp = grp
+                    promote_entry = entry
+                    break
+            if promote_from is not None:
+                break
+
+    # 衝突閘（僅 is_alias_to + error_on_conflict）
+    if error_on_conflict and is_alias_to:
+        cluster = canon.get(field_name) or {}
+        for name, entry in cluster.items():
+            if not isinstance(entry, dict):
+                continue
+            if name == canonical_name:
+                continue
+            if source in (entry.get("aliases") or []):
+                raise ValueError(
+                    f"衝突：source {source!r} 已註冊為 {name!r} 的 alias（{field_name} 簇）"
+                )
+
+    # 從其他簇 + 同簇其他 master 移除該 source（一 alias 只屬一 master）
+    other_field = "terms" if field_name == "characters" else "characters"
+    for grp in (field_name, other_field):
         for name, entry in (canon.get(grp) or {}).items():
             if not isinstance(entry, dict):
                 continue
-            if name != canonical and alias in (entry.get("aliases") or []):
-                entry["aliases"] = [a for a in entry["aliases"] if a != alias]
+            if name != canonical_name and source in (entry.get("aliases") or []):
+                entry["aliases"] = [a for a in entry["aliases"] if a != source]
 
-    # 寫入：aliases += [alias] + manual=True
-    entry = canon[field_name][canonical]
-    if alias not in (entry.get("aliases") or []):
-        entry["aliases"] = (entry.get("aliases") or []) + [alias]
+    # H1 move：source 本身是 master key（同簇）→ 收集其 aliases 到 moved_children，再移除 key
+    moved_children: list[str] = []
+    target_cluster = canon.get(field_name) or {}
+    if source in target_cluster and source != canonical_name:
+        entry_src = target_cluster[source]
+        if isinstance(entry_src, dict):
+            moved_children = list(entry_src.get("aliases") or [])
+        del target_cluster[source]
+
+    # 取/建目標 entry
+    if is_alias_to and require_registered:
+        entry = canon[field_name][canonical_name]
+    else:
+        entry = canon.setdefault(field_name, {}).setdefault(
+            canonical_name,
+            {"aliases": [], "manual": False},
+        )
+
+    # 組 new_aliases
+    new_aliases: list[str] = list(entry.get("aliases") or [])
+    if source not in new_aliases:
+        new_aliases.append(source)
+
+    # 提升（rotation）：舊 master 降為純 alias，其其餘 aliases + 舊 master 名 加入
+    # 僅當 promote_from != canonical_name 時執行（self-alias 冪等不旋轉）
+    if (
+        promote_from is not None
+        and promote_grp is not None
+        and promote_entry is not None
+        and promote_from != canonical_name
+    ):
+        # 此時 promote_entry["aliases"] 已不含 source（上方迴圈已移除）
+        canon[promote_grp].pop(promote_from, None)
+        for a in (promote_entry.get("aliases") or []):
+            if a not in new_aliases:
+                new_aliases.append(a)
+        if promote_from not in new_aliases:
+            new_aliases.append(promote_from)
+
+    # H1：加 moved_children（去重）
+    for a in moved_children:
+        if a not in new_aliases:
+            new_aliases.append(a)
+
+    # extra_aliases（canonical edit --alias 路徑）
+    for alias in extra_aliases:
+        if any(unicodedata.category(ch) == "Cc" for ch in alias):
+            if error_on_conflict:
+                raise ValueError(f"alias 含控制字元: {alias!r}")
+            continue
+        if alias == canonical_name:
+            continue
+        if alias not in new_aliases:
+            new_aliases.append(alias)
+        # 從其他簇移除該 alias
+        for name, e2 in (canon.get(other_field) or {}).items():
+            if not isinstance(e2, dict):
+                continue
+            if name != canonical_name and alias in (e2.get("aliases") or []):
+                e2["aliases"] = [a for a in e2["aliases"] if a != alias]
+
+    entry["aliases"] = new_aliases
     entry["manual"] = True
-    runstore.save_canonical(canon)
-    return True
+
+    return canon
 
 
 def _write_selected_occurrences(
@@ -412,6 +599,74 @@ def _apply_nlp_rerun(run_dir: str) -> None:
         apply_manual_ner(runstore, entries)
     except (OSError, ValueError, KeyError, TypeError):
         return
+
+
+def _derive_canonical_type(type_: str) -> str:
+    """PERSON/CHARACTER/character → "character"，否则 "auto"（复用 canonical edit auto 逻辑）。"""
+    if type_ in ("PERSON", "CHARACTER", "character"):
+        return "character"
+    return "auto"
+
+
+def set_canonical_mapping(
+    run_dir: str | None,
+    source: str,
+    canonical_name: str,
+    type_: str = "auto",
+    *,
+    error_on_conflict: bool = True,
+    require_registered: bool = True,
+) -> bool:
+    """把 source 挂到 canonical_name（source==canonical_name 即 self-master）。
+
+    薄包装：load_canonical → build_canonical_update → save_canonical。
+    冲突/未注册时抛 ValueError(tip)；成功原子写 canonical.json。
+    返回 True 表示 canonical.json 已写入，False 表示 no-op（run_dir 缺失且 self-master）。
+
+    `require_registered=False` 供 `canonical edit` 沿用舊語義：master 不在簇時
+    直接 `setdefault` 新建（canonical edit 是顯式改掛工具，可建立新 master）；
+    `error_on_conflict=False` 同理——canonical edit 是衝突的**解鈴**入口，
+    不應被同一衝突閘擋死（tip 提示的改挂命令即 canonical edit）。
+    """
+    self_master = (source == canonical_name)
+    if not run_dir:
+        if self_master:
+            return False  # 无 run_dir，无可写文件
+        raise ValueError(
+            f"canonical master『{canonical_name}』尚未注册进 canonical.json。"
+            f"先运行：nlp-fix fix {canonical_name} --canonical"
+        )
+
+    runstore = _get_runstore(run_dir)
+    if runstore is None:
+        if self_master:
+            return False
+        raise ValueError(
+            f"canonical master『{canonical_name}』尚未注册进 canonical.json。"
+            f"先运行：nlp-fix fix {canonical_name} --canonical"
+        )
+
+    canon = runstore.load_canonical() or {
+        "version": 1,
+        "characters": {},
+        "terms": {},
+        "conflicts": [],
+    }
+
+    # 归一 type_（PERSON/CHARACTER → character）
+    if type_ in ("PERSON", "CHARACTER"):
+        type_ = "character"
+
+    built = build_canonical_update(
+        canon,
+        source,
+        canonical_name,
+        type_,
+        error_on_conflict=error_on_conflict,
+        require_registered=require_registered,
+    )
+    runstore.save_canonical(built)
+    return True
 
 
 def retire_unreviewed(store: GlossaryStore) -> int:
