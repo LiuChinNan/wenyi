@@ -2013,6 +2013,11 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
   - `set_canonical_mapping` 為薄包裝（load → `build_canonical_update` → save）。
   - `canonical edit` 子命令改調 `build_canonical_update(canon, source, canonical_name, type_, error_on_conflict=False, require_registered=False, extra_aliases=aliases)` → `save_canonical`（保留舊語義：可新建 master、衝突作為解鈴入口、`--alias` 值經 `extra_aliases` 一次寫入）。
   - `upsert_canonical_alias` 已刪除（零 caller）。
+  - **canonical 三種操作語意（move / rotate / guard）**：
+    - **self-master（`--canonical`，source==canonical_name）**：若 source 當前是別 master 的 alias → **旋轉提升**（source 成新 master，舊 master 降為 alias 並併入其餘 aliases）；否則新建/掛載 master。**不經衝突閘**。
+    - **alias-to（`--alias-to Y`，source!=Y）**：若 source 本身是 master key（**H1**）→ **MOVE 不 DELETE**（source 的 aliases 搬至 Y，source key 移除）；否則 attach 為 Y 的 alias。master 未註冊 → Exit 2（tip 先 `--canonical`）。
+    - **plain fix（無 `--canonical`/`--alias-to`）**：若 term 已是某 master 的 alias → **Exit 2**（tip 改用 `--canonical` 旋轉提升）。
+    - `type_="auto"`（canonical edit / plain 無 type）→ field 按 source 當前所在簇推斷（**H2**），不跨簇。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
   - **重跑刷新既有 manual entry metadata（2026-09-03 P1 修復）**：同 tokens+offset 既有條目合併選集 occurrences 後，用 partial override 後讀回的 `GlossaryTerm` 刷新 `label/tags/type/subtype/gender/note/reading/target/source`；**tags 隨 primary type 重算**（design §3.2：tags 派生自 glossary type——否則 type 變更後 dict_tags 通道與 X-NER render 分歧）；`extra`/`alias_to` 僅當前呼叫明確提供（非空字串）時覆蓋。回歸測試 `tests/test_glossary_review_loop.py::test_fix_all_rerun_refreshes_existing_entry_metadata`（含 type 變更 → tags 重算斷言）。
@@ -2040,7 +2045,8 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 |---|---|
 | alias_to 同批無此 canonical | Exit 2 `unknown alias target` |
 | `--canonical` 與 `--alias-to` 同時 | Exit 2 `canonical/alias-to 互斥` |
-| `--canonical` 且 source 已是別 master 的 alias／自身是別 key | Exit 2（raise ValueError+tip：`canonical edit` 改掛） |
+| `--canonical` 且 source 已是別 master 的 alias（M≠source） | 旋轉提升（非 Exit）：source 成新 master，M 降為 alias，M 其餘 aliases + M 名稱併入 source aliases；不經衝突閘 |
+| plain fix（無 `--canonical`/`--alias-to`）且 term 已是某 master 的 alias | Exit 2（raise ValueError+tip：改用 `nlp-fix fix <term> --type <T> --canonical`） |
 | `--alias-to` 且 master 未註冊 canonical.json | Exit 2（raise ValueError+tip：先 `nlp-fix fix <master> --canonical`） |
 | alias_to=self 或空 | Exit 2 |
 | alias/term 含控字元/超長 | `validate_term_claim` raise → Exit 2 |
