@@ -49,6 +49,81 @@ trans_novel/
 | `assemble/` | 成稿输出 | `writer.py`（EPUB/HTML/PDF 导出） |
 | `postprocess/` | 确定性标点规范化 | `punct.py` |
 
+### Scenario: nlp/util.py 命令邏輯 SSOT（nlp-util / nlp-grep / nlp-fix，2026-09-12 nlp-refactor）
+
+#### 1. Scope / Trigger
+- **Trigger**：原 NLP 命令邏輯內嵌於 `cli.py`（渲染/掃描/錨點/occurrence 共 8 個 `_nlp_*` 輔助 + 命令編排），搬遷至 `trans_novel/nlp/util.py` 收攏為 **SSOT**；`cli.py` 的 NLP 命令削為純 Typer wrapper。
+- **範圍**：`nlp-util`（`nlp_util_scan` 編排）、`nlp-grep`（`print_occurrences`）、`nlp-fix`（`anchor_exists` + `print_occurrences`）。
+- **設計決策**：邏輯歸 `nlp/` 領域包（與 `nlp/grep.py`、`nlp/ledger.py` 同包）；`cli.py` 只留 Typer 簽名 + 參數校驗 + 調用 `nlp.util`。
+
+#### 2. Signatures
+`trans_novel/nlp/util.py`（`__all__` 12 符號）：
+- `pad_display(text: str, width: int) -> str` — EAW 感知 padding（寬字元 2 格 / 窄 1 格，經 rich `cell_len`）
+- `segment_search_text(seg: dict) -> str | None` — 段級檢索空間（`"".join(sentences)`；缺 sentences 回退 tok join；皆無回 None）
+- `tok_offsets(tok: list[str]) -> list[tuple[int, int]]` — tok 串接偏移表（空 tok 佔 `[k, k)`）
+- `find_ranges(text: str, pattern: str) -> list[tuple[int, int]]` — pattern 重疊命中範圍
+- `ranges_to_tok_indices(ranges, offsets) -> set[int]` — 命中字元範圍 → 覆蓋的 tok index 集合
+- `get_cached_translation(store, ch_num, seg_idx, cache) -> str | None` — 章檔 index→target 快取（缺章檔回 None）
+- `print_hit_segment(ch, seg, hit_toks, before, after, translation=None) -> bool` — 對齊渲染命中段（EAW padding + 命中反白）
+- `render_occurrence(n, ch, seg_index, occurrence, surface, tok, pos, hit_toks, before, after, translation=None) -> bool` — 渲染單一 occurrence 塊
+- `nlp_util_scan(store, grep=None, pos=None, chapter=None, before=2, after=2, skip_reviewed=False) -> None` — nlp-util 命令編排
+- `anchor_exists(store, ch, seg, occ, term) -> bool` — 校驗 `--idx` 錨點在 sidecar 實際存在
+- `load_sidecar_seg(store, ch, cache) -> dict[int, dict]` — 載入章 NLP sidecar segments（按章快取）
+- `print_occurrences(occurrences, store, term, before, after) -> None` — 列 occurrence 位點（複用 `render_occurrence`）
+
+`cli.py` 命令簽名不變（`nlp_util` / `nlp_grep` / `nlp_fix_*`），內部改調 `nlp.util`：
+- `nlp_util` → `util.nlp_util_scan(store, grep, pos, chapter, before, after, skip_reviewed)`
+- `nlp_grep` → `util.print_occurrences(occurrences, store, term, 3, 3)`
+- `nlp_fix_fix` → `util.anchor_exists(store, ch, seg, occ, term)` + `util.print_occurrences(occurrences, store, term, before, after)`
+
+#### 3. Contracts
+- `nlp/util.py` 是 NLP 命令顯示/掃描/錨點邏輯的**唯一真相（SSOT）**；`cli.py` 僅 Typer 簽名 + 校驗 + 委派。
+- **渲染契約**：`print_hit_segment` / `render_occurrence` 輸出必須與原 `cli.py` 實作 **byte-identical**（EAW 對齊 + 命中反白 + 譯文行）。
+- **索引格式**：occurrence 位點統一 `ch:seg:occ`（冒號分隔），可直接貼進 `--idx`。
+- **退化行為**：sidecar 缺失 / 無 tok / 無命中 → 退化為 snippet 行（不崩）。
+
+#### 4. Validation & Error Matrix
+- `segment_search_text`：缺 `sentences` 且缺 `tok` → 回 None（該段跳過）。
+- `get_cached_translation`：缺章檔 / JSON 畸形 / 段缺失 / 空 target → 回 None（常態靜默跳過，不報錯）。
+- `anchor_exists`：sidecar 缺失 / segment 索引不存在 / 段內 term 出現次數 < occ → 回 False（早退，不寫 term、不 keep=1）。
+- `find_ranges`：空 pattern 已由命令層拒絕；重疊偵測（`start = idx + 1`）。
+
+#### 5. Good/Base/Bad Cases
+- Good：`nlp-util --grep 大海渡` 命中多段 → 每段渲染 tok/pos/譯文行（byte-identical）。
+- Base：`nlp-grep` 列 occurrence 位點，sidecar 缺失段退化 snippet 行。
+- Bad：`--idx` 指向不存在錨點 → `anchor_exists` 回 False，早退不寫。
+
+#### 6. Tests Required
+- `tests/test_nlp_util.py`（38 個 seam 測試，TDD red→green）：
+  - `pad_display` EAW 對齊斷言
+  - `segment_search_text` 三態（sentences / tok / None）
+  - `tok_offsets` 空 tok 佔 `[k, k)`
+  - `find_ranges` 重疊命中
+  - `ranges_to_tok_indices` 跨 tok 邊界
+  - `get_cached_translation` 缺章檔回 None
+  - `print_hit_segment` / `render_occurrence` byte-identical 渲染
+  - `nlp_util_scan` 編排（grep / pos / skip_reviewed）
+  - `anchor_exists` 三態（存在 / 缺 sidecar / occ 越界）
+  - `print_occurrences` 退化 snippet
+- 全量 NLP 回歸（13 檔）：`tests/test_nlp_util.py test_nlp.py test_nlp_real.py test_nlp_fix_canonical.py test_nlp_fix_io.py test_nlp_surface.py test_nlp_digest.py test_ner_csv.py test_ner_blacklist.py test_corrections.py test_refine.py test_translator_nlp.py test_annotations.py test_cli.py`。
+
+#### 7. Wrong vs Correct
+##### Wrong（邏輯散在 cli.py，渲染與掃描邏輯內嵌、難單測）
+```python
+# cli.py 內嵌 _nlp_pad_display / _nlp_segment_search_text ...
+def nlp_util(...):
+    # 直接內嵌掃描 + 渲染邏輯
+```
+##### Correct（邏輯收攏 nlp/util.py，cli.py 純 wrapper）
+```python
+# cli.py
+def nlp_util(...):
+    ...
+    util.nlp_util_scan(store, grep=grep, pos=pos, chapter=chapter,
+                        before=before, after=after, skip_reviewed=skip_reviewed)
+```
+- **Why**：`nlp/util.py` 為 SSOT（與 `nlp/grep.py`、`nlp/ledger.py` 同包）；`cli.py` 削薄，邏輯可單測（`test_nlp_util.py`），渲染 byte-identical。
+
 ### 排版線索契約（L0-L5，重排願景）
 
 > **SSOT**：見 [排版線索分層與全文重排契約](./layout-clues-reflow.md)（2026-08-13 [定]，
