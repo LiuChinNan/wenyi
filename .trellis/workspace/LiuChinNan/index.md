@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 54
-- **Last Active**: 2026-09-11
+- **Total Sessions**: 55
+- **Last Active**: 2026-09-12
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1209 | Active |
+| `journal-1.md` | ~1231 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 55 | 2026-09-12 | nlp-refactor: NLP 命令邏輯搬遷 nlp/util.py（SSOT）+ spec | `bc34763`, `c3f8e33` | `my-v0.5.1` |
 | 54 | 2026-09-11 | 统一 nlp-util --grep 与 nlp-fix fix 的 occurrence 渲染与索引契约 | `5544629`, `0aeb026` | `my-v0.5.1` |
 | 53 | 2026-09-08 | nlp-fix export/import commands | `577c467`, `c7e05c1` | `my-v0.5.1` |
 | 52 | 2026-09-07 | understand 三步開關＋X-NER雙軌 | `b6c81d8`, `e57cfa4` | `my-v0.5.1` |

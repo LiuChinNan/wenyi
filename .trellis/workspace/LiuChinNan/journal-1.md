@@ -1207,3 +1207,25 @@ glossary import logic moved to nlp-fix export/import (pack with idx, same-book r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 55: nlp-refactor: NLP 命令邏輯搬遷 nlp/util.py（SSOT）+ spec
+
+**Date**: 2026-09-12
+**Task**: nlp-refactor: NLP 命令邏輯搬遷 nlp/util.py（SSOT）+ spec
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+將 NLP 顯示/掃描/錨點/occurrence 邏輯自 cli.py 搬遷至 trans_novel/nlp/util.py（12 公開符號 SSOT）；cli.py 的 nlp-util/nlp-grep/nlp-fix 削為純 Typer wrapper；TDD 先寫 tests/test_nlp_util.py（38 seam 測試 red→green）；全量 NLP 回歸 520 passed, 8 skipped；ruff 全綠；spec directory-structure.md 補 7 節 code-spec（signatures/contracts/tests/wrong-correct）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bc34763` | (see git log) |
+| `c3f8e33` | (see git log) |
+
+### Status
+
+[OK] **Completed**
