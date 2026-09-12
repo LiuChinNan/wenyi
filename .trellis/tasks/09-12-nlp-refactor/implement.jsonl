@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp-util 命令家族流程圖 + nlp-util 檢視命令契約 + nlp fix 索引契約（ch:seg:occ），搬遷 nlp/util.py 時須對齊"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "corrections.json 迴路 + A2 人工修正通道（manual dict / nlp fix / apply-nlp）"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "模組組織與命名（nlp/util.py 新增位置 + __all__ 匯出約定）"}

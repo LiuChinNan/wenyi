@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff line-length 100 + pytest 全綠 + 命名規範（check sub-agent 依此驗收）"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp-util 契約一致性（索引 ch:seg:occ + 渲染器 _nlp_render_occurrence 共用）"}
