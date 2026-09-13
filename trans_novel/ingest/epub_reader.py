@@ -674,6 +674,39 @@ def strip_ruby_markers(text: str) -> str:
     return _RUBY_MARK_RE.sub("", text)
 
 
+def ruby_clean_to_bearing(source: str, clean_off: int) -> int:
+    """将 ruby 剥离后的文本字符偏移映射回带 ruby 原文偏移。
+
+    用于把在 ``strip_ruby_markers(source)`` 上匹配到的位置，还原成原文
+    （``seg.source``，含 ``〘…〙`` 注音）中的偏移，以便摘录/渲染忠实呈现。
+
+    - ``clean_off <= 0`` → ``0``；
+    - ``clean_off >= len(clean)`` → ``len(source)``；
+    - 否则返回原文中对应第 ``clean_off`` 个「非注音字符」的起始偏移
+      （即该干净字符在原文里的位置；``clean_off`` 落在字符之间时取紧随其后的
+      原文位置，便于还原 surface 结尾偏移）。
+    """
+    if clean_off <= 0:
+        return 0
+    clean_pos = 0
+    i = 0
+    n = len(source)
+    while i < n:
+        ch = source[i]
+        if ch == _RUBY_MARK_LEFT:
+            j = source.find(_RUBY_MARK_RIGHT, i)
+            if j == -1:
+                # 未闭合：余下按字面处理（避免死循环）
+                j = n - 1
+            i = j + 1
+            continue
+        if clean_pos == clean_off:
+            return i
+        clean_pos += 1
+        i += 1
+    return n
+
+
 def _has_meaningful_descendant_block(element: Tag) -> bool:
     """块内若已有更细粒度的正文块，则外层只作为布局容器保留。"""
     return any(

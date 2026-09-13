@@ -77,7 +77,7 @@ def apply_manual_ner(
                     sidecar_seg = segs_by_index.get(seg_index)
                     if sidecar_seg is None:
                         continue
-                    abs_off = refine.locate_surface_occurrence(
+                    span = refine.locate_surface_span(
                         list(sidecar_seg.get("tok") or []),
                         seg_obj.source,
                         entry.get("tokens") or [],
@@ -85,8 +85,9 @@ def apply_manual_ner(
                         occurrence,
                         surface_offset=entry.get("surface_offset"),
                     )
-                    if abs_off is None:
+                    if span is None:
                         continue  # 保真守則：join/offset 驗證任一失敗 → 跳過該 occurrence
+                    abs_off, end_off = span
                     surface = entry["surface"]
                     # X-NER 新 schema：type 自 entry.type/subtype 派生，
                     # gender/extra/alias-to 空則省略（design §3.2）。
@@ -107,7 +108,7 @@ def apply_manual_ner(
                         f"<X-NER {attr_str}>{refine.escape_ner_text(surface)}</X-NER>"
                     )
                     per_seg.setdefault(seg_index, []).append(
-                        (abs_off, abs_off + len(surface), tagged)
+                        (abs_off, end_off, tagged)
                     )
             # 全面重写：有命中的段渲染新格式；其餘所有段清空 source_annotated
             # （主上刪除 NER 後舊標籤必須消失，translator 回退原始 source）。

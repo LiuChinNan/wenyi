@@ -25,6 +25,7 @@ from typing import Any
 
 from ..agents import prompts
 from ..agents.base import Agent
+from ..ingest.epub_reader import ruby_clean_to_bearing, strip_ruby_markers
 from ..ingest.models import Chapter
 from . import ledger
 from .runner import aggregate_chapter
@@ -589,29 +590,33 @@ def segment_surface_spans(
     for token in tok:
         offsets.append(acc)
         acc += len(token)
+    # ruby-aware：source 可能帶 ``〘…〙`` 注音，匹配在剥离後的乾淨文本上做，
+    # 最終 offset 還原回帶 ruby 原文（apply/render 需原文偏移）。
+    clean_source = strip_ruby_markers(source)
     spans: list[dict] = []
-    pos = source.find(surface)
+    pos = clean_source.find(surface)
     while pos != -1:
         end = pos + len(surface)
-        # 座標保守契約：surface 結尾前 source/join 逐字元相等（缺的是 surface
-        # 後方；前方缺字/插字/替換 → 跳過該出現，不靜默錯標）。
-        if source[:end] != joined[:end]:
-            pos = source.find(surface, end)
+        # 座標保守契約：surface 結尾前 clean_source/join 逐字元相等（缺的是
+        # surface 後方；前方缺字/插字/替換 → 跳過該出現，不靜默錯標）。
+        if clean_source[:end] != joined[:end]:
+            pos = clean_source.find(surface, end)
             continue
+        # token 查找在 clean/tok 空間（pos 為乾淨偏移）；offset 還原為原文偏移。
         start_tok = _token_index_at(offsets, tok, pos)
         end_tok = _token_index_at(offsets, tok, end - 1)
         if start_tok is not None and end_tok is not None and start_tok <= end_tok:
             window = list(tok[start_tok : end_tok + 1])
             spans.append(
                 {
-                    "offset": pos,
+                    "offset": ruby_clean_to_bearing(source, pos),
                     "start_tok": start_tok,
                     "end_tok": end_tok,
                     "window": window,
                     "surface_offset": "".join(window).find(surface),
                 }
             )
-        pos = source.find(surface, end)
+        pos = clean_source.find(surface, end)
     return spans
 
 
@@ -661,8 +666,11 @@ def collect_surface_variants(
                 continue
             tok = list(sidecar_seg.get("tok") or [])
             source = seg.source or ""
+            clean_source = strip_ruby_markers(source)
             spans = segment_surface_spans(tok, source, surface)
-            is_partial = "".join(tok) != source
+            # is_partial 判準為段級 join 錯切（非 ruby 注音）：ruby 原文
+            # ``join(tok) != source`` 屬正常，須對乾淨文本比較。
+            is_partial = "".join(tok) != clean_source
             for occurrence, span in enumerate(spans, start=1):
                 key = (tuple(span["window"]), span["surface_offset"])
                 group = groups.setdefault(
@@ -686,7 +694,7 @@ def collect_surface_variants(
     return list(groups.values())
 
 
-def locate_surface_occurrence(
+def locate_surface_span(
     tok: Sequence[str],
     source: str,
     tokens: Sequence[str],
@@ -694,37 +702,43 @@ def locate_surface_occurrence(
     occurrence: int,
     *,
     surface_offset: int | None = None,
-) -> int | None:
-    """tokens-join length 定位（D2，apply-nlp 用）：回傳 abs_off 或 None。
+) -> tuple[int, int] | None:
+    """tokens-join length 定位（D2，apply-nlp 用）：回傳 ``(bearing_start,
+    bearing_end)`` 或 None。
+
+    ruby-aware：``source`` 可能帶 ``〘…〙`` 注音，匹配在剥离後的乾淨文本上做，
+    回傳的偏移為帶 ruby 原文的偏移（``render_source_annotated`` 需原文偏移，
+    且 end 須涵蓋注音，否則替換會截斷注音、錯位後續 segment）。
 
     **partial 渲染（2026-08-16，``surface_offset`` 非 None）**：render-only
     entry 不依賴 sidecar tokenization（oracle P2：retokenization 後窗口
-    不匹配即跳過，即使 HanLP NER 已正確）——直接對 ``source`` 找第
-    ``occurrence`` 次 surface 出現（``source.find`` 序），``abs_off`` = 該次
-    出現位置，最後驗證 ``source[abs_off:abs_off+len(surface)] == surface``
-    （最終防線，保留）。
+    不匹配即跳過，即使 HanLP NER 已正確）——直接對乾淨文本找第 ``occurrence``
+    次 surface 出現，最後驗證乾淨文本命中，再還原為原文 ``(start, end)``。
 
     **完整 token entry（``surface_offset`` None）**：維持既有行為——
-    1. 前置：``"".join(tok) == source``（保真守則，不符 → None）；
-    2. 段內 surface 第 ``occurrence`` 次出現（1 起）；不足 → None
-       （同段不足 occurrence 序號跳過，不靜默錯標）；
+    1. 前置：``"".join(tok) == 乾淨(source)``（保真守則，不符 → None）；
+    2. 段內 surface 第 ``occurrence`` 次出現（1 起）；不足 → None；
     3. 該次出現的 minimal covering window != ``tokens`` → None（型態不符）；
     4. ``abs_off = sum(len(t) for t in tok[:start_tok]) +
        "".join(tokens).find(surface)``（tokens-join length，D2）；
-    5. 驗證 ``src[abs_off:abs_off+len(surface)] == surface``，不符 → None。
+    5. 驗證乾淨文本命中，不符 → None；最終還原為原文 ``(start, end)``。
     """
     if not surface or occurrence < 1:
         return None
+    clean_source = strip_ruby_markers(source)
     if surface_offset is not None:
         pos = -1
         for _ in range(occurrence):
-            pos = source.find(surface, pos + 1)
+            pos = clean_source.find(surface, pos + 1)
             if pos == -1:
                 return None
-        if source[pos : pos + len(surface)] != surface:
+        if clean_source[pos : pos + len(surface)] != surface:
             return None
-        return pos
-    if "".join(tok) != source:
+        return (
+            ruby_clean_to_bearing(source, pos),
+            ruby_clean_to_bearing(source, pos + len(surface)),
+        )
+    if "".join(tok) != clean_source:
         return None
     spans = segment_surface_spans(tok, source, surface)
     if occurrence > len(spans):
@@ -737,10 +751,33 @@ def locate_surface_occurrence(
     inner_off = inner.find(surface)
     if inner_off < 0:
         return None
-    abs_off = prefix_len + inner_off
-    if source[abs_off : abs_off + len(surface)] != surface:
+    clean_abs_off = prefix_len + inner_off
+    if clean_source[clean_abs_off : clean_abs_off + len(surface)] != surface:
         return None
-    return abs_off
+    return (
+        ruby_clean_to_bearing(source, clean_abs_off),
+        ruby_clean_to_bearing(source, clean_abs_off + len(surface)),
+    )
+
+
+def locate_surface_occurrence(
+    tok: Sequence[str],
+    source: str,
+    tokens: Sequence[str],
+    surface: str,
+    occurrence: int,
+    *,
+    surface_offset: int | None = None,
+) -> int | None:
+    """``locate_surface_span`` 的相容薄包裝：回傳 bearing 起始偏移（原契約）。
+
+    新呼叫端（apply-nlp）請直接用 ``locate_surface_span`` 取 ``(start, end)``
+    以正確涵蓋 ruby 注音結尾。
+    """
+    span = locate_surface_span(
+        tok, source, tokens, surface, occurrence, surface_offset=surface_offset
+    )
+    return span[0] if span else None
 
 
 def _resolve_ner_overlaps(
@@ -1211,6 +1248,7 @@ __all__ = [
     "derive_ner_dict_tag_entries",
     "is_valid_ner_tag",
     "locate_surface_occurrence",
+    "locate_surface_span",
     "render_source_annotated",
     "scan_shared_context_ngrams",
     "segment_surface_spans",

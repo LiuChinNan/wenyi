@@ -2001,6 +2001,38 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 - **敬稱/頭銜（女史/先生/さん）**：依 NER guideline，敬稱放 NER 標籤**外**——`<X-NER type="PERSON">大海渡</X-NER>女史`（flow-diagrams.md:897 實證 `<PERSON>羽根田</PERSON>先生`）。核心名進標籤，頭銜留標籤外。
 - **alias 關係**：`大海渡女史` 是 `大海渡` 的別名 → 用 `--alias-to 大海渡` 建立 canonical 簇 + glossary.db aliases 雙寫（非 `--to` 異構 surface 標注）。
 
+### Ruby 注音匹配契約（2026-09-13，`09-13-ruby-fix-minimal`）
+
+- ** asymmetry（根因）**：`chapters/*.json` 段 `source` 保留 ruby 注音
+  （`梅〘うめ〙屋〘や〙敷〘しき〙`）；NLP sidecar `ch*.nlp.json` 的 `tok`/`sentences`
+  已剥注音（clean）。故「掃 `chapters/*.json` raw source」的通道（`grep_term`、
+  `apply-nlp` 的 `locate_surface_*`）在 ruby 原文上 `source.find(clean_surface)`
+  必失敗（`nlp-fix fix ... --canonical` 報「未找到」）；而掃 sidecar 的通道
+  （`nlp-util --grep`、`nlp fix --grep`）因已剥注音而正常。
+- **匹配空間**：所有「找 surface」一律在 **剥注音後的乾淨文本** 上做（`epub_reader.strip_ruby_markers` 為 SSOT，勿在 `glossary/store.py` 另寫副本）；最終 `offset` 須經 `epub_reader.ruby_clean_to_bearing(source, clean_off)` 還原回帶 ruby 原文偏移，供 `render_source_annotated` 切片（否則替換會截斷注音、錯位後續 segment）。
+- **`is_partial` 判準**：`collect_surface_variants` 的 `is_partial` 須對 **乾淨文本** 比較（`"".join(tok) != strip_ruby_markers(source)`），不可對 `source` 直接比——ruby 原文 `join(tok) != source` 屬正常，否則每個 ruby 段都被誤判為錯切（render-only）。
+- **API**：`locate_surface_occurrence` 保留舊 `int` 契約（回傳 bearing 起始偏移）；新呼叫端（apply-nlp）用 `locate_surface_span` 取 `(bearing_start, bearing_end)`，確保 end 涵蓋注音結尾。
+- **不變**：`chapter.json` `source` 仍存 ruby 原文（存檔格式不動）；標籤內文 `surface` 為 clean（注音僅見於原始 source，譯者讀 `source_annotated` 時注音被 tag 包掉）。
+
+#### Validation & Error Matrix
+- `source.find(clean_surface)` 於 ruby 原文 → `-1` → `grep_term`/`segment_surface_spans` 漏命中（**此即 2026-09-13 前 bug**）；改 `strip_ruby_markers(source).find(clean_surface)`。
+- `locate_surface_span` partial 分支驗證 `clean_source[pos:pos+len(surface)] == surface` 失敗 → `None`（跳過，不靜默錯標）。
+- `render_source_annotated` 用 `end = abs_off + len(surface)`（clean 長度）於 ruby 原文 → 切片截斷注音、後續 segment 錯位；改 `locate_surface_span` 取 `end`（bearing，涵蓋注音）。
+- `is_partial = "".join(tok) != source`（ruby 原文）→ 永遠 `True` → 每 ruby 段誤判錯切；改對 `strip_ruby_markers(source)` 比較。
+
+#### Good / Base / Bad Cases
+- Good：`source="梅〘うめ〙屋〘や〙敷〘しき〙"`、`surface="梅屋敷"` → `segment_surface_spans` 回 1 span，`offset=ruby_clean_to_bearing(src,0)=0`（梅 位置），`window=["梅屋敷"]`。
+- Base（無 ruby，行為不變）：`source="梅屋敷"`、`surface="梅屋敷"` → `offset=0`，`is_partial=False`，`locate_surface_span` 回 `(0,3)`。
+- Bad（舊實作）：ruby 原文直接 `find` → 空命中；`is_partial` 全 `True`；`render` 切片截斷注音。
+
+#### Tests Required（斷言點）
+- `tests/test_nlp_surface.py::TestRubyBearingSource`：
+  - `test_segment_surface_spans_finds_ruby`：`spans[0]["offset"] == source.find("梅")`。
+  - `test_collect_variants_ruby_not_partial`：`variants[0]["is_partial"] is False`；`occurrences == [{ch:11,seg:32,occ:1}]`。
+  - `test_locate_surface_span_covers_ruby`：`source[start:end] == "梅〘うめ〙屋〘や〙敷〘しき〙櫻〘さくら〙子〘こ〙"`；`render_source_annotated` 輸出 == 原文前綴 + tag + 原文後綴。
+  - `test_locate_surface_occurrence_back_compat`：舊 `int` 契約回傳 bearing 起始偏移。
+- `epub_reader.ruby_clean_to_bearing` 單元：clean_off 落在字元間 → 取隨後 bearing 位置；`clean_off >= len` → `len(source)`；無 ruby 直通。
+
 ### 3. Contracts
 - CSV（export_candidates）：每 surface 一行（NFKC+casefold 去重），**14 欄 + idx + grep_count**
   `term,target,reading,type,subtype,gender,aliases,note,status,extra,alias_to,keep,idx,grep_count`。
@@ -2015,7 +2047,7 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
   - `upsert_canonical_alias` 已刪除（零 caller）。
   - **canonical 三種操作語意（move / rotate / guard）**：
     - **self-master（`--canonical`，source==canonical_name）**：若 source 當前是別 master 的 alias → **旋轉提升**（source 成新 master，舊 master 降為 alias 並併入其餘 aliases）；否則新建/掛載 master。**不經衝突閘**。
-    - **alias-to（`--alias-to Y`，source!=Y）**：若 source 本身是 master key（**H1**）→ **MOVE 不 DELETE**（source 的 aliases 搬至 Y，source key 移除）；否則 attach 為 Y 的 alias。master 未註冊 → Exit 2（tip 先 `--canonical`）。
+     - **alias-to（`--alias-to Y`，source!=Y）**：若 source 本身是 master key（**H1**）→ **MOVE 不 DELETE**（source 的 aliases 搬至 Y，source key 移除）；若 source 已是別 master 的 alias → **搬移**（從舊 master 移除、掛到 Y，不再報衝突，等同 canonical edit）；否則 attach 為 Y 的 alias。master 未註冊 → Exit 2（tip 先 `--canonical`）。
     - **plain fix（無 `--canonical`/`--alias-to`）**：若 term 已是某 master 的 alias → **Exit 2**（tip 改用 `--canonical` 旋轉提升）。
     - `type_="auto"`（canonical edit / plain 無 type）→ field 按 source 當前所在簇推斷（**H2**），不跨簇。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
@@ -2047,6 +2079,7 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 | `--canonical` 與 `--alias-to` 同時 | Exit 2 `canonical/alias-to 互斥` |
 | `--canonical` 且 source 已是別 master 的 alias（M≠source） | 旋轉提升（非 Exit）：source 成新 master，M 降為 alias，M 其餘 aliases + M 名稱併入 source aliases；不經衝突閘 |
 | plain fix（無 `--canonical`/`--alias-to`）且 term 已是某 master 的 alias | Exit 2（raise ValueError+tip：改用 `nlp-fix fix <term> --type <T> --canonical`） |
+| `--alias-to` 且 source 已是別 master 的 alias（target 已註冊） | 允許搬移（等同 canonical edit）：source 從舊 master 移除、掛到 target；不報錯 |
 | `--alias-to` 且 master 未註冊 canonical.json | Exit 2（raise ValueError+tip：先 `nlp-fix fix <master> --canonical`） |
 | alias_to=self 或空 | Exit 2 |
 | alias/term 含控字元/超長 | `validate_term_claim` raise → Exit 2 |

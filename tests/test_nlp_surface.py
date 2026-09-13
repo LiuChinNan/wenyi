@@ -648,5 +648,74 @@ class TestRenderSourceAnnotated(unittest.TestCase):
         self.assertEqual(rendered, f"【エピローグ\u3000{tagged}ルート】")
 
 
+class TestRubyBearingSource(unittest.TestCase):
+    """ruby 注音（``〘…〙``）原文：匹配須在剥离後的乾淨文本上做，渲染須還原
+    回帶 ruby 原文偏移（主上 2026-09-13 ruby-fix-minimal）。
+
+    真實 fixture：``梅〘うめ〙屋〘や〙敷〘しき〙櫻〘さくら〙子〘こ〙``（clean
+    ``梅屋敷櫻子``），sidecar tok ``['梅屋敷', '櫻子']``。
+    """
+
+    RUBY_SOURCE = "彼女の名前は、梅〘うめ〙屋〘や〙敷〘しき〙櫻〘さくら〙子〘こ〙。"
+    RUBY_TOK = ["彼女", "の", "名前", "は", "、", "梅屋敷", "櫻子", "。"]
+    RUBY_SURFACE = "梅屋敷櫻子"
+    RUBY_BEARING = "梅〘うめ〙屋〘や〙敷〘しき〙櫻〘さくら〙子〘こ〙"
+
+    def test_segment_surface_spans_finds_ruby(self):
+        spans = refine.segment_surface_spans(self.RUBY_TOK, self.RUBY_SOURCE, self.RUBY_SURFACE)
+        self.assertEqual(len(spans), 1)
+        # offset 須為帶 ruby 原文的起始偏移（梅 在原文位置 7）
+        self.assertEqual(spans[0]["offset"], self.RUBY_SOURCE.find("梅"))
+        self.assertEqual(spans[0]["window"], ["梅屋敷", "櫻子"])
+        self.assertEqual(spans[0]["surface_offset"], 0)
+
+    def test_collect_variants_ruby_not_partial(self):
+        """ruby 原文 ``join(tok) != source`` 屬正常，須對乾淨文本比較 →
+        is_partial=False（否則每個 ruby 段都被誤判為錯切）。"""
+        chapter = Chapter(index=11, segments=[_seg(32, self.RUBY_SOURCE, self.RUBY_TOK)[0]])
+        sidecars = [{"chapter": 11, "segments": [_seg(32, self.RUBY_SOURCE, self.RUBY_TOK)[1]]}]
+        variants = refine.collect_surface_variants([chapter], sidecars, self.RUBY_SURFACE)
+        self.assertEqual(len(variants), 1)
+        self.assertEqual(variants[0]["tokens"], ["梅屋敷", "櫻子"])
+        self.assertFalse(variants[0]["is_partial"])
+        self.assertEqual(
+            variants[0]["occurrences"],
+            [{"chapter": 11, "segment": 32, "occurrence": 1}],
+        )
+
+    def test_locate_surface_span_covers_ruby(self):
+        """locate_surface_span 回傳 (start, end) 須涵蓋注音，替換才不截斷 ruby。"""
+        span = refine.locate_surface_span(
+            self.RUBY_TOK,
+            self.RUBY_SOURCE,
+            ["梅屋敷", "櫻子"],
+            self.RUBY_SURFACE,
+            1,
+            surface_offset=0,
+        )
+        self.assertIsNotNone(span)
+        start, end = span
+        self.assertEqual(self.RUBY_SOURCE[start:end], self.RUBY_BEARING)
+        # 渲染：原文 ruby 段被包進 tag，標籤內文為 clean surface
+        tagged = f"<X-NER type=PERSON>{self.RUBY_SURFACE}</X-NER>"
+        rendered = refine.render_source_annotated(self.RUBY_SOURCE, [(start, end, tagged)])
+        self.assertEqual(
+            rendered,
+            self.RUBY_SOURCE[:start] + tagged + self.RUBY_SOURCE[end:],
+        )
+
+    def test_locate_surface_occurrence_back_compat(self):
+        """舊 int 契約仍回傳 bearing 起始偏移。"""
+        off = refine.locate_surface_occurrence(
+            self.RUBY_TOK,
+            self.RUBY_SOURCE,
+            ["梅屋敷", "櫻子"],
+            self.RUBY_SURFACE,
+            1,
+            surface_offset=0,
+        )
+        self.assertEqual(off, self.RUBY_SOURCE.find("梅"))
+
+
 if __name__ == "__main__":
     unittest.main()

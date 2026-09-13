@@ -13,6 +13,8 @@ import os
 import re
 from dataclasses import dataclass
 
+from ..ingest.epub_reader import ruby_clean_to_bearing, strip_ruby_markers
+
 __all__ = ["Occurrence", "grep_term", "parse_selection"]
 
 
@@ -72,18 +74,24 @@ def grep_term(
             source = seg.source or ""
             if not source:
                 continue
-            # 找 term 在 source 中的所有出現（1 起）
+            # ruby-aware：source 可能帶 ``〘…〙`` 注音，匹配在剥离後的乾淨文本
+            # 上做，snippet 還原回帶 ruby 原文（occurrence 序號以乾淨文本計序，
+            # 與 apply 的 locate 一致）。
+            clean_source = strip_ruby_markers(source)
+            # 找 term 在 clean_source 中的所有出現（1 起）
             occ = 0
             start = -1
             while True:
-                start = source.find(term, start + 1)
+                start = clean_source.find(term, start + 1)
                 if start == -1:
                     break
                 occ += 1
                 # 跳過已審位點（occurrence 級）
                 if skip_reviewed and (ci, seg.index, occ) in reviewed_keys:
                     continue
-                snippet = source[max(0, start - 20) : start + len(term) + 20]
+                bear_start = ruby_clean_to_bearing(source, start)
+                bear_end = ruby_clean_to_bearing(source, start + len(term))
+                snippet = source[max(0, bear_start - 20) : bear_end + 20]
                 occurrences.append(
                     Occurrence(
                         chapter=ci,
