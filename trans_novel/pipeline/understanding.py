@@ -1187,19 +1187,6 @@ class UnderstandingService:
         """
         analysis = dict(analysis) if analysis else {}
 
-        # R7 一次性遷移：舊 canonical.json["characters"] → analysis.json（角色 SSOT）。
-        # 必須在 sampling seed 推導之前——遷移進來的 master 要進 sampling_chars，
-        # 否則會被「活集」過濾立刻剔除（遷移資料丟失）。標記鍵防重複導入
-        # （避免已剔除角色被舊 canonical 復活）；aliases ∪、manual/retryable 複製
-        # （migrate_canonical_characters 內去 self-alias）。
-        migrated = False
-        if not analysis.get("canonical_characters_migrated"):
-            _legacy_canon = store.load_canonical()
-            if _legacy_canon and (_legacy_canon.get("characters") or {}):
-                character_identity.migrate_canonical_characters(analysis, _legacy_canon)
-                migrated = True
-            analysis["canonical_characters_migrated"] = True
-
         character_data = store.load_character_evidence()
         term_data = store.load_term_evidence()
 
@@ -1469,9 +1456,6 @@ class UnderstandingService:
 
         if not chars_changed and not terms_changed:
             # 证据不变 + aliases 不变 → 不重 merge、不 save（逐位元不变、零 LLM）。
-            if migrated:
-                # R7 遷移已改 analysis（記錄/標記）→ 必須落盤，否則每次重跑重遷移。
-                store.save_analysis(analysis)
             store.log_event("bible_merge_skipped", reason="digest_hit")
             return analysis, 0
 

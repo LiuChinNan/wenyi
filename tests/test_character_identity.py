@@ -5,7 +5,6 @@
 - load_character_index / find_character_master：由 analysis 建索引與查 master。
 - upsert_character_master / attach_character_alias：nlp-fix 寫入 analysis（R3）。
 - merge_character_identity：逐章證據欄位級合併，不丟失已知值、不因長度丟棄（R9）。
-- migrate_canonical_characters：舊 canonical.json 遷移進 analysis（R7）。
 """
 
 from __future__ import annotations
@@ -17,7 +16,6 @@ from trans_novel.pipeline.character_identity import (
     find_character_master,
     load_character_index,
     merge_character_identity,
-    migrate_canonical_characters,
     normalize_character_aliases,
     upsert_character_master,
 )
@@ -222,46 +220,6 @@ class TestMergeIdentity(unittest.TestCase):
         rec = load_character_index(analysis)["A"]
         self.assertTrue(rec["manual"])  # manual 永遠贊
         self.assertEqual(rec["gender"], "女")  # 欄位合併照常
-
-
-class TestMigrateCanonical(unittest.TestCase):
-    """migrate_canonical_characters — 舊 canonical.json 遷移（R7）。"""
-
-    def test_migrate_new_masters(self) -> None:
-        analysis: dict = {}
-        canonical = {
-            "characters": {
-                "波多江秀一": {"aliases": ["波多江", "俺", "秀一"], "manual": True},
-                "与野": {"aliases": ["与野莉々子"], "retryable": True},
-            }
-        }
-        migrate_canonical_characters(analysis, canonical)
-        idx = load_character_index(analysis)
-        self.assertEqual(set(idx), {"波多江秀一", "与野"})
-        self.assertEqual(set(idx["波多江秀一"]["aliases"]), {"波多江", "俺", "秀一"})
-        self.assertTrue(idx["波多江秀一"]["manual"])
-        self.assertTrue(idx["与野"]["retryable"])
-
-    def test_migrate_merges_aliases_into_existing(self) -> None:
-        analysis = _analysis({"source": "波多江秀一", "aliases": ["波多江"]})
-        canonical = {"characters": {"波多江秀一": {"aliases": ["秀一", "波多江"]}}}
-        migrate_canonical_characters(analysis, canonical)
-        rec = load_character_index(analysis)["波多江秀一"]
-        self.assertEqual(set(rec["aliases"]), {"波多江", "秀一"})  # ∪ 不丟舊別名
-
-    def test_migrate_removes_self_alias(self) -> None:
-        analysis: dict = {}
-        canonical = {"characters": {"大海渡幸代": {"aliases": ["大海渡幸代", "大海渡"]}}}
-        migrate_canonical_characters(analysis, canonical)
-        rec = load_character_index(analysis)["大海渡幸代"]
-        self.assertNotIn("大海渡幸代", rec["aliases"])  # R4
-        self.assertEqual(rec["aliases"], ["大海渡"])
-
-    def test_migrate_none_is_noop(self) -> None:
-        analysis = _analysis({"source": "A"})
-        before = str(analysis)
-        migrate_canonical_characters(analysis, None)
-        self.assertEqual(str(analysis), before)
 
 
 if __name__ == "__main__":

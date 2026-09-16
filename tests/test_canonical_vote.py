@@ -569,45 +569,6 @@ class TestReconcileBible(unittest.TestCase):
         self.assertEqual(set(rec["aliases"]), {"舊別名", "新別名"})  # ∪ 不丟舊別名
         self.assertFalse(rec.get("retryable"))  # accepted → 清 retryable
 
-    def test_legacy_canonical_characters_migrated_once(self):
-        """R7：舊 canonical.json["characters"] 一次性遷移進 analysis.json（標記防重複）。"""
-        fx = _OrchFixture()
-        fx.store.save_canonical(
-            {
-                "version": 1,
-                "characters": {
-                    "大海渡幸代": {
-                        "aliases": ["大海渡女史", "大海渡幸代"],
-                        "manual": True,
-                    }
-                },
-                "terms": {},
-                "conflicts": [],
-            }
-        )
-        fx.store.save_character_evidence(0, [{"source": "B", "target": "B"}])
-        fx.und._reconcile_bible(fx.store, {}, "")
-        analysis = fx.store.load_analysis() or {}
-        rec = next(c for c in analysis.get("characters") or [] if c.get("source") == "大海渡幸代")
-        self.assertIn("大海渡女史", rec.get("aliases") or [])
-        self.assertNotIn("大海渡幸代", rec.get("aliases") or [])  # self-alias 去除
-        self.assertTrue(rec.get("manual"))
-        self.assertTrue(analysis.get("canonical_characters_migrated"))
-        # 再次重跑：標記生效，不重複導入——遷移後 canonical.json 新增的別名
-        # 不會被再次拉進 analysis.json（canonical 僅遷移輸入，非權威）。
-        canon = fx.store.load_canonical() or {}
-        canon.setdefault("characters", {}).setdefault("大海渡幸代", {})["aliases"] = [
-            "大海渡女史",
-            "後加別名",
-        ]
-        fx.store.save_canonical(canon)
-        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
-        analysis2 = fx.store.load_analysis() or {}
-        rec2 = next(
-            c for c in analysis2.get("characters") or [] if c.get("source") == "大海渡幸代"
-        )
-        self.assertNotIn("後加別名", rec2.get("aliases") or [])  # 未被舊 canonical 復活
-
     def test_gold_fixture_converges_to_5_clusters(self):
         fx = _OrchFixture()
         gold = {

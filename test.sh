@@ -63,3 +63,5 @@ uv run trans_novel nlp-fix fix All.epub 璃憂さん --type PERSON --female --al
 uv run trans_novel nlp-fix fix All.epub 璃憂 --type PERSON --female --alias-to 刑部璃憂
 uv run trans_novel nlp-fix fix All.epub 刑部さん --type PERSON --female --alias-to 刑部璃憂
 
+uv run trans-novel understand All.epub --no-extract --no-dialog
+

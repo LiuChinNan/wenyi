@@ -1,15 +1,14 @@
 """analysis.json 角色身份 SSOT 純函數層。
 
 角色身份（master 名 / aliases / manual / retryable / conflicts / 完整記錄）
-以 ``analysis.json["characters"]`` 為唯一權威來源；``canonical.json`` 僅作
-遷移輸入與相容投影，不再作為角色身份權威（task 09-16-analysis-json-ssot）。
+以 ``analysis.json["characters"]`` 為唯一權威來源（角色 SSOT）；術語 SSOT 為
+``glossary.db``；``canonical.json`` 僅為 merge 日誌（非 SSOT，不作為角色身份權威）。
 
 本模組提供純函數：
 - ``normalize_character_aliases``：去 self-alias / 空串 / 重複 / 控制字元（R4）。
 - ``load_character_index`` / ``find_character_master``：由 analysis 建索引與查 master。
 - ``upsert_character_master`` / ``attach_character_alias``：nlp-fix 寫入 analysis。
 - ``merge_character_identity``：逐章證據欄位級合併（R9 不因長度丟棄）。
-- ``migrate_canonical_characters``：舊 canonical.json 遷移進 analysis（R7）。
 
 純函數不直接持久化；持久化邊界仍是 ``RunStore.save_analysis``。
 """
@@ -26,7 +25,6 @@ __all__ = [
     "attach_character_alias",
     "merge_character_identity",
     "normalize_character_aliases",
-    "migrate_canonical_characters",
 ]
 
 
@@ -264,36 +262,4 @@ def merge_character_identity(
     return analysis
 
 
-def migrate_canonical_characters(analysis: dict, canonical: dict | None) -> dict:
-    """把舊 ``canonical.json["characters"]`` 遷移進 ``analysis["characters"]``（R7）。
 
-    對每個 canonical master：analysis 已有同 source 記錄 → 合併 aliases（∪）；
-    無 → 新建記錄。manual/retryable 複製到記錄。aliases 正規化去 self-alias。
-    in-place 修改 analysis 並回傳。
-    """
-    if not canonical:
-        return analysis
-    chars_bucket = canonical.get("characters") or {}
-    index = load_character_index(analysis)
-    chars = analysis.setdefault("characters", [])
-    for canon, entry in chars_bucket.items():
-        if not isinstance(entry, dict):
-            continue
-        canon = str(canon)
-        aliases = [a for a in (entry.get("aliases") or []) if isinstance(a, str) and a.strip()]
-        manual = bool(entry.get("manual", False))
-        retryable = bool(entry.get("retryable", False))
-        if canon in index:
-            record = index[canon]
-            existing = record.get("aliases") or []
-            record["aliases"] = list(dict.fromkeys(existing + aliases))
-        else:
-            record = {"source": canon, "aliases": list(aliases)}
-            chars.append(record)
-            index = load_character_index(analysis)
-        if manual:
-            record["manual"] = True
-        if retryable:
-            record["retryable"] = True
-        normalize_character_aliases(record)
-    return analysis

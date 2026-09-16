@@ -1,7 +1,8 @@
-"""character CLI 子命令测试：list / edit（analysis.json 角色身份 SSOT）。
+"""character CLI 子命令测试：merge（analysis.json 角色身份 SSOT）。
 
-task 09-16-analysis-json-ssot：角色身份以 analysis.json 为唯一权威来源；
-character list/edit 走 character_identity 纯函数，不碰 canonical.json。
+task 09-16-character-commands-trim：character 命令只保留 merge；list / edit /
+rebuild 已移除。merge 是既有 reduce 的薄別名（extract/dialog 關、reduce 開）。
+角色 SSOT = analysis.json；術語 SSOT = glossary.db；canonical.json 僅為 merge 日誌。
 """
 
 from __future__ import annotations
@@ -79,64 +80,10 @@ def char_env(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
     }
 
 
-def test_character_list_shows_masters_aliases_manual_pragmatics(char_env: dict) -> None:
-    """character list 列出 master / aliases / manual / pragmatics 可用性。"""
-    runner = CliRunner()
-    res = runner.invoke(
-        app,
-        [
-            "--config",
-            char_env["config_path"],
-            "character",
-            "list",
-            char_env["src"],
-        ],
-    )
-    assert res.exit_code == 0, res.output
-    out = res.output
-    assert "大海渡幸代" in out
-    assert "大海渡" in out  # alias 列出
-    assert "绫小路" in out
-    # manual 标记：大海渡幸代 manual=True → 有 ✓
-    assert "✓" in out
+class TestCharacterMerge:
+    """character merge：reduce 開關 + canonical.json["characters"] 鍵結構不變。"""
 
-
-def test_character_edit_reparents_alias(char_env: dict) -> None:
-    """character edit 把 alias 改挂到 master，更新 analysis.json（不碰 canonical.json）。"""
-    runner = CliRunner()
-    res = runner.invoke(
-        app,
-        [
-            "--config",
-            char_env["config_path"],
-            "character",
-            "edit",
-            char_env["src"],
-            "大海渡",
-            "--master",
-            "大海渡幸代",
-            "--alias",
-            "幸代",
-        ],
-    )
-    assert res.exit_code == 0, res.output
-    with open(os.path.join(char_env["run_dir"], "analysis.json"), encoding="utf-8") as f:
-        data = json.load(f)
-    index = {c["source"]: c for c in data["characters"]}
-    # 大海渡 改挂到大海渡幸代（已是其 alias，幂等）
-    assert "大海渡" in (index["大海渡幸代"].get("aliases") or [])
-    # 不碰 canonical.json（不存在或无 characters 变化）
-    canon_path = os.path.join(char_env["run_dir"], "canonical.json")
-    if os.path.isfile(canon_path):
-        with open(canon_path, encoding="utf-8") as f:
-            canon = json.load(f)
-        assert "characters" not in canon or not canon.get("characters")
-
-
-class TestCharacterMergeRebuild:
-    """character merge / rebuild：reduce 開關 + legacy canonical 投影（派生非權威）。"""
-
-    def _invoke(self, char_env: dict, args: list[str], monkeypatch) -> object:
+    def _invoke(self, char_env: dict, args: list[str], monkeypatch) -> tuple[object, dict]:
         from trans_novel.pipeline import orchestrator as orch_mod
         from trans_novel.pipeline.runstore import RunStore
 
@@ -166,20 +113,26 @@ class TestCharacterMergeRebuild:
         assert calls["chapters"] is None
         assert "角色归并完成" in res.output
 
-    def test_merge_chapters_csv_passthrough(self, char_env: dict, monkeypatch) -> None:
-        res, calls = self._invoke(
-            char_env, ["character", "merge", char_env["src"], "--chapters", "2,3"], monkeypatch
-        )
-        assert res.exit_code == 0, res.output
-        assert calls["chapters"] == [2, 3]
+    def test_merge_leaves_canonical_characters_untouched(
+        self, char_env: dict, monkeypatch
+    ) -> None:
+        """merge 不讀寫 canonical.json["characters"]（角色 SSOT 在 analysis.json）。"""
+        # 預置 canonical.json 的 characters 鍵（merge 日誌），merge 後該鍵結構不變。
+        canon_path = os.path.join(char_env["run_dir"], "canonical.json")
+        canon = {
+            "version": 1,
+            "characters": {
+                "大海渡幸代": {"aliases": ["大海渡", "幸代"], "manual": True},
+            },
+            "terms": {},
+            "conflicts": [],
+        }
+        with open(canon_path, "w", encoding="utf-8") as f:
+            json.dump(canon, f, ensure_ascii=False)
+        before = json.dumps(canon["characters"], sort_keys=True)
 
-    def test_rebuild_writes_legacy_canonical_projection(self, char_env: dict, monkeypatch) -> None:
-        res, calls = self._invoke(char_env, ["character", "rebuild", char_env["src"]], monkeypatch)
+        res, calls = self._invoke(char_env, ["character", "merge", char_env["src"]], monkeypatch)
         assert res.exit_code == 0, res.output
-        with open(os.path.join(char_env["run_dir"], "canonical.json"), encoding="utf-8") as f:
-            canon = json.load(f)
-        # 派生投影：source 為 key、aliases 去 self、manual 複製
-        assert canon["characters"]["大海渡幸代"]["aliases"] == ["大海渡女史"]
-        assert canon["characters"]["大海渡幸代"]["manual"] is True
-        # 不污染術語（term canonical 行為不變）
-        assert canon.get("terms", {}) == {}
+        with open(canon_path, encoding="utf-8") as f:
+            after = json.load(f)
+        assert json.dumps(after.get("characters"), sort_keys=True) == before
