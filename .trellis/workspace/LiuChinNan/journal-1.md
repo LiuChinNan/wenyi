@@ -1251,3 +1251,24 @@ Dialog attribution names-only→maximal (roster+X-NER+digest/synopsis+preflight)
 ### Status
 
 [OK] **Completed**
+
+
+## Session 57: analysis.json character SSOT
+
+**Date**: 2026-09-16
+**Task**: analysis.json character SSOT
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Moved character identity SSOT to analysis.json, added character commands, migrated nlp-fix/understanding/export/docs/tests, archived task.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bdbe96b` | (see git log) |
+
+### Status
+
+[OK] **Completed**
