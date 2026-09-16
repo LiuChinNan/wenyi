@@ -1229,3 +1229,25 @@ glossary import logic moved to nlp-fix export/import (pack with idx, same-book r
 ### Status
 
 [OK] **Completed**
+
+
+## Session 56: Speaker voiceprint maximal payload
+
+**Date**: 2026-09-16
+**Task**: Speaker voiceprint maximal payload
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Dialog attribution names-only→maximal (roster+X-NER+digest/synopsis+preflight); geju→goudi→code-review→round2; check green; deferred: understanding threading+new tests pending 09-12 merge, A/B proof unrun
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e47af50` | (see git log) |
+| `7990dff` | (see git log) |
+
+### Status
+
+[OK] **Completed**
