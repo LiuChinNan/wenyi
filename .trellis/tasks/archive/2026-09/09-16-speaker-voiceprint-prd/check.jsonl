@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality Check gate: ruff + pytest + cross-layer + compat"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§11 Tests Required + §9 JSON guard + persona/cache rules to verify against"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/naming verification standard"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "truncation + fallback contract must still hold after change"}

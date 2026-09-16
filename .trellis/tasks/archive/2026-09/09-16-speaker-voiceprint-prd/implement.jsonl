@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Pre-Development Checklist + Quality Check entry; backend conventions entry point"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "render/cache/persona rules + §7 pragmatics 7-field contract + §11 speaker-key shape contract + §9 JSON-example rule"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "D2/D3 keep rationale: no length-drop except glossary SSOT keys"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "OutputTruncationError split-retry + max_tokens chain must be preserved"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "complete_json/schema contract for attribution output path"}
