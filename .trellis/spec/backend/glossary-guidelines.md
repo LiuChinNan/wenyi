@@ -1998,6 +1998,67 @@ nlp-fix import <epub> [--from <csv>] [--candidate]
 - **結構**：`state/<book>/nlp/ch<N>.nlp.json` 是 NER 標注的 SSOT sidecar，由 `prepare-nlp`/`review-nlp` 產生。每章含 `segments[]`，每段含 `tok[]`（token 列表）、`pos[]`（POS 標籤）、`ner[]`（NER 實體）、`sentences[]`（句切分）。
 - **用途**：`apply-nlp` 把 `manual_dict.ner` 的 reviewed NER 渲染進 `chapter.json` 的 `source_annotated`（`<X-NER type="{TYPE}[/{SUBTYPE}]" gender="{GENDER}" extra="{EXTRA}" alias-to="{ALIAS_TO}">surface</X-NER>`；空屬性省略，`note`/`target` 不進 X-NER）。
 - **reviewed 標記**：`nlp-fix fix` 閉環（grep 選號 → 寫 `manual_dict.ner` + `ner_candidates.csv` reviewed=true）承擔；`nlp grep` / `nlp-util --grep --skip-reviewed` 僅唯讀預覽，已審段（`manual_dict.ner` occurrences）在 `--skip-reviewed` 跳過。
+
+> **Gotcha（`--skip-reviewed` 跨術語連坐，2026-09-13 修復 nlp-util + nlp grep 兩處）**：
+> 兩個唯讀預覽命令都曾有**跨術語連坐** bug，根因相同：**reviewed 的 occurrence 序號是「該 surface 在段內第 k 次出現」，故 `(chapter, segment, occurrence)` 序號會跨 surface 碰撞**；而**字元區間不碰撞**（梅屋敷 與 龍田川虎太郎 在段內字元偏移不同）。正確跳過須基於**字元區間重疊**，而非 occurrence 序號或 surface 精確比對。
+> - `nlp-util --grep`（util.py `nlp_util_scan`）：舊碼建 reviewed 集合只用 `(chapter, segment)` 二元組（段級），任一術語在該段已審就整段跳過 → 他詞連坐。修法：對每段把 reviewed NER 的 surface 在 `search_text` 上 `find` 第 k 次出現取**字元區間**，grep 命中區間與其重疊才跳過。回歸：`tests/test_nlp_util.py::test_nlp_util_scan_skip_reviewed_ignores_other_term`。
+> - `nlp grep`（grep.py `grep_term`）：舊碼 `reviewed_keys` 用 `(chapter, segment, occurrence)` 三元組（缺 surface）→ 跨 surface 碰撞；中間版加 surface 成四元組（仍要求 `surface==term` 精確，審 龍田川虎太郎 不遮蔽 grep 龍田川）。最終修法同 nlp-util：取 reviewed NER **字元區間**，grep 命中區間重疊才跳過。實證：ch11 seg51 `梅屋敷`（已審）與 `龍田川虎太郎`（已審）字元偏移不同，互不遮蔽；審 龍田川虎太郎 後 grep 龍田川（其子串）同區間 → 跳過。回歸：`tests/test_glossary_review_loop.py::TestGrepTerm::test_grep_skips_reviewed_per_surface_not_cross_term`。
+> - **不變式**：skip 必須基於**字元區間重疊**（在 stripped/clean 文本上 `find` 定位），不能基於 `(ch,seg,occ)` 序號（per-surface 會碰撞），也不能基於 `surface==grep` 精確比對（審全名不遮蔽其子串 grep）。
+
+### Common Mistake: reviewed skip 用 occurrence 序號 / surface 精確比對 → 跨術語連坐或子串不遮蔽
+
+**Symptom**: `--skip-reviewed` 隱藏未審術語；或審了全名 `龍田川虎太郎` 後 grep 其子串 `龍田川` 仍顯示；`nlp-fix fix <term>` 報 `occurrences=0` 即使該詞在源文存在。
+
+**Cause**: occurrence 序號是「該 surface 在段內第 k 次出現」，`(chapter, segment, occurrence)` 三元組跨 surface 碰撞；`surface==grep` 精確比對又讓「審全名不遮蔽子串 grep」。兩者都錯。
+
+**Fix**: skip 基於**字元區間重疊**——對每段把每個 reviewed NER 的 surface 在 clean `search_text` 上 `find` 第 k 次出現，取 `(start, start+len(surface))` 區間；grep 命中區間與任一 reviewed 區間重疊即跳過（重疊 = `not (rend <= rs or rstart >= re)`）。
+
+**Prevention**: reviewed SSOT 的 skip 一律用字元區間重疊，不用 `(ch,seg,occ)` 序號、不用 `surface==grep` 精確比對。
+
+**Validation / Error Matrix**:
+- `(ch,seg,occ)` 三元 key → 跨 surface 碰撞（梅屋敷 遮蔽 龍田川虎太郎）→ 改字元區間重疊。
+- `(ch,seg,occ,surface)` 四元組 + `surface==term` 精確 → 審 龍田川虎太郎 不遮蔽 grep 龍田川 → 改字元區間重疊。
+- 字元區間重疊 → 梅屋敷 / 龍田川虎太郎 偏移不重疊互不遮蔽；審 龍田川虎太郎 後其子串 龍田川 同區間被遮蔽（符合預期）。
+
+**Wrong vs Correct**:
+```python
+# Wrong（grep.py 舊碼）：三元組缺 surface，跨 surface 碰撞
+reviewed_keys = {
+    (row["chapter"], row["segment"], row["occurrence"])
+    for row in read_ner_candidates_csv(csv_path)
+    if row.get("reviewed")
+}
+if skip_reviewed and (ci, seg.index, occ) in reviewed_keys:
+    continue
+
+# Wrong（中間版）：四元組但 surface==term 精確，審全名不遮蔽子串 grep
+reviewed_keys = {
+    (row["chapter"], row["segment"], row["occurrence"], row.get("surface"))
+    for row in read_ner_candidates_csv(csv_path)
+    if row.get("reviewed")
+}
+if skip_reviewed and (ci, seg.index, occ, term) in reviewed_keys:
+    continue
+
+# Correct：字元區間重疊（nlp-util / nlp grep 通用）
+reviewed_spans = []  # 本段 reviewed NER 字元區間
+for surf, occ_k in reviewed_occ.get((ci, seg.index), []):
+    s = -1
+    for _ in range(occ_k):
+        s = search_text.find(surf, s + 1)
+        if s == -1:
+            break
+    if s != -1:
+        reviewed_spans.append((s, s + len(surf)))
+if skip_reviewed and any(not (rend <= rs or rstart >= re) for (rs, re) in reviewed_spans):
+    continue  # grep 命中 (rstart, rend) 與 reviewed 區間重疊 → 跳過
+```
+
+**Tests Required**:
+- `tests/test_glossary_review_loop.py::TestGrepTerm::test_grep_skips_reviewed_per_surface_not_cross_term` — 同段兩 surface 各 occurrence=1，其中之一已審不得遮蔽另一個；且審全名不遮蔽子串 grep 的獨立段。
+- `tests/test_nlp_util.py::test_nlp_util_scan_skip_reviewed_ignores_other_term` — manual dict 標 `梅屋敷` 已審於 (1,0)，grep `world` 仍渲染（字元區間不重疊）。
+- 回歸：`tests/test_glossary_review_loop.py` + `tests/test_nlp_util.py` 全綠。
+
 - **敬稱/頭銜（女史/先生/さん）**：依 NER guideline，敬稱放 NER 標籤**外**——`<X-NER type="PERSON">大海渡</X-NER>女史`（flow-diagrams.md:897 實證 `<PERSON>羽根田</PERSON>先生`）。核心名進標籤，頭銜留標籤外。
 - **alias 關係**：`大海渡女史` 是 `大海渡` 的別名 → 用 `--alias-to 大海渡` 建立 canonical 簇 + glossary.db aliases 雙寫（非 `--to` 異構 surface 標注）。
 
