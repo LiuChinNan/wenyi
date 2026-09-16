@@ -514,3 +514,54 @@ attrs = {k: v for k, v in parsed.items() if k in ("type", "gender")}
 # 原樣保留全部實際屬性（dialog_attribution.py:125）
 attrs = _parse_xner_attrs(match.group("attrs"))  # 缺失即缺席，不補 null
 ```
+
+---
+
+## 13. 未知值「不明」唯一字面契約（2026-09-17 `09-17-pragmatic-facet-merge`）
+
+### 1. Scope / Trigger
+
+- Trigger：改動逐章證據提取 prompt、vote_merge 裁決 prompt、或 unknown 值處理。
+- 目的：統一未知值字面為「不明」，禁止 LLM 自造變體（如「未詳述」「未在本章直接描寫」）。
+
+### 2. Convention: 未知值唯一字面 = 「不明」
+
+**What**：所有 LLM prompt（逐章證據提取 + vote_merge 裁決）必須寫明：
+未知值一律填「不明」，不得自造變體。Ingest 邊界漏斗（`_funnel_unknown_variants`）
+把殘留變體歸一為「不明」；compound 值拆子句、丟棄含占位的子句、保留真實段。
+
+**Why**：corpus 實證（`research/merge-dataset-review.md`）：
+- `未在本章直接描寫` 出現 3×7 欄位
+- `未詳述` 出現 8 個欄位
+- 這些變體在投票中被當真值計票，導致 与野→未詳述 漏洞（抽樣 tie-break 接受非「不明」值）。
+
+**正解**：
+- Prompt 規則：未知 → 「不明」唯一字面。
+- Ingest 漏斗：殘留變體 → 「不明」；compound 值拆子句保留真實段。
+- 投票側 backstop：absence 集 = `None`/空白/`不明*`/`未知*`/`未在本章直接描寫`/`未詳述`。
+
+### 3. Convention: facet-aware 歸併 prompt 規則
+
+**What**：`VOTE_MERGE_CHARACTER_SYSTEM` 新增規則 9：
+同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存），不強行取一贏家；
+未知值一律「不明」。
+
+**Why**：pragmatics 7 欄位是不同 facet（tenor/deixis/stance/act/modality/register/target_voice），
+跨章不同語境（如 ch5 電視正式 vs ch15 平輩口語）應並存，不該投票取一。
+
+**邊界**：確定性 union（零 LLM）處理並存；LLM 只處理真正的同 facet 互斥衝突。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| LLM 回「未詳述」/「未在本章直接描寫」 | Ingest 漏斗歸一為「不明」；投票側視為 absence |
+| 抽樣值為 absence | tie-break 拒絕（不作為權威）→ 試 union → 仍無 → unresolved（LLM） |
+| 平票 + 已知值 | 確定性 union（並存），零 LLM |
+| LLM 回空 pragmatics dict | 逐子鍵從章節證據補救（R3 rescue） |
+
+### 5. Tests Required
+
+- `tests/test_canonical_vote.py::TestPlaceholderAbsence`：占位值 absence 判定 + ingest 漏斗。
+- `tests/test_canonical_vote.py::TestUnionCap`：specificity 排序 + N=3 cap。
+- `tests/test_canonical_vote.py::TestPragmaticsRescue`：LLM 回空時逐子鍵補救。

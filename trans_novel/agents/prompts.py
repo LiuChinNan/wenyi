@@ -710,6 +710,7 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + "   排除：現實世界常見物品/場所/設施、日常寒暄、普通名詞（譯者不需裁決者，如教室/長凳/筆記本/校舍/滿員電車/校園）。每項含 source/target/type/note。\n"
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
     + "4. 绝对风格键（6 个，短值）：tone/narration/pacing/register/dialogue_style/rhetoric——描述本章**实际呈现**的风格观察（非相对基准的偏差），供书级汇总投票。\n"
+    + "5. 未知值统一用「不明」：某欄位在本章無明確證據時，一律填「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」等）；compound 值拆子句、丟棄占位段、保留真實段。\n"
     + "术语字段说明：$term_guidance\n"
     + _TERM_TYPE_GUIDE
     + "\n"
@@ -825,6 +826,7 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "6. 矛盾（如 C杯 vs F杯、男胸 vs 女胸、年齡演變）記入 conflicts 並附 evidence_refs，【不得靜態多數刪除少數】；章證據非獨立觀測（同 cheap prompt + 相鄰章重複描述會產生假多數），性別/身體/時間演變欄位禁用靜態多數刪除。\n"
     + "7. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
     + "8. 【pragmatics 七欄投票】pragmatics 為平鋪七欄（tenor/deixis/stance/act/modality/register/target_voice 皆短字串）：逐欄位逐值計票；與身份字欄位同一 MAJOR VOTING 裁決鏈。\n"
+    + "9. 【facet-aware 歸併】同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存），不強行取一贏家；未知值一律「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」）。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"

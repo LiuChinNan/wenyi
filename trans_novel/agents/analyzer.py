@@ -184,8 +184,13 @@ def _clean_field(value: Any) -> Any:
     return ""
 
 
+# 角色證據占位詞表（R1）：corpus 實證的未知標記，投票時視為 absence。
+# 與既有 `不明`/`未知` 前綴合並為統一 absence 判定。
+_PLACEHOLDER_VALUES = frozenset({"未在本章直接描寫", "未詳述"})
+
+
 def _is_unknown_value(value: Any) -> bool:
-    """判断值是否为「未知」占位（None / 空白 / 不明 / 未知 及其前缀形式）。
+    """判断值是否为「未知」占位（None / 空白 / 不明 / 未知 / 未在本章直接描寫 / 未詳述）。
 
     用於 unknown-prefix 清理：LLM 常把「不明（本章截斷…）」「未知：…」這類
     占位當真值寫進 state；此判定讓 merge/投票把未知占位視為 absence——
@@ -199,7 +204,96 @@ def _is_unknown_value(value: Any) -> bool:
             return True
         if s.startswith("不明") or s.startswith("未知"):
             return True
+        if s in _PLACEHOLDER_VALUES:
+            return True
     return False
+
+
+_CLAUSE_SPLIT_RE = re.compile(r"[。；！？!?\n]")
+
+
+def _split_clauses(text: str) -> list[str]:
+    """把 compound 值拆成子句（design.md 2.4）。
+
+    按 `。；！？!?\n` 切分，去空串/占位（含子串匹配），精確去重。
+    占位判定：精確匹配 `_PLACEHOLDER_VALUES` 或子串包含任一占位詞。
+    """
+    parts = [p.strip() for p in _CLAUSE_SPLIT_RE.split(text)]
+    seen: set[str] = set()
+    out: list[str] = []
+    for p in parts:
+        if not p or p in seen:
+            continue
+        # 占位判定：精確匹配 或 包含任一占位詞（如「第一人稱未詳述」含「未詳述」）
+        if _is_unknown_value(p) or any(ph in p for ph in _PLACEHOLDER_VALUES):
+            continue
+        seen.add(p)
+        out.append(p)
+    return out
+
+
+def _specificity(text: str) -> int:
+    """specificity 代理：CJK/字母數字字符數（design.md 2.4 R5）。
+
+    長句 = 高熵（更具體）；`E CUP`（5 字）勝過 `巨乳`（2 字）。
+    """
+    return sum(1 for c in text if c.isalnum() or "\u4e00" <= c <= "\u9fff")
+
+
+def _union_clauses(
+    values: list[str],
+    vote_counts: dict[str, int],
+    *,
+    cap: int = 3,
+) -> str:
+    """確定性 union + cap（design.md 2.4，零 LLM）。
+
+    1. 每個已知候選值經 `_split_clauses` 拆子句、去占位、去重。
+    2. 按 (票數 desc, specificity desc) 排序，取 top-N（N=3），以 `。` 連接。
+    3. 僅一個子句 → 直接返回該子句。
+    """
+    # 收集所有子句及其來源值的票數
+    clause_votes: dict[str, int] = {}
+    for v in values:
+        votes = vote_counts.get(v, 0)
+        for clause in _split_clauses(v):
+            clause_votes[clause] = max(clause_votes.get(clause, 0), votes)
+    if len(clause_votes) <= 1:
+        return next(iter(clause_votes), "")
+    # 排序：票數 desc → specificity desc → 字串 asc（確定性）
+    ranked = sorted(
+        clause_votes.items(),
+        key=lambda kv: (-kv[1], -_specificity(kv[0]), kv[0]),
+    )
+    top = [c for c, _ in ranked[:cap]]
+    return "。".join(top)
+
+
+def _funnel_unknown_variants(value: Any) -> Any:
+    """Ingest 邊界漏斗（design.md 2.2）：殘留變體 → `不明`。
+
+    - 字串命中 `_PLACEHOLDER_VALUES` → 歸一為 `不明`
+    - compound 值（如「第一人稱未詳述；稱呼主角用「波多江」）→ 拆子句、
+      丟棄占位子句、保留真實子句（`_split_clauses`）
+    - 非字串 / 已為 `不明` / 已為 `未知` → 原樣返回
+    """
+    if not isinstance(value, str):
+        return value
+    s = value.strip()
+    if not s:
+        return value
+    if s in _PLACEHOLDER_VALUES:
+        return "不明"
+    # compound：拆子句，丟棄占位子句，保留真實段
+    clauses = _split_clauses(s)
+    if not clauses:
+        # 全部子句皆占位/空 → 無真實資訊，歸一為 `不明`
+        return "不明"
+    if clauses == [s]:
+        # 單一真實子句且未變 → 原樣返回（無占位可丟）
+        return value
+    # 有子句被丟棄 → 返回保留的真實段
+    return "；".join(clauses)
 
 
 def _pragmatics_leaf(value: Any) -> str:
@@ -210,7 +304,8 @@ def _pragmatics_leaf(value: Any) -> str:
     不設長度上限（LLM 輸出保護原則）。
     """
     if isinstance(value, str):
-        s = value.strip()
+        # R1b 漏斗先行：compound 值丟占位子句保真實段；殘留變體 → `不明` → 空串
+        s = _funnel_unknown_variants(value.strip())
         if _is_unknown_value(s):
             return ""
         return s
@@ -501,14 +596,16 @@ def _resolve_votes(
 
     逐 leaf key 逐值计票（``_count_votes``），裁决链：
     1. 多数（plurality，唯一最高票）→ 直接赢；
-    2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票）；
-    3. 抽样无值 → unresolved（交 LLM 自由裁决 + 记 conflict）；长度≠信息量，
-       不伪装「信息量最大」伪确定结论。
+    2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票，
+       且拒绝 absence 值——R1 含占位變體）；
+    3. 抽样无值 → 确定性 union（拆子句、去占位、去重，top-3 以 `。` 連接，
+       reason=並存，零 LLM）；
+    4. 所有值皆 absence 或 union 空 → unresolved（交 LLM 自由裁决 + 记 conflict）。
 
     返回 ``(resolved, unresolved, reasons)``：
     - ``resolved``：{leaf_key: 裁决值}（平铺）；
     - ``unresolved``：交 LLM 的 leaf key 清单；
-    - ``reasons``：{leaf_key: "多数"|"抽样"}。
+    - ``reasons``：{leaf_key: "多数"|"抽样"|"並存"}。
     """
     entries = [e for e in chapter_evidence if isinstance(e, dict)]
     counts = _count_votes(entries)
@@ -523,16 +620,26 @@ def _resolve_votes(
             resolved[leaf_key] = winners[0]
             reasons[leaf_key] = "多数"
             continue
-        # 抽样 tie-break：抽样有值（非「不明」/非空）即权威。
+        # 抽样 tie-break：抽样有值（非 absence）即权威。
+        # R1：absence 集 = None / 空白 / 不明* / 未知* / 未在本章直接描寫 / 未詳述
         sampling_val = _leaf_value(base, leaf_key)
         if sampling_val is not None:
             sv = str(sampling_val).strip()
-            if sv and sv != "不明":
+            if sv and not _is_unknown_value(sv):
                 resolved[leaf_key] = sv
                 reasons[leaf_key] = "抽样"
                 continue
-        # 平票且抽样无值 → 交 LLM 自由裁决（unresolved）；
-        # 长度≠信息量，不伪装「信息量最大」伪确定结论。
+        # 平票且抽样无值 → 先试确定性 union（design.md 2.4，零 LLM）：
+        # 拆子句、去占位、去重；单一子句 → 直接赢；多子句 → 按
+        # (票數 desc, specificity desc) 取 top-3 以 `。` 連接，reason=並存。
+        known_values = [v for v in value_counts if not _is_unknown_value(v)]
+        if known_values:
+            union_result = _union_clauses(known_values, value_counts)
+            if union_result:
+                resolved[leaf_key] = union_result
+                reasons[leaf_key] = "並存"
+                continue
+        # 所有值皆 absence 或 union 空 → 交 LLM 自由裁决（unresolved）
         unresolved.append(leaf_key)
     return resolved, unresolved, reasons
 
@@ -619,7 +726,12 @@ def normalize_chapter_evidence(
     for item in raw_characters if isinstance(raw_characters, list) else []:
         if not isinstance(item, dict):
             continue
-        cleaned = {k: _clean_field(item.get(k)) for k in _CHARACTER_FIELDS}
+        # R1b 不明-only 漏斗：殘留占位變體歸一為「不明」、compound 值丟占位段
+        # 保真實段（design.md 2.2），先 `_clean_field` 再 funnel（順序不可反）。
+        cleaned = {
+            k: _funnel_unknown_variants(_clean_field(item.get(k)))
+            for k in _CHARACTER_FIELDS
+        }
         prag_raw = item.get("pragmatics")
         if prag_raw is not None:
             # pragmatics 走 7 欄白名單收口（design.md D1：7 欄固定扁平字串）。
@@ -1164,7 +1276,7 @@ class Analyzer(Agent):
             for key in _CHARACTER_FIELDS:
                 evidence_base[key] = _prefer_known(evidence.get(key), evidence_base.get(key))
         evidence_base["source"] = source
-        # pragmatics 離散欄位投票結果應用（多數→抽樣 tie-break→LLM 裁決）。
+        # pragmatics 離散欄位投票結果應用（多數→抽樣 tie-break→並存 union→LLM 裁決）。
         # 巢狀部分投票：基底 = 抽樣/章節證據與 LLM 輸出（未投票子鍵保底，
         # 已知值不丟失），投票結果權威覆寫已裁決子鍵。
         pragmatics_resolved = resolved_nested.get("pragmatics")
@@ -1175,6 +1287,19 @@ class Analyzer(Agent):
                     pragmatics_resolved,
                 )
             )
+        # R3 逐子鍵 rescue：LLM 對某子鍵回空/未知，但章節證據有已知值 → 用證據補救。
+        # 修 大海渡幸代 7 欄全空（LLM 回 truthy-but-empty dict 繞過 fallback）。
+        merged_prag = merged.get("pragmatics")
+        if isinstance(merged_prag, dict):
+            evidence_prag = evidence_base.get("pragmatics")
+            if not isinstance(evidence_prag, dict):
+                evidence_prag = {}
+            for sub_key in _PRAGMATICS_FIELDS:
+                cur = merged_prag.get(sub_key, "")
+                if _is_unknown_value(cur):
+                    rescue_val = _prefer_known(evidence_prag.get(sub_key, ""), cur)
+                    if not _is_unknown_value(rescue_val):
+                        merged_prag[sub_key] = str(rescue_val).strip()
         for k in _CHARACTER_FIELDS:
             if k in ("source", "aliases"):
                 continue

@@ -159,27 +159,27 @@ class TestVoteResolution(unittest.TestCase):
         self.assertEqual(resolved["gender"], "女")
         self.assertEqual(reasons["gender"], "抽样")
 
-    def test_tie_without_sampling_unresolved(self) -> None:
+    def test_tie_without_sampling_union(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
 
-        # target 平票且抽样无值 → 交 LLM 自由裁决（unresolved）；
-        # 不再用「信息量最大」（长度≠信息量，是伪确定结论）。
+        # target 平票且抽样无值 → 确定性 union（並存），零 LLM
         base = {}
         evidence = [{"target": "与野"}, {"target": "與野莉々子"}]
         resolved, unresolved, reasons = _resolve_votes(base, evidence)
-        self.assertNotIn("target", resolved)
-        self.assertIn("target", unresolved)
-        self.assertNotIn("信息量最大", reasons.values())
+        self.assertEqual(resolved["target"], "與野莉々子。与野")  # specificity desc
+        self.assertEqual(reasons["target"], "並存")
+        self.assertEqual(unresolved, [])
 
-    def test_tie_unresolved(self) -> None:
+    def test_tie_union(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
 
-        # 平票 + 抽样无值 + 等长 → unresolved（交 LLM 自由裁决）
+        # 平票 + 抽样无值 → 确定性 union（並存）
         base = {}
         evidence = [{"target": "与野"}, {"target": "莉子"}]
-        resolved, unresolved, _ = _resolve_votes(base, evidence)
-        self.assertNotIn("target", resolved)
-        self.assertIn("target", unresolved)
+        resolved, unresolved, reasons = _resolve_votes(base, evidence)
+        self.assertEqual(resolved["target"], "与野。莉子")  # 等 specificity → 字串序
+        self.assertEqual(reasons["target"], "並存")
+        self.assertEqual(unresolved, [])
 
     def test_yoshino_real_conflict_converges(self) -> None:
         """与野实证：8 章 5 种 target → 多数收敛单值。"""
@@ -1165,6 +1165,141 @@ class TestRichFieldHelpers(unittest.TestCase):
         self.assertEqual(_rich_to_text({"hair": "长发"}), "hair: 长发")
         self.assertEqual(_rich_to_text(None), "")
         self.assertEqual(_rich_to_text({"sub_attrs": {}}), "")
+
+
+class TestPlaceholderAbsence(unittest.TestCase):
+    """R1 — 占位值在投票中視為 absence，不得贏票。"""
+
+    def test_placeholders_not_counted(self) -> None:
+        from trans_novel.agents.analyzer import _count_votes
+
+        entries = [
+            {"target": "与野", "note": "未在本章直接描寫"},
+            {"target": "与野", "note": "未詳述"},
+            {"target": "与野", "note": "冷静"},
+        ]
+        counts = _count_votes(entries)
+        # note 是 rich 字段，host 不計票；但 target 計票
+        self.assertEqual(counts["target"], {"与野": 3})
+        # 占位值不進 counts（rich 字段整體排除，但標量字段會過濾）
+
+    def test_placeholder_values_are_absence(self) -> None:
+        from trans_novel.agents.analyzer import _is_unknown_value
+
+        self.assertTrue(_is_unknown_value("未在本章直接描寫"))
+        self.assertTrue(_is_unknown_value("未詳述"))
+        self.assertTrue(_is_unknown_value("不明"))
+        self.assertTrue(_is_unknown_value("未知"))
+        self.assertTrue(_is_unknown_value(""))
+        self.assertTrue(_is_unknown_value(None))
+        self.assertFalse(_is_unknown_value("冷静"))
+        self.assertFalse(_is_unknown_value("女"))
+
+    def test_funnel_normalizes_variants(self) -> None:
+        from trans_novel.agents.analyzer import _funnel_unknown_variants
+
+        self.assertEqual(_funnel_unknown_variants("未在本章直接描寫"), "不明")
+        self.assertEqual(_funnel_unknown_variants("未詳述"), "不明")
+        # compound 值：拆子句、丟棄占位段、保留真實段
+        self.assertEqual(
+            _funnel_unknown_variants("第一人稱未詳述；稱呼主角用「波多江」"),
+            "稱呼主角用「波多江」",
+        )
+        # 非占位值原樣返回
+        self.assertEqual(_funnel_unknown_variants("冷靜"), "冷靜")
+
+
+class TestUnionCap(unittest.TestCase):
+    """R5 — 多子句 union 上限 N=3，specificity 排序。"""
+
+    def test_specificity_orders_union(self) -> None:
+        from trans_novel.agents.analyzer import _union_clauses
+
+        # E CUP (5 alnum) 勝過 巨乳 (2 CJK)
+        values = ["E CUP", "巨乳"]
+        vote_counts = {"E CUP": 1, "巨乳": 1}
+        result = _union_clauses(values, vote_counts)
+        # E CUP specificity=5 (E,C,U,P + space? no, alnum only: E,C,U,P = 4... wait)
+        # Actually "E CUP" has E,C,U,P = 4 alnum chars; "巨乳" has 2 CJK chars
+        # E CUP wins on specificity
+        self.assertEqual(result, "E CUP。巨乳")
+
+    def test_union_capped_at_3(self) -> None:
+        from trans_novel.agents.analyzer import _union_clauses
+
+        values = ["甲", "乙", "丙", "丁", "戊"]
+        vote_counts = {v: 1 for v in values}
+        result = _union_clauses(values, vote_counts)
+        # 5 個等票等長 → 字串 Unicode 序取前 3（丁 U+4E01, 丙 U+4E19, 乙 U+4E59）
+        self.assertEqual(result, "丁。丙。乙")
+
+    def test_single_clause_wins_directly(self) -> None:
+        from trans_novel.agents.analyzer import _union_clauses
+
+        # 所有值拆子句後只剩 1 個不同子句 → 直接贏
+        values = ["未在本章直接描寫；冷靜", "冷靜"]
+        vote_counts = {"未在本章直接描寫；冷靜": 1, "冷靜": 1}
+        result = _union_clauses(values, vote_counts)
+        # "未在本章直接描寫；冷靜" 拆成 ["未在本章直接描寫", "冷靜"]，占位丟棄 → 剩 "冷靜"
+        # "冷靜" 本身就是 "冷靜"
+        # 去重後只有 "冷靜" 一個子句 → 直接贏
+        self.assertEqual(result, "冷靜")
+
+
+class TestPragmaticsRescue(unittest.TestCase):
+    """R3 — LLM 回空 pragmatics 時，逐子鍵從章節證據補救。"""
+
+    def test_rescue_fills_empty_pragmatics_from_evidence(self) -> None:
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def empty_llm(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            # 模擬 LLM 回 truthy-but-empty pragmatics dict（7 欄全空）
+            return {
+                "source": "大海渡幸代",
+                "pragmatics": {
+                    "tenor": "", "deixis": "", "stance": "",
+                    "act": "", "modality": "", "register": "", "target_voice": "",
+                },
+            }
+
+        orch.analyzer._ask_json = empty_llm  # type: ignore[method-assign]
+        sampling = {"source": "大海渡幸代", "target": "大海渡幸代"}
+        evidence = [
+            {
+                "source": "大海渡幸代",
+                "pragmatics": {
+                    "tenor": "電視新聞正式語域",
+                    "deixis": "用「幸代」稱呼",
+                    "stance": "權威姿態",
+                    "act": "提問/追問",
+                    "modality": "確定性高",
+                    "register": "正式學術語域",
+                    "target_voice": "台灣繁中正式口語",
+                },
+            },
+            {
+                "source": "大海渡幸代",
+                "pragmatics": {
+                    "tenor": "未在本章直接描寫",
+                    "deixis": "未在本章直接描寫",
+                    "stance": "未在本章直接描寫",
+                    "act": "未在本章直接描寫",
+                    "modality": "未在本章直接描寫",
+                    "register": "未在本章直接描寫",
+                    "target_voice": "未在本章直接描寫",
+                },
+            },
+        ]
+        merged, _ = orch.analyzer.vote_merge_character(
+            "大海渡幸代", sampling, evidence, aliases=["大海渡幸代"], book_brief=""
+        )
+        prag = merged.get("pragmatics")
+        self.assertIsInstance(prag, dict)
+        # 7 欄應從證據補救（非空）
+        for key in ("tenor", "deixis", "stance", "act", "modality", "register", "target_voice"):
+            self.assertNotEqual(prag.get(key, ""), "", f"pragmatics.{key} 不應為空")
+            self.assertNotIn(prag.get(key, ""), ("未在本章直接描寫", "未詳述", "不明", "未知"))
 
 
 if __name__ == "__main__":

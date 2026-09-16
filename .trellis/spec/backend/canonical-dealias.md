@@ -298,6 +298,47 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
 - `tests/test_canonical_vote.py` / `test_evidence_merge.py` / `test_glossary_review_loop.py`：
   角色 canonical 相關斷言打 `analysis.json`。
 
+## 9. Facet-aware 角色歸併（2026-09-17，task `09-17-pragmatic-facet-merge`）
+
+> 角色歸併從「逐 key 逐值投票取一贏家」升級為「同 facet 互斥值才投票；
+> 不同 facet 並存值做 union（並存），不強行取一」。未知值統一用「不明」，
+> 不得自造變體（如「未詳述」「未在本章直接描寫」）。
+
+### 9.1 Absence 集（R1）
+
+- 投票時視為 absence 的值：`None`、空白、`不明*`、`未知*`、`未在本章直接描寫`、`未詳述`。
+- 抽樣 tie-break 也拒絕 absence 值（修 与野→未詳述 漏洞）。
+- Ingest 邊界漏斗（`_funnel_unknown_variants`）：殘留變體 → `不明`；
+  compound 值拆子句、丟棄含占位的子句、保留真實段。
+
+### 9.2 確定性 union + cap（R5，design.md 2.4）
+
+- 平票且抽樣無值時，先試確定性 union（零 LLM）：
+  1. 每個已知候選值經 `_split_clauses` 拆子句（`。；！？!?\n` 切分），去占位、去重。
+  2. 按 (票數 desc, specificity desc, 字串 asc) 排序，取 top N=3，以 `。` 連接。
+  3. 單一子句 → 直接贏；多子句 → capped union。
+  4. 記錄 reason `並存`（與 `多數`/`抽樣` 並列）。
+- Specificity 代理 = CJK/字母數字字符數（`E CUP` 勝過 `巨乳`）。
+
+### 9.3 逐子鍵 rescue（R3，design.md 2.5）
+
+- LLM 對某 pragmatics 子鍵回空/未知，但章節證據有已知值 → 用證據補救。
+- 修 大海渡幸代 7 欄全空（LLM 回 truthy-but-empty dict 繞過 fallback）。
+
+### 9.4 Prompt 契約（R1b）
+
+- 逐章證據提取 + vote_merge 裁決 prompt 必須寫明：未知值一律「不明」，
+  不得自造變體。
+- `VOTE_MERGE_CHARACTER_SYSTEM` 新增規則 9（facet-aware 歸併）：
+  同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存）；未知值一律「不明」。
+
+### 9.5 測試
+
+- `tests/test_canonical_vote.py`：
+  - `TestPlaceholderAbsence`：占位值 absence 判定 + ingest 漏斗。
+  - `TestUnionCap`：specificity 排序 + N=3 cap + 單子句直接贏。
+  - `TestPragmaticsRescue`：LLM 回空 pragmatics 時逐子鍵從證據補救（大海渡幸代 pattern）。
+
 ## 關聯
 
 - `chapter-bible-reconcile.md`：`_reconcile_bible` digest 門控骨架（本檔是它的
