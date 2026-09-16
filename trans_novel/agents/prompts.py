@@ -1135,6 +1135,9 @@ DIALOG_ATTRIBUTION_SYSTEM = Template("""\
 4. 排除（非對話，不入 attributions，改列 non_dialog）：敘事中術語引號（如「服を食う」病毒說明）；【】標題；第一人稱敘事（俺）非發言；〜／… 是填充符非標記。
 5. 一段多聲（mixed）→ 標 unresolved；conf < 0.7 → 省略該條（host 標 unresolved）。
 6. conf 為 0-1 浮點數，≥0.7 才算 auto。
+7. X-NER 屬性（<X-NER ...>surface</X-NER> 內的 type/gender/extra/alias-to）是身份證據：
+   alias-to/surface 連向【角色表】roster；屬性缺失即缺失（不補 null）；
+   輸出 speaker 仍只許 canonical source（角色表 source 欄位），alias-to 與 surface 僅為輸入證據，不作輸出。
 
 輸出格式（僅 JSON，花括號內只放欄位）：
 {"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0},...],"non_dialog":[7],"complete":true}
@@ -1142,11 +1145,20 @@ DIALOG_ATTRIBUTION_SYSTEM = Template("""\
 """)
 
 DIALOG_ATTRIBUTION_USER = Template("""\
-【角色表】
-$characters
+【角色表（roster，FULL record 去視覺欄位）】
+$roster
+
+【章梗概】
+$chapter_digest
+
+【書綜述】
+$book_synopsis
 
 【本批文本（編號段落，上下文）】
 $batch_text
+
+【X-NER 屬性塊（身份證據）】
+$xner_block
 
 【待判定段號（如 103-142，只判這些）】
 $judge_ranges
@@ -1263,6 +1275,12 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)
     # 聯網查詢結果注入位（沿 nlp_annotations 模式：有結果注入、無結果行為不變）
     kwargs.setdefault("lookup_hits", "")
+    # 對話歸屬 voiceprint 注入位（09-16-speaker-voiceprint）：roster/digest/synopsis/xner_block
+    # 未注入時渲染為空串，向後相容舊調用方。
+    kwargs.setdefault("roster", "")
+    kwargs.setdefault("chapter_digest", "")
+    kwargs.setdefault("book_synopsis", "")
+    kwargs.setdefault("xner_block", "")
     return tmpl.safe_substitute(**kwargs)
 
 
