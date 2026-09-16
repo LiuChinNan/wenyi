@@ -221,6 +221,83 @@ self._sync_glossary_aliases(store, store.load_canonical(), analysis.get("terms")
 > 可靠 alias——只能說「主條目用該自稱」，不能反推「用該自稱者 = 主條目」。
 > 小品書（人物少）1-vs-1 可用，靠 `canonical.drop_speech_marks` 開關切換。
 
+## 8. analysis.json 角色身份 SSOT（2026-09-16 遷移，task 09-16-analysis-json-ssot）
+
+> 角色身份（master 名 / aliases / manual / retryable / conflicts / 完整記錄）
+> 以 `analysis.json["characters"]` 為唯一權威來源；`canonical.json` 降為遷移輸入
+> 與相容投影，不再作為角色身份權威。術語 canonical 行為不變（`_reduce_terms_v2`、
+> `term_conflicts`、術語 glossary 同步照舊）。
+
+### 8.1 新 helper 模組 `trans_novel/pipeline/character_identity.py`
+
+純函數層（不直接持久化，持久化邊界仍是 `RunStore.save_analysis`）：
+
+```python
+normalize_character_aliases(record) -> record   # R4：去 self-alias / 空串 / 重複 / 控制字元
+load_character_index(analysis) -> dict[str, dict]   # source→record 索引
+find_character_master(analysis, source_or_alias) -> str | None
+upsert_character_master(analysis, source, fields, *, manual=True) -> analysis
+attach_character_alias(analysis, alias, master, fields=None, *, manual=True) -> analysis
+merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> analysis   # R9 欄位級合併
+migrate_canonical_characters(analysis, canonical) -> analysis   # R7 舊 canonical 遷移
+```
+
+**旗標與歸屬不變量（R11）**：
+
+- `manual=True` 永遠贏；`manual=False` 只能作為缺省值，**不得把既有
+  `manual:true` 記錄降級**。`upsert_character_master` 與 `merge_character_identity`
+  均遵守此語意。
+- `attach_character_alias(analysis, alias, alias)` 表示「該 alias 脫離舊 master，
+  升為自身 master」；實作必須先從所有舊 master `aliases` 移除該值，再建立/更新
+  同名 master，避免同一字串同時是別人的 alias 又是 master（raw→canonical map
+  會因迭代順序漂移）。
+
+### 8.2 nlp-fix 角色路徑（`review_loop.py`）
+
+- PERSON/CHARACTER 的 `--canonical` / `--alias-to` 走 `character_identity` → 寫
+  `analysis.json`，不寫 `canonical.json`。
+- `--alias-to` 嚴格閘（R3）：master 必須已在 `analysis.json` 註冊，否則 `ValueError`。
+- 自 alias bug（R4）：`build_canonical_update` 排除 `source == canonical_name` 的 self-alias。
+
+### 8.3 understanding 歸併遷移（`understanding.py`）
+
+- `_build_canonical_maps(canonical, analysis)`：角色 canonical maps 改由
+  `analysis.json["characters"]` 的 source + aliases 建。
+- 角色 conflict 從 `canonical.json["conflicts"]` 遷移進 `analysis["character_conflicts"]`
+  （一次性遷移，保留歷史）。
+- `new_chars` 迭代 master（`all_char_canons`），過濾無 `source` 的記錄（`vote_merge_character`
+  無證據早退回傳空 base 的 `{}`）。
+- `first_run` 改查 `analysis.json` 角色（非 `canonical.json`）。
+- digest 不變量保留：證據 + aliases 不變 → 零 LLM、`analysis.json` 逐位元不變。
+
+### 8.4 候選匯出遷移（`glossary/export.py`）
+
+- 角色候選（master + aliases）改由 `analysis.json["characters"]` 提供
+  （`_collect_from_analysis_characters`）；`canonical.json` 僅保留術語候選
+  （`_collect_from_canonical` 只處理 `terms`）。
+
+### 8.5 新增 `character` CLI 子命令（`cli.py`）
+
+```
+trans-novel character list <input>          # 列 master / aliases / manual / pragmatics
+trans-novel character edit <input> <source> --master <name> [--alias <a>]...
+trans-novel character merge <input> [--chapters 2,3]   # 重跑角色/術語終局歸併（reduce）
+trans-novel character rebuild <input> [--chapters 2,3] # 重跑 + 寫 legacy canonical.json.characters 投影
+```
+
+- `character` 加入 `_API_CHECK_EXEMPT_COMMANDS`（list/edit 不需 provider key；
+  merge/rebuild 跑 LLM reduce 時才需 key）。
+- `merge`/`rebuild` 走 `Orchestrator.run_understanding(extract=False, dialog=False, reduce=True)`。
+- `rebuild` 額外寫 `canonical.json["characters"]` 派生投影（遷移期相容，非權威）。
+
+### 8.6 測試
+
+- `tests/test_character_identity.py`：helper 純函數（25 測試，含 H1 MOVE）。
+- `tests/test_nlp_fix_canonical.py`：nlp-fix 角色路徑（24 測試）。
+- `tests/test_character_cli.py`：`character list/edit` CLI（2 測試）+ merge/rebuild（3 測試：reduce 開關、legacy 投影）。
+- `tests/test_canonical_vote.py` / `test_evidence_merge.py` / `test_glossary_review_loop.py`：
+  角色 canonical 相關斷言改打 `analysis.json`。
+
 ## 關聯
 
 - `chapter-bible-reconcile.md`：`_reconcile_bible` digest 門控骨架（本檔是它的

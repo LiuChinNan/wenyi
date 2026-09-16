@@ -29,7 +29,18 @@ def _write_canonical(run_dir: str, data: dict) -> None:
 
 
 def _read_canonical(run_dir: str) -> dict:
-    with open(os.path.join(run_dir, "canonical.json"), encoding="utf-8") as f:
+    path = os.path.join(run_dir, "canonical.json")
+    if not os.path.isfile(path):
+        return {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _read_analysis(run_dir: str) -> dict:
+    path = os.path.join(run_dir, "analysis.json")
+    if not os.path.isfile(path):
+        return {"characters": []}
+    with open(path, encoding="utf-8") as f:
         return json.load(f)
 
 
@@ -46,21 +57,28 @@ class TestSetCanonicalMapping:
             assert "東京" in canon.get("terms", {})
             entry = canon["terms"]["東京"]
             assert entry["manual"] is True
-            assert "東京" in entry["aliases"]
+            # R4：self-alias 排除——master 名不進自己的 alias 清單
+            assert "東京" not in entry["aliases"]
         finally:
             import shutil
             shutil.rmtree(run_dir)
 
     def test_a1_self_master_character(self):
-        """A1 變體：PERSON 類型 → characters 簇。"""
+        """A1 變體：PERSON 類型 → 角色身份寫入 analysis.json（R3），不寫 canonical.json。"""
         run_dir = _make_run_dir()
         try:
             set_canonical_mapping(run_dir, "ジョン", "ジョン", "PERSON")
+            # 角色 master 進 analysis.json 的 characters 清單
+            analysis = _read_analysis(run_dir)
+            chars = analysis.get("characters", [])
+            rec = next((c for c in chars if c.get("source") == "ジョン"), None)
+            assert rec is not None
+            assert rec.get("manual") is True
+            # R4：self-alias 排除
+            assert "ジョン" not in (rec.get("aliases") or [])
+            # canonical.json 不應含角色（角色 SSOT 已遷移到 analysis.json）
             canon = _read_canonical(run_dir)
-            assert "ジョン" in canon.get("characters", {})
-            entry = canon["characters"]["ジョン"]
-            assert entry["manual"] is True
-            assert "ジョン" in entry["aliases"]
+            assert "ジョン" not in canon.get("characters", {})
         finally:
             import shutil
             shutil.rmtree(run_dir)
@@ -128,7 +146,8 @@ class TestSetCanonicalMapping:
             # 舊 master 大阪 降為 alias + 其餘 alias 京都 搬過來
             assert "大阪" in entry["aliases"]
             assert "京都" in entry["aliases"]
-            assert "東京市" in entry["aliases"]
+            # R4：self-alias 排除——新 master 名不進自己的 alias 清單
+            assert "東京市" not in entry["aliases"]
             # 舊 master key 已刪除
             assert "大阪" not in canon.get("terms", {})
         finally:
@@ -219,13 +238,15 @@ class TestP1a_AliasTo_RegisteredCluster:
                 "terms": {"東京": {"aliases": [], "manual": True}},
                 "conflicts": [],
             })
-            # source=ジョン（PERSON 類），canonical_name=東京（terms 簇）
+            # source=ジョン（PERSON 類）→ R3：角色 alias 寫入 analysis.json
             set_canonical_mapping(run_dir, "ジョン", "東京", "PERSON")
+            analysis = _read_analysis(run_dir)
+            rec = next((c for c in analysis.get("characters", []) if c.get("source") == "東京"), None)
+            assert rec is not None
+            assert "ジョン" in (rec.get("aliases") or [])
+            # canonical.json 的 terms 簇「東京」不應含ジョン（角色走 analysis.json）
             canon = _read_canonical(run_dir)
-            entry = canon["terms"]["東京"]
-            assert "ジョン" in entry["aliases"]
-            # characters 簇不應有「東京」
-            assert "東京" not in canon.get("characters", {})
+            assert "ジョン" not in (canon.get("terms", {}).get("東京", {}).get("aliases") or [])
         finally:
             import shutil
             shutil.rmtree(run_dir)
@@ -468,8 +489,8 @@ class TestPromotionAndMove:
         assert "name_a3" in canon["characters"]
         entry = canon["characters"]["name_a3"]
         assert entry["manual"] is True
-        # aliases = 舊 master 的其餘 alias 們 + 舊 master 本身
-        assert set(entry["aliases"]) == {"name_a1", "name_a2", "name_master", "name_a3"}
+        # aliases = 舊 master 的其餘 alias 們 + 舊 master 本身（R4：self-alias 排除 name_a3）
+        assert set(entry["aliases"]) == {"name_a1", "name_a2", "name_master"}
         # 舊 master key 已刪除
         assert "name_master" not in canon["characters"]
 
@@ -523,15 +544,17 @@ class TestPromotionAndMove:
         # 建 manifest.json
         with open(os.path.join(run_dir, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump({"chapters": []}, f)
-        # 寫 canonical.json
-        _write_canonical(run_dir, {
-            "version": 1,
-            "characters": {
-                "name_master": {"aliases": ["name_a3"], "manual": True},
-            },
-            "terms": {},
-            "conflicts": [],
-        })
+        # R3：角色 alias 關係在 analysis.json（非 canonical.json）
+        with open(os.path.join(run_dir, "analysis.json"), "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "characters": [
+                        {"source": "name_master", "aliases": ["name_a3"], "manual": True},
+                    ]
+                },
+                f,
+                ensure_ascii=False,
+            )
         # 建臨時 DB
         db_path = os.path.join(run_dir, "glossary.db")
         store = GlossaryStore(db_path)

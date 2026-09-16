@@ -1,0 +1,8 @@
+{"file":".trellis/spec/backend/index.md","reason":"Backend pre-development checklist and JSON/glossary/state SSOT guardrails."}
+{"file":".trellis/spec/backend/canonical-dealias.md","reason":"Current canonical.json/de-alias/vote-merge contract being replaced for characters."}
+{"file":".trellis/spec/backend/chapter-bible-reconcile.md","reason":"analysis.json character bible merge, digest stability, rich-field preservation."}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"glossary.db remains glossary SSOT; nlp-fix must not confuse glossary and character identity ownership."}
+{"file":".trellis/spec/backend/llm-output-preservation.md","reason":"analysis.json descriptive fields must not be truncated or dropped by length."}
+{"file":".trellis/spec/backend/prompts-conventions.md","reason":"pragmatics 7-field contract and prompt-change test constraints."}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Task spans CLI, RunStore, understanding, glossary, NLP manual sidecar, and translation prompt consumers."}
+{"file":".trellis/tasks/09-16-analysis-json-ssot/research/canonical-json-origin.md","reason":"Origin bugs and invariants that character-only migration must preserve."}

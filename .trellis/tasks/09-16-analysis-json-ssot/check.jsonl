@@ -1,0 +1,8 @@
+{"file":".trellis/spec/backend/index.md","reason":"Backend quality check: ruff, pytest, cross-layer consistency, persistence contracts."}
+{"file":".trellis/spec/backend/canonical-dealias.md","reason":"Review old canonical contract and ensure intentional replacement preserves required invariants."}
+{"file":".trellis/spec/backend/chapter-bible-reconcile.md","reason":"Verify digest-hit byte stability and analysis.json merge behavior."}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"Verify glossary.db write path remains scoped to glossary terms and manual validation gates."}
+{"file":".trellis/spec/backend/llm-output-preservation.md","reason":"Check no analysis descriptive data is lost by length/cleanup gates."}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"Project lint/test/style standards for final review."}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Review cross-layer data-flow consistency after SSOT migration."}
+{"file":".trellis/tasks/09-16-analysis-json-ssot/research/canonical-json-origin.md","reason":"Check implementation preserves canonical-origin bug fixes and invariants."}

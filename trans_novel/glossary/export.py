@@ -1,8 +1,10 @@
 """術語候選匯出：從 analysis 三檔 + glossary.db 生成去重工作清單 CSV。
 
 pipe_p1 後的人治術語閉環入口：把 `analysis/{character,term,canonical}.json`
-挖出的人物/術語與 `glossary.db` 匯出為 uniqued 工作清單（`glossary_candidates.csv`），
-供逐 term 人審（grep --skip-reviewed + svn resolve 式選號）。
+與 `analysis.json`（角色身份 SSOT）+ `glossary.db` 匯出為 uniqued 工作清單
+（`glossary_candidates.csv`），供逐 term 人審（grep --skip-reviewed + svn resolve 式選號）。
+角色候選（master + aliases）改由 `analysis.json["characters"]` 提供；
+`canonical.json` 僅保留術語候選（task 09-16-analysis-json-ssot）。
 """
 
 from __future__ import annotations
@@ -80,53 +82,108 @@ def _collect_from_term(data: dict | None) -> list[dict]:
     return out
 
 
+def _collect_from_analysis_characters(data: dict | None) -> list[dict]:
+    """從 analysis.json["characters"] 提取角色候選（master + aliases）。
+
+    角色身份 SSOT 已遷移進 analysis.json（task 09-16-analysis-json-ssot）；
+    canonical.json 僅保留術語候選。
+    """
+    out: list[dict] = []
+    for rec in (data or {}).get("characters") or []:
+        if not isinstance(rec, dict):
+            continue
+        master = rec.get("source")
+        if not master:
+            continue
+        master = str(master)
+        target = rec.get("target") or ""
+        reading = rec.get("reading") or ""
+        gender = rec.get("gender") or ""
+        note = rec.get("note") or ""
+        aliases = [a for a in (rec.get("aliases") or []) if isinstance(a, str) and a]
+        # master 本身
+        out.append(
+            {
+                "term": master,
+                "target": target,
+                "reading": reading,
+                "type": "PERSON",
+                "subtype": "",
+                "gender": gender,
+                "aliases": "|".join(aliases),
+                "note": note,
+                "status": "",
+                "extra": rec.get("extra") or "",
+                "alias_to": "",
+                "keep": 0,
+            }
+        )
+        # aliases → alias_to 指向 master
+        for alias in aliases:
+            out.append(
+                {
+                    "term": alias,
+                    "target": target,
+                    "reading": reading,
+                    "type": "PERSON",
+                    "subtype": "",
+                    "gender": gender,
+                    "aliases": "",
+                    "note": note,
+                    "status": "",
+                    "extra": "",
+                    "alias_to": master,
+                    "keep": 0,
+                }
+            )
+    return out
+
+
 def _collect_from_canonical(data: dict | None) -> list[dict]:
-    """從 canonical.json 提取候選（canonical 名 + aliases）。"""
+    """從 canonical.json 提取術語候選（term canonical 行為不變；角色候選改由 analysis.json 提供）。"""
     out: list[dict] = []
     if not data:
         return out
-    for field_name in ("characters", "terms"):
-        bucket = data.get(field_name) or {}
-        for canon, entry in bucket.items():
-            if not isinstance(entry, dict):
-                continue
-            aliases = entry.get("aliases") or []
-            # canonical 本身
+    bucket = data.get("terms") or {}
+    for canon, entry in bucket.items():
+        if not isinstance(entry, dict):
+            continue
+        aliases = [a for a in (entry.get("aliases") or []) if isinstance(a, str) and a]
+        # canonical 本身
+        out.append(
+            {
+                "term": str(canon),
+                "target": "",
+                "reading": "",
+                "type": "TERM",
+                "subtype": "",
+                "gender": "",
+                "aliases": "",
+                "note": "",
+                "status": "",
+                "extra": "",
+                "alias_to": "",
+                "keep": 0,
+            }
+        )
+        # aliases → alias_to 指向 canonical
+        for alias in aliases:
             out.append(
                 {
-                    "term": canon,
+                    "term": alias,
                     "target": "",
                     "reading": "",
-                    "type": "PERSON" if field_name == "characters" else "TERM",
+                    "type": "TERM",
                     "subtype": "",
                     "gender": "",
                     "aliases": "",
                     "note": "",
                     "status": "",
                     "extra": "",
-                    "alias_to": "",
+                    "alias_to": str(canon),
                     "keep": 0,
                 }
             )
-            # aliases → alias_to 指向 canonical
-            for alias in aliases:
-                if isinstance(alias, str) and alias:
-                    out.append(
-                        {
-                            "term": alias,
-                            "target": "",
-                            "reading": "",
-                            "type": "PERSON" if field_name == "characters" else "TERM",
-                            "subtype": "",
-                            "gender": "",
-                            "aliases": "",
-                            "note": "",
-                            "status": "",
-                            "extra": "",
-                            "alias_to": canon,
-                            "keep": 0,
-                        }
-                    )
     return out
 
 
@@ -244,8 +301,9 @@ def export_candidates(
 ) -> str:
     """匯出術語候選 CSV（uniqued，13 欄 + idx）。
 
-    讀取 `character.json` / `term.json` / `canonical.json` + `glossary.db`，
-    NFKC+casefold 去重，寫 `filename`（默認 `glossary_candidates.csv`）。
+    讀取 `character.json` / `term.json` / `analysis.json`（角色身份 SSOT）/
+    `canonical.json`（僅術語）+ `glossary.db`，NFKC+casefold 去重，
+    寫 `filename`（默認 `glossary_candidates.csv`）。
     glossary.db 為 SSOT，其欄位（target/reading/aliases/status/keep）優先；
     analysis 僅補全 db 缺少的欄位。
 
@@ -256,14 +314,16 @@ def export_candidates(
 
     回傳 CSV 路徑。
     """
-    # 讀取 analysis 三檔
+    # 讀取 analysis 三檔 + analysis.json（角色身份 SSOT）
     char_path = os.path.join(run_dir, "character.json")
     term_path = os.path.join(run_dir, "term.json")
     canon_path = os.path.join(run_dir, "canonical.json")
+    analysis_path = os.path.join(run_dir, "analysis.json")
 
     char_data = _read_json_safe(char_path)
     term_data = _read_json_safe(term_path)
     canon_data = _read_json_safe(canon_path)
+    analysis_data = _read_json_safe(analysis_path)
 
     # 從 glossary.db 讀取既有條目（SSOT，先處理）
     store = GlossaryStore(glossary_db_path, pair=pair)
@@ -272,10 +332,11 @@ def export_candidates(
     finally:
         store.close()
 
-    # 收集 analysis 候選
+    # 收集 analysis 候選（角色候選改由 analysis.json 提供；canonical.json 僅術語）
     analysis_candidates: list[dict] = []
     analysis_candidates.extend(_collect_from_character(char_data))
     analysis_candidates.extend(_collect_from_term(term_data))
+    analysis_candidates.extend(_collect_from_analysis_characters(analysis_data))
     analysis_candidates.extend(_collect_from_canonical(canon_data))
 
     # 合併：db 先入（SSOT 優先），analysis 僅補全空欄位

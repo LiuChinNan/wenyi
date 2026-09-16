@@ -62,6 +62,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "apply-nlp",
     "assemble",
     "canonical",
+    "character",
     "glossary",
     "lexicon",
     "nlp-fix",
@@ -133,6 +134,11 @@ nlp_fix_app = typer.Typer(
     add_completion=False,
     no_args_is_help=True,
     help="nlp-fix 匯出/匯入：同書 fix 包回放 + 跨書 term 斷言合併。",
+)
+character_app = typer.Typer(
+    add_completion=False,
+    no_args_is_help=True,
+    help="角色身份（analysis.json SSOT）：list / edit / merge / rebuild。",
 )
 console = Console()
 
@@ -3829,8 +3835,169 @@ def canonical_edit(
     )
 
 
+@character_app.command("list")
+def character_list(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+) -> None:
+    """列出 analysis.json 角色 master / aliases / manual / pragmatics 可用性。"""
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    analysis = store.load_analysis() or {}
+    chars = analysis.get("characters") or []
+    if not chars:
+        console.print("尚无角色记录（analysis.json.characters 为空）。")
+        return
+    table = Table("master", "aliases", "manual", "pragmatics")
+    for rec in chars:
+        if not isinstance(rec, dict):
+            continue
+        master = str(rec.get("source") or "?")
+        aliases = "、".join(a for a in (rec.get("aliases") or []) if isinstance(a, str) and a) or "（无）"
+        manual = "✓" if rec.get("manual") else ""
+        prag = rec.get("pragmatics")
+        prag_str = "✓" if isinstance(prag, dict) and any(prag.values()) else ""
+        table.add_row(master, aliases, manual, prag_str)
+    console.print(table)
+
+
+@character_app.command("edit")
+def character_edit(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    source: str = typer.Argument(..., help="要改挂的原文 source（master 或 alias）"),
+    master: str = typer.Option(..., "--master", help="目标 master 名"),
+    aliases: list[str] = typer.Option([], "--alias", help="附加别名（可重复）"),
+) -> None:
+    """把 source 改挂到 master（analysis.json SSOT，manual:true）。
+
+    source 是 master → 更新该 master 记录；source 是某 master 的 alias → 改挂到 master。
+    走 character_identity 純函數（R4 去 self-alias），不碰 canonical.json。
+    """
+    from .pipeline.character_identity import (
+        attach_character_alias,
+        load_character_index,
+        upsert_character_master,
+    )
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+    analysis = store.load_analysis() or {"characters": []}
+    index = load_character_index(analysis)
+    if source in index and source == master:
+        # source 本身是 master 且 --master 即自身：更新记录 + 附加 aliases
+        upsert_character_master(analysis, source, None, manual=True)
+        for a in aliases:
+            attach_character_alias(analysis, a, source)
+    elif source in index:
+        # source 是 master 但 --master 指向別 master：MOVE（aliases/欄位併入
+        # 目標 master，source 降為 alias，H1 語意對齊 canonical 旋轉）。
+        attach_character_alias(analysis, source, master)
+        for a in aliases:
+            attach_character_alias(analysis, a, master)
+    else:
+        # source 是某 master 的 alias：改挂到 master
+        attach_character_alias(analysis, source, master)
+        for a in aliases:
+            attach_character_alias(analysis, a, master)
+    store.save_analysis(analysis)
+    console.print(
+        f"[green]已更新角色「{master}」，manual:true；"
+        f"重 merge 将在下次归并触发。[/]"
+    )
+
+
+@character_app.command("merge")
+def character_merge(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    chapters: str | None = typer.Option(None, "--chapters", help="逗号分隔章号；不指定 = 全书"),
+) -> None:
+    """重跑角色/术语终局归并（reduce），刷新 analysis.json 角色圣经。
+
+    仅跑 reduce（extract/dialog 关），不重跑逐章提取与对话预填。
+    """
+    from .pipeline.orchestrator import Orchestrator
+
+    _require_input_file(input)
+    config = _load_config()
+    orch = Orchestrator(config)
+    chapter_indices: list[int] | None = None
+    if chapters:
+        chapter_indices = [int(x.strip()) for x in chapters.split(",") if x.strip()]
+    try:
+        store = orch.run_understanding(
+            input,
+            chapters=chapter_indices,
+            extract=False,
+            dialog=False,
+            reduce=True,
+        )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+    analysis = store.load_analysis() or {}
+    console.print(
+        f"[green]角色归并完成：{len(analysis.get('characters') or [])} 个角色，"
+        f"{len(analysis.get('terms') or [])} 个术语。[/]"
+    )
+
+
+@character_app.command("rebuild")
+def character_rebuild(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    chapters: str | None = typer.Option(None, "--chapters", help="逗号分隔章号；不指定 = 全书"),
+) -> None:
+    """重跑角色归并 + 写 legacy canonical.json.characters 投影（迁移期兼容，派生非权威）。"""
+    from .pipeline.character_identity import load_character_index
+    from .pipeline.orchestrator import Orchestrator
+
+    _require_input_file(input)
+    config = _load_config()
+    orch = Orchestrator(config)
+    chapter_indices: list[int] | None = None
+    if chapters:
+        chapter_indices = [int(x.strip()) for x in chapters.split(",") if x.strip()]
+    try:
+        store = orch.run_understanding(
+            input,
+            chapters=chapter_indices,
+            extract=False,
+            dialog=False,
+            reduce=True,
+        )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+    # legacy 投影：analysis.json 角色 → canonical.json.characters（派生，非权威）
+    analysis = store.load_analysis() or {}
+    index = load_character_index(analysis)
+    canon = store.load_canonical() or {
+        "version": 1,
+        "characters": {},
+        "terms": {},
+        "conflicts": [],
+    }
+    canon["characters"] = {
+        master: {
+            "aliases": [a for a in (rec.get("aliases") or []) if isinstance(a, str) and a],
+            "manual": bool(rec.get("manual", False)),
+        }
+        for master, rec in index.items()
+    }
+    store.save_canonical(canon)
+    console.print(
+        f"[green]角色重建完成：{len(index)} 个角色；"
+        f"已写 legacy canonical.json.characters 投影（派生）。[/]"
+    )
+
+
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")
 app.add_typer(canonical_app, name="canonical", rich_help_panel="术语库")
+app.add_typer(character_app, name="character", rich_help_panel="角色身份")
 app.add_typer(nlp_app, name="nlp", rich_help_panel="NLP 標注")
 app.add_typer(nlp_fix_app, name="nlp-fix", rich_help_panel="nlp-fix 匯出/匯入")
 app.add_typer(speech_app, name="speech", rich_help_panel="角色語用")

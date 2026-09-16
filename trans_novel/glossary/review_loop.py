@@ -26,6 +26,7 @@ import unicodedata
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from ..pipeline import character_identity
 from .store import GlossaryStore, GlossaryTerm
 
 __all__ = [
@@ -131,37 +132,72 @@ def fix_all(
     if not (canonical or alias_to) and run_dir:
         _rs = _get_runstore(run_dir)
         if _rs is not None:
-            _canon = _rs.load_canonical()
-            if _canon:
-                _owner = _find_master_of_alias(_canon, term)
-                if _owner is not None:
+            if _derive_canonical_type(type) == "character":
+                # R3：character 的 alias 關係在 analysis.json（非 canonical.json）
+                _analysis = _rs.load_analysis()
+                _owner = character_identity.find_character_master(_analysis, term)
+                if _owner is not None and _owner != term:
                     raise ValueError(
-                        f"『{term}』已是 canonical master『{_owner}』的 alias。"
-                        f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'TERM'} --canonical"
+                        f"『{term}』已是 character master『{_owner}』的 alias。"
+                        f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'PERSON'} --canonical"
                     )
+            else:
+                _canon = _rs.load_canonical()
+                if _canon:
+                    _owner = _find_master_of_alias(_canon, term)
+                    if _owner is not None:
+                        raise ValueError(
+                            f"『{term}』已是 canonical master『{_owner}』的 alias。"
+                            f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'TERM'} --canonical"
+                        )
 
     # P1-b：canonical 驗證先於 DB 寫入——build_canonical_update 純函數
     # 先跑（衝突/未註冊即拋），通過後才做 DB 寫入 + save_canonical。
     # 避免「term 已 keep=1 但 canonical.json 未寫」的半寫狀態。
     built_canon = None
     runstore = None
+    derived_type = _derive_canonical_type(type)
+    is_character = derived_type == "character"
     if (canonical or alias_to) and run_dir:
         runstore = _get_runstore(run_dir)
         if runstore is not None:
-            canon = runstore.load_canonical() or {
-                "version": 1,
-                "characters": {},
-                "terms": {},
-                "conflicts": [],
-            }
-            if canonical:
-                built_canon = build_canonical_update(
-                    canon, term, term, _derive_canonical_type(type)
-                )
+            if is_character:
+                # R3：PERSON/CHARACTER 走 analysis.json（character_identity helper），
+                # 不寫 canonical.json。
+                analysis = runstore.load_analysis() or {"characters": []}
+                # R9：僅提供有值欄位——空串不得清空既有 master 記錄欄位
+                char_fields = {
+                    k: v
+                    for k, v in {
+                        "gender": gt.gender,
+                        "target": gt.target,
+                        "note": gt.note,
+                    }.items()
+                    if isinstance(v, str) and v.strip()
+                }
+                if canonical:
+                    character_identity.upsert_character_master(analysis, term, char_fields)
+                else:
+                    # strict gate：alias-to 的 master 必須已在 analysis.json 註冊（R3）
+                    char_index = character_identity.load_character_index(analysis)
+                    if alias_to not in char_index:
+                        raise ValueError(
+                            f"character master『{alias_to}』尚未注册进 analysis.json。"
+                            f"先运行：nlp-fix fix {alias_to} --type {type or 'PERSON'} --canonical"
+                        )
+                    character_identity.attach_character_alias(analysis, term, alias_to, char_fields)
+                runstore.save_analysis(analysis)
             else:
-                built_canon = build_canonical_update(
-                    canon, term, alias_to, _derive_canonical_type(type)
-                )
+                canon = runstore.load_canonical() or {
+                    "version": 1,
+                    "characters": {},
+                    "terms": {},
+                    "conflicts": [],
+                }
+                if canonical:
+                    built_canon = build_canonical_update(canon, term, term, derived_type)
+                else:
+                    built_canon = build_canonical_update(canon, term, alias_to, derived_type)
 
     # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）+ set_keep(1)
     result = store.upsert_term(validated, manual=True)
@@ -169,6 +205,9 @@ def fix_all(
 
     # glossary.db aliases 雙寫（受信源）
     canonical_updated = False
+    if is_character and (canonical or alias_to) and runstore is not None:
+        # character 路徑：analysis.json 已在上方寫入（R3）
+        canonical_updated = True
     if canonical:
         if built_canon is not None and runstore is not None:
             runstore.save_canonical(built_canon)
@@ -339,7 +378,8 @@ def build_canonical_update(
 
     # 組 new_aliases
     new_aliases: list[str] = list(entry.get("aliases") or [])
-    if source not in new_aliases:
+    # R4：self-alias 排除——source 即 master 名時不進自己的 alias 清單
+    if source != canonical_name and source not in new_aliases:
         new_aliases.append(source)
 
     # 提升（rotation）：舊 master 降為純 alias，其其餘 aliases + 舊 master 名 加入
@@ -633,17 +673,26 @@ def set_canonical_mapping(
             f"先运行：nlp-fix fix {canonical_name} --canonical"
         )
 
+    # 归一 type_（PERSON/CHARACTER → character）
+    if type_ in ("PERSON", "CHARACTER"):
+        type_ = "character"
+
+    if type_ == "character":
+        # R3：角色身份寫入 analysis.json（character_identity helper），不寫 canonical.json
+        analysis = runstore.load_analysis() or {"characters": []}
+        if self_master:
+            character_identity.upsert_character_master(analysis, canonical_name, {})
+        else:
+            character_identity.attach_character_alias(analysis, source, canonical_name, {})
+        runstore.save_analysis(analysis)
+        return True
+
     canon = runstore.load_canonical() or {
         "version": 1,
         "characters": {},
         "terms": {},
         "conflicts": [],
     }
-
-    # 归一 type_（PERSON/CHARACTER → character）
-    if type_ in ("PERSON", "CHARACTER"):
-        type_ = "character"
-
     built = build_canonical_update(
         canon,
         source,

@@ -33,6 +33,7 @@ from ..glossary.store import (
     source_matches_text,
 )
 from ..ingest.models import Chapter
+from . import character_identity
 from .runstore import RunStore
 
 if TYPE_CHECKING:
@@ -235,6 +236,7 @@ class UnderstandingService:
                     store.load_canonical(),
                     analysis.get("terms"),
                     drop_speech_marks=self._runtime.config.canonical.drop_speech_marks,
+                    analysis=analysis,
                 )
 
             # 按 manifest 章序组装（与并发完成顺序无关）
@@ -1128,34 +1130,43 @@ class UnderstandingService:
     @staticmethod
     def _build_canonical_maps(
         canonical: dict | None,
+        analysis: dict | None = None,
     ) -> tuple[
         dict[str, str],
         dict[str, list[str]],
         dict[str, str],
         dict[str, list[str]],
     ]:
-        """从 canonical 映射构建 raw→canonical 索引 + 簇 aliases（純函數，R1）。
+        """构建 raw→canonical 索引 + 簇 aliases（純函數，R1）。
 
-        返回 (char_canon_map, char_aliases, term_canon_map, term_aliases)；
-        僅含 canonical 條目本身與其 aliases（未映射 source 的自為 canonical
-        由調用方依證據集合補齊）。
+        角色 map 來自 analysis.json.characters（R3：角色 SSOT 在 analysis.json），
+        術語 map 來自 canonical.json.terms。
+        返回 (char_canon_map, char_aliases, term_canon_map, term_aliases)。
+        未映射 source 的自為 canonical 由調用方依證據集合補齊。
         """
         char_canon_map: dict[str, str] = {}
         char_aliases: dict[str, list[str]] = {}
         term_canon_map: dict[str, str] = {}
         term_aliases: dict[str, list[str]] = {}
-        for group, canon_map, aliases in (
-            ("characters", char_canon_map, char_aliases),
-            ("terms", term_canon_map, term_aliases),
-        ):
-            for canon, entry in ((canonical or {}).get(group) or {}).items():
-                if not isinstance(entry, dict):
-                    continue
-                al = [a for a in entry.get("aliases", []) if isinstance(a, str)]
-                aliases[str(canon)] = al
-                canon_map[str(canon)] = str(canon)
-                for a in al:
-                    canon_map[a] = str(canon)
+
+        # 角色：從 analysis.json 建 map（source → master，alias → master）
+        char_index = character_identity.load_character_index(analysis)
+        for master, rec in char_index.items():
+            al = [a for a in (rec.get("aliases") or []) if isinstance(a, str) and a != master]
+            char_aliases[master] = al
+            char_canon_map[master] = master
+            for a in al:
+                char_canon_map[a] = master
+
+        # 術語：從 canonical.json.terms 建 map
+        for canon, entry in ((canonical or {}).get("terms") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            al = [a for a in entry.get("aliases", []) if isinstance(a, str)]
+            term_aliases[str(canon)] = al
+            term_canon_map[str(canon)] = str(canon)
+            for a in al:
+                term_canon_map[a] = str(canon)
         return char_canon_map, char_aliases, term_canon_map, term_aliases
 
     def _reconcile_bible(
@@ -1175,6 +1186,20 @@ class UnderstandingService:
         - 返回 ``(analysis, merged_count)``；analysis 若有变化已 save_analysis。
         """
         analysis = dict(analysis) if analysis else {}
+
+        # R7 一次性遷移：舊 canonical.json["characters"] → analysis.json（角色 SSOT）。
+        # 必須在 sampling seed 推導之前——遷移進來的 master 要進 sampling_chars，
+        # 否則會被「活集」過濾立刻剔除（遷移資料丟失）。標記鍵防重複導入
+        # （避免已剔除角色被舊 canonical 復活）；aliases ∪、manual/retryable 複製
+        # （migrate_canonical_characters 內去 self-alias）。
+        migrated = False
+        if not analysis.get("canonical_characters_migrated"):
+            _legacy_canon = store.load_canonical()
+            if _legacy_canon and (_legacy_canon.get("characters") or {}):
+                character_identity.migrate_canonical_characters(analysis, _legacy_canon)
+                migrated = True
+            analysis["canonical_characters_migrated"] = True
+
         character_data = store.load_character_evidence()
         term_data = store.load_term_evidence()
 
@@ -1221,24 +1246,30 @@ class UnderstandingService:
         all_char_sources = set(sampling_chars) | set(char_evidence)
         all_term_sources = set(sampling_terms) | set(term_evidence)
 
-        def _mapped_sources(canon: dict | None) -> set[str]:
+        def _mapped_sources(canon: dict | None, an: dict | None = None) -> set[str]:
             mapped: set[str] = set()
-            if not isinstance(canon, dict):
-                return mapped
-            for grp in ("characters", "terms"):
-                for c, e in (canon.get(grp) or {}).items():
+            # 角色 source/alias 來自 analysis.json（R3）
+            for master, rec in character_identity.load_character_index(an).items():
+                mapped.add(master)
+                mapped.update(
+                    str(a) for a in (rec.get("aliases") or []) if isinstance(a, str) and a != master
+                )
+            # 術語 source/alias 來自 canonical.json
+            if isinstance(canon, dict):
+                for c, e in (canon.get("terms") or {}).items():
                     mapped.add(str(c))
                     if isinstance(e, dict):
                         mapped.update(str(a) for a in e.get("aliases", []) if isinstance(a, str))
             return mapped
 
-        mapped = _mapped_sources(canonical)
+        mapped = _mapped_sources(canonical, analysis)
         unmapped_chars = [s for s in all_char_sources if s not in mapped]
         unmapped_terms = [s for s in all_term_sources if s not in mapped]
+        # 角色 retryable 來自 analysis.json（R3）
         retryable_chars = [
-            c
-            for c, e in (canonical or {}).get("characters", {}).items()
-            if isinstance(e, dict) and e.get("retryable")
+            master
+            for master, rec in character_identity.load_character_index(analysis).items()
+            if rec.get("retryable")
         ]
         retryable_terms = [
             c
@@ -1253,7 +1284,10 @@ class UnderstandingService:
         if needs_canonicalize:
             if canonical is None:
                 canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
-            first_run = not (canonical.get("characters") or canonical.get("terms"))
+            # R3：角色記錄在 analysis.json，術語在 canonical.json。
+            first_run = not (
+                character_identity.load_character_index(analysis) or (canonical.get("terms") or {})
+            )
             proposal = self._runtime.analyzer.canonicalize_sources(
                 sampling_chars,
                 sampling_terms,
@@ -1267,9 +1301,10 @@ class UnderstandingService:
             if proposal is None:
                 # 失败：保留既有；未映射/retryable source 标 retryable，
                 # 不写 accepted（重跑收敛，零中断）。
+                # R3：角色 retryable 標在 analysis.json 記錄（canonical.json 僅術語）。
                 for s in unmapped_chars + retryable_chars:
-                    canonical["characters"].setdefault(
-                        s, {"aliases": [], "manual": False, "retryable": True}
+                    character_identity.upsert_character_master(
+                        analysis, s, {"retryable": True}, manual=False
                     )
                 for s in unmapped_terms + retryable_terms:
                     canonical["terms"].setdefault(
@@ -1283,28 +1318,51 @@ class UnderstandingService:
                     ),
                 )
             else:
-                for field in ("characters", "terms"):
-                    cur = canonical.setdefault(field, {})
-                    for c, entry in (proposal.get(field) or {}).items():
-                        if not isinstance(entry, dict):
-                            continue
-                        if c in cur and isinstance(cur[c], dict) and cur[c].get("manual"):
-                            continue  # manual 条目 LLM 不覆写
-                        if c in cur and isinstance(cur[c], dict):
-                            # 扩展既有 canonical 的 aliases（并集，不丢旧别名）。
-                            merged_aliases = sorted(
-                                set(cur[c].get("aliases", [])) | set(entry.get("aliases", []))
-                            )
-                            cur[c] = {
-                                "aliases": merged_aliases,
-                                "manual": cur[c].get("manual", False),
-                            }
-                        else:
-                            cur[c] = {"aliases": list(entry.get("aliases", [])), "manual": False}
+                # R3：角色簇寫入 analysis.json（SSOT），術語簇寫入 canonical.json。
+                # 角色：upsert_character_master 合併 aliases（∪，不丟舊別名，
+                # 對齊 spec §3.2「既有 non-manual 條目 aliases 並集擴展」）；
+                # 接受提案 → 清 retryable（舊語意：條目整體被 accepted 取代）。
+                for c, entry in (proposal.get("characters") or {}).items():
+                    if not isinstance(entry, dict):
+                        continue
+                    c = str(c)
+                    existing_rec = character_identity.load_character_index(analysis).get(c)
+                    proposal_aliases = [
+                        a for a in (entry.get("aliases") or []) if isinstance(a, str) and a.strip()
+                    ]
+                    merged_aliases = sorted(
+                        set((existing_rec or {}).get("aliases") or []) | set(proposal_aliases)
+                    )
+                    character_identity.upsert_character_master(
+                        analysis,
+                        c,
+                        {"aliases": merged_aliases, "retryable": False},
+                        manual=bool(entry.get("manual", False)),
+                    )
+                # 術語：保留 canonical.json 合併邏輯（manual 條目 LLM 不覆寫）。
+                cur = canonical.setdefault("terms", {})
+                for c, entry in (proposal.get("terms") or {}).items():
+                    if not isinstance(entry, dict):
+                        continue
+                    c = str(c)
+                    if c in cur and isinstance(cur[c], dict) and cur[c].get("manual"):
+                        continue  # manual 条目 LLM 不覆写
+                    if c in cur and isinstance(cur[c], dict):
+                        # 扩展既有 canonical 的 aliases（并集，不丢旧别名）。
+                        merged_aliases = sorted(
+                            set(cur[c].get("aliases", [])) | set(entry.get("aliases", []))
+                        )
+                        cur[c] = {
+                            "aliases": merged_aliases,
+                            "manual": cur[c].get("manual", False),
+                        }
+                    else:
+                        cur[c] = {"aliases": list(entry.get("aliases", [])), "manual": False}
                 store.save_canonical(canonical)
+                store.save_analysis(analysis)
                 store.log_event(
                     "canonical_proposed",
-                    characters=len(canonical.get("characters", {})),
+                    characters=len(character_identity.load_character_index(analysis)),
                     terms=len(canonical.get("terms", {})),
                 )
                 # 空提案（无簇）或既有 canonical 未覆盖的 source：对「有章节证据」的
@@ -1315,17 +1373,22 @@ class UnderstandingService:
                 # 的 source——后者应可在后续从 sampling 移除时被 bible 剔除
                 # （见同文件 test_removed_evidence_character_is_removed_from_bible）。
                 _represented: set[str] = set()
-                for _grp in ("characters", "terms"):
-                    for _c, _e in (canonical.get(_grp) or {}).items():
-                        _represented.add(str(_c))
-                        if isinstance(_e, dict):
-                            _represented.update(
-                                str(_a) for _a in _e.get("aliases", []) if isinstance(_a, str)
-                            )
+                # R3：角色 represented 來自 analysis.json（master + aliases）。
+                for _master, _rec in character_identity.load_character_index(analysis).items():
+                    _represented.add(_master)
+                    _represented.update(
+                        str(_a) for _a in (_rec.get("aliases") or []) if isinstance(_a, str)
+                    )
+                for _c, _e in (canonical.get("terms") or {}).items():
+                    _represented.add(str(_c))
+                    if isinstance(_e, dict):
+                        _represented.update(
+                            str(_a) for _a in _e.get("aliases", []) if isinstance(_a, str)
+                        )
                 for _src in char_evidence:
                     _s = str(_src)
                     if _s not in _represented:
-                        canonical["characters"].setdefault(_s, {"aliases": [], "manual": False})
+                        character_identity.upsert_character_master(analysis, _s, {"aliases": []})
                         _represented.add(_s)
                 for _src in term_evidence:
                     _s = str(_src)
@@ -1333,14 +1396,16 @@ class UnderstandingService:
                         canonical["terms"].setdefault(_s, {"aliases": [], "manual": False})
                         _represented.add(_s)
                 store.save_canonical(canonical)
+                store.save_analysis(analysis)
 
         # 防御：needs_canonicalize 为 False 时 canonical 已非 None；此处兜底。
         if canonical is None:
             canonical = {"version": 1, "characters": {}, "terms": {}, "conflicts": []}
 
         # 构建 raw→canonical 映射 + 簇 aliases（manual 条目优先，LLM 不覆盖）。
+        # R3：角色 map 來自 analysis.json，術語 map 來自 canonical.json。
         char_canon_map, char_aliases, term_canon_map, term_aliases = self._build_canonical_maps(
-            canonical
+            canonical, analysis
         )
         # raw 不在任何簇 → 自为 canonical。
         for src in set(sampling_chars) | set(char_evidence):
@@ -1393,7 +1458,9 @@ class UnderstandingService:
             existing_terms=analysis.get("terms"),
         )
 
-        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_canons
+        # R3：角色 bible 反映「活集」= 抽樣 + 章節證據（all_char_sources）；
+        # analysis.json 中已不在活集的角色會被移除（test_removed_evidence_character_is_removed_from_bible）。
+        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_sources
         terms_changed = (
             bool(terms_digest) != bool(stored_term_digests)
             or set(terms_digest) != set(stored_term_digests)
@@ -1402,6 +1469,9 @@ class UnderstandingService:
 
         if not chars_changed and not terms_changed:
             # 证据不变 + aliases 不变 → 不重 merge、不 save（逐位元不变、零 LLM）。
+            if migrated:
+                # R7 遷移已改 analysis（記錄/標記）→ 必須落盤，否則每次重跑重遷移。
+                store.save_analysis(analysis)
             store.log_event("bible_merge_skipped", reason="digest_hit")
             return analysis, 0
 
@@ -1435,26 +1505,33 @@ class UnderstandingService:
             ]
             if first_chapters:
                 merged["first_chapter"] = min(first_chapters)
+            # R3：manual/retryable 旗標存 analysis.json 記錄——vote merge 產出的
+            # merged 條目不含旗標，從既有記錄繼承（否則 rebuild 抹掉旗標，
+            # retryable 重投/manual 保護語意丟失）。
+            _prev_rec = character_identity.load_character_index(analysis).get(canon)
+            if isinstance(_prev_rec, dict):
+                for _flag in ("manual", "retryable"):
+                    if _prev_rec.get(_flag) and not merged.get(_flag):
+                        merged[_flag] = True
             merged_chars[canon] = merged
             all_conflicts.extend(conflicts)
             store.log_event("bible_character_merged", source=canon, digest=digest)
 
-        # 角色 conflict 落点：canonical.json["conflicts"]（Q-G=A）。
+        # 角色 conflict 落点：analysis.json["character_conflicts"]（R3：角色 SSOT 在 analysis.json）。
+        # 遷移：首次訪問時，若 analysis 無 character_conflicts 而 canonical.json 有角色 conflict → 導入。
+        if "character_conflicts" not in analysis:
+            _canon = store.load_canonical()
+            _legacy = (_canon or {}).get("conflicts") or []
+            if _legacy:
+                analysis["character_conflicts"] = [c for c in _legacy if isinstance(c, dict)]
         # F1：只移除 needs_merge 角色的旧 conflict 再合并本轮——术语变更
         # 不得清空历史角色 conflict。
-        canonical = store.load_canonical() or {
-            "version": 1,
-            "characters": {},
-            "terms": {},
-            "conflicts": [],
-        }
         old_conflicts = [
             c
-            for c in (canonical.get("conflicts") or [])
+            for c in (analysis.get("character_conflicts") or [])
             if isinstance(c, dict) and c.get("canonical") not in needs_merge
         ]
-        canonical["conflicts"] = old_conflicts + all_conflicts
-        store.save_canonical(canonical)
+        analysis["character_conflicts"] = old_conflicts + all_conflicts
 
         existing = analysis.get("characters")
         existing = existing if isinstance(existing, list) else []
@@ -1464,16 +1541,22 @@ class UnderstandingService:
             if not isinstance(c, dict) or not c.get("source"):
                 continue
             src = c["source"]
-            if src not in all_char_canons:
+            if src not in all_char_sources:
                 continue
             seen.add(src)
-            new_chars.append(merged_chars.get(src, c))
-        for src in sorted(all_char_canons - seen):
-            new_chars.append(merged_chars.get(src, sampling_chars.get(src, {})))
+            rec = merged_chars.get(src, c)
+            # 過濾無 source 的空記錄（無證據且無抽樣的角色 merge 回傳 {}）。
+            if isinstance(rec, dict) and rec.get("source"):
+                new_chars.append(rec)
+        # R3：角色 bible 以 master 為單位（all_char_canons），非 raw source。
+        for canon in sorted(all_char_canons - seen):
+            rec = merged_chars.get(canon)
+            if isinstance(rec, dict) and rec.get("source"):
+                new_chars.append(rec)
 
         analysis["characters"] = new_chars
         analysis["characters_digest"] = {
-            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_canons
+            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_sources
         }
         # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
         analysis["sampling_characters"] = sampling_chars
@@ -1804,6 +1887,7 @@ class UnderstandingService:
         new_terms: list[dict] | None = None,
         *,
         drop_speech_marks: bool = False,
+        analysis: dict | None = None,
     ) -> None:
         """R5 glossary 同步：canonical 主条目 upsert aliases（∪ canonical aliases）。
 
@@ -1812,11 +1896,22 @@ class UnderstandingService:
         - 独立译法行（柊木さん→柊木小姐）保留。
         - ``drop_speech_marks=True``（R6）：口癖/敬語主條目（俺/君/ちゃん 等）
           不同步為獨立行（既有行保留）。
+        - ``analysis``（R3）：角色 aliases 來源；提供時角色同步讀
+          ``analysis.json["characters"]``（SSOT），未提供退化讀
+          ``canonical.json["characters"]``（舊書相容）。
         """
         try:
             glossary = GlossaryStore(store.glossary_path)
             try:
-                for canon, aliases in ((canonical or {}).get("characters") or {}).items():
+                if analysis is not None:
+                    # R3：角色 aliases 從 analysis.json 讀（master → 記錄 aliases）。
+                    char_alias_source = {
+                        master: {"aliases": [a for a in (rec.get("aliases") or []) if isinstance(a, str)]}
+                        for master, rec in character_identity.load_character_index(analysis).items()
+                    }
+                else:
+                    char_alias_source = (canonical or {}).get("characters") or {}
+                for canon, aliases in char_alias_source.items():
                     if not isinstance(aliases, dict) or not aliases.get("aliases"):
                         continue
                     if drop_speech_marks and is_speech_mark(str(canon)):

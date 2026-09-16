@@ -489,13 +489,124 @@ class TestReconcileBible(unittest.TestCase):
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
         fx.und._reconcile_bible(fx.store, {}, "")
         self.assertEqual(vote_calls, ["A"])
-        # 手动 edit：A 加别名 → aliases 进 digest → 受影响角色重 merge
-        canon = fx.store.load_canonical()
-        canon["characters"]["A"]["aliases"] = ["X"]
-        fx.store.save_canonical(canon)
+        # 手动 edit：A 加别名 → aliases 进 digest → 受影响角色重 merge（R3：角色 SSOT 在 analysis.json）
+        analysis = fx.store.load_analysis() or {}
+        for c in (analysis.get("characters") or []):
+            if c.get("source") == "A":
+                c["aliases"] = ["X"]
+        fx.store.save_analysis(analysis)
         vote_calls.clear()
         fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(vote_calls, ["A"])
+
+    def test_canonicalize_failure_marks_retryable_in_analysis(self):
+        """R3/R11：canonicalize 失敗 → 角色 retryable 標在 analysis.json 記錄（非 canonical.json）。"""
+        fx = _OrchFixture()
+        self._install(fx.orch, canonicalize=lambda *a, **k: None)  # 失敗回 None
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        fx.und._reconcile_bible(fx.store, {}, "")
+        analysis = fx.store.load_analysis() or {}
+        rec = next(c for c in analysis.get("characters") or [] if c.get("source") == "A")
+        self.assertTrue(rec.get("retryable"))
+        canon = fx.store.load_canonical()
+        # canonical.json 不再承載角色 retryable（R3）
+        self.assertNotIn("A", (canon or {}).get("characters") or {})
+        # 重跑：retryable 角色重入 canonicalize（gating 仍觸發）
+        calls: list[list[str]] = []
+
+        def spy_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
+            calls.append(list(char_sources))
+            return self._identity_canonicalize(
+                sampling_chars, sampling_terms, char_sources, term_sources, glossary_aliases,
+                existing, book_brief,
+            )
+
+        self._install(fx.orch, canonicalize=spy_canonicalize)
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        self.assertEqual(sorted(calls[0]), ["A"])  # retryable source 重投
+
+    def test_accepted_proposal_unions_aliases_and_clears_retryable(self):
+        """R11：接受提案 → aliases 並集擴展（不丟舊別名）+ retryable 清除。"""
+        fx = _OrchFixture()
+        # 先造失敗 retryable 記錄 + 手動別名
+        self._install(fx.orch, canonicalize=lambda *a, **k: None)
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        fx.und._reconcile_bible(fx.store, {}, "")
+        analysis = fx.store.load_analysis() or {}
+        for c in analysis.get("characters") or []:
+            if c.get("source") == "A":
+                c["aliases"] = ["舊別名"]
+        fx.store.save_analysis(analysis)
+
+        def proposal_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
+            return {
+                "characters": {s: {"aliases": ["新別名"]} for s in char_sources},
+                "terms": {s: {"aliases": []} for s in term_sources},
+            }
+
+        self._install(fx.orch, canonicalize=proposal_canonicalize)
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        analysis = fx.store.load_analysis() or {}
+        rec = next(c for c in analysis.get("characters") or [] if c.get("source") == "A")
+        self.assertEqual(set(rec["aliases"]), {"舊別名", "新別名"})  # ∪ 不丟舊別名
+        self.assertFalse(rec.get("retryable"))  # accepted → 清 retryable
+
+    def test_legacy_canonical_characters_migrated_once(self):
+        """R7：舊 canonical.json["characters"] 一次性遷移進 analysis.json（標記防重複）。"""
+        fx = _OrchFixture()
+        fx.store.save_canonical(
+            {
+                "version": 1,
+                "characters": {
+                    "大海渡幸代": {
+                        "aliases": ["大海渡女史", "大海渡幸代"],
+                        "manual": True,
+                    }
+                },
+                "terms": {},
+                "conflicts": [],
+            }
+        )
+        fx.store.save_character_evidence(0, [{"source": "B", "target": "B"}])
+        fx.und._reconcile_bible(fx.store, {}, "")
+        analysis = fx.store.load_analysis() or {}
+        rec = next(c for c in analysis.get("characters") or [] if c.get("source") == "大海渡幸代")
+        self.assertIn("大海渡女史", rec.get("aliases") or [])
+        self.assertNotIn("大海渡幸代", rec.get("aliases") or [])  # self-alias 去除
+        self.assertTrue(rec.get("manual"))
+        self.assertTrue(analysis.get("canonical_characters_migrated"))
+        # 再次重跑：標記生效，不重複導入——遷移後 canonical.json 新增的別名
+        # 不會被再次拉進 analysis.json（canonical 僅遷移輸入，非權威）。
+        canon = fx.store.load_canonical() or {}
+        canon.setdefault("characters", {}).setdefault("大海渡幸代", {})["aliases"] = [
+            "大海渡女史",
+            "後加別名",
+        ]
+        fx.store.save_canonical(canon)
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        analysis2 = fx.store.load_analysis() or {}
+        rec2 = next(
+            c for c in analysis2.get("characters") or [] if c.get("source") == "大海渡幸代"
+        )
+        self.assertNotIn("後加別名", rec2.get("aliases") or [])  # 未被舊 canonical 復活
 
     def test_gold_fixture_converges_to_5_clusters(self):
         fx = _OrchFixture()
@@ -550,10 +661,8 @@ class TestReconcileBible(unittest.TestCase):
         self.assertEqual(set(chars), set(gold))  # 25 条 raw → 5 簇
         for canon, aliases in gold.items():
             self.assertEqual(set(chars[canon]["aliases"]), set(aliases))
-        canon = fx.store.load_canonical()
-        self.assertIsNotNone(canon)
-        self.assertEqual(set(canon["characters"]), set(gold))
-        self.assertTrue(canon["conflicts"])  # conflict 落 canonical.json["conflicts"]
+        # R3：角色 conflict 落 analysis.json["character_conflicts"]（非 canonical.json）
+        self.assertTrue(analysis.get("character_conflicts"))
 
 
 class TestReduceTerms(unittest.TestCase):
@@ -984,9 +1093,9 @@ class TestConflictsPreserved(unittest.TestCase):
         fx.orch.analyzer.canonicalize_sources = self._identity_canonicalize
         fx.orch.analyzer.vote_merge_character = fake_vote
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
-        fx.und._reconcile_bible(fx.store, {}, "")
-        canon = fx.store.load_canonical()
-        self.assertEqual(len(canon["conflicts"]), 1)
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
+        # R3：角色 conflict 落 analysis.json["character_conflicts"]（非 canonical.json）
+        self.assertEqual(len(analysis.get("character_conflicts") or []), 1)
         # 第二輪：新增術語（角色證據不變）→ 角色 digest 命中，不重 merge
         fx.store.save_term_evidence(0, [{"source": "T", "target": "甲"}])
         fx.store.save_term_evidence(1, [{"source": "T", "target": "甲"}])
@@ -995,9 +1104,10 @@ class TestConflictsPreserved(unittest.TestCase):
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
         fx.orch.analyzer.vote_merge_term = fake_vote_term
-        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
-        canon = fx.store.load_canonical()
-        self.assertTrue(any(c.get("canonical") == "A" for c in canon["conflicts"]))  # F1 保留
+        analysis, _ = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        self.assertTrue(
+            any(c.get("canonical") == "A" for c in (analysis.get("character_conflicts") or []))
+        )  # F1 保留
 
 
 class TestFinalSyncAfterSeed(unittest.TestCase):

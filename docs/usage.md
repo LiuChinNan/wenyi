@@ -318,6 +318,28 @@ uv run trans-novel canonical edit book.epub "羽根田" --canonical "羽根田�
   Options: `--canonical` (target name, required), `--alias` (repeatable),
   `--type character|term|auto` (default auto).
 
+## Character identity commands（角色身份 SSOT）
+
+角色身份（master / aliases / manual / pragmatics）以 `analysis.json` 為唯一權威來源
+（task 09-16-analysis-json-ssot）；`canonical.json` 降為遷移輸入與相容投影。
+
+```bash
+uv run trans-novel character list book.epub
+uv run trans-novel character edit book.epub "大海渡" --master "大海渡幸代" --alias "幸代"
+uv run trans-novel character merge book.epub
+uv run trans-novel character rebuild book.epub
+```
+
+- `character list` — 列出 `analysis.json` 角色 master / aliases / manual / pragmatics 可用性。
+- `character edit` — 把 source（master 或 alias）改挂到 master（`analysis.json` SSOT，manual:true）。
+  Options: `--master`（目標 master 名，必填），`--alias`（可重複）。
+- `character merge` — 重跑角色/術語終局歸併（reduce），刷新 `analysis.json` 角色聖經。
+  僅跑 reduce（`extract`/`dialog` 關），不重跑逐章提取與對話預填。可加 `--chapters 2,3` 限定章號。
+- `character rebuild` — 同 `merge`，並寫 legacy `canonical.json.characters` 派生投影（遷移期相容，非權威）。
+
+`character` 整組免 LLM API key 檢查（`list`/`edit` 純檔案操作；`merge`/`rebuild`
+跑 LLM reduce 時才需 key）。
+
 ## Glossary manual review loop（人治術語閉環）
 
 Pipe_p1 後逐 term 人審的 5 步閉環。域鐵律：glossary=term 級、nlp=occurrence 級。
@@ -366,10 +388,10 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
     | `--gender 男\|女\|未知` | 性別 |
     | `--female` / `--male` / `--unknown` | 性別快捷（與 `--gender` 互斥，`--gender` 優先） |
     | `--extra <text>` | 補充註解（寫入 `<X-NER extra>`，自由文本） |
-    | `--alias-to <canonical>` | 指向的 canonical 名（觸發 alias 雙寫：glossary.db 受信源 + canonical.json side-effect） |
-     | `--canonical` | 把本 term 自為 canonical master（寫入 canonical.json，manual=true；與 `--alias-to` 互斥）。
-        若 term 已是別的 master 的 alias，`--canonical` 會將其**提升為 master**（旋轉）：
-        舊 master 降為 alias，其其餘 aliases 搬過來。 |
+     | `--alias-to <canonical>` | 指向的 master 名（觸發 alias 雙寫：glossary.db 受信源 + 角色寫 `analysis.json`／術語寫 `canonical.json`） |
+      | `--canonical` | 把本 term 自為 master（角色寫 `analysis.json`／術語寫 `canonical.json`，manual=true；與 `--alias-to` 互斥）。
+         若 term 已是別的 master 的 alias，`--canonical` 會將其**提升為 master**（旋轉）：
+         舊 master 降為 alias，其其餘 aliases 搬過來。 |
     | `--target <譯法>` | 提供則覆蓋 DB 原 target |
     | `--reading <讀音>` | 提供則覆蓋 DB 原 reading |
     | `--aliases <a,b\|>` | 別名（逗號/、\| 分隔，提供則覆蓋 DB 原 aliases） |
@@ -386,17 +408,19 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
   - **流程**：grep 選號 → `validate_term_claim(writer="manual")` → `upsert_term(manual=True)`
     （顯式覆寫，不走 extractor 衝突保護）+ `set_keep(1)` + alias 雙寫 → 僅選集寫 manual dict
     + `ner_candidates.csv` → apply-nlp 全量重寫 `source_annotated`（冪等）。
-    > **Gotcha**：`--alias-to` **空值**（`--alias-to ''`）是 **no-op**——空串在 `fix_all` 被 `if alias_to:`
-    > 跳過，不寫 glossary.db 也不寫 canonical.json（輸出 `canonical=False`）。`--alias-to` 語意是
-    > 「本 term 是某 canonical 的別名」，不是「本 term 升為 master」。
-    > **非空** `--alias-to <master>` 觸發**雙寫**：同時寫 glossary.db `aliases` 列（`merge_absorb` 受信源）
-    > + canonical.json（`build_canonical_update` 驗證先於 DB 寫入，避免半寫）。
-     > 要讓某 term 成為 master/canonical：用 `nlp-fix fix <book> <term> --canonical`（或
-     > `canonical edit <book> <term> --canonical <term> --type character`）註冊進 canonical.json 簇（manual:true）；
-     > 之後其他 term 用 `--alias-to <master>` 才會 `canonical=True`。
+     > **Gotcha**：`--alias-to` **空值**（`--alias-to ''`）是 **no-op**——空串在 `fix_all` 被 `if alias_to:`
+     > 跳過，不寫 glossary.db 也不寫 canonical.json／analysis.json（輸出 `canonical=False`）。`--alias-to` 語意是
+     > 「本 term 是某 master 的別名」，不是「本 term 升為 master」。
+     > **非空** `--alias-to <master>` 觸發**雙寫**：同時寫 glossary.db `aliases` 列（`merge_absorb` 受信源）
+     > + 角色寫 `analysis.json`（`character_identity` 嚴格閘：master 須已註冊）／術語寫 `canonical.json`
+     > （`build_canonical_update` 驗證先於 DB 寫入，避免半寫）。
+      > 要讓某 term 成為 master：用 `nlp-fix fix <book> <term> --canonical`（或
+      > `character edit <book> <term> --master <term>`）註冊（角色進 `analysis.json`、術語進 `canonical.json`，manual:true）；
+      > 之後其他 term 用 `--alias-to <master>` 才會 `canonical=True`。
      > `--canonical` 與 `--alias-to` 互斥（同時提供 → Exit 2）。
-     > 重置別名的 master：`canonical edit <book> <alias> --canonical <新master>`；
-     > 脫離變獨立 master：`canonical edit <book> <alias> --canonical <alias>`。
+      > 重置別名的 master：角色用 `character edit <book> <alias> --master <新master>`（寫 `analysis.json`）；
+      > 術語用 `canonical edit <book> <alias> --canonical <新master>`（寫 `canonical.json`）；
+      > 脫離變獨立 master：`character edit <book> <alias> --master <alias>`／`canonical edit <book> <alias> --canonical <alias>`。
      > **plain-fix 守門**：`nlp-fix fix <book> <term>`（無 `--canonical` 也無 `--alias-to`）
      > 若 term 已是某 master 的 alias → 報錯 Exit 2，提示加 `--canonical`（旋轉提升）。
      > **旋轉（promotion）**：`--canonical` 且 term 已是別 master 的 alias → 旋轉：

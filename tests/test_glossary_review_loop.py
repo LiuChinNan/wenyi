@@ -52,16 +52,22 @@ class TestExportCandidates:
         }
         with open(tmp_path / "term.json", "w", encoding="utf-8") as f:
             json.dump(term_data, f, ensure_ascii=False)
-        # 造 canonical.json
+        # 造 canonical.json（術語候選來源；角色候選已遷移進 analysis.json）
         canon_data = {
             "version": 1,
-            "characters": {
-                "大海渡幸代": {"aliases": ["大海渡"], "manual": False},
-            },
+            "characters": {},
             "terms": {},
         }
         with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
             json.dump(canon_data, f, ensure_ascii=False)
+        # 造 analysis.json（角色身份 SSOT：master + aliases）
+        analysis_data = {
+            "characters": [
+                {"source": "大海渡幸代", "aliases": ["大海渡"], "manual": False},
+            ],
+        }
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
+            json.dump(analysis_data, f, ensure_ascii=False)
 
         db_path = str(tmp_path / "glossary.db")
         csv_path = export_candidates(run_dir, db_path)
@@ -387,14 +393,17 @@ class TestFixAll:
         """alias_to 三閘：控字元 / self-alias / canonical 必須已存在。"""
         db_path = str(tmp_path / "glossary.db")
         run_dir = str(tmp_path)
-        # 先建 canonical.json 含 大海渡幸代
-        canon = {
-            "version": 1,
-            "characters": {"大海渡幸代": {"aliases": ["大海渡"], "manual": False}},
-            "terms": {},
-        }
-        with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
-            json.dump(canon, f, ensure_ascii=False)
+        # R3：角色 master 在 analysis.json（非 canonical.json）
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "characters": [
+                        {"source": "大海渡幸代", "aliases": ["大海渡"], "manual": False},
+                    ]
+                },
+                f,
+                ensure_ascii=False,
+            )
 
         store = GlossaryStore(db_path)
         # 先 upsert canonical 條目
@@ -407,11 +416,11 @@ class TestFixAll:
             run_dir=run_dir,
         )
         assert result.canonical_updated is True
-        # 驗證 canonical.json 已更新
-        with open(tmp_path / "canonical.json", encoding="utf-8") as f:
-            canon2 = json.load(f)
-        aliases = canon2["characters"]["大海渡幸代"]["aliases"]
-        assert "大海渡女史" in aliases
+        # 驗證 analysis.json 已更新
+        with open(tmp_path / "analysis.json", encoding="utf-8") as f:
+            analysis2 = json.load(f)
+        rec = next(c for c in analysis2["characters"] if c.get("source") == "大海渡幸代")
+        assert "大海渡女史" in (rec.get("aliases") or [])
         store.close()
 
     def test_fix_all_writes_manual_dict_and_renders(self, tmp_path: Path):
@@ -567,9 +576,10 @@ class TestFixAll:
         """prd「both keep=1 not retired」：alias 入簇後 canonical 條目同 keep=1。"""
         db_path = str(tmp_path / "glossary.db")
         run_dir = str(tmp_path)
-        with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
+        # R3：角色 master 在 analysis.json（非 canonical.json）
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
             json.dump(
-                {"version": 1, "characters": {"大海渡幸代": {"aliases": [], "manual": False}}},
+                {"characters": [{"source": "大海渡幸代", "aliases": [], "manual": False}]},
                 f,
                 ensure_ascii=False,
             )
@@ -642,11 +652,13 @@ class TestFixAll:
         """alias 雙寫：canonical.json 簇（reference-only）+ glossary.db aliases 列（受信源）。"""
         db_path = str(tmp_path / "glossary.db")
         run_dir = str(tmp_path)
-        with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
+        # R3：角色 master 在 analysis.json（非 canonical.json）
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
             json.dump(
                 {
-                    "version": 1,
-                    "characters": {"大海渡幸代": {"aliases": ["大海渡"], "manual": False}},
+                    "characters": [
+                        {"source": "大海渡幸代", "aliases": ["大海渡"], "manual": False},
+                    ]
                 },
                 f,
                 ensure_ascii=False,
@@ -664,10 +676,11 @@ class TestFixAll:
         # 受信源：glossary.db 大海渡幸代.aliases 含 大海渡女史
         canon_term = store.get_term("大海渡幸代")
         assert "大海渡女史" in canon_term.aliases
-        # reference-only：canonical.json 簇含 大海渡女史
-        with open(tmp_path / "canonical.json", encoding="utf-8") as f:
-            canon = json.load(f)
-        assert "大海渡女史" in canon["characters"]["大海渡幸代"]["aliases"]
+        # R3：alias 寫入 analysis.json（非 canonical.json）
+        with open(tmp_path / "analysis.json", encoding="utf-8") as f:
+            analysis = json.load(f)
+        rec = next(c for c in analysis["characters"] if c.get("source") == "大海渡幸代")
+        assert "大海渡女史" in (rec.get("aliases") or [])
         store.close()
 
     def test_fix_all_label_derived_from_type(self, tmp_path: Path):
@@ -874,15 +887,25 @@ class TestFixAll:
         # 第一次：建立 entry（type=PERSON，無 subtype/gender/extra/alias_to）
         fix_all(store, term="大海渡", type="PERSON", selected=selected, run_dir=run_dir)
 
-        # 註冊 Canonical master 進 canonical.json（新 strict gate 要求 master 已註冊）
-        canon = {
-            "version": 1,
-            "characters": {"Canonical": {"aliases": [], "manual": True}},
-            "terms": {},
-            "conflicts": [],
-        }
+        # R3：註冊 Canonical master 進 analysis.json（character strict gate 要求 master 已註冊）
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
+            json.dump(
+                {"characters": [{"source": "Canonical", "aliases": [], "manual": True}]},
+                f,
+                ensure_ascii=False,
+            )
+        # 術語路徑（type=LOCATION）strict gate 查 canonical.json，master 也需註冊
         with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
-            json.dump(canon, f, ensure_ascii=False)
+            json.dump(
+                {
+                    "version": 1,
+                    "characters": {},
+                    "terms": {"Canonical": {"aliases": [], "manual": True}},
+                    "conflicts": [],
+                },
+                f,
+                ensure_ascii=False,
+            )
 
         # 第二次：帶新 metadata 重跑
         fix_all(
@@ -1155,6 +1178,17 @@ class TestIntegration:
         }
         with open(tmp_path / "canonical.json", "w", encoding="utf-8") as f:
             json.dump(canon_data, f, ensure_ascii=False)
+        # R3：角色 master 在 analysis.json（strict gate 要求 master 已註冊）
+        with open(tmp_path / "analysis.json", "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "characters": [
+                        {"source": "大海渡幸代", "aliases": ["大海渡"], "manual": False},
+                    ]
+                },
+                f,
+                ensure_ascii=False,
+            )
         # manifest + chapters（供 grep_term 掃段）
         manifest = {"chapters": [{"index": 0}]}
         with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
