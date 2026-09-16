@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Quality check: lint, type-check, test gates for ruby implementation."}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "Glossary SSOT contracts: reading field, upsert COALESCE safety, Refiner path. NOTE: file is ~161KB, exceeds 32KB injection limit and will be truncated on injection; sub-agent must Read the full relevant chapters (reading/export/upsert) directly."}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "Verify ruby_sense_divergence string type (not bool) and note/description field non-truncation."}
+{"file": ".trellis/tasks/09-13-ruby-prepare-understand/research/ruby-revalidation.md", "reason": "Revalidation evidence: DOM collision, partial/multi-rt, first-find, bool clearing, seed caller scope, Refiner/CLI confirm/write authority."}
+{"file": ".trellis/tasks/09-13-ruby-prepare-understand/research/brainstorm-review.md", "reason": "Adversarial review findings: verify implementation addresses S1-S5 and P1-P4."}

@@ -12,6 +12,7 @@ from typing import Any, Callable
 from trans_novel.errors import error_record
 
 from ..config import Config
+from ..glossary.store import GlossaryTerm
 from ..llm.base import LLMClient
 from ..llm.json_parser import parse_json_result
 from ..review.evidence import BookEvidenceIndex
@@ -658,6 +659,75 @@ class ReviewAgentLoop:
         return ReviewLoopOutcome(result["issues"], result["dismissed"])
 
 
+# 敬稱/語氣/韻律污染判定（09-16-honorific-prosody-glossary-prompt-sync）：
+# glossary target 應只承載 canonical/lexical 譯法；括號註釋、角色說明、敬稱/語氣
+# 進入 target 即屬污染，review 不得據此生成 terminology hard consistency。
+_POLLUTION_ANNOTATION_PATTERNS = (
+    re.compile(r"[（(].*[）)]"),  # 括號註釋
+    re.compile(r"(敘事者|第一人稱|角色|說明|注釋|註釋)"),  # 角色/說明詞
+)
+# 敬稱/韻律 calling surface 標記（09-16）。刻意**不含**裸 `ー`、一般平假名與
+# 合體假名 ゃゅょ——片假名長音（コーヒー/エレベーター）、含假名詞幹
+# （おっぱい/こっそり）與詞內正常音韻（きゃ/しゅ/ちゃん 的 ゃゅょ 是 palatalization，
+# 見 HONORIFIC_PROSODY_POLICY「小假名須分 lexical 與 expressive」）都是合法
+# lexical source，誤判會把大量乾淨術語的 consistency 降權（design「過嚴會擋掉
+# 合法詞彙」警示）。只收：敬稱後綴、小假名母音拖音（ぁぃぅぇぉ）、假名後
+# 長音（くーん/ちゃーん）、句末促音 っ/ッ、波浪號。
+_PROSODY_HONORIFIC_RE = re.compile(r"(さん|くん|ちゃん|君|先生|女史|准教授)")
+_PROSODY_SOUND_RE = re.compile(r"([ぁ-ん]ー|[ぁぃぅぇぉ]|[っッ]$|〜|～)")
+
+
+def classify_glossary_target_for_review(term: GlossaryTerm) -> tuple[str, str, str]:
+    """判定 glossary target 是否可作 terminology hard consistency。
+
+    返回 ``(status, reason, action)``：
+    - status: ``"clean"`` 或 ``"polluted"``
+    - reason: 人類可讀的判定理由
+    - action: ``"keep"``（clean）或 ``"downgrade"``（polluted，Q3-B hard skip）
+
+    污染判定規則（design.md 污染 predicate）：
+    1. target 含全角/半角括號且括號內容像註釋（如 ``大胸（乳首）``）。
+    2. PERSON target 含角色身份說明詞（敘事者、第一人稱、角色等）——僅限 PERSON：
+       「說明書」「註釋」等是合法普通名詞 target，不得誤傷。
+    3. source 或 aliases 含敬稱/韻律 calling surface 標記（さん/くん/ちゃん/先生/
+       女史/准教授/小假名母音拖音/假名後長音/句末 っ/ッ/波浪號），target 不應作
+       全書 identity 硬推。裸 `ー`、一般假名與 ゃゅょ（詞內 palatalization）不觸發
+       （防誤傷片假名外來語/含假名詞幹）。
+    """
+    target = term.target or ""
+    # 規則 1：括號註釋
+    m = _POLLUTION_ANNOTATION_PATTERNS[0].search(target)
+    if m:
+        return (
+            "polluted",
+            f"target 含括號註釋「{m.group()}」，疑似 glossary 資料問題",
+            "downgrade",
+        )
+    # 規則 2：角色/說明詞（僅 PERSON——「說明書」「註釋」是合法詞彙 target）
+    m2 = (
+        _POLLUTION_ANNOTATION_PATTERNS[1].search(target)
+        if "PERSON" in (term.type or "").upper()
+        else None
+    )
+    if m2:
+        return (
+            "polluted",
+            f"target 含角色/說明詞「{m2.group()}」，非 lexical 譯法",
+            "downgrade",
+        )
+    # 規則 3：source/aliases 含敬稱/韻律 calling surface 標記
+    surfaces = [term.source] + list(term.aliases or [])
+    if any(
+        _PROSODY_HONORIFIC_RE.search(s) or _PROSODY_SOUND_RE.search(s) for s in surfaces
+    ):
+        return (
+            "polluted",
+            "source/aliases 含敬稱或韻律 surface，target 不應作全書 identity 硬推",
+            "downgrade",
+        )
+    return ("clean", "target 為純 lexical/canonical 譯法", "keep")
+
+
 def normalize_review_issues(
     issues: list[dict[str, Any]],
     evidence: BookEvidenceIndex,
@@ -693,16 +763,45 @@ def normalize_review_issues(
                     }
                 else:
                     canonical = term.source if term is not None else subject
-                    canonical_key = (
-                        f"glossary:{canonical}" if term is not None else _normalized(canonical)
-                    )
-                    item["consistency"] = {
-                        "kind": kind,
-                        "subject_source": subject,
-                        "canonical_source": canonical,
-                        "key": f"{kind}:{canonical_key}",
-                        "proposed_value": proposed,
-                    }
+                    # glossary target 污染 guard（09-16）：term 可解析且 kind=term 時，
+                    # 若 target 判定污染（括號註釋/角色說明/敬稱韻律 surface），
+                    # 清空 consistency（Q3-B hard skip），寫 debug 欄位供追溯。
+                    if kind == "term" and term is not None:
+                        status, reason, action = classify_glossary_target_for_review(term)
+                        if status == "polluted":
+                            # Q3-B hard skip：清空 consistency（不進 conflict group /
+                            # arbitration），寫 debug 欄位供追溯；issue 本身仍保留
+                            # （沿用下方共同去重/append 尾部）。跳過下方 consistency
+                            # 鍵重建，避免覆寫 guard 結果。
+                            item["consistency"] = {}
+                            item["glossary_target_guard"] = {
+                                "status": status,
+                                "reason": reason,
+                                "action": action,
+                                "source": term.source,
+                                "target": term.target,
+                            }
+                        else:
+                            item["consistency"] = {
+                                "kind": kind,
+                                "subject_source": subject,
+                                "canonical_source": canonical,
+                                "key": f"{kind}:glossary:{canonical}",
+                                "proposed_value": proposed,
+                            }
+                    else:
+                        canonical_key = (
+                            f"glossary:{canonical}"
+                            if term is not None
+                            else _normalized(canonical)
+                        )
+                        item["consistency"] = {
+                            "kind": kind,
+                            "subject_source": subject,
+                            "canonical_source": canonical,
+                            "key": f"{kind}:{canonical_key}",
+                            "proposed_value": proposed,
+                        }
             else:
                 item["consistency"] = {}
         issue_key = _review_issue_key(item)

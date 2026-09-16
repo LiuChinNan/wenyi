@@ -893,7 +893,12 @@ class TestDialogPrefillPipelineHook:
             assert ch.segments[1].meta["status"] == "auto"
 
     def test_build_prefill_idempotent_rerun(self) -> None:
-        """冪等：重跑 build() 不重複燒 LLM（任一段已有 auto/confirmed 即跳過該章）。"""
+        """指紋驅動 re-entry：重跑 build() 時，指紋未變但段為 auto（非 confirmed/mixed）→ 重跑。
+
+        新語意：只有「指紋未變 + 全段 confirmed/mixed」才跳過；
+        auto 段在指紋未變時仍會重跑（attribute_chapter 內部跳過 confirmed/mixed 段，
+        重算 auto 段）。
+        """
         import json as _json
 
         from tests.fake_llm import routing_handler
@@ -965,15 +970,16 @@ class TestDialogPrefillPipelineHook:
             first_dialog_calls = calls["dialog"]
             assert first_dialog_calls == 1  # 首次預填 1 次
 
+            # 指紋未變但段為 auto（非 confirmed/mixed）→ 重跑（attribute_chapter 重算 auto 段）
             svc.build(store)
-            assert calls["dialog"] == first_dialog_calls  # 重跑 0 次（冪等）
+            assert calls["dialog"] == 2  # 重跑 1 次（auto 段重算）
 
             ch = store.load_chapter(0)
             assert ch.segments[0].meta["status"] == "auto"
 
     def test_build_prefill_partial_auto_skips_chapter(self) -> None:
-        """任一段 auto/confirmed 即整章跳過：seg0=auto、seg1=unresolved 時
-        重跑 0 LLM，unresolved 段保留（交 speech fix 人工複核）。"""
+        """指紋驅動 re-entry：seg0=auto、seg1=unresolved 時，指紋未變但非全段
+        confirmed/mixed → 重跑（attribute_chapter 重算 auto/unresolved 段，unresolved 段保留）。"""
         import json as _json
 
         from tests.fake_llm import routing_handler
@@ -1043,9 +1049,9 @@ class TestDialogPrefillPipelineHook:
             assert ch.segments[0].meta["status"] == "auto"
             assert ch.segments[1].meta["status"] == "unresolved"
 
-            # 重跑：任一段已 auto → 整章跳過（0 LLM），unresolved 段原樣保留
+            # 指紋未變但非全段 confirmed/mixed → 重跑（auto 段重算，unresolved 段保留）
             svc.build(store)
-            assert calls["dialog"] == 1
+            assert calls["dialog"] == 2
             ch = store.load_chapter(0)
             assert ch.segments[1].meta["status"] == "unresolved"
 
@@ -1058,17 +1064,196 @@ class TestPromptTemplates:
 
         system = prompts_mod.render("dialog_attribution_system", src="ja", tgt="zh_TW")
         assert "說話人" in system or "speaker" in system
+        roster = json.dumps(
+            [
+                {
+                    "source": "与野",
+                    "aliases": ["与野さん"],
+                    "pragmatics": {"tenor": "平輩、近距離", "target_voice": "自然口語"},
+                }
+            ],
+            ensure_ascii=False,
+        )
+        xner_block = json.dumps(
+            [
+                {
+                    "index": 0,
+                    "entities": [
+                        {
+                            "surface": "与野さん",
+                            "attrs": {"type": "PERSON/honorific_form", "alias-to": "与野"},
+                        }
+                    ],
+                }
+            ],
+            ensure_ascii=False,
+        )
         user = prompts_mod.render(
             "dialog_attribution_user",
             src="ja",
             tgt="zh_TW",
-            characters="与野, 波多江",
+            roster=roster,
+            chapter_digest="本章梗概",
+            book_synopsis="全書綜述",
             batch_text="0: 「テスト文 0」\n1: 「テスト文 1」",
+            xner_block=xner_block,
             judge_ranges="0, 1",
         )
         assert "テスト文 0" in user
         assert "与野" in user
         assert "0, 1" in user
+        assert "本章梗概" in user
+        assert "全書綜述" in user
+        assert "与野さん" in user
+
+
+class TestVoiceprintDeterministic:
+    """voiceprint 確定性邏輯（roster builder / X-NER attrs 解析 / preflight split）。"""
+
+    def test_roster_block_full_minus_visual(self) -> None:
+        from trans_novel.agents.dialog_attribution import _roster_block
+
+        characters = [
+            {
+                "source": "与野",
+                "target": "与野",
+                "reading": "よしの",
+                "aliases": ["与野さん"],
+                "gender": "男",
+                "human": "是",
+                "age": "28",
+                "note": "鑑別點",
+                "pragmatics": {
+                    "tenor": "平輩、近距離",
+                    "deixis": "我/你",
+                    "stance": "直率",
+                    "act": "低緩和",
+                    "modality": "確定性中",
+                    "register": "口語",
+                    "target_voice": "自然口語",
+                },
+                "sexual_excitation_cues": "…",
+                "sexual_inhibition_cues": "…",
+                "sexual_desire_and_arousal": {},
+                "first_chapter": 0,
+                "illustrate_reference": "第3章插圖",
+            }
+        ]
+        block = _roster_block(characters)
+        parsed = json.loads(block)
+        assert "illustrate_reference" not in parsed[0]
+        assert parsed[0]["source"] == "与野"
+        assert parsed[0]["aliases"] == ["与野さん"]
+        assert parsed[0]["pragmatics"]["tenor"] == "平輩、近距離"
+        assert parsed[0]["pragmatics"]["target_voice"] == "自然口語"
+
+    def test_roster_block_unknown_pragmatics_filtered(self) -> None:
+        from trans_novel.agents.dialog_attribution import _roster_block
+
+        characters = [
+            {
+                "source": "波多江",
+                "pragmatics": {"tenor": "不明（本章截斷）", "target_voice": "未知"},
+            }
+        ]
+        parsed = json.loads(_roster_block(characters))
+        assert parsed[0]["pragmatics"]["tenor"] == ""
+        assert parsed[0]["pragmatics"]["target_voice"] == ""
+
+    def test_roster_block_empty(self) -> None:
+        from trans_novel.agents.dialog_attribution import _roster_block
+
+        assert _roster_block(None) == "（無角色表）"
+        assert _roster_block([]) == "（無角色表）"
+
+    def test_parse_xner_attrs_alias_to_present(self) -> None:
+        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
+
+        attrs = _parse_xner_attrs('type="PERSON/honorific_form" gender="女" alias-to="柊木静音"')
+        assert attrs["type"] == "PERSON/honorific_form"
+        assert attrs["gender"] == "女"
+        assert attrs["alias-to"] == "柊木静音"
+
+    def test_parse_xner_attrs_missing_stays_missing(self) -> None:
+        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
+
+        attrs = _parse_xner_attrs('type="PERSON"')
+        assert "alias-to" not in attrs
+        assert "gender" not in attrs
+        assert attrs["type"] == "PERSON"
+
+    def test_parse_xner_attrs_single_quotes(self) -> None:
+        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
+
+        attrs = _parse_xner_attrs("type='PERSON' extra='a\"b'")
+        assert attrs["type"] == "PERSON"
+        assert attrs["extra"] == 'a"b'
+
+    def test_xner_block_parses_eff(self) -> None:
+        from trans_novel.agents.dialog_attribution import _xner_block
+
+        seg = Segment(
+            index=257,
+            source="…",
+            kind="text",
+            meta={},
+            source_annotated=(
+                '…<X-NER type="PERSON/honorific_form" gender="女" alias-to="柊木静音">静音さん</X-NER>…'
+            ),
+        )
+        block = _xner_block([seg], "ja")
+        parsed = json.loads(block)
+        assert parsed[0]["index"] == 257
+        assert parsed[0]["entities"][0]["surface"] == "静音さん"
+        assert parsed[0]["entities"][0]["attrs"]["alias-to"] == "柊木静音"
+        assert parsed[0]["entities"][0]["attrs"]["type"] == "PERSON/honorific_form"
+
+    def test_xner_block_non_ja_dormant(self) -> None:
+        from trans_novel.agents.dialog_attribution import _xner_block
+
+        seg = Segment(
+            index=0,
+            source="…",
+            kind="text",
+            meta={},
+            source_annotated="…<X-NER type='PERSON'>x</X-NER>…",
+        )
+        assert _xner_block([seg], "en") == "（無 X-NER 標註）"
+
+    def test_xner_block_no_tags(self) -> None:
+        from trans_novel.agents.dialog_attribution import _xner_block
+
+        seg = Segment(index=0, source="教室は静かだった。", kind="text", meta={})
+        assert _xner_block([seg], "ja") == "（無 X-NER 標註）"
+
+    def test_preflight_within_budget(self) -> None:
+        from trans_novel.agents.dialog_attribution import _preflight_split
+
+        segs = [Segment(index=i, source="「短」", kind="text", meta={}) for i in range(4)]
+        sub = _preflight_split(segs, 1800, "（無角色表）", "", "", "ja")
+        assert sub == [segs]
+
+    def test_preflight_split_over_budget(self) -> None:
+        from trans_novel.agents.dialog_attribution import _preflight_split
+
+        # 小 roster + 長段使本批 eff 超預算 → 拆小 batch（每候選段自身必留）
+        segs = [
+            Segment(index=i, source="「" + "x" * 600 + "」", kind="text", meta={})
+            for i in range(4)
+        ]
+        sub = _preflight_split(segs, 1800, "（無角色表）", "", "", "ja")
+        assert sub is not None
+        assert len(sub) > 1
+        flat = [s for b in sub for s in b]
+        assert [s.index for s in flat] == [s.index for s in segs]
+
+    def test_preflight_single_segment_over_budget_aborts(self) -> None:
+        from trans_novel.agents.dialog_attribution import _preflight_split
+
+        segs = [
+            Segment(index=0, source="「" + "x" * 2000 + "」", kind="text", meta={})
+        ]
+        assert _preflight_split(segs, 1800, "（無角色表）", "", "", "ja") is None
 
 
 if __name__ == "__main__":

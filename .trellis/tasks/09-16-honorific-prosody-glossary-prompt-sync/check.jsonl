@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/index.md","reason":"Backend quality checklist and required validation commands."}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"Verify glossary SSOT boundary and no regression of speech marker/pragmatics rules."}
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"Verify ReviewService shadow overlay, issue normalization, arbitration, and patch flow remain correct."}
+{"file":".trellis/spec/backend/prompts-conventions.md","reason":"Verify prompt rendering conventions and pragmatics contract after prompt text changes."}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Check cross-layer ownership and no duplicate SSOT introduced."}

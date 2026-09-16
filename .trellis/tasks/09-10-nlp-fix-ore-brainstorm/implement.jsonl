@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend entry + pre-dev checklist for fix/import/sidecar changes"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary + nlp-fix contracts (PK, pack schema, idx replay, candidate merge)"}
+{"file": ".trellis/tasks/09-10-nlp-fix-ore-brainstorm/research/ore-dual-speaker-evidence.md", "reason": "term-key uniqueness + speaker-meta unreliability evidence"}
+{"file": ".trellis/tasks/09-10-nlp-fix-ore-brainstorm/research/nlp-fix-no-db-evidence.md", "reason": "export/import DB touch points + X-NER render path evidence"}

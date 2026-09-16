@@ -248,7 +248,7 @@ def build_canonical_update(
     - alias-to 且 source 本身是 master key（H1）→ MOVE 不 DELETE：
       把 source 從原簇移除 key，其 aliases 搬到目標 master。
     - `type_="auto"` 且 `require_registered=False`（H2）→ 按 source 當前所在簇推斷 field。
-    - 衝突閘僅 `is_alias_to` 觸發；self-master 的提升不經此閘。
+    - alias-to 允許搬移：source 已是別 master 的 alias → 從舊 master 移除、掛到 target（不再報衝突）；self-master 走旋轉提升（不經衝突閘）。
 
     回傳更新後的 canon dict（同物件，已原地修改）。
     """
@@ -309,19 +309,6 @@ def build_canonical_update(
                     break
             if promote_from is not None:
                 break
-
-    # 衝突閘（僅 is_alias_to + error_on_conflict）
-    if error_on_conflict and is_alias_to:
-        cluster = canon.get(field_name) or {}
-        for name, entry in cluster.items():
-            if not isinstance(entry, dict):
-                continue
-            if name == canonical_name:
-                continue
-            if source in (entry.get("aliases") or []):
-                raise ValueError(
-                    f"衝突：source {source!r} 已註冊為 {name!r} 的 alias（{field_name} 簇）"
-                )
 
     # 從其他簇 + 同簇其他 master 移除該 source（一 alias 只屬一 master）
     other_field = "terms" if field_name == "characters" else "characters"

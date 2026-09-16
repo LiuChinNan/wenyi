@@ -1,0 +1,32 @@
+{
+  "id": "reduce-glossary-tokens",
+  "name": "reduce-glossary-tokens",
+  "title": "降 input tokens：精簡 glossary dump 欄位",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-09-06",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-06-glossary-dump-trim",
+    "09-06-known-context-distill",
+    "09-06-translator-rich-dedup",
+    "09-06-full-entropy-skip-merge",
+    "09-06-title-glossary-scope"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

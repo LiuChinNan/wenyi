@@ -19,14 +19,16 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from typing import Any
+from typing import Any, Callable
+
+from ..ingest.models import Segment
 
 # X-NER 標注解析（與 nlp/refine.py 同一形狀；此處多捕獲屬性區以取 alias-to）
 _XNER_RE = re.compile(r"<X-NER([^>]*)>([^<]*)</X-NER>")
 # 提取 alias-to 屬性值
 _ALIAS_TO_RE = re.compile(r'alias-to="([^"]*)"')
 
-__all__ = ["chapter_character_index", "normalize_text", "char_keys"]
+__all__ = ["chapter_character_index", "normalize_text", "char_keys", "select_chapter_characters"]
 
 
 def normalize_text(text: str) -> str:
@@ -170,3 +172,43 @@ def chapter_character_index(
     # 併集（映射回原 characters 列表位置）
     union = speaker_hits | xner_hits | grep_hits
     return [characters[dict_indices[i]] for i in sorted(union)]
+
+
+def select_chapter_characters(
+    log_event: Callable[..., None],
+    chapter_index: int,
+    characters: list[dict[str, Any]] | None,
+    text_segments: list[Segment],
+) -> tuple[list[dict[str, Any]], int]:
+    """章級角色候選 + fallback（SSOT，09-12-dialog-filter-reentry）。
+
+    四信號併集過濾書級 characters（章文本 = 本章全部 source 拼接 + annotated_or_empty 拼接）。
+    空索引 → 回退書級全量 + ``chapter_char_index_empty_fallback`` 事件；
+    count ≤ 3 → 直通書級全量 + ``chapter_char_index_small_passthrough`` 事件；
+    書級 characters 非空但回退仍空 → ``ValueError``（永不空契約 R1）。
+    回傳 ``(最終候選清單, fallback 前匹配數)``：dialog 用第二值記 ``dialog_char_filter``，
+    translation 忽略第二值、另行算 chapter_style。dialog 與 translation 共用此單一
+    fallback/event/invariant，不再各自持有一份（A-03）。
+    ``log_event`` 由調用方注入（如 ``store.log_event``）——agents 層不得反向依賴
+    pipeline 層（架構邊界測試 test_architecture_boundaries）。
+    """
+    ch_speakers = [s.meta.get("speaker") for s in text_segments]
+    ch_annotated = [s.annotated_or_empty() for s in text_segments]
+    ch_text = "\n".join(s.source for s in text_segments) + "\n" + "\n".join(ch_annotated)
+    matched = chapter_character_index(
+        characters or [],
+        speakers=ch_speakers,
+        annotated_texts=ch_annotated,
+        chapter_text=ch_text,
+    )
+    if not matched:
+        log_event("chapter_char_index_empty_fallback", chapter=chapter_index)
+        chosen = characters or []
+    elif len(matched) <= 3:
+        log_event("chapter_char_index_small_passthrough", chapter=chapter_index, count=len(matched))
+        chosen = characters or []
+    else:
+        chosen = matched
+    if characters and not chosen:
+        raise ValueError(f"第 {chapter_index} 章角色索引為空，但書級 characters 非空（回退失敗）")
+    return chosen, len(matched)

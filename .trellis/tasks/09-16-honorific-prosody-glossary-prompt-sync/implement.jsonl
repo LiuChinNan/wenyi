@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/index.md","reason":"Backend pre-development checklist and quality gates for review/glossary/prompt changes."}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"Glossary SSOT, target validation, speech marker/pragmatics boundary, and target pollution precedents."}
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"ReviewService contracts, shadow overlay, issue/patch artifacts, and review flow boundaries."}
+{"file":".trellis/spec/backend/prompts-conventions.md","reason":"Prompt render conventions, pragmatics 7-field contract, and prompt-change guardrails."}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"Task changes data flow across glossary, review, prompt, and fixer layers."}

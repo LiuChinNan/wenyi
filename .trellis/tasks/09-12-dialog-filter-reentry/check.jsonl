@@ -1,0 +1,1 @@
+{"file": ".trellis/tasks/09-12-dialog-filter-reentry/research/pipeline-dialog-filter.md", "reason": "設計結論與風險清單；審查實作是否偏離已確認決策。其餘大型 spec 已移除以免撐爆 subagent 上下文"}

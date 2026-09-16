@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from ..agents.analyzer import _STYLE_KEYS
+from ..agents.char_index import select_chapter_characters
 from ..errors import error_record
 from ..glossary.store import (
     GlossaryStore,
@@ -200,12 +201,9 @@ class UnderstandingService:
             store.log_event("extract_skipped")
         else:
             self._map_chapter_evidence(loaded, chapters, store, progress, options)
-        # 對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
-        if options and not options.run_dialog:
-            store.log_event("dialog_skipped")
-        else:
-            self._prefill_dialog(loaded, chapters, store)
-        # 終局歸併（reduce）：migrate + finalize_bible + glossary + synopsis。
+        # 終局歸併（reduce）先於 dialog：canonicalize 後 dialog 才讀到 canonicalized
+        # characters，確保 nlp-fix fix 改 canonical 當次即傳播到對話歸屬
+        # （09-12-dialog-filter-reentry，A-01）。
         if options and not options.run_reduce:
             store.log_event("reduce_skipped")
         else:
@@ -231,7 +229,7 @@ class UnderstandingService:
                 finally:
                     glossary.close()
                 # R5 最終同步（F2）：seed 後 canonical 主列齊全，單一 checkpoint
-                # 補 aliases ∪（保留被併入行，不覆寫既有 target，R6 過濾口癖/敬語）。
+                # 補 aliases ∪（保留被併入行，不覆寫既 target，R6 過濾口癖/敬語）。
                 self._sync_glossary_aliases(
                     store,
                     store.load_canonical(),
@@ -256,6 +254,11 @@ class UnderstandingService:
                 analysis["book_synopsis"] = synopsis
                 store.save_analysis(analysis)
                 store.log_event("book_synopsis_saved", synopsis=synopsis)
+        # 對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
+        if options and not options.run_dialog:
+            store.log_event("dialog_skipped")
+        else:
+            self._prefill_dialog(loaded, chapters, store)
         return (store.load_analysis() or {}).get("book_synopsis", "")
 
     def _map_chapter_evidence(
@@ -530,14 +533,21 @@ class UnderstandingService:
     def _prefill_dialog(self, loaded: dict, chapters: list, store: RunStore) -> None:
         """對話預填（02）：存章後對每章 text 段做說話人歸屬，寫入 segment.meta。
 
-        - 冪等：任一段已有 status in ("auto","confirmed") → 跳過該章（重跑 0 LLM）。
-        - 全 unresolved（LLM 失敗）→ 重跑重試（attribute_chapter 會重投）。
+        - 指紋驅動 re-entry：章級存 dialog_fingerprint（eff 文本 + 實際候選角色表）；
+          指紋未變且全部已審段皆 confirmed/mixed → 跳過（0 LLM）；指紋變 / 缺失 /
+          有 auto/unresolved 段 → 重跑（auto 段重算收斂，confirmed/mixed 人工鎖定）。
+          canonical 變動經 reduce 摺入 analysis.characters（reduce 先於 dialog 執行），
+          故角色表變即指紋變，nlp-fix fix 改 canonical 當次即傳播。
+        - 章級角色過濾：複用 select_chapter_characters（SSOT，與 translation 共用
+          fallback/event/invariant），不再各自持有一份。
         - 元文本章不預填；但全书皆 meta 時回退不排除（與 _map_chapter_evidence 一致）。
         - LLM 失敗由 Agent 契約回退預設值（unresolved），不中斷管線。
         """
         analysis = store.load_analysis() or {}
         characters = analysis.get("characters") or []
         # 元文本章不預填；全书皆 meta 時回退不排除。
+        # （canonical hash 已不需要：reduce 先於 dialog 執行，analysis.characters
+        #  已摺入 canonical 變動，故指紋直接以真實候選角色表為依據。）
         all_meta = bool(chapters) and all(
             (ch := loaded.get(c.get("index", i))) is not None and self._is_meta_chapter(ch)
             for i, c in enumerate(chapters)
@@ -549,10 +559,49 @@ class UnderstandingService:
                 continue
             if not all_meta and self._is_meta_chapter(ch):
                 continue
-            # 冪等：任一段已 auto/confirmed → 跳過（重跑 0 LLM）
-            if any(seg.meta.get("status") in ("auto", "confirmed") for seg in ch.text_segments):
+
+            # W1：章級角色過濾（SSOT：select_chapter_characters，與 translation 共用
+            # fallback/event/invariant；不再各自持有一份，見 09-12 A-03）
+            filtered, matched = select_chapter_characters(
+                store.log_event, ci, characters, ch.text_segments
+            )
+            # W3：觀測事件（記錄 fallback 前匹配數，非回退後值）
+            store.log_event(
+                "dialog_char_filter",
+                chapter=ci,
+                total=len(characters),
+                filtered=matched,
+            )
+
+            # W2：指紋驅動 re-entry（指紋 = eff 文本 + 實際候選角色表；canonical 變動
+            # 已經由 reduce 摺入 analysis.characters，無需獨立 canonical hash）
+            char_sig = json.dumps(
+                [{"source": c.get("source"), "aliases": c.get("aliases")} for c in filtered],
+                sort_keys=True,
+                ensure_ascii=False,
+            )
+            dialog_input = "\n".join(s.eff for s in ch.text_segments) + "\n" + char_sig
+            dialog_fp = action_fingerprint(dialog_input, [], _analyzer_profile(self._runtime))
+            stored_fp = ch.meta.get("dialog_fingerprint")
+            # 指紋未變且全部已審段皆鎖定（confirmed/mixed）→ 跳過（0 LLM）。
+            # auto/unresolved 段即使指紋未變也重算（09-12 re-entry 語意：auto 是
+            # AI 暫定歸屬，可重算收斂；confirmed/mixed 人工鎖定，由
+            # attribute_chapter 段級守衛保護，外層不需第二層）。
+            # 無 status 的段（非對話候選）不觸發重跑。
+            needs_rerun = any(
+                seg.meta.get("status") in ("auto", "unresolved")
+                for seg in ch.text_segments
+            )
+            if stored_fp == dialog_fp and not needs_rerun:
                 continue
-            attributions = self._runtime.dialog_attributor.attribute_chapter(ch, characters)
+            # 指紋變 / 指紋缺失 / 有 auto/unresolved 段 → 重跑
+            # voiceprint 輸入（09-16-speaker-voiceprint）：章梗概 + 書綜述 作為 mandatory 上下文
+            digest = ch.meta.get("source_digest", "") if isinstance(ch.meta, dict) else ""
+            synopsis = analysis.get("book_synopsis", "")
+            attributions = self._runtime.dialog_attributor.attribute_chapter(
+                ch, filtered, digest=digest, synopsis=synopsis
+            )
+            ch.meta["dialog_fingerprint"] = dialog_fp
             store.save_chapter(ch)
             # 診斷：只記總數看不出預填是否有效，下鑽 auto/unresolved 分布
             # （全 unresolved 即 LLM 失敗回退，如 max_tokens 截斷）。

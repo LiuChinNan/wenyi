@@ -741,3 +741,13 @@ else:
 > **伴生測試缺口**：`tests/test_cli.py` 的 fake orchestrator 從不調 `progress`，
 > progress 接線零覆蓋。改 `with Progress` 塊內呼叫時，人眼核對縮排（`sed -n` 看前導空格），
 > 或補一個斷言 `progress` 被調用的測試。
+
+### 15.8 dialog 角色過濾 + 指紋 re-entry（2026-09-12 `09-12-dialog-filter-reentry`）
+
+- **Scope / Trigger**：改動 `understand dialog`（`_prefill_dialog`，understanding.py:530）的章級角色來源與 re-entry 閘時必讀。本節記錄 dialog 接線現成 `chapter_character_index` 過濾器 + 指紋驅動 re-entry 的契約。
+- **SSOT 函式（只 import，不改）**：`agents/char_index.py:120` `chapter_character_index`；`understanding.py:88` `action_fingerprint`。
+- **W1 過濾接線**：每章 `ch_speakers=[s.meta.get("speaker")...]` / `ch_annotated=[s.annotated_or_empty()...]` / `ch_text="\n".join(s.source...)+"\n"+"\n".join(ch_annotated)` → `chapter_character_index(characters, speakers=, annotated_texts=, chapter_text=)`；`filtered` 傳 `attribute_chapter`（取代 raw `characters`）。fallback 語意與 `translation.py:293-307` 逐字一致：空 → 全量 + `chapter_char_index_empty_fallback`；≤3 → 全量 + `chapter_char_index_small_passthrough`；書級非空但回退仍空 → `ValueError`。
+- **W2 指紋 re-entry**：章級 `ch.meta["dialog_fingerprint"]`。輸入 = `"\n".join(s.eff...)+f"\n#canonical:{canon_hash}"`，`canon_hash=hashlib.md5(json.dumps(store.load_canonical() or {}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()`。閘：`stored_fp == dialog_fp and all(status in ("confirmed","mixed"))` → skip；否則 `attribute_chapter` 並寫指紋。舊章無 key → 視為需跑（向後相容）。
+- **W3**：`attribute_chapter` 內部 `confirmed/mixed` 守衛（dialog_attribution.py:185-186）已足，勿加第二層；觀測事件 `dialog_char_filter`(chapter,total,filtered)。
+- **指紋 messages 偏差（accept）**：實作用 `action_fingerprint(dialog_input, [], profile)`（空 messages）。design 允許；空 messages 時指紋只含 eff + canonical + profile，prompt 模板微調不觸發 dialog 重跑、唯內容變更才觸發——優於 `_fingerprint_messages` 模式。
+- **不變式**：`extract`/`reduce` 不動；`nlp-fix fix` 不動 `segment.meta.status` → re-entry 必靠指紋（非清 status）；X-NER 空章 → `filtered == total`（回退全量）。

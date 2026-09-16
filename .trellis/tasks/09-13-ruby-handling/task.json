@@ -1,0 +1,29 @@
+{
+  "id": "ruby-handling",
+  "name": "ruby-handling",
+  "title": "ruby 標籤處理：grep/fix 修復 + prepare/understand 注音感知",
+  "description": "",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-09-13",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-13-ruby-fix-minimal",
+    "09-13-ruby-prepare-understand"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

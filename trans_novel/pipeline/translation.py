@@ -18,7 +18,7 @@ import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ..agents.char_index import chapter_character_index
+from ..agents.char_index import select_chapter_characters
 from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
 from ..glossary.lookup_names_ja import (
@@ -290,24 +290,7 @@ class TranslationService:
         章 style 以 ``include_note=False`` 重渲染（角色行只留身份短行，note 去重）。
         回傳 ``(ch_index, chapter_style)``。
         """
-        ch_speakers = [s.meta.get("speaker") for s in text_segs]
-        ch_annotated = [s.annotated_or_empty() for s in text_segs]
-        ch_text = "\n".join(s.source for s in text_segs) + "\n" + "\n".join(ch_annotated)
-        ch_index = chapter_character_index(
-            characters or [],
-            speakers=ch_speakers,
-            annotated_texts=ch_annotated,
-            chapter_text=ch_text,
-        )
-        if not ch_index:
-            store.log_event("chapter_char_index_empty_fallback", chapter=ci)
-            ch_index = characters or []
-        elif len(ch_index) <= 3:
-            store.log_event("chapter_char_index_small_passthrough", chapter=ci, count=len(ch_index))
-            ch_index = characters or []
-        if characters and not ch_index:
-            raise ValueError(f"第 {ci} 章角色索引為空，但書級 characters 非空（回退失敗）")
-
+        ch_index, _ = select_chapter_characters(store.log_event, ci, characters, text_segs)
         if ch_index:
             chapter_style = self._runtime.analyzer.style_brief(
                 {**(store.load_analysis() or {}), "characters": ch_index},

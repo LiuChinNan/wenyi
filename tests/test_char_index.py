@@ -322,11 +322,12 @@ def test_style_brief_identity_short_line():
 
 
 def test_caller_index_fn_empty_still_falls_back():
-    """索引函數異常回空 → 調用方仍回退書級全量 + 事件（永不空契約的韌性路徑）。
+    """translation 委派 select_chapter_characters（SSOT）後直接消費其結果。
 
-    註：translation.py 的 ValueError 守衛按現行回退寫法不可達
-    （``ch_index = characters or []`` 保證非空），僅作契約文件化保留；
-    本測試驗證其上游真實行為——索引函數壞掉也不靜默空注。
+    09-12 A-03 後 fallback/事件/永不空契約收斂在 ``select_chapter_characters``
+    內部（見 tests/test_understanding_dialog_filter.py），translation 只透傳結果、
+    不再自持第二份 fallback 邏輯；本測試釘住委派透傳行為（索引回空 → 章角色空、
+    章 style 退回原 style，不額外發事件）。
     """
     from unittest.mock import patch
 
@@ -337,7 +338,10 @@ def test_caller_index_fn_empty_still_falls_back():
     store = _EventStore()
     chars = _make_characters()
     segs = [_seg(0, "今天天氣不錯。")]
-    with patch.object(translation_mod, "chapter_character_index", return_value=[]):
-        ch_index, _ = service._chapter_char_index(0, store, chars, segs, "orig-style")
-    assert ch_index == chars
-    assert [name for name, _ in store.events] == ["chapter_char_index_empty_fallback"]
+    with patch.object(translation_mod, "select_chapter_characters", return_value=([], 0)):
+        ch_index, chapter_style = service._chapter_char_index(
+            0, store, chars, segs, "orig-style"
+        )
+    assert ch_index == []
+    assert chapter_style == "orig-style"
+    assert store.events == []

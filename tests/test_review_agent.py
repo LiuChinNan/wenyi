@@ -2201,5 +2201,163 @@ class TestReviewConflictArbiter(unittest.TestCase):
         self.assertIn("recommended_value_not_proposed", result["reason"])
 
 
+class TestGlossaryTargetGuard(unittest.TestCase):
+    """09-16-honorific-prosody-glossary-prompt-sync：glossary target 污染 guard 回歸測試。"""
+
+    def _evidence_with_term(self, term: GlossaryTerm) -> BookEvidenceIndex:
+        """構造含單一術語的證據索引。"""
+        chapter = _chapter(0, [("おっぱい", "大乳是昨天…")])
+        return BookEvidenceIndex([chapter], [term], {})
+
+    def test_polluted_target_annotation_clears_consistency(self):
+        """`おっぱい -> 大胸（乳首）`：括號註釋污染 → consistency 清空 + guard 欄位。"""
+        term = GlossaryTerm(source="おっぱい", target="大胸（乳首）", type="BODY_PART")
+        evidence = self._evidence_with_term(term)
+        issues = [
+            {
+                "chapter": 0,
+                "index": 0,
+                "type": "terminology",
+                "detail": "大乳 應改為 大胸（乳首）",
+                "suggestion": "大胸（乳首）是昨天…",
+                "consistency": {
+                    "kind": "term",
+                    "subject_source": "おっぱい",
+                    "proposed_value": "大胸（乳首）",
+                },
+            }
+        ]
+        prepared = normalize_review_issues(issues, evidence)
+
+        self.assertEqual(len(prepared), 1)
+        item = prepared[0]
+        # 污染 target → consistency 清空
+        self.assertEqual(item["consistency"], {})
+        # guard 欄位存在且標記污染
+        self.assertIn("glossary_target_guard", item)
+        self.assertEqual(item["glossary_target_guard"]["status"], "polluted")
+        self.assertEqual(item["glossary_target_guard"]["action"], "downgrade")
+        # 不產生 conflict group（consistency 已清空）
+        conflicts = build_conflict_groups(prepared)
+        self.assertEqual(conflicts, [])
+
+    def test_polluted_target_role_description(self):
+        """`波多江 -> 波多江（敘事者，第一人称「我」）：角色說明污染 → guard 生效。"""
+        term = GlossaryTerm(
+            source="波多江",
+            target="波多江（敘事者，第一人称「我」）",
+            type="PERSON",
+        )
+        evidence = self._evidence_with_term(term)
+        issues = [
+            {
+                "chapter": 0,
+                "index": 0,
+                "type": "terminology",
+                "detail": "波多江 應統一為 波多江（敘事者，第一人称「我」）",
+                "suggestion": "波多江（敘事者，第一人称「我」）",
+                "consistency": {
+                    "kind": "term",
+                    "subject_source": "波多江",
+                    "proposed_value": "波多江（敘事者，第一人称「我」）",
+                },
+            }
+        ]
+        prepared = normalize_review_issues(issues, evidence)
+        item = prepared[0]
+        self.assertEqual(item["consistency"], {})
+        self.assertEqual(item["glossary_target_guard"]["status"], "polluted")
+
+    def test_clean_target_keeps_consistency(self):
+        """合法普通 term 不受影響：consistency 正常生成。"""
+        term = GlossaryTerm(source="全裸生活", target="全裸生活", type="CONCEPT")
+        evidence = self._evidence_with_term(term)
+        issues = [
+            {
+                "chapter": 0,
+                "index": 0,
+                "type": "terminology",
+                "detail": "全裸生活 應統一",
+                "suggestion": "全裸生活",
+                "consistency": {
+                    "kind": "term",
+                    "subject_source": "全裸生活",
+                    "proposed_value": "全裸生活",
+                },
+            }
+        ]
+        prepared = normalize_review_issues(issues, evidence)
+        item = prepared[0]
+        # 合法 target → consistency 正常
+        self.assertIn("key", item["consistency"])
+        self.assertNotIn("glossary_target_guard", item)
+
+    def test_prosody_marker_in_alias_triggers_guard(self):
+        """aliases 含敬稱/韻律標記（さん/くん/っ/ー/〜/小假名）→ guard 生效。"""
+        term = GlossaryTerm(
+            source="波多江",
+            target="波多江",
+            aliases=["波多江くん", "波多江くぅん"],
+            type="PERSON",
+        )
+        evidence = self._evidence_with_term(term)
+        issues = [
+            {
+                "chapter": 0,
+                "index": 0,
+                "type": "terminology",
+                "detail": "波多江くん 應統一",
+                "suggestion": "波多江",
+                "consistency": {
+                    "kind": "term",
+                    "subject_source": "波多江くん",
+                    "proposed_value": "波多江",
+                },
+            }
+        ]
+        prepared = normalize_review_issues(issues, evidence)
+        item = prepared[0]
+        self.assertEqual(item["consistency"], {})
+        self.assertEqual(item["glossary_target_guard"]["status"], "polluted")
+
+    def test_katakana_loanword_and_kana_stem_terms_stay_clean(self):
+        """裸 ー/一般假名不觸發 guard：片假名外來語與含假名詞幹是合法 lexical source。
+
+        防誤傷回歸（design「過嚴會擋掉合法詞彙」）：コーヒー/エレベーター（片假名
+        長音）、おっぱい/こっそり（含假名詞幹）不得被當敬稱/韻律 surface 降權；
+        おちゃ/じゃんけん（ゃゅょ=詞內 palatalization，非 expressive）、
+        マニュアル→說明書／注釈→註釋（規則 2 說明詞僅限 PERSON）同理。
+        """
+        from trans_novel.agents.review_loop import classify_glossary_target_for_review
+
+        for source, target, term_type in (
+            ("コーヒー", "咖啡", "ITEM"),
+            ("エレベーター", "電梯", "ITEM"),
+            ("おっぱい", "胸部", "BODY_PART"),
+            ("こっそり", "偷偷地", "TERM"),
+            ("おちゃ", "茶", "ITEM"),
+            ("じゃんけん", "猜拳", "TERM"),
+            ("マニュアル", "說明書", "ITEM"),
+            ("注釈", "註釋", "TERM"),
+        ):
+            term = GlossaryTerm(source=source, target=target, type=term_type)
+            status, _, action = classify_glossary_target_for_review(term)
+            self.assertEqual(
+                status, "clean", f"{source} 應為 clean，不應被韻律標記誤判"
+            )
+            self.assertEqual(action, "keep")
+
+    def test_katakana_prosody_marker_triggers_guard(self):
+        """片假名句末促音 ッ（如 莉々子ッ）同樣觸發 guard（guide §4 final っ 含 ッ）。"""
+        from trans_novel.agents.review_loop import classify_glossary_target_for_review
+
+        term = GlossaryTerm(
+            source="波多江", target="波多江", aliases=["波多江ッ"], type="PERSON"
+        )
+        status, _, action = classify_glossary_target_for_review(term)
+        self.assertEqual(status, "polluted")
+        self.assertEqual(action, "downgrade")
+
+
 if __name__ == "__main__":
     unittest.main()

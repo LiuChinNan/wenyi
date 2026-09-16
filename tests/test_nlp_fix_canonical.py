@@ -319,6 +319,56 @@ class TestConflictClusterLimitation:
             shutil.rmtree(run_dir)
 
 
+class TestAliasToMovesWhenSourceClaimedByOtherMaster:
+    """09-12 修復：--alias-to 允許搬移已佔用 alias（僅鎖未註冊 master）。
+
+    同簇 + 跨簇各一：source 已是別 master 的 alias → 從舊 master 移除、掛到 target，
+    不再報衝突（與 canonical edit 語意一致）。
+    """
+
+    def test_alias_to_moves_when_source_claimed_by_other_master(self):
+        """--alias-to 搬移已佔用 alias（同簇 + 跨簇各一）。"""
+        # 同簇：X 是 characters 簇 Z 的 alias，Y 已註冊在 characters 簇
+        run_dir = _make_run_dir()
+        try:
+            _write_canonical(run_dir, {
+                "version": 1,
+                "characters": {
+                    "Z": {"aliases": ["X"], "manual": True},
+                    "Y": {"aliases": [], "manual": True},
+                },
+                "terms": {},
+                "conflicts": [],
+            })
+            # nlp-fix fix 路徑（預設 error_on_conflict=True）：X 已屬 Z，改掛 Y → 搬移
+            set_canonical_mapping(run_dir, "X", "Y", "auto")
+            canon = _read_canonical(run_dir)
+            # X 從 Z 的 aliases 移除
+            assert "X" not in canon["characters"]["Z"]["aliases"]
+            # X 掛到 Y 的 aliases
+            assert "X" in canon["characters"]["Y"]["aliases"]
+        finally:
+            import shutil
+            shutil.rmtree(run_dir)
+
+        # 跨簇：X 是 terms 簇 Z 的 alias，Y 已註冊在 characters 簇
+        run_dir = _make_run_dir()
+        try:
+            _write_canonical(run_dir, {
+                "version": 1,
+                "characters": {"Y": {"aliases": [], "manual": True}},
+                "terms": {"Z": {"aliases": ["X"], "manual": True}},
+                "conflicts": [],
+            })
+            set_canonical_mapping(run_dir, "X", "Y", "auto")
+            canon = _read_canonical(run_dir)
+            assert "X" not in canon["terms"]["Z"]["aliases"]
+            assert "X" in canon["characters"]["Y"]["aliases"]
+        finally:
+            import shutil
+            shutil.rmtree(run_dir)
+
+
 class TestDeriveCanonicalType:
     """_derive_canonical_type 推導邏輯。"""
 

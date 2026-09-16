@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend spec index: package/layer coding guidelines for ruby ingest + analyzer + glossary layers."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "Prompt schema conventions: reading field, JSON template, ruby_sense_divergence named field."}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "Glossary SSOT, writer, reading/export contracts; Refiner.research/apply path. NOTE: file is ~161KB, exceeds 32KB injection limit and will be truncated on injection; sub-agent must Read the full relevant chapters (reading/export/upsert) directly."}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "Analyzer three gates, whitelist, non-truncation; ruby_sense_divergence string type (not bool, avoids _clean_field clearing)."}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Quality check guidelines for implementation verification."}
+{"file": ".trellis/tasks/09-13-ruby-prepare-understand/research/ruby-revalidation.md", "reason": "Revalidation evidence: DOM collision, partial/multi-rt, first-find, bool clearing, seed caller scope, Refiner/CLI confirm/write authority."}
+{"file": ".trellis/tasks/09-13-ruby-prepare-understand/research/brainstorm-review.md", "reason": "Adversarial review of v1 plan: 5 Standards + 4 Spec findings; identifies root cause (bearing lacks base start, derived path unreliable)."}

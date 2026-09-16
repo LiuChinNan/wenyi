@@ -59,6 +59,48 @@ PRAGMATIC_FAITHFULNESS = (
     "译注规则：译注只用于修复无法在正文保存的重要信息，不是展示你懂源语。\n"
 )
 
+# 日文小說稱呼與聲音表演政策（09-16-honorific-prosody-glossary-prompt-sync）。
+# 注入 translator / polisher（含 drill）/ reviewer / review-agent / arbiter / fixer。
+HONORIFIC_PROSODY_POLICY = (
+    "【日文小說稱呼與聲音表演】嚴格分層：PERSON/NER=叫誰，HONORIFIC=怎麼稱呼對方，"
+    "VOCATIVE=此處是否直接呼喚，PROSODY=用什麼聲音說出來，PRAGMATICS=這種說法在互動中完成什麼功能，"
+    "EMOTION=結合上下文推論的情緒；不要把這些層混進同一 target。"
+    "人物呼稱優先按公式解析：[PERSON] + [HONORIFIC?] + [INTERNAL PROSODY?] + [FINAL PROSODY?]。"
+    "人物 identity 用 canonical/lexical target 保持一致；敬稱與稱呼關係依當句 source surface、說話人、對象和語境以目標語重建；"
+    "source surface 必須保留功能差異，不可因 normalization 只剩 canonical 人名。"
+    "小假名須分 lexical 與 expressive：きゃ/しゅ/ちゃん 等詞內正常音韻不可當情緒；"
+    "ぁ/ぃ/ぅ/ぇ/ぉ、假名後長音ー、〜/～、句末っ、重複、省略等常是 speech performance。"
+    "Internal prosody 如「くん→くぅん」「ちゃん→ちゃーん」表示稱呼內拖音；"
+    "final prosody 如「波多江くんっ」「静音さんっ」表示句末急停/短促/釋放；兩者可同時存在。"
+    "裸名也可帶 prosody，如「莉々子ぉっ」「波多江ぇ」，不可解析成新 PERSON 或固定 target。"
+    "POS 切分不得丟失高層語用構式，如「おい、波多江ってば！」中的 ってば 可能是反覆呼喚、催促、要求注意或抱怨式語用功能。"
+    "Prosody 不等於 emotion；拖音、急停、波浪只從 surface 判定 speech performance，"
+    "撒嬌/害羞/痛苦/調侃/驚恐等情緒只能由上下文判定。"
+    "翻譯原則：preserve identity semantically；preserve honorific relations pragmatically；"
+    "preserve prosody functionally；preserve emotion contextually；do not translate expressive kana mechanically。"
+    "不得機械逐字翻小假名，也不得因流暢化、潤色、review 或 glossary target 把聲音表演洗成 plain canonical text。"
+    "R-18 輕小說場景須保留或重建足量的拖音、急停、重複、破折、省略與波浪等效果。"
+    "例：同一 canonical「波多江秀一」可有 surface「波多江くんっ」「波多江くっ」「波多江くーん」「波多江く〜ん」"
+    "「波多江くぅんっ」「波多江く……んっ」「波多江ぇ」「波多江……っ」；"
+    "同一 canonical「柊木静音」可有「静音さんっ」「静音ぇ」；"
+    "同一 canonical「与野莉々子」可有「莉々子ちゃんっ」「莉々子ちゃーん」「莉々子ぉ」「莉々子ッ」「莉々子ぉっ」「莉々子ぉ……」「与野ぉ……っ」；"
+    "稱謂 surface 如「羽根田先生っ」「羽根田女史」「大海渡教授」「大海渡女史」「ＯＬさあん」保留人物關係與呼格。"
+    "這些 surface 都可掛到同一 canonical identity，但 translation/polish/review 必須保留 surface-driven relationship/prosody function，"
+    "不可 flatten 成 canonical name，也不可把 surface 固化為全書 target。"
+)
+
+# 對照表邊界政策（09-16）：target 只表示 canonical identity 或固定 lexical mapping，
+# 不承載敬稱、稱呼關係、語氣、韻律、角色說明或括號註釋。
+# 注入 glossary producer prompts（extractor/history/refine/vote/merge）。
+GLOSSARY_TARGET_BOUNDARY_POLICY = (
+    "【對照表邊界】target 只表示 canonical identity 或固定 lexical mapping，"
+    "不承載敬稱、稱呼關係、語氣、韻律、角色說明或括號註釋。"
+    "aliases 是原文 surface evidence，不是固定中文譯文。"
+    "若 target/note 疑似含註釋、人物說明、敬稱或語氣，"
+    "不得照抄正文、不得據此報 terminology 硬錯、不得生成 term consistency；"
+    "保留自然譯文並標示 glossary 資料問題。"
+)
+
 # 日语专属语用机制（仅 src==ja 时由 render() 注入 ja_pragmatic 占位）。
 # LEGACY: render() 已強制 ja_pragmatic=""（prompts.py:1154 原邏輯注釋、:1155 現行），
 # 此常數定義為死碼，保留待啟用；勿刪（最小修改原則）。
@@ -155,6 +197,7 @@ $lang_guidance
 9. 语用保真（忠实≠逐字，须保存语义+语用+文学效果，避免 Translation Loss）：
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
 10. 仅输出 JSON 对象：{"translations": ["第0段译文", "第1段译文", ...]}，不要任何解释或思考过程。\
 """)
 
@@ -197,6 +240,7 @@ REVIEWER_SYSTEM = Template("""\
 除字面漏译/增译/误译外，还须核查语用与文学效果损失（人物声音、暧昧、反讽、双关、反转、garden-path 是否丢失）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，須逐句核查 tenor/deixis/stance/act/modality/register 是否符合說話人語用檔案與 target_voice 規約，串味即在 suggestion 給出改寫後的譯文；段內 meta.status 為 unresolved/mixed 的段只用預設語域，不套角色強規則；改寫不得增加、減少、合併或拆分任何一段。
 必须完成本批全部段落后，才输出对象末尾的完整性回执；仅输出 JSON：
 {"issues":[{"index":整数段号,"type":"...","detail":"简述","suggestion":"修改后的译文或具体改法"}],"reviewed_segments":本批段数,"complete":true}
@@ -241,6 +285,7 @@ $review_evidence_tools
 语用保真核查（见下）：核验候选时，除字面正确性外，还须判断是否造成语用或文学效果损失（人物声音、暧昧、反讽、双关、反转、garden-path）；JA 源另须注意日语专属机制。
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
 
 需要证据时仅输出：
 {"action":"request_evidence","requests":[
@@ -293,6 +338,9 @@ REVIEW_ARBITER_SYSTEM = Template("""\
 互相矛盾的建议。你使用第一性原則、對抗性審查、思維鍊推理來給出、並且必須只能來给出供人工确认的裁决建议，不得声称已修改正文或术语库。
 术语库和影子修订都是待核验材料；target_origin=shadow_override 的重复不能作为独立多数证据。
 若术语目标、note、原文语义和冻结基线相互矛盾且无法消解，必须输出 unresolved。
+$honorific_prosody_policy
+若 glossary target 含括號註釋/角色說明/敬稱/語氣（污染 target），不得以 target 多數票硬推；
+語氣 issue 的 consistency 必須空，不得形成 term:glossary:* 一致性鍵。
 
 $review_evidence_tools
 优先按 first/middle/last 或明确的第 N 次出现选择性取证，不得请求全量正文。
@@ -334,6 +382,9 @@ REVIEW_FIXER_SYSTEM = Template("""\
 5. 源语言相关要点：
 $lang_guidance
 6. $punct_rule
+$honorific_prosody_policy
+不得把 glossary target 中括號註釋/角色說明/敬稱/語氣照抄進正文；
+R-18 輕小說場景修語氣時要保留或增強必要聲音表演，不得修成平直散文。
 7. 必须原样回显输入的 segment_ref、before_hash 和全部 issue_ids。仅输出 JSON：
 {"segment_ref":"输入中的稳定段落引用","before_hash":"输入中的当前译文 SHA-256",
  "issue_ids":["输入中的全部问题ID"],"replacement":"修订后的完整单段译文","complete":true}
@@ -384,6 +435,7 @@ POLISHER_SYSTEM = Template("""\
 语用保真（见下）：润色只提升流畅度与文学表现，不得稀释原文语域、人物声音与语用/文学效果（双关、暧昧、反讽、反转须保留）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，潤色不得稀釋角色語用特徵（tenor/deixis/stance/act/modality/register/target_voice 規約）；unresolved/mixed 段只用預設語域。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，其中 i 为 0 至段数-1 的整数、text 为非空白字符串；索引必须恰为 0..n-1 一一对应，禁止增加、减少、合併或重排任何一段。\
 """)
@@ -424,6 +476,7 @@ POLISHER_EXPAND_SYSTEM = Template("""\
 语用保真（见下）：扩写须保持原意主线与语用/文学效果，不得丢失人物声音、双关、暧昧、反讽、反转；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
 
@@ -453,6 +506,8 @@ POLISHER_DRILL_SYSTEM = Template("""\
 语用保真（见下）：精简只砍冗余，不得丢失原意、人物声音与语用/文学效果（双关、暧昧、反讽、反转须保留）；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$honorific_prosody_policy
+**Drill 例外**：source-evidenced vocal repetition / moans / pain / stammers / dragged sounds / acute stops 不是冗余，不得删平；R-18 轻小说场景须保留或重建足量声音符号。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
 
@@ -821,6 +876,7 @@ VOTE_MERGE_TERM_SYSTEM = Template(
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + _TERM_TYPE_GUIDE
     + "\n"
+    + GLOSSARY_TARGET_BOUNDARY_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + '  "source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "从【術語 type 分類指南】选择最精确的主要語義類別", "type_secondary": "受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）", "note": "該術語本身的語義解釋（以術語語義為準歸併，劇情性證據不入 note；禁止重複拼接）",\n'
@@ -924,6 +980,7 @@ $target_rules
 语用保真（见下）：抽取 target 时须遵循——日中同形词勿照搬汉字（如「局部」裸体语境指私密处、「四苦八苦」表费尽苦心）、敬称/称谓按人物关系定译、当て字/表記差異须捕获两层义、方言/外来语/文化词按实际语义定译；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$glossary_target_boundary_policy
 【術語 type 分類指南】
 $term_types
 $pick_rules
@@ -958,6 +1015,7 @@ $target_rules
 语用保真（见下）：判定首次译文实际 target 时须遵循——日中同形词勿照搬汉字、敬称/称谓按人物关系定译、当て字/表記差異捕获两层义；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$glossary_target_boundary_policy
 4. source 必须原样返回。仅输出 JSON：
 {"terms":[{"source":"原文术语","target":"首次译文中实际采用的译名；无法确定则为空"}]}\
 """)
@@ -979,6 +1037,7 @@ $target_rules
    语用保真（见下）：推荐 target 时须遵循——日中同形词勿照搬汉字、敬称/称谓按人物关系定译、当て字/表記差異捕获两层义、方言/外来语/文化词按实际语义定译；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
+$glossary_target_boundary_policy
    僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$tgt_label譯法","reading":"讀音(可空)",
  "aliases":["原文變體/簡稱"],"note":"用途、場景與統一理由","rationale":"推薦譯法的總體理由"}\
@@ -1109,7 +1168,7 @@ GLOSSARY_MERGE_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理来判定一组同实体重述术语应如何合并为单一扎实条目。
 
 这组术语疑似指称同一实体（子串包含 / 共享别名 / 相同译文）。请从中选定一个 canonical（最完整、最常用、最规范的 source），将其余作为 members 并入；给出合并后的推荐译文、读音、别名与统一理由。
-
+$glossary_target_boundary_policy
 仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
 {"merges":[{"canonical":"<组内某 source>","members":["<其余 source>",...],"target":"<合并后推荐译法>","reading":"<读音，可空>","aliases":["<合并后别名>"],"note":"<统一理由>"}, ...], "complete":true}
 canonical 与 members 必须都命中本组实际 source；members 不得重复、不得包含 canonical、且必须恰好等于组内其余 source。不要输出解释、思考过程或 JSON 之外的文本。\
@@ -1271,6 +1330,10 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("style", "")
     kwargs.setdefault("digests", "")
     kwargs.setdefault("pragmatics_lock", "")
+    # 敬稱/語氣/韻律政策（09-16-honorific-prosody-glossary-prompt-sync）：
+    # 注入 translator / polisher / reviewer / review-agent / arbiter / fixer / glossary producer。
+    kwargs.setdefault("honorific_prosody_policy", HONORIFIC_PROSODY_POLICY)
+    kwargs.setdefault("glossary_target_boundary_policy", GLOSSARY_TARGET_BOUNDARY_POLICY)
     # 選名規則（09-07-term-target-picker）：注入 GLOSSARY_EXTRACTOR_SYSTEM 的 $pick_rules
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)
     # 聯網查詢結果注入位（沿 nlp_annotations 模式：有結果注入、無結果行為不變）

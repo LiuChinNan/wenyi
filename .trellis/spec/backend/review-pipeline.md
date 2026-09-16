@@ -83,6 +83,72 @@ def run_review(...) ...        # 保留（translate --steps review 用），內�
 - **實證**：`tests/test_review_agent.py::TestReviewAgentLoop` 的 `test_run_resumes_parsed_final_turn_without_calls`
   與 `test_run_resumes_reexecutes_evidence_without_llm_call` 兩條測試釘住上述行為。
 
+## 5.2 Glossary target 污染 guard（2026-09-16）
+
+### 1. Scope / Trigger
+
+- Trigger：改動 `normalize_review_issues()`、review/fixer terminology consistency、或 glossary target 注入規則時必讀。
+- 問題：review 會把 glossary target 當全書硬一致性；若 target 混入括號註釋、角色說明、敬稱/語氣，會經 consistency → arbitration → fixer 放大進正文。
+
+### 2. Signatures
+
+```python
+# trans_novel/agents/review_loop.py
+def classify_glossary_target_for_review(term: GlossaryTerm) -> tuple[str, str, str]:
+    """回傳 (status, reason, action)：clean/keep 或 polluted/downgrade。"""
+
+def normalize_review_issues(issues: list[dict], evidence: BookEvidenceIndex, ...) -> list[dict]:
+    """kind='term' 且 canonical term 可解析時，污染 target 清空 consistency，
+    並寫入 glossary_target_guard debug 欄位。"""
+```
+
+### 3. Contracts
+
+- `glossary.target` 只代表 canonical identity 或固定 lexical mapping；不得承載敬稱、稱呼關係、語氣、韻律、角色說明或括號註釋。
+- `normalize_review_issues()` 若遇 `consistency.kind == "term"` 且 term 判定 `polluted`，必須清空 `item["consistency"]`，避免產生 `term:glossary:*` hard key；同時保留 issue 本身並加 `glossary_target_guard` 供 debug。
+- 括號污染：target 含全角/半角括號即視為污染候選（例：`大胸（乳首）`），review 不得據此硬推正文。
+- PERSON 角色說明污染：僅 `term.type == "PERSON"` 時，target 含 `敘事者/第一人稱/角色/說明/注釋/註釋` 才視為污染。非 PERSON 的合法詞彙 target（如 `說明書`、`註釋`）不得被誤傷。
+- source/aliases 敬稱/韻律 surface：`さん/くん/ちゃん/君/先生/女史/准教授`、`ぁぃぅぇぉ`、假名後長音、句末 `っ/ッ`、`〜/～` 表示 calling surface/prosody，target 不得作全書 identity 硬推。
+- **False-positive 邊界**：不得把 lexical small kana `ゃゅょ` 當 expressive prosody；不得因片假名長音或一般假名詞幹誤傷 `コーヒー`、`エレベーター`、`おっぱい`、`こっそり`、`おちゃ`、`じゃんけん`。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `target="大胸（乳首）"` + term consistency | 清空 consistency；加 `glossary_target_guard.status="polluted"` |
+| PERSON `target="波多江（敘事者，第一人称「我」）"` | 清空 consistency；加 guard |
+| alias 含 `波多江くぅん` / `莉々子ッ` | 清空 consistency；加 guard |
+| clean target `全裸生活` | consistency 正常生成 |
+| lexical source `コーヒー/エレベーター/おっぱい/こっそり/おちゃ/じゃんけん` | status=`clean`，action=`keep` |
+| non-PERSON target `說明書/註釋` | status=`clean`，action=`keep` |
+
+### 5. Good / Base / Bad Cases
+
+- Good：`おっぱい -> 大胸（乳首）` 的 terminology issue 被 guard 降權，不進 conflict group。
+- Base：普通 term `全裸生活 -> 全裸生活` 仍可走 term consistency。
+- Bad：把 `ちゃん` 內部 `ゃ` 或 `おちゃ` 的 `ゃ` 當 expressive marker；把 `說明書` 因「說明」二字降權。
+
+### 6. Tests Required
+
+- `tests/test_review_agent.py::TestGlossaryTargetGuard`：括號污染、角色說明污染、clean term、prosody alias、katakana/kana-stem/lexical-small-kana false-positive 邊界、片假名 `ッ`。
+- 驗證命令：`uv run pytest tests/test_review_agent.py`。
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```python
+_PROSODY_SOUND_RE = re.compile(r"[ぁぃぅぇぉゃゅょ]")  # ゃゅょ 會誤傷 lexical small kana
+if re.search(r"說明|注釋", term.target): ...          # 所有 type 都誤判角色說明污染
+```
+
+#### Correct
+
+```python
+_PROSODY_SOUND_RE = re.compile(r"([ぁ-ん]ー|[ぁぃぅぇぉ]|[っッ]$|〜|～)")
+if term.type == "PERSON" and _ROLE_DESCRIPTION_RE.search(term.target): ...
+```
+
 ## 6. Tests Required
 
 - `tests/test_orchestrator.py::TestReviewReporting::test_review_saves_unified_result_and_round_diagnostics`：

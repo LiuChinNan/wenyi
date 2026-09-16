@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend Quality Check section for full-scope final pass"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary + nlp-fix contracts to verify against (PK, pack schema, collision, counts)"}
+{"file": ".trellis/tasks/09-10-nlp-fix-ore-brainstorm/research/nlp-fix-no-db-evidence.md", "reason": "DB/write boundary evidence for review"}
