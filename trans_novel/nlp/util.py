@@ -351,17 +351,31 @@ def nlp_util_scan(
     if not sidecars:
         console.print("[yellow]無 NLP sidecar。先運行 prepare --nlp。[/]")
         return
-    reviewed: set[tuple[int, int]] = set()
+    # reviewed NER occurrences（skip_reviewed 時用）。鍵為 (chapter, segment)，
+    # 值為該段內已審 surface 與其 occurrence 序號清單。跳過判定改用「字元區間重疊」
+    # （見下方 grep 分支），因 occurrence 序號是「該 surface 在段內第 k 次出現」，
+    # 三元組會跨 surface 碰撞（梅屋敷 / 龍田川虎太郎 同段同 occurrence=1 互遮蔽）；
+    # 而字元區間不碰撞——且能讓「審 龍田川虎太郎 後 grep 龍田川（其子串）仍跳過」成立。
+    # ``reviewed_segments`` 僅供 grep=None（pos 模式）退回舊整段跳過行為。
+    reviewed_occ: dict[tuple[int, int], list[tuple[str, int]]] = {}
+    reviewed_segments: set[tuple[int, int]] = set()
     if skip_reviewed:
         manual = ledger.load_manual_dicts(os.path.join(store.run_dir, ledger.MANUAL_DICT_FILE))
         for entry in manual["ner"]:
+            surf = entry.get("surface")
+            if not surf:
+                continue
             for occurrence in entry.get("occurrences") or []:
                 if (
                     isinstance(occurrence, dict)
                     and isinstance(occurrence.get("chapter"), int)
                     and isinstance(occurrence.get("segment"), int)
                 ):
-                    reviewed.add((occurrence["chapter"], occurrence["segment"]))
+                    key = (occurrence["chapter"], occurrence["segment"])
+                    reviewed_segments.add(key)
+                    reviewed_occ.setdefault(key, []).append(
+                        (surf, int(occurrence.get("occurrence", 1)))
+                    )
     pos_tags = {tag.lower() for tag in (pos or [])}
     hit_segments = 0
     translation_cache: dict[int, dict[int, str] | None] = {}
@@ -376,9 +390,10 @@ def nlp_util_scan(
         for seg in data.get("segments", []):
             if not isinstance(seg, dict):
                 continue
-            if skip_reviewed and (ch_num, seg.get("index")) in reviewed:
-                continue
             seg_index = seg.get("index")
+            # pos 模式（grep=None）退回舊行為：整段跳過已審段
+            if skip_reviewed and grep is None and (ch_num, seg_index) in reviewed_segments:
+                continue
             translation = (
                 get_cached_translation(store, ch_num, seg_index, translation_cache)
                 if isinstance(ch_num, int) and isinstance(seg_index, int)
@@ -396,7 +411,25 @@ def nlp_util_scan(
                 pos_list = seg.get("pos") or []
                 if not isinstance(ch_num, int) or not isinstance(seg_index, int):
                     continue
+                # 本段已審 NER 字元區間（search_text 偏移）。occurrence 序號是 per-surface，
+                # 故用 find 在 search_text 上定位第 k 次出現，取字元區間而非序號。
+                reviewed_spans: list[tuple[int, int]] = []
+                if skip_reviewed:
+                    for surf, occ_k in reviewed_occ.get((ch_num, seg_index), []):
+                        start = -1
+                        for _ in range(occ_k):
+                            start = search_text.find(surf, start + 1)
+                            if start == -1:
+                                break
+                        if start != -1:
+                            reviewed_spans.append((start, start + len(surf)))
                 for occ_i, (rstart, rend) in enumerate(ranges, 1):
+                    # 跳過與已審 NER 區間重疊的 grep 命中（字元級：避免跨 surface 序號
+                    # 碰撞，且審 龍田川虎太郎 後其子串 龍田川 同區間 → 跳過）
+                    if skip_reviewed and any(
+                        not (rend <= rs or rstart >= re) for (rs, re) in reviewed_spans
+                    ):
+                        continue
                     hit_toks = ranges_to_tok_indices([(rstart, rend)], offsets)
                     if not hit_toks:
                         continue

@@ -38,10 +38,12 @@ def grep_term(
     """掃全書 `chapters/*.json` 段，列 term 出現位點。
 
     - `skip_reviewed=True` 時，過濾 `ner_candidates.csv` 中 `reviewed=true`
-      的 **occurrence 位點**（`(chapter, segment, occurrence)` 三元 key，
-      occurrence 級——prd「過濾已在 manual_dict 命中且 keep=1 的
-      occurrence」；非 surface 級：同 surface 其餘未審 occurrence 仍列出，
-      人審選號 1,2,3,5 後重跑 grep 只剩第 4 處）。
+      的 **occurrence 位點**，但跳過判定基於**字元區間重疊**而非 occurrence 序號：
+      occurrence 序號是「該 surface 在段內第 k 次出現」，`(chapter, segment, occurrence)`
+      三元組會跨 surface 碰撞（梅屋敷 / 龍田川虎太郎 同段同 occurrence=1 互相遮蔽），
+      且 `surface==term` 精確比對會讓「審全名 龍田川虎太郎 不遮蔽子串 grep 龍田川」。
+      故對每段把 reviewed NER 的 surface 在 clean_source 上 `find` 第 k 次出現取字元
+      區間，grep 命中區間與其重疊才跳過（偏移不重疊則互不遮蔽）。
     - 回傳 `Occurrence` 清單（chapter/segment/occurrence/surface/snippet）。
     """
     from ..pipeline.runstore import RunStore
@@ -54,15 +56,25 @@ def grep_term(
     except (OSError, KeyError, TypeError, ValueError):
         return []
 
-    # 已審 occurrence 位點集合（skip_reviewed 時過濾；occurrence 級）
-    reviewed_keys: set[tuple[int, int, int]] = set()
+    # 已審 NER occurrences（skip_reviewed 時用）。鍵為 (chapter, segment)，值為該段內
+    # 已審 (surface, occurrence) 清單。跳過判定改用「字元區間重疊」（見下方 grep 迴圈），
+    # 因 occurrence 序號是 per-surface、三元組會跨 surface 碰撞；字元區間不碰撞，且能讓
+    # 「審 龍田川虎太郎 後 grep 龍田川（子串）仍跳過」成立。
+    reviewed_occ: dict[tuple[int, int], list[tuple[str, int]]] = {}
     if skip_reviewed:
         csv_path = os.path.join(run_dir, "ner_candidates.csv")
-        reviewed_keys = {
-            (row["chapter"], row["segment"], row["occurrence"])
-            for row in read_ner_candidates_csv(csv_path)
-            if row.get("reviewed")
-        }
+        for row in read_ner_candidates_csv(csv_path):
+            if not row.get("reviewed"):
+                continue
+            try:
+                rch = int(row["chapter"])
+                rseg = int(row["segment"])
+                rocc = int(row["occurrence"])
+            except (TypeError, ValueError):
+                continue
+            reviewed_occ.setdefault((rch, rseg), []).append(
+                (row.get("surface") or "", rocc)
+            )
 
     occurrences: list[Occurrence] = []
     for ci in indices:
@@ -78,6 +90,18 @@ def grep_term(
             # 上做，snippet 還原回帶 ruby 原文（occurrence 序號以乾淨文本計序，
             # 與 apply 的 locate 一致）。
             clean_source = strip_ruby_markers(source)
+            # 本段已審 NER 字元區間（clean_source 偏移）。occurrence 序號是 per-surface，
+            # 故用 find 在 clean_source 上定位第 k 次出現取字元區間，而非序號。
+            reviewed_spans: list[tuple[int, int]] = []
+            if skip_reviewed:
+                for surf, occ_k in reviewed_occ.get((ci, seg.index), []):
+                    s = -1
+                    for _ in range(occ_k):
+                        s = clean_source.find(surf, s + 1)
+                        if s == -1:
+                            break
+                    if s != -1:
+                        reviewed_spans.append((s, s + len(surf)))
             # 找 term 在 clean_source 中的所有出現（1 起）
             occ = 0
             start = -1
@@ -86,8 +110,12 @@ def grep_term(
                 if start == -1:
                     break
                 occ += 1
-                # 跳過已審位點（occurrence 級）
-                if skip_reviewed and (ci, seg.index, occ) in reviewed_keys:
+                # 跳過與已審 NER 字元區間重疊的命中（字元級：避免跨 surface 序號碰撞，
+                # 且審 龍田川虎太郎 後其子串 龍田川 同區間 → 跳過）
+                if skip_reviewed and any(
+                    not (start + len(term) <= rs or start >= re)
+                    for (rs, re) in reviewed_spans
+                ):
                     continue
                 bear_start = ruby_clean_to_bearing(source, start)
                 bear_end = ruby_clean_to_bearing(source, start + len(term))
