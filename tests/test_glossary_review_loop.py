@@ -178,6 +178,125 @@ class TestGrepTerm:
         occs_all = grep_term("大海渡", run_dir, skip_reviewed=False)
         assert len(occs_all) == 2
 
+    def test_grep_skips_reviewed_per_surface_not_cross_term(self, tmp_path: Path):
+        """Regression: occurrence 序號是「該 surface 在段內第 k 次出現」，故
+        (chapter, segment, occurrence) 三元組會跨 surface 碰撞。同段同 occurrence=1
+        的兩個不同 surface（龍田川虎太郎 / 梅屋敷），其中一個已審不得遮蔽另一個。
+
+        實證：All.epub ch11 seg51 龍田川虎太郎 因 梅屋敷 已審 (11,51,1) 被連坐隱藏，
+        導致 `nlp-fix fix 龍田川虎太郎` 報 occurrences=0。
+        """
+        run_dir = str(tmp_path)
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        # 兩個 surface 各出現一次，occurrence 序號皆為 1，共用 (0,0,1)
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "龍田川虎太郎和梅屋敷是朋友。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+
+        # 未審時兩者各 1 命中
+        assert len(grep_term("龍田川虎太郎", run_dir, skip_reviewed=True)) == 1
+        assert len(grep_term("梅屋敷", run_dir, skip_reviewed=True)) == 1
+
+        # 寫入 梅屋敷 occurrence 1 的 reviewed 行（fix 流程產物）
+        csv_path = tmp_path / "ner_candidates.csv"
+        with open(csv_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=[
+                    "chapter",
+                    "segment",
+                    "occurrence",
+                    "surface",
+                    "label",
+                    "reviewed",
+                    "extra",
+                ],
+            )
+            writer.writeheader()
+            writer.writerow(
+                {
+                    "chapter": 0,
+                    "segment": 0,
+                    "occurrence": 1,
+                    "surface": "梅屋敷",
+                    "label": "PERSON",
+                    "reviewed": "true",
+                    "extra": "",
+                }
+            )
+
+        # 梅屋敷 已審 → 跳過（0 命中）
+        assert len(grep_term("梅屋敷", run_dir, skip_reviewed=True)) == 0
+        # 龍田川虎太郎 未審 → 仍 1 命中（不被 梅屋敷 的 (0,0,1) 連坐遮蔽）
+        assert len(grep_term("龍田川虎太郎", run_dir, skip_reviewed=True)) == 1
+
+    def test_grep_skips_reviewed_substring_overlap(self, tmp_path: Path):
+        """Regression: 審全名 龍田川虎太郎（clean_source 字元區間）→ grep 子串
+        龍田川 同區間應跳過（字元區間重疊判定，非 surface 精確比對）。
+
+        實證：用戶審 龍田川虎太郎 後 `nlp-util --grep 龍田川 --skip-reviewed`
+        仍列出 (11,51)，因舊碼 `surface==term` 精確比對不遮蔽子串。
+        """
+        run_dir = str(tmp_path)
+        manifest = {"chapters": [{"index": 0}]}
+        with open(tmp_path / "manifest.json", "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        (tmp_path / "chapters").mkdir()
+        ch0 = {
+            "index": 0,
+            "title": "第1章",
+            "segments": [
+                {"index": 0, "source": "龍田川虎太郎和梅屋敷是朋友。"},
+            ],
+        }
+        with open(tmp_path / "chapters" / "ch0.json", "w", encoding="utf-8") as f:
+            json.dump(ch0, f, ensure_ascii=False)
+
+        # 不 skip 時 龍田川 1 命中（子串）
+        assert len(grep_term("龍田川", run_dir, skip_reviewed=False)) == 1
+
+        # 寫入 龍田川虎太郎 occurrence 1 的 reviewed 行
+        csv_path = tmp_path / "ner_candidates.csv"
+        with open(csv_path, "w", encoding="utf-8", newline="") as f:
+            writer = csv.DictWriter(
+                f,
+                fieldnames=[
+                    "chapter",
+                    "segment",
+                    "occurrence",
+                    "surface",
+                    "label",
+                    "reviewed",
+                    "extra",
+                ],
+            )
+            writer.writeheader()
+            writer.writerow(
+                {
+                    "chapter": 0,
+                    "segment": 0,
+                    "occurrence": 1,
+                    "surface": "龍田川虎太郎",
+                    "label": "PERSON",
+                    "reviewed": "true",
+                    "extra": "",
+                }
+            )
+
+        # 審全名後，子串 grep 龍田川 同區間 → 0 命中
+        assert len(grep_term("龍田川", run_dir, skip_reviewed=True)) == 0
+        # 全名本身也跳
+        assert len(grep_term("龍田川虎太郎", run_dir, skip_reviewed=True)) == 0
+
     def test_reviewed_csv_roundtrip_lossless(self, tmp_path: Path):
         """acceptance：reviewed 另檔（ner_candidates.csv）import/export 往返無損。"""
         from trans_novel.nlp.ledger import read_ner_candidates_csv, write_ner_candidates_csv

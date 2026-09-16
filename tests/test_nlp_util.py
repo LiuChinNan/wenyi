@@ -479,3 +479,43 @@ def test_nlp_util_scan_skip_reviewed(tmp_path, monkeypatch):
     out = buf.getvalue()
     # The only segment (1, 0) is reviewed → no hits rendered
     assert "[1] 1:0:1" not in out
+
+
+def test_nlp_util_scan_skip_reviewed_ignores_other_term(tmp_path, monkeypatch):
+    """Regression: ``--grep X --skip-reviewed`` must NOT skip a segment merely because
+    a *different* reviewed term occupies the same ``(chapter, segment)``.
+
+    Repro of the 龍田川虎太郎 / 梅屋敷 case: segment (1,0) contains ``world``; the
+    manual dict marks ``梅屋敷`` reviewed at (1,0). Grepping ``world`` must still render.
+    """
+    import json
+    import os
+
+    seg = {
+        "index": 0,
+        "sentences": ["Hello world"],
+        "tok": ["Hello", " ", "world"],
+        "pos": ["INTJ", "PUNCT", "NN"],
+    }
+    _make_sidecar(tmp_path, 1, [seg])
+    manual_dict = {
+        "ner": [
+            {
+                "tokens": ["梅屋敷"],
+                "tags": ["NPR"],
+                "surface": "梅屋敷",
+                "label": "PERSON",
+                "occurrences": [{"chapter": 1, "segment": 0, "occurrence": 1}],
+            }
+        ]
+    }
+    manual_path = os.path.join(str(tmp_path), "nlp_dict.manual.json")
+    with open(manual_path, "w", encoding="utf-8") as f:
+        json.dump(manual_dict, f)
+    store = FakeScanStore(str(tmp_path), str(tmp_path), {1: _chapter_with_targets()})
+    buf = io.StringIO()
+    monkeypatch.setattr(util, "console", Console(file=buf, force_terminal=True))
+    util.nlp_util_scan(store, grep="world", skip_reviewed=True)
+    out = buf.getvalue()
+    # 'world' is NOT reviewed → segment (1,0) must still render despite 梅屋敷 being reviewed there
+    assert "[1] 1:0:1 world" in out
