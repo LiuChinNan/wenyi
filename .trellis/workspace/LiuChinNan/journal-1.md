@@ -1293,3 +1293,24 @@ Moved character identity SSOT to analysis.json, added character commands, migrat
 ### Status
 
 [OK] **Completed**
+
+
+## Session 59: Fix merge reading/source-surface boundary
+
+**Date**: 2026-09-17
+**Task**: Fix merge reading/source-surface boundary
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Found root cause of kana pollution in character merge prompts using latest state evidence; separated canonical reading metadata from pragmatics source-surface evidence, added merge reading validation and honorific stripping, updated prompt conventions spec, validated ruff/py_compile/glossary tests.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c5c1c43` | (see git log) |
+
+### Status
+
+[OK] **Completed**
