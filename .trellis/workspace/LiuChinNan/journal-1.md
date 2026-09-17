@@ -1272,3 +1272,24 @@ Moved character identity SSOT to analysis.json, added character commands, migrat
 ### Status
 
 [OK] **Completed**
+
+
+## Session 58: character conflicts 回 canonical.json
+
+**Date**: 2026-09-17
+**Task**: character conflicts 回 canonical.json
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+角色 vote 冲突落点由 analysis.json 迁回 canonical.json，去重键(canonical,key)，先save_canonical后save_analysis，analysis删键；64 vote测试绿，全套件1744 passed
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b84255d` | (see git log) |
+
+### Status
+
+[OK] **Completed**

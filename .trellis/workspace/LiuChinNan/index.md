@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 57
-- **Last Active**: 2026-09-16
+- **Total Sessions**: 58
+- **Last Active**: 2026-09-17
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1274 | Active |
+| `journal-1.md` | ~1295 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 58 | 2026-09-17 | character conflicts 回 canonical.json | `b84255d` | `my-v0.5.1` |
 | 57 | 2026-09-16 | analysis.json character SSOT | `bdbe96b` | `my-v0.5.1` |
 | 56 | 2026-09-16 | Speaker voiceprint maximal payload | `e47af50`, `7990dff` | `my-v0.5.1` |
 | 55 | 2026-09-12 | nlp-refactor: NLP 命令邏輯搬遷 nlp/util.py（SSOT）+ spec | `bc34763`, `c3f8e33` | `my-v0.5.1` |
