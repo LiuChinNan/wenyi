@@ -2,7 +2,7 @@
 
 > 2026-08-22 落地（task `08-21-canonical-dealias-majority-vote`）。逐章證據歸併回
 > book-scope bible 前，先 **canonical de-alias**（多源名字歸一，canonical.json SSOT），
-> 再 **MAJOR VOTING**（全字段逐 key 計票 + LLM 自由裁決）合成 rich 條目。canonical
+> 再 **MAJOR VOTING**（身份/語用欄位逐 key 計票 + rich 欄位高熵候選綜合）合成 rich 條目。canonical
 > 統一實體身份，作用於 `analysis.json`（bible 展示 + known_context）與 `glossary.db`
 > （合併條目 + aliases 同步 + conflict）。LLM auto 全流程（個人工具），盡量正確下
 > 減少 LLM 開銷；僅主上喜歡的書才手動 review。
@@ -107,13 +107,22 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 - **`_reduce_terms_v2` digest 命中必須復用既有 merged 條目（不重投，零 LLM）**——
   傳入 `stored_digests` + `existing_terms`；命中 → `merged[canon] = entry; continue`。
 
-### 3.4 MAJOR VOTING（R2，全字段）
+### 3.4 MAJOR VOTING（R2，身份/語用欄位）+ rich 高熵候選
 
-- 逐 key 逐值計票（per-key-per-value），嵌套字段逐葉鍵（illustrate_reference 12 鍵
-  / sexual_desire 5 鍵）。
+- 身份/語用欄位逐 key 逐值計票（per-key-per-value）：`gender` + `pragmatics.*`。
+- **角色 `target` / `reading` 不走多數投票**（2026-09-17 主上裁示）：名詞/讀音為
+  裁決產出非獨立觀測，修正走 `nlp-fix fix` + refine 流程；host 以
+  `_resolve_votes(exclude_fields=("target","reading"))` 跳過（不 resolved、不
+  unresolved、不 union、不記 conflict），prompt 計票區塊同樣排除。
+  術語 `target` / `reading` / `type` **仍走投票**（`_TERM_IDENTITY_FIELDS` 不變）。
+- **rich 欄位不進 `_count_votes`**：`human` / `age` / `note` /
+  `sexual_excitation_cues` / `sexual_inhibition_cues` /
+  `sexual_desire_and_arousal.*` / `illustrate_reference.*` 由 `_rich_candidates`
+  收集非未知候選，按 (出現次數 desc, specificity desc, 字串 asc) 排序後交 LLM 高熵綜合。
 - 裁決鏈：多數 → 抽樣 tie-break（抽樣僅作 tie-break 權威，不作普通一票）→
-  自由裁決（LLM 綜合 rich 字段）+ 記 conflict。
-- 身份字段（target/reading/gender）投票結果權威；rich 字段 LLM 有值優先。
+  自由裁決 + 記 conflict。
+- 身份字段（gender）投票結果權威；pragmatics 子鍵套同一投票鏈並可做
+  deterministic union；rich 字段由 LLM 依 `rich_candidates` + 原始章證據綜合，有值優先。
 - 失敗回退抽樣 entry（零中斷）。
 
 ### 3.5 glossary 同步（R5 + F2）
@@ -169,6 +178,8 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 - canonical.json round-trip / load 缺失 None。
 - `_count_votes`：標量 + 嵌套葉鍵 + 「不明」/空值不計票。
 - `_resolve_votes` 三分支：多數 / 抽樣 tie-break / unresolved（交 LLM 自由裁決）。
+- `_rich_candidates`：過濾未知/占位值、保留真實章序 `first_chapter` 作 `chapters` refs、
+  同章去重、候選排序穩定。
 - canonicalize：提案 shape / 失敗 None / prompt 規則注入（drop_speech_marks on/off）。
 - vote_merge_character/term：身份字段投票權威 / rich 字段 LLM 優先 / 失敗回退。
 - `_reconcile_bible`：gating（未映射 → 1 次 canonicalize，全映射 → 0 次）/
@@ -380,6 +391,33 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
 - 落點變更（本 task）：角色 conflict 由 `analysis["character_conflicts"]` 遷移到
   `canonical.json["conflicts"]`；`analysis.json` 刪鍵。remap + F1 剪枝邏輯不變，
   操作對象改為局部 `role_conflicts`（來源：本輪 `all_conflicts` + 一次性遷移 + 遺留行去重）。
+
+### 9.9 Rich 候選提示契約（R12，2026-09-17，task `09-17-review-character-merge-prompts`）
+
+- `VOTE_MERGE_CHARACTER_SYSTEM` 不得聲稱 rich 欄位走 MAJOR VOTING。實際契約：
+  身份/語用欄位投票；rich 欄位走 `rich_candidates` + 原始章證據的 facet-aware 高熵綜合。
+- `VOTE_MERGE_CHARACTER_USER` 必須分離兩個區塊：
+  - `【身份/語用欄位計票（per-key-per-value，非 rich 欄位）】` → `_count_votes` 結果。
+  - `【rich 欄位高熵候選（按頻率/具體度/章覆蓋排序）】` → `_rich_candidates` 結果。
+- `_rich_candidates(chapter_evidence)` 是純 Python、零 LLM、**不設長度閘**：
+  只過濾 `_is_unknown_value` 判定的 absence 值；不得因描述欄位長度丟棄資料
+  （見 `llm-output-preservation.md`）。
+- `chapters` refs 優先使用證據條目的 `first_chapter`（int），缺省才退回清單位置；
+  同值同章重複只保留一個章序 ref，但 `count` 仍記觀測次數。
+
+#### Wrong
+```python
+# prompt 說「各字段計票含嵌套葉鍵」，但 host code 排除 rich：
+if _is_rich_leaf(leaf_key):
+    continue
+```
+
+#### Correct
+```python
+resolved, unresolved, reasons = _resolve_votes(base, chapter_evidence, _CHARACTER_IDENTITY_FIELDS)
+rich_candidates = _rich_candidates(chapter_evidence)
+# prompt 明確：vote_counts = identity/pragmatics；rich_candidates = rich 綜合候選。
+```
 
 ## 關聯
 

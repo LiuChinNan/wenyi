@@ -18,7 +18,7 @@ import unittest
 
 from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
-from trans_novel.agents.analyzer import Analyzer, drop_unknown
+from trans_novel.agents.analyzer import Analyzer, _rich_candidates, drop_unknown
 from trans_novel.config import Config
 from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
@@ -585,6 +585,71 @@ class TestBuildStepGating(unittest.TestCase):
             self.assertTrue(
                 [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]]
             )
+
+
+class TestRichCandidates(unittest.TestCase):
+    """_rich_candidates 純 Python 高熵候選提取。"""
+
+    def test_flat_rich_fields(self):
+        evidence = [
+            {"source": "綾小路", "human": "日本人", "age": "18岁", "note": "冷静"},
+            {"source": "綾小路", "human": "日本人", "age": "19岁"},
+            {"source": "綾小路", "human": "日本人", "age": "不明"},
+        ]
+        result = _rich_candidates(evidence)
+        # human: "日本人" 出現 3 章
+        self.assertEqual(result["human"][0]["value"], "日本人")
+        self.assertEqual(result["human"][0]["count"], 3)
+        self.assertEqual(result["human"][0]["chapters"], [0, 1, 2])
+        # age: "18岁" 1 章, "19岁" 1 章, "不明" 被過濾
+        self.assertEqual(len(result["age"]), 2)
+        self.assertEqual(result["age"][0]["value"], "18岁")  # 同 count/specificity 時按 value asc
+        self.assertEqual(result["age"][1]["value"], "19岁")
+
+    def test_nested_rich_fields(self):
+        evidence = [
+            {"source": "堀北", "illustrate_reference": {"hair": "長髮", "skin": "白皙"}},
+            {"source": "堀北", "illustrate_reference": {"hair": "長髮", "skin": "白皙"}},
+            {"source": "堀北", "illustrate_reference": {"hair": "短髮"}},
+        ]
+        result = _rich_candidates(evidence)
+        # illustrate_reference.hair: "長髮" 2 章, "短髮" 1 章
+        self.assertEqual(result["illustrate_reference"]["hair"][0]["value"], "長髮")
+        self.assertEqual(result["illustrate_reference"]["hair"][0]["count"], 2)
+        self.assertEqual(result["illustrate_reference"]["skin"][0]["value"], "白皙")
+        self.assertEqual(result["illustrate_reference"]["skin"][0]["count"], 2)
+
+    def test_empty_evidence(self):
+        result = _rich_candidates([])
+        # 空證據：平鋪欄位為空清單，巢狀欄位為空 dict
+        self.assertEqual(result["human"], [])
+        self.assertEqual(result["illustrate_reference"], {})
+        self.assertEqual(result["sexual_desire_and_arousal"], {})
+
+    def test_unknown_values_filtered(self):
+        evidence = [
+            {"source": "綾小路", "age": "不明", "note": "未詳述"},
+            {"source": "綾小路", "age": "18岁", "note": "冷静"},
+        ]
+        result = _rich_candidates(evidence)
+        self.assertEqual(len(result["age"]), 1)
+        self.assertEqual(result["age"][0]["value"], "18岁")
+        self.assertEqual(len(result["note"]), 1)
+        self.assertEqual(result["note"][0]["value"], "冷静")
+
+    def test_first_chapter_used_as_chapter_ref(self):
+        # 證據條目帶真實章序（understanding.py setdefault first_chapter）：
+        # chapters 必須用真實章序而非清單位置，且同章去重。
+        evidence = [
+            {"source": "綾小路", "age": "18岁", "first_chapter": 7},
+            {"source": "綾小路", "age": "18岁", "first_chapter": 7},
+            {"source": "綾小路", "age": "19岁", "first_chapter": 12},
+        ]
+        result = _rich_candidates(evidence)
+        self.assertEqual(result["age"][0]["value"], "18岁")
+        self.assertEqual(result["age"][0]["count"], 2)
+        self.assertEqual(result["age"][0]["chapters"], [7])
+        self.assertEqual(result["age"][1]["chapters"], [12])
 
 
 if __name__ == "__main__":

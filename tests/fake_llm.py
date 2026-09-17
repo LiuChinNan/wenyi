@@ -74,7 +74,7 @@ def routing_handler(messages, tier, json_mode):
             )
         return json.dumps({"characters": {}, "terms": {}}, ensure_ascii=False)
 
-    if "角色多数投票归并" in system:
+    if "角色归并" in system:
         # 角色 MAJOR VOTING（strong）：返回含 rich 欄位的单角色 entry。
         # source 由 vote_merge_character 身份绑定覆盖。
         return json.dumps(

@@ -77,10 +77,10 @@ _ANALYSIS_TEXT_KEYS = ("content_rating", "genre", "tone", "style_guide", *_STYLE
 _ANALYSIS_TOP_LEVEL_KEYS = {*_ANALYSIS_TEXT_KEYS, "characters", "terms"}
 
 # MAJOR VOTING 身份字段（投票结果权威）与 rich 字段（LLM 综合优先）。
-# 身份字段跨章冲突真实存在（与野 target/reading/gender、龍田川 gender），
-# 投票收敛后为权威；rich 字段（主上自调 sexual/illustrate_reference）由
-# LLM 高熵综合，投票结果仅兜底。
-_CHARACTER_IDENTITY_FIELDS = ("target", "reading", "gender")
+# 2026-09-17 主上裁示：角色 target/reading 不走多數投票（名詞/讀音修正走
+# nlp-fix fix + refine 流程），僅 gender + pragmatics.* 參與投票。
+# rich 字段（主上自调 sexual/illustrate_reference）由 LLM 高熵綜合，投票結果僅兜底。
+_CHARACTER_IDENTITY_FIELDS = ("gender",)
 _CHARACTER_RICH_FIELDS = (
     "human",
     "age",
@@ -601,6 +601,76 @@ def _iter_leaf_values(key: str, value: Any) -> Iterator[tuple[str, Any]]:
         yield key, value
 
 
+def _rich_candidates(chapter_evidence: list[dict]) -> dict[str, Any]:
+    """Rich 欄位高熵候選提取（純 Python，零 LLM）。
+
+    對每個 rich 欄位收集非未知值，按 (出現次數 desc, specificity desc) 排序，
+    產出候選清單供 LLM 綜合裁決。`chapters` 為真實章序（證據條目的
+    `first_chapter`；缺省時退回清單位置索引），去重保序。
+
+    返回結構：
+    - 平鋪 rich 欄位（human/age/note/sexual_*）→ 候選清單
+    - 巢狀 rich 欄位（sexual_desire_and_arousal/illustrate_reference）→ 逐子鍵候選清單
+    """
+    result: dict[str, Any] = {}
+    flat_rich = ("human", "age", "note", "sexual_excitation_cues", "sexual_inhibition_cues")
+    for field in flat_rich:
+        merged: dict[str, dict[str, Any]] = {}
+        for i, evidence in enumerate(chapter_evidence):
+            if not isinstance(evidence, dict):
+                continue
+            raw = evidence.get(field)
+            if raw is None:
+                continue
+            sv = _text(raw)
+            if not sv or _is_unknown_value(sv):
+                continue
+            chapter_no = evidence.get("first_chapter")
+            chapter_no = chapter_no if isinstance(chapter_no, int) else i
+            if sv in merged:
+                merged[sv]["count"] += 1
+                if chapter_no not in merged[sv]["chapters"]:
+                    merged[sv]["chapters"].append(chapter_no)
+            else:
+                merged[sv] = {
+                    "value": sv, "count": 1, "chapters": [chapter_no],
+                    "specificity": _specificity(sv),
+                }
+        result[field] = sorted(merged.values(), key=lambda c: (-c["count"], -c["specificity"], c["value"]))
+
+    for field in ("sexual_desire_and_arousal", "illustrate_reference"):
+        sub_map: dict[str, dict[str, dict[str, Any]]] = {}
+        for i, evidence in enumerate(chapter_evidence):
+            if not isinstance(evidence, dict):
+                continue
+            raw = evidence.get(field)
+            if not isinstance(raw, dict):
+                continue
+            for sub_key, sub_val in raw.items():
+                sv = _text(sub_val)
+                if not sv or _is_unknown_value(sv):
+                    continue
+                chapter_no = evidence.get("first_chapter")
+                chapter_no = chapter_no if isinstance(chapter_no, int) else i
+                sub_map.setdefault(sub_key, {})
+                if sv in sub_map[sub_key]:
+                    sub_map[sub_key][sv]["count"] += 1
+                    if chapter_no not in sub_map[sub_key][sv]["chapters"]:
+                        sub_map[sub_key][sv]["chapters"].append(chapter_no)
+                else:
+                    sub_map[sub_key][sv] = {
+                        "value": sv, "count": 1, "chapters": [chapter_no],
+                        "specificity": _specificity(sv),
+                    }
+        nested: dict[str, Any] = {}
+        for sub_key, vals in sub_map.items():
+            nested[sub_key] = sorted(
+                vals.values(), key=lambda c: (-c["count"], -c["specificity"], c["value"])
+            )
+        result[field] = nested
+    return result
+
+
 def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
     """per-key-per-value 计票（纯函数，零 LLM）：{leaf_key: {value: count}}。
 
@@ -629,8 +699,14 @@ def _resolve_votes(
     base: dict,
     chapter_evidence: list[dict],
     identity_fields: tuple[str, ...] = ("target", "reading", "gender"),
+    *,
+    exclude_fields: tuple[str, ...] = (),
 ) -> tuple[dict[str, str], list[str], dict[str, str]]:
     """MAJOR VOTING 裁决链（纯函数，零 LLM）。
+
+    ``exclude_fields``：完全不參與投票的頂層欄位（如角色 target/reading，
+    2026-09-17 主上裁示——名詞/讀音修正走 nlp-fix fix + refine 流程，
+    不靠章證據多數票），其 leaf key 直接跳過（不 resolved、不 unresolved）。
 
     逐 leaf key 逐值计票（``_count_votes``），裁决链：
     1. 多数（plurality，唯一最高票）→ 直接赢；
@@ -654,6 +730,8 @@ def _resolve_votes(
     unresolved: list[str] = []
     reasons: dict[str, str] = {}
     for leaf_key, value_counts in counts.items():
+        if exclude_fields and _is_identity_leaf(leaf_key, exclude_fields):
+            continue
         ranked = sorted(value_counts.items(), key=lambda kv: (-kv[1], kv[0]))
         top_count = ranked[0][1]
         winners = [v for v, c in ranked if c == top_count]
@@ -1259,11 +1337,26 @@ class Analyzer(Agent):
         base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
         if not chapter_evidence:
             return base, []
-        # R7：角色身份字段（target/reading/gender）平票 + 抽样无值时不並存，交 LLM 自由裁决
+        # 2026-09-17 主上裁示：角色 target/reading 不走多數投票（名詞/讀音修正走
+        # nlp-fix fix + refine 流程）；僅 gender + pragmatics.* 參與投票。
+        # exclude_fields 使 target/reading leaf 不計裁決（否則平票時落入
+        # 非身份 union 分支，產生「与野。波多江」式拼接垃圾）。
         resolved, unresolved, reasons = _resolve_votes(
-            base, chapter_evidence, _CHARACTER_IDENTITY_FIELDS
+            base, chapter_evidence, _CHARACTER_IDENTITY_FIELDS,
+            exclude_fields=("target", "reading"),
         )
+        # prompt 計票區塊同樣排除 target/reading（與「不走多數投票」語意一致）。
+        vote_counts = {
+            k: v for k, v in _count_votes(chapter_evidence).items()
+            if not _is_identity_leaf(k, ("target", "reading"))
+        }
         system = prompts.render("vote_merge_character_system", src=self.src, tgt=self.tgt)
+        rich_cands = _rich_candidates(chapter_evidence)
+        rich_cands_json = (
+            json.dumps(rich_cands, ensure_ascii=False, indent=2)
+            if any(rich_cands.values())
+            else "（无）"
+        )
         user = prompts.render(
             "vote_merge_character_user",
             src=self.src,
@@ -1272,14 +1365,21 @@ class Analyzer(Agent):
             aliases="、".join(aliases) if aliases else "（无）",
             sampling=json.dumps(base, ensure_ascii=False, indent=2) if base else "（无）",
             chapter_evidence=json.dumps(chapter_evidence, ensure_ascii=False, indent=2),
-            vote_counts=json.dumps(_count_votes(chapter_evidence), ensure_ascii=False, indent=2),
+            vote_counts=json.dumps(vote_counts, ensure_ascii=False, indent=2) if vote_counts else "（无）",
             resolved=json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else "（无）",
             unresolved="、".join(unresolved) if unresolved else "（无）",
             book_brief=book_brief or "（无）",
+            rich_candidates=rich_cands_json,
         )
         data = self._ask_json(system, user, tier="cheap", default=None)
         resolved_nested = _reconstruct_nested(resolved)
-        conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(chapter_evidence))
+        raw_conflicts = _identity_conflicts(source, resolved, reasons, vote_counts)
+        # 2026-09-17：target/reading 不走多數投票 → 衝突僅保留 gender + pragmatics.* 欄位
+        allowed = set(_CHARACTER_IDENTITY_FIELDS)
+        conflicts = [
+            c for c in raw_conflicts
+            if c["key"] in allowed or c["key"].startswith("pragmatics.")
+        ]
         if not isinstance(data, dict) or not data:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
             # pragmatics 為巢狀部分投票：未命中的子鍵保留抽樣值，不得整包覆寫。

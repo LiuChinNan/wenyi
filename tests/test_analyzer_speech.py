@@ -335,7 +335,7 @@ class TestVoteMergePragmatics:
         import json as _json
 
         def fail_handler(messages, tier, json_mode):
-            if "角色多数投票归并" in messages[0]["content"]:
+            if "角色归并" in messages[0]["content"]:
                 raise RuntimeError("merge failure")
             return _json.dumps({}, ensure_ascii=False)
 
@@ -418,7 +418,7 @@ class TestPragmaticsUnknownCleanup:
         import json as _json
 
         def fail_handler(messages, tier, json_mode):
-            if "角色多数投票归并" in messages[0]["content"]:
+            if "角色归并" in messages[0]["content"]:
                 raise RuntimeError("merge failure")
             return _json.dumps({}, ensure_ascii=False)
 

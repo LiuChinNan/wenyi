@@ -317,12 +317,55 @@ class TestVoteMergeCharacter(unittest.TestCase):
         merged, conflicts = orch.analyzer.vote_merge_character(
             "与野", sampling, evidence, aliases=["与野"], book_brief=""
         )
-        # target 多数 → 权威（fake LLM 返回「波多江秀一」但身份字段投票覆盖）
+        # 2026-09-17：target/reading 不走多數投票；gender 仍投票（女 2 票 vs 男 1 票 → 女）
         self.assertEqual(merged["source"], "与野")
-        self.assertEqual(merged["target"], "与野")
+        # target 保留 LLM 值（不走投票覆寫）
+        self.assertEqual(merged["target"], "波多江秀一")
+        self.assertEqual(merged["gender"], "女")
         self.assertEqual(merged["aliases"], ["与野"])
+        # gender 衝突（女 2 vs 男 1）→ 有衝突記錄；target 不再產生衝突
         self.assertTrue(any(c["key"] == "gender" for c in conflicts))
-        self.assertTrue(any(c["key"] == "target" for c in conflicts))
+        self.assertFalse(any(c["key"] == "target" for c in conflicts))
+
+    def test_target_reading_excluded_from_vote_and_union(self) -> None:
+        """2026-09-17 主上裁示：角色 target/reading 不走多數投票。
+
+        平票 + 抽樣無值時不得落入非身份 union 分支（產生 `与野。波多江`
+        式拼接垃圾）；gender 仍走投票鏈。
+        """
+        fx = _OrchFixture()
+        orch = fx.orch
+        sampling = {"source": "与野"}  # 抽樣無 target/reading
+        evidence = [
+            {"source": "与野", "target": "与野", "reading": "よの", "gender": "女"},
+            {"source": "与野", "target": "與野莉々子", "reading": "よのりりこ", "gender": "女"},
+        ]
+        merged, conflicts = orch.analyzer.vote_merge_character(
+            "与野", sampling, evidence, aliases=["与野"], book_brief=""
+        )
+        # target/reading 平票 → 不 union、不權威覆寫（保留 LLM 回傳值）
+        self.assertNotIn("。", str(merged.get("target", "")))
+        self.assertNotIn("。", str(merged.get("reading", "")))
+        self.assertFalse(any(c["key"].startswith("target") for c in conflicts))
+        self.assertFalse(any(c["key"].startswith("reading") for c in conflicts))
+        # gender 一致 → 無 gender 衝突；target/reading 衝突被過濾
+        self.assertFalse(any(c["key"] == "gender" for c in conflicts))
+
+    def test_resolve_votes_exclude_fields(self) -> None:
+        """_resolve_votes exclude_fields：leaf 完全跳過（不 resolved/unresolved）。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        base = {}
+        evidence = [
+            {"target": "与野", "gender": "女"},
+            {"target": "與野莉々子", "gender": "女"},
+        ]
+        resolved, unresolved, _ = _resolve_votes(
+            base, evidence, ("gender",), exclude_fields=("target", "reading")
+        )
+        self.assertNotIn("target", resolved)
+        self.assertNotIn("target", unresolved)
+        self.assertEqual(resolved.get("gender"), "女")
 
     def test_rich_fields_llm_preferred(self) -> None:
         fx = _OrchFixture()
