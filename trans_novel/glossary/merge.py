@@ -13,6 +13,32 @@ from typing import Any
 
 from .store import GlossaryTerm, _match_text
 
+# 敬稱/後綴（reading 校驗，2026-09-17 merge-prompt-kana-review）
+# 漢字與假名形並列：state 證據顯示污染形多為假名（はねだせんせい、ひいらぎさん）。
+_HONORIFIC_SUFFIXES = (
+    "さん",
+    "くん",
+    "ちゃん",
+    "先生",
+    "せんせい",
+    "教授",
+    "女史",
+)
+
+
+def _strip_honorific(reading: str) -> str:
+    """去除 reading 中的敬稱/後綴，返回純讀音。
+
+    例：「ひいらぎさん」→「ひいらぎ」；「はねだせんせい」→「はねだ」。
+    無後綴時原樣返回。
+    """
+    if not reading:
+        return reading
+    for suffix in _HONORIFIC_SUFFIXES:
+        if reading.endswith(suffix):
+            return reading[: -len(suffix)]
+    return reading
+
 
 def pre_group_terms(terms: list[GlossaryTerm]) -> list[list[GlossaryTerm]]:
     """零 LLM 确定性预分组：子串包含 / 共享别名 / 相同 target 合并为同组（size>=2）。
@@ -70,10 +96,11 @@ def apply_merge_plan(store: Any, plan: dict[str, Any]) -> tuple[bool, int]:
     追加 ``merged→<canonical>``。返回 (canonical 是否改动, 已 retired 成员数)。
     """
     note_append = "\n".join(f"{m}: {plan.get('note', '')}" for m in plan["members"]).strip()
+    reading = _strip_honorific(plan.get("reading", ""))
     absorbed = store.merge_absorb(
         plan["canonical"],
         aliases=plan["aliases"],
-        reading=plan["reading"],
+        reading=reading or None,
         note_append=note_append or None,
         target=plan["target"],
     )

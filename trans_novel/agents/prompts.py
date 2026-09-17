@@ -615,7 +615,7 @@ _NAME_PICK_RULES = (
 # 含主上自调的 Sexual Script Theory（sexual_excitation/inhibition/desire_and_arousal）
 # 与给插画师的 illustrate_reference 巢状字段——一字不丢，勿再删减。
 _ANALYZER_ENTITY_FIELDS = (
-    '  "characters": [{"source":"原文名(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)/空格拼接别称/自称/描述/幻想；如『波多江』不得写作『波多江（俺）』『波多江／俺』『波多江 / 俺』)", "reading":"读音(可空)", '
+    '  "characters": [{"source":"原文名(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)/空格拼接别称/自称/描述/幻想；如『波多江』不得写作『波多江（俺）』『波多江／俺』『波多江 / 俺』)", "reading":"读音(可空)；人名读音契约：平假名全名（如 よのりりこ）；外来语转写等本无汉字训读者可用片假名且 note 标 `原语:`；去敬称/后缀（さん/くん/ちゃん/先生/せんせい/教授/女史 不入 reading）；禁截断（有全名证据时不得只写姓）、禁拼接、禁空格混入", '
     '"target":"建议$tgt_label译名", "gender":"男/女/未知", '
     '"human": "種族/人類/日本人", '
     '"age": "設定年齡與人類感知外觀年齡", '
@@ -750,6 +750,7 @@ MERGE_CHARACTER_SYSTEM = Template(
     + "3. 保持 source（原文名）不变；target 以抽样/章节证据一致者为准；gender 非空优先。\n"
     + "4. 输出单个角色的完整 JSON 对象（含全部 rich 欄位：human/age/sexual cues/sexual_desire_and_arousal/illustrate_reference/note）。\n"
     + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票或既有值為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + "6. 【reading 校驗】reading 必須是 canonical 全名讀音（人名讀音以平假名為主；外來語轉寫等本無漢字訓讀者可用片假名，並在 note 標 `原语:`）；含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷（僅姓無名，而全名證據存在）的 reading 應留空或標記待修，不得凍結為 canonical。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
@@ -829,6 +830,8 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "8. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
     + "9. 【pragmatics 七欄投票】pragmatics 為平鋪七欄（tenor/deixis/stance/act/modality/register/target_voice 皆短字串）：逐欄位逐值計票；與身份字欄位同一 MAJOR VOTING 裁決鏈。\n"
     + "10. 【facet-aware 歸併】同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存），不強行取一贏家；未知值一律「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」）。\n"
+    + "11. 【reading 校驗】reading 不走多數投票，但既有/抽樣 reading 含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷（僅姓無名，而全名證據存在）時，應留空或標記待修，不得凍結為 canonical。\n"
+    + "12. 【deixis 源文 surface 保真】pragmatics.deixis 的 resolved 值若會改變源文假名 surface（如 アタシ→あたし），必須先核對各章證據中的 surface 計數；抽樣 tie-break 不得覆寫更強的源文 surface 證據；source 標記（如 アタシ）僅作欄內證據引用，不得被 reading 規則歸一化。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
@@ -880,6 +883,7 @@ VOTE_MERGE_TERM_SYSTEM = Template(
     + "- 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。\n"
     + "4. 输出单个术语的 JSON 对象（source/target/reading/type/note）+ conflicts 数组。\n"
     + "5. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，不得因多數票而輸出 $src_label 散文；source/reading 欄位與引用原文語句除外。\n"
+    + "6. 【reading 校驗】術語 reading 必須是 canonical 讀音（人名讀音以平假名為主；外來語轉寫可用片假名）；含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷/拼接的 reading 應留空或標記待修，不得凍結為 canonical。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + _TERM_TYPE_GUIDE
     + "\n"
@@ -1175,6 +1179,7 @@ GLOSSARY_MERGE_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说翻译项目的术语研究员。用第一性原則、對抗性審查、思維鍊推理来判定一组同实体重述术语应如何合并为单一扎实条目。
 
 这组术语疑似指称同一实体（子串包含 / 共享别名 / 相同译文）。请从中选定一个 canonical（最完整、最常用、最规范的 source），将其余作为 members 并入；给出合并后的推荐译文、读音、别名与统一理由。
+【reading 校驗】合併後 reading 必須是 canonical 讀音（人名讀音以平假名為主；外來語轉寫可用片假名）；含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷/拼接的 reading 應留空，不得凍結為 canonical。
 $glossary_target_boundary_policy
 仅输出 JSON，并在对象中包含完整性回执 "complete": true（可附带其它键）：
 {"merges":[{"canonical":"<组内某 source>","members":["<其余 source>",...],"target":"<合并后推荐译法>","reading":"<读音，可空>","aliases":["<合并后别名>"],"note":"<统一理由>"}, ...], "complete":true}

@@ -565,3 +565,54 @@ attrs = _parse_xner_attrs(match.group("attrs"))  # 缺失即缺席，不補 null
 - `tests/test_canonical_vote.py::TestPlaceholderAbsence`：占位值 absence 判定 + ingest 漏斗。
 - `tests/test_canonical_vote.py::TestUnionCap`：specificity 排序 + N=3 cap。
 - `tests/test_canonical_vote.py::TestPragmaticsRescue`：LLM 回空時逐子鍵補救。
+
+---
+
+## 14. Reading 與 source-surface 分層契約（2026-09-17 `09-17-merge-prompt-kana-review`）
+
+### 1. Scope / Trigger
+
+- Trigger：改動 analyzer/merge/vote/glossary merge prompts 中 `reading`、`pragmatics.deixis`、`target`、aliases 的 schema 或裁決規則。
+- 目的：防止「讀音 canonical metadata」與「源文表面證據」混界。實證根因見 task research：`ＯＬさん→オーエルさん`、`与野莉々子→よの`、`柊木静音→ひいらぎさん`、`羽根田あやめ→はねだせんせい`；另 `与野莉々子 pragmatics.deixis` 被 sampling tie-break 從 source-surface `アタシ` 改成 `あたし`。
+
+### 2. Contracts
+
+- `reading`：canonical 讀音 metadata。人名讀音以平假名全名為主；外來語轉寫等本無漢字訓讀者可用片假名。不得吸收章內可變敬稱、職稱、語氣拖音、急停、僅姓截斷、候選拼接或空格混入。
+- `pragmatics.deixis`：人稱與稱呼的語用證據欄。可在 `$tgt_label` 描述中引用 `$src_label` source surface（如 `アタシ` / `あたし` / `お前` / `秀一くん`），引用時必須忠於源文 surface；不得被 `reading` 規則正規化。
+- `target`：目標語 canonical/lexical mapping。`GLOSSARY_TARGET_BOUNDARY_POLICY` 只約束 target；不得拿 target 純中文規則去清洗 `deixis` 內的 source surface 證據。
+- `aliases`：source surface evidence，不是固定中文譯文；可承載敬稱/表記變體，但不得反向污染 canonical `reading`。
+
+### 3. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `reading` 以 `さん/くん/ちゃん/先生/せんせい/教授/女史` 結尾 | prompt 要求留空或標待修；glossary merge apply 前去後綴 |
+| `reading` 只有姓，且章證據含全名讀音候選 | 不得凍結為 canonical；留空或標待修 |
+| `reading` 含多候選拼接（句號/空格混漢字等） | 不得凍結；留空或標待修 |
+| `pragmatics.deixis` resolved 會改變假名 surface（如 `アタシ→あたし`） | 必須核對章證據/source surface；sampling tie-break 不得覆寫更強 surface 證據 |
+| `target` 規則要求純中文 | 僅套 target；不套 source/reading/deixis 引用 |
+
+### 4. Good / Base / Bad Cases
+
+- Good：`reading="よのりりこ"`，`deixis="自稱「アタシ」，稱波多江為「秀一」"`。
+- Base：無可靠全名讀音證據 → `reading=""`，保留 `source`/aliases/source-surface 證據，等待人工或 refine。
+- Bad：`reading="ひいらぎさん"`、`reading="はねだせんせい"`、`reading="よの"`（全名證據存在時）、`deixis="自稱「あたし」"`（章證據多數為 `アタシ` 時）。
+
+### 5. Tests Required
+
+- Prompt-only wording changes不新增專門單測（調度硬約束）；靠既有 prompt/render、canonical vote、glossary tests 守 JSON/schema 與基礎契約。
+- 若加 host/純函數歸一化（如 glossary merge apply 前去敬稱），用既有 glossary 測試覆蓋；至少驗證 `はねだせんせい→はねだ`、`ひいらぎさん→ひいらぎ`、無後綴透傳。
+
+### 6. Wrong vs Correct
+
+#### Wrong
+
+```text
+Force every kana to hiragana, then apply it to reading and deixis.
+```
+
+#### Correct
+
+```text
+Normalize only canonical reading metadata; preserve source-surface evidence inside pragmatics.deixis when surface itself carries voice.
+```
