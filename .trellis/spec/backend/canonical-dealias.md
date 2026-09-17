@@ -200,9 +200,14 @@ if prev == digest and existing_terms:
     merged[canon] = next((t for t in existing_terms if t.get("source") == canon), None)
     continue
 
-# ② conflicts 合併：只移除 needs_merge 角色的舊 conflict
+# ② conflicts 合併：只移除 needs_merge 角色的舊 conflict，再併本輪
 old = [c for c in old_conflicts if c.get("canonical") not in needs_merge]
-canonical["conflicts"] = old + all_conflicts
+# 去重鍵 = (canonical, key)：同鍵新輪值覆蓋舊值（new-round wins）
+seen = {}
+for c in old + all_conflicts:
+    k = (str(c.get("canonical", "")), str(c.get("key", "")))
+    seen[k] = c
+canonical["conflicts"] = list(seen.values())
 
 # ③ 唯一 sync checkpoint = seed_glossary(final=True) 之後
 self._sync_glossary_aliases(store, store.load_canonical(), analysis.get("terms"), ...)
@@ -277,7 +282,9 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
 
 - `_build_canonical_maps(canonical, analysis)`：角色 canonical maps 由
   `analysis.json["characters"]` 的 source + aliases 建；術語 maps 由 `canonical.json["terms"]` 建。
-- 角色 conflict 落 `analysis["character_conflicts"]`（非 `canonical.json`）。
+- 角色 conflict 唯一落點 = `canonical.json["conflicts"]`（本 task 起）；`analysis.json` 不再含
+  `character_conflicts` 鍵（一次性遷移：`analysis.pop("character_conflicts")` → remap + F1 剪枝 +
+  去重併入 `canonical["conflicts"]`，寫入順序 `save_canonical` 先於 `save_analysis`）。
 - `new_chars` 迭代 master（`all_char_canons`），過濾無 `source` 的記錄（`vote_merge_character`
   無證據早退回傳空 base 的 `{}`）。
 - `first_run` 查 `analysis.json` 角色（非 `canonical.json`）。
@@ -370,6 +377,9 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
   log event。
 - 語意：stale 名 remap 後的 master 若在 `needs_merge` 中 → 該行被 F1 移除
   （新 merge 會產出新 conflict）；不在 → 保留。
+- 落點變更（本 task）：角色 conflict 由 `analysis["character_conflicts"]` 遷移到
+  `canonical.json["conflicts"]`；`analysis.json` 刪鍵。remap + F1 剪枝邏輯不變，
+  操作對象改為局部 `role_conflicts`（來源：本輪 `all_conflicts` + 一次性遷移 + 遺留行去重）。
 
 ## 關聯
 

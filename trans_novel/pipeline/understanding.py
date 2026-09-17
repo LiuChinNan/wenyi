@@ -1181,8 +1181,9 @@ class UnderstandingService:
           → LLM 自由裁决 + conflict）。
         - 门控（R3）：证据 digest 变 OR canonical 映射 hash 变（手动 edit）→
           重 merge；两者不变 → 不 save、逐位元不变、零 LLM。
-        - conflict 落点（Q-G）：角色 → canonical.json["conflicts"]；术语 →
-          term_conflicts（glossary 同步时记录）。
+        - conflict 落点（Q-G）：角色 vote 冲突唯一落点 = canonical.json["conflicts"]
+          （analysis.json 不再含 character_conflicts 键，本 task 已迁移删除）；
+          术语冲突 → term_conflicts（glossary 同步时记录）。
         - 返回 ``(analysis, merged_count)``；analysis 若有变化已 save_analysis。
         """
         analysis = dict(analysis) if analysis else {}
@@ -1512,46 +1513,62 @@ class UnderstandingService:
             all_conflicts.extend(conflicts)
             store.log_event("bible_character_merged", source=canon, digest=digest)
 
-        # 角色 conflict 落点：analysis.json["character_conflicts"]（R3：角色 SSOT 在 analysis.json）。
-        # 遷移：首次訪問時，若 analysis 無 character_conflicts 而 canonical.json 有角色 conflict → 導入。
-        if "character_conflicts" not in analysis:
-            _canon = store.load_canonical()
-            _legacy = (_canon or {}).get("conflicts") or []
-            if _legacy:
-                analysis["character_conflicts"] = [c for c in _legacy if isinstance(c, dict)]
-        # R10：F1 移除前，先將 stale canonical 名 remap 到當前 master/alias index。
-        # 舊 bug：stale 短名（波多江/柊木/莉々子/静音…）不在 needs_merge 中，
-        # F1 移除只匹配當前名 → stale 行無界累積（177 行實證）。
-        # 處理：stale 名經 find_character_master remap 到當前 master；
-        # 若 remap 後的 master 在 needs_merge 中 → 該行被 F1 移除（新 merge 會產出新 conflict）；
-        # 若 remap 失敗（orphan）→ 丟棄 + log event。
-        _remapped_conflicts: list[dict] = []
-        for c in (analysis.get("character_conflicts") or []):
+        # 角色 conflict 落点：canonical.json["conflicts"]（本 task：角色 vote 冲突唯一落点，
+        # analysis.json 不再含 character_conflicts 键）。
+        # 一次性迁移 + F1 剪枝 + 去重：
+        #   1) analysis["character_conflicts"] 旧落点 → remap + F1 剪枝 + 并入 → del 键
+        #   2) canonical["conflicts"] 遗留行：角色行 remap + F1 剪枝；术语行原样；判不出者保守保留
+        #   3) 去重键 (canonical, key)：新轮 values/resolved/reason 覆盖旧值（新轮优先）
+        # 写入序：save_canonical 先、save_analysis 后（digest 门控保证重放收敛）。
+
+        # 1) 迁移 analysis 旧落点（一次性，幂等）：remap stale 名到当前 master/alias index；
+        #    orphan（remap 失败）→ 丢弃 + log；needs_merge 角色的旧行 F1 移除（本轮会产新 conflict）。
+        migrated = analysis.pop("character_conflicts", None) or []
+        migrated_rows: list[dict] = []
+        for c in migrated:
             if not isinstance(c, dict):
                 continue
             canon_name = c.get("canonical", "")
-            # 嘗試 remap：stale 名 → 當前 master
             master = character_identity.find_character_master(analysis, canon_name)
             if master is None:
-                # orphan：當前 index 中無此名（非 master 也非任何 alias）→ 丟棄
                 store.log_event(
                     "conflict_orphan_dropped",
                     canonical=canon_name,
                     key=c.get("key", ""),
                 )
                 continue
-            # 將 conflict 行的 canonical 更新為 remap 後的 master 名
-            c["canonical"] = master
-            _remapped_conflicts.append(c)
-        analysis["character_conflicts"] = _remapped_conflicts
-        # F1：只移除 needs_merge 角色的旧 conflict 再合并本轮——术语变更
-        # 不得清空历史角色 conflict。
-        old_conflicts = [
-            c
-            for c in (analysis.get("character_conflicts") or [])
-            if isinstance(c, dict) and c.get("canonical") not in needs_merge
-        ]
-        analysis["character_conflicts"] = old_conflicts + all_conflicts
+            if master in needs_merge:
+                continue  # F1：needs_merge 角色的旧 conflict 移除（本轮 merge 会产新 conflict）
+            c2 = dict(c)
+            c2["canonical"] = master
+            migrated_rows.append(c2)
+
+        # 2) canonical 遗留行：角色行（canonical 值在角色 master/alias index）remap + F1 剪枝；
+        #    非角色行（术语行 + 判不出的行）→ 保守保留（宁留不丢，下轮 remap 自然收敛）。
+        legacy_rows: list[dict] = []
+        for c in (canonical.get("conflicts") or []):
+            if not isinstance(c, dict):
+                continue
+            canon_name = str(c.get("canonical", ""))
+            master = character_identity.find_character_master(analysis, canon_name)
+            if master is not None:
+                if master in needs_merge:
+                    continue  # F1
+                c2 = dict(c)
+                c2["canonical"] = master
+                legacy_rows.append(c2)
+            else:
+                # 非角色行（术语 / 判不出）→ 保守保留。
+                legacy_rows.append(dict(c))
+
+        # 3) 合并 + 去重（新轮优先）：顺序 [legacy_rows, migrated_rows, all_conflicts]，
+        #    后写覆盖先写 → 新轮 values/resolved/reason 为准。
+        dedup_map: dict[tuple, dict] = {}
+        for c in legacy_rows + migrated_rows + list(all_conflicts):
+            k = (str(c.get("canonical", "")), str(c.get("key", "")))
+            dedup_map[k] = c
+        canonical["conflicts"] = list(dedup_map.values())
+        store.save_canonical(canonical)
 
         existing = analysis.get("characters")
         existing = existing if isinstance(existing, list) else []

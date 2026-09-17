@@ -679,8 +679,11 @@ class TestReconcileBible(unittest.TestCase):
         self.assertEqual(set(chars), set(gold))  # 25 条 raw → 5 簇
         for canon, aliases in gold.items():
             self.assertEqual(set(chars[canon]["aliases"]), set(aliases))
-        # R3：角色 conflict 落 analysis.json["character_conflicts"]（非 canonical.json）
-        self.assertTrue(analysis.get("character_conflicts"))
+        # 角色 conflict 落点：canonical.json["conflicts"]（本 task：角色 vote 冲突唯一落点）
+        canon_data = fx.store.load_canonical() or {}
+        self.assertTrue(canon_data.get("conflicts"))
+        # analysis.json 不再含 character_conflicts 键
+        self.assertNotIn("character_conflicts", analysis)
 
     def test_existing_master_identity_keep_wins(self):
         """R7b — 既有 master 的已知 target/reading 永不覆寫（fill-only 語意）。
@@ -789,6 +792,7 @@ class TestReconcileBible(unittest.TestCase):
 
         # 注入 stale conflict（A2 = M2 的 alias；幽靈 = 無對應 orphan）
         # + 改 A1 證據 → 第二輪 M1 重 merge、M2 digest 命中
+        # 舊落點 character_conflicts 會經一次性遷移併入 canonical.json["conflicts"] 並從 analysis 刪鍵
         saved["character_conflicts"] = [
             {"canonical": "A2", "key": "gender", "values": {"女": 1}, "resolved": "女", "reason": "多数"},
             {"canonical": "幽靈", "key": "gender", "values": {"男": 1}, "resolved": "男", "reason": "多数"},
@@ -796,7 +800,10 @@ class TestReconcileBible(unittest.TestCase):
         fx.store.save_analysis(saved)
         fx.store.save_character_evidence(0, [{"source": "A1", "target": "A1改"}])
         result, _ = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
-        confs = result.get("character_conflicts") or []
+        # 角色 conflict 落点：canonical.json["conflicts"]（本 task）
+        confs = (fx.store.load_canonical() or {}).get("conflicts") or []
+        # analysis.json 不再含 character_conflicts 键
+        self.assertNotIn("character_conflicts", result)
         # stale A2 → remap 到 M2；M2 不在 needs_merge → 行保留且 canonical 已更新為 M2
         self.assertTrue(any(c["canonical"] == "M2" and c["key"] == "gender" for c in confs))
         self.assertFalse(any(c.get("canonical") == "A2" for c in confs))
@@ -1239,8 +1246,10 @@ class TestConflictsPreserved(unittest.TestCase):
         fx.orch.analyzer.vote_merge_character = fake_vote
         fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
         analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
-        # R3：角色 conflict 落 analysis.json["character_conflicts"]（非 canonical.json）
-        self.assertEqual(len(analysis.get("character_conflicts") or []), 1)
+        # 角色 conflict 落点：canonical.json["conflicts"]（本 task：角色 vote 冲突唯一落点）
+        canon1 = fx.store.load_canonical() or {}
+        self.assertEqual(len(canon1.get("conflicts") or []), 1)
+        self.assertNotIn("character_conflicts", analysis)
         # 第二輪：新增術語（角色證據不變）→ 角色 digest 命中，不重 merge
         fx.store.save_term_evidence(0, [{"source": "T", "target": "甲"}])
         fx.store.save_term_evidence(1, [{"source": "T", "target": "甲"}])
@@ -1250,9 +1259,10 @@ class TestConflictsPreserved(unittest.TestCase):
 
         fx.orch.analyzer.vote_merge_term = fake_vote_term
         analysis, _ = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        canon2 = fx.store.load_canonical() or {}
         self.assertTrue(
-            any(c.get("canonical") == "A" for c in (analysis.get("character_conflicts") or []))
-        )  # F1 保留
+            any(c.get("canonical") == "A" for c in (canon2.get("conflicts") or []))
+        )  # F1 保留（角色 conflict 在 canonical.json，术语变更不清空历史角色 conflict）
 
 
 class TestFinalSyncAfterSeed(unittest.TestCase):
@@ -1520,6 +1530,112 @@ class TestPragmaticsRescue(unittest.TestCase):
         for key in ("tenor", "deixis", "stance", "act", "modality", "register", "target_voice"):
             self.assertNotEqual(prag.get(key, ""), "", f"pragmatics.{key} 不應為空")
             self.assertNotIn(prag.get(key, ""), ("未在本章直接描寫", "未詳述", "不明", "未知"))
+
+
+class TestCharacterConflictsCanonical(unittest.TestCase):
+    """本 task：角色 vote 冲突唯一落点 = canonical.json["conflicts"]；
+    analysis.json 不再含 character_conflicts 键。覆盖去重 / 删键 / 重放收敛。"""
+
+    @staticmethod
+    def _identity_canonicalize(
+        sampling_chars,
+        sampling_terms,
+        char_sources,
+        term_sources,
+        glossary_aliases,
+        existing,
+        book_brief="",
+        drop_speech_marks=False,
+    ):
+        return {
+            "characters": {s: {"aliases": []} for s in char_sources},
+            "terms": {s: {"aliases": []} for s in term_sources},
+        }
+
+    def _install(self, orch, vote):
+        orch.analyzer.canonicalize_sources = self._identity_canonicalize
+        orch.analyzer.vote_merge_character = vote
+
+    @staticmethod
+    def _gender_conflict(source):
+        return {
+            "canonical": source,
+            "key": "gender",
+            "values": {"男": 1, "女": 1},
+            "resolved": "男",
+            "reason": "多数",
+        }
+
+    def test_conflict_lands_in_canonical_and_key_deleted(self):
+        fx = _OrchFixture()
+
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            return (
+                {"source": source, "target": source, "aliases": list(aliases)},
+                [self._gender_conflict(source)],
+            )
+
+        self._install(fx.orch, vote)
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
+        # analysis.json 不再含 character_conflicts 键
+        self.assertNotIn("character_conflicts", analysis)
+        # 角色 conflict 落 canonical.json["conflicts"]
+        canon = fx.store.load_canonical() or {}
+        self.assertEqual(len(canon.get("conflicts") or []), 1)
+        self.assertEqual(canon["conflicts"][0]["canonical"], "A")
+
+    def test_conflict_dedup_no_duplicates(self):
+        fx = _OrchFixture()
+
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            return (
+                {"source": source, "target": source, "aliases": list(aliases)},
+                [self._gender_conflict(source)],
+            )
+
+        self._install(fx.orch, vote)
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        fx.und._reconcile_bible(fx.store, {}, "")
+        # 第二輪：新增術語（角色證據不變）→ 角色 digest 命中，不重 merge
+        fx.store.save_term_evidence(0, [{"source": "T", "target": "甲"}])
+        fx.store.save_term_evidence(1, [{"source": "T", "target": "甲"}])
+        fx.orch.analyzer.vote_merge_term = (
+            lambda source, sampling_entry, term_evidence, aliases, book_brief="": (
+                {"source": source, "target": "甲", "aliases": list(aliases)},
+                [],
+            )
+        )
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        canon = fx.store.load_canonical() or {}
+        conflicts = canon.get("conflicts") or []
+        keys = [(str(c.get("canonical", "")), str(c.get("key", ""))) for c in conflicts]
+        self.assertEqual(len(keys), len(set(keys)), "conflicts 不得有重复 (canonical,key)")
+        # F1：角色 conflict 保留（术语变更不清空历史角色 conflict）
+        self.assertTrue(any(c.get("canonical") == "A" for c in conflicts))
+
+    def test_rerun_convergence_byte_identical(self):
+        fx = _OrchFixture()
+        calls = []
+
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            calls.append(source)
+            return (
+                {"source": source, "target": source, "aliases": list(aliases)},
+                [self._gender_conflict(source)],
+            )
+
+        self._install(fx.orch, vote)
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        fx.und._reconcile_bible(fx.store, {}, "")
+        analysis_before = fx.store.load_analysis()
+        canonical_before = fx.store.load_canonical()
+        calls_before = len(calls)
+        # 证据不变重跑 → 零 LLM（vote 不再被调用）+ 两文件逐位元不变
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        self.assertEqual(len(calls), calls_before, "证据不变重跑应零 LLM")
+        self.assertEqual(fx.store.load_analysis(), analysis_before)
+        self.assertEqual(fx.store.load_canonical(), canonical_before)
 
 
 if __name__ == "__main__":
