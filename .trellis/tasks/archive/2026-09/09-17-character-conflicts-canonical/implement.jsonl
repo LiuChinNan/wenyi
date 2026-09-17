@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "角色 SSOT 分層 + conflict 落點 R3/§8，本 task 改寫落點後須同步此 spec"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "merge 冪等/digest 穩定契約，寫入序與重放收斂論證依據"}
