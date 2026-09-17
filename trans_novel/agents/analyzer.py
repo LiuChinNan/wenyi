@@ -130,6 +130,16 @@ def _is_rich_leaf(leaf_key: str) -> bool:
     return top in _RICH_FIELD_SET
 
 
+def _is_identity_leaf(leaf_key: str, identity_fields: tuple[str, ...]) -> bool:
+    """R7 身份字段判定：leaf key 的頂層欄位（`.` 前）在身份字段集合內。
+
+    身份字段（target/reading/gender 等）平票 + 抽樣無值時**不並存**，
+    交 LLM 自由裁決（unresolved）；僅非身份字段（pragmatics.* 等）走並存 union。
+    """
+    top = leaf_key.split(".")[0].split("[")[0]
+    return top in identity_fields
+
+
 def _identity_conflicts(
     source: str,
     resolved: dict[str, str],
@@ -188,9 +198,33 @@ def _clean_field(value: Any) -> Any:
 # 與既有 `不明`/`未知` 前綴合並為統一 absence 判定。
 _PLACEHOLDER_VALUES = frozenset({"未在本章直接描寫", "未詳述"})
 
+# 角色證據占位家族（R8）：corpus 實證的「未…」未知標記家族。
+# 值含「未」且含任一占位動詞 → 視為 absence。corpus 錨點（state/..._All/chapters 普查，
+# 見 research/merge-dataset-review.md 占位普查）：未詳述 / 未在本章直接描寫 / 未直接呈現 /
+# 未在本章描述 / 未在本章詳述 / 未直接描寫 / 未直接展現 / 未在本章直接展現 / 未直接登場 /
+# 未直接參與（性行為/情節）/ 未出現 / 未額外描寫 / 未直接對話 / 未直接發言 / 未直接描寫其… /
+# 日常中未描寫（ch5.json:7559「電視訪談中正式語域；日常中未描寫」）。
+# 僅收錄 corpus 實證動詞，不憑空想擴充（R8）。
+_PLACEHOLDER_VERBS = (
+    "描寫", "呈現", "展現", "描述", "登場", "對話", "發言", "參與", "出現", "詳述"
+)
+
+
+def _is_placeholder_value(value: Any) -> bool:
+    """R8 占位家族判定（corpus 實證）：值含「未」且含任一占位動詞 → absence。
+
+    僅收錄 corpus 實證變體（見 `_PLACEHOLDER_VERBS` 註釋錨點），不憑空想擴充。
+    """
+    if not isinstance(value, str):
+        return False
+    s = value.strip()
+    if not s or "未" not in s:
+        return False
+    return any(v in s for v in _PLACEHOLDER_VERBS)
+
 
 def _is_unknown_value(value: Any) -> bool:
-    """判断值是否为「未知」占位（None / 空白 / 不明 / 未知 / 未在本章直接描寫 / 未詳述）。
+    """判断值是否为「未知」占位（None / 空白 / 不明 / 未知 / 未在本章直接描寫 / 未詳述 / R8 占位家族）。
 
     用於 unknown-prefix 清理：LLM 常把「不明（本章截斷…）」「未知：…」這類
     占位當真值寫進 state；此判定讓 merge/投票把未知占位視為 absence——
@@ -205,6 +239,8 @@ def _is_unknown_value(value: Any) -> bool:
         if s.startswith("不明") or s.startswith("未知"):
             return True
         if s in _PLACEHOLDER_VALUES:
+            return True
+        if _is_placeholder_value(s):
             return True
     return False
 
@@ -224,8 +260,9 @@ def _split_clauses(text: str) -> list[str]:
     for p in parts:
         if not p or p in seen:
             continue
-        # 占位判定：精確匹配 或 包含任一占位詞（如「第一人稱未詳述」含「未詳述」）
-        if _is_unknown_value(p) or any(ph in p for ph in _PLACEHOLDER_VALUES):
+        # 占位判定（R8 家族）：`_is_unknown_value` 已涵蓋 不明/未知/占位家族
+        # （含「第一人稱未詳述」含「未詳述」、「日常中未描寫」等 corpus 實證變體）。
+        if _is_unknown_value(p):
             continue
         seen.add(p)
         out.append(p)
@@ -270,21 +307,20 @@ def _union_clauses(
 
 
 def _funnel_unknown_variants(value: Any) -> Any:
-    """Ingest 邊界漏斗（design.md 2.2）：殘留變體 → `不明`。
+    """Ingest 邊界漏斗（design.md 2.2 + R8 占位家族）：殘留變體 → `不明`。
 
-    - 字串命中 `_PLACEHOLDER_VALUES` → 歸一為 `不明`
-    - compound 值（如「第一人稱未詳述；稱呼主角用「波多江」）→ 拆子句、
+    - 整值為占位家族（`未` + 描寫/呈現/展現/描述/登場/對話/發言/參與/出現/詳述）
+      → 拆子句後全為占位 → 歸一為 `不明`
+    - compound 值（如「電視訪談中正式語域；日常中未描寫」）→ 拆子句、
       丟棄占位子句、保留真實子句（`_split_clauses`）
-    - 非字串 / 已為 `不明` / 已為 `未知` → 原樣返回
+    - 非字串 / 已為 `不明` / 已為 `未知` / 單一真實子句 → 原樣返回
     """
     if not isinstance(value, str):
         return value
     s = value.strip()
     if not s:
         return value
-    if s in _PLACEHOLDER_VALUES:
-        return "不明"
-    # compound：拆子句，丟棄占位子句，保留真實段
+    # 拆子句：占位子句（含 R8 家族）被丟棄，保留真實子句
     clauses = _split_clauses(s)
     if not clauses:
         # 全部子句皆占位/空 → 無真實資訊，歸一為 `不明`
@@ -590,7 +626,9 @@ def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
 
 
 def _resolve_votes(
-    base: dict, chapter_evidence: list[dict]
+    base: dict,
+    chapter_evidence: list[dict],
+    identity_fields: tuple[str, ...] = ("target", "reading", "gender"),
 ) -> tuple[dict[str, str], list[str], dict[str, str]]:
     """MAJOR VOTING 裁决链（纯函数，零 LLM）。
 
@@ -598,8 +636,11 @@ def _resolve_votes(
     1. 多数（plurality，唯一最高票）→ 直接赢；
     2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票，
        且拒绝 absence 值——R1 含占位變體）；
-    3. 抽样无值 → 确定性 union（拆子句、去占位、去重，top-3 以 `。` 連接，
-       reason=並存，零 LLM）；
+    3. 平票且抽样无值：
+       - **R7**：身份字段（``identity_fields``，target/reading/gender 等）
+         不並存 → 交 LLM 自由裁决（unresolved）；
+       - 非身份字段（pragmatics.* 等）→ 确定性 union（拆子句、去占位、
+         去重，top-3 以 `。` 連接，reason=並存，零 LLM）；
     4. 所有值皆 absence 或 union 空 → unresolved（交 LLM 自由裁决 + 记 conflict）。
 
     返回 ``(resolved, unresolved, reasons)``：
@@ -621,7 +662,7 @@ def _resolve_votes(
             reasons[leaf_key] = "多数"
             continue
         # 抽样 tie-break：抽样有值（非 absence）即权威。
-        # R1：absence 集 = None / 空白 / 不明* / 未知* / 未在本章直接描寫 / 未詳述
+        # R1：absence 集 = None / 空白 / 不明* / 未知* / R8 占位家族
         sampling_val = _leaf_value(base, leaf_key)
         if sampling_val is not None:
             sv = str(sampling_val).strip()
@@ -629,7 +670,11 @@ def _resolve_votes(
                 resolved[leaf_key] = sv
                 reasons[leaf_key] = "抽样"
                 continue
-        # 平票且抽样无值 → 先试确定性 union（design.md 2.4，零 LLM）：
+        # R7：身份字段平票 + 抽样无值 → 不並存，交 LLM 自由裁决（unresolved）。
+        if _is_identity_leaf(leaf_key, identity_fields):
+            unresolved.append(leaf_key)
+            continue
+        # 非身份字段平票 + 抽样无值 → 确定性 union（design.md 2.4，零 LLM）：
         # 拆子句、去占位、去重；单一子句 → 直接赢；多子句 → 按
         # (票數 desc, specificity desc) 取 top-3 以 `。` 連接，reason=並存。
         known_values = [v for v in value_counts if not _is_unknown_value(v)]
@@ -1214,7 +1259,10 @@ class Analyzer(Agent):
         base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
         if not chapter_evidence:
             return base, []
-        resolved, unresolved, reasons = _resolve_votes(base, chapter_evidence)
+        # R7：角色身份字段（target/reading/gender）平票 + 抽样无值时不並存，交 LLM 自由裁决
+        resolved, unresolved, reasons = _resolve_votes(
+            base, chapter_evidence, _CHARACTER_IDENTITY_FIELDS
+        )
         system = prompts.render("vote_merge_character_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "vote_merge_character_user",
@@ -1324,7 +1372,10 @@ class Analyzer(Agent):
         base = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
         if not term_evidence:
             return base, []
-        resolved, unresolved, reasons = _resolve_votes(base, term_evidence)
+        # R7：術語身份字段（target/reading/type）平票 + 抽样无值时不並存，交 LLM 自由裁决
+        resolved, unresolved, reasons = _resolve_votes(
+            base, term_evidence, _TERM_IDENTITY_FIELDS
+        )
         system = prompts.render("vote_merge_term_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "vote_merge_term_user",

@@ -162,24 +162,81 @@ class TestVoteResolution(unittest.TestCase):
     def test_tie_without_sampling_union(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
 
-        # target 平票且抽样无值 → 确定性 union（並存），零 LLM
+        # 非身份字段（pragmatics.tenor）平票且抽样无值 → 确定性 union（並存），零 LLM
         base = {}
-        evidence = [{"target": "与野"}, {"target": "與野莉々子"}]
+        evidence = [
+            {"pragmatics": {"tenor": "平輩口語"}},
+            {"pragmatics": {"tenor": "正式語域"}},
+        ]
         resolved, unresolved, reasons = _resolve_votes(base, evidence)
-        self.assertEqual(resolved["target"], "與野莉々子。与野")  # specificity desc
-        self.assertEqual(reasons["target"], "並存")
+        self.assertEqual(resolved["pragmatics.tenor"], "平輩口語。正式語域")  # 等長 → 字串序
+        self.assertEqual(reasons["pragmatics.tenor"], "並存")
         self.assertEqual(unresolved, [])
 
     def test_tie_union(self) -> None:
         from trans_novel.agents.analyzer import _resolve_votes
 
-        # 平票 + 抽样无值 → 确定性 union（並存）
+        # 非身份字段平票 + 抽样无值 → 确定性 union（並存）
         base = {}
-        evidence = [{"target": "与野"}, {"target": "莉子"}]
+        evidence = [
+            {"pragmatics": {"tenor": "甲"}},
+            {"pragmatics": {"tenor": "乙"}},
+        ]
         resolved, unresolved, reasons = _resolve_votes(base, evidence)
-        self.assertEqual(resolved["target"], "与野。莉子")  # 等 specificity → 字串序
-        self.assertEqual(reasons["target"], "並存")
+        self.assertEqual(resolved["pragmatics.tenor"], "乙。甲")  # 等 specificity → 字串序
+        self.assertEqual(reasons["pragmatics.tenor"], "並存")
         self.assertEqual(unresolved, [])
+
+    def test_identity_tie_no_union(self) -> None:
+        """R7：身份字段（target/reading/gender）平票 + 抽样无值 → 不並存，交 LLM 自由裁决。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        # 身份字段 target 平票且抽样无值 → unresolved（不並存，永不以 `。` 連接）
+        base = {}
+        evidence = [{"target": "与野"}, {"target": "與野莉々子"}]
+        resolved, unresolved, reasons = _resolve_votes(base, evidence)
+        self.assertNotIn("target", resolved)
+        self.assertEqual(unresolved, ["target"])
+        # R7 回歸：身份字段平票 + 无抽样 → 交 LLM，絕不並存
+        self.assertNotIn("。", resolved.get("target", ""))
+
+        # reading 同機制（live bug：reading 平票被並存成 `。` 連接的垃圾值）
+        base2 = {}
+        evidence2 = [
+            {"reading": "おおみわたるこうよしろじゅう"},
+            {"reading": "おおあみわた ゆきしろ"},
+        ]
+        resolved2, unresolved2, _ = _resolve_votes(base2, evidence2)
+        self.assertNotIn("reading", resolved2)
+        self.assertEqual(unresolved2, ["reading"])
+        self.assertNotIn("。", resolved2.get("reading", ""))
+
+        # R7 回歸（live 4-way tie）：reading 4 個互斥候選平票 + 抽樣無值 →
+        # unresolved 交 LLM，絕不並存成 `。` 連接
+        base3 = {}
+        evidence3 = [
+            {"reading": "おおみわたるこうよしろ"},
+            {"reading": "おおあみわた ゆきしろ"},
+            {"reading": "おおみわた ゆきよ"},
+            {"reading": "おおみわとう こうよ"},
+        ]
+        resolved3, unresolved3, reasons3 = _resolve_votes(base3, evidence3)
+        self.assertNotIn("reading", resolved3)
+        self.assertEqual(unresolved3, ["reading"])
+        self.assertNotIn("reading", reasons3)
+
+        # gender 同為身份字段：平票 + 抽樣無值 → unresolved
+        base4 = {}
+        evidence4 = [
+            {"gender": "男", "pragmatics": {"tenor": "口語"}},
+            {"gender": "女", "pragmatics": {"tenor": "正式"}},
+        ]
+        resolved4, unresolved4, _ = _resolve_votes(base4, evidence4)
+        self.assertNotIn("gender", resolved4)
+        self.assertIn("gender", unresolved4)
+        # 身份字段平票與非身份字段平票可共存：pragmatics 走 union、gender 不並存
+        self.assertIn("pragmatics.tenor", resolved4)
+        self.assertNotIn("。", resolved4.get("gender", ""))
 
     def test_yoshino_real_conflict_converges(self) -> None:
         """与野实证：8 章 5 种 target → 多数收敛单值。"""
@@ -624,6 +681,133 @@ class TestReconcileBible(unittest.TestCase):
             self.assertEqual(set(chars[canon]["aliases"]), set(aliases))
         # R3：角色 conflict 落 analysis.json["character_conflicts"]（非 canonical.json）
         self.assertTrue(analysis.get("character_conflicts"))
+
+    def test_existing_master_identity_keep_wins(self):
+        """R7b — 既有 master 的已知 target/reading 永不覆寫（fill-only 語意）。
+
+        live bug：master 命名是手動的（nlp-fix），且僅 2/18 記錄帶 manual 旗標
+        → flag-gating 不足；merge 的 vote/LLM 不得覆寫既有身份欄位。
+        """
+        fx = _OrchFixture()
+
+        def bad_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            # 模擬 vote/LLM 產出錯誤身份值
+            return (
+                {"source": source, "target": "錯誤新名", "reading": "wrong-kana", "aliases": list(aliases)},
+                [],
+            )
+
+        self._install(
+            fx.orch,
+            canonicalize=lambda *a, **k: {"characters": {}, "terms": {}},
+            vote=bad_vote,
+        )
+        analysis = {
+            "characters": [
+                {"source": "M", "aliases": ["A"], "target": "正名", "reading": "カナ"},
+            ],
+            "terms": [],
+        }
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        result, _ = fx.und._reconcile_bible(fx.store, analysis, "")
+        rec = next(c for c in result["characters"] if c["source"] == "M")
+        self.assertEqual(rec["target"], "正名")  # 既有 target 永不覆寫
+        self.assertEqual(rec["reading"], "カナ")  # 既有 reading 永不覆寫
+
+        # fill-only：既有記錄缺 reading → vote 值 FILL（不視為覆寫）
+        analysis2 = {"characters": [{"source": "M", "aliases": ["A"], "target": "正名"}], "terms": []}
+        result2, _ = fx.und._reconcile_bible(fx.store, analysis2, "")
+        rec2 = next(c for c in result2["characters"] if c["source"] == "M")
+        self.assertEqual(rec2["target"], "正名")
+        self.assertEqual(rec2["reading"], "wrong-kana")  # 缺值 → FILL
+
+    def test_digest_kept_for_canon_not_raw_source(self):
+        """R9 — canon master 名不是任何 raw source 時 digest 不被丟失。
+
+        live bug：save 過濾用 all_char_sources（raw 集）→ master 名≠raw source
+        的 canon digest 被靜默丟失（7 主角 full re-merge 後丟失 digest）。
+        """
+        fx = _OrchFixture()
+        votes: list[str] = []
+
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            votes.append(source)
+            return ({"source": source, "target": source, "aliases": list(aliases)}, [])
+
+        self._install(
+            fx.orch,
+            canonicalize=lambda *a, **k: {"characters": {}, "terms": {}},
+            vote=fake_vote,
+        )
+        # pre-seed master M + alias A（master 名 M 不是 raw source）
+        analysis = {"characters": [{"source": "M", "aliases": ["A"], "target": "M"}], "terms": []}
+        fx.store.save_character_evidence(0, [{"source": "A", "target": "A"}])
+        result1, _ = fx.und._reconcile_bible(fx.store, analysis, "")
+        self.assertIn("M", result1.get("characters_digest") or {})  # digest 保留（非丟失）
+        self.assertTrue(any(c["source"] == "M" for c in result1["characters"]))
+
+        # 重跑（證據不變）→ digest 命中 early-exit、零 LLM、master 記錄保留
+        votes.clear()
+        result2, merged2 = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        self.assertEqual(votes, [])  # 零 LLM
+        self.assertEqual(merged2, 0)
+        self.assertTrue(any(c["source"] == "M" for c in result2["characters"]))  # 不被清空
+        self.assertEqual(
+            result2["characters_digest"].get("M"), result1["characters_digest"]["M"]
+        )
+
+    def test_conflict_remap_and_orphan_drop(self):
+        """R10 — stale canonical 名 remap 到當前 master；orphan 丟棄 + event。
+
+        live bug：character_conflicts 同時累積 stale 短名（波多江/柊木…）與
+        現名，F1 只認現名 → stale 行無界累積（177 行實證）。
+        """
+        fx = _OrchFixture()
+
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+            return ({"source": source, "target": source, "aliases": list(aliases)}, [])
+
+        self._install(
+            fx.orch,
+            canonicalize=lambda *a, **k: {"characters": {}, "terms": {}},
+            vote=fake_vote,
+        )
+        # 第一輪：建立 M1/M2 master + 存 digest
+        analysis = {
+            "characters": [
+                {"source": "M1", "aliases": ["A1"], "target": "M1"},
+                {"source": "M2", "aliases": ["A2"], "target": "M2"},
+            ],
+            "terms": [],
+        }
+        fx.store.save_character_evidence(0, [{"source": "A1", "target": "A1"}])
+        fx.store.save_character_evidence(1, [{"source": "A2", "target": "A2"}])
+        fx.und._reconcile_bible(fx.store, analysis, "")
+        saved = fx.store.load_analysis() or {}
+        self.assertIn("M1", saved.get("characters_digest") or {})
+        self.assertIn("M2", saved.get("characters_digest") or {})
+
+        # 注入 stale conflict（A2 = M2 的 alias；幽靈 = 無對應 orphan）
+        # + 改 A1 證據 → 第二輪 M1 重 merge、M2 digest 命中
+        saved["character_conflicts"] = [
+            {"canonical": "A2", "key": "gender", "values": {"女": 1}, "resolved": "女", "reason": "多数"},
+            {"canonical": "幽靈", "key": "gender", "values": {"男": 1}, "resolved": "男", "reason": "多数"},
+        ]
+        fx.store.save_analysis(saved)
+        fx.store.save_character_evidence(0, [{"source": "A1", "target": "A1改"}])
+        result, _ = fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        confs = result.get("character_conflicts") or []
+        # stale A2 → remap 到 M2；M2 不在 needs_merge → 行保留且 canonical 已更新為 M2
+        self.assertTrue(any(c["canonical"] == "M2" and c["key"] == "gender" for c in confs))
+        self.assertFalse(any(c.get("canonical") == "A2" for c in confs))
+        # orphan（無 master 也無 alias）→ 丟棄
+        self.assertFalse(any(c.get("canonical") == "幽靈" for c in confs))
+        # orphan drop 有 log event
+        import json
+
+        with open(fx.store.event_log_path, encoding="utf-8") as f:
+            events = [json.loads(line) for line in f if line.strip()]
+        self.assertTrue(any(e.get("event") == "conflict_orphan_dropped" for e in events))
 
 
 class TestReduceTerms(unittest.TestCase):
@@ -1194,6 +1378,42 @@ class TestPlaceholderAbsence(unittest.TestCase):
         self.assertTrue(_is_unknown_value(None))
         self.assertFalse(_is_unknown_value("冷静"))
         self.assertFalse(_is_unknown_value("女"))
+
+    def test_placeholder_family_corpus_anchored(self) -> None:
+        """R8 — 占位家族判定：corpus 實證變體（含 日常中未描寫）皆為 absence。
+
+        錨點：research/merge-dataset-review.md 占位普查 + ch5.json:7559
+        「電視訪談中正式語域；日常中未描寫」。
+        """
+        from trans_novel.agents.analyzer import _is_unknown_value
+
+        # corpus 實證家族變體（未 + 占位動詞）
+        for placeholder in (
+            "日常中未描寫",
+            "未直接呈現",
+            "未在本章詳述",
+            "未直接登場",
+            "未出現",
+            "未在本章直接展現",
+        ):
+            self.assertTrue(_is_unknown_value(placeholder), placeholder)
+        # 否定例：含「未」但無占位動詞的真實值 → 非 absence
+        self.assertFalse(_is_unknown_value("未來"))
+        self.assertFalse(_is_unknown_value("尚未決定立場"))
+        self.assertFalse(_is_unknown_value("女"))
+
+    def test_funnel_compound_keeps_real_segment(self) -> None:
+        """R8 — compound 值（corpus ch5.json:7559）拆子句後保留真實段。"""
+        from trans_novel.agents.analyzer import _funnel_unknown_variants
+
+        self.assertEqual(
+            _funnel_unknown_variants("電視訪談中正式語域；日常中未描寫"),
+            "電視訪談中正式語域",
+        )
+        # 全占位 → 歸一為 不明
+        self.assertEqual(_funnel_unknown_variants("日常中未描寫"), "不明")
+        # 真實值含「未」但無占位動詞 → 原樣保留
+        self.assertEqual(_funnel_unknown_variants("未來的發展方向"), "未來的發展方向")
 
     def test_funnel_normalizes_variants(self) -> None:
         from trans_novel.agents.analyzer import _funnel_unknown_variants

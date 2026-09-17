@@ -339,6 +339,38 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
   - `TestUnionCap`：specificity 排序 + N=3 cap + 單子句直接贏。
   - `TestPragmaticsRescue`：LLM 回空 pragmatics 時逐子鍵從證據補救（大海渡幸代 pattern）。
 
+### 9.6 身份欄位 keep-wins（R7b，2026-09-17 live bug）
+
+- 既有 master 記錄的已知 `target`/`reading` 永不覆寫：vote/union/LLM 只在
+  既有值缺席/未知時 FILL（fill-only 語意）。
+- 實作：`understanding.py` 在 `vote_merge_character` 返回後，若既有記錄
+  （`character_identity.load_character_index`）有已知 `target`/`reading`，
+  以既有值覆寫 merged 對應欄位。
+- 實證：2/18 記錄帶 manual 旗標，flag-gating 不足以保護身份欄位。
+
+### 9.7 Digest-save 過濾（R9，2026-09-17 live bug）
+
+- `characters_digest` 是 **canon-keyed**；save 時按 `all_char_canons` 過濾，
+  非 `all_char_sources`（raw source 集合）。
+- **early-exit 門也用 canon 集**：`chars_changed` 的 `set(stored_digests) != …`
+  比較對象同樣是 `all_char_canons`——用 raw 集比較時，master 名≠raw source
+  的書上 digest 命中也不 early-exit，且 needs_merge 空時 `merged_chars` 為空
+  → master 記錄在 `new_chars` 重建時被靜默清空（資料丟失級）。
+- 舊 bug：master 名不等於任何 raw source 的 canon 的 digest 被靜默丟失
+  （7 個主角色在 full re-merge 後丟失 digest，僅 大海渡幸代/ＯＬさん 存活
+  因其 master 名同時是 raw source）。
+- 修正：`understanding.py` 的 digest save 過濾改為 `k in all_char_canons`。
+
+### 9.8 Conflict 名稱 remap（R10，2026-09-17 live bug）
+
+- `character_conflicts` 含 stale 短名（波多江/柊木/莉々子/静音…），F1 移除
+  只匹配當前名 → stale 行無界累積（177 行實證）。
+- 修正：F1 移除前，先經 `character_identity.find_character_master` remap
+  stale `canonical` 到當前 master；remap 失敗（orphan）→ 丟棄 + `conflict_orphan_dropped`
+  log event。
+- 語意：stale 名 remap 後的 master 若在 `needs_merge` 中 → 該行被 F1 移除
+  （新 merge 會產出新 conflict）；不在 → 保留。
+
 ## 關聯
 
 - `chapter-bible-reconcile.md`：`_reconcile_bible` digest 門控骨架（本檔是它的

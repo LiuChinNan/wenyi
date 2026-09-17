@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from ..agents.analyzer import _STYLE_KEYS
+from ..agents.analyzer import _STYLE_KEYS, _is_unknown_value
 from ..agents.char_index import select_chapter_characters
 from ..errors import error_record
 from ..glossary.store import (
@@ -1445,9 +1445,13 @@ class UnderstandingService:
             existing_terms=analysis.get("terms"),
         )
 
-        # R3：角色 bible 反映「活集」= 抽樣 + 章節證據（all_char_sources）；
-        # analysis.json 中已不在活集的角色會被移除（test_removed_evidence_character_is_removed_from_bible）。
-        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_sources
+        # R3：角色 bible 反映「活集」；analysis.json 中已不在活集的角色會被移除
+        # （test_removed_evidence_character_is_removed_from_bible）。
+        # R9：characters_digest 以 canon 為 key，活集比較也必須用 canon 集
+        # （all_char_canons）——用 raw source 集比較會在 master 名≠raw source 的
+        # 書上永遠判 changed：digest 命中也不 early-exit，且 needs_merge 空時
+        # merged_chars 為空 → master 記錄在 new_chars 重建時被靜默清空。
+        chars_changed = bool(needs_merge) or set(stored_digests) != all_char_canons
         terms_changed = (
             bool(terms_digest) != bool(stored_term_digests)
             or set(terms_digest) != set(stored_term_digests)
@@ -1497,6 +1501,13 @@ class UnderstandingService:
                 for _flag in ("manual", "retryable"):
                     if _prev_rec.get(_flag) and not merged.get(_flag):
                         merged[_flag] = True
+                # R7b：既有 master 的已知身份欄位（target/reading）永不覆寫。
+                # 若既有記錄有已知值，merged 的對應欄位以既有值為準（fill-only 語意）。
+                # absence 判定用 R1 共用謂詞（不明/未知/占位家族皆視為無值）。
+                for _id_field in ("target", "reading"):
+                    _prev_val = _prev_rec.get(_id_field)
+                    if isinstance(_prev_val, str) and not _is_unknown_value(_prev_val.strip()):
+                        merged[_id_field] = _prev_val.strip()
             merged_chars[canon] = merged
             all_conflicts.extend(conflicts)
             store.log_event("bible_character_merged", source=canon, digest=digest)
@@ -1508,6 +1519,31 @@ class UnderstandingService:
             _legacy = (_canon or {}).get("conflicts") or []
             if _legacy:
                 analysis["character_conflicts"] = [c for c in _legacy if isinstance(c, dict)]
+        # R10：F1 移除前，先將 stale canonical 名 remap 到當前 master/alias index。
+        # 舊 bug：stale 短名（波多江/柊木/莉々子/静音…）不在 needs_merge 中，
+        # F1 移除只匹配當前名 → stale 行無界累積（177 行實證）。
+        # 處理：stale 名經 find_character_master remap 到當前 master；
+        # 若 remap 後的 master 在 needs_merge 中 → 該行被 F1 移除（新 merge 會產出新 conflict）；
+        # 若 remap 失敗（orphan）→ 丟棄 + log event。
+        _remapped_conflicts: list[dict] = []
+        for c in (analysis.get("character_conflicts") or []):
+            if not isinstance(c, dict):
+                continue
+            canon_name = c.get("canonical", "")
+            # 嘗試 remap：stale 名 → 當前 master
+            master = character_identity.find_character_master(analysis, canon_name)
+            if master is None:
+                # orphan：當前 index 中無此名（非 master 也非任何 alias）→ 丟棄
+                store.log_event(
+                    "conflict_orphan_dropped",
+                    canonical=canon_name,
+                    key=c.get("key", ""),
+                )
+                continue
+            # 將 conflict 行的 canonical 更新為 remap 後的 master 名
+            c["canonical"] = master
+            _remapped_conflicts.append(c)
+        analysis["character_conflicts"] = _remapped_conflicts
         # F1：只移除 needs_merge 角色的旧 conflict 再合并本轮——术语变更
         # 不得清空历史角色 conflict。
         old_conflicts = [
@@ -1539,8 +1575,11 @@ class UnderstandingService:
                 new_chars.append(rec)
 
         analysis["characters"] = new_chars
+        # R9：characters_digest 是 canon-keyed，save 時按 canon 成員過濾（非 raw source）。
+        # 舊 bug：用 all_char_sources 過濾會靜默丟失 master 名不等於任何 raw source 的
+        # canon 的 digest（7 個主角色在 full re-merge 後丟失 digest）。
         analysis["characters_digest"] = {
-            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_sources
+            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_canons
         }
         # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
         analysis["sampling_characters"] = sampling_chars
