@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 59
-- **Last Active**: 2026-09-17
+- **Total Sessions**: 60
+- **Last Active**: 2026-09-19
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1316 | Active |
+| `journal-1.md` | ~1338 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 60 | 2026-09-19 | nlp-fix alias蓋target與--no-db身份合併修復 | `7524887`, `2be8ddc` | `my-v0.5.1` |
 | 59 | 2026-09-17 | Fix merge reading/source-surface boundary | `c5c1c43` | `my-v0.5.1` |
 | 58 | 2026-09-17 | character conflicts 回 canonical.json | `b84255d` | `my-v0.5.1` |
 | 57 | 2026-09-16 | analysis.json character SSOT | `bdbe96b` | `my-v0.5.1` |

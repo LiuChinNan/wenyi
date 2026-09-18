@@ -1314,3 +1314,25 @@ Found root cause of kana pollution in character merge prompts using latest state
 ### Status
 
 [OK] **Completed**
+
+
+## Session 60: nlp-fix alias蓋target與--no-db身份合併修復
+
+**Date**: 2026-09-19
+**Task**: nlp-fix alias蓋target與--no-db身份合併修復
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+修attach以alias target覆寫master、--no-db仍全域合併身份、merge自別名；check全綠；手動還原真書state target與DB aliases
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7524887` | (see git log) |
+| `2be8ddc` | (see git log) |
+
+### Status
+
+[OK] **Completed**
