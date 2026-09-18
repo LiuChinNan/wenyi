@@ -185,7 +185,7 @@ export function SegmentFeed({
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <SpeakerCombobox
                     segmentIndex={seg.index}
-                    currentSpeaker={typeof seg.meta?.speaker === "string" ? seg.meta.speaker : null}
+                    currentSpeaker={effSpeaker}
                     roster={roster}
                     onPreview={onPreview}
                     onConfirm={(source) => onAssign(seg.index, source)}
