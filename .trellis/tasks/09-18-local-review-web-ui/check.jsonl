@@ -1,0 +1,8 @@
+{"file":".trellis/spec/backend/index.md","reason":"Cross-layer backend and persistence quality checks."}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"State/static-asset boundary verification."}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Batch write atomicity and locking review."}
+{"file":".trellis/spec/backend/logging-guidelines.md","reason":"Speech event compatibility review."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/speech-review-ui-contract-and-ux.md","reason":"Existing state and CLI contract verification."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/dialogue-review-info-ux.md","reason":"Information UX acceptance review."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/prd-architecture-adversarial-review.md","reason":"Architecture review guardrails and discovered regression cases."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/ui-information-ux-adversarial-review.md","reason":"Information UX/UI review acceptance and accessibility guardrails."}

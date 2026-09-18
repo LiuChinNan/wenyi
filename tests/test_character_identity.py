@@ -90,11 +90,11 @@ class TestUpsertMaster(unittest.TestCase):
         self.assertEqual(chars[0]["gender"], "女")
         self.assertTrue(chars[0]["manual"])
 
-    def test_existing_master_merged(self) -> None:
+    def test_existing_master_fill_missing_only(self) -> None:
         analysis = _analysis({"source": "A", "gender": "男", "aliases": ["X"]})
         upsert_character_master(analysis, "A", {"gender": "女"})
         rec = load_character_index(analysis)["A"]
-        self.assertEqual(rec["gender"], "女")  # 提供鍵覆蓋
+        self.assertEqual(rec["gender"], "男")  # 只補空：既有值不覆寫
         self.assertEqual(rec["aliases"], ["X"])  # 未提供鍵保留
 
     def test_existing_non_manual_master_becomes_manual_on_manual_upsert(self) -> None:

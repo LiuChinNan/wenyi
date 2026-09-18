@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "fix_all 閉環契約、寫入邊界校驗"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "lint/typecheck/測試品質門檻"}

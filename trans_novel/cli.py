@@ -68,6 +68,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "nlp-fix",
     "nlp-util",
     "report",
+    "speech",
     "status",
 }
 
@@ -2260,7 +2261,7 @@ def nlp_fix_fix(
     no_db: bool = typer.Option(
         False,
         "--no-db",
-        help="no-DB 模式：跳過 glossary DB 更新，只寫 sidecar / manual dict",
+        help="no-DB 模式：跳過 glossary DB 更新，只寫 sidecar / manual dict；不寫身份合併（canonical.json / analysis.json 零 diff）",
     ),
     canonical: bool = typer.Option(
         False,
@@ -2404,27 +2405,12 @@ def nlp_fix_fix(
         manual_path = os.path.join(store.run_dir, MANUAL_DICT_FILE)
         manual = load_manual_dicts(manual_path)
 
-        # canonical / alias_to → canonical.json（共享 helper，file-based，不碰 DB）
+        # canonical / alias_to 互斥檢查（--no-db 下跳過 set_canonical_mapping，零身份合併）
         if canonical and alias_to:
             console.print("[red]错误：--canonical 与 --alias-to 互斥。[/]")
             raise typer.Exit(2)
         canonical_updated = False
-        if canonical:
-            from .glossary.review_loop import _derive_canonical_type, set_canonical_mapping
-            try:
-                set_canonical_mapping(store.run_dir, term, term, _derive_canonical_type(type_))
-                canonical_updated = True
-            except ValueError as e:
-                console.print(f"[red]错误：{e}[/]")
-                raise typer.Exit(2)
-        elif alias_to:
-            from .glossary.review_loop import _derive_canonical_type, set_canonical_mapping
-            try:
-                set_canonical_mapping(store.run_dir, term, alias_to, _derive_canonical_type(type_))
-                canonical_updated = True
-            except ValueError as e:
-                console.print(f"[red]错误：{e}[/]")
-                raise typer.Exit(2)
+        # --no-db：不寫身份合併（glossary.db / analysis.json / canonical.json 零 diff）
 
         if selected:
             # 有 anchor → 寫 NER entry（no_db=true）+ reviewed CSV + rerender
@@ -2698,8 +2684,44 @@ def speech_fix(
     console.print(f"[green]speech fix 完成[/]：已確認 {len(selected)} 段（status=confirmed）")
 
 
+@speech_app.command("web")
+def speech_web(
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
+    no_browser: bool = typer.Option(False, "--no-browser", help="不自动打开浏览器"),
+) -> None:
+    """启动仅绑定 127.0.0.1 的本地说话人审校 Web UI。
 
+    复用 `_runstore_for()` 推导唯一书籍；缺 `web_static/index.html` 时给出
+    `pnpm install && pnpm build` 指引且不监听；成功监听后按开关打开浏览器。
+    """
+    from .speech_web import start_speech_web
 
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_static")
+    index_path = os.path.join(static_dir, "index.html")
+    if not os.path.isfile(index_path):
+        console.print(
+            "[yellow]未找到已构建的前端静态资产（trans_novel/web_static/index.html 缺失）。[/]\n"
+            "请先构建前端：\n"
+            "  pnpm --dir frontend install && pnpm --dir frontend build\n"
+            "构建产物会写入 trans_novel/web_static/，再重新运行本命令。"
+        )
+        raise typer.Exit(1)
+
+    server, url = start_speech_web(store, static_dir, port=0, open_browser=not no_browser)
+    console.print(f"[green]本地审校服务已启动[/]：{url}")
+    console.print("[dim]按 Ctrl+C 停止服务。[/]")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
 
 
 

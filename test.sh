@@ -58,10 +58,16 @@ uv run trans_novel nlp-fix fix All.epub 大海渡女史  --type PERSON --female 
 uv run trans_novel nlp-fix fix All.epub 大海渡  --type PERSON --female  --alias-to 大海渡幸代
 uv run trans_novel nlp-fix fix All.epub ＯＬさん --type PERSON --female --canonical
 uv run trans_novel nlp-fix fix All.epub ＯＬさあん  --type PERSON --female --alias-to ＯＬさん
+uv run trans_novel nlp-fix fix All.epub お姉さん --type PERSON --female --alias-to ＯＬさん
 uv run trans_novel nlp-fix fix All.epub 刑部璃憂 --type PERSON --female --canonical
 uv run trans_novel nlp-fix fix All.epub 璃憂さん --type PERSON --female --alias-to 刑部璃憂
 uv run trans_novel nlp-fix fix All.epub 璃憂 --type PERSON --female --alias-to 刑部璃憂
 uv run trans_novel nlp-fix fix All.epub 刑部さん --type PERSON --female --alias-to 刑部璃憂
+uv run trans_novel nlp-fix fix All.epub 車掌さん --type PERSON --female --canonical
+uv run trans_novel nlp-fix fix All.epub 車掌 --type PERSON --female --alias-to 車掌さん
+uv run trans_novel nlp-fix fix All.epub "司書さん" --type PERSON --female --canonical
+uv run trans_novel nlp-fix fix All.epub "ゲストコメンテーター" --type PERSON --female --canonical
+uv run trans_novel nlp-fix fix All.epub "重鎮司会者" --type PERSON --male --canonical
+uv run trans_novel nlp-fix fix All.epub "総理大臣" --type PERSON --male --canonical
 
-uv run trans-novel understand All.epub --no-extract --no-dialog
-
+API_KEY=xxx uv run trans-novel understand All.epub --no-extract

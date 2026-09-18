@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "fix_all 閉環、canonical/alias 寫入語意、manual 覆寫契約"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "attach/upsert 只補空語意、MOVE 不 DELETE、R4 self-alias"}

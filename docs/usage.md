@@ -222,6 +222,30 @@ recovery to those chapters. When X-NER annotations exist (`apply-nlp` rendered
 `source_annotated`), the LLM inputs consume the annotated text; re-running after
 `apply-nlp` updates automatically re-throws the affected chapters (no `--force`).
 
+## Speaker review web UI (`speech web`)
+
+```bash
+corepack pnpm@9.15.4 --dir frontend install
+corepack pnpm@9.15.4 --dir frontend build
+uv run trans-novel speech web book.epub
+uv run trans-novel speech web book.epub --no-browser
+```
+
+- First build the frontend once; `speech web` only serves the built assets under
+  `trans_novel/web_static/` and never runs Node implicitly. Missing `index.html`
+  fails fast with the build hint above.
+- The service binds `127.0.0.1` only, opens the browser after a successful bind,
+  and serves the single book derived from the source file. Stop with Ctrl+C.
+- The dialog list scrolls in its own panel with a sticky review marker bar;
+  prev/next review scrolls the target segment to the top and focuses its speaker
+  control. The speaker dropdown lists the chapter X-NER roster by full master
+  name (`target`, disambiguated as `target (source)` only on collision) and saves
+  the canonical `source`.
+- Only segments with existing attribution state (`meta` has `speaker`/`conf`/`status`)
+  are editable; state-free narration is read-only. Changes are local drafts until
+  "Save all" writes them through the existing `RunStore` contract (`save_chapter`
+  + `speech_fix` events with `provenance="human"`, `channel="web"`).
+
 ## NLP annotation commands
 
 These commands manage the HanLP token/POS/NER sidecars and the manual NLP dictionary.

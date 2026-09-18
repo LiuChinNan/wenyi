@@ -1,0 +1,117 @@
+# trans-novel 配置（多语言小说 → 中文）
+# 修改后无需改代码；模型提供商、流水线和输出开关都在这里。
+
+language:
+  source: auto # auto 由模型识别来源语言；也可写死 ja / en / ko / ru / de 等语言代码
+  target: zh # 译文语言
+
+# ── LLM ──────────────────────────────────────────────────────────────────
+llm:
+  # deepseek | openai | openrouter | openai-compatible | ollama | vllm | fake
+  provider: deepseek
+  base_url: https://api.deepseek.com
+  api_key_env: DEEPSEEK_API_KEY
+  timeout: 600
+  max_retries: 4
+  # ── 採樣參數透傳（可選，僅 openai-compatible / vllm / ollama 家族發送擴展欄位）──
+  # 全域預設；tiers.<tier>.options.sampling 可逐鍵覆蓋同名鍵。
+  # 標準欄位（temperature/top_p/presence_penalty/frequency_penalty）走請求頂層；
+  # 擴展欄位（top_k/min_p/repetition_penalty）走 extra_body。
+  # 範圍：temperature∈[0,2]、top_p∈(0,1]、top_k≥0、min_p∈[0,1]、
+  #       presence_penalty/frequency_penalty∈[-2,2]、repetition_penalty>0。
+  # Qwen3.5-27B 建議（主上提供，模型卡實證）：
+  #   strong（thinking: true）：temperature=1.0 top_p=0.95 top_k=20 min_p=0.0
+  #                            presence_penalty=0.0 repetition_penalty=1.0
+  #   fast（thinking: false）： temperature=0.7 top_p=0.80 top_k=20 min_p=0.0
+  #                            presence_penalty=1.5 repetition_penalty=1.0
+  # 段落複製復發時，升 presence_penalty 是第一調節旋鈕（對卡片基準的刻意偏離，需實測）。
+  # sampling:
+  #   temperature: 1.0
+  #   top_p: 0.95
+  #   top_k: 20
+  #   min_p: 0.0
+  #   presence_penalty: 0.0
+  #   repetition_penalty: 1.0
+  # chat_template: path/to/chat_template.jinja
+  #   # 可選；僅兼容家族透傳。尚未在本機 vLLM 版本驗證每請求 chat_template；
+  #   # 若服務端拒絕，改用服務端 --chat-template 啟動參數。
+  tiers:
+    strong:
+      model: deepseek-v4-pro
+      options:
+        thinking: true
+        reasoning_effort: high
+    cheap:
+      model: deepseek-v4-flash
+      options:
+        thinking: true
+        reasoning_effort: high
+    fast:
+      model: deepseek-v4-flash
+      options:
+        thinking: false
+
+# ── 切分 ─────────────────────────────────────────────────────────────────
+segment:
+  # 一个翻译批次（句群）的目标大小，按字符粗略估算 token。
+  max_chars_per_batch: 1800
+  # 单个段落超过该长度时按句末标点再切成多段（续段回填时并回同段），避免超长段。
+  max_chars_per_segment: 1200
+
+# ── 流水线开关（质量/成本平衡）───────────────────────────────────────────
+pipeline:
+  review: false # 默认关闭；开启后在全书翻译完成后自动执行最终审校
+  polish: false # 默认关闭；开启后 translate 批内内联润色（强档，等长契约）；章节级精修用独立 polish 命令
+  align_retry_limit: 2
+  backtranslate_sample: 0 # 回译抽检比例（0 关闭）
+  consistency_qa: false # 全书跨章一致性收尾扫描
+  rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04：标注变更 → 重译该句 + 后 N 句）
+  book_understanding: true # 翻译前预扫源文，生成全书概览+逐章梗概注入翻译
+  prescan_concurrency: 4 # 预扫逐章梗概的并发线程数（各章独立，1=串行）
+  chapter_analysis_concurrency: 4 # 逐章分析（digest+scope）的 wave 并发数（wave 内并行 LLM，wave 末主线程归并，1=串行）
+  annotation_alignment: true # 逐段定位 EPUB 注释链接；关闭时仅译文侧退化为段末标记
+  review_concurrency: 4 # 最终审校连续分块的并发数（只读最终译文/术语快照，1=串行）
+  review_output_retries: 2 # 单段审校输出畸形时额外重试次数（初次+2=最多 3 次）
+  review_agent_loop: true # 初审发现候选后，使用强档按需取证并复核
+  review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位；ReviewFixer 自动降一档
+  review_agent_max_evidence_rounds: 2 # 最多两轮选择性取证，之后必须裁决
+  review_conflict_arbitration: true # 全部审校块完成后仲裁互相矛盾的一致性建议
+  review_fix_loop: true # 只在内存影子译文上暂改并盲复审，不写回正式正文
+  review_fix_max_rounds: 2 # 最多生成两轮临时替换；完整 Review 轮数另受连续 clean 确认影响
+  review_clean_confirmations: 2 # 连续两轮未发现问题才视为影子译文通过
+  glossary_scope: chapter # chapter=本章相关词条；full=全量表
+
+# ── 敬称策略（日语源文本时生效，其它语言通常不会用到）────────────────────
+honorific:
+  # keep_style: 体现语气（前辈/小X/X君…）; normalize: 按统一规则；drop: 省略
+  strategy: keep_style
+
+# ── 标点规范化（统一为简体中文大陆通用全角标点）────────────────────────────
+punctuation:
+  normalize: true
+
+# ── NLP 標註（prepare --nlp）────────────────────────────────────────────────
+# 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
+nlp:
+  token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
+  confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
+  refine_tier: strong        # LLM 修正/審校用的模型檔位
+  refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
+  refine_enabled: true       # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
+  # models:          # 可選：覆寫語言預設模型（兩種形狀，架構 C 2026-08-15）
+  #                   # 字串 = 覆寫該語言 MTL 整包（現況語意）：
+  #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
+  #                   # per-phase dict = 每 phase 獨立單任務模型（None = MTL fallback）：
+  #   zh: {tok: COARSE_ELECTRA_SMALL_ZH, pos: CTB9_POS_ELECTRA_SMALL, ner: MSRA_NER_ELECTRA_SMALL_ZH}
+
+# ── 路径 ─────────────────────────────────────────────────────────────────
+paths:
+  state_dir: state # 运行状态、各章中间产物、术语库
+
+# ── 双语输出 ───────────────────────────────────────────────────────────────
+output:
+  mono: true # 产出单语中文版（<书名>.zh.epub）
+  bilingual: false # 产出原文与译文对照版（<书名>.zh-bi.epub）
+  bilingual_order: target_first # target_first=译文在上；source_first=原文在上
+  bilingual_preserve_source_style: false # true=原文继承原书样式；false=灰色淡化显示
+  about_page: true # 在书末附加“关于此翻译”说明页

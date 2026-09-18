@@ -554,6 +554,14 @@ class UnderstandingService:
             (ch := loaded.get(c.get("index", i))) is not None and self._is_meta_chapter(ch)
             for i, c in enumerate(chapters)
         )
+        # 章序 → 源文梗概（meta.source_digest）；缺章不在此表，取摘要時回退空串。
+        # 對話上下文 = 本章及前章（N-1 + N，過去式，不含 N+1 未來劇透）。
+        digest_by_chapter: dict[int, str] = {}
+        for ci_key, ch_key in loaded.items():
+            if isinstance(ch_key, Chapter):
+                dg = ch_key.meta.get("source_digest", "") if isinstance(ch_key.meta, dict) else ""
+                if dg:
+                    digest_by_chapter[ci_key] = dg
         for i, c in enumerate(chapters):
             ci = c.get("index", i)
             ch = loaded.get(ci)
@@ -597,11 +605,16 @@ class UnderstandingService:
             if stored_fp == dialog_fp and not needs_rerun:
                 continue
             # 指紋變 / 指紋缺失 / 有 auto/unresolved 段 → 重跑
-            # voiceprint 輸入（09-16-speaker-voiceprint）：章梗概 + 書綜述 作為 mandatory 上下文
-            digest = ch.meta.get("source_digest", "") if isinstance(ch.meta, dict) else ""
-            synopsis = analysis.get("book_synopsis", "")
+            # 章級上下文：本章及前章（N-1 + N）源文梗概，缺章跳行；
+            # 書級 book_synopsis 已移除，僅傳章級 digest（單一 digest 參數，不新增參數）。
+            parts: list[str] = []
+            for d in (ci - 1, ci):
+                dg = digest_by_chapter.get(d)
+                if dg:
+                    parts.append(f"第{d}章：{dg}")
+            digest = "\n".join(parts)
             attributions = self._runtime.dialog_attributor.attribute_chapter(
-                ch, filtered, digest=digest, synopsis=synopsis
+                ch, filtered, digest=digest
             )
             ch.meta["dialog_fingerprint"] = dialog_fp
             store.save_chapter(ch)

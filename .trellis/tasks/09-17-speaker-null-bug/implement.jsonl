@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend入口：pre-dev checklist與quality check"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent失敗回退/unresolved契約與截斷處理"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "dialog prompt渲染與白名單輸出契約"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "禁因長度丟LLM輸出，防回包被誤殺"}

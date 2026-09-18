@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "驗證前後端契約一致：payload 形狀、revision、只讀旁白不可操作"}
+{"file": ".trellis/spec/backend/index.md", "reason": "完工 quality check：ruff、pytest、跨層一致性、向後相容"}

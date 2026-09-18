@@ -1113,6 +1113,7 @@ class GlossaryStore:
                 a = (a or "").strip()
                 if (
                     a
+                    and a != canonical_source
                     and a not in new_aliases
                     and len(a) <= _MAX_TERM_LEN
                     and not _has_control_char(a)

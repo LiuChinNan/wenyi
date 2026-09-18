@@ -68,3 +68,5 @@ source = "vcs"
 
 [tool.hatch.build.targets.wheel]
 packages = ["trans_novel"]
+# 已构建的前端静态资产位于包内 trans_novel/web_static/，随 packages 递归发布；
+# Vite 构建 outDir 指向 ../trans_novel/web_static，无需额外 force-include。

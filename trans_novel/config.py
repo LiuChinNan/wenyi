@@ -175,6 +175,11 @@ class LLMConfig(BaseModel):
 class SegmentConfig(BaseModel):
     max_chars_per_batch: int = 1800
     max_chars_per_segment: int = 1200
+    # 對話歸屬專用字元預算（09-17 主上決策 B）：
+    # 覆蓋固定開銷（roster（X-NER PERSON 子集＋辨別欄位或 source-only）+ N-1/N
+    # 章梗概；book_synopsis 已移出 dialog payload）+ 段文本餘量。
+    # 量測依據：enriched 固定開銷 max 2194、中位 1033；預算須覆蓋 max + 段文本餘量。
+    dialog_max_chars_per_batch: int = 4000
 
 
 class PipelineConfig(BaseModel):

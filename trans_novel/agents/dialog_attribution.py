@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 from typing import Any
 
 from ..ingest.models import Chapter
@@ -24,7 +25,7 @@ from .base import Agent
 CONFIDENCE_THRESHOLD = 0.7
 
 # 每批段數上限（CJK 輸出預算實證：80 條 CJK JSON ≈ 3000+ tokens 會截斷，
-# 40 條 ≈ 1500 tokens 安全）。與字元預算（config.segment.max_chars_per_batch）
+# 40 條 ≈ 1500 tokens 安全）。與字元預算（config.segment.dialog_max_chars_per_batch）
 # 共同決定分批。
 MAX_SEGS_PER_BATCH = 40
 
@@ -32,6 +33,11 @@ MAX_SEGS_PER_BATCH = 40
 # 〜（U+301C 波浪）與 …（U+2026 省略號）不是標記。en/zh 來源書休眠 → 零候選 → 零 LLM（src 閘不動）。
 _QUOTE_RE = re.compile(r"[「」『』\u201c\u201d\u2018\u2019]")
 _LEADING_DASH_RE = re.compile(r"^\s*(?:\u2500{2,}|\u2015{2,})")
+
+# X-NER 標籤解析（與 nlp/refine.py 同一形狀）
+_XNER_TAG_RE = re.compile(r"<X-NER([^>]*)>([^<]*)</X-NER>")
+_XNER_TYPE_RE = re.compile(r'type="([^"]*)"')
+_XNER_ALIAS_TO_RE = re.compile(r'alias-to="([^"]*)"')
 
 __all__ = ["CONFIDENCE_THRESHOLD", "MAX_SEGS_PER_BATCH", "DialogAttributor"]
 
@@ -60,6 +66,69 @@ def _build_speaker_whitelist(characters: list[dict[str, Any]] | None) -> set[str
     return whitelist
 
 
+def _normalize_for_match(text: str) -> str:
+    """NFKC + casefold 正規化（與 ``char_index.normalize_text`` 同口徑）。"""
+    return unicodedata.normalize("NFKC", text or "").casefold()
+
+
+def _char_keys_match(c: dict[str, Any], matched: set[str]) -> bool:
+    """角色 source/target/aliases 正規化後與 matched 集合有交集即命中。"""
+    keys: set[str] = set()
+    src = c.get("source", "")
+    if isinstance(src, str) and src:
+        keys.add(_normalize_for_match(src))
+    tgt = c.get("target", "")
+    if isinstance(tgt, str) and tgt:
+        keys.add(_normalize_for_match(tgt))
+    for a in (c.get("aliases") or []):
+        if isinstance(a, str) and a:
+            keys.add(_normalize_for_match(a))
+    return bool(keys & matched)
+
+
+def _extract_batch_persons(
+    segs: list, characters: list[dict[str, Any]] | None
+) -> list[dict[str, Any]]:
+    """從一批段的 eff 文本提取 X-NER PERSON 標籤命中的人物子集。
+
+    掃描每段 ``seg.eff`` 中的 ``<X-NER type="PERSON..." ...>surface</X-NER>`` 標籤，
+    提取 ``alias-to`` 屬性值 + 標籤內層 surface 文本，對 characters 的
+    source/target/aliases 做 NFKC + casefold 正規化匹配（與 ``char_index.char_keys``
+    同口徑）。
+
+    - 有 PERSON 標籤且匹配到角色 → 回傳子集
+    - 無 PERSON 標籤 / 匹配空 → 回傳全量 characters（無標籤時走 source-only 路徑）
+    - characters 為空 → 回傳空列表
+    """
+    if not characters:
+        return []
+    matched: set[str] = set()
+    for seg in segs:
+        eff = seg.eff or ""
+        for m in _XNER_TAG_RE.finditer(eff):
+            attrs = m.group(1)
+            surface = m.group(2)
+            # 只處理 type 含 PERSON 的標籤（PERSON、PERSON/FEMALE 等）
+            type_m = _XNER_TYPE_RE.search(attrs)
+            if not type_m or "PERSON" not in type_m.group(1).upper():
+                continue
+            alias_to_m = _XNER_ALIAS_TO_RE.search(attrs)
+            if alias_to_m:
+                matched.add(_normalize_for_match(alias_to_m.group(1)))
+            if surface.strip():
+                matched.add(_normalize_for_match(surface))
+    if not matched:
+        return list(characters)
+    # 用 char_keys 口徑（NFKC + casefold）匹配
+    result: list[dict[str, Any]] = []
+    for c in characters:
+        if not isinstance(c, dict):
+            continue
+        if _char_keys_match(c, matched):
+            result.append(c)
+    return result if result else list(characters)
+
+
 def _pack_contiguous(segs, budget: int, max_count: int) -> list[list]:
     """按 LLM 輸入字元預算 + 段數上限把段保序打包成若干連續塊。
 
@@ -79,25 +148,18 @@ def _pack_contiguous(segs, budget: int, max_count: int) -> list[list]:
     return chunks
 
 
-def _pragmatics_field_text(val: Any) -> str:
-    """pragmatics 欄值規整為可注入文本；未知占位（`不明…`/`未知…`/空白）回空串。
+def _roster_block(
+    characters: list[dict[str, Any]] | None,
+    fields: tuple[str, ...] = ("source",),
+) -> str:
+    """角色表 → 結構化 roster 塊。
 
-    與 prompts._pragmatics_field_text 同語意（未知占位視為 absence，不注入）；
-    此處內聯前綴判定，避免 dialog_attribution 反向依賴 prompts 模組。
-    """
-    if not isinstance(val, str):
-        return ""
-    s = val.strip()
-    if not s or s.startswith("不明") or s.startswith("未知"):
-        return ""
-    return s
+    預設僅 ``source`` 欄位（最小必要集，09-17 source-only 修復）。
+    傳入 ``fields`` 可擴充為含辨別欄位（aliases/gender/deixis/target_voice/register），
+    用於 X-NER PERSON 子集路徑（09-17 主上決策 B）。
 
-
-def _roster_block(characters: list[dict[str, Any]] | None) -> str:
-    """角色表 → 結構化 roster 塊（FULL record 去 illustrate_reference；pragmatics 未知占位過濾）。
-
-    只切除 illustrate_reference（唯一純視覺 subtree），其餘欄位全留（D3）；
-    pragmatics 子字典各欄位經未知占位過濾（空白/不明/未知 → 空串）。
+    未知占位過濾：``gender``/``deixis``/``target_voice``/``register`` 值為空白、
+    以「不明」或「未知」開頭時視為 absence，不注入（守 §7 pragmatics 契約）。
     """
     if not characters:
         return "（無角色表）"
@@ -105,87 +167,74 @@ def _roster_block(characters: list[dict[str, Any]] | None) -> str:
     for c in characters:
         if not isinstance(c, dict):
             continue
-        rec = {k: v for k, v in c.items() if k != "illustrate_reference"}
-        prag = rec.get("pragmatics")
-        if isinstance(prag, dict):
-            rec["pragmatics"] = {
-                k: _pragmatics_field_text(v) for k, v in prag.items()
-            }
-        roster.append(rec)
+        entry: dict[str, Any] = {}
+        for f in fields:
+            if f == "source":
+                v = c.get("source", "")
+                if isinstance(v, str) and v:
+                    entry["source"] = v
+            elif f == "aliases":
+                aliases = c.get("aliases") or []
+                if isinstance(aliases, list):
+                    filtered = [a for a in aliases if isinstance(a, str) and a]
+                    if filtered:
+                        entry["aliases"] = filtered
+            elif f in ("gender", "deixis", "target_voice", "register"):
+                if f == "gender":
+                    v = c.get("gender", "")
+                else:
+                    prag = c.get("pragmatics") or {}
+                    v = prag.get(f, "")
+                if isinstance(v, str) and v.strip() and not v.startswith("不明") and not v.startswith("未知"):
+                    entry[f] = v
+        if entry:
+            roster.append(entry)
     if not roster:
         return "（無角色表）"
     return json.dumps(roster, ensure_ascii=False, indent=2)
 
 
-# X-NER 標注解析（與 nlp/refine.py 同一形狀；attrs 原樣保留，禁硬編碼白名單）
-_XNER_TAG_RE = re.compile(r"<X-NER([^>]*)>([^<]*)</X-NER>")
-_XNER_ATTR_RE = re.compile(r"([\w-]+)=([\'\"])(.*?)\2")
+def _mandatory_chars(roster_text: str, digest: str, segs: list) -> int:
+    """量測 mandatory payload 字元數（roster + digest + 本批 eff）。
 
-
-def _parse_xner_attrs(attrs_str: str) -> dict[str, str]:
-    """解析 X-NER 標籤屬性（原樣保留實際全部屬性；缺失即缺失，不補 null）。"""
-    attrs: dict[str, str] = {}
-    for m in _XNER_ATTR_RE.finditer(attrs_str or ""):
-        attrs[m.group(1)] = m.group(3)
-    return attrs
-
-
-def _xner_block(segs: list, src: str) -> str:
-    """從每段 eff（含 X-NER 標註）解析 X-NER 屬性塊（原樣保留，不補 null）。
-
-    en/zh 來源書休眠 → 零 X-NER 塊（src 閘不動）。
+    X-NER 身份證據隨 seg.eff 行內計入 segs 字元（2026-09-17：獨立 xner_block
+    為純重複，已移除注入）。
     """
-    if src != "ja":
-        return "（無 X-NER 標註）"
-    entries: list[dict[str, Any]] = []
-    for seg in segs:
-        entities: list[dict[str, Any]] = []
-        for m in _XNER_TAG_RE.finditer(seg.eff):
-            attrs = _parse_xner_attrs(m.group(1))
-            surface = m.group(2)
-            entities.append({"surface": surface, "attrs": attrs})
-        if entities:
-            entries.append({"index": seg.index, "entities": entities})
-    if not entries:
-        return "（無 X-NER 標註）"
-    return json.dumps(entries, ensure_ascii=False, indent=2)
-
-
-def _mandatory_chars(
-    roster_text: str, digest: str, synopsis: str, segs: list, xner_text: str
-) -> int:
-    """量測 mandatory payload 字元數（roster + digest + synopsis + 本批 eff + X-NER 塊）。"""
     return (
         len(roster_text)
         + len(digest or "")
-        + len(synopsis or "")
         + sum(len(s.eff) for s in segs)
-        + len(xner_text or "")
     )
 
 
 def _preflight_split(
-    batch: list, budget: int, roster_text: str, digest: str, synopsis: str, src: str
+    batch: list, budget: int, roster_text: str, digest: str, src: str
 ) -> list[list] | None:
     """R5 preflight + split-only overflow。
 
-    量測 mandatory payload；超預算只拆小 batch（每候選段自身必留），
-    單候選段仍超預算 → 回傳 None（中止該批，host 記事件）。
+    字元預算（budget）限製**段文本**部分；固定開銷（roster + digest）
+    從預算中扣除，剩餘給段文本。固定開銷本身已超預算 → 回傳 None（中止）。
+    段文本超剩餘預算 → 對半拆小；單候選段仍超 → 回傳 None。
     """
     if not batch:
         return []
     candidates = [seg for seg in batch if _is_candidate(seg.source, src)]
     if not candidates:
         return [batch]
-    xner_text = _xner_block(batch, src)
-    total = _mandatory_chars(roster_text, digest, synopsis, batch, xner_text)
-    if total > budget and len(candidates) == 1:
+    # 固定開銷：roster + digest（章級恆定，不隨 batch 變化）
+    fixed_overhead = len(roster_text) + len(digest or "")
+    available = budget - fixed_overhead
+    if available <= 0:
+        # 固定開銷已超預算，段文本無可用空間 → 中止
         return None
-    if total <= budget:
+    seg_chars = sum(len(s.eff) for s in batch)
+    if seg_chars > available and len(candidates) == 1:
+        return None
+    if seg_chars <= available:
         return [batch]
     mid = len(batch) // 2
-    left = _preflight_split(batch[:mid], budget, roster_text, digest, synopsis, src)
-    right = _preflight_split(batch[mid:], budget, roster_text, digest, synopsis, src)
+    left = _preflight_split(batch[:mid], budget, roster_text, digest, src)
+    right = _preflight_split(batch[mid:], budget, roster_text, digest, src)
     if left is None or right is None:
         return None
     return left + right
@@ -209,7 +258,7 @@ class DialogAttributor(Agent):
         segs: list,
         characters: list[dict[str, Any]] | None,
         digest: str = "",
-        synopsis: str = "",
+        roster_text: str = "",
     ) -> tuple[list[dict[str, Any]], set[int]]:
         """對一批段做 LLM 判定，回傳 (attributions 清單（僅 dict 項）, non_dialog 段號集）。
 
@@ -217,13 +266,15 @@ class DialogAttributor(Agent):
         （大章截斷恢復）；單段截斷無法再拆 → 回退空清單（該段 unresolved 兜底）
         並記事件。其他例外 → `_log_fallback` 回退空清單（Agent 契約）。
         non_dialog 僅接受候選段號（結構性反捏造），供 host 跳寫 speaker key。
+        roster_text 由呼叫端按批級策略傳入（X-NER PERSON 子集＋辨別欄位，或
+        source-only 全量）；缺省時內部構建 source-only。
         """
         candidates = [seg for seg in segs if _is_candidate(seg.source, self.src)]
         if not candidates:
             return [], set()
-        # 結構化 roster 塊（FULL record 去視覺欄位）+ X-NER 屬性塊（身份證據）
-        roster_text = _roster_block(characters)
-        xner_text = _xner_block(segs, self.src)
+        # 結構化 roster 塊；X-NER 身份證據隨 batch_text 的 eff 行內注入
+        if not roster_text:
+            roster_text = _roster_block(characters)
         # LLM 輸入用 eff（含 X-NER 標註），候選門控仍看原文（標點判定不受標籤干擾）
         batch_text = "\n".join(f"{seg.index}: {seg.eff}" for seg in segs)
         judge_ranges = ", ".join(str(seg.index) for seg in candidates)
@@ -233,9 +284,7 @@ class DialogAttributor(Agent):
             tgt=self.tgt,
             roster=roster_text,
             chapter_digest=digest or "",
-            book_synopsis=synopsis or "",
             batch_text=batch_text,
-            xner_block=xner_text,
             judge_ranges=judge_ranges,
         )
         try:
@@ -258,9 +307,11 @@ class DialogAttributor(Agent):
                 )
                 return [], set()
             mid = len(segs) // 2
-            left, left_nd = self._ask_attributions(system, segs[:mid], characters, digest, synopsis)
+            left, left_nd = self._ask_attributions(
+                system, segs[:mid], characters, digest, roster_text
+            )
             right, right_nd = self._ask_attributions(
-                system, segs[mid:], characters, digest, synopsis
+                system, segs[mid:], characters, digest, roster_text
             )
             return left + right, left_nd | right_nd
         except Exception as error:
@@ -285,14 +336,14 @@ class DialogAttributor(Agent):
         chapter: Chapter,
         characters: list[dict[str, Any]] | None = None,
         digest: str = "",
-        synopsis: str = "",
     ) -> list[dict[str, Any]]:
         """對一章的 text 段做說話人歸屬，結果寫入 segment.meta。
 
         - 跳過 `status="confirmed"` 段（人工已確認，最高權威）與 `status="mixed"` 段（一段多聲，走書級預設語域，不降級為 auto/unresolved）。
         - 候選段（含「」/『』/“”/‘’ 或行首 ──/――）才送 LLM 判定；非候選段零 LLM 成本。
-        - 分批：字元預算（max_chars_per_batch）+ 段數上限（40）雙預算連續打包。
-        - R5 preflight：量測 mandatory payload（roster + digest + synopsis + 本批 eff + X-NER 塊）；
+        - 分批：字元預算（dialog_max_chars_per_batch，09-17 主上決策 B 對話專用）+ 段數上限（40）雙預算連續打包。
+        - R5 preflight：量測 mandatory payload（roster + digest + 本批 eff；
+          X-NER 身份證據隨 eff 行內計入）；
           超預算只拆小 batch（每候選段自身必留），單候選段仍超 → 中止該批並記
           `dialog_preflight_abort` 事件（chars/segment_count），禁靜默回退 names-only。
         - LLM 失敗 → 每段回退 `{speaker: None, conf: 0.0, status: "unresolved"}`。
@@ -321,22 +372,54 @@ class DialogAttributor(Agent):
         # 說話人白名單（characters source + aliases）
         speaker_whitelist = _build_speaker_whitelist(characters)
         system = prompts.render("dialog_attribution_system", src=self.src, tgt=self.tgt)
-        # 結構化 roster 塊（章級恆定，全章一次構建）
-        roster_text = _roster_block(characters)
+        # 記錄 roster 壓縮事件（禁靜默回退 names-only）
+        if characters:
+            full_roster = json.dumps(
+                [
+                    {k: v for k, v in c.items() if k != "illustrate_reference"}
+                    for c in characters if isinstance(c, dict)
+                ],
+                ensure_ascii=False,
+                indent=2,
+            )
+            self._emit_event(
+                "dialog_roster_compressed",
+                tier="cheap",
+                stage=type(self).__name__,
+                roster_chars_before=len(full_roster),
+                dialog_budget=self.config.segment.dialog_max_chars_per_batch,
+            )
 
-        budget = self.config.segment.max_chars_per_batch
+        # 對話歸屬專用預算（09-17 主上決策 B）：獨立於翻譯的 max_chars_per_batch
+        budget = self.config.segment.dialog_max_chars_per_batch
         llm_map: dict[int, dict[str, Any]] = {}
         non_dialog: set[int] = set()
         for batch in _pack_contiguous(targets, budget, MAX_SEGS_PER_BATCH):
             candidates = [seg for seg in batch if _is_candidate(seg.source, self.src)]
             if not candidates:
                 continue  # 零候選批 → 零 LLM 成本
+            # 批級 roster 策略：有 X-NER PERSON 標籤 → 子集＋辨別欄位；無標籤 → 全量 source-only
+            subset = _extract_batch_persons(batch, characters)
+            has_person_tags = len(subset) < len(characters or [])
+            if has_person_tags:
+                batch_roster = _roster_block(
+                    subset,
+                    fields=("source", "aliases", "gender", "deixis", "target_voice", "register"),
+                )
+                self._emit_event(
+                    "dialog_roster_subset",
+                    tier="cheap",
+                    stage=type(self).__name__,
+                    roster_total=len(characters or []),
+                    roster_kept=len(subset),
+                )
+            else:
+                batch_roster = _roster_block(characters)  # source-only 預設
             # R5 preflight + split-only overflow：超預算只拆小 batch（每候選段自身必留）
-            sub_batches = _preflight_split(batch, budget, roster_text, digest, synopsis, self.src)
+            sub_batches = _preflight_split(batch, budget, batch_roster, digest, self.src)
             if sub_batches is None:
                 # 單候選段仍超預算 → 中止該批並記錄 chars/segment_count（禁靜默回退 names-only）
-                xner_text = _xner_block(batch, self.src)
-                chars = _mandatory_chars(roster_text, digest, synopsis, batch, xner_text)
+                chars = _mandatory_chars(batch_roster, digest, batch)
                 self._emit_event(
                     "dialog_preflight_abort",
                     tier="cheap",
@@ -349,8 +432,17 @@ class DialogAttributor(Agent):
                 sub_candidates = [seg for seg in sub if _is_candidate(seg.source, self.src)]
                 if not sub_candidates:
                     continue  # 純敘事子批 → 零 LLM 成本
+                # 子批級 roster：split 後每 sub 重算子集＋roster（禁 parent-batch roster 一套到底）
+                sub_subset = _extract_batch_persons(sub, characters)
+                if len(sub_subset) < len(characters or []):
+                    sub_roster = _roster_block(
+                        sub_subset,
+                        fields=("source", "aliases", "gender", "deixis", "target_voice", "register"),
+                    )
+                else:
+                    sub_roster = _roster_block(characters)
                 sub_attributions, sub_non_dialog = self._ask_attributions(
-                    system, sub, characters, digest, synopsis
+                    system, sub, characters, digest, sub_roster
                 )
                 candidate_idx = {seg.index for seg in sub_candidates}
                 for item in sub_attributions:

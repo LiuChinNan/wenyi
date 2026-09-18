@@ -203,6 +203,26 @@ after 快照与 content digest。模型输出未通过校验时错误上抛、ru
 标注时（`apply-nlp` 已渲染 `source_annotated`），LLM 输入消费标注文本；
 `apply-nlp` 更新后重跑自动重投受影响章（无 `--force`）。
 
+## 說話人審校 Web UI（`speech web`）
+
+```bash
+corepack pnpm@9.15.4 --dir frontend install
+corepack pnpm@9.15.4 --dir frontend build
+uv run trans-novel speech web book.epub
+uv run trans-novel speech web book.epub --no-browser
+```
+
+- 前端只需首次构建一次；`speech web` 只服务 `trans_novel/web_static/` 下已构建
+  资产，不会隐式执行 Node 构建。缺 `index.html` 时直接失败并给出上述构建指引。
+- 服务仅绑定 `127.0.0.1`，成功监听后才打开浏览器，只展示源文件推导出的单本书。
+  按 Ctrl+C 停止。
+- 对话列表在自有滚动面板内展示，审校 marker 栏吸顶；上/下一待审把目标段滚到
+  面板顶部并聚焦其说话人控件。说话人下拉列出本章 X-NER roster 全名（`target`，
+  仅撞名时显示 `target (source)` 消歧），保存恒为 canonical `source`。
+- 仅已有 attribution state（`meta` 含 `speaker`/`conf`/`status` 任一键）的段可编辑；
+  无 state 旁白只读。改动均为本地草稿，点「保存全部」后才经既有 `RunStore` 契约
+  写回（`save_chapter` + `speech_fix` 事件，`provenance="human"`、`channel="web"`）。
+
 ## NLP 標注命令
 
 这些命令管理 HanLP 的 token/POS/NER sidecar 与手动 NLP 词典。它们写入

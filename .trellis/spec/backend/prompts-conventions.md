@@ -452,27 +452,32 @@ if seg.index in non_dialog:
 
 ---
 
-## 12. 對話歸屬 maximal-context 載荷（2026-09-16 `09-16-speaker-voiceprint-prd`）
+## 12. 對話歸屬載荷（2026-09-16 voiceprint；09-17 speaker-null-bug 決策 B＋N/N-1 上下文）
 
 ### 1. Scope / Trigger
 
-- Trigger：`DialogAttributor` 輸入從角色名串升級為 maximal payload（roster + X-NER attrs + 章梗概 + 書綜述）＋ R5 preflight。改動 prompt 載荷形狀與 host 批量邏輯，觸發 code-spec 深度。
+- Trigger：`DialogAttributor` 輸入從角色名串升級為 maximal payload（roster + X-NER attrs + 章梗概＋書綜述）＋ R5 preflight。改動 prompt 載荷形狀與 host 批量邏輯，觸發 code-spec 深度。
+- 09-17 根因：FULL roster（18 角色 ≈ 18829 字元）＋ 獨立 `xner_block`（每批 1487–2849 字元）撐爆 1800 字元預算 → 248 `dialog_preflight_abort`、3035 候選全 `unresolved`（`research/dialog-root-cause.md`）。
+- 決策 B（主上）：dialog 走獨立預算 `segment.dialog_max_chars_per_batch=4000`（翻譯共用 1800 不動）＋ X-NER PERSON 批級子集 rich roster。
+- 第 4 輪（主上）：上下文改為 N-1＋N 章梗概（過去式，禁 N+1 未來劇透）；書級 `book_synopsis`（373 字，含結局劇透）移出 dialog payload，僅留章級 digest。
 
 ### 2. Signatures
 
-- `_roster_block(characters) -> str`（`dialog_attribution.py:96`）：FULL record 去 `illustrate_reference`，`pragmatics` 未知占位過濾，穩定 JSON 序列化；空 roster 回固定佔位。
-- `_parse_xner_attrs(attrs_str) -> dict`（`:125`）／`_xner_block(segs, src) -> str`（`:133`）：與 `char_index.py:27-30` 同形解析，attrs 原樣保留（禁白名單硬編碼；缺失不補 null）。
-- `_mandatory_chars(...) -> int`（`:154`）／`_preflight_split(...) -> list`（`:167`）：mandatory 量測 + 只拆小。
-- `_ask_attributions(system, segs, characters, digest="", synopsis="")`（`:206`）、`attribute_chapter(chapter, characters=None, digest="", synopsis="")`（`:283`）。
-- 調用方：`understanding.py:533` `_prefill_dialog` 取 `ch.meta["source_digest"]`（`:592`）+ `analysis["book_synopsis"]`（`:593`）傳入（`:594`）。
-- 模板：`DIALOG_ATTRIBUTION_SYSTEM` 規則 7（`prompts.py:1139`，X-NER attrs 契約）；user 四佔位 `$roster/$chapter_digest/$book_synopsis/$xner_block`（`:1148-1161`）；`render()` setdefault（`:1278-1283`，向後相容空串）。
+- `dialog_max_chars_per_batch: int = 4000`（`config.py:181`，segment 段）：dialog 打包＋preflight 專用；`max_chars_per_batch=1800` 仍歸翻譯行為。
+- `_extract_batch_persons(segs, characters) -> list`：批內 `eff` 行內 `<X-NER>` type 含 PERSON（大小寫不敏感）→ `alias-to`＋surface 對 source/aliases/target 做 NFKC＋casefold 匹配（與 `char_index.char_keys` 同口徑，`_normalize_for_match`／`_char_keys_match`）；有標籤 → 子集，無標籤／空子集 → 全量。
+- `_roster_block(characters, fields=("source",))`：子集路徑傳 `("source","aliases","gender","deixis","target_voice","register")`，未知占位（空白/不明/未知）過濾；無標籤路徑 source-only 預設。空 roster 回固定佔位。
+- `_mandatory_chars(roster_text, digest, segs) -> int`：roster + digest + 本批 `eff`（無 synopsis、無 xner 參數）。
+- `_preflight_split(batch, budget, roster_text, digest, src) -> list | None`：固定開銷先扣，剩餘給段文本；`available<=0` → `None`；段文本超剩餘 → 對半拆；單候選段仍超 → `None`。**split 後每 sub 重算子集＋roster**（禁 parent-batch roster 一套到底）。
+- `attribute_chapter(chapter, characters=None, digest="")`／`_ask_attributions(system, segs, characters, digest="", roster_text="")`：digest-only（無 synopsis）。
+- 調用方 `understanding.py:_prefill_dialog`：`digest_by_chapter`（`loaded` 章序 → `meta.source_digest`）；N 章傳 `第{N-1}章：…\n第{N}章：…`（仿 `_translate_titles` 相鄰章模式，缺章跳行，禁 N+1）；`dialog_fingerprint` 仍 eff＋char_sig（不動）。
+- 模板：user 佔位 `$roster/$chapter_digest（本章及前章）/$batch_text/$judge_ranges`（**無 `$book_synopsis`、無 `$xner_block`**）；`render()` 保留兩者 setdefault 作向後相容（其他模板調用方不動）。
+- `REMOVED by 09-17`：獨立 `_xner_block`／`_parse_xner_attrs`（行內標註純重複）；`DEPRECATED`：FULL roster（不可回歸）。
 
 ### 3. Contracts
 
-- Roster 單條 = 14-key-minus-visual（只切 `illustrate_reference`；`sexual_*`/`target_voice`/`register`/`first_chapter` 全留）；輸出仍只許 canonical `source`，aliases/`alias-to` 僅輸入證據。
-- X-NER 真 schema：`type/gender/extra/alias-to`（`nlp/refine.py:62`，`nlp/apply.py:93-105` 渲染，空屬性省略）——`INLINE_ANNOTATION_RULE`（`prompts.py:93-102`）只寫 `type/extra` 已落後渲染端，歸屬側按實際屬性消費，不修翻譯器側。
-- user 排序：roster → digest/synopsis → batch_text（raw `eff` 不動）→ xner_block → judge_ranges；system 全靜態。
-- Preflight：mandatory 超 budget 只拆小 batch（候選段自身必留）；mandatory+單段仍超 → 中止 + `dialog_preflight_abort` 事件（`dialog_attribution.py:341`），禁靜默回退 names-only。
+- 有 PERSON 標籤批 → 命中子集＋辨別欄位；無標籤／空子集 → 全章過濾人物 source-only。輸出仍只許 canonical `source`；白名單 source＋aliases 不動。
+- 上下文過去式：只傳 N-1＋N digest；`book_synopsis` 永不進 dialog（斷結局洩漏＋省 373 字）。
+- Preflight：固定開銷超 budget → 中止 ＋ `dialog_preflight_abort`（chars／segment_count）；`dialog_roster_compressed` 記 before＋`dialog_budget`；`dialog_roster_subset` 記 total／kept。禁靜默回退 names-only。
 - Host 寫入語義（§11）與輸出契約 `{"attributions":[...],"non_dialog":[...],"complete":true}` 全不動；`src != "ja"` 休眠閘不動。
 
 ### 4. Validation & Error Matrix
@@ -480,39 +485,46 @@ if seg.index in non_dialog:
 | 條件 | 行為 |
 |---|---|
 | roster 空 | 固定佔位块，prompt 可渲染（向後相容） |
-| X-NER 某屬性缺失 | 該 key 缺席，不補 null |
-| preflight 超 budget | 拆小 batch；單段仍超 → 中止記 chars/tokens |
+| 固定開銷自身超 budget（available<=0） | 中止記 `dialog_preflight_abort`（chars／segment_count），禁靜默回退 |
+| 段文本超剩餘 | 拆小 batch；單候選段仍超 → 中止記事件 |
 | LLM 截斷/例外 | 既有對半拆重試／回退 `([], set())`（不動） |
 | speaker 非 canonical | 白名單閘置 None → unresolved（不動） |
 
 ### 5. Good / Base / Bad Cases
 
-- Good：`静音さん` + `alias-to=柊木静音` → roster 命中 → `柊木静音/auto`。
-- Base：無 `characters`/digest（空串）→ 退化為舊形狀可渲染。
-- Bad：attrs 白名單硬編碼丟 `alias-to` → 身份證據丟失（禁）。
+- Good：批內 `alias-to=柊木静音` → 子集命中 → rich roster → `柊木静音/auto`。
+- Base：批內無標籤 → 全量 source-only；N=0 無前章 → 僅 N digest。
+- Bad（禁回歸）：FULL roster 回歸／獨立 `xner_block` 重加／dialog 套共用 1800／parent-batch roster 一套到底 → abort 回歸（09-17 實測 2→107）。
 
-> **Gotcha（two-pass，09-16）**：首跑 raw text 無 X-NER（xner_block 回佔位）且 alias 可能錯——錯 alias 仍在白名單內，模型可能輸出錯名；二跑（手補 X-NER / alias 修正）靠指紋變重算，auto 可覆寫，**人工 confirmed 的錯歸屬永不碰**——確認前須審（`understanding.py:575-597`）。
+> **Gotcha（two-pass，09-16；09-17 更新）**：首跑 raw text 行內無 X-NER 標註且 alias 可能錯——錯 alias 仍在白名單內，模型可能輸出錯名；二跑（手補 X-NER / alias 修正）靠指紋變重算，auto 可覆寫，**人工 confirmed 的錯歸屬永不碰**——確認前須審。09-17 起「無標註」指行內無標籤（不再有獨立塊佔位）。
 
 ### 6. Tests Required
 
-- `tests/test_dialog_prefill.py::TestVoiceprintDeterministic`：roster 序列化（去視覺/未知占位）、attrs 原樣（有/無 `alias-to`、空省略）、preflight 拆分/中止。
+- `TestExtractBatchPersons`：命中／非 PERSON 忽略／無標籤回全量／空子集回全量。
+- `TestRosterBlockFields`：fields 過濾＋未知占位過濾；`test_preflight_fixed_overhead_exceeds_budget_aborts`（available<=0）。
+- `TestPerSubRosterPreflight`：per-sub 重算整合；`test_understanding_dialog_filter.py` 8 例（digest 上下文迴歸）。
 - 既有 `§11 Tests Required` 全套迴歸（prompt 文本無專門單測，調度硬約束）。
-- render 冒烟：`dialog_attribution_system/user` 無裸 `$`、身份句恰一句。
+- render 冒烟：dialog user 無裸 `$`、身份句恰一句、無 `$xner_block` 殘留；`book_synopsis` 只可作 setdefault 殘留，模板正文禁引用。
 
 ### 7. Wrong vs Correct
 
 #### Wrong
 
 ```python
-# attrs 白名單只取 type/gender，alias-to 丟失
-attrs = {k: v for k, v in parsed.items() if k in ("type", "gender")}
+# parent-batch roster 一套到底：split 後子批人物已變，preflight 與送出不一致
+sub_attributions, sub_nd = self._ask_attributions(system, sub, chars, digest, synopsis, roster_text)
+# dialog 套翻譯共用預算：enriched 開銷 max 2194 必爆
+budget = self.config.segment.max_chars_per_batch
 ```
 
 #### Correct
 
 ```python
-# 原樣保留全部實際屬性（dialog_attribution.py:125）
-attrs = _parse_xner_attrs(match.group("attrs"))  # 缺失即缺席，不補 null
+# 每 sub 重算子集＋roster，preflight 與送出同一份（09-17 決策 B）
+subset = _extract_batch_persons(sub, characters)
+roster_text = _roster_block(subset, fields=(...)) if subset_is_person else _roster_block(characters)
+# dialog 專用預算（config.py:181），翻譯 1800 不動
+budget = self.config.segment.dialog_max_chars_per_batch  # 4000
 ```
 
 ---

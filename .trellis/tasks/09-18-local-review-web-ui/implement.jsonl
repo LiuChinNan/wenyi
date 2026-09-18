@@ -1,0 +1,10 @@
+{"file":".trellis/spec/backend/index.md","reason":"RunStore persistence, locking, CLI and quality contracts for the new local service."}
+{"file":".trellis/spec/backend/directory-structure.md","reason":"State directory and generated/static asset placement conventions."}
+{"file":".trellis/spec/backend/database-guidelines.md","reason":"Atomic JSON and lock requirements for batch chapter mutation."}
+{"file":".trellis/spec/backend/logging-guidelines.md","reason":"JSONL event compatibility for human speech-review changes."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/speech-review-ui-contract-and-ux.md","reason":"Existing speech/state and chapter-character evidence."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/local-web-launch-packaging-and-api.md","reason":"Local server, static build, and API research."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/inkos-typescript-server-ui-css.md","reason":"Read-only vendor frontend/server/CSS reference boundaries."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/dialogue-review-info-ux.md","reason":"Approved information UX design for the review workflow."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/prd-architecture-adversarial-review.md","reason":"First-principles, adversarial, architecture and pre-implementation two-axis review findings."}
+{"file":".trellis/tasks/09-18-local-review-web-ui/research/ui-information-ux-adversarial-review.md","reason":"First-principles and adversarial information UX/UI review with proof and falsifier."}

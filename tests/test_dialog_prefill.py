@@ -653,8 +653,9 @@ class TestDialogAttributor:
         assert len(client.calls) == 2
 
     def test_packing_respects_char_budget(self) -> None:
-        """字元預算打包：99 字候選段 × 40 段，預算 1800 → 每批 18 段 → 3 批。"""
+        """字元預算打包：99 字候選段 × 40 段，dialog 預算 1800 → 每批 18 段 → 3 批。"""
         cfg = _make_config()
+        cfg.segment.dialog_max_chars_per_batch = 1800
         client = FakeClient(
             handler=lambda m, t, j: json.dumps(
                 {"attributions": [], "complete": True}, ensure_ascii=False
@@ -1074,43 +1075,27 @@ class TestPromptTemplates:
             ],
             ensure_ascii=False,
         )
-        xner_block = json.dumps(
-            [
-                {
-                    "index": 0,
-                    "entities": [
-                        {
-                            "surface": "与野さん",
-                            "attrs": {"type": "PERSON/honorific_form", "alias-to": "与野"},
-                        }
-                    ],
-                }
-            ],
-            ensure_ascii=False,
-        )
         user = prompts_mod.render(
             "dialog_attribution_user",
             src="ja",
             tgt="zh_TW",
             roster=roster,
-            chapter_digest="本章梗概",
-            book_synopsis="全書綜述",
+            chapter_digest="本章及前章梗概",
             batch_text="0: 「テスト文 0」\n1: 「テスト文 1」",
-            xner_block=xner_block,
             judge_ranges="0, 1",
         )
         assert "テスト文 0" in user
         assert "与野" in user
         assert "0, 1" in user
-        assert "本章梗概" in user
-        assert "全書綜述" in user
+        assert "本章及前章梗概" in user
         assert "与野さん" in user
 
 
 class TestVoiceprintDeterministic:
     """voiceprint 確定性邏輯（roster builder / X-NER attrs 解析 / preflight split）。"""
 
-    def test_roster_block_full_minus_visual(self) -> None:
+    def test_roster_block_source_only(self) -> None:
+        """roster 壓縮為僅 source 欄位（09-17-speaker-null-bug 修復）。"""
         from trans_novel.agents.dialog_attribution import _roster_block
 
         characters = [
@@ -1141,13 +1126,11 @@ class TestVoiceprintDeterministic:
         ]
         block = _roster_block(characters)
         parsed = json.loads(block)
-        assert "illustrate_reference" not in parsed[0]
         assert parsed[0]["source"] == "与野"
-        assert parsed[0]["aliases"] == ["与野さん"]
-        assert parsed[0]["pragmatics"]["tenor"] == "平輩、近距離"
-        assert parsed[0]["pragmatics"]["target_voice"] == "自然口語"
+        assert set(parsed[0].keys()) == {"source"}
 
-    def test_roster_block_unknown_pragmatics_filtered(self) -> None:
+    def test_roster_block_source_only_no_pragmatics(self) -> None:
+        """pragmatics 不再注入 roster（僅 source）。"""
         from trans_novel.agents.dialog_attribution import _roster_block
 
         characters = [
@@ -1157,8 +1140,8 @@ class TestVoiceprintDeterministic:
             }
         ]
         parsed = json.loads(_roster_block(characters))
-        assert parsed[0]["pragmatics"]["tenor"] == ""
-        assert parsed[0]["pragmatics"]["target_voice"] == ""
+        assert parsed[0]["source"] == "波多江"
+        assert set(parsed[0].keys()) == {"source"}
 
     def test_roster_block_empty(self) -> None:
         from trans_novel.agents.dialog_attribution import _roster_block
@@ -1166,71 +1149,11 @@ class TestVoiceprintDeterministic:
         assert _roster_block(None) == "（無角色表）"
         assert _roster_block([]) == "（無角色表）"
 
-    def test_parse_xner_attrs_alias_to_present(self) -> None:
-        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
-
-        attrs = _parse_xner_attrs('type="PERSON/honorific_form" gender="女" alias-to="柊木静音"')
-        assert attrs["type"] == "PERSON/honorific_form"
-        assert attrs["gender"] == "女"
-        assert attrs["alias-to"] == "柊木静音"
-
-    def test_parse_xner_attrs_missing_stays_missing(self) -> None:
-        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
-
-        attrs = _parse_xner_attrs('type="PERSON"')
-        assert "alias-to" not in attrs
-        assert "gender" not in attrs
-        assert attrs["type"] == "PERSON"
-
-    def test_parse_xner_attrs_single_quotes(self) -> None:
-        from trans_novel.agents.dialog_attribution import _parse_xner_attrs
-
-        attrs = _parse_xner_attrs("type='PERSON' extra='a\"b'")
-        assert attrs["type"] == "PERSON"
-        assert attrs["extra"] == 'a"b'
-
-    def test_xner_block_parses_eff(self) -> None:
-        from trans_novel.agents.dialog_attribution import _xner_block
-
-        seg = Segment(
-            index=257,
-            source="…",
-            kind="text",
-            meta={},
-            source_annotated=(
-                '…<X-NER type="PERSON/honorific_form" gender="女" alias-to="柊木静音">静音さん</X-NER>…'
-            ),
-        )
-        block = _xner_block([seg], "ja")
-        parsed = json.loads(block)
-        assert parsed[0]["index"] == 257
-        assert parsed[0]["entities"][0]["surface"] == "静音さん"
-        assert parsed[0]["entities"][0]["attrs"]["alias-to"] == "柊木静音"
-        assert parsed[0]["entities"][0]["attrs"]["type"] == "PERSON/honorific_form"
-
-    def test_xner_block_non_ja_dormant(self) -> None:
-        from trans_novel.agents.dialog_attribution import _xner_block
-
-        seg = Segment(
-            index=0,
-            source="…",
-            kind="text",
-            meta={},
-            source_annotated="…<X-NER type='PERSON'>x</X-NER>…",
-        )
-        assert _xner_block([seg], "en") == "（無 X-NER 標註）"
-
-    def test_xner_block_no_tags(self) -> None:
-        from trans_novel.agents.dialog_attribution import _xner_block
-
-        seg = Segment(index=0, source="教室は静かだった。", kind="text", meta={})
-        assert _xner_block([seg], "ja") == "（無 X-NER 標註）"
-
     def test_preflight_within_budget(self) -> None:
         from trans_novel.agents.dialog_attribution import _preflight_split
 
         segs = [Segment(index=i, source="「短」", kind="text", meta={}) for i in range(4)]
-        sub = _preflight_split(segs, 1800, "（無角色表）", "", "", "ja")
+        sub = _preflight_split(segs, 1800, "（無角色表）", "", "ja")
         assert sub == [segs]
 
     def test_preflight_split_over_budget(self) -> None:
@@ -1241,7 +1164,7 @@ class TestVoiceprintDeterministic:
             Segment(index=i, source="「" + "x" * 600 + "」", kind="text", meta={})
             for i in range(4)
         ]
-        sub = _preflight_split(segs, 1800, "（無角色表）", "", "", "ja")
+        sub = _preflight_split(segs, 1800, "（無角色表）", "", "ja")
         assert sub is not None
         assert len(sub) > 1
         flat = [s for b in sub for s in b]
@@ -1253,7 +1176,148 @@ class TestVoiceprintDeterministic:
         segs = [
             Segment(index=0, source="「" + "x" * 2000 + "」", kind="text", meta={})
         ]
-        assert _preflight_split(segs, 1800, "（無角色表）", "", "", "ja") is None
+        assert _preflight_split(segs, 1800, "（無角色表）", "", "ja") is None
+
+    def test_preflight_fixed_overhead_exceeds_budget_aborts(self) -> None:
+        """固定開銷（roster+digest）自身超預算 → 中止（available<=0 路徑）。"""
+        from trans_novel.agents.dialog_attribution import _preflight_split
+
+        segs = [Segment(index=i, source="「短」", kind="text", meta={}) for i in range(2)]
+        big_roster = "x" * 1800
+        assert _preflight_split(segs, 1800, big_roster, "", "ja") is None
+
+
+class TestExtractBatchPersons(unittest.TestCase):
+    """_extract_batch_persons 各分支測試。"""
+
+    def _chars(self):
+        return [
+            {"source": "柊木静音", "aliases": ["静音さん"], "gender": "female",
+             "pragmatics": {"deixis": "自稱「私」", "target_voice": "口語短句", "register": "口語"}},
+            {"source": "波多江秀一", "aliases": ["秀一くん"], "gender": "male",
+             "pragmatics": {"deixis": "自稱「俺」", "target_voice": "自然口語", "register": "口語"}},
+            {"source": "与野莉々子", "aliases": [], "gender": "female",
+             "pragmatics": {}},
+        ]
+
+    def test_hit_person_tag_returns_subset(self) -> None:
+        """X-NER PERSON 標籤命中 → 回傳子集。"""
+        from trans_novel.agents.dialog_attribution import _extract_batch_persons
+        segs = [
+            Segment(index=0, source="「<X-NER type=\"PERSON/FEMALE\" alias-to=\"柊木静音\">静音さん</X-NER>」", kind="text", meta={}),
+        ]
+        chars = self._chars()
+        result = _extract_batch_persons(segs, chars)
+        # 只應命中 柊木静音（alias 静音さん 命中）
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["source"], "柊木静音")
+
+    def test_non_person_type_ignored(self) -> None:
+        """非 PERSON 型別（如 LOCATION）忽略 → 回傳全量。"""
+        from trans_novel.agents.dialog_attribution import _extract_batch_persons
+        segs = [
+            Segment(index=0, source="「<X-NER type=\"LOCATION\">東京</X-NER>」", kind="text", meta={}),
+        ]
+        chars = self._chars()
+        result = _extract_batch_persons(segs, chars)
+        self.assertEqual(len(result), len(chars))
+
+    def test_no_tags_returns_full(self) -> None:
+        """無 X-NER 標籤 → 回傳全量 characters。"""
+        from trans_novel.agents.dialog_attribution import _extract_batch_persons
+        segs = [
+            Segment(index=0, source="「こんにちは」", kind="text", meta={}),
+        ]
+        chars = self._chars()
+        result = _extract_batch_persons(segs, chars)
+        self.assertEqual(len(result), len(chars))
+
+    def test_empty_subset_falls_back_to_full(self) -> None:
+        """X-NER PERSON 標籤存在但無匹配角色 → 回傳全量。"""
+        from trans_novel.agents.dialog_attribution import _extract_batch_persons
+        segs = [
+            Segment(index=0, source="「<X-NER type=\"PERSON\" alias-to=\"不存在的角色\">某人</X-NER>」", kind="text", meta={}),
+        ]
+        chars = self._chars()
+        result = _extract_batch_persons(segs, chars)
+        # 無匹配 → 回傳全量
+        self.assertEqual(len(result), len(chars))
+
+
+class TestRosterBlockFields(unittest.TestCase):
+    """_roster_block fields 參數 + 未知占位過濾測試。"""
+
+    def test_fields_filtering(self) -> None:
+        from trans_novel.agents.dialog_attribution import _roster_block
+        chars = [
+            {"source": "柊木静音", "aliases": ["静音さん"], "gender": "female",
+             "pragmatics": {"deixis": "自稱「私」", "target_voice": "口語短句", "register": "口語"}},
+            {"source": "波多江秀一", "aliases": ["秀一くん"], "gender": "male",
+             "pragmatics": {"deixis": "自稱「俺」", "target_voice": "自然口語", "register": "口語"}},
+        ]
+        # 預設 source-only
+        block = _roster_block(chars)
+        self.assertIn("柊木静音", block)
+        self.assertNotIn("aliases", block)
+        # 含辨別欄位
+        block2 = _roster_block(chars, fields=("source", "aliases", "gender", "deixis", "target_voice", "register"))
+        self.assertIn("aliases", block2)
+        self.assertIn("gender", block2)
+        self.assertIn("deixis", block2)
+        self.assertIn("target_voice", block2)
+        self.assertIn("register", block2)
+
+    def test_unknown_placeholder_filtered(self) -> None:
+        """未知占位（空白/不明/未知）不注入。"""
+        from trans_novel.agents.dialog_attribution import _roster_block
+        chars = [
+            {"source": "A", "aliases": ["a1"], "gender": "不明",
+             "pragmatics": {"deixis": "未知", "target_voice": "  ", "register": "口語"}},
+        ]
+        block = _roster_block(chars, fields=("source", "aliases", "gender", "deixis", "target_voice", "register"))
+        self.assertIn("A", block)
+        self.assertIn("a1", block)
+        self.assertNotIn("不明", block)
+        self.assertNotIn("未知", block)
+        # target_voice="  "（空白）應被過濾
+        self.assertNotIn('"target_voice"', block)
+        self.assertIn("口語", block)
+
+
+class TestPerSubRosterPreflight(unittest.TestCase):
+    """per-sub roster preflight 整合測試。"""
+
+    def test_sub_batch_recomputes_roster(self) -> None:
+        """split 後每 sub 重算子集＋roster（禁 parent-batch roster 一套到底）。"""
+        from trans_novel.agents.dialog_attribution import _extract_batch_persons, _roster_block
+        chars = [
+            {"source": "柊木静音", "aliases": ["静音さん"], "gender": "female",
+             "pragmatics": {"deixis": "自稱「私」", "target_voice": "口語短句", "register": "口語"}},
+            {"source": "波多江秀一", "aliases": ["秀一くん"], "gender": "male",
+             "pragmatics": {"deixis": "自稱「俺」", "target_voice": "自然口語", "register": "口語"}},
+        ]
+        # 模擬 parent batch 含兩個不同 X-NER PERSON 標籤
+        parent_segs = [
+            Segment(index=0, source="「<X-NER type=\"PERSON/FEMALE\" alias-to=\"柊木静音\">静音さん</X-NER>」", kind="text", meta={}),
+            Segment(index=1, source="「<X-NER type=\"PERSON\" alias-to=\"波多江秀一\">秀一くん</X-NER>」", kind="text", meta={}),
+        ]
+        # parent 級 roster
+        parent_subset = _extract_batch_persons(parent_segs, chars)
+        self.assertEqual(len(parent_subset), 2)
+        # sub-batch 0：只含 柊木静音 標籤 → 子集應只有 1 角色
+        sub0 = [parent_segs[0]]
+        sub0_subset = _extract_batch_persons(sub0, chars)
+        self.assertEqual(len(sub0_subset), 1)
+        self.assertEqual(sub0_subset[0]["source"], "柊木静音")
+        sub0_roster = _roster_block(sub0_subset, fields=("source", "aliases", "gender", "deixis", "target_voice", "register"))
+        # sub-batch 1：只含 波多江秀一 標籤 → 子集應只有 1 角色
+        sub1 = [parent_segs[1]]
+        sub1_subset = _extract_batch_persons(sub1, chars)
+        self.assertEqual(len(sub1_subset), 1)
+        self.assertEqual(sub1_subset[0]["source"], "波多江秀一")
+        sub1_roster = _roster_block(sub1_subset, fields=("source", "aliases", "gender", "deixis", "target_voice", "register"))
+        # 各 sub 的 roster 不同（per-sub 重算）
+        self.assertNotEqual(sub0_roster, sub1_roster)
 
 
 if __name__ == "__main__":

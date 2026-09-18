@@ -140,7 +140,7 @@ def upsert_character_master(
     if source in index:
         record = index[source]
         for k, v in fields.items():
-            if v is not None:
+            if v is not None and not _has_value(record.get(k)):
                 record[k] = v
     else:
         record = {"source": source, **{k: v for k, v in fields.items() if v is not None}}

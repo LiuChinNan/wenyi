@@ -1216,20 +1216,14 @@ DIALOG_ATTRIBUTION_SYSTEM = Template("""\
 """)
 
 DIALOG_ATTRIBUTION_USER = Template("""\
-【角色表（roster，FULL record 去視覺欄位）】
+【角色表（roster；有 X-NER PERSON 標籤時僅含該批命中人物＋話者辨別欄位，無標籤時全量 source-only）】
 $roster
 
-【章梗概】
+【章梗概（本章及前章）】
 $chapter_digest
 
-【書綜述】
-$book_synopsis
-
-【本批文本（編號段落，上下文）】
+【本批文本（編號段落，上下文，含行內 X-NER 標註身份證據）】
 $batch_text
-
-【X-NER 屬性塊（身份證據）】
-$xner_block
 
 【待判定段號（如 103-142，只判這些）】
 $judge_ranges
@@ -1350,12 +1344,13 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)
     # 聯網查詢結果注入位（沿 nlp_annotations 模式：有結果注入、無結果行為不變）
     kwargs.setdefault("lookup_hits", "")
-    # 對話歸屬 voiceprint 注入位（09-16-speaker-voiceprint）：roster/digest/synopsis/xner_block
+    # 對話歸屬 voiceprint 注入位（09-16-speaker-voiceprint）：roster/digest/synopsis
+    # （2026-09-17：xner_block 佔位移除——X-NER 標註已隨 batch_text 的 eff 行內注入，
+    # 獨立屬性塊為純重複且撐爆字元預算，見 09-17-speaker-null-bug）
     # 未注入時渲染為空串，向後相容舊調用方。
     kwargs.setdefault("roster", "")
     kwargs.setdefault("chapter_digest", "")
     kwargs.setdefault("book_synopsis", "")
-    kwargs.setdefault("xner_block", "")
     return tmpl.safe_substitute(**kwargs)
 
 

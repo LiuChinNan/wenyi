@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "speech web API/寫入契約：book payload unconfirmed_count、revision、原子批量，types.ts 對齊依據"}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 層入口：改動前 checklist 與完工 quality check（ruff/pytest/跨層一致性）"}
