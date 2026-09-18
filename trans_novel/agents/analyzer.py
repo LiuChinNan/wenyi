@@ -376,6 +376,33 @@ def _normalize_pragmatics_dict(value: Any) -> dict:
     return {k: "" for k in _PRAGMATICS_FIELDS}
 
 
+# P1：reading 敬稱/後綴（corpus 實證：さん/くん/ちゃん/先生/せんせい/教授/女史）
+_READING_HONORIFIC_RE = re.compile(
+    r"(さん|くん|ちゃん|先生|せんせい|教授|女史)"
+)
+
+
+def _sanitize_reading(reading: Any) -> str:
+    """P1：reading 後處理（2026-09-17）。
+
+    - 去敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）；
+    - 空/未知 → 空串。
+    應用於 ``vote_merge_character`` 的 LLM 回退路徑與確定性投票路徑。
+
+    截斷判定（僅姓無名而全名證據存在 → 留空）**未在此實作**：需全名證據
+    （source/aliases）語境，本純函數無此上下文；誤殺風險高（合法單姓讀音
+    無法與截斷區分），列 P2 待有證據通道後再補（implement.md P1a 部分落地）。
+    """
+    if reading is None:
+        return ""
+    s = str(reading).strip()
+    if not s or _is_unknown_value(s):
+        return ""
+    # 去敬稱後綴
+    s = _READING_HONORIFIC_RE.sub("", s).strip()
+    return s
+
+
 def _rich_to_text(value: Any) -> str:
     """把 rich 欄位值（字符串 或 結構化物件）轉為渲染用文本（向下兼容）。
 
@@ -601,6 +628,55 @@ def _iter_leaf_values(key: str, value: Any) -> Iterator[tuple[str, Any]]:
         yield key, value
 
 
+# P1：illustrate_reference 子鍵 facet 解析（2026-09-17）。
+# 輕量關鍵詞提取，不改持久化 schema，不丟原始字串。
+_RICH_FACET_KEYWORDS: dict[str, dict[str, list[str]]] = {
+    "hair": {
+        "length": ["長", "短", "中長", "齊肩", "過腰"],
+        "texture": ["直", "捲", "波浪", "蓬鬆"],
+        "color": ["黑", "棕", "金", "銀", "紅"],
+        "surface": ["光澤", "柔順", "毛躁"],
+    },
+    "breast_detail": {
+        "size": ["小", "大", "貧乳", "巨乳", "豐滿"],
+        "feature": ["堅實", "柔軟", "下垂", "飽滿"],
+        "areola": ["深", "淺", "粉"],
+        "nipple": ["挺立", "敏感"],
+    },
+    "body": {
+        "shape": ["曲線", "纖細", "豐滿"],
+        "size": ["瘦", "胖", "標準"],
+        "skinny_or_fat": ["瘦", "胖"],
+        "feature": ["肌肉", "軟", "緊實"],
+    },
+}
+
+# 罩杯字母（B-H）僅在 cup 語境下才算 size facet：裸字母 "C"/"D"/"E" 子串
+# 會命中任何含拉丁字母的文本（如 "style"/"Text"），產生假 size 候選誤導 LLM。
+_CUP_SIZE_RE = re.compile(r"([B-H])(?=\s*(?:カップ|罩杯|[Cc][Uu][Pp]))")
+
+
+def _parse_rich_facets(field: str, text: str) -> dict[str, str]:
+    """P1：對 illustrate_reference 子鍵做輕量 facet 解析。
+
+    關鍵詞匹配：掃描 text 中的關鍵詞，命中的 facet 記錄對應值。
+    原始字串不丟（僅作候選補充），facet 值為關鍵詞本身或上下文片段。
+    罩杯字母（Eカップ/E罩杯/E CUP）經 ``_CUP_SIZE_RE`` 需 cup 語境才命中。
+    """
+    keywords = _RICH_FACET_KEYWORDS.get(field, {})
+    result: dict[str, str] = {}
+    for facet, kws in keywords.items():
+        for kw in kws:
+            if kw in text:
+                result[facet] = kw
+                break
+    if field == "breast_detail" and "size" not in result:
+        m = _CUP_SIZE_RE.search(text)
+        if m:
+            result["size"] = m.group(1)
+    return result
+
+
 def _rich_candidates(chapter_evidence: list[dict]) -> dict[str, Any]:
     """Rich 欄位高熵候選提取（純 Python，零 LLM）。
 
@@ -668,7 +744,137 @@ def _rich_candidates(chapter_evidence: list[dict]) -> dict[str, Any]:
                 vals.values(), key=lambda c: (-c["count"], -c["specificity"], c["value"])
             )
         result[field] = nested
+        # P1：illustrate_reference 子鍵 facet 候選（hair/breast_detail/body）
+        if field == "illustrate_reference":
+            facets: dict[str, dict[str, Any]] = {}
+            for sub_key in ("hair", "breast_detail", "body"):
+                cands = nested.get(sub_key)
+                if not cands:
+                    continue
+                # 對 top 候選做 facet 解析（輕量關鍵詞匹配，不丟原始字串）
+                facet_map: dict[str, dict[str, Any]] = {}
+                for cand in cands[:5]:
+                    facets_parsed = _parse_rich_facets(sub_key, cand["value"])
+                    for facet, val in facets_parsed.items():
+                        key = f"{sub_key}.{facet}"
+                        if key in facet_map:
+                            facet_map[key]["count"] += 1
+                        else:
+                            facet_map[key] = {"value": val, "count": 1, "chapters": list(cand["chapters"])}
+                if facet_map:
+                    facets[sub_key] = {
+                        k: {"value": v["value"], "count": v["count"], "chapters": v["chapters"]}
+                        for k, v in facet_map.items()
+                    }
+            if facets:
+                result[f"{field}__facets"] = facets
     return result
+
+
+# 自稱模式：自稱「X」/ 用「X」自稱 / 以「X」自稱
+_DEIXIS_SELF_RE = re.compile(
+    r"(?:自稱|用|以)\s*[「『]([^」』]+)[」』]"
+)
+# 稱呼模式：稱<name>為「X」/ 稱呼<name>「X」/ 稱對方「X」
+# relation 名匹配 CJK/假名/字母（不含括號/標點），避免貪心匹配把「為」吃進 relation。
+# 假名（\u3040-\u30ff）必須在列：relation 可為片假名（リリ/ママ）或平假名暱稱，
+# 缺假名會讓「稱リリ為「リリちゃん」」整段解析失敗、稱呼證據從 sub-key 票與
+# reconstruct 雙双丟失（2026-09-17 check 修）。
+_DEIXIS_RELATION_RE = re.compile(
+    r"稱(?:呼)?\s*([\u4e00-\u9fff\u3040-\u30ffa-zA-Z]+?)(?:為)?\s*[「『]([^」』]+)[」』]"
+)
+
+
+def _parse_deixis_subkeys(deixis_text: str) -> dict[str, str]:
+    """把 ``pragmatics.deixis`` 自由句拆成 sub-key（P0，2026-09-17）。
+
+    解析規則：
+    - 自稱模式（自稱「X」/ 用「X」自稱）→ ``self``
+    - 稱呼模式（稱<name>為「X」）→ 以被稱呼對象名作 sub-key；
+      無法命名時用確定性 ``someone1/someone2``（按出現順序）。
+    - 未匹配到任何模式 → 整串作為 ``raw`` sub-key（不丟資料）。
+
+    返回 ``{sub_key: value}``；空值/未知值不產出。
+    """
+    if not deixis_text or _is_unknown_value(deixis_text):
+        return {}
+    result: dict[str, str] = {}
+    # 自稱
+    m = _DEIXIS_SELF_RE.search(deixis_text)
+    if m:
+        val = m.group(1).strip()
+        if val and not _is_unknown_value(val):
+            result["self"] = val
+    # 稱呼關係
+    someone_counter = 0
+    for rm in _DEIXIS_RELATION_RE.finditer(deixis_text):
+        relation_name = rm.group(1).strip()
+        val = rm.group(2).strip()
+        if not val or _is_unknown_value(val):
+            continue
+        # 被稱呼對象名（如 波多江/秀一/主角/對方）
+        # 「對方」/「主角」/「她」等泛稱 → someoneN
+        if relation_name in ("對方", "主角", "她", "他", "你"):
+            someone_counter += 1
+            sub_key = f"someone{someone_counter}"
+        else:
+            sub_key = relation_name
+        result[sub_key] = val
+    # 未匹配到任何模式 → 整串保留
+    if not result:
+        result["raw"] = deixis_text
+    return result
+
+
+def _reconstruct_deixis_string(
+    resolved: dict[str, str],
+    unresolved: list[str] | None = None,
+    fallback_deixis: str = "",
+) -> str:
+    """把 ``pragmatics.deixis.*`` sub-key 裁決值合回可讀短語（P0，2026-09-17）。
+
+    對外 schema 仍是 ``pragmatics.deixis: str``；內部 vote leaf 才分 sub-key。
+    合回規則：
+    - ``self`` → 「自稱「X」」
+    - 具名 relation（波多江/秀一等）→ 「稱<name>為「X」」
+    - ``someoneN`` → 「稱對方「X」」（N 為序號）
+    - ``raw`` → 原樣保留
+    以「，」連接各子句。
+
+    unresolved 補值（check 修，2026-09-17）：平票 unresolved 的 sub-key 由
+    ``fallback_deixis``（LLM 自由裁決字串或抽樣字串）解析補入——否則
+    reconstruct 只含 resolved sub-key，LLM 對平票 relation 的裁決值被靜默
+    丟棄（違反 LLM 輸出保護原則）。``raw`` fallback 僅在無任何 resolved
+    sub-key 時採用（避免與 resolved 子句重複）。無任何 sub-key → 空串
+    （呼叫端保留 merged 原值）。
+    """
+    subkeys: dict[str, str] = {}
+    for key, val in resolved.items():
+        if not key.startswith("pragmatics.deixis."):
+            continue
+        subkeys[key[len("pragmatics.deixis."):]] = val
+    unresolved_deixis = [
+        k for k in (unresolved or []) if k.startswith("pragmatics.deixis.")
+    ]
+    if unresolved_deixis and fallback_deixis:
+        for sub, val in _parse_deixis_subkeys(fallback_deixis).items():
+            key = f"pragmatics.deixis.{sub}"
+            if key not in unresolved_deixis or sub in subkeys:
+                continue
+            if sub == "raw" and subkeys:
+                continue
+            subkeys[sub] = val
+    parts: list[str] = []
+    for sub, val_ in subkeys.items():
+        if sub == "self":
+            parts.append(f"自稱「{val_}」")
+        elif sub == "raw":
+            parts.append(val_)
+        elif sub.startswith("someone"):
+            parts.append(f"稱對方「{val_}」")
+        else:
+            parts.append(f"稱{sub}為「{val_}」")
+    return "，".join(parts)
 
 
 def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
@@ -676,6 +882,11 @@ def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
 
     「不明」/空值视为 absence 不计票；嵌套 dict/list 逐叶键（见
     ``_iter_leaf_values``）。供 MAJOR VOTING 裁决链与 prompt 渲染使用。
+
+    P0（2026-09-17）：``pragmatics.*`` 欄位走子句級計票——值先經
+    ``_split_clauses`` 拆子句，逐子句計票，避免整串 exact-match 假平票
+    （普查 distinct 率 0.86-1.00）。``pragmatics.deixis`` 額外拆 sub-key
+    （self + per-relation），逐 relation 投票。
     """
     counts: dict[str, dict[str, int]] = {}
     for e in entries:
@@ -690,8 +901,19 @@ def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]:
                 sv = str(leaf_value).strip()
                 if _is_unknown_value(sv):
                     continue
-                bucket = counts.setdefault(leaf_key, {})
-                bucket[sv] = bucket.get(sv, 0) + 1
+                if leaf_key == "pragmatics.deixis":
+                    # deixis sub-key 計票（self + per-relation）
+                    for sub_key, sub_val in _parse_deixis_subkeys(sv).items():
+                        bucket = counts.setdefault(f"pragmatics.deixis.{sub_key}", {})
+                        bucket[sub_val] = bucket.get(sub_val, 0) + 1
+                elif leaf_key.startswith("pragmatics."):
+                    # 子句級計票：拆子句後逐子句計票
+                    for clause in _split_clauses(sv):
+                        bucket = counts.setdefault(leaf_key, {})
+                        bucket[clause] = bucket.get(clause, 0) + 1
+                else:
+                    bucket = counts.setdefault(leaf_key, {})
+                    bucket[sv] = bucket.get(sv, 0) + 1
     return counts
 
 
@@ -738,6 +960,22 @@ def _resolve_votes(
         if len(winners) == 1:
             resolved[leaf_key] = winners[0]
             reasons[leaf_key] = "多数"
+            continue
+        # P0：pragmatics.deixis.* 視作 identity-like（不並存）。必須在通用抽樣
+        # tie-break **之前**判定：通用分支不看 `sv in value_counts`，若 base 的
+        # deixis 呈結構形狀（dict）會讓抽樣值無護欄覆寫 surface 票證（check 修，
+        # 2026-09-17）。抽樣值必須是平票值之一才可用（不覆寫更強 surface 證據）。
+        if leaf_key.startswith("pragmatics.deixis."):
+            sampling_val = _leaf_value(base, leaf_key)
+            if sampling_val is not None:
+                sv = str(sampling_val).strip()
+                if sv and not _is_unknown_value(sv) and sv in value_counts:
+                    resolved[leaf_key] = sv
+                    reasons[leaf_key] = "抽樣"
+                    continue
+            # 無有效抽樣值 → unresolved（不 union；fallback 補值見
+            # `_reconstruct_deixis_string`）
+            unresolved.append(leaf_key)
             continue
         # 抽样 tie-break：抽样有值（非 absence）即权威。
         # R1：absence 集 = None / 空白 / 不明* / 未知* / R8 占位家族
@@ -1395,6 +1633,25 @@ class Analyzer(Agent):
                     merged[k] = v
             merged["source"] = source
             merged["aliases"] = list(aliases)
+            # P1：reading 後處理（回退路徑）
+            merged["reading"] = _sanitize_reading(merged.get("reading"))
+            # P0：deixis sub-key 合回可讀短語（回退路徑也適用；unresolved
+            # sub-key 由抽樣 deixis 字串補，避免 resolved_nested 的巢狀 dict
+            # 被 _pragmatics_leaf 攤平成「self: アタシ」式文本）。
+            base_prag_fallback = base.get("pragmatics")
+            base_deixis = (
+                str(base_prag_fallback.get("deixis") or "")
+                if isinstance(base_prag_fallback, dict) else ""
+            )
+            deixis_str = _reconstruct_deixis_string(
+                resolved, unresolved=unresolved, fallback_deixis=base_deixis
+            )
+            if deixis_str:
+                merged_prag = merged.get("pragmatics")
+                if not isinstance(merged_prag, dict):
+                    merged_prag = _normalize_pragmatics_dict(None)
+                    merged["pragmatics"] = merged_prag
+                merged_prag["deixis"] = deixis_str
             return merged, conflicts
         merged = {
             k: (
@@ -1407,6 +1664,8 @@ class Analyzer(Agent):
         }
         merged["source"] = source
         merged["aliases"] = list(aliases)
+        # P1：reading 後處理（去敬稱/後綴、截斷置空）
+        merged["reading"] = _sanitize_reading(merged.get("reading"))
         # 身份字段：投票结果权威（LLM 自由裁决的 key 除外，LLM 值即裁决）。
         for k in _CHARACTER_IDENTITY_FIELDS:
             rv = resolved_nested.get(k)
@@ -1435,6 +1694,22 @@ class Analyzer(Agent):
                     pragmatics_resolved,
                 )
             )
+        # P0：pragmatics.deixis sub-key 裁決值合回可讀短語（對外 schema 仍是扁平字串）。
+        # unresolved sub-key 由 LLM 自由裁決的 deixis 字串補入（不丟 LLM 對
+        # 平票 relation 的裁決值；LLM 未回/回空則保持 merged 原值）。
+        llm_deixis = ""
+        llm_prag_raw = data.get("pragmatics")
+        if isinstance(llm_prag_raw, dict) and isinstance(llm_prag_raw.get("deixis"), str):
+            llm_deixis = llm_prag_raw["deixis"].strip()
+        deixis_str = _reconstruct_deixis_string(
+            resolved, unresolved=unresolved, fallback_deixis=llm_deixis
+        )
+        if deixis_str:
+            merged_prag = merged.get("pragmatics")
+            if not isinstance(merged_prag, dict):
+                merged_prag = _normalize_pragmatics_dict(None)
+                merged["pragmatics"] = merged_prag
+            merged_prag["deixis"] = deixis_str
         # R3 逐子鍵 rescue：LLM 對某子鍵回空/未知，但章節證據有已知值 → 用證據補救。
         # 修 大海渡幸代 7 欄全空（LLM 回 truthy-but-empty dict 繞過 fallback）。
         merged_prag = merged.get("pragmatics")

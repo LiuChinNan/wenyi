@@ -831,7 +831,7 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "9. 【pragmatics 七欄投票】pragmatics 為平鋪七欄（tenor/deixis/stance/act/modality/register/target_voice 皆短字串）：逐欄位逐值計票；與身份字欄位同一 MAJOR VOTING 裁決鏈。\n"
     + "10. 【facet-aware 歸併】同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存），不強行取一贏家；未知值一律「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」）。\n"
     + "11. 【reading 校驗】reading 不走多數投票，但既有/抽樣 reading 含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷（僅姓無名，而全名證據存在）時，應留空或標記待修，不得凍結為 canonical。\n"
-    + "12. 【deixis 源文 surface 保真】pragmatics.deixis 的 resolved 值若會改變源文假名 surface（如 アタシ→あたし），必須先核對各章證據中的 surface 計數；抽樣 tie-break 不得覆寫更強的源文 surface 證據；source 標記（如 アタシ）僅作欄內證據引用，不得被 reading 規則歸一化。\n"
+    + "12. 【deixis 源文 surface 保真 + sub-key 投票優先】pragmatics.deixis 走 sub-key 投票（self + per-relation）：自稱/稱呼關係逐 sub-key 計票，多數票優先於抽樣值；抽樣 tie-break 不得覆寫更強的源文 surface 證據（如 7 章 アタシ vs 1 章 あたし → 取 アタシ）；source 標記（如 アタシ）僅作欄內證據引用，不得被 reading 規則歸一化。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"

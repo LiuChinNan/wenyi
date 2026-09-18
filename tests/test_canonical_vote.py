@@ -1681,5 +1681,110 @@ class TestCharacterConflictsCanonical(unittest.TestCase):
         self.assertEqual(fx.store.load_canonical(), canonical_before)
 
 
+class TestDeixisSubkeyVote(unittest.TestCase):
+    """P0 — 莉々子 deixis sub-key 投票：7x アタシ vs 1x あたし → self=アタシ。"""
+
+    def test_deixis_self_majority_wins(self) -> None:
+        """最小樣本：8 條 deixis（7x アタシ句式各異 + 1x あたし），
+        斷言 pragmatics.deixis.self resolved=アタシ，合回字串不含「自稱「あたし」」。"""
+        from trans_novel.agents.analyzer import (
+            _count_votes,
+            _parse_deixis_subkeys,
+            _reconstruct_deixis_string,
+            _resolve_votes,
+        )
+
+        # 模擬 8 條章證據（7 章含 アタシ，1 章含 あたし）
+        evidence = [
+            {"source": "与野莉々子", "pragmatics": {"deixis": "稱主角「秀一」，自稱「アタシ」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "用「アタシ」自稱，稱對方「お前」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「アタシ」，稱波多江為「秀一」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「アタシ」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「アタシ」，稱波多江為「秀一くん」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「アタシ」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「アタシ」，稱波多江為「秀一」"}},
+            {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「あたし」，稱波多江為「秀一くん」"}},
+        ]
+
+        # 1. 驗證 _parse_deixis_subkeys 正確解析
+        parsed = _parse_deixis_subkeys("自稱「アタシ」，稱波多江為「秀一」")
+        self.assertEqual(parsed.get("self"), "アタシ")
+        self.assertEqual(parsed.get("波多江"), "秀一")
+
+        # 2. 驗證 _count_votes 對 pragmatics.deixis 走 sub-key 計票
+        counts = _count_votes(evidence)
+        # self 子鍵：アタシ 7 票，あたし 1 票
+        self.assertEqual(counts.get("pragmatics.deixis.self", {}).get("アタシ"), 7)
+        self.assertEqual(counts.get("pragmatics.deixis.self", {}).get("あたし"), 1)
+
+        # 3. 驗證 _resolve_votes：self 多數贏（アタシ 7 票 vs あたし 1 票）
+        base = {"source": "与野莉々子", "pragmatics": {"deixis": "自稱「あたし」"}}
+        resolved, unresolved, reasons = _resolve_votes(
+            base, evidence, ("gender",), exclude_fields=("target", "reading")
+        )
+        # self 子鍵多數贏
+        self.assertEqual(resolved.get("pragmatics.deixis.self"), "アタシ")
+        self.assertEqual(reasons.get("pragmatics.deixis.self"), "多数")
+
+        # 4. 驗證 _reconstruct_deixis_string 合回字串
+        deixis_str = _reconstruct_deixis_string(resolved)
+        self.assertIn("アタシ", deixis_str)
+        self.assertNotIn("あたし", deixis_str)
+        # 合回字串應含「自稱「アタシ」」
+        self.assertIn("自稱「アタシ」", deixis_str)
+
+    def test_deixis_unresolved_subkey_filled_from_fallback(self) -> None:
+        """check 修：resolved sub-key 權威；unresolved relation sub-key 由
+        fallback（LLM 裁決字串）補入，不得被 reconstruct 靜默丟棄。"""
+        from trans_novel.agents.analyzer import _reconstruct_deixis_string
+
+        resolved = {"pragmatics.deixis.self": "アタシ"}
+        unresolved = ["pragmatics.deixis.波多江"]
+        fallback = "自稱「あたし」，稱波多江為「秀一くん」"
+        s = _reconstruct_deixis_string(
+            resolved, unresolved=unresolved, fallback_deixis=fallback
+        )
+        self.assertIn("自稱「アタシ」", s)          # resolved 權威
+        self.assertNotIn("自稱「あたし」", s)       # 抽樣污染值不得回灌 resolved 鍵
+        self.assertIn("稱波多江為「秀一くん」", s)   # unresolved 由 LLM 裁決補入
+
+    def test_deixis_raw_fallback_not_duplicated(self) -> None:
+        """resolved sub-key 存在時，fallback 的 raw 整串不得重複併入。"""
+        from trans_novel.agents.analyzer import _reconstruct_deixis_string
+
+        resolved = {"pragmatics.deixis.self": "アタシ"}
+        fallback = "自稱「アタシ」（語焉不詳）"
+        s = _reconstruct_deixis_string(
+            resolved, unresolved=["pragmatics.deixis.raw"], fallback_deixis=fallback
+        )
+        self.assertEqual(s, "自稱「アタシ」")
+
+    def test_deixis_kana_relation_parsed(self) -> None:
+        """check 修：relation 名含片假名/平假名（リリ/ママ）必須解析，不得丟失。"""
+        from trans_novel.agents.analyzer import _parse_deixis_subkeys
+
+        parsed = _parse_deixis_subkeys("自稱「アタシ」，稱リリ為「リリちゃん」")
+        self.assertEqual(parsed.get("self"), "アタシ")
+        self.assertEqual(parsed.get("リリ"), "リリちゃん")
+
+    def test_deixis_sampling_guard_membership(self) -> None:
+        """check 修：deixis sub-key 平票時，抽樣值必須是候選值之一才可用；
+        抽樣值不在票倉 → unresolved（不覆寫 surface 證據）。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        evidence = [
+            {"pragmatics": {"deixis": "自稱「アタシ」"}},
+            {"pragmatics": {"deixis": "自稱「わたし」"}},
+        ]
+        # base deixis 呈結構形狀（dict）→ 通用抽樣 tie-break 若先跑會無護欄覆寫
+        base = {"pragmatics": {"deixis": {"self": "あたし"}}}
+        resolved, unresolved, _reasons = _resolve_votes(
+            base, evidence, ("gender",), exclude_fields=("target", "reading")
+        )
+        # あたし 不在票倉（{アタシ:1, わたし:1}）→ 不得覆寫 → unresolved
+        self.assertNotIn("pragmatics.deixis.self", resolved)
+        self.assertIn("pragmatics.deixis.self", unresolved)
+
+
 if __name__ == "__main__":
     unittest.main()

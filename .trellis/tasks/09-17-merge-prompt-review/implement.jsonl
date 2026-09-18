@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/backend/index.md", "reason": "merge投票鏈改動需守後端分層契約與Agent回退語義"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "MAJOR VOTING與rich_candidates契約是本次核心"}
+{"file": ".trellis/tasks/09-17-merge-prompt-review/research/vote-distinct-census.md", "reason": "distinct率普查決定P0/P1 schema拆分範圍"}

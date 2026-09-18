@@ -405,6 +405,95 @@ merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> a
 - `chapters` refs 優先使用證據條目的 `first_chapter`（int），缺省才退回清單位置；
   同值同章重複只保留一個章序 ref，但 `count` 仍記觀測次數。
 
+### 9.10 Pragmatics 子句 / deixis sub-key 投票契約（2026-09-17，task `09-17-merge-prompt-review`）
+
+#### 1. Scope / Trigger
+
+- 觸發：`analysis.json["character_conflicts"]` 實證顯示 `pragmatics.*` 整串 exact-match
+  投票失效（`research/vote-distinct-census.md`：`pragmatics.deixis` distinct率 1.00 / 全1票率
+  1.00；`target_voice/tenor/act` distinct率 0.98）。同一人物聲音因自由句措辭不同形成
+  假平票，污染抽樣值可覆寫更強 surface 證據（莉々子 `アタシ` 7 票 vs `あたし` 1 票）。
+- 範圍：僅改 vote/merge 內部計票 leaf；對外 `pragmatics` 仍維持 7 欄扁平字串 schema。
+
+#### 2. Signatures
+
+```python
+def _count_votes(entries: list[dict]) -> dict[str, dict[str, int]]
+    # pragmatics.* 先拆子句；pragmatics.deixis 另拆 sub-key（self + per-relation）
+
+def _parse_deixis_subkeys(deixis_text: str) -> dict[str, str]
+    # "自稱「アタシ」，稱波多江為「秀一」" -> {"self": "アタシ", "波多江": "秀一"}
+
+def _reconstruct_deixis_string(
+    resolved: dict[str, str],
+    unresolved: list[str] | None = None,
+    fallback_deixis: str = "",
+) -> str
+    # resolved sub-key + unresolved fallback -> 既有 pragmatics.deixis 字串
+```
+
+#### 3. Contracts
+
+- 一般 `pragmatics.tenor/stance/act/modality/register/target_voice`：先經 `_split_clauses`
+  拆成子句後逐子句投票；未知 / 空值照 `_is_unknown_value` 視為 absence。
+- `pragmatics.deixis`：
+  - `自稱「X」` / `用「X」自稱` / `以「X」自稱` → `pragmatics.deixis.self = X`。
+  - `稱<name>為「X」` / `稱呼<name>「X」` → `pragmatics.deixis.<name> = X`；
+    `<name>` 可含 CJK、平假名、片假名、英字（例：`リリ`）。
+  - 泛稱 `對方/主角/她/他/你` → deterministic `someone1/someone2`（按出現順序）。
+  - 無可解析模式 → `pragmatics.deixis.raw = 原字串`，不得丟資料。
+- `pragmatics.deixis.*` 視作 identity-like：不做 union；多數勝；平票時抽樣值必須是
+  票倉候選之一才可 tie-break，否則 unresolved（交 LLM）並由 `_reconstruct_deixis_string`
+  以 LLM / fallback 的 `deixis` 字串補值。
+- 對外合回：`self` → `自稱「X」`；具名 relation → `稱<name>為「X」`；`someoneN`
+  → `稱對方「X」`；`raw` 原樣保留。resolved sub-key 永遠優先於 fallback，避免
+  污染抽樣值回灌。
+
+#### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| 7 條 `self=アタシ`、1 條 `self=あたし` | `resolved["pragmatics.deixis.self"] == "アタシ"` |
+| `self` 平票，抽樣值不在票倉 | 不採抽樣，該 leaf 進 `unresolved` |
+| relation 名含假名（如 `リリ`） | 保留為 relation key，不退回 raw |
+| unresolved relation 有 LLM fallback | 合回字串補入該 relation，不丟 LLM 裁決 |
+| resolved 已有 sub-key，fallback 為 raw 整串 | 不重複併入 raw |
+
+#### 5. Good / Base / Bad Cases
+
+- Good：莉々子 8 條章證據（7x `アタシ` + 1x `あたし`）→ `self=アタシ`；合回字串含
+  `自稱「アタシ」`，不含 `自稱「あたし」`。
+- Base：無法解析的 deixis 字串 → `raw` 保留原字串，外部 7 欄 schema 不變。
+- Bad：先跑通用抽樣 tie-break 再判 `deixis.*`，會讓結構形抽樣值（dict）無成員護欄覆寫
+  surface 票證；已用測試釘住。
+
+#### 6. Tests Required
+
+- `tests/test_canonical_vote.py::TestDeixisSubkeyVote`：
+  - `test_deixis_self_majority_wins`：7x `アタシ` vs 1x `あたし`。
+  - `test_deixis_unresolved_subkey_filled_from_fallback`：unresolved relation 不丟 LLM fallback。
+  - `test_deixis_raw_fallback_not_duplicated`：resolved 存在時 raw fallback 不重複。
+  - `test_deixis_kana_relation_parsed`：假名 relation 可解析。
+  - `test_deixis_sampling_guard_membership`：抽樣值不在票倉不得 tie-break。
+
+#### 7. Wrong vs Correct
+
+#### Wrong
+
+```python
+# 整串 exact-match：8 條同義自由句全變 1 票，污染抽樣值可勝出
+counts["pragmatics.deixis"]["稱主角「秀一」，自稱「アタシ」"] = 1
+counts["pragmatics.deixis"]["自稱「あたし」，稱波多江為「秀一くん」"] = 1
+```
+
+#### Correct
+
+```python
+counts["pragmatics.deixis.self"] == {"アタシ": 7, "あたし": 1}
+resolved["pragmatics.deixis.self"] = "アタシ"
+merged["pragmatics"]["deixis"] = "自稱「アタシ」..."
+```
+
 #### Wrong
 ```python
 # prompt 說「各字段計票含嵌套葉鍵」，但 host code 排除 rich：
