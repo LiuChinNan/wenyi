@@ -262,10 +262,16 @@ self._sync_glossary_aliases(store, store.load_canonical(), analysis.get("terms")
 normalize_character_aliases(record) -> record   # R4：去 self-alias / 空串 / 重複 / 控制字元
 load_character_index(analysis) -> dict[str, dict]   # source→record 索引
 find_character_master(analysis, source_or_alias) -> str | None
-upsert_character_master(analysis, source, fields, *, manual=True) -> analysis
+upsert_character_master(analysis, source, fields, *, manual=True, fill_missing_only=False) -> analysis
 attach_character_alias(analysis, alias, master, fields=None, *, manual=True) -> analysis
 merge_character_identity(analysis, evidence, aliases=None, *, manual=False) -> analysis   # R9 欄位級合併
 ```
+
+**fill-missing-only 語意（2026-09-19，`--alias-to` 蓋 master target 事故驅動）**：
+`attach_character_alias` 兩處 `upsert` 呼叫一律傳 `fill_missing_only=True`——master
+已有值（`_has_value`）的欄位不覆寫，只補空。實證：alias 自身 `target=姐姐` 曾覆寫
+master `target=上班族女性（OL）`，前端下拉（`label = target || source`）跟著錯顯。
+預設 `False`（覆蓋）保留給 `_reconcile_bible` 的 aliases 並集寫入——reconcile 語意不動。
 
 （`migrate_canonical_characters` 已移除——舊 `canonical.json["characters"]` 一次性
 遷移路徑（`canonical_characters_migrated` 標記）已殺；舊書改由逐章證據重 merge。）

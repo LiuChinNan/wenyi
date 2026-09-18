@@ -1559,7 +1559,8 @@ glossary-review 審查判定的噪音條目（短語級/通用詞/重複/錯標�
 - **canonical 只能從既有 source 選**；LLM 不得造新 PK。校驗違反 → 整組丟棄
   記錄，不落庫。
 - `--apply`：`merge_absorb` 吸收成員獨有 aliases/reading/note；target 不同走
-  term_conflicts 不覆寫；members `status='retired'` + note `merged→<canonical>`。
+  term_conflicts 不覆寫；members `status='retired'` + note `merged→<canonical>`；
+  `alias == canonical_source` 不進 `aliases`（self-alias 排除，2026-09-19）。
 - review v2 協議：noise 條目可附 `merge_into`（必須命中同批 source，否則丟棄
   記錄）與 `suggested_target`。
 
@@ -2258,7 +2259,7 @@ nlp-fix import <book> [--from <csv>]  # 無 --no-db flag，逐 row backup
 ```
 
 ### 3. Contracts
-- `nlp-fix fix --no-db`：接受全部 fix options，跳過 store 建構／`validate_term_claim`／upsert／`set_keep`／DB alias merge，但仍經 `validate_pack_row` 校驗欄位；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to` 保留 `canonical.json` 半；`--canonical` 註冊 master + 掛載 alias（衝突/未註冊同 DB 路徑 raise+tip）；`TERM` 必填（空 term 經 `validate_pack_row` 回 `missing_term` → Exit 2）；`--all` 先印 count，cap 200。`nlp-fix` 整組免 LLM API key 檢查（export/import/fix 皆無 LLM 呼叫）。
+- `nlp-fix fix --no-db`：接受全部 fix options，跳過 store 建構／`validate_term_claim`／upsert／`set_keep`／DB alias merge，但仍經 `validate_pack_row` 校驗欄位；未綁 anchor claim → `manual.json no_db_terms[]`，已綁 → `ner[]`（均 `no_db=true`）+ reviewed CSV + rerender；無 term-level keep；`--no-grep` 只寫 claim（仍 canonical + rerender）；`--alias-to`／`--canonical` 在 `--no-db` 下跳過一切身份合併（不調 `set_canonical_mapping`：`glossary.db`／`analysis.json`／`canonical.json` 零寫入，`canonical_updated=False`；2026-09-19，此前 `--alias-to` 保留 `canonical.json` 半句已作廢）——只寫選集 NER（`alias_to` 照帶）+ rerender；`TERM` 必填（空 term 經 `validate_pack_row` 回 `missing_term` → Exit 2）；`--all` 先印 count，cap 200。`nlp-fix` 整組免 LLM API key 檢查（export/import/fix 皆無 LLM 呼叫）。
 - entry identity = 顯式 `no_db=1`，禁以「DB 查無 term」判斷；舊 pack 缺欄視 normal。
 - default import：normal 照舊；`no_db=1` 不建 store，只存 claim／materialize／批末 rerender；無 idx 僅 backup claim；`--candidate` 不變。
 - collision：DB-backed wins，與順序無關；回報 requested／applied／skipped／collision。
