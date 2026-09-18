@@ -128,11 +128,17 @@ def upsert_character_master(
     fields: dict[str, Any] | None = None,
     *,
     manual: bool = True,
+    fill_missing_only: bool = False,
 ) -> dict:
     """寫入/更新 master 角色記錄到 ``analysis["characters"]``（in-place，回傳 analysis）。
 
     已存在 → 合併 fields（提供鍵覆蓋、未提供保留）；不存在 → 新建。
     一律 ``normalize_character_aliases`` 去 self-alias（R4）。
+
+    ``fill_missing_only=True`` 時（``attach_character_alias`` 路徑）：
+    已有值的欄位不覆寫（只補空），與 ``merge_character_identity`` 的
+    ``_prefer_known`` 對齊。預設 ``False``（覆蓋語意）供 ``_reconcile_bible``
+    的 aliases 並集寫入。
     """
     fields = fields or {}
     chars = analysis.setdefault("characters", [])
@@ -140,8 +146,11 @@ def upsert_character_master(
     if source in index:
         record = index[source]
         for k, v in fields.items():
-            if v is not None and not _has_value(record.get(k)):
-                record[k] = v
+            if v is None:
+                continue
+            if fill_missing_only and _has_value(record.get(k)):
+                continue
+            record[k] = v
     else:
         record = {"source": source, **{k: v for k, v in fields.items() if v is not None}}
         chars.append(record)
@@ -176,7 +185,7 @@ def attach_character_alias(
             al = record.get("aliases") or []
             if alias in al:
                 record["aliases"] = [a for a in al if a != alias]
-        upsert_character_master(analysis, master, fields, manual=manual)
+        upsert_character_master(analysis, master, fields, manual=manual, fill_missing_only=True)
         return analysis
     index = load_character_index(analysis)
     moved_record: dict | None = None
@@ -187,7 +196,7 @@ def attach_character_alias(
         al = record.get("aliases") or []
         if alias in al:
             record["aliases"] = [a for a in al if a != alias]
-    upsert_character_master(analysis, master, fields, manual=manual)
+    upsert_character_master(analysis, master, fields, manual=manual, fill_missing_only=True)
     index2 = load_character_index(analysis)
     master_rec = index2.get(master)
     if master_rec is not None:

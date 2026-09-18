@@ -176,7 +176,9 @@ def fix_all(
                     if isinstance(v, str) and v.strip()
                 }
                 if canonical:
-                    character_identity.upsert_character_master(analysis, term, char_fields)
+                    character_identity.upsert_character_master(
+                        analysis, term, char_fields, fill_missing_only=True
+                    )
                 else:
                     # strict gate：alias-to 的 master 必須已在 analysis.json 註冊（R3）
                     char_index = character_identity.load_character_index(analysis)
