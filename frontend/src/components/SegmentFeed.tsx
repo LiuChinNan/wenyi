@@ -176,15 +176,10 @@ export function SegmentFeed({
             >
               {/* 主阅读：繁中译文（大号、行距放宽） */}
               <p className={`whitespace-pre-wrap text-base leading-7 ${gender === "male" ? "text-[#1E40AF]" : gender === "female" ? "text-[#9D174D]" : ""}`}>
-                {seg.target || seg.source}
+	        原文: <div lang="ja">{seg.source}</div>
+		<hr></hr>
+                譯文: <div lang="zh-tw">{seg.target || seg.source}</div>
               </p>
-              {/* 辅文：日文原文（小一号、弱化、可折叠） */}
-              <details className="mt-1 text-xs text-ink/50" tabIndex={-1}>
-                <summary className="cursor-pointer" tabIndex={-1} onClick={(e) => e.stopPropagation()}>
-                  日文原文
-                </summary>
-                <p className="mt-1 whitespace-pre-wrap">{seg.source}</p>
-              </details>
 
               {dialogue && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -228,7 +223,7 @@ export function SegmentFeed({
                         }}
                         className="rounded border border-ink/20 px-1.5 py-0.5 text-xs disabled:opacity-40"
                       >
-                        V
+                      ✅  
                       </button>
                       <button
                         type="button"
@@ -241,7 +236,7 @@ export function SegmentFeed({
                         }}
                         className="rounded border border-ink/20 px-1.5 py-0.5 text-xs"
                       >
-                        ✕
+                      ❌
                       </button>
                     </div>
                   )}
