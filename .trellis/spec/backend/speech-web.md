@@ -1,0 +1,202 @@
+# Speech Web：本机说话人审校契约
+
+## 1. Scope / Trigger
+
+`speech web` 把既有单书 `speech fix` 人工归属工作流投影为 localhost Web UI。它读取 `RunStore` 状态，并只修改章节段落的 `meta.speaker/conf/status`；浏览器草稿、筛选和审校进度均为前端易失状态，禁止新增 state 文件、DB、session 或 CORS。
+
+## 2. Signatures
+
+```text
+uv run trans-novel speech web <source-file> [--port 0] [--no-browser]
+
+GET  /api/v1/book
+GET  /api/v1/chapters/{chapter}
+POST /api/v1/chapters/{chapter}/speaker-batch
+```
+
+- CLI 必须复用 `_runstore_for()`；`speech` 是无 LLM 本机命令，需在 API credential check 中豁免。
+- `start_speech_web(store, static_dir, port, open_browser)` 只能 bind `127.0.0.1`；成功 bind 后才可打开浏览器。
+- Vite 前端产物位于 `trans_novel/web_static/`；启动前必须有 `index.html`，否则不监听并提示 `pnpm install && pnpm build`。
+
+## 3. Contracts
+
+### 章节读取
+
+`GET /api/v1/chapters/{chapter}` 返回原顺序完整 segments（含旁白）的 `index/source/target/kind/meta`、章节 roster、`review_counts` 与 `revision`。
+
+- roster 必须复用 `select_chapter_characters()`，但 GET 注入无副作用 event sink：fallback/passthrough 绝不能写 `events.jsonl`。
+- roster 显示字段可包含 `source/target/aliases/reading/gender/pragmatics`；前端候选可见名称为 `target`，持久化身份一律为 canonical `source`。
+- `revision` 是 chapter 序列化内容及实际 roster 的规范 JSON hash。它不是持久化字段。
+
+### 批量写入
+
+请求体：
+
+```json
+{
+  "revision": "<GET value>",
+  "operations": [
+    {"segment_index": 12, "action": "confirm"},
+    {"segment_index": 13, "action": "assign", "speaker": "canonical source"},
+    {"segment_index": 14, "action": "narration"}
+  ]
+}
+```
+
+在 `RunStore.lock()` 内重新加载 chapter/roster、验证 revision 和全部 operations、内存应用、仅一次 `save_chapter()`，随后为每个 operation 写 `speech_fix` event，附 `provenance="human"`、`channel="web"` 与 action。章节 JSON 请求内原子；JSON 与 JSONL 跨文件不承诺事务。
+
+| action | 前置条件 | 结果 |
+| --- | --- | --- |
+| `confirm` | 段有 attribution state，且当前 speaker 是非空 canonical source 或唯一 alias | 规范化为 canonical source，写 `status="confirmed"`，保留 `conf`。 |
+| `assign` | 段有 attribution state，且 speaker 为本章 roster canonical source | 写 `speaker`、`conf=1.0`、`status="confirmed"`。 |
+| `narration` | 段有 attribution state，且不是 `mixed` | 仅删除 `speaker/conf/status`，保留其它 meta。不是永久人工锁。 |
+
+attribution state 是 `meta` 含任一 `speaker`、`conf` 或 `status` 键；`speaker=null, status="unresolved"` 仍是可编辑段。无 attribution state 的段是只读旁白：前端不得显示说话人下拉、标旁白或首次指派入口；服务端必须拒绝其 `confirm`、`assign`、`narration`，不写章节也不追加事件。前端和服务端必须使用相同三键判定，不能从引号、源语言或 UI 状态推断可编辑性。
+
+`mixed` 仅供显示/筛选，拒绝全部首版 mutation。重复 `segment_index`、未知段、未知 action、空/非 roster speaker 都必须拒绝整个 batch。
+
+## 4. Validation & Error Matrix
+
+| 条件 | 行为 |
+| --- | --- |
+| static `index.html` 缺失 | CLI Exit 2；未 bind、未开浏览器。 |
+| 非法章节 / malformed JSON / 非法 Content-Length | HTTP 400 或 404 JSON；不写 state/event。 |
+| 未知 `/api/*` 路径 | HTTP 404 JSON；不得 SPA fallback。 |
+| revision 不匹配 | HTTP 409 `{status:"stale", revision}`；零写入、零事件。 |
+| batch 任一 operation 非法 | HTTP 400；零章节写入、零事件。 |
+| operation 指向无 attribution state 段 | HTTP 400；零章节写入、零事件。 |
+| static path 越出 `web_static` | 不得读取目标；仅 SPA 入口可回退。 |
+
+## 5. Good / Base / Bad Cases
+
+- **Good**：`conf >= 0.9` 且非空 auto speaker 的前端确认请求，保留原 conf、规范化 alias、一次保存并逐段追加 event。
+- **Base**：用户将候选段标为 narration；只清三项 attribution keys，其它 meta（如 `nlp_digest`）不变。
+- **Base**：`speaker=null, status="unresolved"` 段仍可 `assign` 为 roster 角色；它不是只读旁白。
+- **Bad**：前端以旧 revision 提交、或一个 batch 混入不存在段；必须完整拒绝，不能部分落盘。
+- **Bad**：state-free 旁白段出现下拉或被 batch `assign`；UI 无 mutation affordance，服务端拒绝且保持 state/events 不变。
+
+## 6. Tests Required
+
+- `tests/test_speech_web.py`：CLI bind/asset 前置、单书 GET、GET 无 event、canonical/alias 确认、assign/narration、state-free 段的 confirm/assign/narration 原子拒绝、mixed/重复/非法 batch 原子拒绝、409、事件字段、安全静态路径、未知 API 不回 SPA。
+- 既有 `tests/test_speech_fix_cli.py` 与 `tests/test_dialog_prefill.py`：保持 CLI 行为与 confirmed 人工锁。
+- 前端：所有 filter 下段落仍存在；state-free 段没有 mutation affordance；预览候选不生成 dirty；确认/批量确认生成可撤销本地 operations；切章 dirty guard；409 保留草稿。
+- 构建：`pnpm --dir frontend build` 后检查 wheel 含 `trans_novel/web_static/index.html` 与 assets。
+
+## 7. Wrong vs Correct
+
+```python
+# Wrong：浏览器章节读取记录 chapter-character fallback event。
+roster, _ = select_chapter_characters(store.log_event, ci, characters, chapter.text_segments)
+
+# Correct：读取投影无副作用；事件只属于成功人工 mutation。
+roster, _ = select_chapter_characters(_noop_event, ci, characters, chapter.text_segments)
+```
+
+```python
+# Wrong：先保存合法 operations，随后遇到非法 operation。
+for operation in operations:
+    apply_and_save(operation)
+
+# Correct：锁内全量验证/内存应用，再只保存一次。
+with store.lock():
+    validate_all(operations)
+    apply_in_memory(operations)
+    store.save_chapter(chapter)
+```
+
+```python
+# Wrong：以 UI 是否显示控件作为权限边界，允许 API 指派任意 segment。
+if action == "assign":
+    seg.meta["speaker"] = speaker
+
+# Correct：在同一全量验证循环中按既有 attribution metadata 拒绝 state-free 段。
+if not any(key in seg.meta for key in ("speaker", "conf", "status")):
+    raise ValueError("无 attribution state（只读旁白），不可操作")
+```
+
+## 8. 前端审校交互契约（09-18 内滚面板 + 下拉全名）
+
+### 1. Scope / Trigger
+- Trigger：长章节全页滚动会把 marker 导航滚出视口；下拉曾显示非全名；方向键导航曾被定位 effect 重置。
+
+### 2. Signatures
+- 对话列表容器：`data-testid="segment-scroll-panel"`，`max-h-[calc(100vh-12rem)] overflow-y-auto`（`frontend/src/App.tsx:120`）。
+- Marker 栏：`data-testid="marker-bar"`，`sticky top-0 z-10`（`frontend/src/components/SegmentFeed.tsx:84`）。
+- Marker 导航 effect：`segRefs` + `scrollIntoView({ block: "start" })` + combobox `.focus()`，含 jsdom 守卫（`SegmentFeed.tsx:67-80`）。
+- 下拉选项：`useMemo` 稳定 `options`/`filtered` 引用（`SpeakerCombobox.tsx:21-35`）。
+
+### 3. Contracts
+- 所有 segments 持续渲染（只高亮/降透明，不隐藏）；inspector 与列表并列不变。
+- Marker prev/next 必须把目标段滚到面板顶部并聚焦其 combobox。
+- 下拉主名一律为 `target`（缺失回退 `source`）；仅当多个角色 `target` 撞名时显示 `target (source)` 消歧；保存值恒为 canonical `source`；移动候选只预览、确认才写 dirty。
+- `options`/`filtered` 必须引用稳定；定位 effect 不得在下拉打开期间因重渲染重置 `active`。
+
+### 4. Validation & Error Matrix
+| 条件 | 行为 |
+|---|---|
+| 长章节滚动 | marker 栏吸顶可见；列表在自有面板内滚动 |
+| marker 导航 | 目标段 `scrollIntoView({ block: "start" })` + combobox 聚焦 |
+| `target` 撞名 | 选项显示 `target (source)`；保存仍为各自行 `source` |
+| jsdom 无 `scrollIntoView` | 跳过滚动调用，不抛错 |
+
+### 5. Good / Base / Bad Cases
+- Good：点击下一待审 → 目标段到面板顶部 + 其 combobox 聚焦。
+- Base：无撞名 roster → 选项纯 `target` 文本。
+- Bad：每次渲染新建 options 数组 → 方向键一下即被弹回原说话人。
+
+### 6. Tests Required
+- `frontend/src/App.test.tsx`：滚动面板 + marker 栏存在；marker 导航断言 `scrollIntoView` 以 `{ block: "start" }` 调用且目标 combobox 聚焦；jsdom mock 经 `unknown` 中转、try/finally 还原 prototype。
+- 下拉：非撞名显示全名；撞名消歧且提交 `assign` 携带各自行 canonical `source`；方向键移动预览不写 dirty、Enter 才写 dirty。
+
+### 7. Wrong vs Correct
+```tsx
+// Wrong：每次渲染新建数组，定位 effect 依赖它 → 方向键导航被重置。
+const options = roster.map((c) => ({ label: c.target || c.source, value: c.source }));
+useEffect(() => { setActive(idx); }, [open, currentSpeaker, options]);
+
+// Correct：引用稳定，定位只在打开/说话人变化时执行。
+const options = useMemo(() => roster.map((c) => ({ ... })), [roster]);
+```
+
+## 9. 章节待審數 + 焦點/TT + 性別配色 + V/X（09-18 五項修復）
+
+### 1. Scope / Trigger
+- Trigger：後端 `build_book_payload` 早已回 `unconfirmed_count`，前端 `ChapterSummary` 無此欄、下拉無顯示（跨層契約漂移）；旁白段點擊污染 `focusedIndex` 致 marker 按鈕全 disabled；confirmed 段 combo 與原文 summary 搶 Tab；缺 V/X 快捷；缺性別色。
+
+### 2. Signatures
+- `ChapterSummary += unconfirmed_count?: number`（`frontend/src/types.ts`）；下拉標籤 `` `${c.title} (待審 ${c.unconfirmed_count ?? 0})` ``（`App.tsx`）。
+- `SpeakerCombobox += tabbable?: boolean` → button `tabIndex={tabbable ? 0 : -1}`；`SegmentFeed` 傳 `tabbable={isPending(seg)}`。
+- `normalizeGender(g)`：`male/男/m/man/boy` → male；`female/女/f/woman/girl` → female（大小寫不敏感、去空白）；餘 → unknown。
+- `effectiveSpeaker(seg, dirty)`：該段 dirty（assign 取 `op.speaker`、narration 取 null）優先，否則 `seg.meta.speaker`。
+- V：`testid confirm-{i}`（confirm 髒操作，空 speaker disabled）；X：沿用 `testid narration-{i}`（文字 ✕ + `title`/`aria-label`「標為旁白」）。
+
+### 3. Contracts
+- 計數 SSOT = 後端；本地 dirty 不重算下拉數，`saveAll` 成功後重拉 `fetchBook()`（失敗靜默）。
+- 性別四態：男已確認 `bg #DBEAFE/fg #1E40AF/實線`；男未確認 `bg #EFF6FF/fg #1E40AF/虛線`；女已確認 `bg #FCE7F3/fg #9D174D/實線`；女未確認 `bg #FDF2F8/fg #9D174D/虛線`；unknown 維持現有樣式。篩選 `hit` 高亮優先於性別 bg。
+- 卡片 `onClick` 僅 `isDialogue(seg)` 才 `onFocus`；`details/summary` 全 `tabIndex={-1}`，summary click `stopPropagation`；`tabIndex=-1` 不擋 marker 導航的程式 `.focus()`。
+- V/X 只 render 於 `isPending` 對話段；替換舊控件必須保留原 `testid`（既有測試不破）。
+
+### 4. Validation & Error Matrix
+| 条件 | 行为 |
+|---|---|
+| 後端加 payload 欄位 | 前端 `types.ts` 同步對齊，否則靜默丟失（本事故） |
+| 點旁白段 | `focusedIndex` 不變，marker prev/next 不 disabled |
+| V 且 speaker 空 | disabled + tooltip，不產生 dirty |
+| gender 非英文字（如 `男/女`） | 正規化後上色，不掉中性 |
+
+### 5. Good / Base / Bad Cases
+- Good：點旁白段後「下一待審」仍可用；dirty assign 即時換性別色。
+- Base：unknown 性別維持現有白卡樣式。
+- Bad：全卡 `onClick → onFocus`（旁白污染焦點）；替換按鈕改 `testid`（既有 11 用例全破）。
+
+### 6. Tests Required
+- `App.test.tsx`：mock chapters 帶 `unconfirmed_count`；下拉文字 `(待審 N)` 含 0；旁白點擊不改 marker；V 空 speaker disabled；性別四態 class；confirmed combo `tabindex="-1"`。
+
+### 7. Wrong vs Correct
+```tsx
+// Wrong：全卡點擊都聚焦，旁白 index 不在 markers 內 → indexOf -1 → 兩鈕全 disabled。
+onClick={() => onFocus(seg.index)}
+
+// Correct：只有對話段可聚焦；旁白點擊不碰 focusedIndex。
+onClick={() => { if (isDialogue(seg)) onFocus(seg.index); }}
+```
