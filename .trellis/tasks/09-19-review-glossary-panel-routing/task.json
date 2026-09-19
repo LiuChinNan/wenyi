@@ -1,0 +1,28 @@
+{
+  "id": "review-glossary-panel-routing",
+  "name": "review-glossary-panel-routing",
+  "title": "Review面板新增Glossary逐詞審查與路由切換",
+  "description": "",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-09-19",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-19-refine-occurrence-context"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

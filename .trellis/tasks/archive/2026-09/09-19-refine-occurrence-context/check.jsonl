@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名對帳"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "模板改動迴歸點驗收"}

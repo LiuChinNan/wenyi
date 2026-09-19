@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend入口：checklist與quality gates"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "render佔位注入約定；模板改動只調既有迴歸期望"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "refiner research/apply語義與review/fix通道"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "grep occurrence索引契約ch:seg:occ與sidecar邊界"}

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend入口：Pre-Development Checklist與Quality Check門檻"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "web API形狀、原子批量寫入、revision 409、測試矩陣"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "verdict規則、keep SSOT、fix_all/import_pack寫回語義"}
+{"file": ".trellis/spec/backend/flow-diagrams.md", "reason": "nlp grep索引契約ch:seg:occ、sidecar/REDESIGN邊界"}
