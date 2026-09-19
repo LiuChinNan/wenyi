@@ -2021,11 +2021,7 @@ def glossary_set(
 
 @glossary_app.command("refine")
 def glossary_refine(
-    input: str = typer.Option(
-        ...,
-        "--input",
-        help="已建立翻译状态的源文件",
-    ),
+    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
     source: str | None = typer.Option(
         None,
         "--source",
