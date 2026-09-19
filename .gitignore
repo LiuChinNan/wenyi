@@ -31,6 +31,5 @@ HANDOFF*
 # 前端依赖（勿入库）
 node_modules/
 
-# speech web 已构建静态资产随 Python 包发布，豁免上面的 *.html 排除规则
-!trans_novel/web_static/
-!trans_novel/web_static/**
+# web 构建产物（本地构建，不入库；打包/发布前跑 pnpm --dir frontend build）
+trans_novel/web_static/
