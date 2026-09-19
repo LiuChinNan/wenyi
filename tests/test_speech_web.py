@@ -1,7 +1,7 @@
 """本地说话人审校 Web UI（09-18-local-review-web-ui）测试。
 
 覆盖：
-- CLI `speech web`：store 缺失 / 静态资产缺失 / 绑定成功 / --no-browser
+- CLI `web`：store 缺失 / 静态资产缺失 / 绑定成功 / --no-browser
 - `apply_speaker_batch`：confirm / assign / narration / 别名规范化 / stale / mixed 拒绝 / 事件形状
 - GET 只读投影不写事件（no-op sink）
 - HTTP handler：409 stale 响应
@@ -22,7 +22,10 @@ from typer.testing import CliRunner
 
 from trans_novel.cli import app
 from trans_novel.config import Config
+from trans_novel.glossary.refiner import Refiner
+from trans_novel.glossary.store import GlossaryStore, GlossaryTerm, review_term_verdict
 from trans_novel.ingest.models import Chapter, Segment
+from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.runstore import RunStore
 from trans_novel.speech_web import (
     apply_speaker_batch,
@@ -156,7 +159,7 @@ def _without_static_asset():
 
 
 class TestSpeechWebCli(unittest.TestCase):
-    """`speech web` CLI 命令测试。"""
+    """`web` CLI 命令测试。"""
 
     def test_store_missing(self):
         """store 不存在 → Exit 1，提示先 prepare/translate。"""
@@ -168,7 +171,7 @@ class TestSpeechWebCli(unittest.TestCase):
                 patch("trans_novel.cli._load_config", return_value=_cfg()),
                 patch("trans_novel.cli._runstore_for", return_value=store),
             ):
-                result = CliRunner().invoke(app, ["speech", "web", src])
+                result = CliRunner().invoke(app, ["web", src])
             self.assertEqual(result.exit_code, 1, result.output)
             self.assertIn("尚无进度", result.output)
 
@@ -183,7 +186,7 @@ class TestSpeechWebCli(unittest.TestCase):
                     patch("trans_novel.cli._runstore_for", return_value=store),
                     patch("trans_novel.speech_web.start_speech_web") as mock_start,
                 ):
-                    result = CliRunner().invoke(app, ["speech", "web", src])
+                    result = CliRunner().invoke(app, ["web", src])
                 self.assertEqual(result.exit_code, 1, result.output)
                 self.assertIn("pnpm", result.output)
                 self.assertIn("build", result.output)
@@ -201,7 +204,7 @@ class TestSpeechWebCli(unittest.TestCase):
                     patch("trans_novel.speech_web.start_speech_web") as mock_start,
                 ):
                     mock_start.return_value = (_StubServer(), "http://127.0.0.1:0")
-                    result = CliRunner().invoke(app, ["speech", "web", src])
+                    result = CliRunner().invoke(app, ["web", src])
                 self.assertEqual(result.exit_code, 0, result.output)
                 mock_start.assert_called_once()
                 args, kwargs = mock_start.call_args
@@ -223,7 +226,7 @@ class TestSpeechWebCli(unittest.TestCase):
                     patch("trans_novel.speech_web.start_speech_web") as mock_start,
                 ):
                     mock_start.return_value = (_StubServer(), "http://127.0.0.1:0")
-                    result = CliRunner().invoke(app, ["speech", "web", src, "--no-browser"])
+                    result = CliRunner().invoke(app, ["web", src, "--no-browser"])
                 self.assertEqual(result.exit_code, 0, result.output)
                 kwargs = mock_start.call_args.kwargs
                 self.assertEqual(kwargs.get("open_browser"), False)
@@ -581,6 +584,649 @@ class TestHttpHandler(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+def _make_glossary_store(d: str) -> RunStore:
+    """建立含术语库的 RunStore（glossary.db 含 2 条术语：与野/です）。"""
+    store = _make_speech_store(d)
+    gstore = GlossaryStore(store.glossary_path)
+    gstore.upsert_term(GlossaryTerm(source="与野", target="与野", type="person"), manual=True)
+    gstore.upsert_term(GlossaryTerm(source="です", target="", type="term"), manual=True)
+    return store
+
+
+def _count_events(store: RunStore) -> int:
+    """统计 events.jsonl 非空行数（GET 零副作用断言用）。"""
+    p = store.event_log_path
+    if not os.path.isfile(p):
+        return 0
+    with open(p, encoding="utf-8") as f:
+        return sum(1 for line in f if line.strip())
+
+
+def _start_server(d: str, store: RunStore):
+    """起本地服务（127.0.0.1，端口 0，不开浏览器），返回 (server, static_dir)。"""
+    static_dir = os.path.join(d, "web_static")
+    os.makedirs(static_dir, exist_ok=True)
+    with open(os.path.join(static_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write("<html><body>ok</body></html>")
+    server, _ = start_speech_web(store, static_dir, port=0, open_browser=False)
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return server
+
+
+class TestGlossaryEndpoints(unittest.TestCase):
+    """glossary 只读端点：列表 + 命中位点 + GET 零副作用。"""
+
+    def test_glossary_list_shape_and_verdict(self):
+        """GET /api/v1/glossary 回术语列表：count + 逐词 verdict/reason/keep。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("GET", "/api/v1/glossary")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["count"], 2)
+                self.assertEqual(len(data["terms"]), 2)
+                by_source = {t["source"]: t for t in data["terms"]}
+                # 逐词 verdict 必须与 review_term_verdict 一致
+                gstore = GlossaryStore(store.glossary_path)
+                pair = f"{store.load_manifest().get('source_lang', '')}->{store.load_manifest().get('target_lang', '')}"
+                for term in gstore.all_terms():
+                    verdict, reason = review_term_verdict(term, pair)
+                    item = by_source[term.source]
+                    self.assertEqual(item["verdict"], verdict)
+                    self.assertEqual(item["reason"], reason)
+                    self.assertIn("keep", item)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_glossary_get_zero_events(self):
+        """GET /api/v1/glossary 零副作用：请求前后 events.jsonl 行数不变。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            before = _count_events(store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("GET", "/api/v1/glossary")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                resp.read()
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            after = _count_events(store)
+            self.assertEqual(after, before)
+
+    def test_glossary_occurrences(self):
+        """GET /api/v1/glossary/{term}/occurrences 回 grep 命中位点（ch:seg:occ 冒号契约）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("GET", "/api/v1/glossary/%E4%B8%8E%E9%87%8E/occurrences")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["term"], "与野")
+                self.assertGreater(data["count"], 0)
+                for occ in data["occurrences"]:
+                    self.assertRegex(occ["index"], r"^\d+:\d+:\d+$")
+                    self.assertEqual(occ["surface"], "与野")
+                    self.assertIn("snippet", occ)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_unknown_glossary_api_404(self):
+        """未知 /api/v1/glossary/*（非 /occurrences）→ 404 JSON，不落入 SPA。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("GET", "/api/v1/glossary/%E4%B8%8E%E9%87%8E")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 404)
+                self.assertEqual(resp.getheader("Content-Type"), "application/json; charset=utf-8")
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertIn("error", data)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+
+class TestGlossaryWriteEndpoints(unittest.TestCase):
+    """glossary 写入端点：fix 落库+keep、非法行原子拒绝、no_db claim、409 stale、事件字段。"""
+
+    def _start(self, d: str, store: RunStore):
+        return _start_server(d, store)
+
+    def _get_revision(self, store: RunStore, server) -> str:
+        """起服务后经 GET /api/v1/glossary 取 glossary_revision。"""
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request("GET", "/api/v1/glossary")
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return data["glossary_revision"]
+
+    def test_fix_lands_in_db_and_keep(self):
+        """POST /api/v1/glossary/fix 成功 → 术语落库且 keep=1。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                body = json.dumps(
+                    {
+                        "term": "です",
+                        "target": "",
+                        "type": "TERM",
+                        "revision": revision,
+                    }
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/fix",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "applied")
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # 验证落库 + keep=1
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("です")
+            self.assertIsNotNone(term)
+            self.assertTrue(term.keep)
+
+    def test_nlp_fix_apply_invalid_row_atomic_reject(self):
+        """POST /api/v1/glossary/nlp-fix-apply 非法行 → pre-validate 400 零写入（F2）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                # 非法行：source 含控制字符 → validate_pack_row 拒收 → 400 零写入
+                rows = [
+                    {
+                        "term": "あ\x01い",
+                        "target": "译法",
+                        "type": "TERM",
+                        "no_db": "",
+                    }
+                ]
+                body = json.dumps({"rows": rows, "revision": revision}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/nlp-fix-apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 400)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertIn("invalid_row", data["error"])
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # 非法行不落库（零写入）
+            gstore = GlossaryStore(store.glossary_path)
+            self.assertIsNone(gstore.get_term("あ\x01い"))
+
+    def test_nlp_fix_apply_no_db_claim(self):
+        """POST /api/v1/glossary/nlp-fix-apply no_db=1 行 → no_db_claims 计数，不建库。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                rows = [
+                    {
+                        "term": "新词",
+                        "target": "新译",
+                        "type": "TERM",
+                        "no_db": "1",
+                    }
+                ]
+                body = json.dumps({"rows": rows, "revision": revision}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/nlp-fix-apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["no_db_claims"], 1)
+                self.assertEqual(data["upserted"], 0)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # no_db 行不建库
+            gstore = GlossaryStore(store.glossary_path)
+            self.assertIsNone(gstore.get_term("新词"))
+
+    def test_nlp_fix_apply_keep_preserved(self):
+        """F1：已 keep=1 的术语经 nlp-fix-apply 应用后 keep 保持为 1（不被重置为 0）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            # 先把「与野」标记为 keep=1
+            gstore0 = GlossaryStore(store.glossary_path)
+            gstore0.set_keep("与野", True)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                # 行携带当前 keep（前端 F1 修复：NlpFixRow 含 keep）
+                rows = [
+                    {
+                        "term": "与野",
+                        "target": "与野",
+                        "type": "PERSON",
+                        "no_db": "",
+                        "keep": True,
+                    }
+                ]
+                body = json.dumps({"rows": rows, "revision": revision}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/nlp-fix-apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["upserted"], 1)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # keep 保持为 1（未被重置）
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("与野")
+            self.assertIsNotNone(term)
+            self.assertTrue(term.keep)
+
+    def test_nlp_fix_apply_prevalidate_400_zero_write(self):
+        """F2：pre-validate 400 零写入（db-snapshot 断言 DB 未变 + 零事件）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            # DB 快照：记录所有术语的 (source, target, type, keep)
+            gstore0 = GlossaryStore(store.glossary_path)
+            def _snapshot(gs):
+                return {
+                    t.source: (t.target, t.type, bool(t.keep)) for t in gs.all_terms()
+                }
+            before = _snapshot(gstore0)
+            events_before = _count_events(store)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                # 非法行：source 含控制字符 → pre-validate 400
+                rows = [
+                    {
+                        "term": "あ\x01い",
+                        "target": "译法",
+                        "type": "TERM",
+                        "no_db": "",
+                    }
+                ]
+                body = json.dumps({"rows": rows, "revision": revision}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/nlp-fix-apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 400)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertIn("invalid_row", data["error"])
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # 零写入：DB 快照不变 + 零事件
+            gstore = GlossaryStore(store.glossary_path)
+            self.assertEqual(_snapshot(gstore), before)
+            self.assertEqual(_count_events(store), events_before)
+
+    def test_nlp_fix_apply_type_sync_db_ner(self):
+        """F1：应用 type 变更后，DB type 与 NER type 一致（manual validate+upsert 路径）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                # 把「与野」的 type 从 person 改为 PERSON（白名单）
+                rows = [
+                    {
+                        "term": "与野",
+                        "target": "与野",
+                        "type": "PERSON",
+                        "no_db": "",
+                    }
+                ]
+                body = json.dumps({"rows": rows, "revision": revision}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/nlp-fix-apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["upserted"], 1)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # DB type 已更新为 PERSON（manual 覆写），NER 腿用同一 validated term → DB type == NER type
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("与野")
+            self.assertIsNotNone(term)
+            self.assertEqual(term.type, "PERSON")
+
+    def test_fix_stale_409_zero_write(self):
+        """POST /api/v1/glossary/fix revision 不符 → 409，零写入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                body = json.dumps(
+                    {"term": "です", "target": "", "type": "TERM", "revision": "stale-rev"}
+                ).encode("utf-8")
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/fix",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 409)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "stale")
+                self.assertIn("revision", data)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # 零写入：です 的 keep 保持原值（_make_glossary_store 未 set_keep）
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("です")
+            self.assertIsNotNone(term)
+            self.assertFalse(term.keep)
+
+    def test_fix_event_fields(self):
+        """POST /api/v1/glossary/fix 成功 → events.jsonl 事件含 provenance=human, channel=web。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                body = json.dumps(
+                    {"term": "です", "target": "", "type": "TERM", "revision": revision}
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/fix",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                resp.read()
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            # 验证事件字段
+            with open(store.event_log_path, encoding="utf-8") as f:
+                events = [json.loads(line) for line in f if line.strip()]
+            last = events[-1]
+            self.assertEqual(last.get("event"), "glossary_fix")
+            self.assertEqual(last.get("provenance"), "human")
+            self.assertEqual(last.get("channel"), "web")
+            self.assertEqual(last.get("term"), "です")
+
+
+def _refine_fake_handler(messages, tier, json_mode):
+    """fake LLM：从 user 消息提取待研究术语，回合法 refine JSON。"""
+    import re
+
+    user = messages[-1]["content"]
+    match = re.search(r"【待研究術語】\s*\n\s*(\S+)", user)
+    source = match.group(1) if match else "unknown"
+    return json.dumps(
+        {
+            "source": source,
+            "target": "推荐译法",
+            "reading": "ヨノ",
+            "aliases": ["与野さん"],
+            "note": "冷静主角",
+            "rationale": "高熵推荐",
+        },
+        ensure_ascii=False,
+    )
+
+
+def _start_server_with_refiner(d: str, store: RunStore):
+    """起本地服务并注入 Refiner（fake LLM 通路），返回 (server, refiner)。"""
+    from trans_novel.speech_web import start_speech_web
+
+    client = FakeClient(handler=_refine_fake_handler)
+    refiner = Refiner(client, _cfg())
+    static_dir = os.path.join(d, "web_static")
+    os.makedirs(static_dir, exist_ok=True)
+    with open(os.path.join(static_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write("<html><body>ok</body></html>")
+    server, _ = start_speech_web(
+        store, static_dir, port=0, open_browser=False, refiner=refiner
+    )
+    t = threading.Thread(target=server.serve_forever, daemon=True)
+    t.start()
+    return server, refiner
+
+
+def _db_snapshot(store: RunStore) -> str:
+    """glossary.db 全表快照（research 零写库断言用）。"""
+    gstore = GlossaryStore(store.glossary_path)
+    rows = gstore.conn.execute(
+        "SELECT source,target,reading,type,gender,aliases,note FROM glossary ORDER BY source"
+    ).fetchall()
+    return json.dumps([dict(r) for r in rows], ensure_ascii=False, sort_keys=True)
+
+
+class TestGlossaryRefineEndpoints(unittest.TestCase):
+    """glossary refine 两步（research 零写库 / apply confirm 落库）+ conflicts 只读。"""
+
+    def test_research_zero_write(self):
+        """POST refine/research 回 proposal，请求前后 glossary.db 快照不变（零写库）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            before = _db_snapshot(store)
+            try:
+                body = json.dumps({"term": "です"}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/refine/research",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "proposed")
+                self.assertEqual(data["term"], "です")
+                proposal = data["proposal"]
+                self.assertEqual(proposal["source"], "です")
+                self.assertEqual(proposal["target"], "推荐译法")
+                self.assertIn("reading", proposal)
+                self.assertIn("type", proposal)
+                self.assertIn("gender", proposal)
+                self.assertIn("aliases", proposal)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            after = _db_snapshot(store)
+            self.assertEqual(after, before)
+
+    def test_apply_without_confirm_rejected(self):
+        """POST refine/apply 未 confirm（confirm 缺省/false）→ 400，零写库。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            before = _db_snapshot(store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                body = json.dumps(
+                    {
+                        "proposal": {
+                            "source": "です",
+                            "target": "推荐译法",
+                            "reading": "ヨノ",
+                            "aliases": ["です"],
+                            "note": "冷静主角",
+                        },
+                        "confirm": False,
+                        "revision": revision,
+                    }
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/refine/apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 400)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            after = _db_snapshot(store)
+            self.assertEqual(after, before)
+
+    def test_apply_with_confirm_lands_and_keep(self):
+        """POST refine/apply confirm=true + 有效 revision → 200，术语落库且 keep=1。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                body = json.dumps(
+                    {
+                        "proposal": {
+                            "source": "です",
+                            "target": "推荐译法",
+                            "reading": "ヨノ",
+                            "aliases": ["です"],
+                            "note": "冷静主角",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    }
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/refine/apply",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "applied")
+                self.assertTrue(data["keep_set"])
+                # 既有 target 空 vs 新 target 非空 → upsert 走冲突机制（保留旧值、记冲突）
+                self.assertEqual(data["upsert_result"], "conflict")
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("です")
+            self.assertIsNotNone(term)
+            # 冲突机制保留既有空 target；新 target 记入 term_conflicts 待裁决
+            self.assertEqual(term.target, "")
+            self.assertTrue(term.keep)
+            conflicts = gstore.term_conflicts("です")
+            self.assertEqual(len(conflicts), 1)
+            self.assertEqual(conflicts[0]["proposed_target"], "推荐译法")
+
+    def test_conflicts_read_shape(self):
+        """GET /api/v1/glossary/{term}/conflicts 回该术语的 term_conflicts 行（只读）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            # seed 一条 conflict（です 的 target 变更触发）
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.conn.execute(
+                "INSERT INTO term_conflicts (source, existing_target, proposed_target, chapter, created_at) "
+                "VALUES (?, ?, ?, ?, ?)",
+                ("です", "旧译法", "新译法", 0, 12345.0),
+            )
+            gstore.conn.commit()
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("GET", "/api/v1/glossary/%E3%81%A7%E3%81%99/conflicts")
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["term"], "です")
+                self.assertEqual(data["count"], 1)
+                conflict = data["conflicts"][0]
+                self.assertEqual(conflict["existing_target"], "旧译法")
+                self.assertEqual(conflict["proposed_target"], "新译法")
+                self.assertFalse(conflict["resolved"])
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def _get_glossary_revision(self, store: RunStore, server) -> str:
+        """经 GET /api/v1/glossary 取 glossary_revision。"""
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request("GET", "/api/v1/glossary")
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return data["glossary_revision"]
 
 
 if __name__ == "__main__":

@@ -1201,6 +1201,17 @@ class GlossaryStore:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def term_conflicts(self, source: str) -> list[dict[str, Any]]:
+        """返回指定术语的冲突记录（含未裁决与已裁决，按时间排序）。
+
+        只读投影：Web glossary 面板的冲突展示用；裁决/合并写路径不在首版（design §2.2）。
+        """
+        rows = self.conn.execute(
+            "SELECT * FROM term_conflicts WHERE source=? ORDER BY created_at",
+            (source,),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     def stats(self) -> dict[str, int]:
         """返回术语数和未决冲突数。"""
         g = self.conn.execute("SELECT COUNT(*) FROM glossary").fetchone()[0]

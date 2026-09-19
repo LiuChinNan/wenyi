@@ -7,6 +7,13 @@ API 边界（见 design.md）：
 - ``GET /api/v1/book`` — 固定书籍名称 + 章节摘要
 - ``GET /api/v1/chapters/{chapter}`` — 全章 segments + 章节角色 roster + 审校计数 + revision
 - ``POST /api/v1/chapters/{chapter}/speaker-batch`` — 校验并原子应用一组说话人操作
+- ``GET /api/v1/glossary?status=&search=`` — book-scoped 术语列表（all_terms + 逐词 verdict/reason/keep）
+- ``GET /api/v1/glossary/{term}/occurrences?skip_reviewed=`` — 术语 grep 命中位点（ch:seg:occ 冒号契约）
+- ``GET /api/v1/glossary/{term}/conflicts`` — 术语冲突只读投影（term_conflicts 行，裁决/合并写路径不在首版）
+- ``POST /api/v1/glossary/fix`` — 单词 fix_all 语义（validate→upsert+keep+canonical+NER）
+- ``POST /api/v1/glossary/nlp-fix-apply`` — import_pack 同书回放（5 计数）
+- ``POST /api/v1/glossary/refine/research`` — LLM 深度研究术语，回 proposal（零写库）
+- ``POST /api/v1/glossary/refine/apply`` — 人工 confirm 后 upsert 落库 + set_keep
 
 写入一律经 ``RunStore`` 契约（全书锁 + 原子章节保存 + JSONL 事件），
 GET 只读投影注入无副作用 event sink，不写 state 或 events。
@@ -27,6 +34,9 @@ from .pipeline.runstore import RunStore
 __all__ = [
     "build_book_payload",
     "build_chapter_payload",
+    "build_glossary_payload",
+    "build_glossary_occurrences",
+    "build_glossary_conflicts",
     "chapter_revision",
     "apply_speaker_batch",
     "SpeechWebHandler",
@@ -119,6 +129,113 @@ def build_chapter_payload(store: RunStore, ci: int) -> dict[str, Any]:
         "review_counts": _review_counts(chapter),
         "revision": chapter_revision(chapter, roster),
     }
+
+
+def build_glossary_payload(
+    store: RunStore,
+    status: str | None = None,
+    search: str | None = None,
+) -> dict[str, Any]:
+    """book-scoped 术语列表（``all_terms`` 含 retired 供检视）+ 逐词 verdict/reason/keep。
+
+    GET 只读：实例化 ``GlossaryStore`` 仅读 DB，不写 state/event。
+    ``status`` 过滤（如 ``retired``/``ok``）；``search`` 子串匹配 source/target。
+    """
+    from .glossary.store import GlossaryStore, review_term_verdict
+
+    manifest = store.load_manifest()
+    pair = f"{manifest.get('source_lang', '')}->{manifest.get('target_lang', '')}"
+    glossary = GlossaryStore(store.glossary_path)
+    terms = glossary.all_terms()
+
+    def _match(term) -> bool:
+        if status is not None and term.status != status:
+            return False
+        if search:
+            s = search.lower()
+            if s not in term.source.lower() and s not in (term.target or "").lower():
+                return False
+        return True
+
+    items = []
+    for term in terms:
+        if not _match(term):
+            continue
+        verdict, reason = review_term_verdict(term, pair)
+        items.append({
+            "source": term.source,
+            "target": term.target,
+            "reading": term.reading,
+            "type": term.type,
+            "type_secondary": term.type_secondary,
+            "gender": term.gender,
+            "aliases": term.aliases,
+            "first_chapter": term.first_chapter,
+            "note": term.note,
+            "status": term.status,
+            "provenance": term.provenance,
+            "keep": term.keep,
+            "verdict": verdict,
+            "reason": reason,
+        })
+    return {
+        "pair": pair,
+        "count": len(items),
+        "glossary_revision": _glossary_revision(glossary),
+        "terms": items,
+    }
+
+
+def build_glossary_occurrences(
+    store: RunStore,
+    term: str,
+    skip_reviewed: bool = True,
+) -> dict[str, Any]:
+    """术语 grep 命中位点（``ch:seg:occ`` 冒号契约）。
+
+    调 ``grep_term`` 扫全书段，回传 Occurrence 清单；GET 只读，零写。
+    """
+    from .nlp.grep import grep_term
+
+    occurrences = grep_term(term, store.run_dir, skip_reviewed=skip_reviewed)
+    items = [
+        {
+            "index": f"{o.chapter}:{o.segment}:{o.occurrence}",
+            "chapter": o.chapter,
+            "segment": o.segment,
+            "occurrence": o.occurrence,
+            "surface": o.surface,
+            "snippet": o.snippet,
+        }
+        for o in occurrences
+    ]
+    return {"term": term, "count": len(items), "occurrences": items}
+
+
+def build_glossary_conflicts(store: RunStore, term: str) -> dict[str, Any]:
+    """术语冲突只读投影（``term_conflicts`` 行，含未裁决与已裁决）。
+
+    调 ``GlossaryStore.term_conflicts`` 取该术语的冲突记录；GET 只读，零写。
+    裁决/合并写路径不在首版（design §2.2）。
+    """
+    from .glossary.store import GlossaryStore
+
+    glossary = GlossaryStore(store.glossary_path)
+    rows = glossary.term_conflicts(term)
+    items = [
+        {
+            "id": r.get("id"),
+            "source": r.get("source"),
+            "existing_target": r.get("existing_target"),
+            "proposed_target": r.get("proposed_target"),
+            "chapter": r.get("chapter"),
+            "note": r.get("note"),
+            "resolved": bool(r.get("resolved")),
+            "created_at": r.get("created_at"),
+        }
+        for r in rows
+    ]
+    return {"term": term, "count": len(items), "conflicts": items}
 
 
 def _resolve_canonical(speaker: str, roster: list[dict[str, Any]]) -> str:
@@ -229,12 +346,73 @@ def apply_speaker_batch(store: RunStore, ci: int, payload: dict[str, Any]) -> di
         return {"status": "applied", "applied": applied, "revision": chapter_revision(chapter, _roster_for_chapter(store, ci))}
 
 
+def _parse_query(query: str) -> dict[str, str]:
+    """解析查询串为 {key: value}（每键取首个值）。"""
+    from urllib.parse import parse_qsl
+
+    result: dict[str, str] = {}
+    for key, value in parse_qsl(query):
+        result.setdefault(key, value)
+    return result
+
+
+def _glossary_revision(gstore: Any) -> str:
+    """glossary revision = 全库 ``max(updated_at)``（写请求 stale 守衛依据）。
+
+    每次 ``upsert_term`` 会刷新 ``updated_at``，故 revision 随写操作单调变化；
+    写请求携带的 revision 与当前值不符 → 409 stale，零写入。
+    """
+    row = gstore.conn.execute("SELECT MAX(updated_at) FROM glossary").fetchone()
+    val = row[0] if row is not None else None
+    return str(val) if val is not None else "0"
+
+
+def _parse_idx_list_to_selected(idx_list: list[Any]) -> list[dict[str, Any]]:
+    """把 ``ch:seg:occ`` 字符串清单解析为 selected 位点清单。
+
+    每项必须为三段整数字符串（冒号契约）；畸形项抛 ``ValueError``（handler 转 400）。
+    """
+    selected: list[dict[str, Any]] = []
+    for idx in idx_list:
+        if not isinstance(idx, str):
+            raise ValueError(f"idx 元素必须是字符串：{idx!r}")
+        parts = idx.split(":")
+        if len(parts) != 3:
+            raise ValueError(f"idx 须为 ch:seg:occ 三段：{idx!r}")
+        try:
+            ch, seg, oc = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            raise ValueError(f"idx 三段须为整数：{idx!r}")
+        selected.append({"chapter": ch, "segment": seg, "occurrence": oc})
+    return selected
+
+
+def _build_existing_term_context(existing: Any) -> str:
+    """把既有术语条目渲染为 LLM 可读文本摘要（refine research 的 existing 上下文）。
+
+    沿用 CLI ``glossary refine`` 的 existing 文本构造；无既有条目回空串。
+    """
+    if existing is None:
+        return ""
+    parts = [f"source: {existing.source}", f"target: {existing.target}"]
+    if existing.reading:
+        parts.append(f"reading: {existing.reading}")
+    if existing.type:
+        parts.append(f"type: {existing.type}")
+    if existing.aliases:
+        parts.append(f"aliases: {', '.join(existing.aliases)}")
+    if existing.note:
+        parts.append(f"note: {existing.note}")
+    return "\n".join(parts)
+
+
 class SpeechWebHandler(BaseHTTPRequestHandler):
     """同源服务已构建静态资产与 JSON API 的 HTTP handler。"""
 
     store: RunStore
     static_dir: str
     book_title: str
+    refiner: Any  # 可选：注入的 Refiner（LLM 深度研究）；None 时 refine 端点回 503
 
     def _json(self, code: int, data: Any) -> None:
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
@@ -302,6 +480,29 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             except (OSError, KeyError, ValueError) as exc:
                 self._json(404, {"error": f"章节 {ci_raw} 不存在：{exc}"})
             return
+        if path == "/api/v1/glossary":
+            # 术语列表（book-scoped all_terms + 逐词 verdict/reason/keep）；GET 零副作用
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            params = _parse_query(query)
+            status = params.get("status")
+            search = params.get("search")
+            self._json(200, build_glossary_payload(self.store, status=status, search=search))
+            return
+        if path.startswith("/api/v1/glossary/") and path.endswith("/occurrences"):
+            # 术语 grep 命中位点（ch:seg:occ 冒号契约）；GET 零副作用
+            from urllib.parse import unquote
+            term = unquote(path[len("/api/v1/glossary/"):-len("/occurrences")])
+            query = self.path.split("?", 1)[1] if "?" in self.path else ""
+            params = _parse_query(query)
+            skip_reviewed = params.get("skip_reviewed", "1") not in ("0", "false", "False")
+            self._json(200, build_glossary_occurrences(self.store, term, skip_reviewed=skip_reviewed))
+            return
+        if path.startswith("/api/v1/glossary/") and path.endswith("/conflicts"):
+            # 术语冲突只读投影（term_conflicts 行）；GET 零副作用
+            from urllib.parse import unquote
+            term = unquote(path[len("/api/v1/glossary/"):-len("/conflicts")])
+            self._json(200, build_glossary_conflicts(self.store, term))
+            return
         if path.startswith("/api/"):
             # API 路径不落入 SPA fallback（design.md 契约）
             self._json(404, {"error": "unknown API"})
@@ -311,6 +512,18 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
+        if path == "/api/v1/glossary/fix":
+            self._handle_glossary_fix()
+            return
+        if path == "/api/v1/glossary/nlp-fix-apply":
+            self._handle_glossary_nlp_fix_apply()
+            return
+        if path == "/api/v1/glossary/refine/research":
+            self._handle_glossary_refine_research()
+            return
+        if path == "/api/v1/glossary/refine/apply":
+            self._handle_glossary_refine_apply()
+            return
         if not path.startswith("/api/v1/chapters/") or not path.endswith("/speaker-batch"):
             self._json(404, {"error": "unknown API"})
             return
@@ -342,6 +555,349 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             return
         self._json(200, result)
 
+    def _handle_glossary_fix(self) -> None:
+        """POST /api/v1/glossary/fix：单词 fix_all 语义（validate→upsert+keep+canonical+NER）。
+
+        revision 守衛（glossary.db 只读，不符 409 零写入）；校验失败 400 零写入；
+        ``fix_all`` 内部自管锁（``apply_manual_ner`` 取 ``store.lock``，fcntl 不可重入，
+        故 handler 不预持 run 锁）；成功写库 + 逐操作事件（provenance=human, channel=web）。
+        """
+        from .glossary.review_loop import fix_all
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        term = term.strip()
+
+        idx_list = payload.get("idx") or []
+        if not isinstance(idx_list, list):
+            self._json(400, {"error": "idx 必须是字符串列表"})
+            return
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+        try:
+            selected = _parse_idx_list_to_selected(idx_list)
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        try:
+            result = fix_all(
+                gstore,
+                term=term,
+                target=payload.get("target") or "",
+                type=payload.get("type") or "",
+                subtype=payload.get("subtype") or "",
+                note=payload.get("note") or "",
+                gender=payload.get("gender") or "",
+                extra=payload.get("extra") or "",
+                alias_to=payload.get("alias_to") or "",
+                selected=selected,
+                run_dir=self.store.run_dir,
+                provenance="human",
+            )
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        self.store.log_event(
+            "glossary_fix",
+            term=term,
+            upsert_result=result.upsert_result,
+            keep_set=result.keep_set,
+            occurrences_written=result.occurrences_written,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {
+            "status": "applied",
+            "term": term,
+            "upsert_result": result.upsert_result,
+            "keep_set": result.keep_set,
+            "canonical_updated": result.canonical_updated,
+            "occurrences_written": result.occurrences_written,
+            "revision": _glossary_revision(gstore),
+        })
+
+    def _handle_glossary_nlp_fix_apply(self) -> None:
+        """POST /api/v1/glossary/nlp-fix-apply：web 选集回放，回 5 计数。
+
+        F2：先对 ALL 行做纯校验（``validate_pack_row``，无 DB），任一非法 → 400 零写入零事件。
+        F1：web 行经 manual validate+upsert 路径（同 ``/glossary/fix`` 的 ``fix_all``），
+        使 DB type 与 NER type 一致；no-DB 行走 no_db claim 路径。
+        revision 守衛（glossary.db 只读，不符 409 零写入）；成功写库 + 事件（provenance=human, channel=web）。
+        """
+        from .glossary.review_loop import fix_all
+        from .glossary.store import GlossaryStore
+        from .nlp.fix_io import (
+            _save_nodb_claim,
+            _write_nodb_occurrences,
+            parse_idx_list,
+            validate_pack_row,
+        )
+        from .nlp.ledger import MANUAL_DICT_FILE, load_manual_dicts, write_manual_dicts
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+
+        rows = payload.get("rows")
+        if not isinstance(rows, list):
+            self._json(400, {"error": "rows 必须是列表"})
+            return
+
+        # F2：pre-validate ALL 行（纯校验，无 DB 写入）；任一非法 → 400 零写入零事件。
+        for row in rows:
+            reason = validate_pack_row(row)
+            if reason:
+                self._json(400, {"error": f"invalid_row:{reason}"})
+                return
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+
+        # 预扫描：同 term 同时有 normal 与 no-DB 行 → collision（DB-backed wins）。
+        normal_terms: set[str] = set()
+        nodb_terms: set[str] = set()
+        for row in rows:
+            term = (row.get("term") or "").strip()
+            if not term:
+                continue
+            if (row.get("no_db") or "").strip() == "1":
+                nodb_terms.add(term)
+            else:
+                normal_terms.add(term)
+        collision_terms = normal_terms & nodb_terms
+
+        manual_path = os.path.join(self.store.run_dir, MANUAL_DICT_FILE)
+        manual = load_manual_dicts(manual_path)
+
+        upserted = 0
+        ner_applied = 0
+        no_db_claims = 0
+        collisions = 0
+        skipped = 0
+
+        for row in rows:
+            term = (row.get("term") or "").strip()
+            if not term:
+                skipped += 1
+                continue
+            is_no_db = (row.get("no_db") or "").strip() == "1"
+            if is_no_db:
+                if term in collision_terms:
+                    collisions += 1
+                    continue
+                _save_nodb_claim(manual_path, manual, row)
+                no_db_claims += 1
+                idx_str = (row.get("idx") or "").strip()
+                if idx_str:
+                    selected = parse_idx_list(idx_str)
+                    if selected:
+                        ner_applied += _write_nodb_occurrences(
+                            self.store.run_dir,
+                            term,
+                            selected,
+                            extra=row.get("extra") or "",
+                            alias_to=row.get("alias_to") or "",
+                            row=row,
+                        )
+                continue
+            # F1：normal 行走 manual validate+upsert 路径（同 fix 端点），DB type 与 NER type 一致。
+            selected = parse_idx_list((row.get("idx") or "").strip())
+            try:
+                result = fix_all(
+                    gstore,
+                    term=term,
+                    target=row.get("target") or "",
+                    type=row.get("type") or "",
+                    subtype=row.get("subtype") or "",
+                    gender=row.get("gender") or "",
+                    extra=row.get("extra") or "",
+                    alias_to=row.get("alias_to") or "",
+                    selected=selected,
+                    run_dir=self.store.run_dir,
+                    provenance="human",
+                )
+            except ValueError as exc:
+                self._json(400, {"error": str(exc)})
+                return
+            if result.upsert_result == "rejected":
+                skipped += 1
+                continue
+            upserted += 1
+            ner_applied += result.occurrences_written
+
+        if no_db_claims:
+            write_manual_dicts(manual_path, manual)
+
+        self.store.log_event(
+            "glossary_nlp_fix",
+            upserted=upserted,
+            ner_applied=ner_applied,
+            no_db_claims=no_db_claims,
+            collisions=collisions,
+            skipped=skipped,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {
+            "status": "applied",
+            "upserted": upserted,
+            "ner_applied": ner_applied,
+            "no_db_claims": no_db_claims,
+            "collisions": collisions,
+            "skipped": skipped,
+            "revision": _glossary_revision(gstore),
+        })
+
+    def _handle_glossary_refine_research(self) -> None:
+        """POST /api/v1/glossary/refine/research：LLM 深度研究术语，回 proposal（零写库）。
+
+        无 refiner（未注入 LLM client）→ 503；LLM 失败回 None → 200 no_suggestion。
+        零 db/state 写入（research 只读，不 upsert）。
+        """
+        from .glossary.store import GlossaryStore
+
+        if self.refiner is None:
+            self._json(503, {"error": "refine 未配置（无 LLM client）"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        term = term.strip()
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        existing = gstore.get_term(term)
+        existing_text = _build_existing_term_context(existing)
+        suggestion = self.refiner.research(term, existing_text)
+        if suggestion is None:
+            self._json(200, {"status": "no_suggestion", "term": term})
+            return
+        # proposal：confirm 步骤所需字段（type/subtype/gender 取既有术语，缺省回退）
+        proposal = {
+            "source": suggestion.source,
+            "target": suggestion.target,
+            "reading": suggestion.reading,
+            "type": existing.type if existing is not None else "TERM",
+            "subtype": existing.type_secondary if existing is not None else "",
+            "gender": existing.gender if existing is not None else "",
+            "aliases": list(suggestion.aliases),
+            "note": suggestion.note,
+            "rationale": suggestion.rationale,
+        }
+        self._json(200, {"status": "proposed", "term": term, "proposal": proposal})
+
+    def _handle_glossary_refine_apply(self) -> None:
+        """POST /api/v1/glossary/refine/apply：人工 confirm 后 upsert 落库 + set_keep。
+
+        需 confirm===true（否则 400）；revision 不符 → 409 零写入；
+        经 ``refiner.apply``（upsert 路径）+ ``set_keep``；事件 provenance=human, channel=web。
+        """
+        from .glossary.refiner import RefineSuggestion
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+
+        if self.refiner is None:
+            self._json(503, {"error": "refine 未配置（无 LLM client）"})
+            return
+        if payload.get("confirm") is not True:
+            self._json(400, {"error": "需 confirm=true 才落库"})
+            return
+        proposal = payload.get("proposal")
+        if not isinstance(proposal, dict):
+            self._json(400, {"error": "proposal 必须是对象"})
+            return
+        source = proposal.get("source")
+        target = proposal.get("target")
+        if not isinstance(source, str) or not source.strip():
+            self._json(400, {"error": "proposal.source 必填且非空"})
+            return
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+
+        def _str(value: Any) -> str:
+            return value if isinstance(value, str) else ""
+
+        suggestion = RefineSuggestion(
+            source=source.strip(),
+            target=_str(target),
+            reading=_str(proposal.get("reading")),
+            aliases=[a for a in (proposal.get("aliases") or []) if isinstance(a, str)],
+            note=_str(proposal.get("note")),
+            rationale=_str(proposal.get("rationale")),
+        )
+        result = self.refiner.apply(gstore, suggestion)
+        gstore.set_keep(suggestion.source, True)
+        self.store.log_event(
+            "glossary_refine",
+            term=suggestion.source,
+            upsert_result=result,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {
+            "status": "applied",
+            "term": suggestion.source,
+            "upsert_result": result,
+            "keep_set": True,
+            "revision": _glossary_revision(gstore),
+        })
+
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         """静默默认访问日志，避免污染 CLI 控制台。"""
         return None
@@ -352,15 +908,17 @@ def start_speech_web(
     static_dir: str,
     port: int = 0,
     open_browser: bool = True,
+    refiner: Any = None,
 ) -> tuple[ThreadingHTTPServer, str]:
     """启动仅绑定 127.0.0.1 的本地服务；成功监听后按开关打开浏览器。
 
     返回 ``(server, url)``；``url`` 为实际监听地址（端口 0 时取实际端口）。
+    ``refiner`` 可选：注入的 ``Refiner``（LLM 深度研究）；不传时 refine 端点回 503。
     """
     handler = type(
         "_BoundSpeechWebHandler",
         (SpeechWebHandler,),
-        {"store": store, "static_dir": static_dir},
+        {"store": store, "static_dir": static_dir, "refiner": refiner},
     )
     server = ThreadingHTTPServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}"
