@@ -1362,3 +1362,24 @@ Found root cause of kana pollution in character merge prompts using latest state
 ### Status
 
 [OK] **Completed**
+
+
+## Session 62: Glossary surface target prompts
+
+**Date**: 2026-09-20
+**Task**: Glossary surface target prompts
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Two-lane glossary target model: surface-PK targets like OL小姐～ preserve honorific prosody; canonical identity stays with understanding/character merge
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c6bbcf6` | (see git log) |
+
+### Status
+
+[OK] **Completed**
