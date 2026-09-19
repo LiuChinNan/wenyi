@@ -628,3 +628,41 @@ Force every kana to hiragana, then apply it to reading and deixis.
 ```text
 Normalize only canonical reading metadata; preserve source-surface evidence inside pragmatics.deixis when surface itself carries voice.
 ```
+
+## 15. B-for-all：target 承載合法渲染敬稱＋refine 出現文脈（2026-09-19 `09-19-refine-occurrence-context`，主上裁決）
+
+### 1. Scope / Trigger
+- `glossary.target`＝渲染後 surface 譯法（含合法敬稱如小姐/老師/先生），translator/polisher/reviewer 照讀；canonical 仍手工 `nlp-fix`。`refine` 出現文脈（前 5 hit × 前 6 段）治零上下文瞎猜。
+
+### 2. Signatures
+- `GLOSSARY_REFINE_USER` ＋【出現文脈】`$occurrences` 槽（空串整段省略）；`build_occurrence_context(run_dir, term, max_hits=5, before=6)`（`nlp/grep.py` SSOT，固定 `skip_reviewed=False`）；`Refiner(client, config, run_dir=...)` 構造器注入。
+- `GLOSSARY_REFINE_SYSTEM` 含 `$honorific_prosody_policy`（09-16 sync 漏接，09-19 補）；`Refiner.research` tier=strong（fast 瞎猜升檔）。
+
+### 3. Contracts
+- Boundary 收窄：合法渲染敬稱放行；註釋/語氣/韻律/角色說明/括號仍禁。Surface-PK 規則：source 含敬稱變體 → target 渲染該敬稱，note 記 canonical identity（例 `ＯＬさあん→OL小姐`）。`classify_glossary_target_for_review` rule 3 豁免合法敬稱；`review_term_verdict`/`is_speech_marker` 垃圾閘門不動。
+- I/O 審計：`config.llm.log_llm_io` 開時 CLI/web refine 經 `set_io_sink(store.log_llm_io)` 留 request/response 成對行；預設關零行為變化。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 零 hit | 文脈塊省略，無懸空標題 |
+| 已審全覆蓋 | 仍出文脈（證據語義≠review 隊列；`skip_reviewed=False`） |
+| refine 無 key | research 回 None → 200 `no_suggestion`（吞錯可觀測，另見 §10 對應修向） |
+
+### 5. Good / Base / Bad Cases
+- Good：`ＯＬさあん`→`OL小姐`（さん拖音識別＋小姐配對＋note 記 canonical）。
+- Base：零 hit 術語 prompt 無文脈塊。
+- Bad：builder 誤用 `skip_reviewed=True`（全審術語永遠零文脈，09-19 實測事故）；handler 預持 run 鎖（fcntl 死鎖，同任務 speech_web 前例）。
+
+### 6. Tests Required
+- 構造器單測（封頂×2＋零 hit）；prompt 模板只調既有迴歸期望（禁新 prompt 單測）；tier 斷言跟隨（`test_glossary_refine_is_strong`）；I/O sink flag 開/關兩測。
+- 全量 pytest 4 既有敗（test_docx×2、review_loop_integration、term_type_guide）與本節無關，見任務 context。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：證據用 review 隊列語義，review 過的等於沒見過。
+occurrences = grep_term(term, run_dir)  # skip_reviewed=True 預設，全審術語零文脈
+
+# Correct：證據蒐集固定全量。
+occurrences = grep_term(term, run_dir, skip_reviewed=False)
+```

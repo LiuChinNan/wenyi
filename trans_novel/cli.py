@@ -1419,7 +1419,11 @@ def web(
         )
         raise typer.Exit(1)
 
-    refiner = Refiner(build_client(config), config)
+    client = build_client(config)
+    refiner = Refiner(client, config)
+    # R5：refine I/O 審計——flag 開時啟動時一次性把全量 LLM I/O 審計接進既有鏈
+    if config.llm.log_llm_io:
+        client.set_io_sink(store.log_llm_io)
     server, url = start_speech_web(
         store, static_dir, port=0, open_browser=not no_browser, refiner=refiner
     )
@@ -2079,7 +2083,12 @@ def glossary_refine(
                 parts.append(f"note: {existing_term.note}")
             existing_text = "\n".join(parts)
 
-        refiner = Refiner(build_client(config), config)
+        # 構造器注入 run 目錄，使 refine 能構造出現文脈（SSOT 構造器 build_occurrence_context）
+        client = build_client(config)
+        # R5：refine I/O 審計——flag 開時把全量 LLM I/O 審計接進既有鏈（llm_request_logs.jsonl）
+        if config.llm.log_llm_io:
+            client.set_io_sink(store.log_llm_io)
+        refiner = Refiner(client, config, run_dir=store.run_dir)
         suggestion = refiner.research(source, existing_text)
         if suggestion is None:
             console.print("[red]模型未能产出可用建议，请检查 LLM 配置后重试。[/]")

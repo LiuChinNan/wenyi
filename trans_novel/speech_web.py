@@ -809,6 +809,7 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         gstore = GlossaryStore(self.store.glossary_path)
         existing = gstore.get_term(term)
         existing_text = _build_existing_term_context(existing)
+        # run_dir 已在 start_speech_web 啟動時一次性注入（refiner.run_dir）
         suggestion = self.refiner.research(term, existing_text)
         if suggestion is None:
             self._json(200, {"status": "no_suggestion", "term": term})
@@ -915,6 +916,9 @@ def start_speech_web(
     返回 ``(server, url)``；``url`` 为实际监听地址（端口 0 时取实际端口）。
     ``refiner`` 可选：注入的 ``Refiner``（LLM 深度研究）；不传时 refine 端点回 503。
     """
+    if refiner is not None:
+        # 啟動時一次性注入 run 目錄（避免共享 handler 物件上的每次請求賦值）
+        refiner.run_dir = store.run_dir
     handler = type(
         "_BoundSpeechWebHandler",
         (SpeechWebHandler,),

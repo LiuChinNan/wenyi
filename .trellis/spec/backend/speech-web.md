@@ -224,7 +224,7 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 - 讀：`all_terms`（含 retired 供檢視）+ 逐詞 `review_term_verdict` verdict/reason + `keep`；occurrences 為 `Occurrence` 清單，索引 `ch:seg:occ` 冒號契約；conflicts 為 `term_conflicts` 只讀投影。GET 零副作用（禁寫 events/state）。
 - 寫 fix：單詞 `fix_all` 語義（validate→upsert+`set_keep(1)`+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。
 - 寫 nlp-fix-apply：`import_pack` 同書回放，回 5 計數 `(upserted, ner_applied, no_db_claims, collisions, skipped)`。
-- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503）。
+- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。
 - 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
 - 憑證：`web` 在 `_API_CHECK_EXEMPT_COMMANDS`（`cli.py:61`）——無 key 可跑 dialog + glossary 讀寫；refine 無 key 時 503。
 

@@ -88,14 +88,14 @@ class TestStageTierMapping(unittest.TestCase):
             pass
         self.assertEqual(captured, ["fast"])
 
-    def test_glossary_refine_is_fast(self):
+    def test_glossary_refine_is_strong(self):
         captured: list[str] = []
         r = Refiner(_spy_client(captured), _cfg())
         try:
             r.research("x")
         except Exception:
             pass
-        self.assertEqual(captured, ["fast"])
+        self.assertEqual(captured, ["strong"])
 
     def test_polish_is_strong(self):
         captured: list[str] = []

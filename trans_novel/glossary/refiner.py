@@ -40,8 +40,11 @@ def _text(value: object, default: str = "") -> str:
 class Refiner(Agent):
     """對單一術語做單次結構化研究並回寫術語庫。"""
 
-    def __init__(self, client: LLMClient, config: Config):
+    def __init__(self, client: LLMClient, config: Config, run_dir: str | None = None):
         super().__init__(client, config)
+        # 出現文脈構造器所需的 run 目錄（構造器注入，避免共享物件上的每次呼叫賦值）；
+        # None 時跳過出現文脈（零 hit 語義不變）。
+        self.run_dir: str | None = run_dir
 
     def research(self, source: str, existing_entry_context: str = "") -> RefineSuggestion | None:
         """研究指定術語，回傳建議；服務異常或輸出不可用時回 None。
@@ -49,6 +52,12 @@ class Refiner(Agent):
         ``source`` 是 glossary 的 PK（原文术语）；``existing_entry_context`` 為既有條目的
         可讀文本摘要（供模型參考），空串表示無既有條目。
         """
+        from ..nlp.grep import build_occurrence_context
+
+        # 出現文脈塊（SSOT 構造器）：run_dir 未注入時回 ""（零 hit 語義不變）。
+        occurrences = (
+            build_occurrence_context(self.run_dir, source) if self.run_dir else ""
+        )
         system = prompts.render("glossary_refine_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "glossary_refine_user",
@@ -56,8 +65,9 @@ class Refiner(Agent):
             tgt=self.tgt,
             source=source,
             existing=existing_entry_context or "（無）",
+            occurrences=occurrences,
         )
-        data = self._ask_json(system, user, tier="fast", default=None)
+        data = self._ask_json(system, user, tier="strong", default=None)
         if not isinstance(data, dict):
             return None
         returned_source = _text(data.get("source"))

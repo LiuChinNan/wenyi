@@ -89,14 +89,20 @@ HONORIFIC_PROSODY_POLICY = (
     "不可 flatten 成 canonical name，也不可把 surface 固化為全書 target。"
 )
 
-# 對照表邊界政策（09-16）：target 只表示 canonical identity 或固定 lexical mapping，
-# 不承載敬稱、稱呼關係、語氣、韻律、角色說明或括號註釋。
+# 對照表邊界政策（09-16，B-for-all 2026-09-19 主上裁決）：
+# target 承載 canonical identity 或固定 lexical mapping；合法渲染的敬稱
+# （小姐/老師/先生，即 様/さん系映射）可入 target，translator/polisher/reviewer
+# 照讀。垃圾閘門不動：註釋/語氣/韻律/角色說明/括號仍禁。
 # 注入 glossary producer prompts（extractor/history/refine/vote/merge）。
 GLOSSARY_TARGET_BOUNDARY_POLICY = (
-    "【對照表邊界】target 只表示 canonical identity 或固定 lexical mapping，"
-    "不承載敬稱、稱呼關係、語氣、韻律、角色說明或括號註釋。"
+    "【對照表邊界】target 表示 canonical identity 或固定 lexical mapping；"
+    "合法渲染的敬稱（小姐/老師/先生，即 様/さん系映射）可入 target，"
+    "translator/polisher/reviewer 照讀。"
+    "仍不承載：註釋、語氣、韻律、角色說明、括號註釋。"
+    "Surface-PK 規則：source 本身含敬稱變體（如 ＯＬさあん）→ target 渲染該敬稱"
+    "（如 OL小姐），note 記錄 canonical identity。"
     "aliases 是原文 surface evidence，不是固定中文譯文。"
-    "若 target/note 疑似含註釋、人物說明、敬稱或語氣，"
+    "若 target/note 疑似含註釋、人物說明、語氣或括號，"
     "不得照抄正文、不得據此報 terminology 硬錯、不得生成 term consistency；"
     "保留自然譯文並標示 glossary 資料問題。"
 )
@@ -1049,6 +1055,7 @@ $target_rules
 $pragmatic
 $ja_pragmatic
 $glossary_target_boundary_policy
+$honorific_prosody_policy
    僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$tgt_label譯法","reading":"讀音(可空)",
  "aliases":["原文變體/簡稱"],"note":"用途、場景與統一理由","rationale":"推薦譯法的總體理由"}\
@@ -1061,6 +1068,7 @@ $source
 【已有條目（如有）】
 $existing
 
+$occurrences
 請深度研究該術語並輸出上述 JSON。\
 """)
 
@@ -1344,6 +1352,9 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)
     # 聯網查詢結果注入位（沿 nlp_annotations 模式：有結果注入、無結果行為不變）
     kwargs.setdefault("lookup_hits", "")
+    # 術語出現文脈注入位（09-19-refine-occurrence-context）：build_occurrence_context
+    # 產出的【出現文脈】塊；空串時整段省略（無懸空標題）。
+    kwargs.setdefault("occurrences", "")
     # 對話歸屬 voiceprint 注入位（09-16-speaker-voiceprint）：roster/digest/synopsis
     # （2026-09-17：xner_block 佔位移除——X-NER 標註已隨 batch_text 的 eff 行內注入，
     # 獨立屬性塊為純重複且撐爆字元預算，見 09-17-speaker-null-bug）

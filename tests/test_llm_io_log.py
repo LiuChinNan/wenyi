@@ -231,3 +231,56 @@ def test_two_process_append_integrity() -> None:
                 assert "proc" in row and "i" in row, f"第 {i} 行缺字段: {line[:80]}"
             except json.JSONDecodeError as e:
                 raise AssertionError(f"第 {i} 行 JSON 损坏（撕裂/交错）: {line[:80]}") from e
+
+
+# ── R5：refine I/O 審計（CLI＋web refine 經 set_io_sink 接現有鏈）─────────────
+
+def _refine_handler(m, t, j) -> str:
+    """FakeClient handler：回傳合法 refine JSON（source 與輸入一致、target 非空）。"""
+    return (
+        '{"source": "大海渡", "target": "大海渡", "reading": "", '
+        '"aliases": [], "note": "", "rationale": ""}'
+    )
+
+
+def test_refine_research_io_sink_flag_on() -> None:
+    """R5 flag 開：refine research 一次呼叫 → llm_request_logs.jsonl 留 request+response 相鄰成對。"""
+    from trans_novel.config import Config
+    from trans_novel.glossary.refiner import Refiner
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = _make_store(tmpdir)
+        config = Config()
+        config.llm.log_llm_io = True
+        client = FakeClient(handler=_refine_handler)
+        refiner = Refiner(client, config, run_dir=store.run_dir)
+        # R5：flag 開時綁定 io-sink（鏡像 pipeline/runtime.py:151-152）
+        client.set_io_sink(store.log_llm_io)
+        suggestion = refiner.research("大海渡", "source: 大海渡\ntarget: 大海渡")
+        assert suggestion is not None
+        logs_path = store.llm_request_logs_path
+        assert os.path.exists(logs_path), "flag 開時 llm_request_logs.jsonl 應存在"
+        with open(logs_path, encoding="utf-8") as f:
+            lines = [json.loads(line) for line in f if line.strip()]
+        # 一次 refine research = 兩行（request + response 相鄰成對）
+        assert len(lines) == 2
+        req, resp = lines
+        assert "messages" in req
+        assert "content" in resp
+        assert req["stage"] == resp["stage"]
+
+
+def test_refine_research_io_sink_flag_off() -> None:
+    """R5 flag 關（默認）：不綁 sink → llm_request_logs.jsonl 不產生。"""
+    from trans_novel.config import Config
+    from trans_novel.glossary.refiner import Refiner
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        store = _make_store(tmpdir)
+        config = Config()  # log_llm_io 默認 False
+        client = FakeClient(handler=_refine_handler)
+        refiner = Refiner(client, config, run_dir=store.run_dir)
+        # flag 關 → 不綁定 sink（鏡像 pipeline/runtime.py:151 的 if 分支）
+        suggestion = refiner.research("大海渡", "source: 大海渡\ntarget: 大海渡")
+        assert suggestion is not None
+        assert not os.path.exists(store.llm_request_logs_path), "flag 關時 llm_request_logs.jsonl 不應存在"

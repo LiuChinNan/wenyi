@@ -675,6 +675,9 @@ _POLLUTION_ANNOTATION_PATTERNS = (
 # 長音（くーん/ちゃーん）、句末促音 っ/ッ、波浪號。
 _PROSODY_HONORIFIC_RE = re.compile(r"(さん|くん|ちゃん|君|先生|女史|准教授)")
 _PROSODY_SOUND_RE = re.compile(r"([ぁ-ん]ー|[ぁぃぅぇぉ]|[っッ]$|〜|～)")
+# B-for-all（2026-09-19 主上裁決）：target 承載合法渲染敬稱（小姐/老師/先生，
+# 即 様/さん系映射）時豁免 rule 3 降權；垃圾（非敬稱污染）仍降權/清空。
+_LEGIT_HONORIFIC_TARGET_RE = re.compile(r"(小姐|老師|老师|先生)")
 
 
 def classify_glossary_target_for_review(term: GlossaryTerm) -> tuple[str, str, str]:
@@ -720,6 +723,14 @@ def classify_glossary_target_for_review(term: GlossaryTerm) -> tuple[str, str, s
     if any(
         _PROSODY_HONORIFIC_RE.search(s) or _PROSODY_SOUND_RE.search(s) for s in surfaces
     ):
+        # B-for-all：target 承載合法渲染敬稱（小姐/老師/先生）時豁免，
+        # 不降權（translator/polisher/reviewer 照讀）；垃圾污染仍降權。
+        if _LEGIT_HONORIFIC_TARGET_RE.search(target):
+            return (
+                "clean",
+                "target 承載合法渲染敬稱（B-for-all），可作 consistency",
+                "keep",
+            )
         return (
             "polluted",
             "source/aliases 含敬稱或韻律 surface，target 不應作全書 identity 硬推",

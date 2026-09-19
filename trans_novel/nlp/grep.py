@@ -15,7 +15,7 @@ from dataclasses import dataclass
 
 from ..ingest.epub_reader import ruby_clean_to_bearing, strip_ruby_markers
 
-__all__ = ["Occurrence", "grep_term", "parse_selection"]
+__all__ = ["Occurrence", "grep_term", "parse_selection", "build_occurrence_context"]
 
 
 @dataclass
@@ -130,6 +130,53 @@ def grep_term(
                     )
                 )
     return occurrences
+
+
+def build_occurrence_context(
+    run_dir: str,
+    term: str,
+    *,
+    max_hits: int = 5,
+    before: int = 6,
+) -> str:
+    """構造術語出現文脈塊：`grep_term` 子串全書命中 → 前 `max_hits` 個 hit →
+    每 hit 同章往前 `before` 段原文（`ch:seg` 標號）。
+
+    純函數（`run_dir`, `term`）；零 hit 或無前文段 → 回傳 ""。
+    供 CLI `glossary refine` 與 web refine/research 共用（SSOT，禁兩份實現）。
+    證據蒐集語義：固定 `skip_reviewed=False`（已審 occurrence 仍是有效前文；
+    review 隊列的 skip 語義禁帶入，否則全審術語永遠零文脈）。
+    """
+    from ..ingest.models import Chapter
+    from ..pipeline.runstore import RunStore
+
+    occurrences = grep_term(term, run_dir, skip_reviewed=False)
+    if not occurrences:
+        return ""
+    hits = occurrences[:max_hits]
+    store = RunStore(run_dir, create=False)
+    chapter_cache: dict[int, Chapter | None] = {}
+    lines: list[str] = []
+    for occ in hits:
+        ch = occ.chapter
+        if ch not in chapter_cache:
+            try:
+                chapter_cache[ch] = store.load_chapter(ch)
+            except (OSError, KeyError, TypeError, ValueError):
+                chapter_cache[ch] = None
+        chapter = chapter_cache[ch]
+        if chapter is None:
+            continue
+        # 取該 hit 段前 `before` 個非空段原文（index 更小）
+        preceding = [
+            s for s in chapter.segments
+            if s.index < occ.segment and (s.source or "").strip()
+        ]
+        for s in preceding[-before:]:
+            lines.append(f"{ch}:{s.index}: {s.source}")
+    if not lines:
+        return ""
+    return "【出現文脈（命中位點前文）\n" + "\n".join(lines)
 
 
 def parse_selection(raw: str) -> tuple[set[int], bool, bool]:
