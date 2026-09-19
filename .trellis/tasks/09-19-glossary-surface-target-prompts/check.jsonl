@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend quality check commands and cross-layer consistency rules."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "Verify prompt rendering conventions and superseded boundary documentation."}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "Verify glossary validation constraints remain intact."}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "Verify review consistency behavior is not regressed by surface targets."}
+{"file": "japanese_fiction_honorific_prosody_parser_prompt.md", "reason": "Verify prompt changes follow the existing honorific/prosody parser guide."}

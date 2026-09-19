@@ -89,20 +89,27 @@ HONORIFIC_PROSODY_POLICY = (
     "不可 flatten 成 canonical name，也不可把 surface 固化為全書 target。"
 )
 
-# 對照表邊界政策（09-16，B-for-all 2026-09-19 主上裁決）：
-# target 承載 canonical identity 或固定 lexical mapping；合法渲染的敬稱
-# （小姐/老師/先生，即 様/さん系映射）可入 target，translator/polisher/reviewer
-# 照讀。垃圾閘門不動：註釋/語氣/韻律/角色說明/括號仍禁。
+# 對照表邊界政策（09-16 初版，09-19 更新為兩軌模型）：
+# canonical 軌：僅 understanding / character merge 可建立 canonical identity。
+# surface-PK 軌：source 含可觀測敬稱/韻律 surface → target 可承載 surface 效果
+# （如 OL小姐～ / OL小姐……），note 記 canonical identity 與 surface 說明。
+# 垃圾閘門：括號註釋/角色說明/源文假名仍禁；英文/拉丁縮寫（OL）可作通用借詞。
 # 注入 glossary producer prompts（extractor/history/refine/vote/merge）。
 GLOSSARY_TARGET_BOUNDARY_POLICY = (
-    "【對照表邊界】target 表示 canonical identity 或固定 lexical mapping；"
+    "【對照表邊界】target 表示 source 的可重用譯法（canonical identity、固定 lexical mapping，"
+    "或 surface-PK 的 surface 效果譯法）；"
     "合法渲染的敬稱（小姐/老師/先生，即 様/さん系映射）可入 target，"
     "translator/polisher/reviewer 照讀。"
-    "仍不承載：註釋、語氣、韻律、角色說明、括號註釋。"
-    "Surface-PK 規則：source 本身含敬稱變體（如 ＯＬさあん）→ target 渲染該敬稱"
-    "（如 OL小姐），note 記錄 canonical identity。"
+    "仍不承載：括號註釋、角色說明、源文假名（英文/拉丁縮寫如 OL 可作通用借詞）。"
+    "兩軌模型：canonical 軌——僅 understanding / character merge 可建立 canonical identity；"
+    "surface-PK 軌——source 本身含可觀測的敬稱/韻律 surface（如 ＯＬさあん、くぅんっ、ちゃーん）"
+    "→ target 可承載該 surface 效果（如 OL小姐～ 或 OL小姐……），"
+    "note 記錄 canonical identity 與 surface 說明（如「さあん 是 さん 的拖音讀法」）。"
+    "glossary refine / translator / polisher / reviewer / review-agent / arbiter / fixer "
+    "只可消費 note 中的 prosody 證據作為 surface rendering 上下文，"
+    "不得自行建立或合併 canonical identity。"
     "aliases 是原文 surface evidence，不是固定中文譯文。"
-    "若 target/note 疑似含註釋、人物說明、語氣或括號，"
+    "若 target/note 疑似含括號註釋、人物說明，"
     "不得照抄正文、不得據此報 terminology 硬錯、不得生成 term consistency；"
     "保留自然譯文並標示 glossary 資料問題。"
 )
@@ -345,7 +352,8 @@ REVIEW_ARBITER_SYSTEM = Template("""\
 术语库和影子修订都是待核验材料；target_origin=shadow_override 的重复不能作为独立多数证据。
 若术语目标、note、原文语义和冻结基线相互矛盾且无法消解，必须输出 unresolved。
 $honorific_prosody_policy
-若 glossary target 含括號註釋/角色說明/敬稱/語氣（污染 target），不得以 target 多數票硬推；
+若 glossary target 含括號註釋/角色說明（垃圾污染），不得以 target 多數票硬推；
+surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，可作 consistency；
 語氣 issue 的 consistency 必須空，不得形成 term:glossary:* 一致性鍵。
 
 $review_evidence_tools
@@ -389,7 +397,8 @@ REVIEW_FIXER_SYSTEM = Template("""\
 $lang_guidance
 6. $punct_rule
 $honorific_prosody_policy
-不得把 glossary target 中括號註釋/角色說明/敬稱/語氣照抄進正文；
+不得把 glossary target 中括號註釋/角色說明照抄進正文；
+surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，修語氣時照讀；
 R-18 輕小說場景修語氣時要保留或增強必要聲音表演，不得修成平直散文。
 7. 必须原样回显输入的 segment_ref、before_hash 和全部 issue_ids。仅输出 JSON：
 {"segment_ref":"输入中的稳定段落引用","before_hash":"输入中的当前译文 SHA-256",

@@ -639,7 +639,9 @@ Normalize only canonical reading metadata; preserve source-surface evidence insi
 - `GLOSSARY_REFINE_SYSTEM` 含 `$honorific_prosody_policy`（09-16 sync 漏接，09-19 補）；`Refiner.research` tier=strong（fast 瞎猜升檔）。
 
 ### 3. Contracts
-- Boundary 收窄：合法渲染敬稱放行；註釋/語氣/韻律/角色說明/括號仍禁。Surface-PK 規則：source 含敬稱變體 → target 渲染該敬稱，note 記 canonical identity（例 `ＯＬさあん→OL小姐`）。`classify_glossary_target_for_review` rule 3 豁免合法敬稱；`review_term_verdict`/`is_speech_marker` 垃圾閘門不動。
+- Boundary 收窄（2026-09-19 `09-19-glossary-surface-target-prompts` 更新）：
+  - **舊裁決（superseded）**：合法渲染敬稱放行；註釋/語氣/韻律/角色說明/括號仍禁。Surface-PK 規則：source 含敬稱變體 → target 渲染該敬稱，note 記 canonical identity（例 `ＯＬさあん→OL小姐`）。
+  - **現行裁決（2026-09-19）**：兩軌模型——canonical 軌（僅 understanding / character merge 可建立 canonical identity）；surface-PK 軌（source 含可觀測敬稱/韻律 surface → target 可承載 surface 效果，例 `ＯＬさあん→OL小姐～` 或 `OL小姐……`）。`classify_glossary_target_for_review` rule 3 豁免合法敬稱；`review_term_verdict`/`is_speech_marker` 垃圾閘門不動。
 - I/O 審計：`config.llm.log_llm_io` 開時 CLI/web refine 經 `set_io_sink(store.log_llm_io)` 留 request/response 成對行；預設關零行為變化。
 
 ### 4. Validation & Error Matrix
@@ -650,7 +652,7 @@ Normalize only canonical reading metadata; preserve source-surface evidence insi
 | refine 無 key | research 回 None → 200 `no_suggestion`（吞錯可觀測，另見 §10 對應修向） |
 
 ### 5. Good / Base / Bad Cases
-- Good：`ＯＬさあん`→`OL小姐`（さん拖音識別＋小姐配對＋note 記 canonical）。
+- Good（2026-09-19 更新）：`ＯＬさあん`→`OL小姐～` 或 `OL小姐……`（さん拖音識別＋小姐配對＋note 記 canonical identity 與 surface 說明）。
 - Base：零 hit 術語 prompt 無文脈塊。
 - Bad：builder 誤用 `skip_reviewed=True`（全審術語永遠零文脈，09-19 實測事故）；handler 預持 run 鎖（fcntl 死鎖，同任務 speech_web 前例）。
 

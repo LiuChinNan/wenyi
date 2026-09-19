@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend pre-development checklist and quality gates."}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "Prompt rendering conventions and existing honorific/prosody target boundary rules to update."}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "Glossary SSOT validation and target/alias constraints."}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "Review prompt behavior around glossary target pollution and consistency."}
+{"file": "japanese_fiction_honorific_prosody_parser_prompt.md", "reason": "Source guide for Japanese honorific/prosody parsing rules that relevant prompts must follow."}
