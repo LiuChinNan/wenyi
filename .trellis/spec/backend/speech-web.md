@@ -2,21 +2,22 @@
 
 ## 1. Scope / Trigger
 
-`speech web` 把既有单书 `speech fix` 人工归属工作流投影为 localhost Web UI。它读取 `RunStore` 状态，并只修改章节段落的 `meta.speaker/conf/status`；浏览器草稿、筛选和审校进度均为前端易失状态，禁止新增 state 文件、DB、session 或 CORS。
+`web` 把既有单书 `speech fix` 人工归属工作流与 glossary 逐词审查投影为 localhost Web UI（Workbench：dialog + glossary 双面板）。它读取 `RunStore` 状态，修改章节段落的 `meta.speaker/conf/status`，并写入 glossary DB（`glossary.db` SSOT：术语 fix/keep/NER 重套）；浏览器草稿、筛选和审校进度均为前端易失状态，禁止新增 state 文件、session 或 CORS（glossary 写入走既有 `glossary.db`，非新增 DB）。
 
 ## 2. Signatures
 
 ```text
-uv run trans-novel speech web <source-file> [--port 0] [--no-browser]
+uv run trans-novel web <source-file> [--no-browser]
 
 GET  /api/v1/book
 GET  /api/v1/chapters/{chapter}
 POST /api/v1/chapters/{chapter}/speaker-batch
 ```
 
-- CLI 必须复用 `_runstore_for()`；`speech` 是无 LLM 本机命令，需在 API credential check 中豁免。
+- CLI 必须复用 `_runstore_for()`；`web` 是无 LLM 本机命令，需在 API credential check 中豁免。
 - `start_speech_web(store, static_dir, port, open_browser)` 只能 bind `127.0.0.1`；成功 bind 后才可打开浏览器。
 - Vite 前端产物位于 `trans_novel/web_static/`；启动前必须有 `index.html`，否则不监听并提示 `pnpm install && pnpm build`。
+- 构建产物不入库（`.gitignore: trans_novel/web_static/`）：git clone 后必须先 `pnpm --dir frontend build`，wheel/sdist 才含 UI；`git rm --cached` 已清旧跟踪产物，工作区文件保留供本地运行。
 
 ## 3. Contracts
 
