@@ -51,10 +51,62 @@ vi.mock("./api", () => {
     review_counts: { auto: 1, unresolved: 1, confirmed: 0, mixed: 0 },
     revision: "rev-0",
   };
+  const glossaryList = {
+    pair: "ja->zh-Hant",
+    count: 1,
+    glossary_revision: "rev-g0",
+    terms: [
+      {
+        source: "です",
+        target: "推荐译法",
+        reading: "ヨノ",
+        type: "TERM",
+        type_secondary: "",
+        gender: "unknown",
+        aliases: ["です"],
+        first_chapter: 1,
+        note: "冷静主角",
+        status: "ok",
+        provenance: "human",
+        keep: true,
+        verdict: "keep",
+        reason: "",
+      },
+    ],
+  };
   return {
     fetchBook: vi.fn().mockResolvedValue(book),
     fetchChapter: vi.fn().mockResolvedValue(chapterPayload),
     submitBatch: vi.fn().mockResolvedValue({ status: "applied", applied: 2, revision: "rev-1" }),
+    fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
+    submitGlossaryFix: vi.fn().mockResolvedValue({
+      status: "applied",
+      term: "です",
+      upsert_result: "unchanged",
+      keep_set: true,
+      canonical_updated: 0,
+      occurrences_written: 0,
+      revision: "rev-g1",
+    }),
+    fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
+    submitNlpFixApply: vi.fn().mockResolvedValue({
+      status: "applied",
+      upserted: 0,
+      ner_applied: 0,
+      no_db_claims: 0,
+      collisions: 0,
+      skipped: 0,
+      revision: "rev-g1",
+    }),
+    refineResearch: vi.fn().mockResolvedValue({ status: "no_suggestion", term: "です" }),
+    refineApply: vi.fn().mockResolvedValue({
+      status: "applied",
+      term: "です",
+      upsert_result: "unchanged",
+      keep_set: true,
+      revision: "rev-g1",
+    }),
+    fetchConflicts: vi.fn().mockResolvedValue({ term: "です", count: 0, conflicts: [] }),
     ApiError: class ApiError extends Error {
       status: number;
       constructor(status: number, message: string) {
@@ -362,5 +414,111 @@ describe("说话人审校 UI", () => {
     await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
     await user.click(screen.getByTestId("save-all"));
     await waitFor(() => expect(screen.getByTestId("stale-flag")).toBeTruthy());
+  });
+});
+
+describe("Workbench 路由切換（刀5）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("預設對話審查路由：對話面板顯示、術語佔位不顯示", async () => {
+    await renderApp();
+    expect(screen.getByTestId("segment-scroll-panel")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-panel")).toBeNull();
+    expect(screen.getByTestId("route-dialog")).toBeTruthy();
+    expect(screen.getByTestId("route-glossary")).toBeTruthy();
+    expect(screen.getByTestId("toolbar")).toBeTruthy();
+  });
+
+  it("切換到術語審查再切回對話審查", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    // 切到術語審查
+    await user.click(screen.getByTestId("route-glossary"));
+    expect(screen.getByTestId("glossary-panel")).toBeTruthy();
+    expect(screen.queryByTestId("segment-scroll-panel")).toBeNull();
+    // 切回對話審查
+    await user.click(screen.getByTestId("route-dialog"));
+    expect(screen.getByTestId("segment-scroll-panel")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-panel")).toBeNull();
+  });
+
+  it("dirty 非空時切路由被攔截，確認後才切", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm");
+    await renderApp();
+    // 製造一條髒操作
+    await user.click(screen.getByTestId("narration-1"));
+    await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
+    // 取消確認 → 停留對話審查
+    confirmSpy.mockReturnValueOnce(false);
+    await user.click(screen.getByTestId("route-glossary"));
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("segment-scroll-panel")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-panel")).toBeNull();
+    // 確認切換 → 到術語審查
+    confirmSpy.mockReturnValueOnce(true);
+    await user.click(screen.getByTestId("route-glossary"));
+    expect(screen.getByTestId("glossary-panel")).toBeTruthy();
+    expect(screen.queryByTestId("segment-scroll-panel")).toBeNull();
+    confirmSpy.mockRestore();
+  });
+
+  it("hash 落地：#/glossary 直接落到術語審查", async () => {
+    window.location.hash = "#/glossary";
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("glossary-panel")).toBeTruthy();
+    });
+    expect(screen.queryByTestId("segment-scroll-panel")).toBeNull();
+    window.location.hash = "";
+  });
+
+  it("F5：術語 dirty 非空時切路由被攔截（g.dirty 守衛）", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm");
+    window.location.hash = "#/glossary";
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("glossary-grid")).toBeTruthy();
+    });
+    // 製造術語 dirty（编辑「です」译法）
+    const targetInput = screen.getByTestId("glossary-target-です");
+    await user.clear(targetInput);
+    await user.type(targetInput, "新译法");
+    await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
+    // 取消確認 → 停留術語審查（g.dirty 守衛生效）
+    confirmSpy.mockReturnValueOnce(false);
+    await user.click(screen.getByTestId("route-dialog"));
+    expect(confirmSpy).toHaveBeenCalledOnce();
+    expect(screen.getByTestId("glossary-panel")).toBeTruthy();
+    expect(screen.queryByTestId("segment-scroll-panel")).toBeNull();
+    confirmSpy.mockRestore();
+    window.location.hash = "";
+  });
+
+  it("F5：hashchange 取消 → hash 回退到當前路由（不切換）", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm");
+    window.location.hash = "#/glossary";
+    render(<App />);
+    await waitFor(() => {
+      expect(screen.getByTestId("glossary-grid")).toBeTruthy();
+    });
+    // 製造術語 dirty
+    const targetInput = screen.getByTestId("glossary-target-です");
+    await user.clear(targetInput);
+    await user.type(targetInput, "新译法");
+    await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
+    // 模擬 hashchange 到 #/dialog，取消確認 → hash 回退到 #/glossary（不切換）
+    confirmSpy.mockReturnValueOnce(false);
+    window.location.hash = "#/dialog";
+    await waitFor(() => {
+      expect(screen.getByTestId("glossary-panel")).toBeTruthy();
+      expect(window.location.hash).toBe("#/glossary");
+    });
+    confirmSpy.mockRestore();
+    window.location.hash = "";
   });
 });

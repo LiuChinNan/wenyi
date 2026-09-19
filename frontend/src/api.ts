@@ -1,5 +1,21 @@
 // 同源 JSON API 客户端（与 trans_novel/speech_web.py 的端点对齐）。
-import type { BatchRequest, BatchResult, BookInfo, ChapterPayload } from "./types";
+import type {
+  BatchRequest,
+  BatchResult,
+  BookInfo,
+  ChapterPayload,
+  ConflictsPayload,
+  GlossaryFixRequest,
+  GlossaryFixResult,
+  GlossaryListPayload,
+  GlossaryRevision,
+  NlpFixApplyResult,
+  NlpFixRow,
+  OccurrencesPayload,
+  RefineApplyResult,
+  RefineProposal,
+  RefineResearchResult,
+} from "./types";
 
 export class ApiError extends Error {
   status: number;
@@ -45,4 +61,63 @@ export function submitBatch(ci: number, payload: BatchRequest): Promise<BatchRes
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+// ===== 术语审查（glossary）端点 =====
+
+// 术语列表（book-scoped，GET 只读零副作用）。
+export function fetchGlossary(status?: string, search?: string): Promise<GlossaryListPayload> {
+  const params = new URLSearchParams();
+  if (status) params.set("status", status);
+  if (search) params.set("search", search);
+  const qs = params.toString();
+  return request<GlossaryListPayload>(`/api/v1/glossary${qs ? `?${qs}` : ""}`);
+}
+
+// 单术语 fix（POST，validate→upsert+keep+canonical+NER）。
+export function submitGlossaryFix(payload: GlossaryFixRequest): Promise<GlossaryFixResult> {
+  return request<GlossaryFixResult>("/api/v1/glossary/fix", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+// 术语 grep 命中位点（GET，只读零副作用）。
+export function fetchOccurrences(term: string, skipReviewed = true): Promise<OccurrencesPayload> {
+  const encoded = encodeURIComponent(term);
+  const qs = skipReviewed ? "?skip_reviewed=true" : "";
+  return request<OccurrencesPayload>(`/api/v1/glossary/${encoded}/occurrences${qs}`);
+}
+
+// nlp-fix-apply（POST，import_pack 同书回放，回 5 计数）。
+export function submitNlpFixApply(rows: NlpFixRow[], revision: GlossaryRevision): Promise<NlpFixApplyResult> {
+  return request<NlpFixApplyResult>("/api/v1/glossary/nlp-fix-apply", {
+    method: "POST",
+    body: JSON.stringify({ rows, revision }),
+  });
+}
+
+// 术语研议 research（POST，LLM 深度研究，零写库，回 proposal 或 no_suggestion）。
+export function refineResearch(term: string): Promise<RefineResearchResult> {
+  return request<RefineResearchResult>("/api/v1/glossary/refine/research", {
+    method: "POST",
+    body: JSON.stringify({ term }),
+  });
+}
+
+// 术语研议 apply（POST，confirm=true 后 upsert 落库 + set_keep）。
+export function refineApply(
+  proposal: RefineProposal,
+  confirm: boolean,
+  revision: GlossaryRevision,
+): Promise<RefineApplyResult> {
+  return request<RefineApplyResult>("/api/v1/glossary/refine/apply", {
+    method: "POST",
+    body: JSON.stringify({ proposal, confirm, revision }),
+  });
+}
+
+// 术语冲突只读投影（GET，term_conflicts 行，零写）。
+export function fetchConflicts(term: string): Promise<ConflictsPayload> {
+  return request<ConflictsPayload>(`/api/v1/glossary/${encodeURIComponent(term)}/conflicts`);
 }

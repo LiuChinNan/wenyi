@@ -86,3 +86,180 @@ export interface DirtyOp {
   // 撤销用：记录原始 meta 快照
   prev: SegmentMeta;
 }
+
+// ===== 术语审查（glossary）类型（与 trans_novel/speech_web.py 的 glossary 端点对齐）=====
+
+// 术语列表行（GET /api/v1/glossary 的 terms[] 形状，键名与 build_glossary_payload 严格一致）。
+export interface GlossaryTermRow {
+  source: string;
+  target: string;
+  reading: string;
+  type: string;
+  type_secondary: string;
+  gender: string;
+  aliases: string[];
+  first_chapter: number | null;
+  note: string;
+  status: string;
+  provenance: string;
+  keep: boolean;
+  verdict: string;
+  reason: string;
+}
+
+// 术语列表 payload（GET /api/v1/glossary）。
+export interface GlossaryListPayload {
+  pair: string;
+  count: number;
+  glossary_revision: string;
+  terms: GlossaryTermRow[];
+}
+
+// glossary_revision 类型（max(updated_at) 字符串）。
+export type GlossaryRevision = string;
+
+// 术语 fix 请求体（POST /api/v1/glossary/fix）。
+export interface GlossaryFixRequest {
+  term: string;
+  target?: string;
+  type?: string;
+  subtype?: string;
+  note?: string;
+  gender?: string;
+  extra?: string;
+  alias_to?: string;
+  idx?: string[];
+  revision: GlossaryRevision;
+}
+
+// 术语 fix 结果（POST /api/v1/glossary/fix 200 响应）。
+export interface GlossaryFixResult {
+  status: "applied";
+  term: string;
+  upsert_result: string;
+  keep_set: boolean;
+  canonical_updated: number;
+  occurrences_written: number;
+  revision: GlossaryRevision;
+}
+
+// 术语易失 dirty 操作（按 term source 键控，保存经 POST /api/v1/glossary/fix）。
+export interface GlossaryDirtyOp {
+  term: string;
+  target?: string;
+  type?: string;
+  subtype?: string;
+  gender?: string;
+  extra?: string;
+  alias_to?: string;
+  // 撤销用：记录原始行快照
+  prev: GlossaryTermRow;
+}
+
+// 术语主要类型白名单（镜像 trans_novel/glossary/store.py:26 TERM_TYPE_PRIMARY_ORDER）。
+export const TERM_TYPE_PRIMARY_ORDER: readonly string[] = [
+  "PERSON", "GPE", "ORG", "LOCATION", "FAC", "LOC",
+  "WORK_OF_ART", "EVENT", "NORP", "PRODUCT", "LANGUAGE",
+  "DATE", "TIME", "CARDINAL", "ORDINAL", "PERCENT", "MONEY", "QUANTITY",
+  "TERM", "CONCEPT", "SETTING", "BODY_PART", "ACTION", "STATE", "TITLE", "ITEM",
+  "FOREIGN_LANG",
+  "IDIOM",
+];
+
+// 性别枚举（unknown/male/female）。
+export const GENDER_OPTIONS: readonly string[] = ["unknown", "male", "female"];
+
+// ===== 术语 grep 命中位点 + nlp-fix-apply（铺）=====
+
+// 术语 grep 命中位点（GET /api/v1/glossary/{term}/occurrences 的 occurrences[] 形状）。
+export interface OccurrenceRow {
+  index: string; // ch:seg:occ 冒号契约
+  chapter: number;
+  segment: number;
+  occurrence: number;
+  surface: string;
+  snippet: string;
+}
+
+// 术语 grep 命中位点 payload。
+export interface OccurrencesPayload {
+  term: string;
+  count: number;
+  occurrences: OccurrenceRow[];
+}
+
+// nlp-fix-apply 请求行（import_pack 行：term + idx + 编辑字段 + keep）。
+export interface NlpFixRow {
+  term: string;
+  idx: string; // 单个 ch:seg:occ
+  target?: string;
+  type?: string;
+  subtype?: string;
+  gender?: string;
+  extra?: string;
+  alias_to?: string;
+  no_db?: string;
+  // 当前术语的 keep 标记（列表数据），避免 import_pack 把已 keep 术语重置为 0（F1）。
+  keep?: boolean;
+}
+
+// nlp-fix-apply 结果（POST /api/v1/glossary/nlp-fix-apply 200 响应，5 计数）。
+export interface NlpFixApplyResult {
+  status: "applied";
+  upserted: number;
+  ner_applied: number;
+  no_db_claims: number;
+  collisions: number;
+  skipped: number;
+  revision: string;
+}
+
+// ===== 术语研议 refine（研）=====
+
+// refine/research 提案（confirm 步骤所需字段，键名与后端 _handle_glossary_refine_research 严格对齐）。
+export interface RefineProposal {
+  source: string;
+  target: string;
+  reading: string;
+  type: string;
+  subtype: string;
+  gender: string;
+  aliases: string[];
+  note: string;
+  rationale: string;
+}
+
+// refine/research 响应（status=proposed 带 proposal；status=no_suggestion 无 proposal）。
+export interface RefineResearchResult {
+  status: "proposed" | "no_suggestion";
+  term: string;
+  proposal?: RefineProposal;
+}
+
+// refine/apply 结果（POST /api/v1/glossary/refine/apply 200 响应）。
+export interface RefineApplyResult {
+  status: "applied";
+  term: string;
+  upsert_result: string;
+  keep_set: boolean;
+  revision: string;
+}
+
+// 术语冲突行（GET /api/v1/glossary/{term}/conflicts 的 conflicts[] 形状）。
+export interface ConflictRow {
+  id: number;
+  source: string;
+  existing_target: string;
+  proposed_target: string;
+  chapter: number;
+  note: string;
+  resolved: boolean;
+  created_at: string;
+}
+
+// 术语冲突 payload。
+export interface ConflictsPayload {
+  term: string;
+  count: number;
+  conflicts: ConflictRow[];
+}

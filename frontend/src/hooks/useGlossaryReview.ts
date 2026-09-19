@@ -1,0 +1,135 @@
+// 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
+import { useCallback, useEffect, useState } from "react";
+import { ApiError, fetchGlossary, submitGlossaryFix } from "../api";
+import { genderToBackend } from "../gender-map";
+import type {
+  GlossaryDirtyOp,
+  GlossaryRevision,
+  GlossaryTermRow,
+} from "../types";
+
+export interface GlossaryFilters {
+  status: string | null; // ok/conflict/retired（服务端过滤）
+  verdict: string | null; // keep/noise（客户端过滤）
+  search: string; // source/target 子串（服务端过滤）
+}
+
+export const EMPTY_GLOSSARY_FILTERS: GlossaryFilters = {
+  status: null,
+  verdict: null,
+  search: "",
+};
+
+export function useGlossaryReview() {
+  const [terms, setTerms] = useState<GlossaryTermRow[]>([]);
+  const [filters, setFilters] = useState<GlossaryFilters>(EMPTY_GLOSSARY_FILTERS);
+  const [dirty, setDirty] = useState<GlossaryDirtyOp[]>([]);
+  const [glossaryRevision, setGlossaryRevision] = useState<GlossaryRevision>("");
+  const [error, setError] = useState<string | null>(null);
+  const [stale, setStale] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  // 拉取术语列表（status/search 服务端过滤），同步 revision。
+  const loadList = useCallback(async () => {
+    try {
+      const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
+      setTerms(list.terms);
+      setGlossaryRevision(list.glossary_revision);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [filters.status, filters.search]);
+
+  // 初始加载 + status/search 变化时重拉（服务端过滤）。
+  useEffect(() => {
+    loadList();
+  }, [loadList]);
+
+  const setFilter = useCallback(<K extends keyof GlossaryFilters>(key: K, value: GlossaryFilters[K]) => {
+    setFilters((f) => ({ ...f, [key]: value }));
+  }, []);
+
+  // 逐词 dirty：按 term source 键控；同词多字段编辑合并到既有草稿（F3：
+  // 后一次字段编辑并入同词草稿，prev 保留首次编辑的原始行快照）。
+  const addDirty = useCallback((op: GlossaryDirtyOp) => {
+    setDirty((d) => {
+      const existing = d.find((x) => x.term === op.term);
+      if (!existing) {
+        return [...d, op];
+      }
+      // 合并：仅覆盖 op 中非 undefined 的字段，prev 沿用既有草稿的原始行
+      const merged: GlossaryDirtyOp = { ...existing };
+      for (const k of ["target", "type", "subtype", "gender", "extra", "alias_to"] as const) {
+        if (op[k] !== undefined) {
+          merged[k] = op[k];
+        }
+      }
+      const rest = d.filter((x) => x.term !== op.term);
+      return [...rest, merged];
+    });
+  }, []);
+
+  const undoDirty = useCallback((term: string) => {
+    setDirty((d) => d.filter((x) => x.term !== term));
+  }, []);
+
+  const undoAll = useCallback(() => setDirty([]), []);
+
+  // 全部保存：逐词调 fix（每次成功后重拉列表同步新 revision）；409 → stale 留草稿。
+  const saveAll = useCallback(async () => {
+    if (dirty.length === 0) return;
+    setSaving(true);
+    setError(null);
+    try {
+      let revision = glossaryRevision;
+      for (const op of dirty) {
+        const res = await submitGlossaryFix({
+          term: op.term,
+          target: op.target,
+          type: op.type,
+          subtype: op.subtype,
+          // F4：提交边界把前端 enum（male/female/unknown）映射为后端值域（男/女/未知）
+          gender: genderToBackend(op.gender),
+          extra: op.extra,
+          alias_to: op.alias_to,
+          revision,
+        });
+        // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用
+        const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
+        revision = list.glossary_revision;
+        setTerms(list.terms);
+        setGlossaryRevision(list.glossary_revision);
+      }
+      setDirty([]);
+      setStale(false);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        setStale(true);
+        setError("术语表已变更（409）：草稿已保留，请刷新。");
+      } else {
+        setError(String(e));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }, [dirty, glossaryRevision, filters.status, filters.search]);
+
+  return {
+    terms,
+    filters,
+    setFilter,
+    setFilters,
+    dirty,
+    addDirty,
+    undoDirty,
+    undoAll,
+    glossaryRevision,
+    saveAll,
+    error,
+    stale,
+    saving,
+    // 重拉术语列表（同步新 revision），供 nlp-fix-apply 应用后刷新
+    refresh: loadList,
+  };
+}

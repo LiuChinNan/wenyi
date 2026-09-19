@@ -1,0 +1,169 @@
+// 术语研议 chat（研）行为测试：research 不触发 apply、confirm 调 apply、冲突渲染。
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "./App";
+
+vi.mock("./api", () => {
+  const book = {
+    title: "测试之书",
+    source_lang: "ja",
+    target_lang: "zh-Hant",
+    chapters: [],
+  };
+  const glossaryList = {
+    pair: "ja->zh-Hant",
+    count: 1,
+    glossary_revision: "rev-g0",
+    terms: [
+      {
+        source: "です",
+        target: "推荐译法",
+        reading: "ヨノ",
+        type: "TERM",
+        type_secondary: "",
+        gender: "unknown",
+        aliases: ["です"],
+        first_chapter: 1,
+        note: "冷静主角",
+        status: "ok",
+        provenance: "human",
+        keep: true,
+        verdict: "keep",
+        reason: "",
+      },
+    ],
+  };
+  const proposal = {
+    source: "です",
+    target: "推荐译法",
+    reading: "ヨノ",
+    type: "TERM",
+    subtype: "",
+    gender: "unknown",
+    aliases: ["です"],
+    note: "冷静主角",
+    rationale: "主角冷静特质，建议保留",
+  };
+  const refineResearchRes = { status: "proposed", term: "です", proposal };
+  const refineApplyRes = {
+    status: "applied",
+    term: "です",
+    upsert_result: "updated",
+    keep_set: true,
+    revision: "rev-g1",
+  };
+  const conflicts = {
+    term: "です",
+    count: 2,
+    conflicts: [
+      { id: 1, source: "です", existing_target: "旧译法", proposed_target: "新译法", chapter: 1, note: "译法冲突", resolved: false, created_at: "2026-09-19T00:00:00" },
+      { id: 2, source: "です", existing_target: "旧译法", proposed_target: "更优译法", chapter: 2, note: "已裁决", resolved: true, created_at: "2026-09-19T00:00:00" },
+    ],
+  };
+  return {
+    fetchBook: vi.fn().mockResolvedValue(book),
+    fetchChapter: vi.fn().mockResolvedValue({
+      chapter: { index: 0, title: "第一章", segments: [] },
+      roster: [],
+      review_counts: { auto: 0, unresolved: 0, confirmed: 0, mixed: 0 },
+      revision: "rev-0",
+    }),
+    submitBatch: vi.fn().mockResolvedValue({ status: "applied", applied: 0, revision: "rev-1" }),
+    fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
+    submitGlossaryFix: vi.fn().mockResolvedValue({
+      status: "applied",
+      term: "です",
+      upsert_result: "unchanged",
+      keep_set: true,
+      canonical_updated: 0,
+      occurrences_written: 0,
+      revision: "rev-g1",
+    }),
+    fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
+    submitNlpFixApply: vi.fn().mockResolvedValue({
+      status: "applied",
+      upserted: 0,
+      ner_applied: 0,
+      no_db_claims: 0,
+      collisions: 0,
+      skipped: 0,
+      revision: "rev-g1",
+    }),
+    refineResearch: vi.fn().mockResolvedValue(refineResearchRes),
+    refineApply: vi.fn().mockResolvedValue(refineApplyRes),
+    fetchConflicts: vi.fn().mockResolvedValue(conflicts),
+    ApiError: class ApiError extends Error {
+      status: number;
+      constructor(status: number, message: string) {
+        super(message);
+        this.status = status;
+        this.name = "ApiError";
+      }
+    },
+  };
+});
+
+import * as api from "./api";
+
+async function renderGlossaryAndSelect() {
+  window.location.hash = "#/glossary";
+  render(<App />);
+  await waitFor(() => {
+    expect(screen.getByTestId("glossary-grid")).toBeTruthy();
+  });
+  // 选一个术语（驱动 refine chat）
+  await screen.getByTestId("glossary-select-です").click();
+  await waitFor(() => {
+    expect(screen.getByTestId("refine-chat")).toBeTruthy();
+  });
+}
+
+describe("术语研议 chat（研）", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    window.location.hash = "";
+  });
+
+  it("research 路径永不触发 apply", async () => {
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    // 研究完成 → 提案卡出现
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    // 研究路径只调 refineResearch，不调 refineApply
+    expect(api.refineResearch).toHaveBeenCalledTimes(1);
+    expect(api.refineApply).not.toHaveBeenCalled();
+  });
+
+  it("confirm 调 refine/apply（proposal + confirm:true + revision）", async () => {
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      const calls = (api.refineApply as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const [proposalArg, confirmArg, revisionArg] = calls[calls.length - 1];
+      expect((proposalArg as { source: string }).source).toBe("です");
+      expect(confirmArg).toBe(true);
+      expect(revisionArg).toBe("rev-g0");
+      // 应用结果渲染
+      expect(screen.getByTestId("refine-result").textContent).toContain("upsert");
+    });
+  });
+
+  it("冲突只读列表渲染", async () => {
+    await renderGlossaryAndSelect();
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-conflict-1")).toBeTruthy();
+      expect(screen.getByTestId("refine-conflict-2")).toBeTruthy();
+      expect(screen.getByTestId("refine-conflict-1").textContent).toContain("待裁决");
+      expect(screen.getByTestId("refine-conflict-2").textContent).toContain("已裁决");
+    });
+  });
+});
