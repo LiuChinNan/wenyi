@@ -222,16 +222,16 @@ recovery to those chapters. When X-NER annotations exist (`apply-nlp` rendered
 `source_annotated`), the LLM inputs consume the annotated text; re-running after
 `apply-nlp` updates automatically re-throws the affected chapters (no `--force`).
 
-## Speaker review web UI (`speech web`)
+## Review workbench web UI (`web`)
 
 ```bash
 corepack pnpm@9.15.4 --dir frontend install
 corepack pnpm@9.15.4 --dir frontend build
-uv run trans-novel speech web book.epub
-uv run trans-novel speech web book.epub --no-browser
+uv run trans-novel web book.epub
+uv run trans-novel web book.epub --no-browser
 ```
 
-- First build the frontend once; `speech web` only serves the built assets under
+- First build the frontend once; `web` only serves the built assets under
   `trans_novel/web_static/` and never runs Node implicitly. Missing `index.html`
   fails fast with the build hint above.
 - The service binds `127.0.0.1` only, opens the browser after a successful bind,

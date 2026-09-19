@@ -70,6 +70,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "report",
     "speech",
     "status",
+    "web",
 }
 
 
@@ -1384,6 +1385,54 @@ def _understand_impl(
     _print_usage({"usage": store.load_usage() or {}})
 
 
+@app.command(rich_help_panel="状态与输出")
+def web(
+    input: str = typer.Argument(
+        ...,
+        help="已建立翻译状态的源文件（EPUB / FB2 / TXT / Markdown / HTML / PDF）",
+    ),
+    no_browser: bool = typer.Option(False, "--no-browser", help="不自动打开浏览器"),
+) -> None:
+    """启动仅绑定 127.0.0.1 的本地审校 Web UI（Workbench：dialog + glossary 双面板）。
+
+    复用 `_runstore_for()` 推导唯一书籍；缺 `web_static/index.html` 时给出
+    `pnpm install && pnpm build` 指引且不监听；成功监听后按开关打开浏览器。
+    """
+    from .glossary.refiner import Refiner
+    from .llm.factory import build_client
+    from .speech_web import start_speech_web
+
+    config = _load_config()
+    store = _runstore_for(config, input)
+    if not store.exists():
+        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
+        raise typer.Exit(1)
+
+    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_static")
+    index_path = os.path.join(static_dir, "index.html")
+    if not os.path.isfile(index_path):
+        console.print(
+            "[yellow]未找到已构建的前端静态资产（trans_novel/web_static/index.html 缺失）。[/]\n"
+            "请先构建前端：\n"
+            "  pnpm --dir frontend install && pnpm --dir frontend build\n"
+            "构建产物会写入 trans_novel/web_static/，再重新运行本命令。"
+        )
+        raise typer.Exit(1)
+
+    refiner = Refiner(build_client(config), config)
+    server, url = start_speech_web(
+        store, static_dir, port=0, open_browser=not no_browser, refiner=refiner
+    )
+    console.print(f"[green]本地审校服务已启动[/]：{url}")
+    console.print("[dim]按 Ctrl+C 停止服务。[/]")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+
+
 @app.command(rich_help_panel="NLP 標注")
 def prepare_nlp(
     input: str = typer.Argument(
@@ -2682,51 +2731,6 @@ def speech_fix(
                 provenance="human",
             )
     console.print(f"[green]speech fix 完成[/]：已確認 {len(selected)} 段（status=confirmed）")
-
-
-@speech_app.command("web")
-def speech_web(
-    input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
-    no_browser: bool = typer.Option(False, "--no-browser", help="不自动打开浏览器"),
-) -> None:
-    """启动仅绑定 127.0.0.1 的本地说话人审校 Web UI。
-
-    复用 `_runstore_for()` 推导唯一书籍；缺 `web_static/index.html` 时给出
-    `pnpm install && pnpm build` 指引且不监听；成功监听后按开关打开浏览器。
-    """
-    from .speech_web import start_speech_web
-
-    config = _load_config()
-    store = _runstore_for(config, input)
-    if not store.exists():
-        console.print("[yellow]尚无进度。先运行 prepare 或 translate。[/]")
-        raise typer.Exit(1)
-
-    static_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_static")
-    index_path = os.path.join(static_dir, "index.html")
-    if not os.path.isfile(index_path):
-        console.print(
-            "[yellow]未找到已构建的前端静态资产（trans_novel/web_static/index.html 缺失）。[/]\n"
-            "请先构建前端：\n"
-            "  pnpm --dir frontend install && pnpm --dir frontend build\n"
-            "构建产物会写入 trans_novel/web_static/，再重新运行本命令。"
-        )
-        raise typer.Exit(1)
-
-    server, url = start_speech_web(store, static_dir, port=0, open_browser=not no_browser)
-    console.print(f"[green]本地审校服务已启动[/]：{url}")
-    console.print("[dim]按 Ctrl+C 停止服务。[/]")
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
-
-
-
-
-
 
 
 @glossary_app.command("retire")
