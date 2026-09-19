@@ -201,3 +201,57 @@ onClick={() => onFocus(seg.index)}
 // Correct：只有對話段可聚焦；旁白點擊不碰 focusedIndex。
 onClick={() => { if (isDialogue(seg)) onFocus(seg.index); }}
 ```
+
+## 10. Glossary 逐詞審查端點（09-19 Workbench 第二面板）
+
+### 1. Scope / Trigger
+- Trigger：Workbench 新增 glossary per-term 面板（看→定→鋪→研），後端在 `speech_web.py` 加 7 個 glossary 分支（讀 3 + 寫 3 + research 1 路徑實為 2 POST），dialog 3 端點零改動。
+
+### 2. Signatures
+```text
+GET  /api/v1/glossary?status=&search=          # build_glossary_payload (speech_web.py:134)
+GET  /api/v1/glossary/{term}/occurrences?skip_reviewed=  # build_glossary_occurrences (:189)
+GET  /api/v1/glossary/{term}/conflicts         # build_glossary_conflicts (:215)
+POST /api/v1/glossary/fix                      # _handle_glossary_fix (:558)
+POST /api/v1/glossary/nlp-fix-apply            # _handle_glossary_nlp_fix_apply (:638)
+POST /api/v1/glossary/refine/research          # _handle_glossary_refine_research (:697)
+POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (:746)
+```
+- term 路徑段經 `unquote` 解碼（`:494/:503`）；分支插未知 `/api/*` 404 分支前，static/SPA fallback 不動。
+- list 回 `glossary_revision = max(updated_at)`（`_glossary_revision:359`）；寫請求 revision 不符 → 409。
+
+### 3. Contracts
+- 讀：`all_terms`（含 retired 供檢視）+ 逐詞 `review_term_verdict` verdict/reason + `keep`；occurrences 為 `Occurrence` 清單，索引 `ch:seg:occ` 冒號契約；conflicts 為 `term_conflicts` 只讀投影。GET 零副作用（禁寫 events/state）。
+- 寫 fix：單詞 `fix_all` 語義（validate→upsert+`set_keep(1)`+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。
+- 寫 nlp-fix-apply：`import_pack` 同書回放，回 5 計數 `(upserted, ner_applied, no_db_claims, collisions, skipped)`。
+- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503）。
+- 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
+- 憑證：`web` 在 `_API_CHECK_EXEMPT_COMMANDS`（`cli.py:61`）——無 key 可跑 dialog + glossary 讀寫；refine 無 key 時 503。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 寫請求 revision 不符 | 409 `{status:"stale"}`；零寫入、零事件 |
+| fix 單行非法 / nlp-fix-apply 行非法 | 400；整批零寫入、零事件 |
+| refine apply 缺 confirm | 400；零寫庫 |
+| refiner 未注入 | refine 端點 503 |
+| 未知 `/api/*` | 404 JSON；不得 SPA fallback（沿 §4） |
+
+### 5. Good / Base / Bad Cases
+- Good：單詞 fix 落庫三處（db + canonical + 選集 NER）且 `keep=1`。
+- Base：research 回 proposal 不寫庫；confirm 才 apply。
+- Bad：handler 預持 run 鎖 → 與內層 `apply_manual_ner` 取鎖死鎖（fcntl 不可重入）；必須不預持。
+
+### 6. Tests Required
+- `tests/test_speech_web.py::TestGlossaryEndpoints`（list 形+verdict、GET 零事件、occurrences、unknown 404）、`TestGlossaryWriteEndpoints`（fix 落庫+keep、非法原子拒絕、no_db claim、409、事件欄位）、`TestGlossaryRefineEndpoints`（research 零寫庫斷言、未 confirm 拒絕、confirm 落庫、conflicts 讀形狀；fake LLM）。
+- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗）；`tsc --noEmit` 乾淨。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：glossary 寫 handler 預持 run 鎖（照抄 apply_speaker_batch），內層 rerender 再取鎖 → 死鎖。
+with store.lock():
+    fix_all(...)  # → _apply_nlp_rerun → apply_manual_ner → store.lock() → fcntl 死鎖
+
+# Correct：handler 不預持；各腿沿 CLI 語義，僅 rerender 腿內鎖。
+_handle_glossary_fix(...)  # validate→upsert→canonical→选集→rerender（内锁）
+```
