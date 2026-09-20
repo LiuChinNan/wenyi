@@ -16,6 +16,7 @@
 - 高度用视口单位：`100vh` 首声明 + `@supports (100dvh)` 覆盖（Safari chrome 收放跟随）；`100vw` 禁用于宽度（含滚动条致横滚）。
 - 输入能力用媒体查询：`(hover:hover)` 门控 hover 装饰，`(pointer:coarse)` 放大命中；iPad 带触控板时两者并存，hover 永不藏必要操作。
 - 首版验收只锁 iPad 横/竖 + 桌面回归；Mac 宽屏随双列、iPhone 直/横随单列 by construction，只验无横滚 baseline。
+- 单实例渲染（2026-09-20 实证）：CSS `hidden` 在 jsdom 下仍占 DOM，桌面列 + 抽屉双 `CharacterInspector` 致单数查询挂 2 用例 → 用 `matchMedia("(min-width: 1024px)")` 条件渲染（jsdom 无 matchMedia fallback 非桌面走抽屉），任意时刻单个实例；hover/指针能力仍走 CSS 媒体查询，不断点猜输入类型。
 
 ## 关键技术决策（research 锚定）
 
