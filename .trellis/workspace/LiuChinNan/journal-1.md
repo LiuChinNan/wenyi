@@ -1383,3 +1383,25 @@ Two-lane glossary target model: surface-PK targets like OL小姐～ preserve hon
 ### Status
 
 [OK] **Completed**
+
+
+## Session 63: Dialog TERM bulk assign: filter-select-apply + R6/R7/R8/R8b/R9
+
+**Date**: 2026-09-20
+**Task**: Dialog TERM bulk assign: filter-select-apply + R6/R7/R8/R8b/R9
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+BulkAssignBar TERM regex filter with select-all/character-dropdown/apply; fixed real 409 trap with refresh-keep-dirty; skip-hide confirmed/assigned with union K/J counts. vitest 51/51, tsc clean, pytest 37.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `213e352` | (see git log) |
+| `3bc5a78` | (see git log) |
+
+### Status
+
+[OK] **Completed**
