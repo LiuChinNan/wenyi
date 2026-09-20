@@ -7,7 +7,7 @@
 ## 2. Signatures
 
 ```text
-uv run trans-novel web <source-file> [--no-browser]
+uv run trans-novel web <source-file> [--host 127.0.0.1] [--no-browser]
 
 GET  /api/v1/book
 GET  /api/v1/chapters/{chapter}
@@ -15,7 +15,7 @@ POST /api/v1/chapters/{chapter}/speaker-batch
 ```
 
 - CLI 必须复用 `_runstore_for()`；`web` 是无 LLM 本机命令，需在 API credential check 中豁免。
-- `start_speech_web(store, static_dir, port, open_browser)` 只能 bind `127.0.0.1`；成功 bind 后才可打开浏览器。
+- `start_speech_web(store, static_dir, port, host="127.0.0.1", open_browser)`；默认仍只 bind `127.0.0.1`（2026-09-20 定案：API 无鉴权可写库，默认对外即局域网任意设备可写）；`--host 0.0.0.0` opt-in 对外（含 Tailscale `100.*` 网卡，无需专属 socket 逻辑），此时默认不开浏览器并打印 LAN/Tailscale 候选 URL + 安全警告；成功 bind 后才可打开浏览器。
 - Vite 前端产物位于 `trans_novel/web_static/`；启动前必须有 `index.html`，否则不监听并提示 `pnpm install && pnpm build`。
 - 构建产物不入库（`.gitignore: trans_novel/web_static/`）：git clone 后必须先 `pnpm --dir frontend build`，wheel/sdist 才含 UI；`git rm --cached` 已清旧跟踪产物，工作区文件保留供本地运行。
 
@@ -78,10 +78,20 @@ attribution state 是 `meta` 含任一 `speaker`、`conf` 或 `status` 键；`sp
 
 ## 6. Tests Required
 
-- `tests/test_speech_web.py`：CLI bind/asset 前置、单书 GET、GET 无 event、canonical/alias 确认、assign/narration、state-free 段的 confirm/assign/narration 原子拒绝、mixed/重复/非法 batch 原子拒绝、409、事件字段、安全静态路径、未知 API 不回 SPA。
+- `tests/test_speech_web.py`：CLI bind/asset 前置、单书 GET、GET 无 event、canonical/alias 确认、assign/narration、state-free 段的 confirm/assign/narration 原子拒绝、mixed/重复/非法 batch 原子拒绝、409、事件字段、安全静态路径、未知 API 不回 SPA；`TestHostBinding`：默认仍 bind `127.0.0.1`、`--host` 透传（fake store，不起真网）。
 - 既有 `tests/test_speech_fix_cli.py` 与 `tests/test_dialog_prefill.py`：保持 CLI 行为与 confirmed 人工锁。
 - 前端：所有 filter 下段落仍存在；state-free 段没有 mutation affordance；预览候选不生成 dirty；确认/批量确认生成可撤销本地 operations；切章 dirty guard；409 保留草稿。
 - 构建：`pnpm --dir frontend build` 后检查 wheel 含 `trans_novel/web_static/index.html` 与 assets。
+
+### Common Mistake: 测试调 `server.shutdown()` 却不起 `serve_forever` 线程致整套件死锁（2026-09-20 实证）
+
+**Symptom**：pytest 跑到新增 bind 用例时整套件零输出卡死（120s/300s 超时无输出）。
+
+**Cause**：`ThreadingHTTPServer.shutdown()` 阻塞等待 `serve_forever` 循环；未起服务线程即调 `shutdown()` 永不返回。
+
+**Fix**：每个起真 server 的测试先 `threading.Thread(target=server.serve_forever, daemon=True).start()`（与本套件既有模式一致），teardown 再 `shutdown()` + `server_close()`。
+
+**Prevention**：新增 server 绑定用例一律抄既有测试的 daemon 线程模板，不得裸调 `shutdown()`。
 
 ## 7. Wrong vs Correct
 
