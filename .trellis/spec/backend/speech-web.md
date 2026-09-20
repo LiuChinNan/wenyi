@@ -255,3 +255,58 @@ with store.lock():
 # Correct：handler 不預持；各腿沿 CLI 語義，僅 rerender 腿內鎖。
 _handle_glossary_fix(...)  # validate→upsert→canonical→选集→rerender（内锁）
 ```
+
+## 11. Dialog TERM 批量指派（09-20 BulkAssignBar）
+
+### 1. Scope / Trigger
+- Trigger：對話面板需把含同一子串的多對話段一鍵歸給同一說話人；既有 FilterBar 只高亮不隱藏、單段 Combobox 逐段點，批量誤選率高。
+
+### 2. Signatures
+```tsx
+bulkHits(segments: Segment[], term: string): Segment[]  // useSpeechReview.ts
+<BulkAssignBar term selected: Set<number> targetSpeaker: string|null showFull
+  onTermChange/onToggleOne/onSelectAll/onClear/onSpeakerChange/onApply/onToggleShowFull />
+// testid：bulk-term/count/select-all/clear/speaker/apply/show-full/row-{i}/check-{i}
+```
+
+### 3. Contracts
+- R7 命中（09-20 用戶定案 regex always，免開關）= `isDialogue(seg)`（三鍵判定）+ `new RegExp(term, "i")`（ECMAScript，非 POSIX；`[[:class:]]`/BRE 不支持）對 `source+"\n"+target` 測試；空 TERM 不構造 RegExp、不列段；非法 pattern 由調用方 try/catch（App 與 SegmentFeed 兩處调用点都必须守），行內報錯 `bulk-regex-error`、零命中、全選/應用禁用、選集清空；placeholder 註明正則。
+- TERM 非空且 `!showFull` 只渲染命中段；`showFull` 全文可見且命中併入高亮；每命中附 ±6 段 `<details>` 上下文（只讀、不可選）。
+- 選集 = 命中 dialogue 段子集；全選 = 命中全選；0 選或無角色時應用禁用；文案 `共 N 處命中，已選 M` + `應用選集（M，其中已確認 K）`；覆寫 confirmed 無二次確認。
+- 應用 = 逐段既有 `handleAssign`（assign dirty），後清空選集保留 TERM；TERM 切換與切章皆清空 bulk 選集/狀態；角色下拉 label 沿 SpeakerCombobox（target 全名，撞名加 `(source)`，值恆 canonical source）。
+- `pendingMarkers`/FilterBar 鏈零改；bulk 狀態全前端易失。
+- R8/R8b 跳過已確認（09-20 用戶追加 + 勾選即隱藏修正）：應用鈕旁 `bulk-skip-confirmed` checkbox（默認 unchecked；TERM 切換保留偏好，切章清空）。勾選即隱藏：confirmed 命中段不渲染（單一真相源 = App 派生 `visibleHits`，BulkAssignBar 與 SegmentFeed 皆吃此 prop，SegmentFeed 不再自算 bulkHits）；N/K/J 全按可見集計——N = visibleHits.length、勾選時 K = 隱藏的 confirmed 命中數（顯式數 `bulkHitIndices ∩ status==="confirmed"`，勿用減法——兩開關並集時減法會把 assigned 誤計入 K）、未勾時 K = 選中 ∩ `status==="confirmed"`；勾選瞬間把已選中的 confirmed index 移出選集（`handleSkipConfirmedChange` 同 handler 內 prune），全選 = 可見集；文案勾選 `應用選集（M'，跳過 K）`、未勾 `應用選集（M，其中已確認 K）`；有效 M'=0（未選或全被跳過）或無角色或 regexError 時禁用；`showFull` 全文對照仍渲染全部（逃生口語義不變）；dirty-preview 不改 status，K 恆按底層 `meta.status` 計。
+- R9 跳過已指派（09-20 用戶追加）：`bulk-skip-assigned` checkbox（默認 unchecked；TERM 切換保留偏好，切章清空）。assigned = 有效 speaker 非空——`effectiveSpeaker`（SegmentFeed 導出複用，單一真相源）：dirty assign 取 `op.speaker`、dirty narration 取 null、其餘取 `meta.speaker`；空/空白 = 未指派。勾選時已指派命中段不渲染（confirmed 或否）；與 skipConfirmed 取並集過濾 `visibleHits`；J = 隱藏已指派中非 confirmed 部分（`assigned ∧ ¬confirmed`，K∩J 構造性不重疊）；勾選瞬間 prune 已選已指派 index；全選 = 可見集；文案統一 `應用選集（M'，跳過{parts}）`：K>0 → `K確認`、J>0 → `J指派`、`、` 連接、皆零 → `應用選集（M'）`、兩開關全關沿 R4；有效 M'=0 或無角色或 regexError 禁用；`showFull` 仍渲染全部。
+- R6 409 恢復：`useSpeechReview.refreshChapter()` 重拉本章取新 revision，清 stale/error，dirty 與 bulk 選集全保留（09-20 實測：術語面板 fix/nlp-fix-apply 帶 rerender 重寫章節後，dialog revision 過期且無恢復路徑）。SaveBar stale 區顯示「刷新章節（保留草稿）」（`data-testid="refresh-chapter"`，saving 中禁用）；刷新後再保存即以新 revision 落盤。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 空 TERM | 只輸入提示，無列表無按鈕；不構造 RegExp |
+| 無命中 | 「無匹配對話段。」；全選禁用 |
+| 非法正則 pattern | 行內 `bulk-regex-error` 報錯；零命中；全選/應用禁用；選集清空 |
+| 0 選/無角色 | 應用禁用 |
+| 切 TERM/切章 | 選集清空（防殘留 index 產非法 dirty）|
+| 旁白段 | 無 checkbox、無 mutation |
+| 勾選跳過且選中全 confirmed | confirmed 行消失；M'=0 → 應用禁用（文案 `跳過 K確認`）；取消勾選即重現 |
+| 勾選跳過已指派 | 已指派行消失（confirmed 或否）；J 按非 confirmed 計；取消重現 |
+| 保存 409 → stale | SaveBar 出刷新按鈕；點擊重拉新 revision 保留草稿，再保存成功 |
+
+### 5. Good / Base / Bad Cases
+- Good：TERM→N 命中→勾 M→選角色→應用→SaveBar +=M。
+- Base：showFull 切回全文對照，命中高亮。
+- Bad：TERM 切換不清選集 → 殘留 index 應用出非法 op（服務端整批 400）；切章不清 bulk → 同理。
+
+### 6. Tests Required
+- `App.test.tsx`：命中/隱藏/全文切換高亮、上下文只讀、全選=命中、0 禁用、應用→dirty+=M、旁白無框、撞名值 source；R6：409→stale→刷新（dirty 保留、stale 清）→再保存成功；R7：正則命中（`哈+`/`再+` 形）、i flag（`bulkHits` 單元測試：hello 匹配 Hello、非 dialogue 不命中、空 TERM 零命中）、非法 pattern 報錯+禁用、空 TERM 提示；R8：勾選跳過 confirmed 段不產 dirty、全 confirmed+勾選禁用（M'=0）、取消恢復全量文案；R8b：勾選 confirmed 行消失/取消重現、計數按可見集（N=2→1→2）、勾選瞬間已選 confirmed 移出選集（pruned）；R9：勾選已指派行消失/取消重現、兩開關並集文案 parts（`1確認`、`1指派`、`、`）、R8 斷言同步 `跳過 1確認`。
+- `vitest run`（frontend cwd）+ `tsc --noEmit` + `pytest tests/test_speech_web.py -q` 全綠。
+
+### 7. Wrong vs Correct
+```tsx
+// Wrong：TERM 變了選集還留著，切章 bulk 也不清 → 應用殘留 index。
+onChange={(e) => setBulkTerm(e.target.value)}
+
+// Correct：TERM/切章即清空 bulk 選集。
+function handleBulkTermChange(v: string) { setBulkTerm(v); setBulkSelected(new Set()); }
+// handleChapterChange 內同清 bulkTerm/bulkSelected/bulkTargetSpeaker/bulkShowFull
+```
