@@ -7,7 +7,7 @@
 ## 2. Signatures
 
 ```text
-uv run trans-novel web <source-file> [--host 127.0.0.1] [--no-browser]
+uv run trans-novel web <source-file> [--host 127.0.0.1] [--port 4569] [--no-browser]
 
 GET  /api/v1/book
 GET  /api/v1/chapters/{chapter}

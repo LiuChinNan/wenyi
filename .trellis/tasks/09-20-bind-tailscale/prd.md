@@ -17,6 +17,7 @@
 - R3：`frontend/vite.config.ts` dev server 加 `host: "0.0.0.0"`（或 `true`），proxy target 可经 env 覆盖（默认仍 `127.0.0.1:4569`）。
 - R4：`webui_start.sh` / docs 注明 Tailscale 访问步骤与安全提示（仅受信网络/Tailnet 开放；API 无鉴权）。
 - R5：既有测试（`tests/test_speech_web.py`）回归：默认仍绑 127.0.0.1；新增 host 参数用例。
+- R6（2026-09-20 主上追加：固定端口复用）：`--port` 默认 **4569**（与 vite proxy target 对齐，iPad 书签/Tailscale URL 重启不变）；被占用时 fail-fast（Exit 1 + 提示换 `--port`），不自动另找端口。
 
 ## Acceptance Criteria
 

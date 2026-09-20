@@ -4,7 +4,7 @@
 
 1. `speech_web.py`：`start_speech_web` 加 `host="127.0.0.1"`；`ThreadingHTTPServer((host, port))`；URL 组装用实际地址；非 `0.0.0.0` 时行为不变。
 2. 候选 URL 打印函数（纯函数，可测）：枚举本机 IPv4，`100.*` 标 `tailscale`；`cli.web` 在 `--host 0.0.0.0` 时打印。
-3. `cli.py:web`：加 `--host` option（默认 `127.0.0.1`，help 注安全提示）；`open_browser` 仅 loopback 默认开；打印候选 URLs。
+3. `cli.py:web`：加 `--host` option（默认 `127.0.0.1`，help 注安全提示）；加 `--port`（默认 4569 字面量，见 design）；`open_browser` 仅 loopback 默认开；`start_speech_web` 包 OSError → Exit 1 + 换 `--port` 提示；打印候选 URLs。
 4. `frontend/vite.config.ts`：`server.host: "0.0.0.0"`；proxy target 改 `process.env.VITE_API_PROXY ?? "http://127.0.0.1:4569"`。
 5. 测试：默认绑定仍 `127.0.0.1`（既有 `tests/test_speech_web.py` 回归）；新增 host 参数透传用例（fake store，不起真网）。
 6. 文档：`webui_start.sh` 注释 + docs（如有 web 章节）加 Tailscale 访问 3 步 + 安全警告。

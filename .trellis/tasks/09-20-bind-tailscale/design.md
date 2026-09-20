@@ -8,7 +8,8 @@
 ## 契约
 
 - `start_speech_web(store, static_dir, port=0, host="127.0.0.1", open_browser=True, refiner=None)`；URL 按实际 `server.server_address` 组装（host 为 `0.0.0.0` 时显示用出站 IP 候选，而非字面 `0.0.0.0`）。
-- CLI：`trans-novel web INPUT [--host 127.0.0.1|0.0.0.0] [--no-browser]`；非 loopback 时默认不开浏览器（`open_browser = not no_browser and host in ("127.0.0.1","localhost")`）。
+- CLI：`trans-novel web INPUT [--host 127.0.0.1|0.0.0.0] [--port 4569] [--no-browser]`；非 loopback 时默认不开浏览器（`open_browser = not no_browser and host in ("127.0.0.1","localhost")`）。
+- 端口固定复用：默认 4569（`speech_web.DEFAULT_WEB_PORT`，与 vite proxy 对齐）；占用 fail-fast（Exit 1 + 提示换 `--port`），不自动另找。cli decorator 默认值用字面量（def 时求值，函数内懒 import 来不及）。
 - 候选 URL：枚举本机 IPv4（含 `100.*` Tailscale 优先标注），只打印、不绑定额外逻辑；无 tailscale 时退化为 LAN 列表。
 
 ## 数据流
