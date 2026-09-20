@@ -17,6 +17,13 @@ interface Props {
   onMarkNarration: (segIndex: number) => void;
   onConfirm: (segIndex: number) => void;
   onFocus: (index: number | null) => void;
+  // 批量 TERM 指派（R1-R5）
+  bulkTerm: string;
+  showFull: boolean;
+  // R8b：App 派生的可見命中集（勾選跳過已確認時已過濾 confirmed 段）
+  visibleHits: number[];
+  selected: Set<number>;
+  onToggleSelect: (index: number) => void;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -45,7 +52,7 @@ function normalizeGender(g: string | undefined): "male" | "female" | "unknown" {
 }
 
 // 有效说话人：dirty 覆写优先（assign 取 op.speaker；narration 取 null；confirm 取 seg.meta.speaker），否则 seg.meta.speaker
-function effectiveSpeaker(seg: Segment, dirty: DirtyOp[]): string | null {
+export function effectiveSpeaker(seg: Segment, dirty: DirtyOp[]): string | null {
   const d = dirty.find((x) => x.segment_index === seg.index);
   if (d) {
     if (d.action === "narration") return null;
@@ -73,11 +80,26 @@ export function SegmentFeed({
   onMarkNarration,
   onConfirm,
   onFocus,
+  bulkTerm,
+  showFull,
+  visibleHits,
+  selected,
+  onToggleSelect,
 }: Props) {
   const markers = pendingMarkers(segments, filters, dirty);
   const hasFilter =
     filters.status || filters.speaker || filters.dirtyOnly || filters.type ||
     filters.confMin != null || filters.confMax != null || filters.search;
+
+  // 批量 TERM 模式：bulkTerm 非空时激活；!showFull 只渲染命中段，showFull 全文可见 + 命中高亮（R2）
+  // R8b：visibleHits 由 App 派生（勾選跳過已確認時已過濾 confirmed 段），SegmentFeed 不再自行計算 bulkHits
+  const inBulkMode = bulkTerm !== "";
+  // 命中段集合（快速查找）—— 使用 App 傳入的 visibleHits（單一真相源）
+  const hitSet = new Set(visibleHits);
+  // 渲染的段列表：bulk 隐藏模式只渲染命中段，showFull 全文可見（逃生口）
+  const renderSegments = inBulkMode && !showFull
+    ? segments.filter((s) => hitSet.has(s.index))
+    : segments;
 
   // marker 导航（Meld 式前后）
   let markerPos = -1;
@@ -135,9 +157,10 @@ export function SegmentFeed({
       </div>
 
       <div className="space-y-2">
-        {segments.map((seg) => {
+        {renderSegments.map((seg) => {
           const dialogue = isDialogue(seg);
-          const hit = hasFilter && matchesFilters(seg, filters, dirty);
+          const termHit = hitSet.has(seg.index);
+          const hit = (hasFilter && matchesFilters(seg, filters, dirty)) || termHit;
           const dimmed = hasFilter && !hit;
           const isFocused = focusedIndex === seg.index;
           const isDirty = dirty.some((d) => d.segment_index === seg.index);
@@ -183,6 +206,17 @@ export function SegmentFeed({
 
               {dialogue && (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
+                  {inBulkMode && (
+                    <label className="flex items-center gap-1" data-testid={`bulk-row-${seg.index}`}>
+                      <input
+                        type="checkbox"
+                        checked={selected.has(seg.index)}
+                        onChange={() => onToggleSelect(seg.index)}
+                        data-testid={`bulk-check-${seg.index}`}
+                      />
+                      段 {seg.index}
+                    </label>
+                  )}
                   <SpeakerCombobox
                     segmentIndex={seg.index}
                     currentSpeaker={effSpeaker}
@@ -223,7 +257,7 @@ export function SegmentFeed({
                         }}
                         className="rounded border border-ink/20 px-1.5 py-0.5 text-xs disabled:opacity-40"
                       >
-                      ✅  
+                      ✅
                       </button>
                       <button
                         type="button"
@@ -241,6 +275,30 @@ export function SegmentFeed({
                     </div>
                   )}
                 </div>
+              )}
+
+              {/* 批量 TERM 模式：命中卡附 ±6 段上下文（只读、不可选） */}
+              {inBulkMode && dialogue && (
+                <details className="mt-2 text-xs text-ink/60" data-testid={`bulk-context-${seg.index}`}>
+                  <summary className="cursor-pointer text-ink/50">前后 ±6 段上下文</summary>
+                  {(() => {
+                    const pos = segments.findIndex((s) => s.index === seg.index);
+                    const start = Math.max(0, pos - 6);
+                    const end = Math.min(segments.length - 1, pos + 6);
+                    const ctx = segments.slice(start, end + 1);
+                    return (
+                      <div className="mt-1 space-y-1">
+                        {ctx.map((c) => (
+                          <div key={c.index} className="rounded border border-ink/10 p-1.5">
+                            <span className="font-mono text-ink/40">[{c.index}]</span>{" "}
+                            <div lang="ja">{c.source}</div>
+                            <div lang="zh-tw">{c.target || c.source}</div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </details>
               )}
             </div>
           );

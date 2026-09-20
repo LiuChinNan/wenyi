@@ -1,15 +1,16 @@
 // 说话人审校 Web UI 主入口：左側 toolbar（書名 + 對話/術語兩分支）+ 對話審查面板 + 術語審查面板。
-import { useEffect, useState } from "react";
-import { buildBatchConfirmOps, useSpeechReview } from "./hooks/useSpeechReview";
+import { useEffect, useMemo, useState } from "react";
+import { bulkHits, buildBatchConfirmOps, useSpeechReview } from "./hooks/useSpeechReview";
 import { useGlossaryReview } from "./hooks/useGlossaryReview";
 import type { Character, DirtyOp, Segment } from "./types";
+import { BulkAssignBar } from "./components/BulkAssignBar";
 import { CharacterInspector } from "./components/CharacterInspector";
 import { FilterBar } from "./components/FilterBar";
 import { GlossaryGrid } from "./components/GlossaryGrid";
 import { GrepScroller } from "./components/GrepScroller";
 import { RefineChat } from "./components/RefineChat";
 import { SaveBar } from "./components/SaveBar";
-import { SegmentFeed } from "./components/SegmentFeed";
+import { SegmentFeed, effectiveSpeaker } from "./components/SegmentFeed";
 
 type Route = "dialog" | "glossary";
 
@@ -28,9 +29,87 @@ export function App() {
   const [previewChar, setPreviewChar] = useState<string | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  // 批量 TERM 指派状态（前端易失，不写 state 文件）
+  const [bulkTerm, setBulkTerm] = useState("");
+  const [bulkSelected, setBulkSelected] = useState<Set<number>>(new Set());
+  const [bulkShowFull, setBulkShowFull] = useState(false);
+  const [bulkTargetSpeaker, setBulkTargetSpeaker] = useState<string | null>(null);
+  // R8：跳过已确认（默认不勾；TERM 切换保留偏好，切章清空）
+  const [bulkSkipConfirmed, setBulkSkipConfirmed] = useState(false);
+  // R9：跳过已指派（默认不勾；TERM 切换保留偏好，切章清空）
+  const [bulkSkipAssigned, setBulkSkipAssigned] = useState(false);
 
   const roster: Character[] = r.chapter?.roster ?? [];
   const segments = r.chapter?.chapter.segments ?? [];
+  // R7：TERM 正则命中 + 非法 pattern 行内报错（ECMAScript RegExp，非 POSIX）
+  const { hits: bulkHitIndices, error: bulkRegexError } = useMemo(() => {
+    try {
+      return { hits: bulkHits(segments, bulkTerm), error: null as string | null };
+    } catch (e) {
+      return { hits: [] as number[], error: String(e) };
+    }
+  }, [segments, bulkTerm]);
+  // R8b/R9：勾選跳過時，confirmed/已指派命中段隱藏（N/M/K/J 全按可見集計）
+  const visibleHits = useMemo(() => {
+    let hits = bulkHitIndices;
+    if (bulkSkipConfirmed) {
+      hits = hits.filter((idx) => {
+        const seg = segments.find((s) => s.index === idx);
+        return seg?.meta?.status !== "confirmed";
+      });
+    }
+    if (bulkSkipAssigned) {
+      hits = hits.filter((idx) => {
+        const seg = segments.find((s) => s.index === idx);
+        if (!seg) return false;
+        const eff = effectiveSpeaker(seg, r.dirty);
+        return !(eff && eff.trim() !== "");
+      });
+    }
+    return hits;
+  }, [bulkHitIndices, bulkSkipConfirmed, bulkSkipAssigned, segments, r.dirty]);
+  // K = 隱藏的 confirmed 命中數；J = 隱藏的已指派命中數中非 confirmed 部分（K∩J 不重疊）
+  const bulkConfirmedCount = useMemo(() => {
+    if (bulkSkipConfirmed) {
+      // 显式数 confirmed 命中段（不能用减法，两开关并集时减法会把 assigned 也算进 K）
+      let count = 0;
+      for (const idx of bulkHitIndices) {
+        const seg = segments.find((s) => s.index === idx);
+        if (seg?.meta?.status === "confirmed") count++;
+      }
+      return count;
+    }
+    // 未勾時 K = 選中段的 confirmed 數（R4 語義）
+    let count = 0;
+    for (const idx of bulkSelected) {
+      const seg = segments.find((s) => s.index === idx);
+      if (seg?.meta?.status === "confirmed") count++;
+    }
+    return count;
+  }, [bulkSkipConfirmed, bulkHitIndices, bulkSelected, segments]);
+  // J：勾選跳過已指派時，隱藏的已指派命中中非 confirmed 部分
+  const bulkAssignedCount = useMemo(() => {
+    if (!bulkSkipAssigned) return 0;
+    // 在 skipConfirmed 也勾選時，K 已把 confirmed 藏了，J 只數非 confirmed 的已指派
+    let count = 0;
+    for (const idx of bulkHitIndices) {
+      const seg = segments.find((s) => s.index === idx);
+      if (!seg) continue;
+      const eff = effectiveSpeaker(seg, r.dirty);
+      const isAssigned = eff && eff.trim() !== "";
+      const isConfirmed = seg.meta?.status === "confirmed";
+      if (isAssigned && !isConfirmed) count++;
+    }
+    return count;
+  }, [bulkSkipAssigned, bulkHitIndices, segments, r.dirty]);
+
+
+  // R7：正则非法时清空选集（防残留 index 产非法 dirty）
+  useEffect(() => {
+    if (bulkRegexError) {
+      setBulkSelected(new Set());
+    }
+  }, [bulkRegexError]);
 
   // hash 單向同步：mount 時由 hash 決定初始路由；hashchange（back/forward/共享連結）
   // 走同一守衛（F5）：dirty（對話或術語）非空時先確認，取消 → revert hash 到當前路由，不切換。
@@ -108,11 +187,111 @@ export function App() {
     }
   }
 
+  // 批量 TERM 选集操作
+  function handleBulkToggleSelect(index: number) {
+    setBulkSelected((s) => {
+      const next = new Set(s);
+      if (next.has(index)) {
+        next.delete(index);
+      } else {
+        next.add(index);
+      }
+      return next;
+    });
+  }
+
+  // TERM 变化：命中集合随之改变，残留选集会指向非命中段 → 清空（implement.md 步骤 3）
+  function handleBulkTermChange(v: string) {
+    setBulkTerm(v);
+    setBulkSelected(new Set());
+  }
+
+  function handleBulkSelectAll() {
+    // R8b：全選 = 可見命中集（勾選跳過時不含 confirmed）
+    setBulkSelected(new Set(visibleHits));
+  }
+
+  function handleBulkClear() {
+    setBulkSelected(new Set());
+  }
+
+  // R8b：勾選跳過已確認時，把已選中的 confirmed index 移出選集（同 handler 內完成，無需 effect）
+  function handleSkipConfirmedChange(checked: boolean) {
+    setBulkSkipConfirmed(checked);
+    if (checked) {
+      setBulkSelected((prev) => {
+        const next = new Set(prev);
+        for (const idx of prev) {
+          const seg = segments.find((s) => s.index === idx);
+          if (seg?.meta?.status === "confirmed") {
+            next.delete(idx);
+          }
+        }
+        return next;
+      });
+    }
+  }
+
+  // R9：勾選跳過已指派時，把已選中的已指派 index 移出選集
+  function handleSkipAssignedChange(checked: boolean) {
+    setBulkSkipAssigned(checked);
+    if (checked) {
+      setBulkSelected((prev) => {
+        const next = new Set(prev);
+        for (const idx of prev) {
+          const seg = segments.find((s) => s.index === idx);
+          if (!seg) continue;
+          const eff = effectiveSpeaker(seg, r.dirty);
+          if (eff && eff.trim() !== "") {
+            next.delete(idx);
+          }
+        }
+        return next;
+      });
+    }
+  }
+
+  // 批量应用：对每个选中段调 handleAssign（生成 assign 脏操作），应用后清空选集、保留 TERM
+  // R8/R9：勾选跳过时，有效应用集 = 选中 − confirmed − assigned
+  function handleBulkApply() {
+    if (bulkTargetSpeaker === null || bulkSelected.size === 0) return;
+    const isConfirmed = (idx: number) => {
+      const seg = segments.find((s) => s.index === idx);
+      return seg?.meta?.status === "confirmed";
+    };
+    const isAssigned = (idx: number) => {
+      const seg = segments.find((s) => s.index === idx);
+      if (!seg) return false;
+      const eff = effectiveSpeaker(seg, r.dirty);
+      return !!(eff && eff.trim() !== "");
+    };
+    let effective = [...bulkSelected];
+    if (bulkSkipConfirmed) {
+      effective = effective.filter((idx) => !isConfirmed(idx));
+    }
+    if (bulkSkipAssigned) {
+      effective = effective.filter((idx) => !isAssigned(idx));
+    }
+    if (effective.length === 0) return;
+    for (const idx of effective) {
+      handleAssign(idx, bulkTargetSpeaker);
+    }
+    setBulkSelected(new Set());
+    // 保留 bulkTerm，用户可继续用同一 TERM 操作
+  }
+
   // 切章守卫：dirty 非空时先确认（丢弃草稿才切换），防止旧章脏操作被提交到新章。
   function handleChapterChange(idx: number) {
     if (r.dirty.length > 0 && !window.confirm("有未保存改动，切换章节将丢弃这些改动。确定切换？")) {
       return;
     }
+    // 旧章选集残留到新章会指向错误段 → 切章时清空全部 bulk 状态（spec §11.7）
+    setBulkSelected(new Set());
+    setBulkTerm("");
+    setBulkTargetSpeaker(null);
+    setBulkShowFull(false);
+    setBulkSkipConfirmed(false);
+    setBulkSkipAssigned(false);
     r.selectChapter(idx);
   }
 
@@ -200,6 +379,28 @@ export function App() {
                     setFilters={r.setFilters}
                     roster={roster}
                   />
+                    <BulkAssignBar
+                      bulkTerm={bulkTerm}
+                      setBulkTerm={handleBulkTermChange}
+                      hits={visibleHits}
+                      selected={bulkSelected}
+                      onToggleSelect={handleBulkToggleSelect}
+                      onSelectAll={handleBulkSelectAll}
+                      onClear={handleBulkClear}
+                      targetSpeaker={bulkTargetSpeaker}
+                      setTargetSpeaker={setBulkTargetSpeaker}
+                      onApply={handleBulkApply}
+                      showFull={bulkShowFull}
+                      setShowFull={setBulkShowFull}
+                      roster={roster}
+                      confirmedCount={bulkConfirmedCount}
+                      assignedCount={bulkAssignedCount}
+                      regexError={bulkRegexError}
+                      skipConfirmed={bulkSkipConfirmed}
+                      onSkipConfirmedChange={handleSkipConfirmedChange}
+                      skipAssigned={bulkSkipAssigned}
+                      onSkipAssignedChange={handleSkipAssignedChange}
+                    />
                   <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
                     <div className="max-h-[calc(100vh-12rem)] overflow-y-auto rounded border border-ink/10" data-testid="segment-scroll-panel">
                       <SegmentFeed
@@ -222,6 +423,11 @@ export function App() {
                             }
                           }
                         }}
+                        bulkTerm={bulkTerm}
+                        showFull={bulkShowFull}
+                        visibleHits={visibleHits}
+                        selected={bulkSelected}
+                        onToggleSelect={handleBulkToggleSelect}
                       />
                     </div>
                     <div className="space-y-3">
@@ -241,6 +447,7 @@ export function App() {
                 onUndoOne={r.undoDirty}
                 onSaveAll={r.saveAll}
                 roster={roster}
+                onRefresh={r.refreshChapter}
               />
             )}
           </>

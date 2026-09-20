@@ -10,6 +10,8 @@ interface Props {
   onUndoOne: (index: number) => void;
   onSaveAll: () => void;
   roster: { source: string; target: string }[];
+  // 409 恢复：stale 时显示「刷新章节（保留草稿）」按钮
+  onRefresh?: () => void;
 }
 
 const ACTION_LABEL: Record<string, string> = {
@@ -18,7 +20,7 @@ const ACTION_LABEL: Record<string, string> = {
   narration: "旁白",
 };
 
-export function SaveBar({ dirty, saving, stale, onUndoAll, onUndoOne, onSaveAll, roster }: Props) {
+export function SaveBar({ dirty, saving, stale, onUndoAll, onUndoOne, onSaveAll, roster, onRefresh }: Props) {
   const [showSummary, setShowSummary] = useState(false);
   const nameOf = (source: string | undefined) => {
     if (!source) return "（旁白）";
@@ -36,6 +38,17 @@ export function SaveBar({ dirty, saving, stale, onUndoAll, onUndoOne, onSaveAll,
           <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-700" data-testid="stale-flag">
             章节已变更（stale）：请刷新后重新审阅
           </span>
+        )}
+        {stale && onRefresh && (
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={saving}
+            className="rounded border border-accent px-2 py-1 text-xs text-accent disabled:opacity-50"
+            data-testid="refresh-chapter"
+          >
+            刷新章节（保留草稿）
+          </button>
         )}
         <div className="ml-auto flex items-center gap-2">
           {dirty.length > 0 && (

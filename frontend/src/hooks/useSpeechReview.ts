@@ -105,6 +105,20 @@ export function buildBatchConfirmOps(segments: Segment[]): BatchOperation[] {
     .map((s) => ({ segment_index: s.index, action: "confirm" as const }));
 }
 
+// 批量 TERM 命中：对话段 + 正则匹配（ECMAScript RegExp，非 POSIX；[[:class:]]/BRE 不支持）。
+// 空 term 不构造 RegExp；非法 pattern 由调用方 try/catch 处理。
+export function bulkHits(segments: Segment[], term: string): number[] {
+  if (!term) return [];
+  const re = new RegExp(term, "i");
+  return segments
+    .filter((s) => {
+      if (!isDialogue(s)) return false;
+      const hay = `${s.source}\n${s.target ?? ""}`;
+      return re.test(hay);
+    })
+    .map((s) => s.index);
+}
+
 export function useSpeechReview() {
   const [bookTitle, setBookTitle] = useState("");
   const [chapters, setChapters] = useState<ChapterSummary[]>([]);
@@ -171,6 +185,19 @@ export function useSpeechReview() {
     return () => window.removeEventListener("beforeunload", handler);
   }, [dirty.length]);
 
+  // 409 恢复：重拉当前章节（新 revision），清 stale/error，保留 dirty 与 bulk 选集。
+  const refreshChapter = useCallback(async () => {
+    if (selected == null) return;
+    try {
+      const p = await fetchChapter(selected);
+      setChapter(p);
+      setStale(false);
+      setError(null);
+    } catch (e) {
+      setError(String(e));
+    }
+  }, [selected]);
+
   const saveAll = useCallback(async () => {
     if (selected == null || dirty.length === 0) return;
     setSaving(true);
@@ -227,6 +254,7 @@ export function useSpeechReview() {
     undoDirty,
     undoAll,
     selectChapter,
+    refreshChapter,
     saveAll,
     inspectorChar,
     setInspectorChar,
