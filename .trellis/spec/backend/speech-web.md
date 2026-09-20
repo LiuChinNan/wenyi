@@ -125,6 +125,19 @@ if not any(key in seg.meta for key in ("speaker", "conf", "status")):
     raise ValueError("无 attribution state（只读旁白），不可操作")
 ```
 
+```python
+# Wrong：typer.Option 默认值引用函数内懒 import 的常量（decorator 默认值在 def 时求值，
+# 函数体 import 来不及执行）→ import cli 即 NameError。
+from .speech_web import _candidate_urls, start_speech_web  # 函数内懒 import（CLI 启动提速）
+def web(..., port: int = typer.Option(DEFAULT_WEB_PORT, "--port")): ...
+
+# Correct：decorator 默认值写字面量 + 注释指明同值常量；改值时两处同改。
+def web(..., port: int = typer.Option(
+    # 字面量 4569：与 speech_web.DEFAULT_WEB_PORT 同值；decorator 默认值在 def 时求值，
+    # 无法引用函数内懒 import，故写死（改端口时两处同改）。
+    4569, "--port")): ...
+```
+
 ## 8. 前端审校交互契约（09-18 内滚面板 + 下拉全名）
 
 ### 1. Scope / Trigger
@@ -254,7 +267,7 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 
 ### 6. Tests Required
 - `tests/test_speech_web.py::TestGlossaryEndpoints`（list 形+verdict、GET 零事件、occurrences、unknown 404）、`TestGlossaryWriteEndpoints`（fix 落庫+keep、非法原子拒絕、no_db claim、409、事件欄位）、`TestGlossaryRefineEndpoints`（research 零寫庫斷言、未 confirm 拒絕、confirm 落庫、conflicts 讀形狀；fake LLM）。
-- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗）；`tsc --noEmit` 乾淨。
+- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗，2026-09-20 實證 50 全敗）；`tsc --noEmit` 乾淨；本機無 pnpm 時直調 `./node_modules/.bin/tsc|vitest`（node_modules 隨 frontend 入庫）。
 
 ### 7. Wrong vs Correct
 ```python
