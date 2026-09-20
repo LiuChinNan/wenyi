@@ -13,3 +13,16 @@ export function genderToBackend(g: string | undefined): string {
   if (!g) return "未知";
   return GENDER_TO_BACKEND[g] ?? "未知";
 }
+
+const BACKEND_TO_GENDER: Record<string, string> = {
+  男: "male",
+  女: "female",
+  未知: "unknown",
+};
+
+// 后端值域 → 前端 enum（读入边界用；空串/未知值一律 unknown）。
+// glossary 读链此前缺这层，男/女到前端全掉进 unknown（TermCard fallback）。
+export function genderFromBackend(g: string | undefined): string {
+  if (!g) return "unknown";
+  return BACKEND_TO_GENDER[g] ?? "unknown";
+}

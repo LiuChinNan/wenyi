@@ -22,7 +22,7 @@ vi.mock("./api", () => {
         reading: "ヨノ",
         type: "TERM",
         type_secondary: "",
-        gender: "unknown",
+        gender: "",
         aliases: ["です"],
         first_chapter: 1,
         note: "冷静主角",
@@ -38,7 +38,7 @@ vi.mock("./api", () => {
         reading: "ヤマダ",
         type: "称谓", // legacy 类型（白名单外）
         type_secondary: "",
-        gender: "male",
+        gender: "男",
         aliases: [],
         first_chapter: 2,
         note: "",
@@ -129,6 +129,7 @@ describe("术语审查 grid（定）", () => {
   it("白名单外 type 客户端拦截保存，选有效类型后放行", async () => {
     const user = userEvent.setup();
     await renderGlossary();
+    await user.click(screen.getByTestId("term-focus-next"));
     // 编辑「山田」（type=称谓，白名单外）→ 产生 dirty，保存被拦截
     await user.type(screen.getByTestId("glossary-target-山田"), "山田新译法");
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
@@ -187,11 +188,13 @@ describe("术语审查 grid（定）", () => {
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
   });
 
-  it("F4：提交时 gender 映射为后端值域（male→男）", async () => {
+  it("F4：提交时 gender 映射为后端值域（female→女）", async () => {
     const user = userEvent.setup();
     await renderGlossary();
-    // 「山田」gender 选 male（产生 dirty，gender=male）
-    await user.selectOptions(screen.getByTestId("glossary-gender-山田"), "male");
+    await user.click(screen.getByTestId("term-focus-next"));
+    // 「山田」后端性别男（读入 normalize 为 male），改选 female（产生 dirty，gender=female）
+    expect((screen.getByTestId("glossary-gender-山田") as HTMLSelectElement).value).toBe("male");
+    await user.selectOptions(screen.getByTestId("glossary-gender-山田"), "female");
     // 白名单外 type（称谓）需先选有效类型才能保存
     await user.selectOptions(screen.getByTestId("glossary-type-山田"), "PERSON");
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
@@ -199,8 +202,20 @@ describe("术语审查 grid（定）", () => {
     await waitFor(() => {
       const calls = (api.submitGlossaryFix as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
       const payload = calls[calls.length - 1]?.[0] as Record<string, unknown>;
-      // F4：gender 从前端 enum "male" 映射为后端值域 "男"
-      expect(payload.gender).toBe("男");
+      // F4：gender 从前端 enum "female" 映射为后端值域 "女"
+      expect(payload.gender).toBe("女");
+    });
+  });
+
+  it("读入边界：后端性别值域映射到前端 enum（男→male，空→unknown）", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    // 首词「です」后端性别空 → unknown
+    expect((screen.getByTestId("glossary-gender-です") as HTMLSelectElement).value).toBe("unknown");
+    await user.click(screen.getByTestId("term-focus-next"));
+    // 「山田」后端性别男 → male（此前缺 normalize，全掉进 unknown）
+    await waitFor(() => {
+      expect((screen.getByTestId("glossary-gender-山田") as HTMLSelectElement).value).toBe("male");
     });
   });
 });

@@ -1,7 +1,7 @@
 // 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
 import { useCallback, useEffect, useState } from "react";
 import { ApiError, fetchGlossary, submitGlossaryFix } from "../api";
-import { genderToBackend } from "../gender-map";
+import { genderFromBackend, genderToBackend } from "../gender-map";
 import type {
   GlossaryDirtyOp,
   GlossaryRevision,
@@ -30,10 +30,11 @@ export function useGlossaryReview() {
   const [saving, setSaving] = useState(false);
 
   // 拉取术语列表（status/search 服务端过滤），同步 revision。
+  // 读入边界：后端性别值域（男/女/未知/空）→ 前端 enum，否则有性别也全显示 unknown。
   const loadList = useCallback(async () => {
     try {
       const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
-      setTerms(list.terms);
+      setTerms(list.terms.map((t) => ({ ...t, gender: genderFromBackend(t.gender) })));
       setGlossaryRevision(list.glossary_revision);
       setError(null);
     } catch (e) {
@@ -95,10 +96,10 @@ export function useGlossaryReview() {
           alias_to: op.alias_to,
           revision,
         });
-        // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用
+        // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用（同上做读入 normalize）
         const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
         revision = list.glossary_revision;
-        setTerms(list.terms);
+        setTerms(list.terms.map((t) => ({ ...t, gender: genderFromBackend(t.gender) })));
         setGlossaryRevision(list.glossary_revision);
       }
       setDirty([]);

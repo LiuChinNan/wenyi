@@ -6,11 +6,11 @@ import type { Character, DirtyOp, Segment } from "./types";
 import { BulkAssignBar } from "./components/BulkAssignBar";
 import { CharacterInspector } from "./components/CharacterInspector";
 import { FilterBar } from "./components/FilterBar";
-import { GlossaryGrid } from "./components/GlossaryGrid";
-import { GrepScroller } from "./components/GrepScroller";
-import { RefineChat } from "./components/RefineChat";
 import { SaveBar } from "./components/SaveBar";
 import { SegmentFeed, effectiveSpeaker } from "./components/SegmentFeed";
+import { TermActionPanel } from "./components/TermActionPanel";
+import { TermFocus } from "./components/TermFocus";
+import { TermToolbar } from "./components/TermToolbar";
 
 type Route = "dialog" | "glossary";
 
@@ -42,7 +42,7 @@ export function App() {
   const r = useSpeechReview();
   const g = useGlossaryReview();
   const [route, setRoute] = useState<Route>("dialog");
-  // 術語面板本地狀態：grid 選中術語（驅動 grep scroller）
+  // 术语面板本地状态：聚焦词驱动主卡、选集与研议。
   const [selectedTerm, setSelectedTerm] = useState<string | null>(null);
   const [previewChar, setPreviewChar] = useState<string | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
@@ -61,6 +61,44 @@ export function App() {
 
   const roster: Character[] = r.chapter?.roster ?? [];
   const segments = r.chapter?.chapter.segments ?? [];
+  // status/search 已由 hook 请求后过滤；verdict 仍是本地过滤。
+  const visibleGlossaryTerms = useMemo(
+    () => g.terms.filter((term) => !g.filters.verdict || term.verdict === g.filters.verdict),
+    [g.filters.verdict, g.terms],
+  );
+  const selectedGlossaryIndex = Math.max(
+    0,
+    visibleGlossaryTerms.findIndex((term) => term.source === selectedTerm),
+  );
+  const selectedGlossaryRow = selectedTerm
+    ? g.terms.find((term) => term.source === selectedTerm)
+    : undefined;
+  const selectedGlossaryDirty = selectedTerm
+    ? g.dirty.find((operation) => operation.term === selectedTerm)
+    : undefined;
+  const selectedGlossaryFields = {
+    target: selectedGlossaryDirty?.target ?? selectedGlossaryRow?.target,
+    type: selectedGlossaryDirty?.type ?? selectedGlossaryRow?.type,
+    subtype: selectedGlossaryDirty?.subtype ?? selectedGlossaryRow?.type_secondary,
+    gender: selectedGlossaryDirty?.gender ?? selectedGlossaryRow?.gender,
+    extra: selectedGlossaryDirty?.extra ?? "",
+    alias_to: selectedGlossaryDirty?.alias_to,
+    // 当前术语 keep 标记不能被 nlp-fix-apply 重置。
+    keep: selectedGlossaryRow?.keep,
+  };
+  const selectGlossaryAt = (index: number) => {
+    const term = visibleGlossaryTerms[index];
+    if (term) setSelectedTerm(term.source);
+  };
+  const jumpToDirtyGlossaryTerm = () => {
+    for (let offset = 1; offset <= visibleGlossaryTerms.length; offset += 1) {
+      const term = visibleGlossaryTerms[(selectedGlossaryIndex + offset) % visibleGlossaryTerms.length];
+      if (g.dirty.some((operation) => operation.term === term.source)) {
+        setSelectedTerm(term.source);
+        return;
+      }
+    }
+  };
   // R7：TERM 正则命中 + 非法 pattern 行内报错（ECMAScript RegExp，非 POSIX）
   const { hits: bulkHitIndices, error: bulkRegexError } = useMemo(() => {
     try {
@@ -499,56 +537,44 @@ export function App() {
             )}
           </>
         ) : (
-          <div className="space-y-3 p-4" data-testid="glossary-panel">
-            {/* 術語列表（grid，刀6）：book-scoped 可編輯 grid + 保存欄 */}
-            <GlossaryGrid
-              terms={g.terms}
+          <div className="min-h-0 p-4" data-testid="glossary-panel">
+            <TermToolbar
               filters={g.filters}
               setFilter={g.setFilter}
-              dirty={g.dirty}
-              addDirty={g.addDirty}
-              undoDirty={g.undoDirty}
-              undoAll={g.undoAll}
-              saveAll={g.saveAll}
-              saving={g.saving}
-              stale={g.stale}
-              onSelectTerm={setSelectedTerm}
+              index={selectedGlossaryIndex}
+              total={visibleGlossaryTerms.length}
+              onFirst={() => selectGlossaryAt(0)}
+              onLast={() => selectGlossaryAt(visibleGlossaryTerms.length - 1)}
+              onPrev={() => selectGlossaryAt(selectedGlossaryIndex - 1)}
+              onNext={() => selectGlossaryAt(selectedGlossaryIndex + 1)}
+              onJumpDirty={jumpToDirtyGlossaryTerm}
+              hasDirty={g.dirty.length > 0}
             />
-            {/* 選集鋪設（scroller，刀7）：按選中術語拉取 grep 命中位點，多選經 nlp-fix-apply 回放 */}
-            {(() => {
-              const d = selectedTerm ? g.dirty.find((x) => x.term === selectedTerm) : undefined;
-              const row = selectedTerm ? g.terms.find((t) => t.source === selectedTerm) : undefined;
-              const editedFields = {
-                target: d?.target ?? row?.target,
-                type: d?.type ?? row?.type,
-                subtype: d?.subtype ?? row?.type_secondary,
-                gender: d?.gender ?? row?.gender,
-                extra: d?.extra ?? "",
-                alias_to: d?.alias_to,
-                // F1：当前术语的 keep 标记（列表数据），避免 nlp-fix-apply 重置 keep
-                keep: row?.keep,
-              };
-              return (
-                <GrepScroller
-                  term={selectedTerm}
-                  revision={g.glossaryRevision}
-                  editedFields={editedFields}
-                  onApplied={() => {
-                    // nlp-fix-apply 应用后重拉术语列表，同步新 revision
-                    g.refresh();
-                  }}
-                />
-              );
-            })()}
-            {/* 術語研議（chat，刀8）：LLM 深度研究 + 人工確認落庫 + 衝突只讀列表 */}
-            <RefineChat
-              term={selectedTerm}
-              revision={g.glossaryRevision}
-              onApplied={() => {
-                // refine/apply 应用后重拉术语列表，同步新 revision
-                g.refresh();
-              }}
-            />
+            <div className="mt-3 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
+              <TermFocus
+                terms={visibleGlossaryTerms}
+                selectedTerm={selectedTerm}
+                setSelectedTerm={setSelectedTerm}
+                dirty={g.dirty}
+                addDirty={g.addDirty}
+                undoDirty={g.undoDirty}
+              />
+              <TermActionPanel
+                term={selectedTerm}
+                revision={g.glossaryRevision}
+                editedFields={selectedGlossaryFields}
+                onApplied={() => {
+                  // 应用后重拉术语列表，同步 revision。
+                  g.refresh();
+                }}
+                terms={g.terms}
+                dirty={g.dirty}
+                undoAll={g.undoAll}
+                saveAll={g.saveAll}
+                saving={g.saving}
+                stale={g.stale}
+              />
+            </div>
           </div>
         )}
       </main>
