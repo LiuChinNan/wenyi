@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "核對 upsert_term / 欄位擴充不破壞 glossary SSOT 與單 target 契約"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "核對 resolver 消歧與既有 alias 匹配不雙重匹配、alias_targets 優先語意正確"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對 alias_targets 不丟棄、解析容錯"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "核對 LLM JSON 輸出 schema 與解析容錯（alias_targets 型別）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對新 placeholder 顯式傳值、safe_substitute 慣例、模板可讀性"}
+{"file": ".trellis/tasks/09-20-glossary-refine-enhance/research/refine-enhancement-context.md", "reason": "對照現有實作行號驗證設計落地點準確"}

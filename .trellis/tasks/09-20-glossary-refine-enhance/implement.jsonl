@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary.db 模型、aliases、upsert_term 契約；per-alias alias_targets 欄位設計依此"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "alias 解析與消歧語意；R2 resolver 優先 alias_targets 須對齊既有 dealias 邏輯，避免雙重匹配"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "alias_targets 為 LLM 回傳結構化欄位，不得因長度/型別丟棄"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "GLOSSARY_REFINE_USER/SYSTEM 模板與 safe_substitute placeholder 慣例（新 placeholder 顯式傳空串）"}
+{"file": ".trellis/tasks/09-20-glossary-refine-enhance/research/refine-enhancement-context.md", "reason": "本任務程式碼還原證據（refiner/store/grep/prompts 行號）"}

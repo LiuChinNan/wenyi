@@ -516,6 +516,9 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/glossary/fix":
             self._handle_glossary_fix()
             return
+        if path == "/api/v1/glossary/resolve":
+            self._handle_glossary_resolve()
+            return
         if path == "/api/v1/glossary/nlp-fix-apply":
             self._handle_glossary_nlp_fix_apply()
             return
@@ -635,6 +638,59 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             "occurrences_written": result.occurrences_written,
             "revision": _glossary_revision(gstore),
         })
+
+    def _handle_glossary_resolve(self) -> None:
+        """POST /api/v1/glossary/resolve：人工采纳最终译法并清除未决冲突。"""
+        from .glossary import resolver
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        target = payload.get("target")
+        if not isinstance(target, str) or not target.strip():
+            self._json(400, {"error": "target 必填且非空"})
+            return
+
+        term = term.strip()
+        gstore = GlossaryStore(self.store.glossary_path)
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+        try:
+            resolved = resolver.resolve(gstore, term, target)
+        except ValueError as exc:
+            self._json(400, {"error": str(exc)})
+            return
+        if not resolved:
+            self._json(404, {"error": "术语不存在"})
+            return
+        gstore.set_keep(term, True)
+
+        self.store.log_event(
+            "glossary_resolve",
+            term=term,
+            channel="web",
+            provenance="human",
+        )
+        self._json(
+            200,
+            {"status": "applied", "term": term, "revision": _glossary_revision(gstore)},
+        )
 
     def _handle_glossary_nlp_fix_apply(self) -> None:
         """POST /api/v1/glossary/nlp-fix-apply：web 选集回放，回 5 计数。
@@ -811,7 +867,7 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         existing = gstore.get_term(term)
         existing_text = _build_existing_term_context(existing)
         # run_dir 已在 start_speech_web 啟動時一次性注入（refiner.run_dir）
-        suggestion = self.refiner.research(term, existing_text)
+        suggestion = self.refiner.research(term, existing_text, store=gstore)
         if suggestion is None:
             self._json(200, {"status": "no_suggestion", "term": term})
             return

@@ -179,6 +179,55 @@ def build_occurrence_context(
     return "【出現文脈（命中位點前文）\n" + "\n".join(lines)
 
 
+def build_ruby_context(
+    run_dir: str,
+    term: str,
+    *,
+    max_hits: int = 1,
+) -> str:
+    """構造術語的 ruby 讀音文脈塊：掃全書章節，找首個含 ``term`` 且帶 ruby 標記
+
+    ``〘kana〙`` 的段（作者讀音形式），回傳該段原文（含 ruby）。
+
+    純函數（``run_dir``, ``term``）；零 hit 或無 ruby 段 → 回傳 ""。
+    與 ``build_occurrence_context`` 同源但目的不同：此處要的是「帶作者讀音標記」
+    的段落，供 refine 取得術語在原文中的振假名標注形式（glossary.reading 欄不準，
+    故直接取自章節 source）。
+    """
+    from ..ingest.models import Chapter
+    from ..pipeline.runstore import RunStore
+
+    occurrences = grep_term(term, run_dir, skip_reviewed=False)
+    if not occurrences:
+        return ""
+    candidate_chapters = sorted({occ.chapter for occ in occurrences})
+    store = RunStore(run_dir, create=False)
+    chapter_cache: dict[int, Chapter | None] = {}
+    hits: list[str] = []
+    for ch in candidate_chapters:
+        if ch not in chapter_cache:
+            try:
+                chapter_cache[ch] = store.load_chapter(ch)
+            except (OSError, KeyError, TypeError, ValueError):
+                chapter_cache[ch] = None
+        chapter = chapter_cache[ch]
+        if chapter is None:
+            continue
+        for seg in chapter.segments:
+            src = seg.source or ""
+            if not src.strip():
+                continue
+            if term in strip_ruby_markers(src) and "〘" in src:
+                hits.append(f"{ch}:{seg.index}: {src}")
+                if len(hits) >= max_hits:
+                    break
+        if len(hits) >= max_hits:
+            break
+    if not hits:
+        return ""
+    return "【ruby 讀音文脈（含作者振假名標注的段）\n" + "\n".join(hits)
+
+
 def parse_selection(raw: str) -> tuple[set[int], bool, bool]:
     """解析 stdin 選號字串（svn resolve 式）。
 

@@ -1065,6 +1065,8 @@ $pragmatic
 $ja_pragmatic
 $glossary_target_boundary_policy
 $honorific_prosody_policy
+$book_scope
+【輸出語體】本專案目標語為台灣繁體中文：譯法僅可用繁體字與台灣用語，嚴禁簡體中文、中國大陸用語、簡繁混用；即使 source 含日文漢字，target 也須為繁體中文。
    僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$tgt_label譯法","reading":"讀音(可空)",
  "aliases":["原文變體/簡稱"],"note":"用途、場景與統一理由","rationale":"推薦譯法的總體理由"}\
@@ -1078,7 +1080,10 @@ $source
 $existing
 
 $occurrences
-請深度研究該術語並輸出上述 JSON。\
+$reading_occurrences
+$alias_group
+請深度研究該術語並輸出上述 JSON。
+【alias group 區分翻譯】若上方有 alias group 區塊，請在 $book_scope 語境下，為【本術語】產出 high-entropy 的專屬 $tgt_label 譯名，且必須能與組內其他成員的譯名清楚區分（不要與其他成員譯名相撞）；僅輸出本術語的 target（及必要 note 說明區分依據）。\
 """)
 
 # NER dict_tags 修正指令（REDESIGN，契約 3）——僅在 kinds 含 "ner" 時附加於
@@ -1364,6 +1369,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 術語出現文脈注入位（09-19-refine-occurrence-context）：build_occurrence_context
     # 產出的【出現文脈】塊；空串時整段省略（無懸空標題）。
     kwargs.setdefault("occurrences", "")
+    kwargs.setdefault("book_scope", "")
     # 對話歸屬 voiceprint 注入位（09-16-speaker-voiceprint）：roster/digest/synopsis
     # （2026-09-17：xner_block 佔位移除——X-NER 標註已隨 batch_text 的 eff 行內注入，
     # 獨立屬性塊為純重複且撐爆字元預算，見 09-17-speaker-null-bug）

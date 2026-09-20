@@ -7,6 +7,8 @@ conflict 機制——target 與現有不同時保留現有譯法並記入未決�
 
 from __future__ import annotations
 
+import json
+import os
 from dataclasses import dataclass, field
 
 from ..agents import prompts
@@ -37,6 +39,46 @@ def _text(value: object, default: str = "") -> str:
     return default
 
 
+def _load_analysis(run_dir: str | None) -> dict:
+    """載 run_dir 內 analysis.json；失敗回空 dict（prompt 退單條/空 scope）。"""
+    if not run_dir:
+        return {}
+    path = os.path.join(run_dir, "analysis.json")
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def _character_group(analysis: dict, term: str) -> list[str] | None:
+    """從 analysis.json 的 characters 取 term 所屬 alias group。
+
+    ``term`` 命中某 character 的 ``source`` 或 ``aliases`` → 回 ``[source] + aliases``；
+    否則 None（單條 refine）。group 權威來源是 analysis.json，不掃 glossary.db。
+    """
+    for c in analysis.get("characters", []) or []:
+        src = c.get("source")
+        aliases = c.get("aliases") or []
+        if term == src or term in aliases:
+            return [src] + [a for a in aliases if a != src]
+    return None
+
+
+def _book_scope_text(analysis: dict) -> str:
+    """從 analysis.json 頂層取 content_rating/genre/tone 組書級 scope 塊（含標頭）。"""
+    parts: list[str] = []
+    if analysis.get("content_rating"):
+        parts.append(f"內容分級：{analysis['content_rating']}")
+    if analysis.get("genre"):
+        parts.append(f"類型：{analysis['genre']}")
+    if analysis.get("tone"):
+        parts.append(f"語調：{analysis['tone']}")
+    if not parts:
+        return ""
+    return "【書級設定】\n" + "\n".join(parts)
+
+
 class Refiner(Agent):
     """對單一術語做單次結構化研究並回寫術語庫。"""
 
@@ -46,18 +88,47 @@ class Refiner(Agent):
         # None 時跳過出現文脈（零 hit 語義不變）。
         self.run_dir: str | None = run_dir
 
-    def research(self, source: str, existing_entry_context: str = "") -> RefineSuggestion | None:
+    def research(
+        self,
+        source: str,
+        existing_entry_context: str = "",
+        store: GlossaryStore | None = None,
+    ) -> RefineSuggestion | None:
         """研究指定術語，回傳建議；服務異常或輸出不可用時回 None。
 
         ``source`` 是 glossary 的 PK（原文术语）；``existing_entry_context`` 為既有條目的
         可讀文本摘要（供模型參考），空串表示無既有條目。
+        ``store`` 提供時，從 ``analysis.json`` 取 alias group 與書級 scope 充實 prompt
+        （refine 為單 leaf 定向：組僅作上下文，確保本 leaf 譯名與組內其他成員可區分）。
         """
-        from ..nlp.grep import build_occurrence_context
+        from ..nlp.grep import build_occurrence_context, build_ruby_context
 
         # 出現文脈塊（SSOT 構造器）：run_dir 未注入時回 ""（零 hit 語義不變）。
         occurrences = (
             build_occurrence_context(self.run_dir, source) if self.run_dir else ""
         )
+        # ruby 讀音文脈：章節中帶作者振假名標注的段（glossary.reading 欄不準，故取自 source）。
+        ruby_block = (
+            build_ruby_context(self.run_dir, source) if self.run_dir else ""
+        )
+        analysis = _load_analysis(self.run_dir)
+        group = _character_group(analysis, source) or [source]
+        group_lines: list[str] = []
+        for surface in group:
+            row = store.get_term(surface) if store is not None else None
+            if row is not None:
+                line = f"- {surface} → {row.target}"
+                if row.reading:
+                    line += f"（讀音：{row.reading}）"
+            else:
+                line = f"- {surface}（尚無譯名）"
+            group_lines.append(line)
+        alias_group = (
+            "【alias group（本術語所屬，供區分翻譯）\n" + "\n".join(group_lines)
+            if len(group) > 1
+            else ""
+        )
+        book_scope = _book_scope_text(analysis)
         system = prompts.render("glossary_refine_system", src=self.src, tgt=self.tgt)
         user = prompts.render(
             "glossary_refine_user",
@@ -66,6 +137,9 @@ class Refiner(Agent):
             source=source,
             existing=existing_entry_context or "（無）",
             occurrences=occurrences,
+            reading_occurrences=ruby_block,
+            alias_group=alias_group,
+            book_scope=book_scope,
         )
         data = self._ask_json(system, user, tier="strong", default=None)
         if not isinstance(data, dict):

@@ -2130,7 +2130,7 @@ def glossary_refine(
         if config.llm.log_llm_io:
             client.set_io_sink(store.log_llm_io)
         refiner = Refiner(client, config, run_dir=store.run_dir)
-        suggestion = refiner.research(source, existing_text)
+        suggestion = refiner.research(source, existing_text, store=glossary)
         if suggestion is None:
             console.print("[red]模型未能产出可用建议，请检查 LLM 配置后重试。[/]")
             raise typer.Exit(1)
