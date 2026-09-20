@@ -1405,3 +1405,30 @@ BulkAssignBar TERM regex filter with select-all/character-dropdown/apply; fixed 
 ### Status
 
 [OK] **Completed**
+
+
+## Session 64: frontend 0.0.0.0绑定与iPad RWD重构
+
+**Date**: 2026-09-20
+**Task**: frontend 0.0.0.0绑定与iPad RWD重构
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+web --host/--port(4569 fixed) + Tailscale URLs; iPad/iPhone RWD shell (lg+drawer, dvh, 44px); oracle review 1 accept 1 reject; 44 pytest + 51 vitest green
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `79ea15a` | (see git log) |
+| `2e02cf5` | (see git log) |
+| `ebe5637` | (see git log) |
+| `6b45068` | (see git log) |
+| `ea71d8a` | (see git log) |
+| `fbc22ea` | (see git log) |
+| `0e143fb` | (see git log) |
+
+### Status
+
+[OK] **Completed**
