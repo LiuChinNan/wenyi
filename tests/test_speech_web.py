@@ -109,6 +109,8 @@ def _cfg() -> Config:
 class _StubServer:
     """供 CLI 测试用的最小 server 桩：serve_forever 立即返回，不阻塞。"""
 
+    server_address = ("127.0.0.1", 0)
+
     def serve_forever(self) -> None:
         return None
 
@@ -1227,6 +1229,84 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
         data = json.loads(resp.read().decode("utf-8"))
         conn.close()
         return data["glossary_revision"]
+
+
+class TestHostBinding(unittest.TestCase):
+    """--host 参数回归：默认 127.0.0.1，--host 0.0.0.0 对外。"""
+
+    def test_default_binds_loopback(self):
+        """默认 host 为 127.0.0.1：server.server_address[0] == '127.0.0.1'。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d)
+            static_dir = os.path.join(d, "web_static")
+            os.makedirs(static_dir, exist_ok=True)
+            with open(os.path.join(static_dir, "index.html"), "w", encoding="utf-8") as f:
+                f.write("<html><body>ok</body></html>")
+            server, url = start_speech_web(store, static_dir, port=0, open_browser=False)
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                self.assertEqual(server.server_address[0], "127.0.0.1")
+                self.assertTrue(url.startswith("http://127.0.0.1:"))
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_host_0_0_0_0(self):
+        """host='0.0.0.0'：server.server_address[0] == '0.0.0.0'。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d)
+            static_dir = os.path.join(d, "web_static")
+            os.makedirs(static_dir, exist_ok=True)
+            with open(os.path.join(static_dir, "index.html"), "w", encoding="utf-8") as f:
+                f.write("<html><body>ok</body></html>")
+            server, url = start_speech_web(
+                store, static_dir, port=0, open_browser=False, host="0.0.0.0"
+            )
+            t = threading.Thread(target=server.serve_forever, daemon=True)
+            t.start()
+            try:
+                self.assertEqual(server.server_address[0], "0.0.0.0")
+                self.assertIn("<host>", url)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_cli_host_passthrough(self):
+        """CLI --host 0.0.0.0 透传到 start_speech_web。"""
+        with _with_static_asset():
+            with tempfile.TemporaryDirectory() as d:
+                src = _write_txt(d)
+                store = _make_speech_store(d)
+                with (
+                    patch("trans_novel.cli._load_config", return_value=_cfg()),
+                    patch("trans_novel.cli._runstore_for", return_value=store),
+                    patch("trans_novel.speech_web.start_speech_web") as mock_start,
+                ):
+                    mock_start.return_value = (_StubServer(), "http://<host>:0")
+                    result = CliRunner().invoke(app, ["web", src, "--host", "0.0.0.0"])
+                self.assertEqual(result.exit_code, 0, result.output)
+                kwargs = mock_start.call_args.kwargs
+                self.assertEqual(kwargs.get("host"), "0.0.0.0")
+                self.assertEqual(kwargs.get("open_browser"), False)
+
+    def test_cli_default_host(self):
+        """CLI 无 --host 时默认 127.0.0.1。"""
+        with _with_static_asset():
+            with tempfile.TemporaryDirectory() as d:
+                src = _write_txt(d)
+                store = _make_speech_store(d)
+                with (
+                    patch("trans_novel.cli._load_config", return_value=_cfg()),
+                    patch("trans_novel.cli._runstore_for", return_value=store),
+                    patch("trans_novel.speech_web.start_speech_web") as mock_start,
+                ):
+                    mock_start.return_value = (_StubServer(), "http://127.0.0.1:0")
+                    result = CliRunner().invoke(app, ["web", src])
+                self.assertEqual(result.exit_code, 0, result.output)
+                kwargs = mock_start.call_args.kwargs
+                self.assertEqual(kwargs.get("host"), "127.0.0.1")
+                self.assertEqual(kwargs.get("open_browser"), True)
 
 
 if __name__ == "__main__":

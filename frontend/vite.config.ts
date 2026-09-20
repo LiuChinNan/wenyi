@@ -10,11 +10,13 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    host: "0.0.0.0",
     port: 4567,
     proxy: {
       // 开发模式下 /api 代理到本地 Python 服务（需先 `web --no-browser` 起服务）
+      // target 可经 VITE_API_PROXY 环境变量覆盖（默认 127.0.0.1:4569）
       "/api": {
-        target: "http://127.0.0.1:4569",
+        target: process.env.VITE_API_PROXY ?? "http://127.0.0.1:4569",
         changeOrigin: true,
       },
     },

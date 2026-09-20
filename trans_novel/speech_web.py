@@ -1,6 +1,7 @@
-"""本地说话人审校 Web 服务（单书、localhost-only）。
+"""本地说话人审校 Web 服务（单书、默认 loopback）。
 
-包装现有 `speech fix` 工作流：仅绑定 ``127.0.0.1`` 的标准库 HTTP 服务，
+包装现有 `speech fix` 工作流：标准库 HTTP 服务，默认绑定 ``127.0.0.1``；
+传 ``host="0.0.0.0"`` 可对外监听（LAN / Tailscale 可达）。
 同源提供已构建的前端静态资产与 JSON API。不引入框架、认证、CORS 或服务端草稿。
 
 API 边界（见 design.md）：
@@ -904,16 +905,49 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         return None
 
 
+def _candidate_urls(port: int) -> list[tuple[str, str]]:
+    """枚举本机 IPv4 地址（含 100.* Tailscale），返回 (ip, label) 列表。
+
+    100.* 优先标注为 "tailscale"，其余为 "lan"。
+    """
+    import socket
+
+    candidates: list[tuple[str, str]] = []
+    try:
+        for info in socket.getaddrinfo(None, None, socket.AF_INET, socket.SOCK_STREAM):
+            addr = str(info[4][0])
+            if not addr:
+                continue
+            if addr.startswith("100."):
+                candidates.append((addr, "tailscale"))
+            elif not addr.startswith("127."):
+                candidates.append((addr, "lan"))
+    except OSError:
+        pass
+    # 去重保序
+    seen: set[str] = set()
+    deduped: list[tuple[str, str]] = []
+    for ip, label in candidates:
+        if ip not in seen:
+            seen.add(ip)
+            deduped.append((ip, label))
+    # tailscale 优先
+    deduped.sort(key=lambda x: 0 if x[1] == "tailscale" else 1)
+    return deduped
+
+
 def start_speech_web(
     store: RunStore,
     static_dir: str,
     port: int = 0,
     open_browser: bool = True,
     refiner: Any = None,
+    host: str = "127.0.0.1",
 ) -> tuple[ThreadingHTTPServer, str]:
-    """启动仅绑定 127.0.0.1 的本地服务；成功监听后按开关打开浏览器。
+    """启动本地审校 Web 服务；成功监听后按开关打开浏览器。
 
-    返回 ``(server, url)``；``url`` 为实际监听地址（端口 0 时取实际端口）。
+    默认绑定 ``127.0.0.1``（loopback）；传 ``host="0.0.0.0"`` 可对外监听
+    （LAN / Tailscale 可达）。返回 ``(server, url)``；``url`` 为实际监听地址。
     ``refiner`` 可选：注入的 ``Refiner``（LLM 深度研究）；不传时 refine 端点回 503。
     """
     if refiner is not None:
@@ -924,8 +958,13 @@ def start_speech_web(
         (SpeechWebHandler,),
         {"store": store, "static_dir": static_dir, "refiner": refiner},
     )
-    server = ThreadingHTTPServer(("127.0.0.1", port), handler)
-    url = f"http://127.0.0.1:{server.server_address[1]}"
+    server = ThreadingHTTPServer((host, port), handler)
+    actual_port = server.server_address[1]
+    if host == "0.0.0.0":
+        # 对外监听：URL 用实际端口，候选 IP 由 CLI 层打印
+        url = f"http://<host>:{actual_port}"
+    else:
+        url = f"http://{host}:{actual_port}"
     if open_browser:
         webbrowser.open_new_tab(url)
     return server, url

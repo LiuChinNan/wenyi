@@ -1392,15 +1392,21 @@ def web(
         help="已建立翻译状态的源文件（EPUB / FB2 / TXT / Markdown / HTML / PDF）",
     ),
     no_browser: bool = typer.Option(False, "--no-browser", help="不自动打开浏览器"),
+    host: str = typer.Option(
+        "127.0.0.1",
+        "--host",
+        help="监听地址（默认 127.0.0.1 loopback；传 0.0.0.0 对外，LAN/Tailscale 可达）",
+    ),
 ) -> None:
-    """启动仅绑定 127.0.0.1 的本地审校 Web UI（Workbench：dialog + glossary 双面板）。
+    """启动本地审校 Web UI（Workbench：dialog + glossary 双面板）。
 
-    复用 `_runstore_for()` 推导唯一书籍；缺 `web_static/index.html` 时给出
-    `pnpm install && pnpm build` 指引且不监听；成功监听后按开关打开浏览器。
+    默认绑定 127.0.0.1（loopback）；`--host 0.0.0.0` 对外监听，
+    控制台打印 LAN + Tailscale 候选 URL。复用 `_runstore_for()` 推导唯一书籍；
+    缺 `web_static/index.html` 时给出 `pnpm install && pnpm build` 指引且不监听。
     """
     from .glossary.refiner import Refiner
     from .llm.factory import build_client
-    from .speech_web import start_speech_web
+    from .speech_web import _candidate_urls, start_speech_web
 
     config = _load_config()
     store = _runstore_for(config, input)
@@ -1424,10 +1430,29 @@ def web(
     # R5：refine I/O 審計——flag 開時啟動時一次性把全量 LLM I/O 審計接進既有鏈
     if config.llm.log_llm_io:
         client.set_io_sink(store.log_llm_io)
+
+    # 非 loopback 时默认不开浏览器
+    is_loopback = host in ("127.0.0.1", "localhost")
+    should_open = not no_browser and is_loopback
+
     server, url = start_speech_web(
-        store, static_dir, port=0, open_browser=not no_browser, refiner=refiner
+        store,
+        static_dir,
+        port=0,
+        open_browser=should_open,
+        refiner=refiner,
+        host=host,
     )
+    actual_port = server.server_address[1]
     console.print(f"[green]本地审校服务已启动[/]：{url}")
+
+    # 对外监听时打印候选 URL
+    if host == "0.0.0.0":
+        for ip, label in _candidate_urls(actual_port):
+            tag = "Tailscale" if label == "tailscale" else "LAN"
+            console.print(f"  [{tag}] http://{ip}:{actual_port}")
+        console.print("[dim]安全提示：API 无鉴权，仅对受信网络/Tailnet 开放。[/]")
+
     console.print("[dim]按 Ctrl+C 停止服务。[/]")
     try:
         server.serve_forever()
