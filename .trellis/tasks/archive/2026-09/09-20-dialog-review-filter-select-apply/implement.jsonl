@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "dialog/glossary 双面板契约、attribution state、批量写入原子语义，bulk assign 必须沿用"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/test 规范，implement 阶段守卫"}
