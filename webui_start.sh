@@ -8,4 +8,4 @@
 #
 # 安全提示：API 无鉴权，仅对受信网络/Tailnet 开放；默认（无 --host）仍仅 loopback。
 corepack pnpm@9.15.4 --dir frontend build
-uv run trans-novel web All.epub
+uv run trans-novel web --host 0.0.0.0 All.epub

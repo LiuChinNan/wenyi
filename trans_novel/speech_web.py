@@ -905,6 +905,11 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         return None
 
 
+#: `web` 服务默认端口（硬编码复用：iPad 书签/Tailscale URL 重启不变；
+#: 与 `frontend/vite.config.ts` proxy target 对齐）。
+DEFAULT_WEB_PORT = 4569
+
+
 def _candidate_urls(port: int) -> list[tuple[str, str]]:
     """枚举本机 IPv4 地址（含 100.* Tailscale），返回 (ip, label) 列表。
 

@@ -1397,11 +1397,19 @@ def web(
         "--host",
         help="监听地址（默认 127.0.0.1 loopback；传 0.0.0.0 对外，LAN/Tailscale 可达）",
     ),
+    port: int = typer.Option(
+        # 字面量 4569：与 speech_web.DEFAULT_WEB_PORT 同值；decorator 默认值在 def 时求值，
+        # 无法引用函数内懒 import，故写死（改端口时两处同改）。
+        4569,
+        "--port",
+        help="监听端口（默认 4569，硬编码复用；被占用时直接报错，不另找端口）",
+    ),
 ) -> None:
     """启动本地审校 Web UI（Workbench：dialog + glossary 双面板）。
 
     默认绑定 127.0.0.1（loopback）；`--host 0.0.0.0` 对外监听，
-    控制台打印 LAN + Tailscale 候选 URL。复用 `_runstore_for()` 推导唯一书籍；
+    控制台打印 LAN + Tailscale 候选 URL。端口默认 4569 固定复用。
+    复用 `_runstore_for()` 推导唯一书籍；
     缺 `web_static/index.html` 时给出 `pnpm install && pnpm build` 指引且不监听。
     """
     from .glossary.refiner import Refiner
@@ -1435,14 +1443,22 @@ def web(
     is_loopback = host in ("127.0.0.1", "localhost")
     should_open = not no_browser and is_loopback
 
-    server, url = start_speech_web(
-        store,
-        static_dir,
-        port=0,
-        open_browser=should_open,
-        refiner=refiner,
-        host=host,
-    )
+    server, url = None, ""
+    try:
+        server, url = start_speech_web(
+            store,
+            static_dir,
+            port=port,
+            open_browser=should_open,
+            refiner=refiner,
+            host=host,
+        )
+    except OSError:
+        console.print(
+            f"[red]端口 {port} 被占用。[/]换端口重试：`--port <空闲端口>` "
+            f"（默认 {port}，硬编码复用，不自动另找）。"
+        )
+        raise typer.Exit(1)
     actual_port = server.server_address[1]
     console.print(f"[green]本地审校服务已启动[/]：{url}")
 

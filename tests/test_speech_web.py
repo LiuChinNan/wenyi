@@ -213,7 +213,7 @@ class TestSpeechWebCli(unittest.TestCase):
                 # 第一参数是 store，第二是 static_dir
                 self.assertIs(args[0], store)
                 self.assertTrue(args[1].endswith("web_static"))
-                self.assertEqual(kwargs.get("port"), 0)
+                self.assertEqual(kwargs.get("port"), 4569)
                 self.assertEqual(kwargs.get("open_browser"), True)
 
     def test_no_browser_flag(self):
@@ -1307,6 +1307,58 @@ class TestHostBinding(unittest.TestCase):
                 kwargs = mock_start.call_args.kwargs
                 self.assertEqual(kwargs.get("host"), "127.0.0.1")
                 self.assertEqual(kwargs.get("open_browser"), True)
+
+    def test_cli_default_port(self):
+        """CLI 无 --port 时默认 4569（硬编码复用，与 vite proxy 对齐）。"""
+        with _with_static_asset():
+            with tempfile.TemporaryDirectory() as d:
+                src = _write_txt(d)
+                store = _make_speech_store(d)
+                with (
+                    patch("trans_novel.cli._load_config", return_value=_cfg()),
+                    patch("trans_novel.cli._runstore_for", return_value=store),
+                    patch("trans_novel.speech_web.start_speech_web") as mock_start,
+                ):
+                    mock_start.return_value = (_StubServer(), "http://127.0.0.1:4569")
+                    result = CliRunner().invoke(app, ["web", src])
+                self.assertEqual(result.exit_code, 0, result.output)
+                kwargs = mock_start.call_args.kwargs
+                self.assertEqual(kwargs.get("port"), 4569)
+
+    def test_cli_port_passthrough(self):
+        """CLI --port 透传到 start_speech_web。"""
+        with _with_static_asset():
+            with tempfile.TemporaryDirectory() as d:
+                src = _write_txt(d)
+                store = _make_speech_store(d)
+                with (
+                    patch("trans_novel.cli._load_config", return_value=_cfg()),
+                    patch("trans_novel.cli._runstore_for", return_value=store),
+                    patch("trans_novel.speech_web.start_speech_web") as mock_start,
+                ):
+                    mock_start.return_value = (_StubServer(), "http://127.0.0.1:1234")
+                    result = CliRunner().invoke(app, ["web", src, "--port", "1234"])
+                self.assertEqual(result.exit_code, 0, result.output)
+                kwargs = mock_start.call_args.kwargs
+                self.assertEqual(kwargs.get("port"), 1234)
+
+    def test_cli_port_occupied(self):
+        """端口被占用（OSError）→ Exit 1 + 提示换 --port，不另找端口。"""
+        with _with_static_asset():
+            with tempfile.TemporaryDirectory() as d:
+                src = _write_txt(d)
+                store = _make_speech_store(d)
+                with (
+                    patch("trans_novel.cli._load_config", return_value=_cfg()),
+                    patch("trans_novel.cli._runstore_for", return_value=store),
+                    patch(
+                        "trans_novel.speech_web.start_speech_web",
+                        side_effect=OSError("address in use"),
+                    ),
+                ):
+                    result = CliRunner().invoke(app, ["web", src])
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn("--port", result.output)
 
 
 if __name__ == "__main__":
