@@ -120,7 +120,9 @@ def fix_all(
         gender=gender if gender else (existing.gender if existing is not None else ""),
         note=note if note else (existing.note if existing is not None else ""),
         aliases=parsed_aliases if aliases else (existing.aliases if existing is not None else []),
-        status=status if status else (existing.status if existing is not None else "ok"),
+        # B（2026-09-20）：manual fix 是最高優先 SSOT，未給 --status 即強制 ok 覆寫 db
+        # 原值（含 conflict→ok），與 --no-db 路徑（`status or "ok"`）行為對齊。
+        status=status if status else "ok",
         provenance=provenance if provenance else "human",
     )
 
@@ -204,6 +206,11 @@ def fix_all(
     # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）+ set_keep(1)
     result = store.upsert_term(validated, manual=True)
     keep_set = store.set_keep(term, True)
+
+    # B（2026-09-20）：manual（provenance=human，含 web channel）fix 即權威裁定，
+    # 一併關閉該詞未決衝突日誌（冪等；無衝突則 no-op），一條命令徹底解 conflict。
+    if provenance == "human":
+        store.mark_conflicts_resolved(term)
 
     # glossary.db aliases 雙寫（受信源）
     canonical_updated = False
