@@ -20,6 +20,24 @@ function routeFromHash(): Route {
   return h === "glossary" ? "glossary" : "dialog";
 }
 
+// 斷點偵測（單一 Inspector 實例的渲染位置切換）：≥1024 桌面雙列，<1024 抽屉。
+// 用 JS matchMedia 而非純 CSS 隱藏，是為了保證 DOM 中任何時刻只有一個 CharacterInspector。
+function useIsDesktop(): boolean {
+  const [isDesktop, setIsDesktop] = useState(() => {
+    // jsdom 無 matchMedia → 視為非桌面（測試走抽屉路徑）；真實瀏覽器正常偵測。
+    if (typeof window.matchMedia !== "function") return false;
+    return window.matchMedia("(min-width: 1024px)").matches;
+  });
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return isDesktop;
+}
+
 export function App() {
   const r = useSpeechReview();
   const g = useGlossaryReview();
@@ -29,6 +47,8 @@ export function App() {
   const [previewChar, setPreviewChar] = useState<string | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const [inspectorOpen, setInspectorOpen] = useState(false);
+  const isDesktop = useIsDesktop();
   // 批量 TERM 指派状态（前端易失，不写 state 文件）
   const [bulkTerm, setBulkTerm] = useState("");
   const [bulkSelected, setBulkSelected] = useState<Set<number>>(new Set());
@@ -147,6 +167,7 @@ export function App() {
   function handlePreview(source: string | null) {
     setPreviewChar(source);
     setPreviewActive(source != null);
+    if (source != null) setInspectorOpen(true);
   }
 
   // 段查找：按 index 值定位（禁用数组位置——段序列可能含空段偏移）。
@@ -161,6 +182,8 @@ export function App() {
     r.addDirty({ segment_index: segIndex, action: "assign", speaker: source, prev });
     setPreviewChar(source);
     setPreviewActive(false);
+    // 指派即打開 inspector（桌面雙列本就常駐可見；<1024 抽屉展示確認結果）
+    setInspectorOpen(true);
   }
 
   // 标为旁白 → 生成 narration 脏操作
@@ -301,12 +324,12 @@ export function App() {
 
   // 分支按鈕樣式：active 高亮 accent-soft 底 + accent 字，idle 灰字 hover。
   const activeBtn = "rounded bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent";
-  const idleBtn = "rounded px-3 py-1.5 text-sm text-ink/60 hover:bg-ink/5";
+  const idleBtn = "ui-hover-surface rounded px-3 py-1.5 text-sm text-ink/60";
 
   return (
-    <div className="flex min-h-screen">
+    <div className="app-shell flex">
       {/* 左側 Toolbar：書名 + 對話/術語兩分支按鈕（對標 vendor SidebarItem active 形） */}
-      <aside className="w-56 shrink-0 border-r border-ink/15 bg-white p-3" data-testid="toolbar">
+      <aside className="hidden shrink-0 border-r border-ink/15 bg-white p-3 lg:block lg:w-48 xl:w-56" data-testid="toolbar">
         <div className="mb-3 text-lg font-semibold" data-testid="book-title">
           {r.bookTitle || "说话人审校"}
         </div>
@@ -330,7 +353,26 @@ export function App() {
         </nav>
       </aside>
 
-      <main className="flex-1">
+      <main className="min-w-0 flex-1 overflow-x-clip">
+        <header className="app-mobile-topbar flex items-center justify-between gap-3 border-b border-ink/15 bg-white px-4 pb-3 lg:hidden">
+          <div className="min-w-0 truncate text-lg font-semibold">{r.bookTitle || "说话人审校"}</div>
+          <nav className="flex shrink-0 rounded bg-ink/5 p-1" aria-label="審查面板">
+            <button
+              type="button"
+              onClick={() => handleRouteChange("dialog")}
+              className={`${route === "dialog" ? activeBtn : idleBtn} min-h-[44px]`}
+            >
+              對話審查
+            </button>
+            <button
+              type="button"
+              onClick={() => handleRouteChange("glossary")}
+              className={`${route === "glossary" ? activeBtn : idleBtn} min-h-[44px]`}
+            >
+              術語審查
+            </button>
+          </nav>
+        </header>
         {route === "dialog" ? (
           <>
             {/* 既有對話審查布局：header（章節 select + 批量確認）+ FilterBar + SegmentFeed|CharacterInspector + SaveBar */}
@@ -341,7 +383,7 @@ export function App() {
                   <select
                     value={r.selected ?? ""}
                     onChange={(e) => handleChapterChange(Number(e.target.value))}
-                    className="rounded border border-ink/20 px-2 py-1"
+                    className="rounded border border-ink/20 px-2 py-1 text-[16px]"
                     data-testid="chapter-select"
                   >
                     {r.chapters.map((c) => (
@@ -401,8 +443,8 @@ export function App() {
                       skipAssigned={bulkSkipAssigned}
                       onSkipAssignedChange={handleSkipAssignedChange}
                     />
-                  <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
-                    <div className="max-h-[calc(100vh-12rem)] overflow-y-auto rounded border border-ink/10" data-testid="segment-scroll-panel">
+                  <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
+                    <div className="app-segment-scroll min-w-0 overflow-x-clip overflow-y-auto rounded border border-ink/10" data-testid="segment-scroll-panel">
                       <SegmentFeed
                         segments={segments}
                         roster={roster}
@@ -415,6 +457,7 @@ export function App() {
                         onConfirm={handleConfirm}
                         onFocus={(i) => {
                           setFocusedIndex(i);
+                          if (i != null) setInspectorOpen(true);
                           // 聚焦聯動 inspector（聚焦對話段時顯示其說話人）
                           if (i != null) {
                             const seg = segments.find((s) => s.index === i);
@@ -430,25 +473,29 @@ export function App() {
                         onToggleSelect={handleBulkToggleSelect}
                       />
                     </div>
-                    <div className="space-y-3">
-                      <CharacterInspector character={inspectorChar} preview={previewActive} />
-                    </div>
+                    {isDesktop && (
+                      <div className="space-y-3">
+                        <CharacterInspector character={inspectorChar} preview={previewActive} />
+                      </div>
+                    )}
                   </div>
                 </div>
               )}
             </div>
 
             {r.chapter && (
-              <SaveBar
-                dirty={r.dirty}
-                saving={r.saving}
-                stale={r.stale}
-                onUndoAll={r.undoAll}
-                onUndoOne={r.undoDirty}
-                onSaveAll={r.saveAll}
-                roster={roster}
-                onRefresh={r.refreshChapter}
-              />
+              <div className="app-safe-bottom">
+                <SaveBar
+                  dirty={r.dirty}
+                  saving={r.saving}
+                  stale={r.stale}
+                  onUndoAll={r.undoAll}
+                  onUndoOne={r.undoDirty}
+                  onSaveAll={r.saveAll}
+                  roster={roster}
+                  onRefresh={r.refreshChapter}
+                />
+              </div>
             )}
           </>
         ) : (
@@ -505,6 +552,37 @@ export function App() {
           </div>
         )}
       </main>
+      {route === "dialog" && !isDesktop && inspectorOpen && (
+        <div
+          className="fixed inset-0 z-30 flex items-end bg-ink/20 p-3"
+          role="presentation"
+          onClick={(e) => {
+            // 點 backdrop 關閉（點 drawer 內部不冒泡關閉）
+            if (e.target === e.currentTarget) setInspectorOpen(false);
+          }}
+        >
+          <div
+            className="app-inspector-drawer w-full overflow-y-auto rounded-lg border border-ink/15 bg-paper shadow-2xl"
+            role="dialog"
+            aria-modal="true"
+            aria-label="角色檢視"
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-ink/10 px-4 py-3">
+              <span className="text-sm font-medium text-ink/70">角色檢視</span>
+              <button
+                type="button"
+                className="rounded px-3 py-1.5 text-sm text-ink/60"
+                onClick={() => setInspectorOpen(false)}
+              >
+                關閉
+              </button>
+            </div>
+            <div className="p-3">
+              <CharacterInspector character={inspectorChar} preview={previewActive} />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

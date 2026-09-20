@@ -23,6 +23,7 @@ explore/
 *.azw3
 *.pdf
 *.html
+!frontend/index.html
 *.srt
 *.docx
 unused/

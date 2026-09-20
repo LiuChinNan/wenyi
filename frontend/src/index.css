@@ -9,6 +9,71 @@
 body {
   margin: 0;
   font-family: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+.app-shell {
+  min-height: 100vh;
+  min-width: 0;
+  overflow-x: clip;
+  padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
+}
+
+.app-segment-scroll {
+  max-height: calc(100vh - 12rem);
+}
+
+.app-safe-bottom {
+  padding-bottom: max(0px, env(safe-area-inset-bottom, 0px));
+}
+
+.app-mobile-topbar {
+  padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
+}
+
+.app-inspector-drawer {
+  max-height: calc(100vh - 2rem);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+@supports (min-height: 100dvh) {
+  .app-shell {
+    min-height: 100dvh;
+  }
+
+  .app-segment-scroll {
+    max-height: calc(100dvh - 12rem);
+  }
+
+  .app-inspector-drawer {
+    max-height: calc(100dvh - 2rem);
+  }
+}
+
+@media (pointer: coarse) {
+  button,
+  select,
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea {
+    min-height: 44px;
+  }
+
+  input:not([type]),
+  input[type="email"],
+  input[type="password"],
+  input[type="search"],
+  input[type="tel"],
+  input[type="text"],
+  input[type="url"],
+  textarea {
+    font-size: 16px;
+  }
+}
+
+@media (hover: hover) {
+  .ui-hover-surface:hover {
+    background-color: rgb(26 26 26 / 0.05);
+  }
 }
 
 /* 焦点可见性（WCAG 2.4.13）：≥2px 周界 + ≥3:1 对比 */
