@@ -80,6 +80,15 @@ vi.mock("./api", () => {
       occurrences_written: 0,
       revision: "rev-g1",
     }),
+    submitGlossaryAdopt: vi.fn().mockResolvedValue({
+      status: "applied",
+      term: "です",
+      upsert_result: "unchanged",
+      keep_set: true,
+      canonical_updated: 0,
+      occurrences_written: 0,
+      revision: "rev-g1",
+    }),
     fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
     submitNlpFixApply: vi.fn().mockResolvedValue({
       status: "applied",

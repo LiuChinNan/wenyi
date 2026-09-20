@@ -1,6 +1,6 @@
 // 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchGlossary, submitGlossaryFix } from "../api";
+import { ApiError, fetchGlossary, submitGlossaryAdopt, submitGlossaryFix } from "../api";
 import { genderFromBackend, genderToBackend } from "../gender-map";
 import type {
   GlossaryDirtyOp,
@@ -77,6 +77,38 @@ export function useGlossaryReview() {
 
   const undoAll = useCallback(() => setDirty([]), []);
 
+  // 采纳不要求先编辑：以草稿优先的有效字段复用 fix，成功后丢弃同词旧草稿。
+  const adopt = useCallback(
+    async (term: string) => {
+      const row = terms.find((item) => item.source === term);
+      if (!row) return;
+      const operation = dirty.find((item) => item.term === term);
+      setError(null);
+      try {
+        await submitGlossaryAdopt(term, {
+          target: operation?.target ?? row.target,
+          type: operation?.type ?? row.type,
+          subtype: operation?.subtype ?? row.type_secondary,
+          gender: genderToBackend(operation?.gender ?? row.gender),
+          extra: operation?.extra ?? "",
+          alias_to: operation?.alias_to,
+          revision: glossaryRevision,
+        });
+        await loadList();
+        undoDirty(term);
+        setStale(false);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          setStale(true);
+          setError("术语表已变更（409）：草稿已保留，请刷新。");
+        } else {
+          setError(String(e));
+        }
+      }
+    },
+    [dirty, glossaryRevision, loadList, terms, undoDirty],
+  );
+
   // 全部保存：逐词调 fix（每次成功后重拉列表同步新 revision）；409 → stale 留草稿。
   const saveAll = useCallback(async () => {
     if (dirty.length === 0) return;
@@ -125,6 +157,7 @@ export function useGlossaryReview() {
     addDirty,
     undoDirty,
     undoAll,
+    adopt,
     glossaryRevision,
     saveAll,
     error,

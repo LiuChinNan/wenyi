@@ -19,6 +19,7 @@ interface Props {
   onApplied: () => void;
   terms: GlossaryTermRow[];
   dirty: GlossaryDirtyOp[];
+  adopt: (term: string) => void;
   undoAll: () => void;
   saveAll: () => void;
   saving: boolean;
@@ -32,6 +33,7 @@ export function TermActionPanel({
   onApplied,
   terms,
   dirty,
+  adopt,
   undoAll,
   saveAll,
   saving,
@@ -41,6 +43,9 @@ export function TermActionPanel({
     const effectiveType = op.type ?? terms.find((termRow) => termRow.source === op.term)?.type ?? "";
     return !isGlossaryTypeValid(effectiveType);
   });
+  const focusedTerm = term ? terms.find((termRow) => termRow.source === term) : undefined;
+  // 后端把有未决冲突的术语标为 conflict，故 status 已是冲突状态的单一前端投影。
+  const needsAdoption = focusedTerm?.status !== "ok";
 
   return (
     <aside
@@ -48,6 +53,19 @@ export function TermActionPanel({
       data-testid="term-focus-action"
     >
       <div className="space-y-3">
+        <button
+          type="button"
+          onClick={() => term && adopt(term)}
+          disabled={!term}
+          className={`w-full rounded px-3 py-2 text-sm font-medium disabled:opacity-50 ${
+            needsAdoption
+              ? "bg-accent text-white shadow-sm"
+              : "border border-ink/20 bg-white text-ink/50"
+          }`}
+          data-testid="glossary-adopt"
+        >
+          {needsAdoption ? "采纳此词" : "已采纳"}
+        </button>
         <GrepScroller term={term} revision={revision} editedFields={editedFields} onApplied={onApplied} />
         <RefineChat term={term} revision={revision} onApplied={onApplied} />
         <div className="border-t border-ink/15 pt-3" data-testid="glossary-save-bar">

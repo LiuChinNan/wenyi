@@ -26,7 +26,7 @@ vi.mock("./api", () => {
         aliases: ["です"],
         first_chapter: 1,
         note: "冷静主角",
-        status: "ok",
+        status: "conflict",
         provenance: "human",
         keep: true,
         verdict: "keep",
@@ -70,6 +70,7 @@ vi.mock("./api", () => {
     submitBatch: vi.fn().mockResolvedValue({ status: "applied", applied: 0, revision: "rev-1" }),
     fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
     submitGlossaryFix: vi.fn().mockResolvedValue(fixResult),
+    submitGlossaryAdopt: vi.fn().mockResolvedValue(fixResult),
     fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
     submitNlpFixApply: vi.fn().mockResolvedValue({
       status: "applied",
@@ -106,7 +107,7 @@ async function renderGlossary() {
   window.location.hash = "#/glossary";
   render(<App />);
   await waitFor(() => {
-    expect(screen.getByTestId("glossary-grid")).toBeTruthy();
+    expect(screen.getByTestId("glossary-target-です")).toBeTruthy();
   });
 }
 
@@ -174,6 +175,63 @@ describe("术语审查 grid（定）", () => {
     // stale 标记显示，草稿保留（dirty 计数仍为 1）
     await waitFor(() => expect(screen.getByTestId("glossary-stale-flag")).toBeTruthy());
     expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1");
+  });
+
+  it("采纳当前词后刷新为 ok、keep，并清除同词草稿", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    await user.clear(screen.getByTestId("glossary-target-です"));
+    await user.type(screen.getByTestId("glossary-target-です"), "采纳译法");
+    await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
+    (api.fetchGlossary as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      pair: "ja->zh-Hant",
+      count: 2,
+      glossary_revision: "rev-g1",
+      terms: [
+        {
+          source: "です",
+          target: "采纳译法",
+          reading: "ヨノ",
+          type: "TERM",
+          type_secondary: "",
+          gender: "",
+          aliases: ["です"],
+          first_chapter: 1,
+          note: "冷静主角",
+          status: "ok",
+          provenance: "human",
+          keep: true,
+          verdict: "keep",
+          reason: "",
+        },
+        {
+          source: "山田",
+          target: "山田",
+          reading: "ヤマダ",
+          type: "称谓",
+          type_secondary: "",
+          gender: "男",
+          aliases: [],
+          first_chapter: 2,
+          note: "",
+          status: "ok",
+          provenance: "auto",
+          keep: false,
+          verdict: "noise",
+          reason: "type_not_whitelisted:称谓",
+        },
+      ],
+    });
+    await user.click(screen.getByTestId("glossary-adopt"));
+    await waitFor(() => {
+      const calls = (api.submitGlossaryAdopt as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const [, fields] = calls[calls.length - 1] as [string, Record<string, unknown>];
+      expect(fields.target).toBe("采纳译法");
+      expect(fields.revision).toBe("rev-g0");
+      expect(screen.getByTestId("glossary-status-です").textContent).toBe("ok");
+      expect(screen.getByTestId("glossary-keep-です").textContent).toBe("是");
+      expect(screen.getByTestId("glossary-dirty-count").textContent).toBe("无未保存改动");
+    });
   });
 
   it("F3：同词多字段编辑合并为一条 dirty（不覆盖）", async () => {

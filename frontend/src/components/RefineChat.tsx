@@ -21,7 +21,7 @@ export function RefineChat({ term, revision, onApplied }: Props) {
   const [conflicts, setConflicts] = useState<ConflictRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
-  // term 变化：重置状态 + 拉取冲突（只读）。
+  // 术语或 revision 变化：重置状态 + 拉取冲突（只读），采纳后即时移除已裁决冲突。
   useEffect(() => {
     setProposal(null);
     setNoSuggestion(false);
@@ -34,7 +34,7 @@ export function RefineChat({ term, revision, onApplied }: Props) {
     fetchConflicts(term)
       .then((p) => setConflicts(p.conflicts))
       .catch((e) => setError(String(e)));
-  }, [term]);
+  }, [term, revision]);
 
   // 研究：调 refine/research（零写库），回 proposal 或 no_suggestion。
   async function handleResearch() {

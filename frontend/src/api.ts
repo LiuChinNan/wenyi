@@ -82,6 +82,14 @@ export function submitGlossaryFix(payload: GlossaryFixRequest): Promise<Glossary
   });
 }
 
+// 采纳当前术语：复用 fix 的 human 裁定语义，无需先产生 dirty 草稿。
+export function submitGlossaryAdopt(
+  term: string,
+  fields: Omit<GlossaryFixRequest, "term">,
+): Promise<GlossaryFixResult> {
+  return submitGlossaryFix({ term, ...fields });
+}
+
 // 术语 grep 命中位点（GET，只读零副作用）。
 export function fetchOccurrences(term: string, skipReviewed = true): Promise<OccurrencesPayload> {
   const encoded = encodeURIComponent(term);

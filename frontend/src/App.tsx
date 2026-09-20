@@ -569,6 +569,7 @@ export function App() {
                 }}
                 terms={g.terms}
                 dirty={g.dirty}
+                adopt={g.adopt}
                 undoAll={g.undoAll}
                 saveAll={g.saveAll}
                 saving={g.saving}
