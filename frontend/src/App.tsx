@@ -504,11 +504,15 @@ export function App() {
               revision={g.glossaryRevision}
               saving={g.saving}
               stale={g.stale}
+              grepCountsAvailable={g.grepCountsAvailable}
+              grepCounts={g.grepCounts}
+              appliedListEpoch={g.appliedListEpoch}
               addDirty={g.addDirty}
               undoAll={g.undoAll}
               saveAll={g.saveAll}
               refresh={g.refresh}
               adopt={g.adopt}
+              retire={g.retire}
               markStale={g.markStale}
             />
             {g.error && <div className="mt-3 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="glossary-error">{g.error}</div>}

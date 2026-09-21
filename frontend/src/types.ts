@@ -113,6 +113,8 @@ export interface GlossaryListPayload {
   count: number;
   glossary_revision: string;
   terms: GlossaryTermRow[];
+  grep_counts_available: boolean;
+  grep_counts: Record<string, number>;
 }
 
 // glossary_revision 类型（max(updated_at) 字符串）。

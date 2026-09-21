@@ -19,16 +19,19 @@ export interface GridRow {
 
 interface Props {
   rows: GridRow[];
+  grepCountsAvailable: boolean;
   selectedSource: string | null;
   scrollTarget: string | null;
   scrollSequence: number;
+  mutationBlocked: boolean;
   onSelectSource: (source: string) => void;
+  onRetire: (source: string) => void;
   onEdit: (source: string, patch: Omit<GlossaryDirtyOp, "term" | "prev">, prev: GlossaryTermRow) => void;
 }
 
 const inputCls = "w-full min-w-[8rem] rounded border border-ink/20 bg-white px-2 py-1 text-sm";
 
-export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSequence, onSelectSource, onEdit }: Props) {
+export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, scrollTarget, scrollSequence, mutationBlocked, onSelectSource, onRetire, onEdit }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
 
@@ -37,7 +40,9 @@ export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSeq
     const row = rowRefs.current.get(scrollTarget);
     const scroller = scrollerRef.current;
     if (!row || !scroller) return;
-    scroller.scrollTo({ top: Math.max(0, row.offsetTop - scroller.clientHeight / 2 + row.clientHeight / 2) });
+    const top = Math.max(0, row.offsetTop - scroller.clientHeight / 2 + row.clientHeight / 2);
+    if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top });
+    else scroller.scrollTop = top;
     row.focus({ preventScroll: true });
   }, [scrollSequence, scrollTarget]);
 
@@ -50,8 +55,8 @@ export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSeq
               <Header className="sticky left-0 z-20 bg-paper">源词</Header>
               <Header>译法</Header><Header>类型</Header><Header>子类型</Header><Header>性别</Header>
               <Header>extra</Header><Header>alias_to</Header><Header>master</Header><Header>保留</Header>
-              <Header>读音</Header><Header>备注</Header><Header>判定</Header><Header>原因</Header>
-              <Header className="text-right">命中</Header><Header>状态</Header><Header>别名</Header><Header>首章</Header><Header>来源</Header>
+               <Header>读音</Header><Header>备注</Header><Header>判定</Header><Header>原因</Header><Header>操作</Header>
+              <Header className={`text-right ${grepCountsAvailable ? "" : "text-ink/35"}`} title={grepCountsAvailable ? undefined : "trans-novel glossary export <input>"}>命中</Header><Header>状态</Header><Header>别名</Header><Header>首章</Header><Header>来源</Header>
             </tr>
           </thead>
           <tbody>
@@ -101,8 +106,12 @@ export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSeq
                   <ReadOnly value={effectiveRow.reading || "—"} />
                   <EditableText testId={`glossary-note-${serverRow.source}`} value={effectiveRow.note} onCommit={(note) => edit({ note })} />
                   <ReadOnly value={effectiveRow.verdict} testId={`glossary-verdict-${serverRow.source}`} />
-                  <ReadOnly value={effectiveRow.reason || "—"} testId={`glossary-reason-${serverRow.source}`} wide />
-                  <td className="border-b border-ink/10 px-3 py-2 text-right tabular-nums" data-testid={`glossary-grep-count-${serverRow.source}`}>{grepCount ?? "—"}</td>
+                   <ReadOnly value={effectiveRow.reason || "—"} testId={`glossary-reason-${serverRow.source}`} wide />
+                   <td className="border-b border-ink/10 px-2 py-1"><button type="button" onClick={(event) => {
+                     event.stopPropagation();
+                     if (window.confirm(`退役术语「${serverRow.source}」？`)) onRetire(serverRow.source);
+                   }} disabled={mutationBlocked} className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 disabled:opacity-50" data-testid={`glossary-retire-${serverRow.source}`}>退役</button></td>
+                   <td className={`border-b border-ink/10 px-3 py-2 text-right tabular-nums ${grepCountsAvailable ? "" : "bg-ink/[0.03] text-ink/35"}`} title={grepCountsAvailable ? undefined : "trans-novel glossary export <input>"} data-testid={`glossary-grep-count-${serverRow.source}`}>{grepCountsAvailable ? (grepCount ?? "—") : "—"}</td>
                   <ReadOnly value={effectiveRow.status} testId={`glossary-status-${serverRow.source}`} />
                   <ReadOnly value={effectiveRow.aliases.join("、") || "—"} wide />
                   <ReadOnly value={effectiveRow.first_chapter === null ? "—" : String(effectiveRow.first_chapter)} />
@@ -110,7 +119,7 @@ export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSeq
                 </tr>
               );
             })}
-            {rows.length === 0 && <tr><td colSpan={18} className="px-4 py-6 text-center text-ink/50">无匹配术语</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={19} className="px-4 py-6 text-center text-ink/50">无匹配术语</td></tr>}
           </tbody>
         </table>
       </div>
@@ -118,8 +127,8 @@ export function EditableTermGrid({ rows, selectedSource, scrollTarget, scrollSeq
   );
 }
 
-function Header({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <th scope="col" className={`whitespace-nowrap border-b border-r border-ink/15 px-3 py-2 font-medium ${className}`}>{children}</th>;
+function Header({ children, className = "", title }: { children: ReactNode; className?: string; title?: string }) {
+  return <th scope="col" className={`whitespace-nowrap border-b border-r border-ink/15 px-3 py-2 font-medium ${className}`} title={title}>{children}</th>;
 }
 
 function EditableText({ testId, value, onCommit }: { testId: string; value: string; onCommit: (value: string) => void }) {

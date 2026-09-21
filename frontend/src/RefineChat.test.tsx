@@ -28,7 +28,7 @@ vi.mock("./api", () => {
         note: "冷静主角",
         status: "ok",
         provenance: "human",
-        keep: true,
+        keep: false,
         verdict: "keep",
         reason: "",
       },

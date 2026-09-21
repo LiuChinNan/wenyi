@@ -84,6 +84,19 @@ export function TermToolPanel({
           </select>
         </label>
         <label className="flex items-center gap-1 text-sm">
+          <span className="text-ink/60">确认</span>
+          <select
+            value={filters.confirmation}
+            onChange={(event) => setFilter("confirmation", event.target.value as GlossaryFilters["confirmation"])}
+            className={fieldCls}
+            data-testid="glossary-filter-confirmation"
+          >
+            <option value="unconfirmed">待审</option>
+            <option value="confirmed">已确认</option>
+            <option value="all">全部</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-1 text-sm">
           <span className="text-ink/60">判定</span>
           <select
             value={filters.verdict ?? ""}

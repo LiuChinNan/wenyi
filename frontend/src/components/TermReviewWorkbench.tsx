@@ -1,5 +1,5 @@
 // 术语审校工作台：hook 保持服务端/草稿真相，本组件只持有选择、排序和滚动视图状态。
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { TermActionPanel } from "./TermActionPanel";
 import type { ActionTab } from "./TermActionPanel";
 import { EditableTermGrid } from "./EditableTermGrid";
@@ -8,7 +8,6 @@ import { TermToolPanel } from "./TermToolPanel";
 import type { TermSort } from "./TermToolPanel";
 import type { GlossaryFilters } from "../hooks/useGlossaryReview";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
-import { useGrepCounts } from "../hooks/useGrepCounts";
 
 interface Props {
   terms: GlossaryTermRow[];
@@ -18,11 +17,15 @@ interface Props {
   revision: string;
   saving: boolean;
   stale: boolean;
+  grepCountsAvailable: boolean;
+  grepCounts: Record<string, number>;
+  appliedListEpoch: number;
   addDirty: (op: GlossaryDirtyOp) => void;
   undoAll: () => void;
   saveAll: () => void;
   refresh: () => void;
   adopt: (term: string) => void;
+  retire: (term: string) => void;
   markStale: () => void;
 }
 
@@ -32,16 +35,23 @@ function compareValue(left: string, right: string): number {
   return left.localeCompare(right, "zh-Hant");
 }
 
-export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision, saving, stale, addDirty, undoAll, saveAll, refresh, adopt, markStale }: Props) {
+export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision, saving, stale, grepCountsAvailable, grepCounts, appliedListEpoch, addDirty, undoAll, saveAll, refresh, adopt, retire, markStale }: Props) {
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const [sort, setSort] = useState<TermSort>({ field: "grep_count", direction: "desc" });
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
   const [scrollSequence, setScrollSequence] = useState(0);
   const [actionTab, setActionTab] = useState<ActionTab>("nlp");
+  const [frozenSourceOrder, setFrozenSourceOrder] = useState<string[]>([]);
+  const [viewIntentEpoch, setViewIntentEpoch] = useState(0);
+  const initializedOrder = useRef(false);
+  const lastAppliedListEpoch = useRef(appliedListEpoch);
+  const lastViewIntentEpoch = useRef(viewIntentEpoch);
+  const materializeOnNextList = useRef(false);
   const dirtyBySource = useMemo(() => new Map(dirty.map((op) => [op.term, op])), [dirty]);
   const filteredRows = useMemo(() => {
     const rows: GridRow[] = terms
       .filter((term) => !filters.verdict || term.verdict === filters.verdict)
+      .filter((term) => filters.confirmation === "all" || (filters.confirmation === "confirmed" ? term.keep : !term.keep))
       .map((serverRow) => {
         const patch = dirtyBySource.get(serverRow.source);
         const effectiveRow: EffectiveTermRow = {
@@ -58,27 +68,95 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
         return { serverRow, effectiveRow, dirtyOp: patch };
       });
     return rows;
-  }, [dirtyBySource, filters.verdict, terms]);
-  const grepCounts = useGrepCounts(filteredRows.map((row) => row.serverRow.source));
-  const visibleRows = useMemo(() => {
-    return filteredRows.map((row) => ({ ...row, grepCount: grepCounts.get(row.serverRow.source) })).sort((left, right) => {
-       const field = sort.field;
-       const order = field === "grep_count"
-         ? (left.grepCount ?? -1) - (right.grepCount ?? -1)
+  }, [dirtyBySource, filters.confirmation, filters.verdict, terms]);
+  const rowsWithCounts = useMemo(() => {
+    return filteredRows.map((row) => ({ ...row, grepCount: grepCounts[row.serverRow.source] }));
+  }, [filteredRows, grepCounts]);
+  const sortedRows = useMemo(() => {
+    return [...rowsWithCounts].sort((left, right) => {
+        const field = sort.field;
+        const order = field === "grep_count"
+          ? (left.grepCount ?? -1) - (right.grepCount ?? -1)
          : compareValue(left.effectiveRow[field], right.effectiveRow[field]);
        const withSecondarySource = order || left.serverRow.source.localeCompare(right.serverRow.source, "zh-Hant");
        return sort.direction === "asc" ? withSecondarySource : -withSecondarySource;
-     });
-  }, [filteredRows, grepCounts, sort]);
+      });
+  }, [rowsWithCounts, sort]);
+  const visibleRows = useMemo(() => {
+    const rowBySource = new Map(rowsWithCounts.map((row) => [row.serverRow.source, row]));
+    const ordered = frozenSourceOrder.flatMap((source) => {
+      const row = rowBySource.get(source);
+      return row ? [row] : [];
+    });
+    const orderedSources = new Set(frozenSourceOrder);
+    return [...ordered, ...sortedRows.filter((row) => !orderedSources.has(row.serverRow.source))];
+  }, [frozenSourceOrder, rowsWithCounts, sortedRows]);
 
   useEffect(() => {
-    if (selectedSource && !visibleRows.some((row) => row.serverRow.source === selectedSource)) setSelectedSource(null);
+    const receivedList = appliedListEpoch !== lastAppliedListEpoch.current;
+    lastAppliedListEpoch.current = appliedListEpoch;
+    const receivedViewIntent = viewIntentEpoch !== lastViewIntentEpoch.current;
+    lastViewIntentEpoch.current = viewIntentEpoch;
+    const shouldMaterialize = (!initializedOrder.current && receivedList)
+      || receivedViewIntent
+      || (receivedList && materializeOnNextList.current);
+    if (shouldMaterialize) {
+      initializedOrder.current = true;
+      if (receivedList) materializeOnNextList.current = false;
+      setFrozenSourceOrder(sortedRows.map((row) => row.serverRow.source));
+      return;
+    }
+    if (receivedList) {
+      setFrozenSourceOrder((previous) => {
+        const currentSources = new Set(rowsWithCounts.map((row) => row.serverRow.source));
+        const retained = previous.filter((source) => currentSources.has(source));
+        const retainedSources = new Set(retained);
+        return [...retained, ...sortedRows.filter((row) => !retainedSources.has(row.serverRow.source)).map((row) => row.serverRow.source)];
+      });
+    }
+  }, [appliedListEpoch, rowsWithCounts, sortedRows, viewIntentEpoch]);
+
+  useEffect(() => {
+    if (!selectedSource || visibleRows.some((row) => row.serverRow.source === selectedSource)) return;
+    setSelectedSource(null);
   }, [selectedSource, visibleRows]);
 
   const selected = selectedSource ? visibleRows.find((row) => row.serverRow.source === selectedSource) : undefined;
 
   function edit(source: string, patch: Omit<GlossaryDirtyOp, "term" | "prev">, prev: GlossaryTermRow) {
     addDirty({ term: source, prev, ...patch });
+  }
+
+  function changeFilter<K extends keyof GlossaryFilters>(key: K, value: GlossaryFilters[K]) {
+    if (key === "status" || key === "search") materializeOnNextList.current = true;
+    setViewIntentEpoch((epoch) => epoch + 1);
+    setFilter(key, value);
+  }
+
+  function changeSort(nextSort: TermSort) {
+    setViewIntentEpoch((epoch) => epoch + 1);
+    setSort(nextSort);
+  }
+
+  function adoptSelected(term: string) {
+    transferSelectionBeforeExit(term);
+    adopt(term);
+  }
+
+  function transferSelectionBeforeExit(term: string) {
+    const currentOrder = visibleRows.map((row) => row.serverRow.source);
+    const index = currentOrder.indexOf(term);
+    const nextSource = index < 0 ? undefined : currentOrder[(index + 1) % currentOrder.length];
+    if (nextSource && nextSource !== term) {
+      setSelectedSource(nextSource);
+      setScrollTarget(nextSource);
+      setScrollSequence((value) => value + 1);
+    }
+  }
+
+  function retireSelected(term: string) {
+    transferSelectionBeforeExit(term);
+    retire(term);
   }
 
   function locateDirty() {
@@ -106,9 +184,9 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
     <div className="min-w-0" data-testid="term-review-workbench">
       <TermToolPanel
         filters={filters}
-        setFilter={setFilter}
+        setFilter={changeFilter}
         sort={sort}
-        setSort={setSort}
+        setSort={changeSort}
         visibleCount={visibleRows.length}
         totalCount={terms.length}
         dirty={dirty}
@@ -120,7 +198,7 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
         onSaveAll={saveAll}
         onRefresh={refresh}
       />
-      <EditableTermGrid rows={visibleRows} selectedSource={selectedSource} scrollTarget={scrollTarget} scrollSequence={scrollSequence} onSelectSource={setSelectedSource} onEdit={edit} />
+      <EditableTermGrid rows={visibleRows} grepCountsAvailable={grepCountsAvailable} selectedSource={selectedSource} scrollTarget={scrollTarget} scrollSequence={scrollSequence} mutationBlocked={stale || saving} onSelectSource={setSelectedSource} onRetire={retireSelected} onEdit={edit} />
       <div className="mt-3">
         <TermActionPanel
           term={selectedSource}
@@ -128,7 +206,7 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
           editedFields={selectedFields}
           onApplied={refresh}
           terms={terms}
-          adopt={adopt}
+          adopt={adoptSelected}
           mutationBlocked={stale || saving}
           onStale={markStale}
           actionTab={actionTab}

@@ -1,6 +1,6 @@
 // 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
-import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchGlossary, submitGlossaryFix, submitGlossaryResolve } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, fetchGlossary, submitGlossaryFix, submitGlossaryResolve, submitGlossaryRetire } from "../api";
 import { genderFromBackend, genderToBackend } from "../gender-map";
 import type {
   GlossaryDirtyOp,
@@ -11,12 +11,14 @@ import type {
 export interface GlossaryFilters {
   status: string | null; // ok/conflict/retired（服务端过滤）
   verdict: string | null; // keep/noise（客户端过滤）
+  confirmation: "unconfirmed" | "confirmed" | "all"; // live keep（客户端过滤）
   search: string; // source/target 子串（服务端过滤）
 }
 
 export const EMPTY_GLOSSARY_FILTERS: GlossaryFilters = {
-  status: null,
+  status: "ok",
   verdict: null,
+  confirmation: "unconfirmed",
   search: "",
 };
 
@@ -25,24 +27,38 @@ export function useGlossaryReview() {
   const [filters, setFilters] = useState<GlossaryFilters>(EMPTY_GLOSSARY_FILTERS);
   const [dirty, setDirty] = useState<GlossaryDirtyOp[]>([]);
   const [glossaryRevision, setGlossaryRevision] = useState<GlossaryRevision>("");
+  const [grepCountsAvailable, setGrepCountsAvailable] = useState(false);
+  const [grepCounts, setGrepCounts] = useState<Record<string, number>>({});
+  const [appliedListEpoch, setAppliedListEpoch] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
+  const listRequestSequence = useRef(0);
+
+  const applyList = useCallback((list: Awaited<ReturnType<typeof fetchGlossary>>) => {
+    setTerms(list.terms.map((term) => ({ ...term, gender: genderFromBackend(term.gender) })));
+    setGlossaryRevision(list.glossary_revision);
+    setGrepCountsAvailable(list.grep_counts_available === true);
+    setGrepCounts(list.grep_counts ?? {});
+    setAppliedListEpoch((epoch) => epoch + 1);
+  }, []);
 
   // 拉取术语列表（status/search 服务端过滤），同步 revision。
   // 读入边界：后端性别值域（男/女/未知/空）→ 前端 enum，否则有性别也全显示 unknown。
   const loadList = useCallback(async () => {
+    const requestSequence = ++listRequestSequence.current;
     try {
       const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
-      setTerms(list.terms.map((t) => ({ ...t, gender: genderFromBackend(t.gender) })));
-      setGlossaryRevision(list.glossary_revision);
+      if (requestSequence !== listRequestSequence.current) return false;
+      applyList(list);
       setError(null);
       return true;
     } catch (e) {
+      if (requestSequence !== listRequestSequence.current) return false;
       setError(String(e));
       return false;
     }
-  }, [filters.status, filters.search]);
+  }, [applyList, filters.status, filters.search]);
 
   // 初始加载 + status/search 变化时重拉（服务端过滤）。
   useEffect(() => {
@@ -107,6 +123,27 @@ export function useGlossaryReview() {
     [dirty, glossaryRevision, loadList, terms, undoDirty],
   );
 
+  const retire = useCallback(
+    async (term: string) => {
+      if (!terms.some((item) => item.source === term)) return;
+      setError(null);
+      try {
+        await submitGlossaryRetire(term, glossaryRevision);
+        await loadList();
+        undoDirty(term);
+        setStale(false);
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          setStale(true);
+          setError("术语表已变更（409）：草稿已保留，请刷新。");
+        } else {
+          setError(String(e));
+        }
+      }
+    },
+    [glossaryRevision, loadList, terms, undoDirty],
+  );
+
   // 全部保存：逐词调 fix（每次成功后重拉列表同步新 revision）；409 → stale 留草稿。
   const saveAll = useCallback(async () => {
     if (dirty.length === 0) return;
@@ -131,8 +168,7 @@ export function useGlossaryReview() {
         // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用（同上做读入 normalize）
         const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
         revision = list.glossary_revision;
-        setTerms(list.terms.map((t) => ({ ...t, gender: genderFromBackend(t.gender) })));
-        setGlossaryRevision(list.glossary_revision);
+        applyList(list);
       }
       setDirty([]);
       setStale(false);
@@ -146,7 +182,7 @@ export function useGlossaryReview() {
     } finally {
       setSaving(false);
     }
-  }, [dirty, glossaryRevision, filters.status, filters.search]);
+  }, [applyList, dirty, glossaryRevision, filters.status, filters.search]);
 
   const refresh = useCallback(async () => {
     if (await loadList()) setStale(false);
@@ -167,7 +203,11 @@ export function useGlossaryReview() {
     undoDirty,
     undoAll,
     adopt,
+    retire,
     glossaryRevision,
+    grepCountsAvailable,
+    grepCounts,
+    appliedListEpoch,
     saveAll,
     error,
     stale,
