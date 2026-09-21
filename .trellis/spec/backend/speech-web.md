@@ -239,6 +239,7 @@ POST /api/v1/glossary/fix                      # _handle_glossary_fix (:558)
 POST /api/v1/glossary/nlp-fix-apply            # _handle_glossary_nlp_fix_apply (:638)
 POST /api/v1/glossary/refine/research          # _handle_glossary_refine_research (:697)
 POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (:746)
+POST /api/v1/glossary/retire                   # _handle_glossary_retire：人工软删除，retire_term + note_append="web_retire"
 ```
 - term 路徑段經 `unquote` 解碼（`:494/:503`）；分支插未知 `/api/*` 404 分支前，static/SPA fallback 不動。
 - list 回 `glossary_revision = max(updated_at)`（`_glossary_revision:359`）；寫請求 revision 不符 → 409。
@@ -248,7 +249,7 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 - 寫 fix：單詞 `fix_all` 語義（validate→upsert+`set_keep(1)`+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。
 - 寫 fix / batch 行新增 `canonical?: boolean`（預設 false；`true` ≡ CLI `--canonical` 提升；與 `alias_to` 並存 → 400 互斥）。前端 TermCard 提供 alias_to 輸入 + 提升勾選（互斥），透傳經 dirty→saveAll/rows。
 - 模型註記（2026-09-21 查實）：per-alias 獨立譯名是現行模型——alias surface 是 glossary.db 獨立 PK row 自帶 target（如 `ゼミ`→`研討課` vs `羽根田ゼミ`→`羽根田教授的研討會`）；`alias_to`/canonical 只做身份歸組，不覆寫 alias row target。
-- 寫 nlp-fix-apply：`import_pack` 同書回放，回 5 計數 `(upserted, ner_applied, no_db_claims, collisions, skipped)`。
+- 退役 retire：`retire_term(term, note_append="web_retire")` 軟刪（status='retired'，不物理刪除，note 換行追加）；revision 不符 409 零寫入；未知术语 404；成功記 `glossary_retire` 事件並回新 revision。前端每行「退役」鈕（confirm 對話框 + mutationBlocked 門禁），成功後重拉（行合法離開 ok 視圖）。
 - refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。
 - 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
 - 憑證：`web` 在 `_API_CHECK_EXEMPT_COMMANDS`（`cli.py:61`）——無 key 可跑 dialog + glossary 讀寫；refine 無 key 時 503。
@@ -261,6 +262,7 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 | fix canonical 與 alias_to 並存 | 400 互斥錯；零寫入、零事件 |
 | refine apply 缺 confirm | 400；零寫庫 |
 | refiner 未注入 | refine 端點 503 |
+| retire 未知术语 | 404；零寫入 |
 | 未知 `/api/*` | 404 JSON；不得 SPA fallback（沿 §4） |
 
 ### 5. Good / Base / Bad Cases
@@ -338,7 +340,7 @@ function handleBulkTermChange(v: string) { setBulkTerm(v); setBulkSelected(new S
 // handleChapterChange 內同清 bulkTerm/bulkSelected/bulkTargetSpeaker/bulkShowFull
 ```
 
-## 12. Glossary Grid 工作台（09-21：card→grid + review 定案）
+## 12. Glossary Grid 工作台（09-21 card→grid；09-22 CSV count + 行序凍結）
 
 ### 1. Scope / Trigger
 - Trigger：術語審查主入口由 prev/current/next 卡片改為可編輯 grid（1000 詞規模）；oracle review 抓到 `no_db` 誤接 `/fix` 靜默失效 + 切詞舊異步回寫兩個 blocker；用戶定案 `no_db` 只屬 Nlp Fix、`reading` 永不寫、`note` 可編輯、默認按 `grep_count` 倒序、action 面板與 grid 同寬。
@@ -349,10 +351,14 @@ function handleBulkTermChange(v: string) { setBulkTerm(v); setBulkSelected(new S
 export function isGlossaryTypeValid(type: string): boolean  // SSOT 判據緊貼 TERM_TYPE_PRIMARY_ORDER；LEGACY TermCard 反向 re-export
 interface NlpFixRow { term; idx; target?; type?; subtype?; gender?; extra?; alias_to?; canonical?; no_db?: string; keep? }
 interface GlossaryDirtyOp { term; target?; type?; subtype?; gender?; extra?; alias_to?; canonical?; note?; prev }  // 無 no_db、無 reading
-// useGrepCounts.ts
-MAX_CONCURRENT_REQUESTS = 6; AbortController + requestSequence；cache key = source
-// 默認排序
-{ field: "grep_count", direction: "desc" }  // 待定 count 顯示 —、按 -1 下沉；二級固定 source
+interface GlossaryListPayload {
+  grep_counts_available: boolean;
+  grep_counts: Record<string, number>;
+}
+// useGlossaryReview
+loadList(): request sequence 僅允許最新 response 寫 list；appliedListEpoch 每次成功 list +1
+// TermReviewWorkbench
+frozenSourceOrder: string[]  // 只在使用者 filter/sort 意圖時計算；refresh 保留既有相對序
 ```
 
 ### 3. Contracts
@@ -363,25 +369,30 @@ MAX_CONCURRENT_REQUESTS = 6; AbortController + requestSequence；cache key = sou
 - cell 提交：值未變的 blur 不寫 dirty（`event.target.value !== value` 才 commit；checkbox 靠 onChange）。
 - 寫門禁：`mutationBlocked = stale || saving` 蓋 save/adopt/nlp-fix/refine 四路；任一路 409 → `markStale` 保 dirty。
 - 行身份全頁 = `source`（key/selection/dirty/scroll）；排序只重排派生 rows。
+- `build_glossary_payload()` 每次 glossary list load 只讀一次 `glossary_candidates.csv`：CSV `term` 精確投影至 live `source`，回 `grep_counts_available` + `grep_counts`。CSV 不在 → `false/{}`；可用但缺 key = unknown（`—`，不是零）；CSV-only key 不得外洩。前端不可解析 CSV、不可逐詞 occurrence fan-out。
+- `grep_counts` 只填 cell，不是排序事件。`frozenSourceOrder` 在使用者 filter/sort 意圖時依當下排序 materialize；一般 refresh 保留 retained 相對序，新增匹配行追加末尾。adopt 讓目前詞離開 view 時，先選舊序列下一個 retained row 並滾動至它。
+- 預設 review view = `status=ok` + `confirmation=unconfirmed`（`keep=false`）；confirmation 只讀 live `keep`，與 `verdict` 獨立。`retired` 已由 status 排除。
 - 佈局：workbench 垂直堆疊（toolpanel → grid → 全寬 action），grid ≤30vh、occurrence 25–30vh（27vh）各獨立 HV scroller；RWD 三檔 desktop/iPad-tabs/phone-sheet，觸控 ≥44px。
 
 ### 4. Validation & Error Matrix
 | 條件 | 行為 |
 |---|---|
 | `no_db` 進 `/fix` payload | 後端靜默忽略且 dirty 照清 → 禁止此路徑（見 §7） |
-| count 待定 | 顯示 `—`、按 -1 下沉，不擋排序/選中/dirty |
-| 篩選/搜索/術語集變化 | 中止未完成 count 批次並丟棄舊響應 |
+| 無 CSV count | 命中欄灰顯 `—`；header 與 cell tooltip 都是 `trans-novel glossary export <input>` |
+| CSV 可用但 source 缺 key | 顯示 `—`；已知 `0` 必須顯示 `0` |
+| 篩選/搜索 list 在途 | 新 request sequence 覆蓋舊 request；舊 response 不得改 terms/revision/counts |
+| refresh count 改變 | row order 不動；只更新 count cell |
 | 切詞時舊 occurrence/refine 在途 | 回來後丟棄，不回寫新詞狀態 |
 | 未改 blur | 不產生 dirty |
 | 任一寫 409 | 全門禁 + stale 橫幅 + 保留草稿 |
 
 ### 5. Good / Base / Bad Cases
 - Good：勾 `no_db` → 只經 Nlp Fix apply 落 `no_db_terms`/NER；切詞中舊 fetch 回來被丟棄。
-- Base：count 載入中表格先按已知值排，`—` 行沉底。
+- Base：CSV snapshot 給既有 count；無 CSV 時整欄灰顯，列表仍可審。
 - Bad：grid `no_db` 欄進 saveAll（靜默失效）；effect 無 cleanup（A 詞 idx 配到 B 詞 apply）；無比較 blur（滿屏假草稿）。
 
 ### 6. Tests Required
-- `GlossaryGrid.test.tsx`：默認 `grep_count` 倒序、待定下沉、緩存不重取、選中/dirty 不受 count 到達影響；untouched blur 不產 dirty；`no_db` 不在 fix payload、只在 nlp-fix rows。
+- `GlossaryGrid.test.tsx`：CSV batch count 排序、無逐詞 occurrence request、無 CSV 灰顯 tooltip、`keep` confirmation 獨立於 verdict、連點/refresh count 不改 frozen order、舊 filter response 不覆蓋新 list、adopt 後選下一 retained row；untouched blur 不產 dirty；`no_db` 不在 fix payload、只在 nlp-fix rows。
 - `GrepScroller.test.tsx`：表頭全選/indeterminate/計數一致、切詞清選集、`no_db` 透傳。
 - `vitest run`（frontend cwd）+ `tsc --noEmit` 全綠。
 

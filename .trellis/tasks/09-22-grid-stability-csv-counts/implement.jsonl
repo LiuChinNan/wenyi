@@ -1,0 +1,4 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/tasks/09-22-grid-stability-csv-counts/research/ui-brainstorm-stability.md", "reason": "frozen-order invariant + filter semantics + UML contracts"}
+{"file": ".trellis/tasks/09-22-grid-stability-csv-counts/research/arch-review-stability.md", "reason": "ownership + wire shape + phased verdict"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "glossary endpoint contracts sections 10 and 12"}
