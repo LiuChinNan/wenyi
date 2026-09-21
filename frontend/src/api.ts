@@ -82,12 +82,16 @@ export function submitGlossaryFix(payload: GlossaryFixRequest): Promise<Glossary
   });
 }
 
-// 采纳当前术语：复用 fix 的 human 裁定语义，无需先产生 dirty 草稿。
-export function submitGlossaryAdopt(
+// 采纳当前术语：人工裁定最终译法，标为 ok 并清除未决冲突。
+export function submitGlossaryResolve(
   term: string,
-  fields: Omit<GlossaryFixRequest, "term">,
+  target: string,
+  revision: string,
 ): Promise<GlossaryFixResult> {
-  return submitGlossaryFix({ term, ...fields });
+  return request<GlossaryFixResult>("/api/v1/glossary/resolve", {
+    method: "POST",
+    body: JSON.stringify({ term, target, revision }),
+  });
 }
 
 // 术语 grep 命中位点（GET，只读零副作用）。

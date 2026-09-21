@@ -14,6 +14,7 @@ interface Props {
     gender?: string;
     extra?: string;
     alias_to?: string;
+    canonical?: boolean;
     keep?: boolean;
   };
   onApplied: () => void;
