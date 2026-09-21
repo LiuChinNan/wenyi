@@ -13,7 +13,7 @@ vi.mock("./api", () => {
   };
   const glossaryList = {
     pair: "ja->zh-Hant",
-    count: 1,
+    count: 2,
     glossary_revision: "rev-g0",
     terms: [
       {
@@ -29,6 +29,22 @@ vi.mock("./api", () => {
         status: "ok",
         provenance: "human",
         keep: true,
+        verdict: "keep",
+        reason: "",
+      },
+      {
+        source: "ます",
+        target: "",
+        reading: "マス",
+        type: "TERM",
+        type_secondary: "",
+        gender: "unknown",
+        aliases: [],
+        first_chapter: 1,
+        note: "",
+        status: "ok",
+        provenance: "human",
+        keep: false,
         verdict: "keep",
         reason: "",
       },
@@ -122,7 +138,7 @@ async function renderGlossaryAndSelect() {
     expect(screen.getByTestId("glossary-grid")).toBeTruthy();
   });
   // 选一个术语（驱动 refine chat）
-  await screen.getByTestId("glossary-select-です").click();
+  await screen.getByTestId("glossary-row-です").click();
   await waitFor(() => {
     expect(screen.getByTestId("refine-chat")).toBeTruthy();
   });
@@ -145,6 +161,24 @@ describe("术语研议 chat（研）", () => {
     // 研究路径只调 refineResearch，不调 refineApply
     expect(api.refineResearch).toHaveBeenCalledTimes(1);
     expect(api.refineApply).not.toHaveBeenCalled();
+  });
+
+  it("切换 source 后忽略迟到的 research proposal", async () => {
+    const user = userEvent.setup();
+    let resolveResearch: ((value: import("./types").RefineResearchResult) => void) | undefined;
+    (api.refineResearch as unknown as ReturnType<typeof vi.fn>)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveResearch = resolve; }));
+    await renderGlossaryAndSelect();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await user.click(screen.getByTestId("glossary-row-ます"));
+    resolveResearch?.({
+      status: "proposed",
+      term: "です",
+      proposal: { source: "です", target: "推荐译法", reading: "ヨノ", type: "TERM", subtype: "", gender: "unknown", aliases: [], note: "", rationale: "旧词" },
+    });
+    await Promise.resolve();
+    expect(screen.queryByTestId("refine-proposal-card")).toBeNull();
+    expect(screen.getByTestId("refine-chat").textContent).toContain("ます");
   });
 
   it("confirm 调 refine/apply（proposal + confirm:true + revision）", async () => {

@@ -1,9 +1,11 @@
 // 术语 grep 选集 scroller（铺）：按选中术语拉取命中位点（ch:seg:occ），
 // 复选框多选，应用经 POST /api/v1/glossary/nlp-fix-apply（import_pack 回放），渲染 5 计数。
 import { useEffect, useState } from "react";
-import { fetchOccurrences, submitNlpFixApply } from "../api";
+import { ApiError, fetchOccurrences, submitNlpFixApply } from "../api";
 import { genderToBackend } from "../gender-map";
 import type { NlpFixApplyResult, NlpFixRow, OccurrenceRow } from "../types";
+import { FixFieldSummary } from "./FixFieldSummary";
+import { OccurrenceGrid, occurrenceSelectionKey } from "./OccurrenceGrid";
 
 interface Props {
   term: string | null;
@@ -21,48 +23,81 @@ interface Props {
     keep?: boolean;
   };
   onApplied: (result: NlpFixApplyResult) => void;
+  mutationBlocked: boolean;
+  onStale: () => void;
+  onOccurrenceCountChange: (count: number) => void;
 }
 
-export function GrepScroller({ term, revision, editedFields, onApplied }: Props) {
+export function GrepScroller({ term, revision, editedFields, onApplied, mutationBlocked, onStale, onOccurrenceCountChange }: Props) {
   const [occurrences, setOccurrences] = useState<OccurrenceRow[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
   const [result, setResult] = useState<NlpFixApplyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [noDb, setNoDb] = useState("");
 
   // term 变化时拉取命中位点（GET 只读）。
   useEffect(() => {
+    let active = true;
     setSelected(new Set());
     setResult(null);
     setError(null);
+    setNoDb("");
+    onOccurrenceCountChange(0);
     if (!term) {
       setOccurrences([]);
-      return;
+      return () => {
+        active = false;
+      };
     }
     fetchOccurrences(term)
-      .then((p) => setOccurrences(p.occurrences))
-      .catch((e) => setError(String(e)));
-  }, [term]);
+      .then((p) => {
+        if (!active) return;
+        setOccurrences(p.occurrences);
+        onOccurrenceCountChange(p.occurrences.length);
+      })
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [onOccurrenceCountChange, term]);
 
   function toggle(idx: string) {
+    if (!term) return;
+    const key = occurrenceSelectionKey(term, idx);
     setSelected((s) => {
       const next = new Set(s);
-      if (next.has(idx)) {
-        next.delete(idx);
+      if (next.has(key)) {
+        next.delete(key);
       } else {
-        next.add(idx);
+        next.add(key);
       }
       return next;
     });
   }
 
+  function selectAll() {
+    if (!term) return;
+    setSelected(new Set(occurrences.map((occurrence) => occurrenceSelectionKey(term, occurrence.index))));
+  }
+
+  function deselectAll() {
+    setSelected(new Set());
+  }
+
+  const selectedIndexes = term
+    ? occurrences.filter((occurrence) => selected.has(occurrenceSelectionKey(term, occurrence.index))).map((occurrence) => occurrence.index)
+    : [];
+
   // 应用选集：组装 NlpFixRow（term + idx + 编辑字段），调 nlp-fix-apply。
   async function handleApply() {
-    if (!term || selected.size === 0) return;
+    if (!term || selectedIndexes.length === 0 || mutationBlocked) return;
     setApplying(true);
     setError(null);
     try {
-      const rows: NlpFixRow[] = [...selected].map((idx) => ({
+      const rows: NlpFixRow[] = selectedIndexes.map((idx) => ({
         term,
         idx,
         target: editedFields.target,
@@ -73,6 +108,7 @@ export function GrepScroller({ term, revision, editedFields, onApplied }: Props)
         extra: editedFields.extra,
         alias_to: editedFields.alias_to,
         canonical: editedFields.canonical,
+        no_db: noDb,
         // F1：带上当前术语的 keep 标记，避免 import_pack 把已 keep 术语重置为 0
         keep: editedFields.keep,
       }));
@@ -81,6 +117,7 @@ export function GrepScroller({ term, revision, editedFields, onApplied }: Props)
       onApplied(res);
       setSelected(new Set());
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) onStale();
       setError(String(e));
     } finally {
       setApplying(false);
@@ -107,33 +144,23 @@ export function GrepScroller({ term, revision, editedFields, onApplied }: Props)
           {error}
         </div>
       )}
-      <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-        {occurrences.map((o) => (
-          <label key={o.index} className="flex items-start gap-2 text-sm" data-testid={`grep-row-${o.index}`}>
-            <input
-              type="checkbox"
-              checked={selected.has(o.index)}
-              onChange={() => toggle(o.index)}
-              data-testid={`grep-check-${o.index}`}
-            />
-            <span className="font-mono text-xs text-ink/60">{o.index}</span>
-            <span className="text-ink/80">{o.surface}</span>
-            <span className="text-ink/50">…{o.snippet}…</span>
-          </label>
-        ))}
-        {occurrences.length === 0 && (
-          <p className="text-sm text-ink/50">无命中位点。</p>
-        )}
-      </div>
+      <FixFieldSummary target={editedFields.target} type={editedFields.type} gender={editedFields.gender} noDb={noDb} onNoDbChange={setNoDb} />
+      <OccurrenceGrid term={term} occurrences={occurrences} selected={selected} onToggle={toggle} onSelectAll={selectAll} onDeselectAll={deselectAll} />
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+        <button type="button" onClick={selectAll} disabled={occurrences.length === 0 || mutationBlocked} className="rounded border border-ink/20 px-3 py-1 disabled:opacity-50" data-testid="grep-select-all">
+          全选当前结果（{occurrences.length}）
+        </button>
+        <button type="button" onClick={deselectAll} disabled={selectedIndexes.length === 0 || mutationBlocked} className="rounded border border-ink/20 px-3 py-1 disabled:opacity-50" data-testid="grep-deselect-all">
+          取消全选
+        </button>
         <button
           type="button"
           onClick={handleApply}
-          disabled={applying || selected.size === 0}
+          disabled={applying || mutationBlocked || selectedIndexes.length === 0}
           className="rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
           data-testid="grep-apply"
         >
-          {applying ? "应用中…" : `应用选集（${selected.size}）`}
+          {applying ? "应用中…" : `应用到已选（${selectedIndexes.length}）`}
         </button>
         {result && (
           <span className="text-ink/70" data-testid="grep-result">

@@ -1,4 +1,4 @@
-// 旧 grid 兼容 wrapper：产品入口已改用 TermFocus；保留此组件供独立调用方渐进迁移。
+// LEGACY wrapper：产品入口已改用 TermReviewWorkbench；保留此组件供独立调用方迁移。
 import type { GlossaryFilters } from "../hooks/useGlossaryReview";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
 import { isGlossaryTypeValid, TermCard } from "./TermCard";

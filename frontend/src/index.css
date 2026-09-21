@@ -36,6 +36,29 @@ body {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
+/* iPad 與窄高桌面：行動區一次顯示一個 pane，避免兩個縱向內容面互搶視線。 */
+.term-action-tabs {
+  display: none;
+}
+
+@media (min-width: 768px) and (max-width: 1023px), (min-width: 1024px) and (max-height: 760px) {
+  .term-action-tabs {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  .term-action-tabs button {
+    min-height: 44px;
+    border-radius: 0.25rem;
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+  }
+
+  .term-action-pane[data-active="false"] {
+    display: none;
+  }
+}
+
 @supports (min-height: 100dvh) {
   .app-shell {
     min-height: 100dvh;

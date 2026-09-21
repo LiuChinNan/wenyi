@@ -95,10 +95,10 @@ export function submitGlossaryResolve(
 }
 
 // 术语 grep 命中位点（GET，只读零副作用）。
-export function fetchOccurrences(term: string, skipReviewed = true): Promise<OccurrencesPayload> {
+export function fetchOccurrences(term: string, skipReviewed = true, signal?: AbortSignal): Promise<OccurrencesPayload> {
   const encoded = encodeURIComponent(term);
   const qs = skipReviewed ? "?skip_reviewed=true" : "";
-  return request<OccurrencesPayload>(`/api/v1/glossary/${encoded}/occurrences${qs}`);
+  return request<OccurrencesPayload>(`/api/v1/glossary/${encoded}/occurrences${qs}`, { signal });
 }
 
 // nlp-fix-apply（POST，import_pack 同书回放，回 5 计数）。

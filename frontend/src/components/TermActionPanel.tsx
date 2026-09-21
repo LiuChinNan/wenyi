@@ -1,8 +1,10 @@
-// 术语行动面板：选集、研议、保存共用当前聚焦词，移动端贴底、桌面固定右列。
+// 术语行动面板：选集、研议、采纳共用当前聚焦词；保存统一留在工作台工具条。
+import { useState } from "react";
 import { GrepScroller } from "./GrepScroller";
 import { RefineChat } from "./RefineChat";
-import { isGlossaryTypeValid } from "./TermCard";
-import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
+import type { GlossaryTermRow } from "../types";
+
+export type ActionTab = "nlp" | "refine";
 
 interface Props {
   term: string | null;
@@ -19,12 +21,11 @@ interface Props {
   };
   onApplied: () => void;
   terms: GlossaryTermRow[];
-  dirty: GlossaryDirtyOp[];
   adopt: (term: string) => void;
-  undoAll: () => void;
-  saveAll: () => void;
-  saving: boolean;
-  stale: boolean;
+  mutationBlocked: boolean;
+  onStale: () => void;
+  actionTab: ActionTab;
+  onActionTabChange: (tab: ActionTab) => void;
 }
 
 export function TermActionPanel({
@@ -33,17 +34,13 @@ export function TermActionPanel({
   editedFields,
   onApplied,
   terms,
-  dirty,
   adopt,
-  undoAll,
-  saveAll,
-  saving,
-  stale,
+  mutationBlocked,
+  onStale,
+  actionTab,
+  onActionTabChange,
 }: Props) {
-  const blocked = dirty.some((op) => {
-    const effectiveType = op.type ?? terms.find((termRow) => termRow.source === op.term)?.type ?? "";
-    return !isGlossaryTypeValid(effectiveType);
-  });
+  const [occurrenceCount, setOccurrenceCount] = useState(0);
   const focusedTerm = term ? terms.find((termRow) => termRow.source === term) : undefined;
   // 后端把有未决冲突的术语标为 conflict，故 status 已是冲突状态的单一前端投影。
   const needsAdoption = focusedTerm?.status !== "ok";
@@ -57,7 +54,7 @@ export function TermActionPanel({
         <button
           type="button"
           onClick={() => term && adopt(term)}
-          disabled={!term}
+          disabled={!term || mutationBlocked}
           className={`w-full rounded px-3 py-2 text-sm font-medium disabled:opacity-50 ${
             needsAdoption
               ? "bg-accent text-white shadow-sm"
@@ -67,41 +64,34 @@ export function TermActionPanel({
         >
           {needsAdoption ? "采纳此词" : "已采纳"}
         </button>
-        <GrepScroller term={term} revision={revision} editedFields={editedFields} onApplied={onApplied} />
-        <RefineChat term={term} revision={revision} onApplied={onApplied} />
-        <div className="border-t border-ink/15 pt-3" data-testid="glossary-save-bar">
-          <div className="flex flex-wrap items-center gap-3 text-sm">
-            <span data-testid="glossary-dirty-count">
-              {dirty.length > 0 ? `未保存改动：${dirty.length} 条` : "无未保存改动"}
-            </span>
-            {stale && (
-              <span className="rounded bg-red-100 px-2 py-0.5 text-xs text-red-700" data-testid="glossary-stale-flag">
-                术语表已变更：草稿已保留，请刷新
-              </span>
-            )}
-            {blocked && (
-              <span className="rounded bg-amber-100 px-2 py-0.5 text-xs text-amber-700" data-testid="glossary-blocked-flag">
-                存在无效类型，请先选择有效类型
-              </span>
-            )}
-            {dirty.length > 0 && (
-              <div className="ml-auto flex items-center gap-2">
-                <button type="button" onClick={undoAll} className="rounded border border-ink/20 px-2 py-1" data-testid="glossary-undo-all">
-                  撤销全部
-                </button>
-                <button
-                  type="button"
-                  onClick={saveAll}
-                  disabled={saving || blocked}
-                  className="rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
-                  data-testid="glossary-save-all"
-                >
-                  {saving ? "保存中…" : "全部保存"}
-                </button>
-              </div>
-            )}
-          </div>
+        <div className="term-action-tabs" role="tablist" aria-label="术语行动区">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={actionTab === "nlp"}
+            onClick={() => onActionTabChange("nlp")}
+            className={actionTab === "nlp" ? "bg-accent text-white" : "border border-ink/20 bg-white"}
+            data-testid="term-action-tab-nlp"
+          >
+            NLP Fix（{occurrenceCount}）
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={actionTab === "refine"}
+            onClick={() => onActionTabChange("refine")}
+            className={actionTab === "refine" ? "bg-accent text-white" : "border border-ink/20 bg-white"}
+            data-testid="term-action-tab-refine"
+          >
+            研议
+          </button>
         </div>
+        <section className="term-action-pane" data-active={actionTab === "nlp"} aria-label="NLP Fix">
+          <GrepScroller term={term} revision={revision} editedFields={editedFields} onApplied={onApplied} mutationBlocked={mutationBlocked} onStale={onStale} onOccurrenceCountChange={setOccurrenceCount} />
+        </section>
+        <section className="term-action-pane" data-active={actionTab === "refine"} aria-label="术语研议">
+          <RefineChat term={term} revision={revision} onApplied={onApplied} mutationBlocked={mutationBlocked} onStale={onStale} />
+        </section>
       </div>
     </aside>
   );

@@ -1,8 +1,8 @@
 // 术语研议 chat（研）：按选中术语 — 研究按钮 → 提案卡（字段 + 确认按钮）；
 // 确认调 refine/apply（proposal + confirm:true + revision）；研究路径永不触发 apply；
 // 冲突只读列表渲染在下方；研究在途显示乐观草稿行。
-import { useEffect, useState } from "react";
-import { fetchConflicts, refineApply, refineResearch } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { ApiError, fetchConflicts, refineApply, refineResearch } from "../api";
 import { researchingDraftLine } from "./chat-draft";
 import type { ConflictRow, RefineApplyResult, RefineProposal } from "../types";
 
@@ -10,9 +10,11 @@ interface Props {
   term: string | null;
   revision: string;
   onApplied: (result: RefineApplyResult) => void;
+  mutationBlocked: boolean;
+  onStale: () => void;
 }
 
-export function RefineChat({ term, revision, onApplied }: Props) {
+export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale }: Props) {
   const [proposal, setProposal] = useState<RefineProposal | null>(null);
   const [noSuggestion, setNoSuggestion] = useState(false);
   const [researching, setResearching] = useState(false);
@@ -20,45 +22,69 @@ export function RefineChat({ term, revision, onApplied }: Props) {
   const [result, setResult] = useState<RefineApplyResult | null>(null);
   const [conflicts, setConflicts] = useState<ConflictRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [proposalContext, setProposalContext] = useState<{ term: string; revision: string } | null>(null);
+  const conflictRequest = useRef(0);
+  const researchRequest = useRef(0);
 
   // 术语或 revision 变化：重置状态 + 拉取冲突（只读），采纳后即时移除已裁决冲突。
   useEffect(() => {
+    let active = true;
+    const request = ++conflictRequest.current;
+    researchRequest.current += 1;
     setProposal(null);
+    setProposalContext(null);
     setNoSuggestion(false);
     setResult(null);
+    setResearching(false);
+    setApplying(false);
     setError(null);
+    setConflicts([]);
     if (!term) {
-      setConflicts([]);
-      return;
+      return () => {
+        active = false;
+      };
     }
     fetchConflicts(term)
-      .then((p) => setConflicts(p.conflicts))
-      .catch((e) => setError(String(e)));
+      .then((p) => {
+        if (active && request === conflictRequest.current) setConflicts(p.conflicts);
+      })
+      .catch((e) => {
+        if (active && request === conflictRequest.current) setError(String(e));
+      });
+    return () => {
+      active = false;
+    };
   }, [term, revision]);
 
   // 研究：调 refine/research（零写库），回 proposal 或 no_suggestion。
   async function handleResearch() {
     if (!term || researching) return;
+    const researchTerm = term;
+    const researchRevision = revision;
+    const request = ++researchRequest.current;
     setResearching(true);
     setError(null);
     try {
-      const res = await refineResearch(term);
+      const res = await refineResearch(researchTerm);
+      if (request !== researchRequest.current) return;
       if (res.status === "proposed" && res.proposal) {
         setProposal(res.proposal);
+        setProposalContext({ term: researchTerm, revision: researchRevision });
         setNoSuggestion(false);
       } else {
         setNoSuggestion(true);
       }
     } catch (e) {
-      setError(String(e));
+      if (request === researchRequest.current) setError(String(e));
     } finally {
-      setResearching(false);
+      if (request === researchRequest.current) setResearching(false);
     }
   }
 
   // 确认：调 refine/apply（confirm=true 落库），成功后 onApplied（触发 refresh）。
   async function handleConfirm() {
-    if (!term || !proposal || applying) return;
+    const proposalIsCurrent = proposalContext?.term === term && proposalContext.revision === revision;
+    if (!term || !proposal || !proposalIsCurrent || applying || mutationBlocked) return;
     setApplying(true);
     setError(null);
     try {
@@ -66,6 +92,7 @@ export function RefineChat({ term, revision, onApplied }: Props) {
       setResult(res);
       onApplied(res);
     } catch (e) {
+      if (e instanceof ApiError && e.status === 409) onStale();
       setError(String(e));
     } finally {
       setApplying(false);
@@ -80,6 +107,8 @@ export function RefineChat({ term, revision, onApplied }: Props) {
       </section>
     );
   }
+
+  const proposalIsCurrent = proposalContext?.term === term && proposalContext.revision === revision;
 
   return (
     <section className="rounded border border-ink/10 p-3" data-testid="refine-chat">
@@ -119,7 +148,7 @@ export function RefineChat({ term, revision, onApplied }: Props) {
       )}
 
       {/* 提案卡：字段 + 确认按钮 */}
-      {proposal && (
+      {proposal && proposalIsCurrent && (
         <div className="mt-2 rounded border border-ink/15 p-3 text-sm" data-testid="refine-proposal-card">
           <div className="grid grid-cols-2 gap-x-4 gap-y-1">
             <div><span className="text-ink/50">源词</span>：{proposal.source}</div>
@@ -136,7 +165,7 @@ export function RefineChat({ term, revision, onApplied }: Props) {
             <button
               type="button"
               onClick={handleConfirm}
-              disabled={applying}
+              disabled={applying || mutationBlocked}
               className="rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
               data-testid="refine-confirm"
             >

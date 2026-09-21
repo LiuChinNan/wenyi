@@ -1,4 +1,4 @@
-// 术语聚焦工具栏：筛选与导航留在同一处，窄屏把低频筛选收进 details。
+// LEGACY 聚焦工具栏：TermReviewWorkbench 已移除逐词前后导航；保留供旧独立调用方迁移。
 import type { GlossaryFilters } from "../hooks/useGlossaryReview";
 
 interface Props {

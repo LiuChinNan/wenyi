@@ -1,5 +1,5 @@
-// 术语聚焦卡：主卡可编辑，预览卡只读；两者共用同一份术语信息与测试定位。
-import { GENDER_OPTIONS, TERM_TYPE_PRIMARY_ORDER } from "../types";
+// LEGACY card：主入口已改为 EditableTermGrid；isGlossaryTypeValid 仍是 grid/toolpanel 共用校验。
+import { GENDER_OPTIONS, TERM_TYPE_PRIMARY_ORDER, isGlossaryTypeValid } from "../types";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
 
 interface Props {
@@ -12,10 +12,8 @@ interface Props {
   className?: string;
 }
 
-// 当前 type 是否在保存白名单内。Action panel 复用此判断以保持拦截语义一致。
-export function isGlossaryTypeValid(type: string): boolean {
-  return TERM_TYPE_PRIMARY_ORDER.includes(type);
-}
+// LEGACY re-export：旧独立调用方仍可从 TermCard 导入，SSOT 在 types.ts。
+export { isGlossaryTypeValid } from "../types";
 
 const inputCls = "rounded border border-ink/20 bg-white px-2 py-1 text-sm";
 const selectCls = "rounded border border-ink/20 bg-white px-2 py-1 text-sm";

@@ -37,8 +37,10 @@ export function useGlossaryReview() {
       setTerms(list.terms.map((t) => ({ ...t, gender: genderFromBackend(t.gender) })));
       setGlossaryRevision(list.glossary_revision);
       setError(null);
+      return true;
     } catch (e) {
       setError(String(e));
+      return false;
     }
   }, [filters.status, filters.search]);
 
@@ -61,7 +63,7 @@ export function useGlossaryReview() {
       }
       // 合并：仅覆盖 op 中非 undefined 的字段，prev 沿用既有草稿的原始行
       const merged: GlossaryDirtyOp = { ...existing };
-      for (const k of ["target", "type", "subtype", "gender", "extra", "alias_to"] as const) {
+      for (const k of ["target", "type", "subtype", "gender", "extra", "alias_to", "note"] as const) {
         if (op[k] !== undefined) {
           merged[k] = op[k];
         }
@@ -118,6 +120,7 @@ export function useGlossaryReview() {
           target: op.target,
           type: op.type,
           subtype: op.subtype,
+          note: op.note,
           // F4：提交边界把前端 enum（male/female/unknown）映射为后端值域（男/女/未知）
           gender: genderToBackend(op.gender),
           extra: op.extra,
@@ -145,6 +148,15 @@ export function useGlossaryReview() {
     }
   }, [dirty, glossaryRevision, filters.status, filters.search]);
 
+  const refresh = useCallback(async () => {
+    if (await loadList()) setStale(false);
+  }, [loadList]);
+
+  const markStale = useCallback(() => {
+    setStale(true);
+    setError("术语表已变更（409）：草稿已保留，请刷新。");
+  }, []);
+
   return {
     terms,
     filters,
@@ -161,6 +173,7 @@ export function useGlossaryReview() {
     stale,
     saving,
     // 重拉术语列表（同步新 revision），供 nlp-fix-apply 应用后刷新
-    refresh: loadList,
+    refresh,
+    markStale,
   };
 }

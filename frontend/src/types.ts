@@ -154,6 +154,7 @@ export interface GlossaryDirtyOp {
   extra?: string;
   alias_to?: string;
   canonical?: boolean;
+  note?: string;
   // 撤销用：记录原始行快照
   prev: GlossaryTermRow;
 }
@@ -167,6 +168,11 @@ export const TERM_TYPE_PRIMARY_ORDER: readonly string[] = [
   "FOREIGN_LANG",
   "IDIOM",
 ];
+
+// 术语主要类型白名单唯一判定点，grid、工具条与 legacy card 共用。
+export function isGlossaryTypeValid(type: string): boolean {
+  return TERM_TYPE_PRIMARY_ORDER.includes(type);
+}
 
 // 性别枚举（unknown/male/female）。
 export const GENDER_OPTIONS: readonly string[] = ["unknown", "male", "female"];

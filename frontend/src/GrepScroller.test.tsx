@@ -13,7 +13,7 @@ vi.mock("./api", () => {
   };
   const glossaryList = {
     pair: "ja->zh-Hant",
-    count: 1,
+    count: 2,
     glossary_revision: "rev-g0",
     terms: [
       {
@@ -29,6 +29,22 @@ vi.mock("./api", () => {
         status: "ok",
         provenance: "human",
         keep: true,
+        verdict: "keep",
+        reason: "",
+      },
+      {
+        source: "ます",
+        target: "",
+        reading: "マス",
+        type: "TERM",
+        type_secondary: "",
+        gender: "unknown",
+        aliases: [],
+        first_chapter: 1,
+        note: "",
+        status: "ok",
+        provenance: "human",
+        keep: false,
         verdict: "keep",
         reason: "",
       },
@@ -115,13 +131,22 @@ async function renderGlossary() {
 describe("术语 grep 选集 scroller（铺）", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>).mockReset().mockResolvedValue({
+      term: "です",
+      count: 3,
+      occurrences: [
+        { index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "彼は静かに笑った。" },
+        { index: "1:1:0", chapter: 1, segment: 1, occurrence: 0, surface: "です", snippet: "彼女は頷いた。" },
+        { index: "2:0:1", chapter: 2, segment: 0, occurrence: 1, surface: "です", snippet: "二人は別れた。" },
+      ],
+    });
     window.location.hash = "";
   });
 
   it("空选时应用按钮禁用", async () => {
     await renderGlossary();
     // 选一个术语 → 拉取命中位点
-    await screen.getByTestId("glossary-select-です").click();
+    await screen.getByTestId("glossary-row-です").click();
     await waitFor(() => {
       expect(screen.getByTestId("grep-scroller")).toBeTruthy();
       expect(screen.getByTestId("grep-row-1:0:0")).toBeTruthy();
@@ -133,7 +158,7 @@ describe("术语 grep 选集 scroller（铺）", () => {
   it("多选位点发送 idx 列表 + 计数渲染", async () => {
     const user = userEvent.setup();
     await renderGlossary();
-    await user.click(screen.getByTestId("glossary-select-です"));
+    await user.click(screen.getByTestId("glossary-row-です"));
     await waitFor(() => {
       expect(screen.getByTestId("grep-row-1:0:0")).toBeTruthy();
     });
@@ -156,6 +181,84 @@ describe("术语 grep 选集 scroller（铺）", () => {
       expect(screen.getByTestId("grep-result").textContent).toContain("upserted 2");
       expect(screen.getByTestId("grep-result").textContent).toContain("NER 1");
       expect(screen.getByTestId("grep-result").textContent).toContain("跳过 0");
+    });
+  });
+
+  it("表头全选、半选、取消全选与按钮计数一致", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await waitFor(() => expect(screen.getByTestId("grep-row-1:0:0")).toBeTruthy());
+
+    const header = screen.getByTestId("grep-select-all-checkbox") as HTMLInputElement;
+    expect(header.checked).toBe(false);
+    expect(header.indeterminate).toBe(false);
+    await user.click(screen.getByTestId("grep-select-all"));
+    expect(header.checked).toBe(true);
+    expect(header.indeterminate).toBe(false);
+    expect((screen.getByTestId("grep-apply") as HTMLButtonElement).textContent).toContain("3");
+
+    await user.click(screen.getByTestId("grep-check-1:0:0"));
+    expect(header.checked).toBe(false);
+    expect(header.indeterminate).toBe(true);
+    expect((screen.getByTestId("grep-apply") as HTMLButtonElement).textContent).toContain("2");
+
+    await user.click(screen.getByTestId("grep-deselect-all"));
+    expect(header.checked).toBe(false);
+    expect(header.indeterminate).toBe(false);
+    expect((screen.getByTestId("grep-apply") as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("行动区 tabs 以 occurrence 计数标注并保留选择状态", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await waitFor(() => expect(screen.getByTestId("term-action-tab-nlp").textContent).toContain("3"));
+    await user.click(screen.getByTestId("term-action-tab-refine"));
+    expect(screen.getByTestId("term-action-tab-refine").getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByTestId("term-action-tab-nlp").getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("迟到的前一 source occurrence 响应不会覆盖当前表", async () => {
+    const user = userEvent.setup();
+    let resolveOld: ((value: import("./types").OccurrencesPayload) => void) | undefined;
+    (api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>)
+      .mockImplementation((term: string, _skipReviewed: boolean, signal?: AbortSignal) => {
+        // 工作台计数预取传 signal；本例只控制行动区两次无 signal 的读请求。
+        if (signal) return Promise.resolve({ term, count: 0, occurrences: [] });
+        if (term === "です") return new Promise((resolve) => { resolveOld = resolve; });
+        return Promise.resolve({ term: "ます", count: 1, occurrences: [{ index: "9:0:0", chapter: 9, segment: 0, occurrence: 0, surface: "ます", snippet: "当前词" }] });
+      });
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await user.click(screen.getByTestId("glossary-row-ます"));
+    await waitFor(() => expect(screen.getByTestId("grep-row-9:0:0")).toBeTruthy());
+    resolveOld?.({ term: "です", count: 1, occurrences: [{ index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "旧词" }] });
+    await Promise.resolve();
+    expect(screen.queryByTestId("grep-row-1:0:0")).toBeNull();
+  });
+
+  it("切换 source 清空选集，且 nlp-fix 行保留 no_db", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await waitFor(() => expect(screen.getByTestId("grep-row-1:0:0")).toBeTruthy());
+    await user.click(screen.getByTestId("grep-no-db"));
+    await user.click(screen.getByTestId("grep-select-all"));
+    await user.click(screen.getByTestId("grep-apply"));
+    await waitFor(() => {
+      const calls = (api.submitNlpFixApply as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const rows = calls[calls.length - 1]?.[0] as Array<{ no_db?: string }>;
+      expect(rows).toHaveLength(3);
+      expect(rows[0].no_db).toBe("1");
+    });
+
+    await user.click(screen.getByTestId("grep-select-all"));
+    expect((screen.getByTestId("grep-apply") as HTMLButtonElement).disabled).toBe(false);
+    await user.click(screen.getByTestId("glossary-row-ます"));
+    await waitFor(() => {
+      expect((screen.getByTestId("grep-apply") as HTMLButtonElement).disabled).toBe(true);
+      expect((screen.getByTestId("grep-select-all-checkbox") as HTMLInputElement).checked).toBe(false);
     });
   });
 });

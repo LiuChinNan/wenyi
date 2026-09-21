@@ -1,4 +1,4 @@
-// 术语聚焦视口：只渲染主词与相邻预览，键盘和 swipe 都围绕同一选中词状态。
+// LEGACY：术语主入口已改为 TermReviewWorkbench 的 EditableTermGrid；保留供旧独立调用方迁移。
 import { useEffect, useRef } from "react";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
 import { TermCard } from "./TermCard";

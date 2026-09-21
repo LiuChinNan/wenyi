@@ -124,15 +124,16 @@ describe("术语审查 grid（定）", () => {
     const targetInput = screen.getByTestId("glossary-target-です");
     await user.clear(targetInput);
     await user.type(targetInput, "新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
   });
 
   it("白名单外 type 客户端拦截保存，选有效类型后放行", async () => {
     const user = userEvent.setup();
     await renderGlossary();
-    await user.click(screen.getByTestId("term-focus-next"));
     // 编辑「山田」（type=称谓，白名单外）→ 产生 dirty，保存被拦截
     await user.type(screen.getByTestId("glossary-target-山田"), "山田新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     // 白名单外类型 → 拦截提示 + 保存禁用
     expect(screen.getByTestId("glossary-blocked-flag")).toBeTruthy();
@@ -140,6 +141,7 @@ describe("术语审查 grid（定）", () => {
     expect(saveBtn.disabled).toBe(true);
     // 选择有效类型（PERSON）→ 拦截解除，保存可用
     await user.selectOptions(screen.getByTestId("glossary-type-山田"), "PERSON");
+    await user.tab();
     expect(screen.queryByTestId("glossary-blocked-flag")).toBeNull();
     expect((screen.getByTestId("glossary-save-all") as HTMLButtonElement).disabled).toBe(false);
   });
@@ -150,6 +152,7 @@ describe("术语审查 grid（定）", () => {
     const targetInput = screen.getByTestId("glossary-target-です");
     await user.clear(targetInput);
     await user.type(targetInput, "新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     await user.click(screen.getByTestId("glossary-save-all"));
     await waitFor(() => {
@@ -159,6 +162,16 @@ describe("术语审查 grid（定）", () => {
       expect(payload.target).toBe("新译法");
       expect(payload.revision).toBe("rev-g0");
     });
+  });
+
+  it("未改值离开 text/select 不产生草稿", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-target-です"));
+    await user.tab();
+    await user.click(screen.getByTestId("glossary-gender-です"));
+    await user.tab();
+    expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("无未保存改动");
   });
 
   it("alias_to 與 canonical 互斥且隨保存送出", async () => {
@@ -190,6 +203,7 @@ describe("术语审查 grid（定）", () => {
     );
     await user.clear(screen.getByTestId("glossary-target-です"));
     await user.type(screen.getByTestId("glossary-target-です"), "新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     await user.click(screen.getByTestId("glossary-save-all"));
     // stale 标记显示，草稿保留（dirty 计数仍为 1）
@@ -202,6 +216,7 @@ describe("术语审查 grid（定）", () => {
     await renderGlossary();
     await user.clear(screen.getByTestId("glossary-target-です"));
     await user.type(screen.getByTestId("glossary-target-です"), "采纳译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     (api.fetchGlossary as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
       pair: "ja->zh-Hant",
@@ -270,7 +285,6 @@ describe("术语审查 grid（定）", () => {
   it("F4：提交时 gender 映射为后端值域（female→女）", async () => {
     const user = userEvent.setup();
     await renderGlossary();
-    await user.click(screen.getByTestId("term-focus-next"));
     // 「山田」后端性别男（读入 normalize 为 male），改选 female（产生 dirty，gender=female）
     expect((screen.getByTestId("glossary-gender-山田") as HTMLSelectElement).value).toBe("male");
     await user.selectOptions(screen.getByTestId("glossary-gender-山田"), "female");
@@ -291,10 +305,82 @@ describe("术语审查 grid（定）", () => {
     await renderGlossary();
     // 首词「です」后端性别空 → unknown
     expect((screen.getByTestId("glossary-gender-です") as HTMLSelectElement).value).toBe("unknown");
-    await user.click(screen.getByTestId("term-focus-next"));
     // 「山田」后端性别男 → male（此前缺 normalize，全掉进 unknown）
     await waitFor(() => {
       expect((screen.getByTestId("glossary-gender-山田") as HTMLSelectElement).value).toBe("male");
     });
+  });
+
+  it("默认按 grep_count 降序排列", async () => {
+    (api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>).mockImplementation((term: string) => Promise.resolve({
+      term,
+      count: term === "山田" ? 8 : 3,
+      occurrences: [],
+    }));
+    await renderGlossary();
+
+    await waitFor(() => {
+      const rows = screen.getAllByTestId(/^glossary-row-/);
+      expect(rows.map((row) => row.getAttribute("data-testid"))).toEqual([
+        "glossary-row-山田",
+        "glossary-row-です",
+      ]);
+    });
+    expect(screen.getByTestId("glossary-sort-grep_count").textContent).toContain("命中数 ↓");
+  });
+
+  it("待定 grep_count 以 -1 下沉，计数返回后重排", async () => {
+    let resolveYamada: ((value: { term: string; count: number; occurrences: never[] }) => void) | undefined;
+    (api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>).mockImplementation((term: string) => {
+      if (term === "です") return Promise.resolve({ term, count: 2, occurrences: [] });
+      return new Promise((resolve) => {
+        resolveYamada = resolve;
+      });
+    });
+    await renderGlossary();
+
+    await waitFor(() => expect(screen.getByTestId("glossary-grep-count-です").textContent).toBe("2"));
+    expect(screen.getByTestId("glossary-grep-count-山田").textContent).toBe("—");
+    expect(screen.getAllByTestId(/^glossary-row-/)[0].getAttribute("data-testid")).toBe("glossary-row-です");
+
+    resolveYamada?.({ term: "山田", count: 5, occurrences: [] });
+    await waitFor(() => expect(screen.getAllByTestId(/^glossary-row-/)[0].getAttribute("data-testid")).toBe("glossary-row-山田"));
+  });
+
+  it("grep_count 已缓存 source 在筛选往返后不重拉", async () => {
+    const fetchOccurrences = api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>;
+    fetchOccurrences.mockImplementation((term: string) => Promise.resolve({ term, count: 1, occurrences: [] }));
+    const user = userEvent.setup();
+    await renderGlossary();
+    await waitFor(() => expect(fetchOccurrences).toHaveBeenCalledTimes(2));
+
+    await user.selectOptions(screen.getByTestId("glossary-filter-verdict"), "keep");
+    await user.selectOptions(screen.getByTestId("glossary-filter-verdict"), "");
+    await waitFor(() => expect(screen.getAllByTestId(/^glossary-row-/)).toHaveLength(2));
+    expect(fetchOccurrences).toHaveBeenCalledTimes(2);
+  });
+
+  it("grep_count 返回后保留 source 选中与 dirty 草稿", async () => {
+    let resolveYamada: ((value: { term: string; count: number; occurrences: never[] }) => void) | undefined;
+    (api.fetchOccurrences as unknown as ReturnType<typeof vi.fn>).mockImplementation((term: string) => {
+      if (term === "です") return Promise.resolve({ term, count: 2, occurrences: [] });
+      return new Promise((resolve) => {
+        resolveYamada = resolve;
+      });
+    });
+    const user = userEvent.setup();
+    await renderGlossary();
+    await waitFor(() => expect(screen.getByTestId("glossary-grep-count-です").textContent).toBe("2"));
+
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await user.clear(screen.getByTestId("glossary-target-です"));
+    await user.type(screen.getByTestId("glossary-target-です"), "新译法");
+    await user.tab();
+    await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
+
+    resolveYamada?.({ term: "山田", count: 5, occurrences: [] });
+    await waitFor(() => expect(screen.getAllByTestId(/^glossary-row-/)[0].getAttribute("data-testid")).toBe("glossary-row-山田"));
+    expect(screen.getByTestId("glossary-row-です").className).toContain("bg-accent/10");
+    expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1");
   });
 });

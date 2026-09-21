@@ -976,6 +976,7 @@ describe("Workbench 路由切換（刀5）", () => {
     const targetInput = screen.getByTestId("glossary-target-です");
     await user.clear(targetInput);
     await user.type(targetInput, "新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     // 取消確認 → 停留術語審查（g.dirty 守衛生效）
     confirmSpy.mockReturnValueOnce(false);
@@ -999,6 +1000,7 @@ describe("Workbench 路由切換（刀5）", () => {
     const targetInput = screen.getByTestId("glossary-target-です");
     await user.clear(targetInput);
     await user.type(targetInput, "新译法");
+    await user.tab();
     await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
     // 模擬 hashchange 到 #/dialog，取消確認 → hash 回退到 #/glossary（不切換）
     confirmSpy.mockReturnValueOnce(false);
