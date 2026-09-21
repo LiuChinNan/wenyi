@@ -83,6 +83,7 @@ export function App() {
     gender: selectedGlossaryDirty?.gender ?? selectedGlossaryRow?.gender,
     extra: selectedGlossaryDirty?.extra ?? "",
     alias_to: selectedGlossaryDirty?.alias_to,
+    canonical: selectedGlossaryDirty?.canonical,
     // 当前术语 keep 标记不能被 nlp-fix-apply 重置。
     keep: selectedGlossaryRow?.keep,
   };
@@ -550,6 +551,11 @@ export function App() {
               onJumpDirty={jumpToDirtyGlossaryTerm}
               hasDirty={g.dirty.length > 0}
             />
+            {g.error && (
+              <div className="mt-3 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="glossary-error">
+                {g.error}
+              </div>
+            )}
             <div className="mt-3 grid min-w-0 items-start gap-3 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <TermFocus
                 terms={visibleGlossaryTerms}

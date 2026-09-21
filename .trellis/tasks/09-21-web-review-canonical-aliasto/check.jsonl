@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "核對互斥守門與寫入路徑未被繞過"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "核對端點契約鍵名不變、錯誤碼一致"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "核對提升語義與既有 dealias 一致"}

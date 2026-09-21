@@ -16,6 +16,7 @@ interface Props {
     gender?: string;
     extra?: string;
     alias_to?: string;
+    canonical?: boolean;
     // 当前术语的 keep 标记（列表数据），避免 import_pack 重置 keep（F1）
     keep?: boolean;
   };
@@ -71,6 +72,7 @@ export function GrepScroller({ term, revision, editedFields, onApplied }: Props)
         gender: genderToBackend(editedFields.gender),
         extra: editedFields.extra,
         alias_to: editedFields.alias_to,
+        canonical: editedFields.canonical,
         // F1：带上当前术语的 keep 标记，避免 import_pack 把已 keep 术语重置为 0
         keep: editedFields.keep,
       }));

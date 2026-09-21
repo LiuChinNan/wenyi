@@ -246,6 +246,8 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 ### 3. Contracts
 - 讀：`all_terms`（含 retired 供檢視）+ 逐詞 `review_term_verdict` verdict/reason + `keep`；occurrences 為 `Occurrence` 清單，索引 `ch:seg:occ` 冒號契約；conflicts 為 `term_conflicts` 只讀投影。GET 零副作用（禁寫 events/state）。
 - 寫 fix：單詞 `fix_all` 語義（validate→upsert+`set_keep(1)`+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。
+- 寫 fix / batch 行新增 `canonical?: boolean`（預設 false；`true` ≡ CLI `--canonical` 提升；與 `alias_to` 並存 → 400 互斥）。前端 TermCard 提供 alias_to 輸入 + 提升勾選（互斥），透傳經 dirty→saveAll/rows。
+- 模型註記（2026-09-21 查實）：per-alias 獨立譯名是現行模型——alias surface 是 glossary.db 獨立 PK row 自帶 target（如 `ゼミ`→`研討課` vs `羽根田ゼミ`→`羽根田教授的研討會`）；`alias_to`/canonical 只做身份歸組，不覆寫 alias row target。
 - 寫 nlp-fix-apply：`import_pack` 同書回放，回 5 計數 `(upserted, ner_applied, no_db_claims, collisions, skipped)`。
 - refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。
 - 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
@@ -256,6 +258,7 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 |---|---|
 | 寫請求 revision 不符 | 409 `{status:"stale"}`；零寫入、零事件 |
 | fix 單行非法 / nlp-fix-apply 行非法 | 400；整批零寫入、零事件 |
+| fix canonical 與 alias_to 並存 | 400 互斥錯；零寫入、零事件 |
 | refine apply 缺 confirm | 400；零寫庫 |
 | refiner 未注入 | refine 端點 503 |
 | 未知 `/api/*` | 404 JSON；不得 SPA fallback（沿 §4） |
@@ -267,7 +270,8 @@ POST /api/v1/glossary/refine/apply             # _handle_glossary_refine_apply (
 
 ### 6. Tests Required
 - `tests/test_speech_web.py::TestGlossaryEndpoints`（list 形+verdict、GET 零事件、occurrences、unknown 404）、`TestGlossaryWriteEndpoints`（fix 落庫+keep、非法原子拒絕、no_db claim、409、事件欄位）、`TestGlossaryRefineEndpoints`（research 零寫庫斷言、未 confirm 拒絕、confirm 落庫、conflicts 讀形狀；fake LLM）。
-- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗，2026-09-20 實證 50 全敗）；`tsc --noEmit` 乾淨；本機無 pnpm 時直調 `./node_modules/.bin/tsc|vitest`（node_modules 隨 frontend 入庫）。
+- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗，2026-09-20 實證 50 全敗）；`tsc --noEmit` 乾淨；本機無 pnpm 時直調 `./node_modules/.bin/tsc|vitest`（node_modules 隨 frontend 入庫）；`GlossaryGrid.test.tsx` 鎖定 alias_to/canonical 互斥 + payload（`glossary-alias-to-*` / `glossary-canonical-*`）。
+- 後端增補：`TestGlossaryWriteEndpoints::test_fix_canonical_promotes_alias`（alias 守門 400 → canonical=true 提升成功）、`test_fix_canonical_alias_to_mutually_exclusive`（並存 400 零寫入）。
 
 ### 7. Wrong vs Correct
 ```python

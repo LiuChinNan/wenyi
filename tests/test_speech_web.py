@@ -760,6 +760,76 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
             self.assertIsNotNone(term)
             self.assertTrue(term.keep)
 
+    def _post_fix(self, server, payload: dict) -> tuple[int, dict]:
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request(
+            "POST",
+            "/api/v1/glossary/fix",
+            body=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    def test_fix_canonical_promotes_alias(self):
+        """alias term 經 canonical=true 提升為 master（無此參數時 400 守門）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                status, _ = self._post_fix(
+                    server,
+                    {"term": "羽根田ゼミ", "target": "羽根田研討會", "type": "TERM",
+                     "canonical": True, "revision": self._get_revision(store, server)},
+                )
+                self.assertEqual(status, 200)
+                status, _ = self._post_fix(
+                    server,
+                    {"term": "ゼミ", "target": "研討課", "type": "TERM",
+                     "alias_to": "羽根田ゼミ", "revision": self._get_revision(store, server)},
+                )
+                self.assertEqual(status, 200)
+                # plain fix 命中 alias 守門（用戶原報錯）
+                status, data = self._post_fix(
+                    server,
+                    {"term": "ゼミ", "target": "研討課改", "type": "TERM",
+                     "revision": self._get_revision(store, server)},
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("alias", data.get("error", ""))
+                # canonical=true 提升成功（Web 新增能力）
+                status, data = self._post_fix(
+                    server,
+                    {"term": "ゼミ", "target": "研討課", "type": "TERM",
+                     "canonical": True, "revision": self._get_revision(store, server)},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_fix_canonical_alias_to_mutually_exclusive(self):
+        """canonical 與 alias_to 並存 → 400，零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                status, _ = self._post_fix(
+                    server,
+                    {"term": "ゼミ", "target": "研討課", "type": "TERM",
+                     "canonical": True, "alias_to": "羽根田ゼミ",
+                     "revision": self._get_revision(store, server)},
+                )
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            self.assertIsNone(gstore.get_term("ゼミ"))
+
     def test_nlp_fix_apply_invalid_row_atomic_reject(self):
         """POST /api/v1/glossary/nlp-fix-apply 非法行 → pre-validate 400 零写入（F2）。"""
         with tempfile.TemporaryDirectory() as d:
@@ -1020,6 +1090,119 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
             self.assertEqual(last.get("provenance"), "human")
             self.assertEqual(last.get("channel"), "web")
             self.assertEqual(last.get("term"), "です")
+
+    def test_resolve_marks_term_ok_and_conflicts_resolved(self):
+        """POST resolve → target/status/keep 生效，未决冲突清除，revision 前进。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.upsert_term(GlossaryTerm(source="与野", target="與野", type="PERSON"))
+            self.assertEqual(gstore.get_term("与野").status, "conflict")
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                body = json.dumps(
+                    {"term": "与野", "target": "与野同学", "revision": revision}
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/resolve",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 200)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["status"], "applied")
+                self.assertEqual(data["term"], "与野")
+                self.assertNotEqual(data["revision"], revision)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            resolved = GlossaryStore(store.glossary_path).get_term("与野")
+            self.assertEqual(resolved.target, "与野同学")
+            self.assertEqual(resolved.status, "ok")
+            self.assertTrue(resolved.keep)
+            conflicts = GlossaryStore(store.glossary_path).term_conflicts("与野")
+            self.assertTrue(conflicts)
+            self.assertTrue(all(row["resolved"] for row in conflicts))
+            with open(store.event_log_path, encoding="utf-8") as f:
+                event = json.loads(list(f)[-1])
+            self.assertEqual(event["event"], "glossary_resolve")
+            self.assertEqual(event["channel"], "web")
+            self.assertEqual(event["provenance"], "human")
+
+    def test_resolve_stale_409_zero_write(self):
+        """POST resolve revision 不符 → 409，术语、冲突与事件均不写。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.upsert_term(GlossaryTerm(source="与野", target="與野", type="PERSON"))
+            before = _db_snapshot(store)
+            events_before = _count_events(store)
+            server = _start_server(d, store)
+            try:
+                body = json.dumps(
+                    {"term": "与野", "target": "与野同学", "revision": "stale-rev"}
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/resolve",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 409)
+                self.assertEqual(json.loads(resp.read().decode("utf-8"))["status"], "stale")
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            self.assertEqual(_db_snapshot(store), before)
+            self.assertEqual(_count_events(store), events_before)
+            self.assertEqual(GlossaryStore(store.glossary_path).get_term("与野").status, "conflict")
+            conflicts = GlossaryStore(store.glossary_path).term_conflicts("与野")
+            self.assertTrue(all(not row["resolved"] for row in conflicts))
+
+    def test_resolve_unknown_term_404(self):
+        """POST resolve 未知术语 → 404。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                body = json.dumps(
+                    {"term": "不存在", "target": "译法", "revision": revision}
+                ).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request("POST", "/api/v1/glossary/resolve", body=body)
+                self.assertEqual(conn.getresponse().status, 404)
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_resolve_empty_or_illegal_target_400(self):
+        """POST resolve 空 target 或违反语言对规则 → 400。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                for target in ("", "ヨノ"):
+                    body = json.dumps(
+                        {"term": "与野", "target": target, "revision": revision}
+                    ).encode("utf-8")
+                    conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                    conn.request("POST", "/api/v1/glossary/resolve", body=body)
+                    self.assertEqual(conn.getresponse().status, 400)
+                    conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
 
 
 def _refine_fake_handler(messages, tier, json_mode):

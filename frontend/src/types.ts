@@ -128,6 +128,7 @@ export interface GlossaryFixRequest {
   gender?: string;
   extra?: string;
   alias_to?: string;
+  canonical?: boolean;
   idx?: string[];
   revision: GlossaryRevision;
 }
@@ -152,6 +153,7 @@ export interface GlossaryDirtyOp {
   gender?: string;
   extra?: string;
   alias_to?: string;
+  canonical?: boolean;
   // 撤销用：记录原始行快照
   prev: GlossaryTermRow;
 }
@@ -198,6 +200,7 @@ export interface NlpFixRow {
   gender?: string;
   extra?: string;
   alias_to?: string;
+  canonical?: boolean;
   no_db?: string;
   // 当前术语的 keep 标记（列表数据），避免 import_pack 把已 keep 术语重置为 0（F1）。
   keep?: boolean;

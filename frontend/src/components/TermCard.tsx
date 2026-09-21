@@ -34,6 +34,8 @@ export function TermCard({
   const effSubtype = dirtyOp?.subtype ?? row.type_secondary;
   const effGender = dirtyOp?.gender ?? row.gender;
   const effExtra = dirtyOp?.extra ?? "";
+  const effAliasTo = dirtyOp?.alias_to ?? "";
+  const effCanonical = dirtyOp?.canonical ?? false;
 
   return (
     <article
@@ -128,6 +130,40 @@ export function TermCard({
                 className={inputCls}
                 data-testid={`glossary-extra-${row.source}`}
               />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-medium text-ink/50">挂靠 master（alias_to）</span>
+              <input
+                value={effAliasTo}
+                onChange={(e) =>
+                  addDirty({
+                    term: row.source,
+                    alias_to: e.target.value,
+                    // 互斥：填寫即退勾提升
+                    ...(e.target.value ? { canonical: false } : {}),
+                    prev: row,
+                  })
+                }
+                className={inputCls}
+                data-testid={`glossary-alias-to-${row.source}`}
+              />
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={effCanonical}
+                onChange={(e) =>
+                  addDirty({
+                    term: row.source,
+                    canonical: e.target.checked,
+                    // 互斥：勾選提升即清空 alias_to
+                    ...(e.target.checked ? { alias_to: "" } : {}),
+                    prev: row,
+                  })
+                }
+                data-testid={`glossary-canonical-${row.source}`}
+              />
+              <span className="text-xs font-medium text-ink/50">提升为 master</span>
             </label>
           </div>
 

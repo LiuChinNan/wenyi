@@ -70,7 +70,7 @@ vi.mock("./api", () => {
     submitBatch: vi.fn().mockResolvedValue({ status: "applied", applied: 0, revision: "rev-1" }),
     fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
     submitGlossaryFix: vi.fn().mockResolvedValue(fixResult),
-    submitGlossaryAdopt: vi.fn().mockResolvedValue(fixResult),
+    submitGlossaryResolve: vi.fn().mockResolvedValue(fixResult),
     fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
     submitNlpFixApply: vi.fn().mockResolvedValue({
       status: "applied",
@@ -161,6 +161,26 @@ describe("术语审查 grid（定）", () => {
     });
   });
 
+  it("alias_to 與 canonical 互斥且隨保存送出", async () => {
+    const user = userEvent.setup();
+    await renderGlossary();
+    // 填 alias_to → canonical 保持未勾
+    await user.type(screen.getByTestId("glossary-alias-to-です"), "羽根田ゼミ");
+    const canonicalBox = screen.getByTestId("glossary-canonical-です") as HTMLInputElement;
+    expect(canonicalBox.checked).toBe(false);
+    // 勾選提升 → alias_to 被清空（互斥）
+    await user.click(canonicalBox);
+    expect(canonicalBox.checked).toBe(true);
+    expect((screen.getByTestId("glossary-alias-to-です") as HTMLInputElement).value).toBe("");
+    await user.click(screen.getByTestId("glossary-save-all"));
+    await waitFor(() => {
+      const calls = (api.submitGlossaryFix as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const payload = calls[calls.length - 1]?.[0] as Record<string, unknown>;
+      expect(payload.term).toBe("です");
+      expect(payload.canonical).toBe(true);
+    });
+  });
+
   it("409 时保留草稿并显示 stale 标记", async () => {
     const user = userEvent.setup();
     await renderGlossary();
@@ -224,10 +244,11 @@ describe("术语审查 grid（定）", () => {
     });
     await user.click(screen.getByTestId("glossary-adopt"));
     await waitFor(() => {
-      const calls = (api.submitGlossaryAdopt as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
-      const [, fields] = calls[calls.length - 1] as [string, Record<string, unknown>];
-      expect(fields.target).toBe("采纳译法");
-      expect(fields.revision).toBe("rev-g0");
+      const calls = (api.submitGlossaryResolve as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const [term, target, revision] = calls[calls.length - 1] as [string, string, string];
+      expect(term).toBe("です");
+      expect(target).toBe("采纳译法");
+      expect(revision).toBe("rev-g0");
       expect(screen.getByTestId("glossary-status-です").textContent).toBe("ok");
       expect(screen.getByTestId("glossary-keep-です").textContent).toBe("是");
       expect(screen.getByTestId("glossary-dirty-count").textContent).toBe("无未保存改动");

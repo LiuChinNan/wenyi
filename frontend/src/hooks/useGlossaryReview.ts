@@ -1,6 +1,6 @@
 // 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
 import { useCallback, useEffect, useState } from "react";
-import { ApiError, fetchGlossary, submitGlossaryAdopt, submitGlossaryFix } from "../api";
+import { ApiError, fetchGlossary, submitGlossaryFix, submitGlossaryResolve } from "../api";
 import { genderFromBackend, genderToBackend } from "../gender-map";
 import type {
   GlossaryDirtyOp,
@@ -66,6 +66,10 @@ export function useGlossaryReview() {
           merged[k] = op[k];
         }
       }
+      // canonical 是 boolean，與上列 string 欄分開合併（聯合鍵賦值會炸 tsc）
+      if (op.canonical !== undefined) {
+        merged.canonical = op.canonical;
+      }
       const rest = d.filter((x) => x.term !== op.term);
       return [...rest, merged];
     });
@@ -77,7 +81,7 @@ export function useGlossaryReview() {
 
   const undoAll = useCallback(() => setDirty([]), []);
 
-  // 采纳不要求先编辑：以草稿优先的有效字段复用 fix，成功后丢弃同词旧草稿。
+  // 采纳不要求先编辑：以草稿优先的有效译法裁定当前词，成功后丢弃同词旧草稿。
   const adopt = useCallback(
     async (term: string) => {
       const row = terms.find((item) => item.source === term);
@@ -85,15 +89,7 @@ export function useGlossaryReview() {
       const operation = dirty.find((item) => item.term === term);
       setError(null);
       try {
-        await submitGlossaryAdopt(term, {
-          target: operation?.target ?? row.target,
-          type: operation?.type ?? row.type,
-          subtype: operation?.subtype ?? row.type_secondary,
-          gender: genderToBackend(operation?.gender ?? row.gender),
-          extra: operation?.extra ?? "",
-          alias_to: operation?.alias_to,
-          revision: glossaryRevision,
-        });
+        await submitGlossaryResolve(term, operation?.target ?? row.target, glossaryRevision);
         await loadList();
         undoDirty(term);
         setStale(false);
@@ -126,6 +122,7 @@ export function useGlossaryReview() {
           gender: genderToBackend(op.gender),
           extra: op.extra,
           alias_to: op.alias_to,
+          canonical: op.canonical,
           revision,
         });
         // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用（同上做读入 normalize）
