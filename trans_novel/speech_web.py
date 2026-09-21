@@ -22,6 +22,7 @@ GET 只读投影注入无副作用 event sink，不写 state 或 events。
 
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
 import os
@@ -179,12 +180,44 @@ def build_glossary_payload(
             "verdict": verdict,
             "reason": reason,
         })
+    grep_counts_available, grep_counts = _load_glossary_grep_counts(
+        store.run_dir, {item["source"] for item in items}
+    )
     return {
         "pair": pair,
         "count": len(items),
         "glossary_revision": _glossary_revision(glossary),
         "terms": items,
+        "grep_counts_available": grep_counts_available,
+        "grep_counts": grep_counts,
     }
+
+
+def _load_glossary_grep_counts(
+    run_dir: str, live_sources: set[str]
+) -> tuple[bool, dict[str, int]]:
+    """读取一次候选 CSV 的 grep_count，仅投影当前 live source 的精确匹配键。"""
+    path = os.path.join(run_dir, "glossary_candidates.csv")
+    try:
+        with open(path, encoding="utf-8", newline="") as handle:
+            rows = csv.DictReader(handle)
+            if not rows.fieldnames or "term" not in rows.fieldnames or "grep_count" not in rows.fieldnames:
+                return False, {}
+            counts: dict[str, int] = {}
+            for row in rows:
+                source = row.get("term") or ""
+                raw_count = row.get("grep_count")
+                if source not in live_sources or raw_count is None:
+                    continue
+                try:
+                    count = int(raw_count)
+                except ValueError:
+                    continue
+                if count >= 0:
+                    counts[source] = count
+            return True, counts
+    except OSError:
+        return False, {}
 
 
 def build_glossary_occurrences(
@@ -519,6 +552,9 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/glossary/resolve":
             self._handle_glossary_resolve()
             return
+        if path == "/api/v1/glossary/retire":
+            self._handle_glossary_retire()
+            return
         if path == "/api/v1/glossary/nlp-fix-apply":
             self._handle_glossary_nlp_fix_apply()
             return
@@ -836,6 +872,43 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             "skipped": skipped,
             "revision": _glossary_revision(gstore),
         })
+
+    def _handle_glossary_retire(self) -> None:
+        """POST /api/v1/glossary/retire：人工软删除术语，保留历史记录。"""
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "请求体不是合法 JSON"})
+            return
+
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        term = term.strip()
+        gstore = GlossaryStore(self.store.glossary_path)
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+        if not gstore.retire_term(term, note_append="web_retire"):
+            self._json(404, {"error": "术语不存在"})
+            return
+        self.store.log_event(
+            "glossary_retire",
+            term=term,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {"status": "applied", "term": term, "revision": _glossary_revision(gstore)})
 
     def _handle_glossary_refine_research(self) -> None:
         """POST /api/v1/glossary/refine/research：LLM 深度研究术语，回 proposal（零写库）。

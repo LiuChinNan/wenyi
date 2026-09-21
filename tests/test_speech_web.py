@@ -31,6 +31,7 @@ from trans_novel.speech_web import (
     apply_speaker_batch,
     build_book_payload,
     build_chapter_payload,
+    build_glossary_payload,
     start_speech_web,
 )
 
@@ -634,6 +635,8 @@ class TestGlossaryEndpoints(unittest.TestCase):
                 data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(data["count"], 2)
                 self.assertEqual(len(data["terms"]), 2)
+                self.assertFalse(data["grep_counts_available"])
+                self.assertEqual(data["grep_counts"], {})
                 by_source = {t["source"]: t for t in data["terms"]}
                 # 逐词 verdict 必须与 review_term_verdict 一致
                 gstore = GlossaryStore(store.glossary_path)
@@ -648,6 +651,21 @@ class TestGlossaryEndpoints(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+    def test_glossary_list_projects_csv_grep_counts_for_live_sources_only(self):
+        """CSV count 精确匹配 live source；缺 key 仍是 unknown，CSV-only key 不泄漏。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            path = os.path.join(store.run_dir, "glossary_candidates.csv")
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write("term,grep_count\n与野,17\n仅在CSV,99\n")
+
+            data = build_glossary_payload(store)
+
+            self.assertTrue(data["grep_counts_available"])
+            self.assertEqual(data["grep_counts"], {"与野": 17})
+            self.assertNotIn("です", data["grep_counts"])
+            self.assertNotIn("仅在CSV", data["grep_counts"])
 
     def test_glossary_get_zero_events(self):
         """GET /api/v1/glossary 零副作用：请求前后 events.jsonl 行数不变。"""
@@ -772,6 +790,64 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
         data = json.loads(resp.read().decode("utf-8"))
         conn.close()
         return resp.status, data
+
+    def _post_retire(self, server, payload: dict) -> tuple[int, dict]:
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request(
+            "POST",
+            "/api/v1/glossary/retire",
+            body=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    def test_retire_applied_and_revision_bumps(self):
+        """POST /api/v1/glossary/retire 成功 → status='retired' 且 revision 推进。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                status, data = self._post_retire(server, {"term": "です", "revision": revision})
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
+                self.assertNotEqual(data["revision"], revision)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertIsNotNone(term)
+            self.assertEqual(term.status, "retired")
+
+    def test_retire_stale_409_zero_write(self):
+        """POST /api/v1/glossary/retire revision 不符 → 409，零写入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                status, _ = self._post_retire(server, {"term": "です", "revision": "stale-rev"})
+                self.assertEqual(status, 409)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertNotEqual(term.status, "retired")
+
+    def test_retire_unknown_term_404(self):
+        """POST /api/v1/glossary/retire 未知术语 → 404。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(store, server)
+                status, _ = self._post_retire(server, {"term": "不存在", "revision": revision})
+                self.assertEqual(status, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
 
     def test_fix_canonical_promotes_alias(self):
         """alias term 經 canonical=true 提升為 master（無此參數時 400 守門）。"""
