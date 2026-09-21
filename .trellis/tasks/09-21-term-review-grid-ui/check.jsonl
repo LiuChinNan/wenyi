@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/tasks/09-21-term-review-grid-ui/research/arch-review-oracle.md", "reason": "adversarial findings + acceptance mapping"}
+{"file": ".trellis/tasks/09-21-term-review-grid-ui/research/grid-tech-librarian.md", "reason": "count invariants + key rules for review"}

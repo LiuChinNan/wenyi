@@ -337,3 +337,67 @@ onChange={(e) => setBulkTerm(e.target.value)}
 function handleBulkTermChange(v: string) { setBulkTerm(v); setBulkSelected(new Set()); }
 // handleChapterChange 內同清 bulkTerm/bulkSelected/bulkTargetSpeaker/bulkShowFull
 ```
+
+## 12. Glossary Grid 工作台（09-21：card→grid + review 定案）
+
+### 1. Scope / Trigger
+- Trigger：術語審查主入口由 prev/current/next 卡片改為可編輯 grid（1000 詞規模）；oracle review 抓到 `no_db` 誤接 `/fix` 靜默失效 + 切詞舊異步回寫兩個 blocker；用戶定案 `no_db` 只屬 Nlp Fix、`reading` 永不寫、`note` 可編輯、默認按 `grep_count` 倒序、action 面板與 grid 同寬。
+
+### 2. Signatures
+```tsx
+// types.ts
+export function isGlossaryTypeValid(type: string): boolean  // SSOT 判據緊貼 TERM_TYPE_PRIMARY_ORDER；LEGACY TermCard 反向 re-export
+interface NlpFixRow { term; idx; target?; type?; subtype?; gender?; extra?; alias_to?; canonical?; no_db?: string; keep? }
+interface GlossaryDirtyOp { term; target?; type?; subtype?; gender?; extra?; alias_to?; canonical?; note?; prev }  // 無 no_db、無 reading
+// useGrepCounts.ts
+MAX_CONCURRENT_REQUESTS = 6; AbortController + requestSequence；cache key = source
+// 默認排序
+{ field: "grep_count", direction: "desc" }  // 待定 count 顯示 —、按 -1 下沉；二級固定 source
+```
+
+### 3. Contracts
+- `no_db` 是 `"1"`/`""` 字串旗標（`fix_io.py:171,188` 以 `== "1"` 判定）。只有 `/nlp-fix-apply`（`import_pack`）認它；`/glossary/fix`（`fix_all` 無此參數，`speech_web.py:606-620`）靜默丟棄——前端絕不把它放進 dirty/fix/saveAll，只出現在 Nlp Fix 行。
+- `reading` 永不進任何寫路徑（全頁唯讀顯示）；`note` 經 fix/dirty 可編輯（`fix_all` 收 note）。
+- `OccurrenceRow` 僅 6 欄（index/chapter/segment/occurrence/surface/snippet），無 target——譯文列首期 `—`，後續前端經 chapter API 以 (chapter, segment) 解析並緩存，零後端改動。
+- 切詞異步：所有 term-bound effect 必須 cleanup `active` 旗 / request sequence，舊 source 響應一律丟棄（含 refine proposal/conflicts）。
+- cell 提交：值未變的 blur 不寫 dirty（`event.target.value !== value` 才 commit；checkbox 靠 onChange）。
+- 寫門禁：`mutationBlocked = stale || saving` 蓋 save/adopt/nlp-fix/refine 四路；任一路 409 → `markStale` 保 dirty。
+- 行身份全頁 = `source`（key/selection/dirty/scroll）；排序只重排派生 rows。
+- 佈局：workbench 垂直堆疊（toolpanel → grid → 全寬 action），grid ≤30vh、occurrence 25–30vh（27vh）各獨立 HV scroller；RWD 三檔 desktop/iPad-tabs/phone-sheet，觸控 ≥44px。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| `no_db` 進 `/fix` payload | 後端靜默忽略且 dirty 照清 → 禁止此路徑（見 §7） |
+| count 待定 | 顯示 `—`、按 -1 下沉，不擋排序/選中/dirty |
+| 篩選/搜索/術語集變化 | 中止未完成 count 批次並丟棄舊響應 |
+| 切詞時舊 occurrence/refine 在途 | 回來後丟棄，不回寫新詞狀態 |
+| 未改 blur | 不產生 dirty |
+| 任一寫 409 | 全門禁 + stale 橫幅 + 保留草稿 |
+
+### 5. Good / Base / Bad Cases
+- Good：勾 `no_db` → 只經 Nlp Fix apply 落 `no_db_terms`/NER；切詞中舊 fetch 回來被丟棄。
+- Base：count 載入中表格先按已知值排，`—` 行沉底。
+- Bad：grid `no_db` 欄進 saveAll（靜默失效）；effect 無 cleanup（A 詞 idx 配到 B 詞 apply）；無比較 blur（滿屏假草稿）。
+
+### 6. Tests Required
+- `GlossaryGrid.test.tsx`：默認 `grep_count` 倒序、待定下沉、緩存不重取、選中/dirty 不受 count 到達影響；untouched blur 不產 dirty；`no_db` 不在 fix payload、只在 nlp-fix rows。
+- `GrepScroller.test.tsx`：表頭全選/indeterminate/計數一致、切詞清選集、`no_db` 透傳。
+- `vitest run`（frontend cwd）+ `tsc --noEmit` 全綠。
+
+### 7. Wrong vs Correct
+```tsx
+// Wrong：no_db 進全局 dirty/saveAll —— /fix 靜默丟棄，用戶以為存了 no-DB。
+edit({ no_db: checked ? "1" : "" })  // grid cell
+await submitGlossaryFix({ ..., no_db: op.no_db, revision });
+
+// Correct：no_db 只活在 Nlp Fix 作用域。
+<input type="checkbox" />  // FixFieldSummary，組 rows 時 no_db: checked ? "1" : ""
+```
+```tsx
+// Wrong：term effect 無守衛 —— A 詞慢響應覆寫 B 詞列表。
+useEffect(() => { fetchOccurrences(term).then((p) => setOccurrences(p.occurrences)); }, [term]);
+
+// Correct：cleanup + sequence 雙保險。
+useEffect(() => { let active = true; fetchOccurrences(term).then((p) => { if (active) setOccurrences(p.occurrences); }); return () => { active = false; }; }, [term]);
+```
