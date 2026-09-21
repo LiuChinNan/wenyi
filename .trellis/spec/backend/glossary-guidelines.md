@@ -485,6 +485,65 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
 - **實證**：`state/全人類が.../glossary.db` 中 `translation_memory` 表已無引用，
   舊 `__init__` 的 DROP 是 legacy 清理殘留。
 
+#### 1.8.4.9 glossary-refine 提示詞富化契約（alias group / ruby 上下文 / 書級 scope，2026-09-20 task `09-20-glossary-refine-enhance`）
+
+> 背景：refine 原只抓 `build_occurrence_context`（kanji 出現文脈）；用戶要求同時注入
+> (1) alias group（canonical + 各 alias）供 LLM 做區分翻譯、(2) 章節中作者讀音形式（ruby）、
+> (3) 書級 scope（R-18+ 等）。設計經多輪校正：alias group 來源 = `analysis.json`
+> `characters`（非 glossary.db 反查，db 無 `alias_to` 欄）；reading 上下文取自章節 source 的
+> `〘kana〙` ruby 標記（非 glossary.reading 欄，該欄不準）；書級 scope 取自 `analysis.json`
+> 頂層 `content_rating/genre/tone`（非新增 config 欄）；refine 為**單 leaf 定向**，組只作上下文。
+
+##### 1. Scope / Trigger
+- 觸發：改動 `glossary refine` CLI / `glossary-refine` web / `refine/research`、或 `Refiner.research` / `GLOSSARY_REFINE_*` prompt 的工作。
+
+##### 2. Signatures
+- `Refiner.research(self, source, existing_entry_context="", store=None)`（`refiner.py:49`）——新增 `store: GlossaryStore | None = None`；提供時從 `analysis.json` 取 alias group 與書級 scope 富化 prompt；`store=None` 行為等同改前（單條 refine）。
+- `build_ruby_context(run_dir, term, *, max_hits=1) -> str`（`nlp/grep.py`）——掃候選章節段，回首個 `term in strip_ruby_markers(seg.source) and "〘" in seg.source` 的段（含 ruby）；無 → `""`。
+- `_character_group(analysis, term) -> list[str] | None` / `_book_scope_text(analysis) -> str`（`refiner.py`）——純函數，從 `analysis.json` 取組與 scope。
+
+##### 3. Contracts
+- **alias group 來源 = `analysis.json` `characters`**（SSOT）：找 `c["source"]==term or term in c["aliases"]` → `[c["source"]] + [a for a in c["aliases"] if a != c["source"]]`；無命中 → `[term]`（單條）。**禁止掃 glossary.db 反查 canonical**（glossary.db 無 `alias_to` 欄；canonical 映射只在 analysis.json）。
+- **ruby 上下文**：`build_ruby_context` 復用 `grep_term` 取候選章節，段需同時含 term（ruby 去除後）與 `〘` ruby 標記；回傳含 `〘kana〙` 的原文段。**不用 `glossary.reading` 欄**（該欄不準）。
+- **書級 scope = `analysis.json` 頂層 `content_rating`/`genre`/`tone`**：組成 `$book_scope` 注入 system prompt 的獨立【書級設定】塊。**不新增 config 欄位**；`analysis.json` 缺欄 → `""`（塊省略）。
+- **persona 不動**：`GLOSSARY_REFINE_SYSTEM` 保留原 `$tgt_label 語用學` / `$tgt_label 文學語感`；`$book_scope` 只進【書級設定】塊，**不**替換 persona、不 fallback「輕小說」。
+- **單 leaf 定向**：refine 輸出仍為單一 `target`（寫 `--source` 這個 leaf row）；組僅作上下文，LLM 被要求「在 $book_scope 語境下為本 leaf 產 high-entropy、能與組內其他成員區分的專屬譯名」。**不**回 `alias_targets`、**不**寫全組 row；per-alias 譯名由「逐 leaf refine」達成。
+- **繁體硬規**：system prompt 增「僅台灣繁體中文、嚴禁簡體中文」規則（根因：`config.target_lang="zh"` → `tgt_label="中文"` 曾致 LLM 產 zh_CN）。
+
+##### 4. Validation & Error Matrix
+| 條件 | 行為 |
+| --- | --- |
+| `analysis.json` 無 `characters` 或 term 不在任何 character | group=`[term]`，單條 refine（無 alias 塊） |
+| `analysis.json` 缺 `content_rating/genre/tone` | `book_scope=""`，【書級設定】塊省略 |
+| 章節無含 term+ruby 的段 | `reading_occurrences=""`，無 ruby 塊 |
+| `store=None` | 等同改前（無 group/ruby/book_scope 富化） |
+| `research` 回傳 `source != term` 或空 target | 回 `None`（既有身份守衛不變） |
+
+##### 5. Good / Base / Bad Cases
+- Good：`glossary refine All.epub --source 柊木さん` → prompt 含 alias group（柊木静音+其 aliases）、書級設定（R-18+…）、ruby 段（若有）、繁體規則；persona 仍含「語用學」。
+- Base：無 analysis.json 命中的 term → 單條 refine，prompt 與改前一致。
+- Bad（設計否決項）：用 `glossary.reading` 當 ruby 上下文（不準）；掃 db 反查 canonical（無 alias_to）；回 `alias_targets` 寫全組（refine 應單 leaf）；用 `$book_scope` 替換 persona（persona 須保留）。
+
+##### 6. Tests Required
+- `tests/test_refine_alias_group.py`：`_character_group` / `_book_scope_text` 純函式；`build_ruby_context` 對有 ruby 的 term（如 梅屋敷櫻子）回含 `〘` 段；`Refiner.research` prompt 含 alias group / R-18+ / ruby / 繁體規則 / persona 不動。
+
+##### 7. Wrong vs Correct
+#### Wrong
+```python
+# 用 glossary.reading 當讀音上下文（該欄不準）+ 掃 db 反查 canonical（無 alias_to 欄）
+occ = build_occurrence_context(run_dir, term.reading)   # reading 不準
+group = [t.source for t in store.all_terms() if term in t.aliases]  # db 無 alias_to，反查不可靠
+```
+#### Correct
+```python
+# alias group 來自 analysis.json；ruby 來自章節 source 的 〘kana〙
+group = _character_group(_load_analysis(run_dir), term) or [term]
+ruby_block = build_ruby_context(run_dir, term)   # 章節含 term+ruby 的首段
+book_scope = _book_scope_text(_load_analysis(run_dir))  # content_rating/genre/tone
+```
+
+---
+
 ## 2. 呼叫點與失敗語義
 
 | 呼叫點 | 傳參 | 失敗處理 | 理由 |
