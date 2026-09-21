@@ -1432,3 +1432,25 @@ web --host/--port(4569 fixed) + Tailscale URLs; iPad/iPhone RWD shell (lg+drawer
 ### Status
 
 [OK] **Completed**
+
+
+## Session 65: Term review grid workbench
+
+**Date**: 2026-09-22
+**Task**: Term review grid workbench
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Card to editable grid (source/type/gender + grep_count default sort), 27vh occurrence HV table with select-all, full-width action panel; oracle review KEEP fixes (no_db scope, stale guard, blur compare); 64/64 vitest + tsc clean; spec speech-web §12
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bf15ee1` | (see git log) |
+| `1ef33e6` | (see git log) |
+
+### Status
+
+[OK] **Completed**
