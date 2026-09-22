@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 65
-- **Last Active**: 2026-09-22
+- **Total Sessions**: 66
+- **Last Active**: 2026-09-23
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1456 | Active |
+| `journal-1.md` | ~1479 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 66 | 2026-09-23 | Grid stability CSV counts + retire | `172101c`, `ca94076`, `c173bb2` | `my-v0.5.1` |
 | 65 | 2026-09-22 | Term review grid workbench | `bf15ee1`, `1ef33e6` | `my-v0.5.1` |
 | 64 | 2026-09-20 | frontend 0.0.0.0绑定与iPad RWD重构 | `79ea15a`, `2e02cf5`, `ebe5637`, `6b45068`, `ea71d8a`, `fbc22ea`, `0e143fb` | `my-v0.5.1` |
 | 63 | 2026-09-20 | Dialog TERM bulk assign: filter-select-apply + R6/R7/R8/R8b/R9 | `213e352`, `3bc5a78` | `my-v0.5.1` |

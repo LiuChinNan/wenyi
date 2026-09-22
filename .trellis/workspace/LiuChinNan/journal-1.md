@@ -1454,3 +1454,26 @@ Card to editable grid (source/type/gender + grep_count default sort), 27vh occur
 ### Status
 
 [OK] **Completed**
+
+
+## Session 66: Grid stability CSV counts + retire
+
+**Date**: 2026-09-23
+**Task**: Grid stability CSV counts + retire
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Frozen grid order (no reorder under user), CSV batch grep counts, ok+unconfirmed default filter, POST retire + row button + 6 tests; pytest 54, vitest 68, tsc/ruff clean; spec speech-web count/retire contracts
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `172101c` | (see git log) |
+| `ca94076` | (see git log) |
+| `c173bb2` | (see git log) |
+
+### Status
+
+[OK] **Completed**
