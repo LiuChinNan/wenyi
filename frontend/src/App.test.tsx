@@ -904,6 +904,27 @@ describe("说话人审校 UI", () => {
       expect(applyBtn.textContent).toContain("、");
     });
   });
+
+  it("iPad 停靠式雙欄：單一常駐 inspector、region[角色檢視] 存在、無 dialog role", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    // 常駐 inspector 存在（非抽屜）——初始無角色時為 inspector-empty
+    const inspectorEmpty = screen.getByTestId("inspector-empty");
+    expect(inspectorEmpty).toBeTruthy();
+    // region[角色檢視] 存在且僅一個實例（getByRole 在多實例時會拋錯，getAllBy 顯式斷言）
+    expect(screen.getAllByRole("region", { name: "角色檢視" })).toHaveLength(1);
+    // 無 dialog role（抽屜已刪除）
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // 對話審查根面板存在
+    expect(screen.getByTestId("dialog-review-root")).toBeTruthy();
+    // feed 面板存在
+    expect(screen.getByTestId("segment-scroll-panel")).toBeTruthy();
+    // 聚焦對話段 → 同一常駐 inspector 更新（不新增實例、不出現 dialog）
+    await user.click(screen.getByTestId("marker-next"));
+    expect(screen.getByTestId("inspector").textContent).toContain("一郎");
+    expect(screen.getAllByRole("region", { name: "角色檢視" })).toHaveLength(1);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
 });
 
 describe("Workbench 路由切換（刀5）", () => {

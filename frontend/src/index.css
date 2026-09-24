@@ -19,21 +19,12 @@ body {
   padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 }
 
-.app-segment-scroll {
-  max-height: calc(100vh - 12rem);
-}
-
 .app-safe-bottom {
   padding-bottom: max(0px, env(safe-area-inset-bottom, 0px));
 }
 
 .app-mobile-topbar {
   padding-top: max(0.75rem, env(safe-area-inset-top, 0px));
-}
-
-.app-inspector-drawer {
-  max-height: calc(100vh - 2rem);
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
 }
 
 /* iPad 與窄高桌面：行動區一次顯示一個 pane，避免兩個縱向內容面互搶視線。 */
@@ -63,13 +54,57 @@ body {
   .app-shell {
     min-height: 100dvh;
   }
+}
 
-  .app-segment-scroll {
-    max-height: calc(100dvh - 12rem);
+/* 對話審查工作台：md(768px) 起同屏雙欄，高度單一權威收斂到 .dialog-review-* */
+@media (min-width: 768px) {
+  .dialog-review-root {
+    max-height: min(80vh, calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem));
+    overflow: hidden;
   }
 
-  .app-inspector-drawer {
-    max-height: calc(100dvh - 2rem);
+  .dialog-review-tools {
+    max-height: 30vh;
+  }
+
+  .dialog-review-main {
+    max-height: 70vh;
+  }
+
+  .dialog-segment-pane {
+    max-height: 70vh;
+    max-width: 70vw;
+  }
+
+  .dialog-inspector-pane {
+    max-height: 70vh;
+    max-width: 30vw;
+  }
+}
+
+@supports (min-height: 100dvh) {
+  @media (min-width: 768px) {
+    .dialog-review-root {
+      max-height: min(80dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem));
+    }
+
+    .dialog-review-tools {
+      max-height: 30dvh;
+    }
+
+    .dialog-review-main {
+      max-height: 70dvh;
+    }
+
+    .dialog-segment-pane {
+      max-height: 70dvh;
+      max-width: 70vw;
+    }
+
+    .dialog-inspector-pane {
+      max-height: 70dvh;
+      max-width: 30vw;
+    }
   }
 }
 

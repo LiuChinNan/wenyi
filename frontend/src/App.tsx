@@ -18,22 +18,18 @@ function routeFromHash(): Route {
   return h === "glossary" ? "glossary" : "dialog";
 }
 
-// 斷點偵測（單一 Inspector 實例的渲染位置切換）：≥1024 桌面雙列，<1024 抽屉。
-// 用 JS matchMedia 而非純 CSS 隱藏，是為了保證 DOM 中任何時刻只有一個 CharacterInspector。
-function useIsDesktop(): boolean {
-  const [isDesktop, setIsDesktop] = useState(() => {
-    // jsdom 無 matchMedia → 視為非桌面（測試走抽屉路徑）；真實瀏覽器正常偵測。
-    if (typeof window.matchMedia !== "function") return false;
-    return window.matchMedia("(min-width: 1024px)").matches;
-  });
-  useEffect(() => {
-    if (typeof window.matchMedia !== "function") return;
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return isDesktop;
+
+// 快照解析：按 surface source 匹配 global master（source==master || aliases 包含，design.md）。
+// 快照 source 为非 canonical 表面形（如 波多江くん），global master 为 canonical（如 波多江秀一 + aliases）。
+function findChapterCharacter(
+  chapterCharacters: Character[],
+  global: Character | null,
+): Character | null {
+  if (!global) return null;
+  const aliases = global.aliases ?? [];
+  return (
+    chapterCharacters.find((c) => c.source === global.source || aliases.includes(c.source)) ?? null
+  );
 }
 
 export function App() {
@@ -43,8 +39,6 @@ export function App() {
   const [previewChar, setPreviewChar] = useState<string | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
-  const [inspectorOpen, setInspectorOpen] = useState(false);
-  const isDesktop = useIsDesktop();
   // 批量 TERM 指派状态（前端易失，不写 state 文件）
   const [bulkTerm, setBulkTerm] = useState("");
   const [bulkSelected, setBulkSelected] = useState<Set<number>>(new Set());
@@ -57,6 +51,9 @@ export function App() {
 
   const roster: Character[] = r.chapter?.roster ?? [];
   const segments = r.chapter?.chapter.segments ?? [];
+  // 章角色快照 + 章风格 7 键（GET 直透，缺块回 [] / {}）。
+  const chapterCharacters = r.chapter?.chapter_characters ?? [];
+  const chapterStyle = r.chapter?.chapter_style ?? {};
   // R7：TERM 正则命中 + 非法 pattern 行内报错（ECMAScript RegExp，非 POSIX）
   const { hits: bulkHitIndices, error: bulkRegexError } = useMemo(() => {
     try {
@@ -163,7 +160,6 @@ export function App() {
   function handlePreview(source: string | null) {
     setPreviewChar(source);
     setPreviewActive(source != null);
-    if (source != null) setInspectorOpen(true);
   }
 
   // 段查找：按 index 值定位（禁用数组位置——段序列可能含空段偏移）。
@@ -178,8 +174,6 @@ export function App() {
     r.addDirty({ segment_index: segIndex, action: "assign", speaker: source, prev });
     setPreviewChar(source);
     setPreviewActive(false);
-    // 指派即打開 inspector（桌面雙列本就常駐可見；<1024 抽屉展示確認結果）
-    setInspectorOpen(true);
   }
 
   // 标为旁白 → 生成 narration 脏操作
@@ -317,6 +311,8 @@ export function App() {
   const inspectorChar: Character | null =
     (previewChar ? roster.find((c) => c.source === previewChar) ?? null : null) ??
     (r.inspectorChar ? roster.find((c) => c.source === r.inspectorChar) ?? null : null);
+  // 快照解析：surface source 匹配 global master；无快照 → null（Chapter 段走空态）。
+  const chapterChar = findChapterCharacter(chapterCharacters, inspectorChar);
 
   // 分支按鈕樣式：active 高亮 accent-soft 底 + accent 字，idle 灰字 hover。
   const activeBtn = "rounded bg-accent-soft px-3 py-1.5 text-sm font-medium text-accent";
@@ -369,26 +365,27 @@ export function App() {
             </button>
           </nav>
         </header>
+        {/* 高度/滾動權威在 index.css .dialog-review-*（僅 md+ 生效；<768px 單欄文檔流） */}
         {route === "dialog" ? (
-          <>
-            {/* 既有對話審查布局：header（章節 select + 批量確認）+ FilterBar + SegmentFeed|CharacterInspector + SaveBar */}
-            <header className="border-b border-ink/15 bg-white px-4 py-3">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-1 text-sm">
-                  章節
-                  <select
-                    value={r.selected ?? ""}
-                    onChange={(e) => handleChapterChange(Number(e.target.value))}
-                    className="rounded border border-ink/20 px-2 py-1 text-[16px]"
-                    data-testid="chapter-select"
-                  >
-                    {r.chapters.map((c) => (
-                      <option key={c.index} value={c.index}>
-                        {c.title} (待审 {c.unconfirmed_count ?? 0})
-                      </option>
-                    ))}
-                  </select>
-                </label>
+          <div className="dialog-review-root flex min-h-0 flex-col" data-testid="dialog-review-root">
+            <div className="dialog-review-tools min-h-0 shrink-0 overflow-y-auto">
+              <header className="border-b border-ink/15 bg-white px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="flex items-center gap-1 text-sm">
+                    章節
+                    <select
+                      value={r.selected ?? ""}
+                      onChange={(e) => handleChapterChange(Number(e.target.value))}
+                      className="rounded border border-ink/20 px-2 py-1 text-[16px]"
+                      data-testid="chapter-select"
+                    >
+                      {r.chapters.map((c) => (
+                        <option key={c.index} value={c.index}>
+                          {c.title} (待审 {c.unconfirmed_count ?? 0})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                   {segments.length > 0 && (
                     <button
                       type="button"
@@ -399,24 +396,24 @@ export function App() {
                       批量確認
                     </button>
                   )}
-              </div>
-            </header>
+                </div>
+              </header>
 
-            {r.error && (
-              <div className="mx-4 mt-3 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="app-error">
-                {r.error}
-              </div>
-            )}
+              {r.error && (
+                <div className="mx-4 mt-3 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="app-error">
+                  {r.error}
+                </div>
+              )}
 
-            <div className="p-4">
-              {r.chapter && (
-                <div className="space-y-3">
-                  <FilterBar
-                    filters={r.filters}
-                    setFilter={r.setFilter}
-                    setFilters={r.setFilters}
-                    roster={roster}
-                  />
+              <div className="p-4">
+                {r.chapter && (
+                  <div className="space-y-3">
+                    <FilterBar
+                      filters={r.filters}
+                      setFilter={r.setFilter}
+                      setFilters={r.setFilters}
+                      roster={roster}
+                    />
                     <BulkAssignBar
                       bulkTerm={bulkTerm}
                       setBulkTerm={handleBulkTermChange}
@@ -439,48 +436,52 @@ export function App() {
                       skipAssigned={bulkSkipAssigned}
                       onSkipAssignedChange={handleSkipAssignedChange}
                     />
-                  <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_20rem]">
-                    <div className="app-segment-scroll min-w-0 overflow-x-clip overflow-y-auto rounded border border-ink/10" data-testid="segment-scroll-panel">
-                      <SegmentFeed
-                        segments={segments}
-                        roster={roster}
-                        filters={r.filters}
-                        dirty={r.dirty}
-                        focusedIndex={focusedIndex}
-                        onPreview={handlePreview}
-                        onAssign={handleAssign}
-                        onMarkNarration={handleNarration}
-                        onConfirm={handleConfirm}
-                        onFocus={(i) => {
-                          setFocusedIndex(i);
-                          if (i != null) setInspectorOpen(true);
-                          // 聚焦聯動 inspector（聚焦對話段時顯示其說話人）
-                          if (i != null) {
-                            const seg = segments.find((s) => s.index === i);
-                            if (seg && typeof seg.meta?.speaker === "string") {
-                              r.setInspectorChar(seg.meta.speaker);
-                            }
-                          }
-                        }}
-                        bulkTerm={bulkTerm}
-                        showFull={bulkShowFull}
-                        visibleHits={visibleHits}
-                        selected={bulkSelected}
-                        onToggleSelect={handleBulkToggleSelect}
-                      />
-                    </div>
-                    {isDesktop && (
-                      <div className="space-y-3">
-                        <CharacterInspector character={inspectorChar} preview={previewActive} />
-                      </div>
-                    )}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
+            </div>
+
+            <div className="dialog-review-main grid min-h-0 min-w-0 gap-4 md:flex-1 md:grid-cols-[minmax(0,1fr)_minmax(14rem,30vw)]">
+              <div className="dialog-segment-pane min-h-0 min-w-0 overflow-auto rounded border border-ink/10" data-testid="segment-scroll-panel">
+                <SegmentFeed
+                  segments={segments}
+                  roster={roster}
+                  filters={r.filters}
+                  dirty={r.dirty}
+                  focusedIndex={focusedIndex}
+                  onPreview={handlePreview}
+                  onAssign={handleAssign}
+                  onMarkNarration={handleNarration}
+                  onConfirm={handleConfirm}
+                  onFocus={(i) => {
+                    setFocusedIndex(i);
+                    // 聚焦聯動 inspector（聚焦對話段時顯示其說話人）
+                    if (i != null) {
+                      const seg = segments.find((s) => s.index === i);
+                      if (seg && typeof seg.meta?.speaker === "string") {
+                        r.setInspectorChar(seg.meta.speaker);
+                      }
+                    }
+                  }}
+                  bulkTerm={bulkTerm}
+                  showFull={bulkShowFull}
+                  visibleHits={visibleHits}
+                  selected={bulkSelected}
+                  onToggleSelect={handleBulkToggleSelect}
+                />
+              </div>
+              <div className="dialog-inspector-pane min-h-0 min-w-0 overflow-auto rounded border border-ink/10 bg-paper">
+                <CharacterInspector
+                  character={inspectorChar}
+                  chapterChar={chapterChar}
+                  chapterStyle={chapterStyle}
+                  preview={previewActive}
+                />
+              </div>
             </div>
 
             {r.chapter && (
-              <div className="app-safe-bottom">
+              <div className="app-safe-bottom shrink-0 border-t border-ink/15 bg-paper">
                 <SaveBar
                   dirty={r.dirty}
                   saving={r.saving}
@@ -493,7 +494,7 @@ export function App() {
                 />
               </div>
             )}
-          </>
+          </div>
         ) : (
           <div className="min-h-0 p-4" data-testid="glossary-panel">
             <TermReviewWorkbench
@@ -519,37 +520,7 @@ export function App() {
           </div>
         )}
       </main>
-      {route === "dialog" && !isDesktop && inspectorOpen && (
-        <div
-          className="fixed inset-0 z-30 flex items-end bg-ink/20 p-3"
-          role="presentation"
-          onClick={(e) => {
-            // 點 backdrop 關閉（點 drawer 內部不冒泡關閉）
-            if (e.target === e.currentTarget) setInspectorOpen(false);
-          }}
-        >
-          <div
-            className="app-inspector-drawer w-full overflow-y-auto rounded-lg border border-ink/15 bg-paper shadow-2xl"
-            role="dialog"
-            aria-modal="true"
-            aria-label="角色檢視"
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-ink/10 px-4 py-3">
-              <span className="text-sm font-medium text-ink/70">角色檢視</span>
-              <button
-                type="button"
-                className="rounded px-3 py-1.5 text-sm text-ink/60"
-                onClick={() => setInspectorOpen(false)}
-              >
-                關閉
-              </button>
-            </div>
-            <div className="p-3">
-              <CharacterInspector character={inspectorChar} preview={previewActive} />
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }
