@@ -1477,3 +1477,25 @@ Frozen grid order (no reorder under user), CSV batch grep counts, ok+unconfirmed
 ### Status
 
 [OK] **Completed**
+
+
+## Session 67: dialog-review iPad docked layout
+
+**Date**: 2026-09-25
+**Task**: dialog-review iPad docked layout
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Kill modal drawer, md(768px) docked dual-pane, 80dvh root budget, A2UI SSOT saved as frontend spec; typecheck/test/build green, iPad device matrix left for real-device verify
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0f9daae` | (see git log) |
+| `39463bc` | (see git log) |
+
+### Status
+
+[OK] **Completed**

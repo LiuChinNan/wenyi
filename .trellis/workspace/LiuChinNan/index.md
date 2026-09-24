@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 66
-- **Last Active**: 2026-09-23
+- **Total Sessions**: 67
+- **Last Active**: 2026-09-25
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1479 | Active |
+| `journal-1.md` | ~1501 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 67 | 2026-09-25 | dialog-review iPad docked layout | `0f9daae`, `39463bc` | `my-v0.5.1` |
 | 66 | 2026-09-23 | Grid stability CSV counts + retire | `172101c`, `ca94076`, `c173bb2` | `my-v0.5.1` |
 | 65 | 2026-09-22 | Term review grid workbench | `bf15ee1`, `1ef33e6` | `my-v0.5.1` |
 | 64 | 2026-09-20 | frontend 0.0.0.0绑定与iPad RWD重构 | `79ea15a`, `2e02cf5`, `ebe5637`, `6b45068`, `ea71d8a`, `fbc22ea`, `0e143fb` | `my-v0.5.1` |
