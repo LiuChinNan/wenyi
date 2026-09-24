@@ -1,0 +1,58 @@
+{
+  "component": "DialogReviewRoot",
+  "role": "region",
+  "label": "对话审查工作台",
+  "layout": {
+    "direction": "column",
+    "maxBlockSize": "min(80dvh, calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem))",
+    "fallbackMaxBlockSize": "min(80vh, calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem))",
+    "overflow": "hidden",
+    "safeArea": ["top", "right", "bottom", "left"]
+  },
+  "children": [
+    {
+      "component": "ReviewTools",
+      "role": "toolbar",
+      "contains": ["chapter-select", "batch-confirm", "FilterBar", "BulkAssignBar"],
+      "maxBlockSize": "30dvh",
+      "overflowY": "auto",
+      "touchTarget": "44px"
+    },
+    {
+      "component": "DialogReviewMain",
+      "role": "group",
+      "label": "对话与角色资料",
+      "maxBlockSize": "70dvh",
+      "layout": {
+        "atMinWidth": "768px",
+        "columns": ["minmax(0, 1fr)", "minmax(14rem, 30vw)"],
+        "gap": "1rem"
+      },
+      "children": [
+        {
+          "component": "SegmentFeed",
+          "role": "region",
+          "label": "对话段",
+          "maxInlineSize": "70vw",
+          "maxBlockSize": "70dvh",
+          "overflow": "auto"
+        },
+        {
+          "component": "CharacterInspector",
+          "role": "region",
+          "label": "角色检视",
+          "maxInlineSize": "30vw",
+          "maxBlockSize": "70dvh",
+          "overflow": "auto",
+          "modal": false
+        }
+      ]
+    },
+    {
+      "component": "SaveBar",
+      "role": "status",
+      "live": "polite",
+      "paddingBlockEnd": "max(0px, env(safe-area-inset-bottom, 0px))"
+    }
+  ]
+}
