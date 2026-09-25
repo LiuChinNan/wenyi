@@ -31,11 +31,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from .agents.char_index import select_chapter_characters
+from .agents.voice_classifier import build_ordered_pair_rules, build_voice_rules, suggest_speakers
 from .pipeline.runstore import RunStore
 
 __all__ = [
     "build_book_payload",
     "build_chapter_payload",
+    "build_speaker_suggestions",
     "build_glossary_payload",
     "build_glossary_occurrences",
     "build_glossary_conflicts",
@@ -117,8 +119,30 @@ def build_book_payload(store: RunStore) -> dict[str, Any]:
     }
 
 
+def _chapter_analysis(chapter: Any) -> dict[str, Any]:
+    """取 ``chapter.meta['chapter_analysis']``（缺块/非 dict 回空 dict）。"""
+    ca = (chapter.meta or {}).get("chapter_analysis")
+    return ca if isinstance(ca, dict) else {}
+
+
+def _chapter_characters(chapter: Any) -> list[dict[str, Any]]:
+    """该章角色快照（``chapter_analysis.characters`` 直透，缺块/非 list 回 ``[]``）。"""
+    chars = _chapter_analysis(chapter).get("characters")
+    return chars if isinstance(chars, list) else []
+
+
+# 章风格 7 键（design.md：tone/narration/pacing/register/dialogue_style/rhetoric/style_note）。
+_CHAPTER_STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhetoric", "style_note")
+
+
+def _chapter_style(chapter: Any) -> dict[str, Any]:
+    """章风格 7 键直透（缺键不补，缺整块回 ``{}``）。"""
+    ca = _chapter_analysis(chapter)
+    return {k: ca[k] for k in _CHAPTER_STYLE_KEYS if k in ca}
+
+
 def build_chapter_payload(store: RunStore, ci: int) -> dict[str, Any]:
-    """按顺序的全部 segments、该章节 roster、review 计数、revision。"""
+    """按顺序的全部 segments、该章节 roster、review 计数、revision + 章角色快照/章风格。"""
     chapter = store.load_chapter(ci)
     roster = _roster_for_chapter(store, ci)
     return {
@@ -130,6 +154,41 @@ def build_chapter_payload(store: RunStore, ci: int) -> dict[str, Any]:
         "roster": roster,
         "review_counts": _review_counts(chapter),
         "revision": chapter_revision(chapter, roster),
+        "chapter_characters": _chapter_characters(chapter),
+        "chapter_style": _chapter_style(chapter),
+    }
+
+
+def build_speaker_suggestions(store: RunStore, ci: int) -> dict[str, Any]:
+    """逐章說話人建議只讀投影（GET 零副作用）。
+
+    1. 載入全書章節 + **章級角色 roster**（``_roster_for_chapter``，與
+       ``speaker-batch`` 寫入路徑同一校驗宇宙——建議的 speaker 必須能被既有
+       assign 操作接受；roster 來自 Web 層讀 ``analysis.json`` 的 ``characters``
+       經章級索引選取，分類器 ``voice_classifier`` 本身不讀 analysis.json）。
+    2. 建逐書 voice rules（``build_voice_rules``，確認直引按 roster 過濾）。
+    3. 建全書有序 pair 規則（``build_ordered_pair_rules``，同一 quote-span 共現，
+       全域先驗唯一 + ``≥2`` distinct anchors；不套 roster，全域碰撞保留）。
+    4. 跑確定性匹配器（``suggest_speakers`` + strict pair overlay，章 roster 過濾；
+       pair 與既有 decisive 衝突 abstain），過濾到目標章 ``ci``。
+    回傳 ``{"chapter": ci, "suggestions": [...], "counts": {...}}``。
+    建議為臨時投影，不寫章節 JSON 或 events.jsonl（零副作用；事件 sink 為 no-op）。
+    章不存在 → ``load_chapter`` 丟 ``FileNotFoundError``（handler 轉 404）。
+    """
+    roster = _roster_for_chapter(store, ci)
+    chapters = store.load_chapters()
+    rules = build_voice_rules(chapters, roster)
+    pair_rules = build_ordered_pair_rules(chapters)
+    suggestions = suggest_speakers(chapters, roster, rules, pair_rules=pair_rules)
+    chapter_suggestions = [s for s in suggestions if s.chapter_index == ci]
+    counts = {"suggested": 0, "ambiguous": 0, "weak": 0, "none": 0}
+    for s in chapter_suggestions:
+        if s.status in counts:
+            counts[s.status] += 1
+    return {
+        "chapter": ci,
+        "suggestions": [s.to_dict() for s in chapter_suggestions],
+        "counts": counts,
     }
 
 
@@ -501,6 +560,19 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         path = self.path.split("?", 1)[0]
         if path == "/api/v1/book":
             self._json(200, build_book_payload(self.store))
+            return
+        if path.startswith("/api/v1/chapters/") and path.endswith("/speaker-suggestions"):
+            # 逐章说话人建议只读投影（GET 零副作用）
+            ci_raw = path[len("/api/v1/chapters/"):-len("/speaker-suggestions")]
+            try:
+                ci = int(ci_raw)
+            except ValueError:
+                self._json(400, {"error": f"非法章节索引：{ci_raw}"})
+                return
+            try:
+                self._json(200, build_speaker_suggestions(self.store, ci))
+            except (OSError, KeyError, ValueError) as exc:
+                self._json(404, {"error": f"章节 {ci_raw} 不存在：{exc}"})
             return
         if path.startswith("/api/v1/chapters/"):
             ci_raw = path.rsplit("/", 1)[-1]
