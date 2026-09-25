@@ -36,7 +36,8 @@ export interface Character {
   gender?: string;
   aliases?: string[];
   note?: string;
-  pragmatics?: Record<string, string>;
+  // 旧角色快照可能为 null（v9_bad 形状）；面板需区分「无语用档案」。
+  pragmatics?: Record<string, string> | null;
   [key: string]: unknown;
 }
 
@@ -56,6 +57,29 @@ export interface ChapterPayload {
   roster: Character[];
   review_counts: ReviewCounts;
   revision: string;
+  // 该章角色快照（meta.chapter_analysis.characters 直透，无分析章为 []）。
+  chapter_characters: Character[];
+  // 章风格 7 键直透（tone/narration/pacing/register/dialogue_style/rhetoric/style_note，缺块为 {}）。
+  chapter_style: Record<string, string>;
+}
+
+// 規則說話人建議（GET /speaker-suggestions，只讀；speaker 恆為 roster canonical source）。
+export type SpeakerSuggestionStatus = "suggested" | "weak" | "ambiguous" | "none";
+
+export interface SpeakerSuggestion {
+  chapter: number;
+  segment: number;
+  speaker: string | null;
+  status: SpeakerSuggestionStatus;
+  matched_cues: string[];
+  anchors: string[];
+  colliding: string[];
+}
+
+export interface SpeakerSuggestionsPayload {
+  chapter: number;
+  suggestions: SpeakerSuggestion[];
+  counts: Record<SpeakerSuggestionStatus, number>;
 }
 
 export type BatchAction = "confirm" | "assign" | "narration";

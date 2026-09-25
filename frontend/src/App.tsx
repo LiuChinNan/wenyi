@@ -39,6 +39,7 @@ export function App() {
   const [previewChar, setPreviewChar] = useState<string | null>(null);
   const [previewActive, setPreviewActive] = useState(false);
   const [focusedIndex, setFocusedIndex] = useState<number | null>(null);
+  const [focusRestoreIndex, setFocusRestoreIndex] = useState<number | null>(null);
   // 批量 TERM 指派状态（前端易失，不写 state 文件）
   const [bulkTerm, setBulkTerm] = useState("");
   const [bulkSelected, setBulkSelected] = useState<Set<number>>(new Set());
@@ -51,6 +52,10 @@ export function App() {
 
   const roster: Character[] = r.chapter?.roster ?? [];
   const segments = r.chapter?.chapter.segments ?? [];
+  const suggestionsBySegment = useMemo(
+    () => Object.fromEntries(r.suggestions.map((suggestion) => [suggestion.segment, suggestion])),
+    [r.suggestions],
+  );
   // 章角色快照 + 章风格 7 键（GET 直透，缺块回 [] / {}）。
   const chapterCharacters = r.chapter?.chapter_characters ?? [];
   const chapterStyle = r.chapter?.chapter_style ?? {};
@@ -81,6 +86,18 @@ export function App() {
     }
     return hits;
   }, [bulkHitIndices, bulkSkipConfirmed, bulkSkipAssigned, segments, r.dirty]);
+
+  // 保存或批量应用后，优先回到原段。批量隐藏该段时，把焦点交给待审导航入口。
+  useEffect(() => {
+    if (focusRestoreIndex == null) return;
+    const combo = document.querySelector<HTMLButtonElement>(`[data-testid="speaker-combo-${focusRestoreIndex}"]`);
+    if (combo) {
+      combo.focus();
+    } else {
+      document.querySelector<HTMLButtonElement>('[data-testid="marker-next"]')?.focus();
+    }
+    setFocusRestoreIndex(null);
+  }, [focusRestoreIndex, segments, bulkShowFull, visibleHits]);
   // K = 隱藏的 confirmed 命中數；J = 隱藏的已指派命中數中非 confirmed 部分（K∩J 不重疊）
   const bulkConfirmedCount = useMemo(() => {
     if (bulkSkipConfirmed) {
@@ -290,7 +307,13 @@ export function App() {
       handleAssign(idx, bulkTargetSpeaker);
     }
     setBulkSelected(new Set());
+    setFocusRestoreIndex(focusedIndex);
     // 保留 bulkTerm，用户可继续用同一 TERM 操作
+  }
+
+  async function handleSaveAll() {
+    const saved = await r.saveAll();
+    if (saved) setFocusRestoreIndex(focusedIndex);
   }
 
   // 切章守卫：dirty 非空时先确认（丢弃草稿才切换），防止旧章脏操作被提交到新章。
@@ -468,6 +491,7 @@ export function App() {
                   visibleHits={visibleHits}
                   selected={bulkSelected}
                   onToggleSelect={handleBulkToggleSelect}
+                  suggestions={suggestionsBySegment}
                 />
               </div>
               <div className="dialog-inspector-pane min-h-0 min-w-0 overflow-auto rounded border border-ink/10 bg-paper">
@@ -488,7 +512,7 @@ export function App() {
                   stale={r.stale}
                   onUndoAll={r.undoAll}
                   onUndoOne={r.undoDirty}
-                  onSaveAll={r.saveAll}
+                  onSaveAll={handleSaveAll}
                   roster={roster}
                   onRefresh={r.refreshChapter}
                 />

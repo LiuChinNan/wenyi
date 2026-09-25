@@ -52,6 +52,30 @@ vi.mock("./api", () => {
     review_counts: { auto: 1, unresolved: 1, confirmed: 0, mixed: 0 },
     revision: "rev-0",
   };
+  const speakerSuggestions = {
+    chapter: 0,
+    suggestions: [
+      {
+        chapter: 0,
+        segment: 1,
+        speaker: "hanako",
+        status: "weak",
+        matched_cues: ["あたし", "えへへ"],
+        anchors: ["ch2:116", "ch3:225"],
+        colliding: ["ichiro"],
+      },
+      {
+        chapter: 0,
+        segment: 2,
+        speaker: null,
+        status: "ambiguous",
+        matched_cues: ["だろ"],
+        anchors: ["ch2:181"],
+        colliding: ["ichiro", "hanako"],
+      },
+    ],
+    counts: { suggested: 0, weak: 1, ambiguous: 1, none: 0 },
+  };
   const glossaryList = {
     pair: "ja->zh-Hant",
     count: 1,
@@ -78,6 +102,7 @@ vi.mock("./api", () => {
   return {
     fetchBook: vi.fn().mockResolvedValue(book),
     fetchChapter: vi.fn().mockResolvedValue(chapterPayload),
+    fetchSpeakerSuggestions: vi.fn().mockResolvedValue(speakerSuggestions),
     submitBatch: vi.fn().mockResolvedValue({ status: "applied", applied: 2, revision: "rev-1" }),
     fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
     submitGlossaryFix: vi.fn().mockResolvedValue({
@@ -136,6 +161,11 @@ async function renderApp() {
   await waitFor(() => {
     expect(screen.getByTestId("segment-0")).toBeTruthy();
   });
+}
+
+async function selectBulkSpeaker(user: ReturnType<typeof userEvent.setup>, source: "ichiro" | "hanako") {
+  await user.click(screen.getByTestId("bulk-speaker"));
+  await user.keyboard(source === "ichiro" ? "1" : "2");
 }
 
 describe("说话人审校 UI", () => {
@@ -210,6 +240,49 @@ describe("说话人审校 UI", () => {
     await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
   });
 
+  it("載入 weak 規則提示與 LLM 預填時不產生 dirty，歧義只展示證據", async () => {
+    await renderApp();
+    await waitFor(() => expect(screen.getByTestId("rule-suggestion-1")).toBeTruthy());
+    expect(screen.getByTestId("llm-prefill-1").textContent).toContain("LLM 預填");
+    expect(screen.getByTestId("rule-suggestion-1").textContent).toContain("套用 花子");
+    expect(screen.getByTestId("rule-suggestion-1").textContent).toContain("僅供參考");
+    expect(screen.getByTestId("rule-suggestion-1").className).toContain("border-dashed");
+    expect(screen.getByTestId("rule-suggestion-1").textContent).toContain("あたし");
+    expect(screen.getByTestId("rule-suggestion-2").textContent).toContain("有歧義");
+    expect(screen.getByTestId("rule-suggestion-2").textContent).toContain("規則衝突");
+    expect(screen.queryByTestId("rule-suggestion-assign-2")).toBeNull();
+    expect(screen.getByTestId("dirty-count").textContent).toContain("无未保存改动");
+  });
+
+  it("套用 weak 規則提示只產生既有 assign dirty，保存沿用 revision speaker-batch 鏈", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(await screen.findByTestId("rule-suggestion-assign-1"));
+    await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
+    await user.click(screen.getByTestId("save-all"));
+    await waitFor(() => {
+      type BatchPayload = { revision: string; operations: Array<{ segment_index: number; action: string; speaker?: string }> };
+      const calls = (api.submitBatch as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<[number, BatchPayload]>;
+      expect(calls[calls.length - 1]?.[1]).toEqual({
+        revision: "rev-0",
+        operations: [{ segment_index: 1, action: "assign", speaker: "hanako" }],
+      });
+    });
+  });
+
+  it("規則建議的 assign 遇 409 仍保留 dirty 與 stale 行為", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(await screen.findByTestId("rule-suggestion-assign-1"));
+    (api.submitBatch as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new (api.ApiError as unknown as new (s: number, m: string) => api.ApiError)(409, "stale"),
+    );
+    await user.click(screen.getByTestId("save-all"));
+    await waitFor(() => expect(screen.getByTestId("stale-flag")).toBeTruthy());
+    expect(screen.getByTestId("dirty-count").textContent).toContain("1");
+    (api.submitBatch as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({ status: "applied", applied: 1, revision: "rev-1" });
+  });
+
   it("切章守卫：dirty 非空时确认丢弃才切换，取消则停留", async () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm");
@@ -282,8 +355,8 @@ describe("说话人审校 UI", () => {
     await user.click(screen.getByTestId("speaker-combo-1"));
     const options = screen.getAllByTestId(/^speaker-option-1-\d+$/);
     // 两个角色 target 不同（一郎/花子）→ 无消歧后缀
-    expect(options[0].textContent).toBe("一郎");
-    expect(options[1].textContent).toBe("花子");
+    expect(options[0].textContent).toBe("1. 一郎");
+    expect(options[1].textContent).toBe("2. 花子");
   });
 
   it("target 撞名时选项追加 (source) 消歧，保存值仍为 canonical source", async () => {
@@ -317,8 +390,8 @@ describe("说话人审校 UI", () => {
     await user.click(screen.getByTestId("speaker-combo-1"));
     const options = screen.getAllByTestId(/^speaker-option-1-\d+$/);
     // target 撞名 → 显示 target (source) 消歧
-    expect(options[0].textContent).toBe("一郎 (山田一郎)");
-    expect(options[1].textContent).toBe("一郎 (鈴木一郎)");
+    expect(options[0].textContent).toBe("1. 一郎 (山田一郎)");
+    expect(options[1].textContent).toBe("2. 一郎 (鈴木一郎)");
     // 确认选择 → dirty 后保存，submitBatch 收到 canonical source（鈴木一郎）
     await user.click(options[1]);
     await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
@@ -343,6 +416,61 @@ describe("说话人审校 UI", () => {
     // Enter 确认 → assign 脏操作
     await user.keyboard("{Enter}");
     await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
+  });
+
+  it("R1：建议卡与打开的下拉搜索不进入 Tab 顺序", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    expect(screen.getByTestId("rule-suggestion-assign-1").tabIndex).toBe(-1);
+    for (const summary of screen.getAllByText("查看確認錨點與排除項")) {
+      expect(summary.tabIndex).toBe(-1);
+    }
+
+    await user.click(screen.getByTestId("speaker-combo-1"));
+    expect(screen.getByLabelText("搜索角色").tabIndex).toBe(-1);
+    for (const option of screen.getAllByTestId(/^speaker-option-1-\d+$/)) {
+      expect(option.tabIndex).toBe(-1);
+    }
+  });
+
+  it("R2：角色下拉显示过滤后编号，1-9 直接确认", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByTestId("speaker-combo-1"));
+    await user.type(screen.getByLabelText("搜索角色"), "花");
+    expect(screen.getByTestId("speaker-option-1-0").textContent).toBe("1. 花子");
+    await user.keyboard("1");
+    await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
+    expect(screen.queryByTestId("speaker-option-1-0")).toBeNull();
+  });
+
+  it("R2：批量目标角色下拉复用编号与数字快选", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.type(screen.getByTestId("bulk-term"), "你好");
+    await user.click(screen.getByTestId("bulk-speaker"));
+    expect(screen.getByTestId("speaker-option-bulk-0").textContent).toBe("1. 一郎");
+    expect(screen.getByTestId("speaker-option-bulk-1").textContent).toBe("2. 花子");
+    await user.keyboard("2");
+    expect(screen.getByTestId("bulk-speaker").textContent).toBe("花子");
+  });
+
+  it("R3：保存与批量应用后回到原段 combobox", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const combo = screen.getByTestId("speaker-combo-1");
+    await user.click(combo);
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByTestId("rule-suggestion-assign-1"));
+    await user.click(screen.getByTestId("save-all"));
+    await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("无未保存改动"));
+    await waitFor(() => expect(document.activeElement).toBe(combo));
+
+    await user.type(screen.getByTestId("bulk-term"), "你好");
+    await user.click(screen.getByTestId("bulk-check-1"));
+    await selectBulkSpeaker(user, "hanako");
+    await user.click(screen.getByTestId("bulk-apply"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId("speaker-combo-1")));
   });
 
     it("R1：章节下拉显示待审数（含 0 章）", async () => {
@@ -454,7 +582,7 @@ describe("说话人审校 UI", () => {
     // 初始 0 选 → 应用禁用
     expect((screen.getByTestId("bulk-apply") as HTMLButtonElement).disabled).toBe(true);
     // 先选角色（应用按钮需要 speaker + selected 都非空才启用）
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "hanako");
+    await selectBulkSpeaker(user, "hanako");
     // 勾选段 1
     await user.click(screen.getByTestId("bulk-check-1"));
     await waitFor(() => {
@@ -480,7 +608,7 @@ describe("说话人审校 UI", () => {
     // 勾选段 1
     await user.click(screen.getByTestId("bulk-check-1"));
     // 选角色（花子）
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "hanako");
+    await selectBulkSpeaker(user, "hanako");
     // 应用
     await user.click(screen.getByTestId("bulk-apply"));
     // dirty 计数 += 1
@@ -659,7 +787,7 @@ describe("说话人审校 UI", () => {
     // 全选
     await user.click(screen.getByTestId("bulk-select-all"));
     // 选角色
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "ichiro");
+    await selectBulkSpeaker(user, "ichiro");
     // 勾选「跳过已确认」
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
     // 应用按钮文案变为「应用选集（M'，跳过 K）」
@@ -699,7 +827,7 @@ describe("说话人审校 UI", () => {
       expect(screen.getByTestId("bulk-count").textContent).toContain("1");
     });
     await user.click(screen.getByTestId("bulk-select-all"));
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "ichiro");
+    await selectBulkSpeaker(user, "ichiro");
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
     // 全部选中段均 confirmed → M'=0 → 应用禁用
     const applyBtn = screen.getByTestId("bulk-apply") as HTMLButtonElement;
@@ -719,7 +847,7 @@ describe("说话人审校 UI", () => {
       expect(screen.getByTestId("bulk-count").textContent).toContain("1");
     });
     await user.click(screen.getByTestId("bulk-select-all"));
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "ichiro");
+    await selectBulkSpeaker(user, "ichiro");
     // 勾选再取消
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
@@ -804,7 +932,7 @@ describe("说话人审校 UI", () => {
     // 全选（选中 segment-1 confirmed + segment-2 unresolved）
     await user.click(screen.getByTestId("bulk-select-all"));
     // 选角色
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "ichiro");
+    await selectBulkSpeaker(user, "ichiro");
     // 勾选跳过 → segment-1 (confirmed) 被移出选集
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
     await waitFor(() => {
@@ -892,7 +1020,7 @@ describe("说话人审校 UI", () => {
       expect(screen.getByTestId("bulk-count").textContent).toContain("3");
     });
     await user.click(screen.getByTestId("bulk-select-all"));
-    await user.selectOptions(screen.getByTestId("bulk-speaker"), "ichiro");
+    await selectBulkSpeaker(user, "ichiro");
     // 勾选两个跳过开关
     await user.click(screen.getByTestId("bulk-skip-confirmed"));
     await user.click(screen.getByTestId("bulk-skip-assigned"));

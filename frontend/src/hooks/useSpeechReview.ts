@@ -1,12 +1,13 @@
 // 说话人审校的核心状态与纯逻辑（筛选匹配、待审 marker、批量确认资格）。
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ApiError, fetchBook, fetchChapter, submitBatch } from "../api";
+import { ApiError, fetchBook, fetchChapter, fetchSpeakerSuggestions, submitBatch } from "../api";
 import type {
   BatchOperation,
   ChapterPayload,
   ChapterSummary,
   DirtyOp,
   Segment,
+  SpeakerSuggestion,
 } from "../types";
 
 export interface Filters {
@@ -130,6 +131,7 @@ export function useSpeechReview() {
   const [error, setError] = useState<string | null>(null);
   const [stale, setStale] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [suggestions, setSuggestions] = useState<SpeakerSuggestion[]>([]);
 
   useEffect(() => {
     fetchBook().then((b) => {
@@ -141,12 +143,29 @@ export function useSpeechReview() {
 
   useEffect(() => {
     if (selected == null) return;
+    let active = true;
+    // 切章時先清掉舊章投影。載入規則建議不碰 dirty，也不覆寫 chapter meta。
+    setSuggestions([]);
     fetchChapter(selected)
       .then((p) => {
+        if (!active) return;
         setChapter(p);
         setStale(false);
       })
-      .catch((e) => setError(String(e)));
+      .catch((e) => {
+        if (active) setError(String(e));
+      });
+    fetchSpeakerSuggestions(selected)
+      .then((payload) => {
+        if (active) setSuggestions(payload.suggestions);
+      })
+      // 建議為輔助唯讀資料；取用失敗不可阻斷既有人工審校與保存鏈。
+      .catch(() => {
+        if (active) setSuggestions([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [selected]);
 
   const setFilter = useCallback(<K extends keyof Filters>(key: K, value: Filters[K]) => {
@@ -198,8 +217,8 @@ export function useSpeechReview() {
     }
   }, [selected]);
 
-  const saveAll = useCallback(async () => {
-    if (selected == null || dirty.length === 0) return;
+  const saveAll = useCallback(async (): Promise<boolean> => {
+    if (selected == null || dirty.length === 0) return false;
     setSaving(true);
     setError(null);
     try {
@@ -212,6 +231,7 @@ export function useSpeechReview() {
       if (res.status === "stale") {
         setStale(true);
         setError("章节已变更（stale）：请刷新后重新审阅。");
+        return false;
       } else {
         setDirty([]);
         setStale(false);
@@ -227,6 +247,7 @@ export function useSpeechReview() {
             })
             .catch(() => {});
         }
+        return true;
       }
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {
@@ -235,6 +256,7 @@ export function useSpeechReview() {
       } else {
         setError(String(e));
       }
+      return false;
     } finally {
       setSaving(false);
     }
@@ -261,5 +283,6 @@ export function useSpeechReview() {
     error,
     stale,
     saving,
+    suggestions,
   };
 }

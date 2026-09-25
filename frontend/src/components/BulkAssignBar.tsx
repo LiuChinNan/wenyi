@@ -1,7 +1,7 @@
 // 对话审查面板的 TERM 批量指派操作条：过滤 + 选集 + 角色下拉 + 应用。
 // 复用 GrepScroller 的 select-apply 闭环形态；角色下拉沿用 SpeakerCombobox 的 target/(source) 消歧规则。
-import { useMemo } from "react";
 import type { Character } from "../types";
+import { SpeakerCombobox } from "./SpeakerCombobox";
 
 interface Props {
   bulkTerm: string;
@@ -53,21 +53,6 @@ export function BulkAssignBar({
   onSkipAssignedChange,
   assignedCount,
 }: Props) {
-  // 角色下拉选项：target 全名，target 撞名时追加 (source) 消歧（复用 SpeakerCombobox 逻辑）
-  const speakerOptions = useMemo(() => {
-    const targetCounts = new Map<string, number>();
-    for (const c of roster) {
-      const t = c.target || c.source;
-      targetCounts.set(t, (targetCounts.get(t) ?? 0) + 1);
-    }
-    return roster.map((c) => {
-      const base = c.target || c.source;
-      const dup = (targetCounts.get(base) ?? 0) > 1;
-      const label = dup ? `${base} (${c.source})` : base;
-      return { label, value: c.source };
-    });
-  }, [roster]);
-
   // R1：空 TERM 时 bulk 区只显示输入提示，不列段、不显示操作控件。
   if (!bulkTerm) {
     return (
@@ -136,20 +121,17 @@ export function BulkAssignBar({
         清空
       </button>
 
-      {/* 角色下拉 */}
-      <label className="flex items-center gap-1">
-        <select
-          data-testid="bulk-speaker"
-          value={targetSpeaker ?? ""}
-          onChange={(e) => setTargetSpeaker(e.target.value || null)}
-          className="rounded border border-ink/20 px-2 py-1"
-        >
-          <option value="">选择角色…</option>
-          {speakerOptions.map((o) => (
-            <option key={o.value} value={o.value}>{o.label}</option>
-          ))}
-        </select>
-      </label>
+      {/* 角色下拉：与行内 combobox 共用编号、消歧与键盘确认行为。 */}
+      <SpeakerCombobox
+        segmentIndex="bulk"
+        currentSpeaker={targetSpeaker}
+        roster={roster}
+        onPreview={() => {}}
+        onConfirm={setTargetSpeaker}
+        testId="bulk-speaker"
+        ariaLabel="批量目标角色"
+        emptyLabel="选择角色…"
+      />
 
       {/* R8：跳过已确认 checkbox（默认不勾；TERM 切换保留，切章清空） */}
       <label className="flex items-center gap-1">

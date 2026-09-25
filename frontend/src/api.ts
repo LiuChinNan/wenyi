@@ -15,6 +15,7 @@ import type {
   RefineApplyResult,
   RefineProposal,
   RefineResearchResult,
+  SpeakerSuggestionsPayload,
 } from "./types";
 
 export class ApiError extends Error {
@@ -61,6 +62,11 @@ export function submitBatch(ci: number, payload: BatchRequest): Promise<BatchRes
     method: "POST",
     body: JSON.stringify(payload),
   });
+}
+
+// 規則建議是章級唯讀投影；不經 speaker-batch，也不改審校狀態。
+export function fetchSpeakerSuggestions(ci: number): Promise<SpeakerSuggestionsPayload> {
+  return request<SpeakerSuggestionsPayload>(`/api/v1/chapters/${ci}/speaker-suggestions`);
 }
 
 // ===== 术语审查（glossary）端点 =====

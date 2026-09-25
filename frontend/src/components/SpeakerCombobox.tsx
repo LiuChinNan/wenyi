@@ -4,15 +4,37 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { Character } from "../types";
 
 interface Props {
-  segmentIndex: number;
+  segmentIndex: number | string;
   currentSpeaker: string | null;
   roster: Character[];
   onPreview: (source: string | null) => void;
   onConfirm: (source: string) => void;
   tabbable?: boolean;
+  testId?: string;
+  ariaLabel?: string;
+  emptyLabel?: string;
 }
 
-export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPreview, onConfirm, tabbable = true }: Props) {
+// 與選單共用：顯示 target 全名；target 撞名時加 source，寫入值仍為 source。
+export function speakerDisplayLabel(source: string, roster: Character[]): string {
+  const character = roster.find((item) => item.source === source);
+  if (!character) return source;
+  const target = character.target || character.source;
+  const duplicate = roster.filter((item) => (item.target || item.source) === target).length > 1;
+  return duplicate ? `${target} (${character.source})` : target;
+}
+
+export function SpeakerCombobox({
+  segmentIndex,
+  currentSpeaker,
+  roster,
+  onPreview,
+  onConfirm,
+  tabbable = true,
+  testId,
+  ariaLabel,
+  emptyLabel = "未定",
+}: Props) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const [query, setQuery] = useState("");
@@ -20,19 +42,10 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
 
   // 选项：角色 target 全名 + source 值；target 重复时追加 (source) 消歧。
   // useMemo 稳定引用：否则每次渲染新数组会触发下方定位 effect，把方向键导航重置回当前说话人。
-  const options = useMemo(() => {
-    const targetCounts = new Map<string, number>();
-    for (const c of roster) {
-      const t = c.target || c.source;
-      targetCounts.set(t, (targetCounts.get(t) ?? 0) + 1);
-    }
-    return roster.map((c) => {
-      const base = c.target || c.source;
-      const dup = (targetCounts.get(base) ?? 0) > 1;
-      const label = dup ? `${base} (${c.source})` : base;
-      return { label, value: c.source };
-    });
-  }, [roster]);
+  const options = useMemo(
+    () => roster.map((c) => ({ label: speakerDisplayLabel(c.source, roster), value: c.source })),
+    [roster],
+  );
   const filtered = useMemo(
     () => (query ? options.filter((o) => o.label.toLowerCase().includes(query.toLowerCase())) : options),
     [query, options],
@@ -59,6 +72,13 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
+    } else if (open && /^[1-9]$/.test(e.key)) {
+      const option = filtered[Number(e.key) - 1];
+      if (option) {
+        e.preventDefault();
+        onConfirm(option.value);
+        setOpen(false);
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (filtered[active]) {
@@ -79,8 +99,8 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`段 ${segmentIndex} 说话人`}
-        data-testid={`speaker-combo-${segmentIndex}`}
+        aria-label={ariaLabel ?? `段 ${segmentIndex} 说话人`}
+        data-testid={testId ?? `speaker-combo-${segmentIndex}`}
         tabIndex={tabbable ? 0 : -1}
         className="min-w-[7rem] rounded border border-ink/20 bg-white px-2 py-1 text-sm"
         onClick={() => {
@@ -88,7 +108,7 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
           setQuery("");
         }}
       >
-        {current?.label ?? "未定"}
+        {current?.label ?? emptyLabel}
       </button>
       {open && (
         <div className="absolute z-10 mt-1 w-56">
@@ -98,6 +118,7 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
             placeholder="搜索角色…"
             value={query}
             autoFocus
+            tabIndex={-1}
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
@@ -113,7 +134,7 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
                 key={o.value}
                 role="option"
                 aria-selected={i === active}
-                tabIndex={i === active ? 0 : -1}
+                tabIndex={-1}
                 data-testid={`speaker-option-${segmentIndex}-${i}`}
                 className={`px-3 py-1 text-sm ${i === active ? "bg-accent-soft" : ""}`}
                 onMouseDown={(e) => {
@@ -123,7 +144,7 @@ export function SpeakerCombobox({ segmentIndex, currentSpeaker, roster, onPrevie
                   setOpen(false);
                 }}
               >
-                {o.label}
+                {i + 1}. {o.label}
               </li>
             ))}
             {filtered.length === 0 && <li className="px-3 py-1 text-sm text-ink/50">无匹配角色</li>}

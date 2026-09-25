@@ -3,7 +3,8 @@
 import { useEffect, useRef } from "react";
 import { isDialogue, isPending, matchesFilters, pendingMarkers } from "../hooks/useSpeechReview";
 import type { Filters } from "../hooks/useSpeechReview";
-import type { Character, DirtyOp, Segment } from "../types";
+import type { Character, DirtyOp, Segment, SpeakerSuggestion } from "../types";
+import { RuleSuggestion } from "./RuleSuggestion";
 import { SpeakerCombobox } from "./SpeakerCombobox";
 
 interface Props {
@@ -24,6 +25,7 @@ interface Props {
   visibleHits: number[];
   selected: Set<number>;
   onToggleSelect: (index: number) => void;
+  suggestions: Record<number, SpeakerSuggestion>;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -85,6 +87,7 @@ export function SegmentFeed({
   visibleHits,
   selected,
   onToggleSelect,
+  suggestions,
 }: Props) {
   const markers = pendingMarkers(segments, filters, dirty);
   const hasFilter =
@@ -168,6 +171,7 @@ export function SegmentFeed({
           const pending = isPending(seg);
           const effSpeaker = effectiveSpeaker(seg, dirty);
           const gender = genderOf(effSpeaker, roster);
+          const suggestion = suggestions[seg.index];
           // 性别四态配色（R4）：hit 高亮优先；旁白段不上色
           const genderClasses = !hit && dialogue && !dimmed
             ? (gender === "male"
@@ -225,6 +229,8 @@ export function SegmentFeed({
                     onConfirm={(source) => onAssign(seg.index, source)}
                     tabbable={isPending(seg)}
                   />
+                  {/* LLM 預填維持原 combobox、status、confidence 呈現；規則證據另列，絕不回寫 meta。 */}
+                  {suggestion && <span className="text-xs text-ink/50" data-testid={`llm-prefill-${seg.index}`}>LLM 預填</span>}
                   {status && (
                     <span
                       className={[
@@ -272,8 +278,16 @@ export function SegmentFeed({
                       >
                       ❌
                       </button>
-                    </div>
-                  )}
+                  </div>
+                )}
+
+               {dialogue && suggestion && (
+                 <RuleSuggestion
+                   suggestion={suggestion}
+                   roster={roster}
+                   onAssign={(source) => onAssign(seg.index, source)}
+                 />
+               )}
                 </div>
               )}
 
