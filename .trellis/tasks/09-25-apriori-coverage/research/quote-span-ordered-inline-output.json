@@ -1,0 +1,232 @@
+{
+  "book": "全人類が全裸で日常生活を送ることになった結果_女友達と３人でハーレム乱交三昧の日々が始まりました_All",
+  "fixtures": "PASS",
+  "whole_confirmed": 791,
+  "direct_authorized": 771,
+  "span_authorized": 771,
+  "nondirect_examples": [
+    {
+      "anchor": "ch2:22",
+      "speaker": "総理大臣",
+      "raw": "『えー、国民の皆様。例のウイルスの蔓延により、この国の衣類という衣類は壊滅状態にあります。また、これらウイルスへの有効な対応策なども、研究機関総出で、えー、解析を進めております。ですが、ウイルスを原因とする経済の停滞を引き起こしては、二次被"
+    },
+    {
+      "anchor": "ch2:24",
+      "speaker": "総理大臣",
+      "raw": "『たった今より、我が国は日常生活の一切を、全裸で行うことを決定いたします』"
+    },
+    {
+      "anchor": "ch2:27",
+      "speaker": "総理大臣",
+      "raw": "『えー、ご覧の通り、皆様。国民の規範といたしまして、私はこのように局部を隠してはおりません。ペニスも、ヴァギナも、皆様の体に必ずあるものでございますから。それらが見えていること自体を悪として扱うこと、それ自体が、この新しい時代ではナンセンス"
+    },
+    {
+      "anchor": "ch2:60",
+      "speaker": "波多江秀一",
+      "raw": "今朝方『この新時代を乗り越えてこその若者だってところを、見せてやるぜ！』みたいなことを、キメ顔でモノローグしてたのは忘れてほしい。"
+    },
+    {
+      "anchor": "ch2:65",
+      "speaker": "車掌さん",
+      "raw": "『秦嘉山〜、秦嘉山〜』"
+    },
+    {
+      "anchor": "ch2:135",
+      "speaker": "柊木静音",
+      "raw": "しばらくして柊木さんは、「あたしのことも、気にせずに見てくれていいからね」と、強がるような笑みを浮かべて言った。"
+    },
+    {
+      "anchor": "ch2:141",
+      "speaker": "波多江秀一",
+      "raw": "「なんだよ。目が合うなり『げっ』とは、ご挨拶だな与野」"
+    },
+    {
+      "anchor": "ch2:145",
+      "speaker": "与野莉々子",
+      "raw": "「そりゃあ『げっ』とも言うだろ。男の勃起したチ×コ見せられてんだからよ」"
+    }
+  ],
+  "baseline_api": {
+    "suggested": 402,
+    "ambiguous": 384,
+    "weak": 29,
+    "none": 1429
+  },
+  "ordered_pairs_mined": 18,
+  "ordered_valid_min2": 10,
+  "ordered_colliding": 0,
+  "ordered_examples": [
+    {
+      "pair": [
+        "opening_ん",
+        "end_だろう"
+      ],
+      "speaker": "羽根田あやめ",
+      "anchors": [
+        "ch2:202",
+        "ch2:208"
+      ]
+    },
+    {
+      "pair": [
+        "opening_はあ",
+        "final_っ"
+      ],
+      "speaker": "波多江秀一",
+      "anchors": [
+        "ch2:268",
+        "ch2:275",
+        "ch2:311",
+        "ch3:367",
+        "ch3:540"
+      ]
+    },
+    {
+      "pair": [
+        "self_あたし",
+        "end_だよ"
+      ],
+      "speaker": "柊木静音",
+      "anchors": [
+        "ch3:20",
+        "ch3:452",
+        "ch3:696",
+        "ch5:189"
+      ]
+    },
+    {
+      "pair": [
+        "self_あたし",
+        "final_っ"
+      ],
+      "speaker": "柊木静音",
+      "anchors": [
+        "ch3:112",
+        "ch3:128",
+        "ch3:571"
+      ]
+    },
+    {
+      "pair": [
+        "opening_えへへ",
+        "self_あたし"
+      ],
+      "speaker": "柊木静音",
+      "anchors": [
+        "ch3:225",
+        "ch6:260"
+      ]
+    },
+    {
+      "pair": [
+        "self_アタシ",
+        "end_だろ"
+      ],
+      "speaker": "与野莉々子",
+      "anchors": [
+        "ch3:642",
+        "ch3:796",
+        "ch4:295",
+        "ch4:416",
+        "ch6:94"
+      ]
+    },
+    {
+      "pair": [
+        "self_俺",
+        "end_だろ"
+      ],
+      "speaker": "波多江秀一",
+      "anchors": [
+        "ch3:1164",
+        "ch3:991"
+      ]
+    },
+    {
+      "pair": [
+        "self_俺",
+        "end_かな"
+      ],
+      "speaker": "波多江秀一",
+      "anchors": [
+        "ch4:387",
+        "ch4:422"
+      ]
+    },
+    {
+      "pair": [
+        "self_あたし",
+        "end_ねえ"
+      ],
+      "speaker": "柊木静音",
+      "anchors": [
+        "ch4:512",
+        "ch5:252"
+      ]
+    },
+    {
+      "pair": [
+        "opening_はあ",
+        "self_俺"
+      ],
+      "speaker": "波多江秀一",
+      "anchors": [
+        "ch5:263",
+        "ch6:194"
+      ]
+    }
+  ],
+  "strict_overlay_promoted": 15,
+  "strict_overlay_abstained": 0,
+  "promoted_examples": [
+    {
+      "anchor": "ch4:327",
+      "speaker": "波多江秀一",
+      "prior": "none",
+      "raw": "「はあ、はあ、はあ、ああ……っ」"
+    },
+    {
+      "anchor": "ch6:160",
+      "speaker": "波多江秀一",
+      "prior": "none",
+      "raw": "「はあはあ……柊木さん……柊木さん……っ」"
+    },
+    {
+      "anchor": "ch11:307",
+      "speaker": "波多江秀一",
+      "prior": "ambiguous",
+      "raw": "「俺も、梅屋敷の体、触りたいよ。……いいかな」"
+    },
+    {
+      "anchor": "ch11:359",
+      "speaker": "波多江秀一",
+      "prior": "ambiguous",
+      "raw": "「はあ？　何を言っているのだ。俺が二次元以外に勃起することなど……」"
+    },
+    {
+      "anchor": "ch11:461",
+      "speaker": "波多江秀一",
+      "prior": "none",
+      "raw": "「はあっ、はあっ、はあっ……これが、気持ちいいのか、梅屋敷っ……？」"
+    },
+    {
+      "anchor": "ch13:2",
+      "speaker": "波多江秀一",
+      "prior": "none",
+      "raw": "「はあ、はあ、……柊木さんっ、ああ、はあ、はあ……っ！」"
+    },
+    {
+      "anchor": "ch13:148",
+      "speaker": "波多江秀一",
+      "prior": "ambiguous",
+      "raw": "「はあはあ……ああっ、もう、だめですぅ……っ」"
+    },
+    {
+      "anchor": "ch13:510",
+      "speaker": "波多江秀一",
+      "prior": "ambiguous",
+      "raw": "「はあ、はあ、ああっ、秀一くんっ、きてえっ！」"
+    }
+  ],
+  "elapsed_s": 5.953
+}

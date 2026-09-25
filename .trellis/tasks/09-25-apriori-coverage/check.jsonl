@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Quality check gate: ruff/pytest/cross-layer/back-compat for backend changes"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "Verify suggestion GET stays read-only, roster-scoped, human-apply path unchanged"}
+{"file": ".trellis/spec/guides/high-entropy-review-guide.md", "reason": "E1-E6 review: intent integrity, decision trails, adversarial findings must be preserved in artifacts"}
+{"file": ".trellis/tasks/09-25-apriori-coverage/research/quote-span-ordered-inline.md", "reason": "Check implementation against measured evidence: anchors, collisions, transition matrices, STATE_UNTOUCHED"}

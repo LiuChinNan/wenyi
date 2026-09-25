@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "Backend pre-dev checklist + quality gate (ruff/pytest/cross-layer) for voice_classifier + speech_web changes"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "Read-only speaker-suggestions projection + chapter roster validation universe contract"}
+{"file": ".trellis/spec/guides/high-entropy-review-guide.md", "reason": "PRD/design writing contract: verbatim quotes + decision chains + veto trails must survive"}
+{"file": ".trellis/tasks/09-25-apriori-coverage/research/quote-span-ordered-inline.md", "reason": "Frozen snapshot evidence: quote-span boundary, ordered 2-item pairs, strict overlay deltas, stop rules"}
+{"file": ".trellis/tasks/09-25-generic-speaker-classifier/research/human-dialogue-voice-evidence.md", "reason": "Confirmed-dialogue voice cue anchors + file:line evidence inherited from parent task"}
