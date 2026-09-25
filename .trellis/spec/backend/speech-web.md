@@ -412,3 +412,77 @@ useEffect(() => { fetchOccurrences(term).then((p) => setOccurrences(p.occurrence
 // Correct：cleanup + sequence 雙保險。
 useEffect(() => { let active = true; fetchOccurrences(term).then((p) => { if (active) setOccurrences(p.occurrences); }); return () => { active = false; }; }, [term]);
 ```
+
+## 13. Speaker Suggestions 只讀投影（09-25 generic-speaker-classifier）
+
+### 1. Scope / Trigger
+- Trigger：規則建議器（`trans_novel/agents/voice_classifier.py`，確定性逐書角色語 cue，非 LLM、非統計）需要一個零副作用的讀取面，把同章所有未確認對話候選段的建議投影給 Web UI。寫入仍唯一走 `speaker-batch` 人工鏈。
+- 任務出處：`.trellis/tasks/09-25-generic-speaker-classifier/`（prd / design / implement + § v1 implementation record + § Check pass record）。
+
+### 2. Signatures
+```text
+GET /api/v1/chapters/{chapter}/speaker-suggestions
+```
+- `build_speaker_suggestions(store, ci)`（`speech_web.py:162`）：載入全書章節 + **章級 roster**（`_roster_for_chapter`，與 `speaker-batch` 同一校驗宇宙）→ `build_voice_rules` → 全書有序 pair 規則（`build_ordered_pair_rules`，見 §9）→ `suggest_speakers(..., pair_rules=...)` → 過濾到目標章。回 `{"chapter": ci, "suggestions": [...], "counts": {"suggested","ambiguous","weak","none"}}`。
+- 單條 suggestion：`{"chapter", "segment", "speaker" | null, "status": "suggested"|"ambiguous"|"weak"|"none", "matched_cues": [...], "anchors": ["chN:segment", ...], "colliding": [...]}`。`speaker` 恆為 canonical `source`（可被 `assign` 直接接受）；`anchors` 目前只有 `chN:segment`，無 file:line（miner 內禁 I/O，見設計決策）。`weak` = 零 decisive 命中且 supporting-only unique-max 指向唯一人，顯示必須標不可靠，點選仍走既有 `assign` dirty（09-25 使用者批准選項 A）。
+
+### 3. Contracts
+- GET 零副作用：事件 sink 為 no-op；不寫章節 JSON、不追加事件（回歸測試斷言前後 bytes 一致）。
+- roster 必須用章級 roster，不能用書級 `analysis.json` 全量 characters——否則 UI 會建議寫入路徑拒收的 speaker（check 實錘：跨層 roster 斷裂，`speech_web.py:162` 已修）。
+- 建議是臨時投影：前端載入/顯示建議絕不產生 dirty；點選建議只產生既有 `assign` dirty，沿 revision/atom 儲存鏈落盤。
+- `ambiguous`/`none` 只供顯示/篩選，不得偽裝成可選答案、不得自動套用或自動儲存。`weak` 同為顯示專用（灰階虛線加不可靠標記），點選才產生既有 `assign` dirty；`weak` 永不成為訓練標籤（訓練只吃 `confirmed`）。
+- 分類器本體（`voice_classifier`）不讀 `analysis.json` / `target` / `source_annotated` / HanLP sidecar；Web 層讀 roster 供校驗是另一回事，兩者不得混淆。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 非法章節索引（非整數） | HTTP 400；零寫入、零事件 |
+| 章節不存在 | HTTP 404（`FileNotFoundError` 轉換，與章節 GET 同口徑）；零寫入、零事件 |
+| 正常章節 | HTTP 200 + payload；章節 JSON 與 events.jsonl bytes 不變 |
+
+### 5. Good / Base / Bad Cases
+- Good：未確認對話段命中唯一 cue 組合 → `suggested` 附 cue + anchors；人工一點即 `assign` dirty，存檔走既有鏈。
+- Base：多說話人碰撞 → `ambiguous` 列 colliding；無命中 → `none`；都只顯示，不可選。僅 supporting 唯一指向 → `weak`（不可靠標記，可點選走既有 assign）。
+- Bad：建議端點用了書級 roster → UI 建議的 speaker 被 `speaker-batch` 打回「不在 roster」；必須同章級 roster（本事故已修）。
+
+### 6. Tests Required
+- `tests/test_voice_classifier.py`：cue 抽取（confirmed-only、direct-vs-mixed、字形保留、字面 escape、話語末位邊界、稱呼 vs 說話人、衝突/conjunction、確定性、逐書隔離、棄權、`weak` 語義：supporting-only 唯一 → weak、decisive 主導、並列 → ambiguous）+ API 零副作用（章節 JSON / events.jsonl 不變，counts 含 `weak` 鍵）。
+- 前端：`RuleSuggestion.test.tsx`（四態區隔含 weak 不可靠標記、anchors/colliding 展開）、`App.test.tsx`（建議顯示不產 dirty、點選走既有 assign、409/stale 不變）；`tsc --noEmit` + `vitest run` + `vite build` 全綠。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：建議用書級 characters 建規則 → UI 建議寫入路徑拒收的 speaker。
+rules = build_voice_rules(chapters, book_characters)
+
+# Correct：章級 roster，與 speaker-batch 同一校驗宇宙。
+roster = _roster_for_chapter(store, ci)
+rules = build_voice_rules(chapters, roster)
+```
+```tsx
+// Wrong：載入建議即寫 dirty，存檔把模型輸出當人工確認送出去。
+useEffect(() => { suggestions.forEach((s) => s.speaker && handleAssign(seg, s.speaker)); }, [suggestions]);
+
+// Correct：建議只渲染；人點了才 handleAssign（assign dirty），存檔沿既有鏈。
+{suggestion.status === "suggested" && <button onClick={() => onApplySuggestion(suggestion)}>套用</button>}
+```
+
+### 8. Gotcha：NFKC 歸一化空間漂移（2026-09-25 check 實錘）
+- **Symptom**：開頭 cue `ん……`/`えへへ` 永遠不命中，規則靜默缺席。
+- **Cause**：匹配前做 NFKC，`……`（U+2026）會變 ASCII `...`；pattern 卻寫在未歸一化空間。
+- **Fix**：pattern 寫在歸一化空間（`ん\.\.\.`），加全 cue 家族自一致測試守邊界漂移。
+- **Prevention**：凡先 normalize 再匹配的管線，pattern 常數必須寫在 normalize 之後的空間，並有測試鎖定。
+- **同型延伸（2026-09-25 apriori-coverage 實錘）**：句末 cue 另有標點尾巴盲區——已確認直引實有 `だぞ〜」`（`ch3:263`）、`ねえ……」`（`ch2:146`）被 immediate `cue」` 看不見。Fix：final 家族 pattern 改 `_SPAN_TAIL`（容忍 `。！？!?/.../~/〜/～` + `」`，允許空故既有命中不變）。代價實測：新可見碰撞 cue 使部分 `none → ambiguous`（+31）、`suggested → ambiguous` 1 例（`ch12:196`）；禁止為消數字而回退——ambiguous 附候選仍服務審校，見 §9 成功準則。
+
+### 9. 有序 2-item pair overlay（09-25-apriori-coverage）
+- **Scope**：同一 quote-span 內有序 conjunction（`a before b` ≠ `b before a`），只晉升、永不覆寫既有 decisive。任務出處：`.trellis/tasks/09-25-apriori-coverage/`。
+- **Signatures**：`quote_spans(norm)`、`span_hits(norm)`（opening 錨起始/ending 錨結尾/inner  span 內）、`ordered_pairs(hits)`、`build_ordered_pair_rules(chapters)`（全書共用，不套 roster）、`suggest_speakers(..., pair_rules=None)`（`None` 時行為與舊版一致）。
+- **Contracts**：pair 授權 = 同一 quote-span 共現 + 全域先驗唯一 + 同 speaker `≥2` distinct `chN:segment` anchors（experimental 常數 `_PAIR_MIN_DISTINCT_QUOTES`，Q1 待產品拍板）；overlay 只動非 `suggested`，pair speaker 須與既有 decisive 一致否則 abstain 為 `ambiguous`，多 pair 衝突維持原狀；chapter roster 只在輸出層過濾，全域碰撞永不靜默刪除。
+- **實測（21 章 / 2244 candidates，STATE_UNTOUCHED）**：`suggested` 402 → 421（`none → suggested` 11、`ambiguous → suggested` 9，僅 1 例 `suggested → ambiguous` 損失）；pair 單獨貢獻約 +15/−6（ambiguous），其餘來自 §8 TAIL 可見性。
+- **Tests Required**：span 抽取（多組保序/嵌套/敘述）、位置語義（opening/ending/lexical っ）、有序方向 key、全域先驗唯一（A2/B1 拒判）、min-2、overlay 晉升/abstain/不覆寫（`tests/test_voice_classifier.py::TestQuoteSpanOrderedPairs`）。
+- **Wrong vs Correct**：
+```python
+# Wrong：pair 缺席也跑 overlay，或拿 speaker-level 交集偽造共現。
+cand = {sp for pair in all_pairs if sp in speaker_seen_x and sp in speaker_seen_y}
+# Correct：同一 quote-span 序列包含該有序 pair，且全域唯一 + min-2 + decisive concord。
+cand = {sp for pair, (sp, _a) in valid.items() if pair in seq_pairs and sp in roster}
+```
