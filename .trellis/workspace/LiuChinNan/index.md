@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 69
-- **Last Active**: 2026-09-26
+- **Total Sessions**: 70
+- **Last Active**: 2026-09-27
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1545 | Active |
+| `journal-1.md` | ~1566 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 70 | 2026-09-27 | punct 邊界＋PUCT SSOT＋oracle 複審收尾 | `e8e4579` | `my-v0.5.1` |
 | 69 | 2026-09-26 | MISC雜角下拉+建議排除 | `ff8fb85`, `391b493` | `my-v0.5.1` |
 | 68 | 2026-09-26 | 對話審查三項UI優化 | `2474ecb`, `59c2394` | `my-v0.5.1` |
 | 67 | 2026-09-25 | dialog-review iPad docked layout | `0f9daae`, `39463bc` | `my-v0.5.1` |

@@ -1543,3 +1543,24 @@ Kill modal drawer, md(768px) docked dual-pane, 80dvh root budget, A2UI SSOT save
 ### Status
 
 [OK] **Completed**
+
+
+## Session 70: punct 邊界＋PUCT SSOT＋oracle 複審收尾
+
+**Date**: 2026-09-27
+**Task**: punct 邊界＋PUCT SSOT＋oracle 複審收尾
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+punct-boundary direct change（同 span 同句、強終止符分句、『』零授權）＋PUCT SSOT（_PUCT_TERM_CORE 唯一字面、_expand_punct、巢狀 dump）上線，106 測全綠 LOSS=0；code 由 sibling ff8fb85 混合入庫，spec 單筆 e8e4579；逐章 roster harness 證實產品口徑零增益，pair 家族 stop；oracle 初審＋複審＋dump 冗餘審計三輪 senior 過濾（標註派）；空想錯誤不決策
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e8e4579` | (see git log) |
+
+### Status
+
+[OK] **Completed**
