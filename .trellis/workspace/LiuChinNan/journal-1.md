@@ -1499,3 +1499,25 @@ Kill modal drawer, md(768px) docked dual-pane, 80dvh root budget, A2UI SSOT save
 ### Status
 
 [OK] **Completed**
+
+
+## Session 68: 對話審查三項UI優化
+
+**Date**: 2026-09-26
+**Task**: 對話審查三項UI優化
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+建議區跳Tab、角色下拉1-9數字快選、保存後回焦；疊建議鏈地基一起提交；隔離驗證tsc+85 tests全綠
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2474ecb` | (see git log) |
+| `59c2394` | (see git log) |
+
+### Status
+
+[OK] **Completed**
