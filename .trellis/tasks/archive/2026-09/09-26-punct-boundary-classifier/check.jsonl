@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "check gate: ruff + pytest + naming"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "verify no matcher reads dump + error shape"}
