@@ -479,7 +479,7 @@ useEffect(() => { suggestions.forEach((s) => s.speaker && handleAssign(seg, s.sp
 - **Contracts**：pair 授權 = 同一 quote-span 共現 + 全域先驗唯一 + 同 speaker `≥2` distinct `chN:segment` anchors（experimental 常數 `_PAIR_MIN_DISTINCT_QUOTES`，Q1 待產品拍板）；overlay 只動非 `suggested`，pair speaker 須與既有 decisive 一致否則 abstain 為 `ambiguous`，多 pair 衝突維持原狀；chapter roster 只在輸出層過濾，全域碰撞永不靜默刪除。
 - **實測（21 章 / 2244 candidates，STATE_UNTOUCHED）**：`suggested` 402 → 421（`none → suggested` 11、`ambiguous → suggested` 9，僅 1 例 `suggested → ambiguous` 損失）；pair 單獨貢獻約 +15/−6（ambiguous），其餘來自 §8 TAIL 可見性。
 - **Tests Required**：span 抽取（多組保序/嵌套/敘述）、位置語義（opening/ending/lexical っ）、有序方向 key、全域先驗唯一（A2/B1 拒判）、min-2、overlay 晉升/abstain/不覆寫（`tests/test_voice_classifier.py::TestQuoteSpanOrderedPairs`）。
-- **Dump（view-only derived cache，09-25-apriori-coverage C 定案）**：`build_speaker_suggestions` 每次構建原子覆寫 `state/<book>/voice_rules.json`（`RunStore` 原子寫契約）；內容 `speaker → sorted [regex]`（decisive 單 cue + 有序 pair 順序近似），**無 anchors、無 `chN:segment`**；matcher 不讀回；章節 JSON/events.jsonl 不寫；state-hash 比對排除此檔；重複構建 bytes 一致（`tests/test_speech_web.py::TestVoiceRulesDump`）。
+- **Dump（view-only derived cache，09-25-apriori-coverage C 定案）**：`build_speaker_suggestions` 每次構建原子覆寫 `state/<book>/voice_rules.json`（`RunStore` 原子寫契約）；內容 `speaker → sorted [regex]`（decisive 單 cue + 有序 pair 順序近似），**無 anchors、無 `chN:segment`**；matcher 不讀回；章節 JSON/events.jsonl 不寫；state-hash 比對排除此檔；重複構建 bytes 一致（`tests/test_speech_web.py::TestVoiceRulesDump`）。`DEPRECATED by 09-26 R7，現行巢狀見 §10`
 - **Wrong vs Correct**：
 ```python
 # Wrong：pair 缺席也跑 overlay，或拿 speaker-level 交集偽造共現。
@@ -491,9 +491,10 @@ cand = {sp for pair, (sp, _a) in valid.items() if pair in seq_pairs and sp in ro
 ### 10. 標點邊界收緊（09-26-punct-boundary-classifier，direct change）
 - **Scope**：同一 span 內再按強終止符分句；跨 span、跨句一律不配對；`『』` span 零命中。任務出處：`.trellis/tasks/09-26-punct-boundary-classifier/`。
 - **Signatures**：`_STRONG_TERM = [。．！？!?♪♡☆]`（`voice_classifier.py:59`）；`span_hits(norm) -> list[(display, span_idx, sent_idx, off)]`（`:363`，四元；`『』` 跳過、`「」` 內按 `_STRONG_TERM` 切句）；`ordered_pairs(hits)` 僅同 `(span_idx, sent_idx)` 組內配對（`:403`）。PUCT SSOT（B）：`_PUCT_TERM_CORE` 唯一裸字面（`:60`），`_SPAN_TAIL`/`_STRONG_TERM`/dump 收斂類全 f-string 組合；`_expand_punct()`（`:76-90`，進 `__all__`，`$SPAN_TAIL`/`$PUCT_TERM`/`$STRONG_TERM` 長度降序 replace）；choke points＝`Cue.__post_init__`＋`_CUE_PATTERNS` 構建。
-- **Contracts**：`INLINE_CONT` / `WEAK_TERM`（延長波線類）不分句，首版不引入權重；dump 巢狀 `{"speakers": {…}, "__punct__": {"PUCT_TERM","SPAN_TAIL","STRONG_TERM"}}`（B 定案），speaker 串 `$` 佔位形（pair 類 `[^$PUCT_TERM」』]*?`），byte 確定，view-only，matcher 不讀回；`normalize_text` 不動。
+- **Contracts**：`INLINE_CONT` / `WEAK_TERM`（延長波線類）不分句，首版不引入權重；dump 巢狀 `{"speakers": {…}, "__punct__": {"PUCT_TERM","SPAN_TAIL","STRONG_TERM"}}`（B 定案），speaker 串 `$` 佔位形（pair 類 `[^$PUCT_TERM」』]*?`），byte 確定，view-only，matcher 不讀回；`normalize_text` 不動。檢視稱謂：speakers 內分「單 cue 式」與「pair 順序近似式」，勿稱整檔可執行 regex。
 - **實測**：`240/469/52/1273 → 245/466/50/1273`（+3 跨波多江秀一/羽根田あやめ，LOSS=0，stop rule 未觸發；state 漂移下複跑同結論）。PUCT 後複跑 `225/483/53/1203 → 230/480/51/1203`，LOSS=0，matcher 零變。
 - **Tests Required**：`test_cross_span_pair_eliminated`（`「はあ」「そうだろ」==[]`）、`test_real_multi_quote_segments_zero_cross_span`（`ch11:393/ch12:9/ch4:79`）、`test_pure_daii_quote_not_authorized`（純 `『』` 鎖死）、`test_dump_punct_roundtrip`（`$` 形展開等價＋`re.compile` 合法）、`test_punct_literal_single_source`（core 字面單一來源 grep 斷言）。
+- **`$` 模板註記**：dump 中 speaker 串為模板（`$SPAN_TAIL`/`$PUCT_TERM`/`$STRONG_TERM` 佔位）非可執行 regex；驗收/編譯前先經 `_expand_punct()` 展開，展開後語義與現行等價（roundtrip 測試鎖定）。
 
 ## 14. MISC 虛擬說話人（09-26-misc-speaker-dropdown：雜角只手動指派）
 
