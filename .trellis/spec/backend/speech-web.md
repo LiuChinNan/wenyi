@@ -479,10 +479,70 @@ useEffect(() => { suggestions.forEach((s) => s.speaker && handleAssign(seg, s.sp
 - **Contracts**：pair 授權 = 同一 quote-span 共現 + 全域先驗唯一 + 同 speaker `≥2` distinct `chN:segment` anchors（experimental 常數 `_PAIR_MIN_DISTINCT_QUOTES`，Q1 待產品拍板）；overlay 只動非 `suggested`，pair speaker 須與既有 decisive 一致否則 abstain 為 `ambiguous`，多 pair 衝突維持原狀；chapter roster 只在輸出層過濾，全域碰撞永不靜默刪除。
 - **實測（21 章 / 2244 candidates，STATE_UNTOUCHED）**：`suggested` 402 → 421（`none → suggested` 11、`ambiguous → suggested` 9，僅 1 例 `suggested → ambiguous` 損失）；pair 單獨貢獻約 +15/−6（ambiguous），其餘來自 §8 TAIL 可見性。
 - **Tests Required**：span 抽取（多組保序/嵌套/敘述）、位置語義（opening/ending/lexical っ）、有序方向 key、全域先驗唯一（A2/B1 拒判）、min-2、overlay 晉升/abstain/不覆寫（`tests/test_voice_classifier.py::TestQuoteSpanOrderedPairs`）。
+- **Dump（view-only derived cache，09-25-apriori-coverage C 定案）**：`build_speaker_suggestions` 每次構建原子覆寫 `state/<book>/voice_rules.json`（`RunStore` 原子寫契約）；內容 `speaker → sorted [regex]`（decisive 單 cue + 有序 pair 順序近似），**無 anchors、無 `chN:segment`**；matcher 不讀回；章節 JSON/events.jsonl 不寫；state-hash 比對排除此檔；重複構建 bytes 一致（`tests/test_speech_web.py::TestVoiceRulesDump`）。
 - **Wrong vs Correct**：
 ```python
 # Wrong：pair 缺席也跑 overlay，或拿 speaker-level 交集偽造共現。
 cand = {sp for pair in all_pairs if sp in speaker_seen_x and sp in speaker_seen_y}
 # Correct：同一 quote-span 序列包含該有序 pair，且全域唯一 + min-2 + decisive concord。
 cand = {sp for pair, (sp, _a) in valid.items() if pair in seq_pairs and sp in roster}
+```
+
+### 10. 標點邊界收緊（09-26-punct-boundary-classifier，direct change）
+- **Scope**：同一 span 內再按強終止符分句；跨 span、跨句一律不配對；`『』` span 零命中。任務出處：`.trellis/tasks/09-26-punct-boundary-classifier/`。
+- **Signatures**：`_STRONG_TERM = [。．！？!?♪♡☆]`（`voice_classifier.py:59`）；`span_hits(norm) -> list[(display, span_idx, sent_idx, off)]`（`:363`，四元；`『』` 跳過、`「」` 內按 `_STRONG_TERM` 切句）；`ordered_pairs(hits)` 僅同 `(span_idx, sent_idx)` 組內配對（`:403`）。PUCT SSOT（B）：`_PUCT_TERM_CORE` 唯一裸字面（`:60`），`_SPAN_TAIL`/`_STRONG_TERM`/dump 收斂類全 f-string 組合；`_expand_punct()`（`:76-90`，進 `__all__`，`$SPAN_TAIL`/`$PUCT_TERM`/`$STRONG_TERM` 長度降序 replace）；choke points＝`Cue.__post_init__`＋`_CUE_PATTERNS` 構建。
+- **Contracts**：`INLINE_CONT` / `WEAK_TERM`（延長波線類）不分句，首版不引入權重；dump 巢狀 `{"speakers": {…}, "__punct__": {"PUCT_TERM","SPAN_TAIL","STRONG_TERM"}}`（B 定案），speaker 串 `$` 佔位形（pair 類 `[^$PUCT_TERM」』]*?`），byte 確定，view-only，matcher 不讀回；`normalize_text` 不動。
+- **實測**：`240/469/52/1273 → 245/466/50/1273`（+3 跨波多江秀一/羽根田あやめ，LOSS=0，stop rule 未觸發；state 漂移下複跑同結論）。PUCT 後複跑 `225/483/53/1203 → 230/480/51/1203`，LOSS=0，matcher 零變。
+- **Tests Required**：`test_cross_span_pair_eliminated`（`「はあ」「そうだろ」==[]`）、`test_real_multi_quote_segments_zero_cross_span`（`ch11:393/ch12:9/ch4:79`）、`test_pure_daii_quote_not_authorized`（純 `『』` 鎖死）、`test_dump_punct_roundtrip`（`$` 形展開等價＋`re.compile` 合法）、`test_punct_literal_single_source`（core 字面單一來源 grep 斷言）。
+
+## 14. MISC 虛擬說話人（09-26-misc-speaker-dropdown：雜角只手動指派）
+
+### 1. Scope / Trigger
+- Trigger：對話審校需一個「出現一兩次零散角色集合」手動歸屬桶；旁白（narration）與空（未定）皆不可兼任。任務出處：`.trellis/tasks/09-26-misc-speaker-dropdown/`（方案 A：前端虛擬選項 + 後端放行特例，零遷移、僅未來手動用）。
+
+### 2. Signatures
+```text
+MISC_SPEAKER = "MISC"          # SSOT 歸 voice_classifier.py；speech_web.py 反向 import（禁反向依賴）
+MISC_LABEL   = "MISC（雜角）"   # 前端顯示；寫入值恆 "MISC"
+POST /api/v1/chapters/{chapter}/speaker-batch  # assign/confirm 收 MISC；其餘校驗不變
+```
+
+### 3. Contracts
+- 前端：`SpeakerCombobox` options 尾加虛擬項（Bulk 共用同一元件）；`FilterBar` 說話人篩選尾加；`speakerDisplayLabel("MISC")` 回 label；`emptyLabel` 維持「未定」；roster 空亦顯示；搜尋 `label.includes` 自然命中；`1-9` 快選沿既有契約。
+- 後端寫入：`_roster_sources` 併入 MISC（assign 通過）；`_resolve_canonical("MISC")` 首行直回（confirm 通過）；`conf=1.0 status=confirmed`；與 narration（strip-meta）零交叉。
+- 永不自動建議：`build_voice_rules` / `build_ordered_pair_rules` 跳過 MISC 引文（**roster 為空亦跳過**——空 roster 舊 `if roster_sources:` 守衛會放行全量，此為 09-26 實錘洩漏根因）；`_top_speakers` / pair overlay 顯式排除 MISC；dump 寫前 `dump.get("speakers", dump).pop(MISC_SPEAKER, None)`（巢狀/扁平雙形狀相容，見 §10 B）。
+- `RuleSuggestion` / `CharacterInspector` / prompt 模板 / roster 構建零改動。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| assign/confirm `MISC`（舊服務未重啟） | 400「不在 roster」→ 重啟 `web` 進程（實錘：repo 碼在位但常駐進程是舊碼） |
+| MISC 已確認段參與 rule 構建 | 靜默排除，不進 rules/dump/suggestions |
+| dump 形狀變更（扁平↔巢狀） | 防禦 pop 必須跟形狀走；`dump.get("speakers", dump)` 雙相容 |
+
+### 5. Good / Base / Bad Cases
+- Good：行內下拉選 MISC → `assign speaker=MISC` 落盤；Filter 選 MISC 命中該段。
+- Base：空 roster 章仍顯示 MISC 可指派；舊章無 MISC 段零影響（revision 不變）。
+- Bad：dump 出現 MISC 鍵（本事故：`build_voice_rules(chapters, [])` 空 roster 零過濾 → MISC 確認段變 decisive cue → dump 洩漏）。
+
+### 6. Tests Required
+- `tests/test_voice_classifier.py::TestMiscSpeakerExclusion`：MISC 確認段後 dump 無 MISC 鍵（含空 roster 調用）、`suggest_speakers` 永不回 `speaker=MISC`（suggested/weak/ambiguous/none 全斷言）、pair rules 無 MISC。
+- `tests/test_speech_web.py`：assign/confirm MISC 成功、空 roster 下 MISC 可 assign、dump 端到端無 MISC、`TestVoiceRulesDump` 既有形狀斷言不破。
+- 前端 `App.test.tsx`：行內下拉含 MISC、Filter 含 MISC、空 roster 顯示 MISC。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：dump 防禦寫死單一形狀，形狀一變即靜默失效（或 KeyError）。
+dump["speakers"].pop(MISC_SPEAKER, None)   # 扁平形即 KeyError
+dump.pop(MISC_SPEAKER, None)               # 巢狀形即靜默洩漏
+
+# Correct：雙形狀相容（09-26 實錘：punct lane 並行把 dump 改巢狀當天命中）。
+dump.get("speakers", dump).pop(MISC_SPEAKER, None)
+```
+```python
+# Wrong：只靠 roster 過濾擋 MISC；dump 用 build_voice_rules(chapters, []) 空 roster 調用即全洩漏。
+quotes = [q for q in quotes if q[2] in roster_sources] if roster_sources else quotes
+
+# Correct：MISC 排除與 roster 過濾正交，空 roster 亦排除。
+quotes = [q for q in quotes if q[2] != MISC_SPEAKER and (not roster_sources or q[2] in roster_sources)]
 ```
