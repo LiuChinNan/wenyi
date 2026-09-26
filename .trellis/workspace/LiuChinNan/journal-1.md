@@ -1521,3 +1521,25 @@ Kill modal drawer, md(768px) docked dual-pane, 80dvh root budget, A2UI SSOT save
 ### Status
 
 [OK] **Completed**
+
+
+## Session 69: MISC雜角下拉+建議排除
+
+**Date**: 2026-09-26
+**Task**: MISC雜角下拉+建議排除
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+行內/Bulk/Filter下拉加MISC虛擬項，後端assign/confirm放行，classifier rules/dump/suggestions全排除MISC；spec §14入庫
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ff8fb85` | (see git log) |
+| `391b493` | (see git log) |
+
+### Status
+
+[OK] **Completed**
