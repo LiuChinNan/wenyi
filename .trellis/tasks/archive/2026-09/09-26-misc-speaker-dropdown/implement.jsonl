@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python3 .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "SpeakerCombobox/FilterBar dropdown契約與數字快選護欄"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "apply_speaker_batch assign校驗與revision原子寫契約"}
