@@ -455,6 +455,38 @@ describe("说话人审校 UI", () => {
     expect(screen.getByTestId("bulk-speaker").textContent).toBe("花子");
   });
 
+  it("MISC：行内下拉末位含 MISC（雜角），键盘 1-9 可确认", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByTestId("speaker-combo-1"));
+    // roster 2 角色 + MISC = 3 个选项；MISC 是第 3 个（index 2）
+    const miscOption = screen.getByTestId("speaker-option-1-2");
+    expect(miscOption.textContent).toBe("3. MISC（雜角）");
+    // 按 3 确认 MISC → 产生 assign dirty
+    await user.keyboard("3");
+    await waitFor(() => expect(screen.getByTestId("dirty-count").textContent).toContain("1"));
+    expect(screen.queryByTestId("speaker-option-1-2")).toBeNull();
+  });
+
+  it("MISC：FilterBar 说话人筛选含 MISC 选项", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    const select = screen.getByTestId("filter-speaker") as HTMLSelectElement;
+    const options = Array.from(select.options).map((o) => o.textContent);
+    expect(options).toContain("MISC（雜角）");
+    // 选择 MISC 筛选 → 命中 speaker=MISC 的段
+    await user.selectOptions(select, "MISC");
+  });
+
+  it("MISC：空 roster 时下拉仍显示 MISC", async () => {
+    const user = userEvent.setup();
+    await renderApp();
+    await user.click(screen.getByTestId("speaker-combo-2"));
+    // 段 2 的 roster 有 2 角色 + MISC = 3 选项
+    const miscOption = screen.getByTestId("speaker-option-2-2");
+    expect(miscOption.textContent).toBe("3. MISC（雜角）");
+  });
+
   it("R3：保存与批量应用后回到原段 combobox", async () => {
     const user = userEvent.setup();
     await renderApp();

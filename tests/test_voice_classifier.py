@@ -744,13 +744,13 @@ class TestQuoteSpanOrderedPairs(unittest.TestCase):
         """opening 非段首不命中；ending 容忍尾巴；lexical っ不命中 final_っ。"""
         from trans_novel.agents.voice_classifier import normalize_text
 
-        names = [n for n, _s, _o in span_hits(normalize_text("「今日ははあ」"))]
+        names = [n for n, _s, _sent, _o in span_hits(normalize_text("「今日ははあ」"))]
         self.assertNotIn("はあ", names)
-        names = [n for n, _s, _o in span_hits(normalize_text("「はあ、そう」"))]
+        names = [n for n, _s, _sent, _o in span_hits(normalize_text("「はあ、そう」"))]
         self.assertIn("はあ", names)
-        names = [n for n, _s, _o in span_hits(normalize_text("「待って……っ！」"))]
+        names = [n for n, _s, _sent, _o in span_hits(normalize_text("「待って……っ！」"))]
         self.assertIn("っ", names)
-        names = [n for n, _s, _o in span_hits(normalize_text("「ちょっと待って」"))]
+        names = [n for n, _s, _sent, _o in span_hits(normalize_text("「ちょっと待って」"))]
         self.assertNotIn("っ", names)
 
     def test_static_tail_visibility(self):
@@ -778,8 +778,8 @@ class TestQuoteSpanOrderedPairs(unittest.TestCase):
 
     def test_ordered_direction_keys(self):
         """有序 pair 區分方向；空 hit 集無 pair。」"""
-        fwd = ordered_pairs([("アタシ", 0, 2), ("だろ", 0, 8)])
-        rev = ordered_pairs([("だろ", 0, 2), ("アタシ", 0, 8)])
+        fwd = ordered_pairs([("アタシ", 0, 0, 2), ("だろ", 0, 0, 8)])
+        rev = ordered_pairs([("だろ", 0, 0, 2), ("アタシ", 0, 0, 8)])
         self.assertNotEqual(fwd, rev)
         self.assertEqual(ordered_pairs([]), [])
 
@@ -895,6 +895,126 @@ class TestQuoteSpanOrderedPairs(unittest.TestCase):
         res = suggest_speakers(chapters, roster, rules, pair_rules={})
         by_seg = {s.segment_index: s for s in res}
         self.assertEqual(by_seg[3].status, "ambiguous")
+
+    def test_cross_span_pair_eliminated(self):
+        """跨 span 的候選對不配對（R2：同 span 同句允許，跨 span 禁止）。"""
+        from trans_novel.agents.voice_classifier import normalize_text
+
+        # 兩個獨立「」span，跨 span pair 應為空
+        src = "「はあ」「そうだろ」"
+        self.assertEqual(ordered_pairs(span_hits(normalize_text(src))), [])
+
+    def test_real_multi_quote_segments_zero_cross_span(self):
+        """真實多引號段（ch11:393 / ch12:9 / ch4:79）零跨 span pair。"""
+        from trans_novel.agents.voice_classifier import normalize_text
+
+        real_sources = [
+            "亀頭を膣口に触れさせたまま、グリグリと左右に動かす。梅屋敷は早くも体を小さく震わせながら、「っ……」「んん……っ」と声にならない喘ぎ声を漏らしている。",
+            "梅屋敷からは「またエッチしに来てね」と、そして龍田川からは「また梅屋敷を犯しに来い」と、それぞれ言われて、俺はようやくアニ研部室を後にしたのだった。",
+            "ふたりは俺に向かって声をかけてきたが、近づいたところでようやくＯＬさんの姿が目に入ったらしい。キョトンとした表情を浮かべたふたりは、俺に向かって「どなた？」「誰、この人？」とそれぞれ問いかけてくる。",
+        ]
+        for src in real_sources:
+            hits = span_hits(normalize_text(src))
+            pairs = ordered_pairs(hits)
+            self.assertEqual(pairs, [], f"跨 span pair 應為空：{src[:40]}...")
+
+    def test_pure_daii_quote_not_authorized(self):
+        """純『』段不授權（R5：維持僅「」授權，『』段不授權、不抽 pair）。"""
+        self.assertFalse(is_direct_quote("『はあ、そうだろ』"))
+        from trans_novel.agents.voice_classifier import normalize_text
+
+        # 『』span 被 span_hits 跳過 → 無 hit → 無 pair
+        src = "『はあ、そうだろ』"
+        self.assertEqual(span_hits(normalize_text(src)), [])
+        self.assertEqual(ordered_pairs(span_hits(normalize_text(src))), [])
+
+    def test_punct_literal_single_source(self):
+        """R6：core 標點字面（。．！？!?）只出現在 _PUCT_TERM_CORE 定義行。"""
+        import inspect
+
+        from trans_novel.agents import voice_classifier as vc
+
+        src = inspect.getsource(vc)
+        core = vc._PUCT_TERM_CORE
+        hits = [ln for ln in src.splitlines() if core in ln]
+        self.assertEqual(len(hits), 1, f"core 字面應只在單一定義行出現：{hits}")
+        self.assertIn("_PUCT_TERM_CORE = ", hits[0])
+        # 組合常數確由 core 導出（非第二裸字面）
+        self.assertIn(core, vc._STRONG_TERM)
+        self.assertIn(f"[{core}]", vc._SPAN_TAIL)
+        self.assertEqual(vc._DUMP_COLLAPSE, vc._expand_punct(vc._DUMP_COLLAPSE_PH))
+
+
+class TestMiscSpeakerExclusion(unittest.TestCase):
+    """MISC 雜角永不進分類器（09-26-misc-speaker-dropdown）。"""
+
+    def test_misc_not_in_dump_empty_roster(self):
+        """空 roster 下 build_voice_rules 不產出 MISC 規則。"""
+        from trans_novel.agents.voice_classifier import (
+            MISC_SPEAKER,
+            build_voice_rules,
+            rules_to_regex_dump,
+        )
+        from trans_novel.ingest.models import Chapter, Segment
+
+        ch = Chapter(
+            index=0,
+            title="ch0",
+            segments=[
+                Segment(index=0, source="「アタシ、これ面白いね」",
+                        meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"}),
+                Segment(index=1, source="今日は天気がいいね。"),
+            ],
+        )
+        rules = build_voice_rules([ch], [])
+        pair_rules = {}
+        dump = rules_to_regex_dump(rules, pair_rules)
+        self.assertNotIn(MISC_SPEAKER, dump["speakers"], "MISC 不應出現在 dump speakers")
+
+    def test_misc_not_in_suggestions_empty_roster(self):
+        """空 roster 下 suggest_speakers 永不回傳 MISC speaker。"""
+        from trans_novel.agents.voice_classifier import (
+            MISC_SPEAKER,
+            build_voice_rules,
+            suggest_speakers,
+        )
+        from trans_novel.ingest.models import Chapter, Segment
+
+        ch = Chapter(
+            index=0,
+            title="ch0",
+            segments=[
+                Segment(index=0, source="「アタシ、これ面白いね」",
+                        meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"}),
+                Segment(index=1, source="「アタシ、これ面白いねえ」"),
+            ],
+        )
+        rules = build_voice_rules([ch], [])
+        suggestions = suggest_speakers([ch], [], rules)
+        for s in suggestions:
+            self.assertNotEqual(s.speaker, MISC_SPEAKER, "MISC 不應作為建議 speaker")
+
+    def test_misc_not_in_pair_rules(self):
+        """MISC 確認直引不進 build_ordered_pair_rules。"""
+        from trans_novel.agents.voice_classifier import (
+            MISC_SPEAKER,
+            build_ordered_pair_rules,
+        )
+        from trans_novel.ingest.models import Chapter, Segment
+
+        ch = Chapter(
+            index=0,
+            title="ch0",
+            segments=[
+                Segment(index=0, source="「はあ、そうだろ」",
+                        meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"}),
+                Segment(index=1, source="「はあ、そうだろ」",
+                        meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"}),
+            ],
+        )
+        pair_rules = build_ordered_pair_rules([ch])
+        for pair, info in pair_rules.items():
+            self.assertNotEqual(info["speaker"], MISC_SPEAKER, "MISC 不應作為 pair speaker")
 
 
 if __name__ == "__main__":

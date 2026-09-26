@@ -35,6 +35,7 @@ from typing import Any
 from ..ingest.models import Chapter
 
 __all__ = [
+    "MISC_SPEAKER",
     "Cue",
     "Suggestion",
     "normalize_text",
@@ -46,12 +47,51 @@ __all__ = [
     "span_hits",
     "ordered_pairs",
     "build_ordered_pair_rules",
+    "rules_to_regex_dump",
+    "_expand_punct",
 ]
+
+# 雜角虛擬說話人（09-26-misc-speaker-dropdown）：前端常駐下拉選項，後端 assign/confirm 放行特例。
+# 分類器（本層）永不產出 MISC 建議（prd：MISC 僅手動指派）。
+MISC_SPEAKER = "MISC"
+
+# ── PUCT 標點字面單一來源（R6）────────────────────────────────────────────
+# 唯一裸字面：所有標點常數由此組合，禁手寫重複。
+_PUCT_TERM_CORE = "。．！？!?"
 
 # 句末容忍尾巴（標點/省略/波線 + 引號閉合）：已確認直引實有「だぞ〜」「ねえ……」
 # 被 immediate「cue」」看不見（research/quote-span-ordered-inline.md 追補前 §句末可見性；
 # 例 ch3:263「だぞ〜」/ ch2:146「ねえ……」）。TAIL 允許空，既有命中不變。
-_SPAN_TAIL = r"(?:(?:[。！？!?]|\.{3}|[~〜～])*)」"
+_SPAN_TAIL = f"(?:(?:[{_PUCT_TERM_CORE}]|\\.{{3}}|[~〜～])*)」"
+
+# 強終止符（R1）：句內分句邊界。``INLINE_CONT``（、，,﹑·）與
+# ``WEAK_TERM``（…‥〜～～ー―─）不分句（R2：首版只禁不斷言權重）。
+_STRONG_TERM = f"[{_PUCT_TERM_CORE}♪♡☆]"
+
+# dump 收斂類（view-only，matcher 不讀回）：``$`` 佔位模板為單一字面，
+# dump 輸出用佔位形（R7），``_DUMP_COLLAPSE`` 是其展開形（roundtrip 等價錨點）。
+_DUMP_COLLAPSE_PH = "[^$PUCT_TERM」』]"
+
+
+def _expand_punct(pattern: str) -> str:
+    """展開標點佔位（``$SPAN_TAIL`` / ``$PUCT_TERM`` / ``$STRONG_TERM``）為實際常數。
+
+    按佔位長度降序 replace，單一 choke point；用於 ``Cue.__post_init__`` 與
+    ``_CUE_PATTERNS`` 構建。``rules_to_regex_dump`` 輸出 ``$`` 形不展開（R7）。
+    """
+    # 長度降序：$STRONG_TERM(13) > $PUCT_TERM(11) > $SPAN_TAIL(10)
+    for token, value in [
+        ("$STRONG_TERM", _STRONG_TERM),
+        ("$PUCT_TERM", _PUCT_TERM_CORE),
+        ("$SPAN_TAIL", _SPAN_TAIL),
+    ]:
+        pattern = pattern.replace(token, value)
+    return pattern
+
+
+# 展開形（由佔位模板單一來源導出，非第二裸字面）
+_DUMP_COLLAPSE = _expand_punct(_DUMP_COLLAPSE_PH)
+
 
 # ── 線索文法（generic 抽取文法；speaker 綁定逐書）──────────────────────
 # (cue 字串, 正則, 家族, 預設角色)
@@ -72,20 +112,20 @@ _CUE_FAMILIES: list[tuple[str, str, str, str]] = [
     ("ん……", r"(?:^|「)ん\.\.\.", "opening", "decisive"),
     ("えへへ", r"(?:^|「)えへへ", "opening", "decisive"),
     # 句末語尾（話語末位 = 引號閉合前，容忍標點/省略/波線尾巴；supporting）
-    ("だぞ", r"だぞ" + _SPAN_TAIL, "final", "supporting"),
-    ("だぜ", r"だぜ" + _SPAN_TAIL, "final", "supporting"),
-    ("だろ", r"だろ" + _SPAN_TAIL, "final", "supporting"),
-    ("ぞ", r"(?<!だ)ぞ" + _SPAN_TAIL, "final", "supporting"),
-    ("ぜ", r"(?<!だ)ぜ" + _SPAN_TAIL, "final", "supporting"),
-    ("じゃねえ", r"じゃねえ" + _SPAN_TAIL, "final", "supporting"),
+    ("だぞ", r"だぞ$SPAN_TAIL", "final", "supporting"),
+    ("だぜ", r"だぜ$SPAN_TAIL", "final", "supporting"),
+    ("だろ", r"だろ$SPAN_TAIL", "final", "supporting"),
+    ("ぞ", r"(?<!だ)ぞ$SPAN_TAIL", "final", "supporting"),
+    ("ぜ", r"(?<!だ)ぜ$SPAN_TAIL", "final", "supporting"),
+    ("じゃねえ", r"じゃねえ$SPAN_TAIL", "final", "supporting"),
     # ねえ 排除 じゃ 前綴：じゃねえ 已涵蓋同一語末位置，同一位置只投一票
     #（だぜ/だぞ/だわ 對 ぜ/ぞ/わ 的重疊同理由個別 lookbehind 排除）。
-    ("ねえ", r"(?<!じゃ)ねえ" + _SPAN_TAIL, "final", "supporting"),
-    ("かしら", r"かしら" + _SPAN_TAIL, "final", "supporting"),
-    ("のよ", r"のよ" + _SPAN_TAIL, "final", "supporting"),
-    ("わよ", r"わよ" + _SPAN_TAIL, "final", "supporting"),
-    ("だわ", r"だわ" + _SPAN_TAIL, "final", "supporting"),
-    ("わ", r"(?<!だ)わ" + _SPAN_TAIL, "final", "supporting"),
+    ("ねえ", r"(?<!じゃ)ねえ$SPAN_TAIL", "final", "supporting"),
+    ("かしら", r"かしら$SPAN_TAIL", "final", "supporting"),
+    ("のよ", r"のよ$SPAN_TAIL", "final", "supporting"),
+    ("わよ", r"わよ$SPAN_TAIL", "final", "supporting"),
+    ("だわ", r"だわ$SPAN_TAIL", "final", "supporting"),
+    ("わ", r"(?<!だ)わ$SPAN_TAIL", "final", "supporting"),
     # 禮貌體（supporting）
     ("です", r"です", "politeness", "supporting"),
     ("ます", r"ます", "politeness", "supporting"),
@@ -141,7 +181,7 @@ class Cue:
     regex: re.Pattern = field(init=False)
 
     def __post_init__(self) -> None:
-        self.regex = re.compile(self.pattern)
+        self.regex = re.compile(_expand_punct(self.pattern))
 
 
 @dataclass
@@ -198,9 +238,9 @@ def is_dialogue_candidate(source: str) -> bool:
     return bool(re.match(r"^\s*(?:\u2500{2,}|\u2015{2,})", s))
 
 
-# 通用文法正則索引（口頭禪用 re.escape 兜底）
+# 通用文法正則索引（口頭禪用 re.escape 兜底）；佔位經 _expand_punct 展開
 _CUE_PATTERNS: dict[str, str] = {
-    text: pat for text, pat, _fam, _role in _CUE_FAMILIES
+    text: _expand_punct(pat) for text, pat, _fam, _role in _CUE_FAMILIES
 }
 
 
@@ -280,6 +320,8 @@ def build_voice_rules(
     """
     quotes = _confirmed_direct_quotes(chapters)
     # 只保留 roster 內說話人的確認直引（canonical 綁定；roster 為空時全量）
+    # MISC 永遠排除（09-26-misc-speaker-dropdown：MISC 僅手動指派，分類器不產出）
+    quotes = [q for q in quotes if q[2] != MISC_SPEAKER]
     roster_sources = _roster_sources(roster)
     if roster_sources:
         quotes = [q for q in quotes if q[2] in roster_sources]
@@ -355,26 +397,39 @@ def quote_spans(norm: str) -> list[tuple[str, int, int, str]]:
     return out
 
 
-def span_hits(norm: str) -> list[tuple[str, int, int]]:
-    """各有序候選在各 quote-span 內的命中，回傳 ``(顯示字串, span 序, 偏移)``。
+def span_hits(norm: str) -> list[tuple[str, int, int, int]]:
+    """各有序候選在各 quote-span 內的命中，回傳 ``(顯示字串, span 序, 句序, 偏移)``。
 
-    opening 只看 span 去括號後前綴（位置記 0）；ending 要求 span 結尾
-    （含 ``_SPAN_TAIL``，位置記 span 長）；inner 為 span 內字面。無 kana-fold。
+    opening 只看 span 去括號後前綴（句序 0、偏移 0）；ending 要求 span 結尾
+    （含 ``_SPAN_TAIL``，句序 = 最後句、偏移 = span 長）；inner 為 span 內字面。
+    按 ``_STRONG_TERM`` 切句，命中附句序。``『』`` span 跳過（R5 零授權）。
     """
-    hits: list[tuple[str, int, int]] = []
-    for si, (_br, _s, _e, span) in enumerate(quote_spans(norm)):
+    hits: list[tuple[str, int, int, int]] = []
+    for si, (br, _s, _e, span) in enumerate(quote_spans(norm)):
+        if br == "『』":
+            continue
+        inner = span.lstrip("「『").rstrip("」』")
+        # 按 STRONG_TERM 切句，記錄每句在 span 內的起始偏移
+        sentences: list[tuple[str, int]] = []
+        start = 0
+        for m in re.finditer(_STRONG_TERM, inner):
+            sentences.append((inner[start:m.start()], 1 + start))
+            start = m.end()
+        sentences.append((inner[start:], 1 + start))
         for display, body, kind in _ORDERED_CANDIDATES:
             if kind == "opening":
-                if re.match(body, span.lstrip("「『")):
-                    hits.append((display, si, 0))
+                if re.match(body, inner):
+                    hits.append((display, si, 0, 0))
             elif kind == "ending":
-                if re.search(body + _SPAN_TAIL, span):
-                    hits.append((display, si, len(span)))
+                for sent_idx, (sent, _off) in enumerate(sentences):
+                    if re.search(body + _SPAN_TAIL, sent + "」"):
+                        hits.append((display, si, sent_idx, len(span)))
             else:
-                for m in re.finditer(body, span):
-                    hits.append((display, si, m.start()))
-    seen: set[tuple[str, int, int]] = set()
-    uniq: list[tuple[str, int, int]] = []
+                for sent_idx, (sent, sent_off) in enumerate(sentences):
+                    for m in re.finditer(body, sent):
+                        hits.append((display, si, sent_idx, sent_off + m.start()))
+    seen: set[tuple[str, int, int, int]] = set()
+    uniq: list[tuple[str, int, int, int]] = []
     for h in sorted(hits):
         if h not in seen:
             seen.add(h)
@@ -382,19 +437,25 @@ def span_hits(norm: str) -> list[tuple[str, int, int]]:
     return uniq
 
 
-def ordered_pairs(hits: list[tuple[str, int, int]]) -> list[tuple[str, str]]:
-    """同一段內按 ``(span 序, 偏移)`` 排序後的有序 2-item ``(a before b)``。
+def ordered_pairs(hits: list[tuple[str, int, int, int]]) -> list[tuple[str, str]]:
+    """同 span 且同句內按 ``(span 序, 句序, 偏移)`` 排序後的有序 2-item ``(a before b)``。
 
-    ``(a, b)`` 與 ``(b, a)`` 為不同 key（日語開頭/句末位置本身攜信息）；
-    同名連續重複去重。空 hit 集的任何非空 AND 仍為空。
+    跨 span 或跨句（``STRONG_TERM`` 分句）的候選對一律不配對（R2：同 span 同句
+    允許，跨 span / 跨 STRONG_TERM 禁止）。``(a, b)`` 與 ``(b, a)`` 為不同 key
+    （日語開頭/句末位置本身攜信息）；同名連續重複去重。空 hit 集的任何非空 AND 仍為空。
     """
-    seq = [n for n, _s, _o in sorted(hits, key=lambda h: (h[1], h[2]))]
+    by_span_sent: dict[tuple[int, int], list[tuple[str, int, int, int]]] = {}
+    for h in hits:
+        key = (h[1], h[2])
+        by_span_sent.setdefault(key, []).append(h)
     pairs: list[tuple[str, str]] = []
-    for i in range(len(seq)):
-        for j in range(i + 1, len(seq)):
-            if seq[i] == seq[j]:
-                continue
-            pairs.append((seq[i], seq[j]))
+    for _key, group in by_span_sent.items():
+        seq = [n for n, _s, _sent, _o in sorted(group, key=lambda h: h[3])]
+        for i in range(len(seq)):
+            for j in range(i + 1, len(seq)):
+                if seq[i] == seq[j]:
+                    continue
+                pairs.append((seq[i], seq[j]))
     seen: set[tuple[str, str]] = set()
     out: list[tuple[str, str]] = []
     for p in pairs:
@@ -415,7 +476,7 @@ def build_ordered_pair_rules(
     ``≥ _PAIR_MIN_DISTINCT_QUOTES`` 個 distinct anchors（experimental）。
     不套 roster 過濾（roster 只在 overlay 輸出層過濾，全域碰撞永不靜默刪除）。
     """
-    quotes = _confirmed_direct_quotes(chapters)
+    quotes = [q for q in _confirmed_direct_quotes(chapters) if q[2] != MISC_SPEAKER]
     per_pair: dict[tuple[str, str], dict[str, set[str]]] = {}
     for ci, si, speaker, source in quotes:
         hits = span_hits(normalize_text(source))
@@ -455,6 +516,8 @@ def _top_speakers(
     scores: dict[str, int] = {}
     for cue_text in cue_texts:
         for sp in rules[cue_text]["speakers"]:
+            if sp == MISC_SPEAKER:
+                continue
             if roster_sources and sp not in roster_sources:
                 continue
             scores[sp] = scores.get(sp, 0) + 1
@@ -463,6 +526,42 @@ def _top_speakers(
     max_score = max(scores.values())
     top = [sp for sp, s in scores.items() if s == max_score]
     return top, scores
+
+
+def rules_to_regex_dump(
+    rules: dict[str, dict[str, Any]],
+    pair_rules: dict[tuple[str, str], dict[str, Any]],
+) -> dict[str, Any]:
+    """把已建規則投影為巢狀 inspection 視圖（view-only，R7）。
+
+    回傳 ``{"speakers": {speaker: [regex…]}, "__punct__": {…}}``：
+    - ``speakers``：decisive 單 cue（``_CUE_PATTERNS`` 已展開）＋有序 pair
+      （``A[$PUCT_TERM」』]*?B`` 句內順序近似，``$`` 佔位不展開）。
+    - ``__punct__``：``PUCT_TERM`` / ``SPAN_TAIL`` / ``STRONG_TERM`` 定義，
+      供 dump 自含義；matcher 不讀回。
+    鍵與 pattern 皆排序，同一輸入 bytes 級確定。
+    """
+    bodies = {display: body for display, body, _kind in _ORDERED_CANDIDATES}
+    out: dict[str, set[str]] = {}
+    for cue_text, rule in rules.items():
+        if rule.get("role") != "decisive":
+            continue
+        pattern = _CUE_PATTERNS.get(cue_text)
+        regex = pattern if pattern is not None else re.escape(cue_text)
+        for speaker in rule.get("speakers", set()):
+            out.setdefault(speaker, set()).add(regex)
+    for (left, right), info in pair_rules.items():
+        body_l = bodies.get(left, re.escape(left))
+        body_r = bodies.get(right, re.escape(right))
+        out.setdefault(info["speaker"], set()).add(f"{body_l}{_DUMP_COLLAPSE_PH}*?{body_r}")
+    return {
+        "speakers": {speaker: sorted(patterns) for speaker, patterns in sorted(out.items())},
+        "__punct__": {
+            "PUCT_TERM": _PUCT_TERM_CORE,
+            "SPAN_TAIL": _SPAN_TAIL,
+            "STRONG_TERM": _STRONG_TERM,
+        },
+    }
 
 
 def _apply_pair_overlay(
@@ -491,7 +590,9 @@ def _apply_pair_overlay(
         cand = {
             info["speaker"]
             for pair, info in pair_rules.items()
-            if pair in seq_pairs and info["speaker"] in roster_sources
+            if pair in seq_pairs
+            and info["speaker"] != MISC_SPEAKER
+            and info["speaker"] in roster_sources
         }
         if len(cand) != 1:
             continue

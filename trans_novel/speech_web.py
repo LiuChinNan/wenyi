@@ -17,7 +17,8 @@ API 边界（见 design.md）：
 - ``POST /api/v1/glossary/refine/apply`` — 人工 confirm 后 upsert 落库 + set_keep
 
 写入一律经 ``RunStore`` 契约（全书锁 + 原子章节保存 + JSONL 事件），
-GET 只读投影注入无副作用 event sink，不写 state 或 events。
+GET 投影注入无副作用 event sink，不写章节 JSON 或 events；唯一的 GET 写入是
+``voice_rules.json`` inspection 视图原子覆写（view-only derived cache）。
 """
 
 from __future__ import annotations
@@ -31,10 +32,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from .agents.char_index import select_chapter_characters
-from .agents.voice_classifier import build_ordered_pair_rules, build_voice_rules, suggest_speakers
-from .pipeline.runstore import RunStore
+from .agents.voice_classifier import (
+    MISC_SPEAKER,
+    build_ordered_pair_rules,
+    build_voice_rules,
+    rules_to_regex_dump,
+    suggest_speakers,
+)
+from .pipeline.runstore import RunStore, write_json_atomic
+
+# 全書 classifier inspection 視圖檔名（view-only derived cache；matcher 不讀回）。
+_VOICE_RULES_FILENAME = "voice_rules.json"
 
 __all__ = [
+    "MISC_SPEAKER",
     "build_book_payload",
     "build_chapter_payload",
     "build_speaker_suggestions",
@@ -171,14 +182,27 @@ def build_speaker_suggestions(store: RunStore, ci: int) -> dict[str, Any]:
        全域先驗唯一 + ``≥2`` distinct anchors；不套 roster，全域碰撞保留）。
     4. 跑確定性匹配器（``suggest_speakers`` + strict pair overlay，章 roster 過濾；
        pair 與既有 decisive 衝突 abstain），過濾到目標章 ``ci``。
+    5. 覆寫全書 inspection 視圖（``voice_rules.json``，``speaker → [regex]``，
+       decisive 單 cue + 有序 pair 順序近似，**無 anchors**；view-only，
+       matcher 不讀回；原子覆寫）。
     回傳 ``{"chapter": ci, "suggestions": [...], "counts": {...}}``。
-    建議為臨時投影，不寫章節 JSON 或 events.jsonl（零副作用；事件 sink 為 no-op）。
+    章節 JSON 與 events.jsonl 不寫（事件 sink 為 no-op）；唯一的 state 寫入是
+    ``voice_rules.json`` derived cache 覆寫（state-hash 比對須排除此檔）。
     章不存在 → ``load_chapter`` 丟 ``FileNotFoundError``（handler 轉 404）。
     """
     roster = _roster_for_chapter(store, ci)
     chapters = store.load_chapters()
     rules = build_voice_rules(chapters, roster)
     pair_rules = build_ordered_pair_rules(chapters)
+    full_rules = build_voice_rules(chapters, [])
+    dump = rules_to_regex_dump(full_rules, pair_rules)
+    # 防禦：MISC 永不進 dump（09-26-misc-speaker-dropdown；巢狀/扁平雙形狀相容，
+    # §10 B 起 dump 為 {"speakers": {...}, "__punct__": {...}}）
+    dump.get("speakers", dump).pop(MISC_SPEAKER, None)
+    write_json_atomic(
+        os.path.join(store.run_dir, _VOICE_RULES_FILENAME),
+        dump,
+    )
     suggestions = suggest_speakers(chapters, roster, rules, pair_rules=pair_rules)
     chapter_suggestions = [s for s in suggestions if s.chapter_index == ci]
     counts = {"suggested": 0, "ambiguous": 0, "weak": 0, "none": 0}
@@ -333,6 +357,8 @@ def build_glossary_conflicts(store: RunStore, term: str) -> dict[str, Any]:
 
 def _resolve_canonical(speaker: str, roster: list[dict[str, Any]]) -> str:
     """把说话人名称规范化为 canonical source（精确 source 或唯一 alias）。"""
+    if speaker == MISC_SPEAKER:
+        return MISC_SPEAKER
     for c in roster:
         if c.get("source") == speaker:
             return c["source"]
@@ -350,6 +376,7 @@ def _roster_sources(roster: list[dict[str, Any]]) -> set[str]:
         src = c.get("source")
         if isinstance(src, str):
             sources.add(src)
+    sources.add(MISC_SPEAKER)
     return sources
 
 

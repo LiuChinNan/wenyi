@@ -1,7 +1,7 @@
 // 行内说话人选择器：仅显示角色 target 繁中名（target 撞名时以 (source) 消歧）。
 // 移动候选 = 预览（联动 inspector，不产生 dirty）；Enter 确认 = 生成 assign 脏操作。
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Character } from "../types";
+import { MISC_LABEL, MISC_SPEAKER, type Character } from "../types";
 
 interface Props {
   segmentIndex: number | string;
@@ -16,7 +16,9 @@ interface Props {
 }
 
 // 與選單共用：顯示 target 全名；target 撞名時加 source，寫入值仍為 source。
+// MISC 為虛擬選項，roster 無此 source 時回 MISC_LABEL（09-26-misc-speaker-dropdown）。
 export function speakerDisplayLabel(source: string, roster: Character[]): string {
+  if (source === MISC_SPEAKER) return MISC_LABEL;
   const character = roster.find((item) => item.source === source);
   if (!character) return source;
   const target = character.target || character.source;
@@ -42,8 +44,12 @@ export function SpeakerCombobox({
 
   // 选项：角色 target 全名 + source 值；target 重复时追加 (source) 消歧。
   // useMemo 稳定引用：否则每次渲染新数组会触发下方定位 effect，把方向键导航重置回当前说话人。
+  // MISC 虚拟选项置尾（09-26-misc-speaker-dropdown）：roster 空也显示。
   const options = useMemo(
-    () => roster.map((c) => ({ label: speakerDisplayLabel(c.source, roster), value: c.source })),
+    () => {
+      const rosterOptions = roster.map((c) => ({ label: speakerDisplayLabel(c.source, roster), value: c.source }));
+      return [...rosterOptions, { label: MISC_LABEL, value: MISC_SPEAKER }];
+    },
     [roster],
   );
   const filtered = useMemo(

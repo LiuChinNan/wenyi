@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import tempfile
 import threading
 import unittest
@@ -32,6 +33,7 @@ from trans_novel.speech_web import (
     build_book_payload,
     build_chapter_payload,
     build_glossary_payload,
+    build_speaker_suggestions,
     start_speech_web,
 )
 
@@ -409,6 +411,51 @@ class TestApplySpeakerBatch(unittest.TestCase):
             self.assertEqual(ev.get("chapter"), 0)
             self.assertEqual(ev.get("segment"), 1)
 
+    def test_assign_misc(self):
+        """assign MISC：虚拟杂角 speaker 成功写入（09-26-misc-speaker-dropdown）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = self._store(d)
+            payload = {
+                "revision": build_chapter_payload(store, 0)["revision"],
+                "operations": [{"segment_index": 1, "action": "assign", "speaker": "MISC"}],
+            }
+            result = apply_speaker_batch(store, 0, payload)
+            self.assertEqual(result["status"], "applied")
+            ch = store.load_chapter(0)
+            self.assertEqual(ch.segments[1].meta.get("speaker"), "MISC")
+            self.assertEqual(ch.segments[1].meta.get("conf"), 1.0)
+            self.assertEqual(ch.segments[1].meta.get("status"), "confirmed")
+
+    def test_confirm_misc(self):
+        """confirm MISC：已有 speaker=MISC 的段可重确认（_resolve_canonical 放行）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = self._store(d)
+            ch = store.load_chapter(0)
+            ch.segments[1].meta = {"speaker": "MISC", "conf": 1.0, "status": "confirmed"}
+            store.save_chapter(ch)
+            payload = {
+                "revision": build_chapter_payload(store, 0)["revision"],
+                "operations": [{"segment_index": 1, "action": "confirm"}],
+            }
+            result = apply_speaker_batch(store, 0, payload)
+            self.assertEqual(result["status"], "applied")
+            ch2 = store.load_chapter(0)
+            self.assertEqual(ch2.segments[1].meta.get("speaker"), "MISC")
+            self.assertEqual(ch2.segments[1].meta.get("status"), "confirmed")
+
+    def test_assign_misc_empty_roster(self):
+        """空 roster 下 MISC 仍可 assign（虚拟选项不依赖 roster）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d, with_roster=False)
+            payload = {
+                "revision": build_chapter_payload(store, 0)["revision"],
+                "operations": [{"segment_index": 1, "action": "assign", "speaker": "MISC"}],
+            }
+            result = apply_speaker_batch(store, 0, payload)
+            self.assertEqual(result["status"], "applied")
+            ch = store.load_chapter(0)
+            self.assertEqual(ch.segments[1].meta.get("speaker"), "MISC")
+
 
 class TestGetProjection(unittest.TestCase):
     """GET 只读投影不写事件。"""
@@ -468,6 +515,209 @@ class TestGetProjection(unittest.TestCase):
             self.assertEqual(ch0["title"], "第1章")
             self.assertEqual(ch0["status"], "done")
             self.assertEqual(payload["title"], "测试之书")
+
+
+class TestVoiceRulesDump(unittest.TestCase):
+    """speaker-suggestions 构建时覆写全书 voice_rules.json（view-only derived cache）。"""
+
+    def _make_dump_store(self, d: str):
+        """含确认直引的单章 store：与野 ×2 差異化「はあ…そうだろ」。"""
+        store = _make_speech_store(d)
+        ch = store.load_chapter(0)
+        ch.segments.extend(
+            [
+                Segment(
+                    index=4,
+                    source="「はあ、そうだろ」",
+                    meta={"speaker": "与野", "conf": 0.9, "status": "confirmed"},
+                ),
+                Segment(
+                    index=5,
+                    source="「はあ本当にそうだろ」",
+                    meta={"speaker": "与野", "conf": 0.9, "status": "confirmed"},
+                ),
+                Segment(index=6, source="「はあ、そうだろ」"),
+            ]
+        )
+        store.save_chapter(ch)
+        return store
+
+    def test_dump_shape_no_anchors(self):
+        """dump 为嵌套 {"speakers": {...}, "__punct__": {...}}；无 anchors。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_dump_store(d)
+            build_speaker_suggestions(store, 0)
+            path = os.path.join(store.run_dir, "voice_rules.json")
+            self.assertTrue(os.path.isfile(path), "构建时应覆写 voice_rules.json")
+            with open(path, "r", encoding="utf-8") as f:
+                raw = f.read()
+            dump = json.loads(raw)
+            # R7 嵌套形状
+            self.assertIn("speakers", dump)
+            self.assertIn("__punct__", dump)
+            self.assertIn("与野", dump["speakers"])
+            self.assertEqual(dump["speakers"]["与野"], sorted(dump["speakers"]["与野"]))
+            self.assertTrue(all(isinstance(p, str) for p in dump["speakers"]["与野"]))
+            self.assertNotIn("anchors", raw, "dump 不得含 anchor 索引")
+            self.assertNotRegex(raw, r"ch\d+:")
+            # 有序 pair 以句內順序近似呈現（R3：[^$PUCT_TERM」』]*?，$ 佔位不展開）
+            self.assertTrue(any("[^$PUCT_TERM」』]*?" in p for p in dump["speakers"]["与野"]))
+            # __punct__ 定義段存在且含三鍵
+            self.assertIn("PUCT_TERM", dump["__punct__"])
+            self.assertIn("SPAN_TAIL", dump["__punct__"])
+            self.assertIn("STRONG_TERM", dump["__punct__"])
+
+    def test_dump_punct_roundtrip(self):
+        """$ 佔位經 _expand_punct 展開後語義與舊展開式等價（roundtrip 斷言）。"""
+        from trans_novel.agents.voice_classifier import (
+            _CUE_PATTERNS,
+            _DUMP_COLLAPSE,
+            _expand_punct,
+        )
+
+        # choke point 完整性：_CUE_PATTERNS 已全展開，不得殘留佔位
+        for text, pat in _CUE_PATTERNS.items():
+            self.assertNotIn("$", pat, f"cue {text} pattern 殘留未展開佔位：{pat}")
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_dump_store(d)
+            build_speaker_suggestions(store, 0)
+            path = os.path.join(store.run_dir, "voice_rules.json")
+            with open(path, "r", encoding="utf-8") as f:
+                dump = json.loads(f.read())
+            punct = dump["__punct__"]
+            # __punct__ 定義段與模組常數一致（同檔自含義）
+            self.assertEqual(punct["PUCT_TERM"], _expand_punct("$PUCT_TERM"))
+            self.assertEqual(punct["SPAN_TAIL"], _expand_punct("$SPAN_TAIL"))
+            self.assertEqual(punct["STRONG_TERM"], _expand_punct("$STRONG_TERM"))
+            for speaker, patterns in dump["speakers"].items():
+                for p in patterns:
+                    expanded = _expand_punct(p)
+                    re.compile(expanded)  # 展開後必須是合法正則
+                    # pair 收斂類：展開形 == _DUMP_COLLAPSE（單一來源錨點）
+                    if "$PUCT_TERM" in p:
+                        self.assertIn(_DUMP_COLLAPSE, expanded)
+                    # 佔位形不得殘留在展開結果中
+                    self.assertNotIn("$", expanded)
+
+    def test_dump_overwrite_deterministic(self):
+        """重复构建覆写且 bytes 一致（确定性）；章节 JSON 与 events 不变。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = self._make_dump_store(d)
+            ch_path = store.chapter_path(0)
+            with open(ch_path, "r", encoding="utf-8") as f:
+                ch_before = f.read()
+            build_speaker_suggestions(store, 0)
+            path = os.path.join(store.run_dir, "voice_rules.json")
+            with open(path, "rb") as f:
+                first = f.read()
+            build_speaker_suggestions(store, 0)
+            with open(path, "rb") as f:
+                second = f.read()
+            self.assertEqual(first, second, "同输入重复构建应 bytes 一致")
+            with open(ch_path, "r", encoding="utf-8") as f:
+                self.assertEqual(f.read(), ch_before, "构建不得改章节 JSON")
+
+
+    def test_dump_excludes_misc(self):
+        """MISC 確認段不進 voice_rules.json dump（09-26-misc-speaker-dropdown）。"""
+        from trans_novel.agents.voice_classifier import MISC_SPEAKER
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d)
+            ch = store.load_chapter(0)
+            ch.segments.extend([
+                Segment(
+                    index=4,
+                    source="「はあ、そうだろ」",
+                    meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"},
+                ),
+                Segment(
+                    index=5,
+                    source="「はあ本当にそうだろ」",
+                    meta={"speaker": MISC_SPEAKER, "conf": 1.0, "status": "confirmed"},
+                ),
+            ])
+            store.save_chapter(ch)
+            build_speaker_suggestions(store, 0)
+            path = os.path.join(store.run_dir, "voice_rules.json")
+            with open(path, "r", encoding="utf-8") as f:
+                dump = json.loads(f.read())
+            self.assertNotIn(MISC_SPEAKER, dump["speakers"], "MISC 不應出現在 dump")
+            # suggestions 也不回傳 MISC speaker
+            payload = build_speaker_suggestions(store, 0)
+            for s in payload["suggestions"]:
+                self.assertNotEqual(s.get("speaker"), MISC_SPEAKER)
+
+
+class TestChapterPayloadExtensions(unittest.TestCase):
+    """build_chapter_payload 新增 chapter_characters / chapter_style 直透。"""
+
+    def test_chapter_with_analysis(self):
+        """有分析章（ch10 形状）：chapter_characters 直透快照，chapter_style 直透 7 键。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d)
+            ch = store.load_chapter(0)
+            ch.meta["chapter_analysis"] = {
+                "characters": [
+                    {
+                        "source": "波多江くん",
+                        "target": "波多江",
+                        "reading": "ハタエ",
+                        "gender": "男",
+                        "note": "本章欲求不满",
+                        "pragmatics": {
+                            "tenor": "平辈亲近",
+                            "deixis": "自称「俺」，称与野为「与野さん」",
+                            "stance": "直率",
+                            "act": "低缓和",
+                            "modality": "欲望高",
+                            "register": "口语短句",
+                            "target_voice": "自然口语",
+                        },
+                    },
+                    {
+                        "source": "与野",
+                        "target": "与野",
+                        "gender": "女",
+                        "pragmatics": None,  # 旧角色 pragmatics=null 形状
+                    },
+                ],
+                "tone": "冷",
+                "narration": "第一人称",
+                "pacing": "慢",
+                "register": "口语",
+                "dialogue_style": "吐槽",
+                "rhetoric": "反讽",
+                "style_note": "克制",
+            }
+            store.save_chapter(ch)
+            payload = build_chapter_payload(store, 0)
+            # chapter_characters 直透快照
+            self.assertEqual(len(payload["chapter_characters"]), 2)
+            self.assertEqual(payload["chapter_characters"][0]["source"], "波多江くん")
+            self.assertEqual(
+                payload["chapter_characters"][0]["pragmatics"]["deixis"],
+                "自称「俺」，称与野为「与野さん」",
+            )
+            # 旧角色 pragmatics=null 直透（不崩）
+            self.assertIsNone(payload["chapter_characters"][1]["pragmatics"])
+            # chapter_style 7 键直透
+            self.assertEqual(payload["chapter_style"]["tone"], "冷")
+            self.assertEqual(payload["chapter_style"]["dialogue_style"], "吐槽")
+            # revision 口径不变（roster 输入不变）
+            self.assertIn("revision", payload)
+            # GET 零写入
+            before = _count_events(store)
+            build_chapter_payload(store, 0)
+            after = _count_events(store)
+            self.assertEqual(before, after, "GET 投影不应追加事件")
+
+    def test_chapter_without_analysis(self):
+        """无分析章（ch0/ch1 形状）：chapter_characters=[] / chapter_style={}。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_speech_store(d)
+            payload = build_chapter_payload(store, 0)
+            self.assertEqual(payload["chapter_characters"], [])
+            self.assertEqual(payload["chapter_style"], {})
 
 
 class TestHttpHandler(unittest.TestCase):
@@ -850,7 +1100,7 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
                 server.server_close()
 
     def test_fix_canonical_promotes_alias(self):
-        """alias term 經 canonical=true 提升為 master（無此參數時 400 守門）。"""
+        """alias term 經 canonical=true 提升為 master；plain fix 允許直接編輯 alias 行字段。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_glossary_store(d)
             server = _start_server(d, store)
@@ -867,14 +1117,14 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
                      "alias_to": "羽根田ゼミ", "revision": self._get_revision(store, server)},
                 )
                 self.assertEqual(status, 200)
-                # plain fix 命中 alias 守門（用戶原報錯）
+                # plain fix（無 canonical/alias_to）允許直接編輯 alias 行字段（200 成功）
                 status, data = self._post_fix(
                     server,
                     {"term": "ゼミ", "target": "研討課改", "type": "TERM",
                      "revision": self._get_revision(store, server)},
                 )
-                self.assertEqual(status, 400)
-                self.assertIn("alias", data.get("error", ""))
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
                 # canonical=true 提升成功（Web 新增能力）
                 status, data = self._post_fix(
                     server,

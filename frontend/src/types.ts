@@ -1,5 +1,9 @@
 // 说话人审校 Web UI 的 API 数据形状（与 trans_novel/speech_web.py 对齐）。
 
+// 杂角虚拟说话人（09-26-misc-speaker-dropdown）：前端常駐下拉選項，值恆 "MISC"。
+export const MISC_SPEAKER = "MISC";
+export const MISC_LABEL = "MISC（雜角）";
+
 export interface ChapterSummary {
   index: number;
   title: string;

@@ -2,7 +2,7 @@
 // 筛选只高亮不隐藏（SegmentFeed 负责），此处仅管理 Filters 状态。
 import type { Filters } from "../hooks/useSpeechReview";
 import { EMPTY_FILTERS } from "../hooks/useSpeechReview";
-import type { Character } from "../types";
+import { MISC_LABEL, MISC_SPEAKER, type Character } from "../types";
 
 interface Props {
   filters: Filters;
@@ -19,7 +19,10 @@ const STATUS_OPTIONS = [
 ];
 
 export function FilterBar({ filters, setFilter, setFilters, roster }: Props) {
-  const speakerOptions = roster.map((c) => ({ value: c.source, label: c.target || c.source }));
+  const speakerOptions = [
+    ...roster.map((c) => ({ value: c.source, label: c.target || c.source })),
+    { value: MISC_SPEAKER, label: MISC_LABEL },
+  ];
 
   function reset() {
     setFilters(EMPTY_FILTERS);
