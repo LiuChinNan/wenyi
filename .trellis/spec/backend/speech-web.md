@@ -547,3 +547,58 @@ quotes = [q for q in quotes if q[2] in roster_sources] if roster_sources else qu
 # Correct：MISC 排除與 roster 過濾正交，空 roster 亦排除。
 quotes = [q for q in quotes if q[2] != MISC_SPEAKER and (not roster_sources or q[2] in roster_sources)]
 ```
+
+## 15. Apriori 通用挖掘核心（09-27-apriori-refactor，全改）
+
+### 1. Scope / Trigger
+- Trigger：口頭禪舊滑窗用 occurrence 計數（同段 68 次灌成 12 規則，`ジャパニーズ` 2 段被擠出）；有序 pair 是手寫方向 key，非序列挖掘。任務出處：`.trellis/tasks/09-27-apriori-refactor/`（主上全改拍板＋選 A 接受 4-maximal 收斂）。
+
+### 2. Signatures
+```text
+trans_novel/agents/apriori.py          # 泛型 core：零 CJK 字面（grep 斷言鎖死）
+  Transaction(items: frozenset[str], anchor: str)
+  SequenceTransaction(sequence: tuple[str,...], anchor: str, speaker: str = "")
+  mine_frequent_singletons(transactions, min_support_count) -> dict[str, set[str]]
+  prune_subsumed_strings(item_to_anchors) -> dict[str, set[str]]
+  mine_frequent_sequences(transactions, min_support_count, max_len=3) -> dict[tuple[str,...], set[str]]
+trans_novel/agents/voice_classifier.py # 日語 adapter：NFKC／n-gram／位置抽取
+  _habitual_ngrams(norm) -> set[str]    # 段內去重候選集
+  _extract_habitual_phrases(quotes_by_speaker) -> list[(phrase, speaker, anchors)]
+  _sequence_transactions(chapters) -> list[SequenceTransaction]  # 同 span 同句一條
+```
+
+### 3. Contracts
+- support 一律 distinct anchor 計數（段內重複只貢獻 1；序列多 boundary 單元回壓同一 `ch:seg`）；`min_support_count` 皆 distinct 口徑。
+- 閉包剪枝：同支持 anchor 集的子串／子序列不輸出（`prune_subsumed_strings` 子串等集剪枝；序列含等集子序列剪枝，留 maximal）。
+- adapter／core 邊界：分詞／正規化／候選／位置屬 adapter；頻繁／閉包／序列屬 core（core 禁 NFKC／n-gram／日語字面，英文 docstring 是刻意例外）。
+- Freeze：`build_voice_rules`／`suggest_speakers`／`rules_to_regex_dump` 簽名＋回傳形狀；overlay abstain 語義；dump 巢狀＋`__punct__`；`ordered_pairs`／`span_hits` 邊界語義不動。行為允許變（全改代價）：逐章重跑＋stop 重估為必做門檻。
+- 口頭禪錨點 = 全部包含短語的確認直引（sorted 去重，不只首段）；撞通用文法 cue 名保留文法規則。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 單段 68 次重複 | 只計 1 distinct 支持，不灌榜 |
+| 同支持子串（如 `、今日だろ` vs `、今日だろ」`） | 只輸出 maximal 形 |
+| 跨 span／跨 STRONG_TERM | 不配對（boundary transaction 隔離） |
+| core 出現 CJK | `TestCoreHasNoJapaneseLiteral` 紅 |
+
+### 5. Good / Base / Bad Cases
+- Good：ベラベラ族 12 灌榜→4 maximal（支持 8–10 段）；ジャパニーズ 2 段入選。
+- Base：新舊有序規則 9／9 keys＋anchors 全一致；逐章 base-vs-pair Δ=0，stop 維持。
+- Bad：拿 occurrence 排序截前 12（舊病）；core 寫 NFKC／日語字面（破邊界）；改 dump 形狀或 overlay 語義（破 freeze）。
+
+### 6. Tests Required
+- `tests/test_apriori.py`：distinct 支持、等集子串剪枝／異集保留、序列方向區分、distinct anchor（非 transaction 計數）、非連續子序列、core 零 CJK（合成無語言 fixture）。
+- `tests/test_voice_classifier.py`：maximal＋全錨點、distinct（同段重複不灌榜）、家族收斂、跨段短語入選；既有 position／overlay／dump／MISC 全綠。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：occurrence 計數＋出現次數排序（同段重複灌榜）。
+counts[g] = counts.get(g, 0) + 1  # 每滑窗位置 +1
+
+# Correct：段內去重為集，core 按 distinct anchor 計支持。
+Transaction(items=frozenset(_habitual_ngrams(norm)), anchor=f"{speaker}#{idx}")
+mine_frequent_singletons(transactions, _HABITUAL_MIN_RECUR)
+```
+
+> Gotcha（09-27 實證）：固定 5–8 字窗下，68 字連續重複的不同窗口支持不全等（8 vs 10 段），同支持剪枝只能收斂到 4 maximal 而非單一；引號邊界字另產變體。主上選 A 接受 4-maximal 結案；要單一需引號剝離＋可變長 maximal-repeat（另案）。
