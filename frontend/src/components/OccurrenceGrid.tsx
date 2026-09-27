@@ -42,7 +42,7 @@ export function OccurrenceGrid({ term, occurrences, selected, onToggle, onSelect
                 data-testid="grep-select-all-checkbox"
               />
             </th>
-            <Header>ch:seg:occ</Header><Header>原文</Header><Header>译文</Header><Header>状态/结果</Header>
+            <Header>ch:seg:occ</Header><Header>原文/譯文</Header><Header>状态/结果</Header>
           </tr>
         </thead>
         <tbody>
@@ -55,17 +55,20 @@ export function OccurrenceGrid({ term, occurrences, selected, onToggle, onSelect
                 </td>
                 <td className="whitespace-nowrap border-b border-r border-ink/10 px-3 py-2 font-mono text-xs text-ink/60">{occurrence.index}</td>
                 <td className="min-w-[18rem] border-b border-r border-ink/10 px-3 py-2">
-                  <span className="font-medium text-ink/80">{occurrence.surface}</span>
-                  <span className="ml-2 text-ink/50">…{occurrence.snippet}…</span>
-                </td>
-                <td className="min-w-[12rem] border-b border-r border-ink/10 px-3 py-2 text-ink/50" title="现有 occurrence API 未提供译文">
-                  —
+                  {/* R4 雙行堆疊：原文行（surface + snippet，日文）+ 譯文行（段譯文，繁中）。 */}
+                  <div lang="ja" className="whitespace-pre-wrap">
+                    <span className="font-medium text-ink/80">{occurrence.surface}</span>
+                    <span className="ml-2 text-ink/50">…{occurrence.snippet}…</span>
+                  </div>
+                  <div lang="zh-tw" className="whitespace-pre-wrap text-ink/70">
+                    {occurrence.target ?? "—"}
+                  </div>
                 </td>
                 <td className="border-b border-ink/10 px-3 py-2 text-ink/50" title="接口仅返回批量结果，不返回逐行状态">—</td>
               </tr>
             );
           })}
-          {occurrences.length === 0 && <tr><td colSpan={5} className="px-4 py-6 text-center text-ink/50">无命中位点。</td></tr>}
+          {occurrences.length === 0 && <tr><td colSpan={4} className="px-4 py-6 text-center text-ink/50">无命中位点。</td></tr>}
         </tbody>
       </table>
     </div>

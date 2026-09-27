@@ -39,6 +39,7 @@
 | Guide | Description | Status |
 |-------|-------------|--------|
 | [Dialog Review Layout](./dialog-review-layout.md) | 對話審查停靠式佈局：80dvh 根預算、md(768px) 雙欄、滾動所有權、A2UI SSOT（2026-09-25） | Ready |
+| [Term Review A2UI](./term-review.a2ui.json) | 術語審查佈局 SSOT：TermReviewRoot/ToolPanel/Grid/ActionPanel/GrepScroller+OccurrenceGrid 雙行（原文行+譯文行）資料契約（2026-09-27） | Ready |
 
 ---
 
@@ -46,8 +47,8 @@
 
 > 在 frontend 層寫程式碼前，先確認以下事項：
 
-1. **讀本 index 相關指南**：改動對話審查佈局先讀 `dialog-review-layout.md` 全文（含 A2UI SSOT 與 Wrong vs Correct），不要只靠記憶。
-2. **確認 A2UI SSOT**：`dialog-review.a2ui.json` 為佈局唯一真相；JSX 結構與 CSS 高度必須與其對照一致，不各自定义。
+1. **讀本 index 相關指南**：改動對話審查佈局先讀 `dialog-review-layout.md` 全文（含 A2UI SSOT 與 Wrong vs Correct），改動術語審查先對 `term-review.a2ui.json`（Root/ToolPanel/Grid/ActionPanel/GrepScroller 雙行契約），不要只靠記憶。
+2. **確認 A2UI SSOT**：`dialog-review.a2ui.json` / `term-review.a2ui.json` 各為佈局唯一真相；JSX 結構與 CSS 高度必須與其對照一致，不各自定义。
 3. **確認斷點語意**：`md(768px)` 起雙欄是為了 iPad 豎屏；任何 `useIsDesktop`-式 JS 斷點 + 抽屉回退必須有 iPad 真機證據，否則禁加。
 4. **確認高度權威**：高度/寬度/overflow 只收斂到 `index.css` `.dialog-review-*`（`@media(min-width:768px)` + `@supports(dvh)` 覆蓋）；JSX 只留結構類。
 5. **確認 landmark**：CharacterInspector 常駐單實例、`role="region" aria-label="角色檢視"`；禁 `role="dialog"`/`aria-modal` 模態。
@@ -60,7 +61,7 @@
 2. **test**：`vitest run` 全綠；含 iPad 停靠測試（單實例 region、無 dialog、聚焦更新同一 inspector）。
 3. **build**：`vite build` 全綠。
 4. **抽屉殘留掃描**：`useIsDesktop` / `inspectorOpen` / `aria-modal` / `role="dialog"` / `.app-inspector-drawer` / `.app-segment-scroll` 全域零命中。
-5. **A2UI 對照**：root/tools/main/feed/inspector 高度與滾動歸屬逐項對 `dialog-review.a2ui.json`。
+5. **A2UI 對照**：root/tools/main/feed/inspector 高度與滾動歸屬逐項對 `dialog-review.a2ui.json`；術語側 Root/ToolPanel/Grid/ActionPanel/OccurrenceGrid 雙行契約逐項對 `term-review.a2ui.json`。
 6. **真機矩陣**（無法本地驗時明確標記待驗）：768×1024、1024×768、834×1194，無 backdrop，三區獨立滾到底，SaveBar 可見。
 
 ---

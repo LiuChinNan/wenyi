@@ -323,6 +323,7 @@ def build_glossary_occurrences(
             "occurrence": o.occurrence,
             "surface": o.surface,
             "snippet": o.snippet,
+            "target": o.target,
         }
         for o in occurrences
     ]

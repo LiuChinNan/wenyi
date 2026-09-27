@@ -20,13 +20,14 @@ __all__ = ["Occurrence", "grep_term", "parse_selection", "build_occurrence_conte
 
 @dataclass
 class Occurrence:
-    """單一出現位點。"""
+    """单一出现位点。"""
 
     chapter: int
     segment: int
     occurrence: int
     surface: str
     snippet: str
+    target: str | None = None
 
 
 def grep_term(
@@ -127,6 +128,7 @@ def grep_term(
                         occurrence=occ,
                         surface=term,
                         snippet=snippet,
+                        target=seg.target,
                     )
                 )
     return occurrences

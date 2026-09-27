@@ -217,6 +217,7 @@ export interface OccurrenceRow {
   occurrence: number;
   surface: string;
   snippet: string;
+  target: string | null;
 }
 
 // 术语 grep 命中位点 payload。

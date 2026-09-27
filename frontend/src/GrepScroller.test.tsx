@@ -54,9 +54,9 @@ vi.mock("./api", () => {
     term: "です",
     count: 3,
     occurrences: [
-      { index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "彼は静かに笑った。" },
-      { index: "1:1:0", chapter: 1, segment: 1, occurrence: 0, surface: "です", snippet: "彼女は頷いた。" },
-      { index: "2:0:1", chapter: 2, segment: 0, occurrence: 1, surface: "です", snippet: "二人は別れた。" },
+      { index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "彼は静かに笑った。", target: null },
+      { index: "1:1:0", chapter: 1, segment: 1, occurrence: 0, surface: "です", snippet: "彼女は頷いた。", target: null },
+      { index: "2:0:1", chapter: 2, segment: 0, occurrence: 1, surface: "です", snippet: "二人は別れた。", target: null },
     ],
   };
   const fixResult = {
@@ -136,9 +136,9 @@ describe("术语 grep 选集 scroller（铺）", () => {
       term: "です",
       count: 3,
       occurrences: [
-        { index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "彼は静かに笑った。" },
-        { index: "1:1:0", chapter: 1, segment: 1, occurrence: 0, surface: "です", snippet: "彼女は頷いた。" },
-        { index: "2:0:1", chapter: 2, segment: 0, occurrence: 1, surface: "です", snippet: "二人は別れた。" },
+        { index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "彼は静かに笑った。", target: null },
+        { index: "1:1:0", chapter: 1, segment: 1, occurrence: 0, surface: "です", snippet: "彼女は頷いた。", target: null },
+        { index: "2:0:1", chapter: 2, segment: 0, occurrence: 1, surface: "です", snippet: "二人は別れた。", target: null },
       ],
     });
     window.location.hash = "";
@@ -228,13 +228,13 @@ describe("术语 grep 选集 scroller（铺）", () => {
         // 工作台计数预取传 signal；本例只控制行动区两次无 signal 的读请求。
         if (signal) return Promise.resolve({ term, count: 0, occurrences: [] });
         if (term === "です") return new Promise((resolve) => { resolveOld = resolve; });
-        return Promise.resolve({ term: "ます", count: 1, occurrences: [{ index: "9:0:0", chapter: 9, segment: 0, occurrence: 0, surface: "ます", snippet: "当前词" }] });
+        return Promise.resolve({ term: "ます", count: 1, occurrences: [{ index: "9:0:0", chapter: 9, segment: 0, occurrence: 0, surface: "ます", snippet: "当前词", target: null }] });
       });
     await renderGlossary();
     await user.click(screen.getByTestId("glossary-row-です"));
     await user.click(screen.getByTestId("glossary-row-ます"));
     await waitFor(() => expect(screen.getByTestId("grep-row-9:0:0")).toBeTruthy());
-    resolveOld?.({ term: "です", count: 1, occurrences: [{ index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "旧词" }] });
+    resolveOld?.({ term: "です", count: 1, occurrences: [{ index: "1:0:0", chapter: 1, segment: 0, occurrence: 0, surface: "です", snippet: "旧词", target: null }] });
     await Promise.resolve();
     expect(screen.queryByTestId("grep-row-1:0:0")).toBeNull();
   });

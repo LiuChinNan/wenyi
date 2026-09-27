@@ -368,7 +368,7 @@ frozenSourceOrder: string[]  // 只在使用者 filter/sort 意圖時計算；re
 ### 3. Contracts
 - `no_db` 是 `"1"`/`""` 字串旗標（`fix_io.py:171,188` 以 `== "1"` 判定）。只有 `/nlp-fix-apply`（`import_pack`）認它；`/glossary/fix`（`fix_all` 無此參數，`speech_web.py:606-620`）靜默丟棄——前端絕不把它放進 dirty/fix/saveAll，只出現在 Nlp Fix 行。
 - `reading` 永不進任何寫路徑（全頁唯讀顯示）；`note` 經 fix/dirty 可編輯（`fix_all` 收 note）。
-- `OccurrenceRow` 僅 6 欄（index/chapter/segment/occurrence/surface/snippet），無 target——譯文列首期 `—`，後續前端經 chapter API 以 (chapter, segment) 解析並緩存，零後端改動。
+- `OccurrenceRow` 7 欄（index/chapter/segment/occurrence/surface/snippet/target，2026-09-27 起含 `target: string | null`）：`Occurrence` dataclass 加 `target`（`nlp/grep.py`，預設 None 保 CLI 相容，`grep_term` 填 `seg.target`）→ `build_glossary_occurrences` 透出 `"target"`（`speech_web.py`）→ `OccurrenceRow.target`（`types.ts`）；`OccurrenceGrid` 同 cell 雙行堆疊（原文行 `lang="ja"` surface+snippet + 譯文行 `lang="zh-tw"` `target ?? "—"`，`whitespace-pre-wrap` 不截斷），`key`/`grep-row-{index}`/選擇鍵不動。
 - 切詞異步：所有 term-bound effect 必須 cleanup `active` 旗 / request sequence，舊 source 響應一律丟棄（含 refine proposal/conflicts）。RefineChat staleness 拆兩 effect（2026-09-27）：清提案只跟 `[term]`；`[revision]` 變化只標 stale + 重拉衝突，提案卡保留（`appliedRevision` ref 區分自身 apply 觸發的 revision bump，不算 stale）。conflict 結果顯示「未覆写：已记冲突，去下方冲突列表裁决」+「仅写备注/别名」次按鈕（note_only 重發）；`note_truncated` 顯示截斷警告。
 - cell 提交：值未變的 blur 不寫 dirty（`event.target.value !== value` 才 commit；checkbox 靠 onChange）。
 - 寫門禁：`mutationBlocked = stale || saving` 蓋 save/adopt/nlp-fix/refine 四路；任一路 409 → `markStale` 保 dirty。
