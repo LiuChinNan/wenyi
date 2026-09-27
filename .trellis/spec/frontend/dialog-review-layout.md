@@ -19,6 +19,7 @@
 
 - 分欄定義（僅 `@media(min-width:768px)`）：`grid-template-columns:minmax(0,1fr) minmax(14rem,30vw)`；`<768px` 單欄文檔流，不套任何高度預算與 `overflow:hidden`。
 - 高度書寫順序：先 `vh`，同一選擇器在 `@supports(min-height:100dvh)`（或等效 height 判斷）覆蓋 `dvh`；safe-area 全邊 `env()`。
+- Desktop 例外（`09-27-desktop-fill-viewport`）：`(hover:hover) and (pointer:fine) and (min-width:1024px) and (min-height:761px)` 時 root 改 `calc(100dvh-safe-1rem)`（vh 回退同式），內層 tools/main/segment/inspector 設 `max-height:none` 防雙層截斷；iPad（768-1023px）/窄高桌面（≥1024px 且高≤760px）維持上方 80dvh 預算。
 
 ## 3. Design Decision：殺 modal（md 768 雙欄）
 

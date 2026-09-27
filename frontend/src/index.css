@@ -108,6 +108,29 @@ body {
   }
 }
 
+/* Desktop（精確指標 + 寬≥1024 + 高>760）：工作台填滿 viewport，僅留 1rem 邊距 + safe-area；
+   內層 vh cap 解除，避免 root 全滿後雙層截斷。iPad / 窄高桌面維持上方 80vh 預算。 */
+@media (hover: hover) and (pointer: fine) and (min-width: 1024px) and (min-height: 761px) {
+  .dialog-review-root {
+    max-height: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+  }
+
+  .dialog-review-tools,
+  .dialog-review-main,
+  .dialog-segment-pane,
+  .dialog-inspector-pane {
+    max-height: none;
+  }
+}
+
+@supports (min-height: 100dvh) {
+  @media (hover: hover) and (pointer: fine) and (min-width: 1024px) and (min-height: 761px) {
+    .dialog-review-root {
+      max-height: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1rem);
+    }
+  }
+}
+
 @media (pointer: coarse) {
   button,
   select,
