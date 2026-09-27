@@ -33,6 +33,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..ingest.models import Chapter
+from .apriori import (
+    SequenceTransaction,
+    Transaction,
+    mine_frequent_sequences,
+    mine_frequent_singletons,
+    prune_subsumed_strings,
+)
 
 __all__ = [
     "MISC_SPEAKER",
@@ -268,43 +275,64 @@ def _confirmed_direct_quotes(chapters: list[Chapter]) -> list[tuple[int, int, st
     return out
 
 
+def _habitual_ngrams(norm: str) -> set[str]:
+    """日語適配器：NFKC 文本的候選 n-gram 集合（段內去重，occurrence 不計數）。
+
+    長度 ``[_HABITUAL_MIN_LEN, _HABITUAL_MAX_LEN]`` 滑窗；回傳集合——同一段
+    重複 68 次只貢獻一個元素（support 在 core 按 distinct anchor 計）。
+    """
+    out: set[str] = set()
+    for n in range(_HABITUAL_MIN_LEN, _HABITUAL_MAX_LEN + 1):
+        for i in range(len(norm) - n + 1):
+            out.add(norm[i : i + n])
+    return out
+
+
 def _extract_habitual_phrases(
     quotes_by_speaker: dict[str, list[str]],
-) -> list[tuple[str, str]]:
-    """從各說話人的確認直引中抽取口頭禪（確定性常數邊界）。
+) -> list[tuple[str, str, list[str]]]:
+    """從各說話人的確認直引中抽取口頭禪（distinct 段支持度＋閉項集去冗）。
 
-    回傳 ``(phrase, speaker)`` 清單：長度在 ``[_HABITUAL_MIN_LEN, _HABITUAL_MAX_LEN]``、
-    在同一說話人 ≥ ``_HABITUAL_MIN_RECUR`` 段出現、且未出現在其他說話人直引中
-    （逐書隔離）；每說話人至多 ``_HABITUAL_MAX_PER_SPEAKER`` 條（按出現次數降序）。
+    回傳 ``(phrase, speaker, anchors)`` 清單：同一段內重複只計一段
+    （distinct ``ch:seg`` 比例，禁 occurrence 計數）；在同一說話人
+    ≥ ``_HABITUAL_MIN_RECUR`` 個 distinct 段出現、且未出現在其他說話人直引中
+    （逐書隔離）；被同支持度超集包含的子串不輸出（閉項集去冗，core 通用邏輯）；
+    每說話人至多 ``_HABITUAL_MAX_PER_SPEAKER`` 條（按 distinct 支持度降序，
+    再按字串排序，確定性）。
     """
-    # 各說話人直引的 n-gram 集合
-    speaker_ngrams: dict[str, dict[str, int]] = {}
-    for speaker, quotes in quotes_by_speaker.items():
-        counts: dict[str, int] = {}
-        for q in quotes:
-            norm = normalize_text(q)
-            for n in range(_HABITUAL_MIN_LEN, _HABITUAL_MAX_LEN + 1):
-                for i in range(len(norm) - n + 1):
-                    g = norm[i:i + n]
-                    counts[g] = counts.get(g, 0) + 1
-        speaker_ngrams[speaker] = counts
 
-    # 其他說話人的 n-gram 聯集（用於排除非專屬）
-    results: list[tuple[str, str]] = []
-    for speaker, counts in speaker_ngrams.items():
-        others: set[str] = set()
-        for other, ocounts in speaker_ngrams.items():
+    def _quote_anchors(quotes: list[str]) -> list[set[str]]:
+        return [_habitual_ngrams(normalize_text(q)) for q in quotes]
+
+    ngram_sets = {sp: _quote_anchors(quotes) for sp, quotes in quotes_by_speaker.items()}
+    # 他說話人 n-gram 聯集（逐書隔離：專屬才保留）
+    others_union: dict[str, set[str]] = {}
+    for speaker, sets in ngram_sets.items():
+        union: set[str] = set()
+        for other, osets in ngram_sets.items():
             if other != speaker:
-                others.update(ocounts.keys())
-        # 專屬且重複出現的 n-gram
-        exclusive = [
-            (g, c)
-            for g, c in counts.items()
-            if c >= _HABITUAL_MIN_RECUR and g not in others
+                for s in osets:
+                    union.update(s)
+        others_union[speaker] = union
+
+    results: list[tuple[str, str, list[str]]] = []
+    for speaker, sets in ngram_sets.items():
+        # 每段一個 transaction（items 已段內去重）；anchor 用段序號占位，
+        # 同一 speaker 內 distinct 計數等價於 distinct ch:seg。
+        transactions = [
+            Transaction(items=frozenset(s), anchor=f"{speaker}#{idx}")
+            for idx, s in enumerate(sets)
         ]
-        exclusive.sort(key=lambda x: (-x[1], x[0]))
-        for g, _c in exclusive[:_HABITUAL_MAX_PER_SPEAKER]:
-            results.append((g, speaker))
+        frequent = mine_frequent_singletons(transactions, _HABITUAL_MIN_RECUR)
+        exclusive = {
+            g: anchors
+            for g, anchors in frequent.items()
+            if g not in others_union[speaker]
+        }
+        closed = prune_subsumed_strings(exclusive)
+        ranked = sorted(closed.items(), key=lambda kv: (-len(kv[1]), kv[0]))
+        for g, _anchors in ranked[:_HABITUAL_MAX_PER_SPEAKER]:
+            results.append((g, speaker, []))
     return results
 
 
@@ -347,23 +375,23 @@ def build_voice_rules(
             "anchors": anchors,
         }
 
-    # 口頭禪（專屬 + 重複）→ decisive cue
-    for phrase, speaker in _extract_habitual_phrases(quotes_by_speaker):
+    # 口頭禪（專屬 + 重複，distinct 段支持＋閉項集去冗）→ decisive cue
+    for phrase, speaker, _ in _extract_habitual_phrases(quotes_by_speaker):
         if phrase in rules:
             # 撞通用文法 cue 名（如 でございます）：通用文法錨點較全（全部確認
             # 命中），保留既有規則，不覆寫。
             continue
-        # 錨點 = 實際包含該短語的確認直引（provenance：可溯源到短語本身，
-        # 而非該說話人的第一段引文）。
-        anchor = ""
-        for ci, si, sp, src in quotes:
-            if sp == speaker and phrase in normalize_text(src):
-                anchor = f"ch{ci}:{si}"
-                break
+        # 錨點 = 全部實際包含該短語的確認直引（完整 provenance，distinct 段；
+        # R2：閉項集輸出附完整支持段錨點，不只首段）。
+        anchors = [
+            f"ch{ci}:{si}"
+            for ci, si, sp, src in quotes
+            if sp == speaker and phrase in normalize_text(src)
+        ]
         rules[phrase] = {
             "speakers": {speaker},
             "role": "decisive",
-            "anchors": [anchor] if anchor else [],
+            "anchors": sorted(set(anchors)),
         }
     return rules
 
@@ -465,31 +493,80 @@ def ordered_pairs(hits: list[tuple[str, int, int, int]]) -> list[tuple[str, str]
     return out
 
 
+def _sequence_transactions(
+    chapters: list[Chapter],
+) -> list[SequenceTransaction]:
+    """日語適配器→core：每組同 span 同句的有序 cue 序列為一條 transaction。
+
+    邊界保留（跨 span／跨 STRONG_TERM 不配對）；anchor 回壓為 ``ch:seg``，
+    support 在 core 按 distinct anchor 計；``speaker`` 隨行供唯一性判定。
+    """
+    transactions: list[SequenceTransaction] = []
+    for ci, si, speaker, source in (
+        q for q in _confirmed_direct_quotes(chapters) if q[2] != MISC_SPEAKER
+    ):
+        hits = span_hits(normalize_text(source))
+        by_group: dict[tuple[int, int], list[tuple[str, int, int, int]]] = {}
+        for h in hits:
+            by_group.setdefault((h[1], h[2]), []).append(h)
+        anchor = f"ch{ci}:{si}"
+        for group in by_group.values():
+            seq = tuple(n for n, _s, _sent, _o in sorted(group, key=lambda h: h[3]))
+            # 同名連續重複去重（沿用 ordered_pairs 語義）
+            dedup: list[str] = []
+            for token in seq:
+                if not dedup or dedup[-1] != token:
+                    dedup.append(token)
+            if len(dedup) >= 2:
+                transactions.append(
+                    SequenceTransaction(
+                        sequence=tuple(dedup),
+                        anchor=anchor,
+                        speaker=speaker,
+                    )
+                )
+    return transactions
+
+
 def build_ordered_pair_rules(
     chapters: list[Chapter],
 ) -> dict[tuple[str, str], dict[str, Any]]:
     """從人工確認直引建出全書有序 pair ``(a, b) → {speaker, anchors}``。
 
-    只取 ``_confirmed_direct_quotes``（整段直引授權；nested『』已排除）；
-    僅同一 quote-span 內共現建 anchor（不用 speaker-level 交集偽造）；
-    先要求全部 observed speaker 唯一，再要求該 speaker
-    ``≥ _PAIR_MIN_DISTINCT_QUOTES`` 個 distinct anchors（experimental）。
+    內部已改序列規則挖掘（core ``mine_frequent_sequences``，同 span 同句
+    transaction 邊界保留）：僅同一 boundary 序列內有序共現建 anchor（不用
+    speaker-level 交集偽造）；先要求全部 observed speaker 唯一，再要求該
+    speaker ``≥ _PAIR_MIN_DISTINCT_QUOTES`` 個 distinct anchors（experimental）。
     不套 roster 過濾（roster 只在 overlay 輸出層過濾，全域碰撞永不靜默刪除）。
+    回傳形狀 freeze（2-item key；更長序列由 core 保留，不在此輸出）。
     """
-    quotes = [q for q in _confirmed_direct_quotes(chapters) if q[2] != MISC_SPEAKER]
-    per_pair: dict[tuple[str, str], dict[str, set[str]]] = {}
-    for ci, si, speaker, source in quotes:
-        hits = span_hits(normalize_text(source))
-        for pair in ordered_pairs(hits):
-            per_pair.setdefault(pair, {}).setdefault(speaker, set()).add(f"ch{ci}:{si}")
+    transactions = _sequence_transactions(chapters)
+    # 全域 observed speaker（跨 anchor；碰撞即拒判，不靜默刪除）
+    observed: dict[tuple[str, str], dict[str, set[str]]] = {}
+    for tx in transactions:
+        seq = tx.sequence
+        for i in range(len(seq)):
+            for j in range(i + 1, len(seq)):
+                if seq[i] == seq[j]:
+                    continue
+                observed.setdefault((seq[i], seq[j]), {}).setdefault(
+                    tx.speaker, set()
+                ).add(tx.anchor)
+    # core 序列頻繁項（distinct anchor 支持＋包含剪枝；此處取 len==2 投影）
+    frequent = mine_frequent_sequences(transactions, _PAIR_MIN_DISTINCT_QUOTES)
     rules: dict[tuple[str, str], dict[str, Any]] = {}
-    for pair, per_sp in per_pair.items():
+    for pair, anchors in frequent.items():
+        if len(pair) != 2:
+            continue
+        key = (pair[0], pair[1])
+        per_sp = observed.get(key, {})
         if len(per_sp) != 1:
             continue
-        speaker, anchors = next(iter(per_sp.items()))
-        if len(anchors) < _PAIR_MIN_DISTINCT_QUOTES:
+        speaker = next(iter(per_sp))
+        if set(per_sp[speaker]) != set(anchors):
+            # core 支持錨點與 observed 一致才授權（防子序列剪枝漂移）
             continue
-        rules[pair] = {"speaker": speaker, "anchors": sorted(anchors)}
+        rules[key] = {"speaker": speaker, "anchors": sorted(anchors)}
     return rules
 
 

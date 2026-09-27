@@ -285,7 +285,7 @@ class TestMatcher(unittest.TestCase):
         self.assertEqual(s2.speaker, "波多江")
 
     def test_habitual_anchor_provenance(self):
-        """口頭禪錨點 = 實際包含該短語的確認直引，而非說話人的第一段引文。"""
+        """口頭禪錨點 = 全部實際包含該短語的確認直引（閉項集 maximal 形＋完整錨點）。"""
         chapters = [
             Chapter(
                 index=0,
@@ -303,9 +303,91 @@ class TestMatcher(unittest.TestCase):
         rules = build_voice_rules(
             chapters, [{"source": "羽根田", "target": "羽根田", "gender": "女", "aliases": []}]
         )
-        # 「、今日だろ」只在段 1/2 出現 → 錨點應是 ch0:1（首個包含短語的引文）
-        self.assertIn("、今日だろ", rules)
-        self.assertEqual(rules["、今日だろ"]["anchors"], ["ch0:1"])
+        # 「、今日だろ」與「、今日だろ」」同支持（ch0:1/ch0:2）→ 只輸出 maximal 形
+        self.assertNotIn("、今日だろ", rules)
+        self.assertIn("、今日だろ」", rules)
+        self.assertEqual(rules["、今日だろ」"]["anchors"], ["ch0:1", "ch0:2"])
+
+    def test_habitual_distinct_support_not_occurrence(self):
+        """同段重複 68 次只計一段：distinct 支持度（R1 禁 occurrence 計數）。"""
+        from trans_novel.agents.voice_classifier import _extract_habitual_phrases
+
+        repeat = "ベラベラ" * 34  # 同段內大量重複
+        quotes = {
+            "話者A": [f"「{repeat}だよ」"] * 1 + ["「今日はいい天気だよ」"],
+            "話者B": ["「今日はいい天気だよ」", "「明日もいい天気だよ」"],
+        }
+        phrases = _extract_habitual_phrases(quotes)
+        # 話者A 單段重複不應僅憑 occurrence 灌出規則：需 ≥2 distinct 段
+        a_only_single = [p for p, sp, _a in phrases if sp == "話者A"]
+        for p in a_only_single:
+            self.assertNotIn("ベラベラベラ", p)
+
+    def test_habitual_closed_collapses_family(self):
+        """ベラベラ族收斂為單一閉項集（同支持子串不輸出，R2）。"""
+        chapters = [
+            Chapter(
+                index=0,
+                title="x",
+                segments=[
+                    Segment(index=i, source="「ベラベラだよ」",
+                            meta={"speaker": "羽根田", "conf": 0.9, "status": "confirmed"})
+                    for i in range(3)
+                ] + [
+                    Segment(index=10, source="「今日はいい天気だよ」",
+                            meta={"speaker": "柊木", "conf": 0.9, "status": "confirmed"}),
+                    Segment(index=11, source="「明日もいい天気だよ」",
+                            meta={"speaker": "柊木", "conf": 0.9, "status": "confirmed"}),
+                ],
+            )
+        ]
+        rules = build_voice_rules(
+            chapters,
+            [
+                {"source": "羽根田", "target": "羽根田", "gender": "女", "aliases": []},
+                {"source": "柊木", "target": "柊木", "gender": "女", "aliases": []},
+            ],
+        )
+        bela = sorted(k for k, v in rules.items() if "ベラベラ" in k and v["speakers"] == {"羽根田"})
+        self.assertTrue(bela, "ベラベラ族應有輸出")
+        # 同支持子串只留 maximal：任兩輸出不得互為子串且同錨點
+        for i, a in enumerate(bela):
+            for b in bela[i + 1:]:
+                if a in b or b in a:
+                    self.assertNotEqual(
+                        rules[a]["anchors"], rules[b]["anchors"],
+                        f"同支持子串未收斂：{a!r} vs {b!r}",
+                    )
+
+    def test_habitual_cross_segment_phrase_kept(self):
+        """ジャパニーズ類（≥2 distinct 段、跨段）不被同段重複擠出（R1 自然成立）。"""
+        chapters = [
+            Chapter(
+                index=0,
+                title="x",
+                segments=[
+                    Segment(index=0, source="「ジャパニーズだよ」",
+                            meta={"speaker": "羽根田", "conf": 0.9, "status": "confirmed"}),
+                    Segment(index=1, source="「ジャパニーズだね」",
+                            meta={"speaker": "羽根田", "conf": 0.9, "status": "confirmed"}),
+                    Segment(index=2, source="「今日はいい天気だよ」",
+                            meta={"speaker": "柊木", "conf": 0.9, "status": "confirmed"}),
+                    Segment(index=3, source="「明日もいい天気だよ」",
+                            meta={"speaker": "柊木", "conf": 0.9, "status": "confirmed"}),
+                ],
+            )
+        ]
+        rules = build_voice_rules(
+            chapters,
+            [
+                {"source": "羽根田", "target": "羽根田", "gender": "女", "aliases": []},
+                {"source": "柊木", "target": "柊木", "gender": "女", "aliases": []},
+            ],
+        )
+        keep = [k for k in rules if "ジャパニーズ" in k]
+        self.assertTrue(keep, "跨段短語應入選")
+        for k in keep:
+            self.assertGreaterEqual(len(rules[k]["anchors"]), 2)
 
     def test_habitual_no_overwrite_static(self):
         """口頭禪撞通用文法 cue 名（でございます）→ 保留通用文法規則（錨點較全）。"""
