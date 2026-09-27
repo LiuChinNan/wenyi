@@ -937,13 +937,12 @@ class TestFixAll:
         # 第三次：type 變更重跑——tags 必須隨 primary type 重算（design §3.2：
         # tags 派生自 glossary type；否則 dict_tags 通道與 X-NER render 分歧）。
         # subtype 未提供 → partial override 沿用 DB 既有 FEMALE。
-        # 大海渡 已是 Canonical 的 alias（第二次 alias_to 建立），第三次重跑需帶 alias_to
-        # 維持關係（plain-fix 守門：無 --canonical 也無 --alias-to 但 term 已是 alias → 報錯）。
+        # 大海渡 已是 Canonical 的 alias（第二次 alias_to 建立）；
+        # plain fix（無 --canonical/--alias-to）允許直接改 type，身份關係不變。
         fix_all(
             store,
             term="大海渡",
             type="LOCATION",
-            alias_to="Canonical",
             selected=selected,
             run_dir=run_dir,
         )

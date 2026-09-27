@@ -127,30 +127,6 @@ def fix_all(
     # validate_term_claim（manual 路徑，無 source_evidence）
     validated = store.validate_term_claim(gt, writer="manual")
 
-    # plain-fix 守門：無 --canonical 也無 --alias-to 但 term 已是某 master 的 alias
-    # → 報錯提示加 --canonical（旋轉提升）
-    if not (canonical or alias_to) and run_dir:
-        _rs = _get_runstore(run_dir)
-        if _rs is not None:
-            if _derive_canonical_type(type) == "character":
-                # R3：character 的 alias 關係在 analysis.json（非 canonical.json）
-                _analysis = _rs.load_analysis()
-                _owner = character_identity.find_character_master(_analysis, term)
-                if _owner is not None and _owner != term:
-                    raise ValueError(
-                        f"『{term}』已是 character master『{_owner}』的 alias。"
-                        f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'PERSON'} --canonical"
-                    )
-            else:
-                _canon = _rs.load_canonical()
-                if _canon:
-                    _owner = _find_master_of_alias(_canon, term)
-                    if _owner is not None:
-                        raise ValueError(
-                            f"『{term}』已是 canonical master『{_owner}』的 alias。"
-                            f"若要将它提升为 master，运行：nlp-fix fix {term} --type {type or 'TERM'} --canonical"
-                        )
-
     # P1-b：canonical 驗證先於 DB 寫入——build_canonical_update 純函數
     # 先跑（衝突/未註冊即拋），通過後才做 DB 寫入 + save_canonical。
     # 避免「term 已 keep=1 但 canonical.json 未寫」的半寫狀態。
@@ -264,9 +240,12 @@ def _cluster_of_source(canon: dict, source: str) -> str | None:
 
 
 def _find_master_of_alias(canon: dict, source: str) -> str | None:
-    """回 source 所屬的 master 名（僅 alias 情形，不含 source 本身是 key）。"""
+    """回 source 所屬的 master 名（僅 alias 情形，不含 source 本身是 key）。
+    self-alias（master 的 aliases 含自身）視為冪等，跳過。"""
     for grp in ("characters", "terms"):
         for name, entry in (canon.get(grp) or {}).items():
+            if name == source:
+                continue  # self-alias 冪等，忽略
             if isinstance(entry, dict) and source in (entry.get("aliases") or []):
                 return name
     return None
@@ -378,9 +357,9 @@ def build_canonical_update(
             {"aliases": [], "manual": False},
         )
 
-    # 組 new_aliases
-    new_aliases: list[str] = list(entry.get("aliases") or [])
-    # R4：self-alias 排除——source 即 master 名時不進自己的 alias 清單
+    # 組 new_aliases（R4：寫時清理 self-alias——master 自身不進自己的 alias 清單）
+    new_aliases: list[str] = [a for a in (entry.get("aliases") or []) if a != canonical_name]
+    # R4：source 即 master 名時不進自己的 alias 清單
     if source != canonical_name and source not in new_aliases:
         new_aliases.append(source)
 

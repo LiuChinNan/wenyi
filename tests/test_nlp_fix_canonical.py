@@ -155,7 +155,8 @@ class TestSetCanonicalMapping:
             shutil.rmtree(run_dir)
 
     def test_a5_idempotent(self):
-        """A5：重複 --canonical 冪等 → 成功，manual 重設 True。"""
+        """A5：重複 --canonical 冪等 → 成功，manual 重設 True。
+        R4：寫時清理 self-alias（master 自身不進自己的 alias 清單）。"""
         run_dir = _make_run_dir()
         try:
             _write_canonical(run_dir, {
@@ -168,7 +169,8 @@ class TestSetCanonicalMapping:
             canon = _read_canonical(run_dir)
             entry = canon["terms"]["東京"]
             assert entry["manual"] is True
-            assert "東京" in entry["aliases"]
+            # R4：self-alias 寫時清理——master 自身不再出現在自己的 aliases
+            assert "東京" not in entry["aliases"]
         finally:
             import shutil
             shutil.rmtree(run_dir)
@@ -534,14 +536,13 @@ class TestPromotionAndMove:
         # 静音さん 仍在 aliases
         assert "静音さん" in canon["characters"]["静音"]["aliases"]
 
-    def test_plain_fix_guard(self, tmp_path):
-        """plain-fix 守門：term 已是某 master 的 alias 且無 --canonical/--alias-to → 報錯。"""
+    def test_plain_fix_alias_row_editable(self, tmp_path):
+        """plain-fix（無 --canonical/--alias-to）允許直接編輯 alias 行字段；身份關係不變。"""
         import os
 
         from trans_novel.glossary.store import GlossaryStore
 
         run_dir = str(tmp_path)
-        # 建 manifest.json
         with open(os.path.join(run_dir, "manifest.json"), "w", encoding="utf-8") as f:
             json.dump({"chapters": []}, f)
         # R3：角色 alias 關係在 analysis.json（非 canonical.json）
@@ -555,21 +556,81 @@ class TestPromotionAndMove:
                 f,
                 ensure_ascii=False,
             )
-        # 建臨時 DB
         db_path = os.path.join(run_dir, "glossary.db")
         store = GlossaryStore(db_path)
         try:
-            try:
-                fix_all(
-                    store,
-                    term="name_a3",
-                    type="PERSON",
-                    run_dir=run_dir,
-                )
-                assert False, "應拋 ValueError（plain-fix 守門）"
-            except ValueError as e:
-                assert "--canonical" in str(e)
-                assert "name_master" in str(e)
+            # plain fix：改 alias 行 target/note，身份不變
+            result = fix_all(
+                store,
+                term="name_a3",
+                type="PERSON",
+                target="新譯名",
+                note="plain 編輯",
+                run_dir=run_dir,
+            )
+            # DB 行更新
+            term = store.get_term("name_a3")
+            assert term is not None
+            assert term.target == "新譯名"
+            assert term.note == "plain 編輯"
+            # 身份關係不變：analysis.json 中 name_master 的 aliases 仍含 name_a3
+            with open(os.path.join(run_dir, "analysis.json"), encoding="utf-8") as f:
+                analysis = json.load(f)
+            assert "name_a3" in analysis["characters"][0]["aliases"]
+            # canonical_updated 應為 False（plain fix 不寫身份文件）
+            assert result.canonical_updated is False
+        finally:
+            store.close()
+
+    def test_self_alias_idempotent(self, tmp_path):
+        """self-alias 冪等：canonical.json 中 master 的 aliases 含自身時，plain fix 成功；
+        寫時（--canonical 路徑）self 被清理。"""
+        import os
+
+        from trans_novel.glossary.store import GlossaryStore
+
+        run_dir = str(tmp_path)
+        with open(os.path.join(run_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump({"chapters": []}, f)
+        # canonical.json 中 terms 簇含 self-alias（梅屋敷櫻子 的 aliases 含自身）
+        with open(os.path.join(run_dir, "canonical.json"), "w", encoding="utf-8") as f:
+            json.dump(
+                {
+                    "version": 1,
+                    "characters": {},
+                    "terms": {
+                        "梅屋敷櫻子": {"aliases": ["梅屋敷櫻子", "梅屋敷っ", "梅屋敷", "櫻子"], "manual": True},
+                    },
+                    "conflicts": [],
+                },
+                f,
+                ensure_ascii=False,
+            )
+        db_path = os.path.join(run_dir, "glossary.db")
+        store = GlossaryStore(db_path)
+        try:
+            # plain fix 成功（self-alias 冪等，不報錯）
+            result = fix_all(
+                store,
+                term="梅屋敷櫻子",
+                type="TERM",
+                target="梅屋敷櫻子",
+                run_dir=run_dir,
+            )
+            assert result.upsert_result in ("inserted", "unchanged", "replaced")
+            # 寫時清理：--canonical 路徑會把 self 從 aliases 移除
+            with open(os.path.join(run_dir, "canonical.json"), encoding="utf-8") as f:
+                canon = json.load(f)
+            build_canonical_update(
+                canon, "梅屋敷櫻子", "梅屋敷櫻子", "term",
+                require_registered=True,
+            )
+            with open(os.path.join(run_dir, "canonical.json"), "w", encoding="utf-8") as f:
+                json.dump(canon, f, ensure_ascii=False, indent=2)
+            with open(os.path.join(run_dir, "canonical.json"), encoding="utf-8") as f:
+                canon = json.load(f)
+            assert "梅屋敷櫻子" not in canon["terms"]["梅屋敷櫻子"]["aliases"]
+            assert "梅屋敷っ" in canon["terms"]["梅屋敷櫻子"]["aliases"]
         finally:
             store.close()
 

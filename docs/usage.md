@@ -439,8 +439,9 @@ uv run trans-novel nlp-fix import other.epub --candidate --from pack.csv
        > 重置別名的 master：角色用 `nlp-fix fix <book> <alias> --alias-to <新master>`（寫 `analysis.json`）；
        > 術語用 `canonical edit <book> <alias> --canonical <新master>`（寫 `canonical.json`）；
        > 脫離變獨立 master：`nlp-fix fix <book> <alias> --canonical`／`canonical edit <book> <alias> --canonical <alias>`。
-     > **plain-fix 守門**：`nlp-fix fix <book> <term>`（無 `--canonical` 也無 `--alias-to`）
-     > 若 term 已是某 master 的 alias → 報錯 Exit 2，提示加 `--canonical`（旋轉提升）。
+     > **plain-fix**：`nlp-fix fix <book> <term>`（無 `--canonical` 也無 `--alias-to`）
+     > 允許直接編輯 alias 行字段（target/type/note/gender 等）；身份關係（master/alias）
+     > 不變。身份變更仍用 `--canonical`（旋轉提升）或 `--alias-to`（掛靠）。
      > **旋轉（promotion）**：`--canonical` 且 term 已是別 master 的 alias → 旋轉：
      > term 成為新 master，舊 master 降為 alias，舊 master 的其餘 aliases 搬過來。
 - `glossary retire` — 把 `keep=0` 剩餘全 `retire_term` 軟刪（`status=retired`）；全拒 term 亦退。
