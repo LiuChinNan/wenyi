@@ -6,7 +6,9 @@
 
 from __future__ import annotations
 
-# 语言名/代码 → ISO 639-1 两字母代码（模型检测结果归一化）
+# 语言名/代码 → 规范代码（模型检测结果归一化）
+# 约定：zh == zh_CN != zh_TW；仅 zh_TW 不视为 zh 子类。
+_LANG_TW_ALIASES = {"zh_tw", "zh_hant", "zh_hant_tw", "tw", "zht", "繁体", "繁體", "台灣繁體", "台湾繁体"}
 _LANG_ALIASES = {
     "japanese": "ja",
     "日语": "ja",
@@ -24,7 +26,13 @@ _LANG_ALIASES = {
     "chinese": "zh",
     "中文": "zh",
     "汉语": "zh",
-    "zh-cn": "zh",
+    "漢語": "zh",
+    "简体": "zh",
+    "簡体": "zh",
+    "zh_cn": "zh",
+    "zh_sg": "zh",
+    "zh_hans": "zh",
+    "zh_hans_cn": "zh",
     "zho": "zh",
     "korean": "ko",
     "韩语": "ko",
@@ -49,8 +57,8 @@ _LANG_ALIASES = {
 
 
 def normalize_lang(code: str) -> str:
-    """把模型返回的语言名或别名规整为 ISO 639-1 两字母代码。"""
-    normalized = (code or "").strip().lower()
+    """把模型返回的语言名或别名规整为比较用代码（zh == zh_CN != zh_TW）。"""
+    normalized = (code or "").strip().lower().replace("-", "_")
     if not normalized or normalized in {
         "auto",
         "unknown",
@@ -61,6 +69,10 @@ def normalize_lang(code: str) -> str:
         "未知",
     }:
         return ""
+    if normalized in _LANG_TW_ALIASES:
+        return "zh_TW"
     if normalized in _LANG_ALIASES:
         return _LANG_ALIASES[normalized]
+    if normalized.startswith("zh_tw"):
+        return "zh_TW"
     return normalized[:2] if normalized[:2].isalpha() else ""
