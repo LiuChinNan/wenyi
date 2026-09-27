@@ -681,6 +681,7 @@ ANALYZER_SYSTEM = Template(
     + '  术语 target 须贴合全书语域与称呼习惯（如校园小说称呼用「同学/学长」而非「小姐/女士」）。\n'
     + _TERM_TYPE_GUIDE
     + "\n"
+    + "聲音假設僅能來自樣章原句：自稱字形、句首、句末及稱呼須有樣章原句為證，單次出現不得寫成全書習慣，無法判定說話人則寫不明。\n"
     + "仅输出 JSON：\n"
     + "{\n"
     + '  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",\n'
@@ -726,6 +727,7 @@ ANALYZER_CHAPTER_SYSTEM = Template(
     + "3. style_note：本章相对【全书风格基准】的风格偏差（如节奏变化、语域偏移、叙事视角切换、特殊修辞手法）；无偏差给空字符串。\n"
     + "4. 绝对风格键（6 个，短值）：tone/narration/pacing/register/dialogue_style/rhetoric——描述本章**实际呈现**的风格观察（非相对基准的偏差），供书级汇总投票。\n"
     + "5. 未知值统一用「不明」：某欄位在本章無明確證據時，一律填「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」等）；compound 值拆子句、丟棄占位段、保留真實段。\n"
+    + "   描述角色聲音時只引用本章可見短句：區分誰說、喊誰、怎麼喊，自稱保留原字形；未能從輸入確認說話人時，不把引文歸給角色。\n"
     + "术语字段说明：$term_guidance\n"
     + _TERM_TYPE_GUIDE
     + "\n"
@@ -847,6 +849,7 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
     + "10. 【facet-aware 歸併】同 facet 互斥值才投票取一；不同 facet 並存值做 union（並存），不強行取一贏家；未知值一律「不明」，不得自造變體（如「未詳述」「未在本章直接描寫」）。\n"
     + "11. 【reading 校驗】reading 不走多數投票，但既有/抽樣 reading 含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷（僅姓無名，而全名證據存在）時，應留空或標記待修，不得凍結為 canonical。\n"
     + "12. 【deixis 源文 surface 保真 + sub-key 投票優先】pragmatics.deixis 走 sub-key 投票（self + per-relation）：自稱/稱呼關係逐 sub-key 計票，多數票優先於抽樣值；抽樣 tie-break 不得覆寫更強的源文 surface 證據（如 7 章 アタシ vs 1 章 あたし → 取 アタシ）；source 標記（如 アタシ）僅作欄內證據引用，不得被 reading 規則歸一化。\n"
+    + "   跨章歸併先核對原文字形及誰稱呼誰：同段重複不算多段證據，不把被稱呼者寫成說話人；無引文支持的概括保留不明。\n"
     + _ANALYZER_BILINGUAL_POLICY + "\n"
     + "仅输出 JSON：\n"
     + "{\n"
@@ -1231,6 +1234,7 @@ DIALOG_ATTRIBUTION_SYSTEM = Template("""\
 7. X-NER 屬性（<X-NER ...>surface</X-NER> 內的 type/gender/extra/alias-to）是身份證據：
    alias-to/surface 連向【角色表】roster；屬性缺失即缺失（不補 null）；
    輸出 speaker 仍只許 canonical source（角色表 source 欄位），alias-to 與 surface 僅為輸入證據，不作輸出。
+8. 只使用【角色表】實際提供的聲音描述及本批上下文作證據；保留第一人稱字形，稱呼所指的是聽者而非說話人；證據不足輸出 null。
 
 輸出格式（僅 JSON，花括號內只放欄位）：
 {"attributions":[{"index":0,"speaker":"<角色名或null>","conf":0.0},...],"non_dialog":[7],"complete":true}
