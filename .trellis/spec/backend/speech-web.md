@@ -250,7 +250,8 @@ POST /api/v1/glossary/retire                   # _handle_glossary_retire：人�
 - 寫 fix / batch 行新增 `canonical?: boolean`（預設 false；`true` ≡ CLI `--canonical` 提升；與 `alias_to` 並存 → 400 互斥）。前端 TermCard 提供 alias_to 輸入 + 提升勾選（互斥），透傳經 dirty→saveAll/rows。
 - 模型註記（2026-09-21 查實）：per-alias 獨立譯名是現行模型——alias surface 是 glossary.db 獨立 PK row 自帶 target（如 `ゼミ`→`研討課` vs `羽根田ゼミ`→`羽根田教授的研討會`）；`alias_to`/canonical 只做身份歸組，不覆寫 alias row target。
 - 退役 retire：`retire_term(term, note_append="web_retire")` 軟刪（status='retired'，不物理刪除，note 換行追加）；revision 不符 409 零寫入；未知术语 404；成功記 `glossary_retire` 事件並回新 revision。前端每行「退役」鈕（confirm 對話框 + mutationBlocked 門禁），成功後重拉（行合法離開 ok 視圖）。
-- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。
+- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note/rationale）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。**note 雙軌（2026-09-27 `09-27-refine-apply-fix`）**：短落地注 `note` 進庫供 translator、長理由 `rationale` 僅提案卡展示不入庫；`refiner.apply` 對 note 硬截斷 `NOTE_MAX_LEN=64`（refiner.py，獨立於 SSOT 鍵 `_MAX_TERM_LEN`）；web 响應帶 `note_truncated: boolean`（原始 note 超長即 true）。
+- refine apply 可選 `note_only: boolean`（缺省 false）：true 且庫內有既有條目 → `target` 對齊既有值強制走 `upsert_term` unchanged 合併分支（只寫 reading/gender/aliases/note，不改 target）；既有條目 target 為空 → `ValueError`（refiner origin 禁空 target）→ 400。`refiner.apply`/`set_keep` 的 `ValueError` 包 400 `{error:<code>}`（沿用 `validate_term_claim` 錯誤碼，如 `invalid_term_target_rule:*`、`speech_marker`）；409 stale 零寫入語義不變。成功事件 `glossary_refine` 帶 `note_only` 欄（審計 note_only 重發）。
 - 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
 - 憑證：`web` 在 `_API_CHECK_EXEMPT_COMMANDS`（`cli.py:61`）——無 key 可跑 dialog + glossary 讀寫；refine 無 key 時 503。
 
@@ -261,6 +262,9 @@ POST /api/v1/glossary/retire                   # _handle_glossary_retire：人�
 | fix 單行非法 / nlp-fix-apply 行非法 | 400；整批零寫入、零事件 |
 | fix canonical 與 alias_to 並存 | 400 互斥錯；零寫入、零事件 |
 | refine apply 缺 confirm | 400；零寫庫 |
+| refine apply `ValueError`（假名 target / speech_marker / 空 target 等） | 400 `{error:<code>}`；零寫庫、零事件 |
+| refine apply note>64 | 入庫硬截斷至 64 字；響應 `note_truncated:true` |
+| refine apply `note_only:true` 既有條目 | target 對齊既有值 → unchanged 合併分支；舊譯法不變 |
 | refiner 未注入 | refine 端點 503 |
 | retire 未知术语 | 404；零寫入 |
 | 未知 `/api/*` | 404 JSON；不得 SPA fallback（沿 §4） |
@@ -271,8 +275,8 @@ POST /api/v1/glossary/retire                   # _handle_glossary_retire：人�
 - Bad：handler 預持 run 鎖 → 與內層 `apply_manual_ner` 取鎖死鎖（fcntl 不可重入）；必須不預持。
 
 ### 6. Tests Required
-- `tests/test_speech_web.py::TestGlossaryEndpoints`（list 形+verdict、GET 零事件、occurrences、unknown 404）、`TestGlossaryWriteEndpoints`（fix 落庫+keep、非法原子拒絕、no_db claim、409、事件欄位）、`TestGlossaryRefineEndpoints`（research 零寫庫斷言、未 confirm 拒絕、confirm 落庫、conflicts 讀形狀；fake LLM）。
-- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗，2026-09-20 實證 50 全敗）；`tsc --noEmit` 乾淨；本機無 pnpm 時直調 `./node_modules/.bin/tsc|vitest`（node_modules 隨 frontend 入庫）；`GlossaryGrid.test.tsx` 鎖定 alias_to/canonical 互斥 + payload（`glossary-alias-to-*` / `glossary-canonical-*`）。
+- `tests/test_speech_web.py::TestGlossaryEndpoints`（list 形+verdict、GET 零事件、occurrences、unknown 404）、`TestGlossaryWriteEndpoints`（fix 落庫+keep、非法原子拒絕、no_db claim、409、事件欄位）、`TestGlossaryRefineEndpoints`（research 零寫庫斷言、未 confirm 拒絕、confirm 落庫、conflicts 讀形狀；fake LLM；**2026-09-27 增補**：note 截斷+flag、note≤64 不 flag、note_only 合併不改 target、假名 target 400、speech_marker 400、note_only 無既有條目保持提案 target、stale 409 零寫入）。
+- 前端：`App.test.tsx`（路由/守衛/hash）、`GlossaryGrid/GrepScroller/RefineChat.test.tsx`；`RefineChat.test.tsx` 鎖定（2026-09-27）：proposal 保留 + stale 提示（無關 revision 變化）、自身 apply bump 不算 stale、conflict 文案 + note_only 次按鈕、note_truncated 警告；`vitest` 必須在 `frontend/` cwd 跑（根目錄 `--dir frontend` 會使 config 失效致全敗，2026-09-20 實證 50 全敗）；`tsc --noEmit` 乾淨；本機無 pnpm 時直調 `./node_modules/.bin/tsc|vitest`（node_modules 隨 frontend 入庫）；`GlossaryGrid.test.tsx` 鎖定 alias_to/canonical 互斥 + payload（`glossary-alias-to-*` / `glossary-canonical-*`）。
 - 後端增補：`TestGlossaryWriteEndpoints::test_fix_canonical_promotes_alias`（alias 守門 400 → canonical=true 提升成功）、`test_fix_canonical_alias_to_mutually_exclusive`（並存 400 零寫入）。
 
 ### 7. Wrong vs Correct
@@ -365,7 +369,7 @@ frozenSourceOrder: string[]  // 只在使用者 filter/sort 意圖時計算；re
 - `no_db` 是 `"1"`/`""` 字串旗標（`fix_io.py:171,188` 以 `== "1"` 判定）。只有 `/nlp-fix-apply`（`import_pack`）認它；`/glossary/fix`（`fix_all` 無此參數，`speech_web.py:606-620`）靜默丟棄——前端絕不把它放進 dirty/fix/saveAll，只出現在 Nlp Fix 行。
 - `reading` 永不進任何寫路徑（全頁唯讀顯示）；`note` 經 fix/dirty 可編輯（`fix_all` 收 note）。
 - `OccurrenceRow` 僅 6 欄（index/chapter/segment/occurrence/surface/snippet），無 target——譯文列首期 `—`，後續前端經 chapter API 以 (chapter, segment) 解析並緩存，零後端改動。
-- 切詞異步：所有 term-bound effect 必須 cleanup `active` 旗 / request sequence，舊 source 響應一律丟棄（含 refine proposal/conflicts）。
+- 切詞異步：所有 term-bound effect 必須 cleanup `active` 旗 / request sequence，舊 source 響應一律丟棄（含 refine proposal/conflicts）。RefineChat staleness 拆兩 effect（2026-09-27）：清提案只跟 `[term]`；`[revision]` 變化只標 stale + 重拉衝突，提案卡保留（`appliedRevision` ref 區分自身 apply 觸發的 revision bump，不算 stale）。conflict 結果顯示「未覆写：已记冲突，去下方冲突列表裁决」+「仅写备注/别名」次按鈕（note_only 重發）；`note_truncated` 顯示截斷警告。
 - cell 提交：值未變的 blur 不寫 dirty（`event.target.value !== value` 才 commit；checkbox 靠 onChange）。
 - 寫門禁：`mutationBlocked = stale || saving` 蓋 save/adopt/nlp-fix/refine 四路；任一路 409 → `markStale` 保 dirty。
 - 行身份全頁 = `source`（key/selection/dirty/scroll）；排序只重排派生 rows。

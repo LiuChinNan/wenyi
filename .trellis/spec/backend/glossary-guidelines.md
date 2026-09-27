@@ -485,6 +485,27 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
 - **實證**：`state/全人類が.../glossary.db` 中 `translation_memory` 表已無引用，
   舊 `__init__` 的 DROP 是 legacy 清理殘留。
 
+#### 1.8.4.10 refine note 雙軌契約（短落地注進庫 / 長 rationale 僅展示，2026-09-27 task `09-27-refine-apply-fix`）
+
+> 背景：refine 研究→確認後術語庫無變化（conflict 保護 + rationale 從不入庫），
+> 且無長度閘的長 `note` 全進庫污染翻譯上下文。主上定案：note 硬截斷仍入庫
+> （完整推理留在 rationale，無信息丟失）。
+
+##### 1. Scope / Trigger
+- 觸發：改動 `refiner.apply` / `GLOSSARY_REFINE_*` prompt 的 note/rationale 語意 / `refine/apply` web handler 的工作。
+
+##### 2. Signatures
+- `refiner.NOTE_MAX_LEN = 64`（refiner.py，**獨立於** SSOT 鍵 `_MAX_TERM_LEN`——語義不同，勿合併）。
+- `Refiner.apply(store, suggestion, chapter=None)` 簽名不變；內部 `suggestion.note[:NOTE_MAX_LEN]` 後組 `GlossaryTerm`。CLI（`cli.py:2155`）與 web 共用，靜默截斷。
+- `POST /refine/apply` 可選 `note_only: bool`（缺省 false）：true 且庫內有既有條目 → handler 把 `target` 對齊 `existing.target` 強制走 `upsert_term` unchanged 合併分支（只寫 reading/gender/aliases/note）；響應加 `note_truncated: bool`（原始 proposal note 超長即 true）。
+- `Refiner.research` 輸出不截斷（提案卡所見即所得）；截斷只發生在寫庫側。
+
+##### 3. Contracts
+- **note 雙軌**：短落地注 `note`（≤64，進庫供 translator prompt `備注:` 行）；長理由 `rationale` 僅提案卡展示、永不入庫（`Refiner.apply` 不讀 rationale）。
+- **LLM-OUTPUT-PRESERVATION 邊界**：`NOTE_MAX_LEN` 截斷屬「寫庫側收斂 + `note_truncated` 警告無信息丟失」——rationale 保留完整推理，與 analyzer 長度閘丟整條角色不同類；prompt 層規約 note≤64 + rationale 長理由（不新增 prompt 單元測試，靠既有回歸）。
+- **ValueError→400**：web handler 對 `refiner.apply`+`set_keep` 包 `try/except ValueError` → 400 `{error:<code>}`；CLI 路徑維持不捕獲（Typer exit 1）。409 stale 零寫入語義不變。
+- **note_only 空既有 target**：既有條目 target 為空（source_only）時 unchanged 分支不可達（refiner origin 禁空 target）→ 400 可讀錯誤；該情境走衝突裁決（resolve/adopt）而非 note_only。
+
 #### 1.8.4.9 glossary-refine 提示詞富化契約（alias group / ruby 上下文 / 書級 scope，2026-09-20 task `09-20-glossary-refine-enhance`）
 
 > 背景：refine 原只抓 `build_occurrence_context`（kanji 出現文脈）；用戶要求同時注入
@@ -2166,10 +2187,10 @@ if skip_reviewed and any(not (rend <= rs or rstart >= re) for (rs, re) in review
   - `set_canonical_mapping` 為薄包裝（load → `build_canonical_update` → save）。
   - `canonical edit` 子命令改調 `build_canonical_update(canon, source, canonical_name, type_, error_on_conflict=False, require_registered=False, extra_aliases=aliases)` → `save_canonical`（保留舊語義：可新建 master、衝突作為解鈴入口、`--alias` 值經 `extra_aliases` 一次寫入）。
   - `upsert_canonical_alias` 已刪除（零 caller）。
-  - **canonical 三種操作語意（move / rotate / guard）**：
-    - **self-master（`--canonical`，source==canonical_name）**：若 source 當前是別 master 的 alias → **旋轉提升**（source 成新 master，舊 master 降為 alias 並併入其餘 aliases）；否則新建/掛載 master。**不經衝突閘**。
-     - **alias-to（`--alias-to Y`，source!=Y）**：若 source 本身是 master key（**H1**）→ **MOVE 不 DELETE**（source 的 aliases 搬至 Y，source key 移除）；若 source 已是別 master 的 alias → **搬移**（從舊 master 移除、掛到 Y，不再報衝突，等同 canonical edit）；否則 attach 為 Y 的 alias。master 未註冊 → Exit 2（tip 先 `--canonical`）。
-    - **plain fix（無 `--canonical`/`--alias-to`）**：若 term 已是某 master 的 alias → **Exit 2**（tip 改用 `--canonical` 旋轉提升）。
+  - **canonical 兩種操作語意（move / rotate；2026-09-23 起 plain fix 不再守門）**：
+    - **self-master（`--canonical`，source==canonical_name）**：若 source 當前是別 master 的 alias → **旋轉提升**（source 成新 master，舊 master 降為 alias 並併入其餘 aliases）；否則新建/掛載 master。**不經衝突閘**。self-alias（aliases 含自身）冪等忽略，寫時順手清理。
+    - **alias-to（`--alias-to Y`，source!=Y）**：若 source 本身是 master key（**H1**）→ **MOVE 不 DELETE**（source 的 aliases 搬至 Y，source key 移除）；若 source 已是別 master 的 alias → **搬移**（從舊 master 移除、掛到 Y，不再報衝突，等同 canonical edit）；否則 attach 為 Y 的 alias。master 未註冊 → Exit 2（tip 先 `--canonical`）。
+    - **plain fix（無 `--canonical`/`--alias-to`）**：直接 upsert alias 行字段（target/type/note/gender），身份關係不變；**不再 400**（2026-09-23 `09-23-fix-canonical-selfalias-editable` 刪除守門：plain fix 從不寫身份文件，只 `upsert+keep`，擋 alias 行編輯與 per-alias 獨立譯名模型衝突）。
     - `type_="auto"`（canonical edit / plain 無 type）→ field 按 source 當前所在簇推斷（**H2**），不跨簇。
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
@@ -2199,7 +2220,7 @@ if skip_reviewed and any(not (rend <= rs or rstart >= re) for (rs, re) in review
 | alias_to 同批無此 canonical | Exit 2 `unknown alias target` |
 | `--canonical` 與 `--alias-to` 同時 | Exit 2 `canonical/alias-to 互斥` |
 | `--canonical` 且 source 已是別 master 的 alias（M≠source） | 旋轉提升（非 Exit）：source 成新 master，M 降為 alias，M 其餘 aliases + M 名稱併入 source aliases；不經衝突閘 |
-| plain fix（無 `--canonical`/`--alias-to`）且 term 已是某 master 的 alias | Exit 2（raise ValueError+tip：改用 `nlp-fix fix <term> --type <T> --canonical`） |
+| plain fix（無 `--canonical`/`--alias-to`）且 term 已是某 master 的 alias | 成功（DB 行更新，身份不變；2026-09-23 起不再 400） |
 | `--alias-to` 且 source 已是別 master 的 alias（target 已註冊） | 允許搬移（等同 canonical edit）：source 從舊 master 移除、掛到 target；不報錯 |
 | `--alias-to` 且 master 未註冊 canonical.json | Exit 2（raise ValueError+tip：先 `nlp-fix fix <master> --canonical`） |
 | alias_to=self 或空 | Exit 2 |
