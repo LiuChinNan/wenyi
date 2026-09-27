@@ -104,6 +104,7 @@ vi.mock("./api", () => {
       term: "です",
       upsert_result: "unchanged",
       keep_set: true,
+      note_truncated: false,
       revision: "rev-g1",
     }),
     fetchConflicts: vi.fn().mockResolvedValue({ term: "です", count: 0, conflicts: [] }),

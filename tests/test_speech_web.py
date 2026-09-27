@@ -1739,6 +1739,235 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
         conn.close()
         return data["glossary_revision"]
 
+    def _post_apply(self, server, body: dict) -> tuple[int, dict]:
+        """POST refine/apply 并回 (status, json)。"""
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request(
+            "POST",
+            "/api/v1/glossary/refine/apply",
+            body=json.dumps(body).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    def test_apply_note_truncated_to_64(self):
+        """note>64 → 后端硬截断入库 + 响应 note_truncated:true（2026-09-27 prd AC 2）。
+
+        用新词（无既有条目）走 inserted 分支，截断后的 note 才落库；
+        conflict 分支不写 note（store upsert 语义，冲突只记 term_conflicts）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "新词",
+                            "target": "新译法",
+                            "note": "长" * 80,
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertTrue(data["note_truncated"])
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("新词")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.note, "长" * 64)
+
+    def test_apply_note_within_limit_not_flagged(self):
+        """note≤64 → note_truncated:false 正常入库（inserted 分支）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "新词",
+                            "target": "新译法",
+                            "note": "短注",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertFalse(data["note_truncated"])
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("新词")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.note, "短注")
+
+    def test_apply_note_only_writes_note_without_target_change(self):
+        """note_only=true + 既有条目 target 不同 → target 对齐既有值走 unchanged，旧译法不变（AC 1/4）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore0 = GlossaryStore(store.glossary_path)
+            gstore0.upsert_term(GlossaryTerm(source="与野", target="旧译法"), manual=True)
+            gstore0.close()
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "与野",
+                            "target": "新译法提案",
+                            "note": "仅写备注",
+                            "aliases": ["与野ちゃん"],
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                        "note_only": True,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(data["upsert_result"], "unchanged")
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("与野")
+            self.assertIsNotNone(term)
+            assert term is not None
+            # 旧译法保留，note/aliases 落库
+            self.assertEqual(term.target, "旧译法")
+            self.assertEqual(term.note, "仅写备注")
+            self.assertIn("与野ちゃん", term.aliases)
+
+    def test_apply_invalid_target_returns_400_not_500(self):
+        """target 含假名 → ValueError 包成 400 可读错误码，非 500（AC 5）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "です",
+                            "target": "マスコミ",
+                            "note": "x",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertIn("invalid_term_target_rule", data["error"])
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            # です 既有条目（target=''）未被写入新 target；旧值不变
+            term = gstore.get_term("です")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.target, "")
+
+    def test_apply_speech_marker_source_returns_400(self):
+        """refiner writer 命中代名词 stoplist（如 私）→ 400，非 500。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "私",
+                            "target": "我",
+                            "note": "x",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(data["error"], "speech_marker")
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_apply_note_only_without_existing_keeps_proposal_target(self):
+        """note_only=true 但库内无既有条目 → 保持提案 target 原语义（正常 insert）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "新词",
+                            "target": "新译法",
+                            "note": "短注",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                        "note_only": True,
+                    },
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(data["upsert_result"], "inserted")
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("新词")
+            self.assertIsNotNone(term)
+            assert term is not None
+            self.assertEqual(term.target, "新译法")
+
+    def test_apply_stale_revision_409_zero_write(self):
+        """revision 不符 → 409 stale、零写库（前端 stale 提交的兜底，零写入不变）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            before = _db_snapshot(store)
+            try:
+                status, _ = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "です",
+                            "target": "推荐译法",
+                            "note": "x",
+                        },
+                        "confirm": True,
+                        "revision": "bogus-revision",
+                    },
+                )
+                self.assertEqual(status, 409)
+            finally:
+                server.shutdown()
+                server.server_close()
+            after = _db_snapshot(store)
+            self.assertEqual(after, before)
+
 
 class TestHostBinding(unittest.TestCase):
     """--host 参数回归：默认 127.0.0.1，--host 0.0.0.0 对外。"""

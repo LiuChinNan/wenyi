@@ -1,4 +1,5 @@
 // 术语研议 chat（研）行为测试：research 不触发 apply、confirm 调 apply、冲突渲染。
+import type { ReactElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -67,6 +68,7 @@ vi.mock("./api", () => {
     term: "です",
     upsert_result: "updated",
     keep_set: true,
+    note_truncated: false,
     revision: "rev-g1",
   };
   const conflicts = {
@@ -133,7 +135,8 @@ import * as api from "./api";
 
 async function renderGlossaryAndSelect() {
   window.location.hash = "#/glossary";
-  render(<App />);
+  const renderResult = render(<App />);
+  rerenderFn = renderResult.rerender;
   await waitFor(() => {
     expect(screen.getByTestId("glossary-grid")).toBeTruthy();
   });
@@ -143,6 +146,21 @@ async function renderGlossaryAndSelect() {
     expect(screen.getByTestId("refine-chat")).toBeTruthy();
   });
 }
+
+// revision 变化驱动：fetchGlossary mock 改回新 revision 再点 glossary-refresh ——
+// 模拟「无关写入后父层 refresh 同步新 glossaryRevision」的真实数据流（不重挂载）。
+async function bumpRevision(revision: string) {
+  const fetchGlossary = api.fetchGlossary as unknown as ReturnType<typeof vi.fn>;
+  const payload = (await fetchGlossary()) as { glossary_revision: string };
+  fetchGlossary.mockResolvedValue({ ...payload, glossary_revision: revision });
+  await userEvent.click(screen.getByTestId("glossary-refresh"));
+  await waitFor(() => {
+    expect(screen.getByTestId("glossary-refresh")).toBeTruthy();
+  });
+}
+
+let rerenderFn: (ui: ReactElement) => void = () => {};
+void rerenderFn;
 
 describe("术语研议 chat（研）", () => {
   beforeEach(() => {
@@ -207,6 +225,101 @@ describe("术语研议 chat（研）", () => {
       expect(screen.getByTestId("refine-conflict-2")).toBeTruthy();
       expect(screen.getByTestId("refine-conflict-1").textContent).toContain("待裁决");
       expect(screen.getByTestId("refine-conflict-2").textContent).toContain("已裁决");
+    });
+  });
+
+  it("无关写入（revision 变化）后提案卡保留 + stale 提示 + 确认仍可提交", async () => {
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    // 模拟无关写入：父层 refresh 同步新 glossary revision（rev-g9）
+    await bumpRevision("rev-g9");
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-stale-hint")).toBeTruthy();
+    });
+    // 提案卡仍在
+    expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    // 确认按钮仍可点击（disabled 由 applying/mutationBlocked 控制，不含 stale）
+    const confirmBtn = screen.getByTestId("refine-confirm") as HTMLButtonElement;
+    expect(confirmBtn.disabled).toBe(false);
+    await user.click(confirmBtn);
+    await waitFor(() => {
+      // 仍传当前（新）revision
+      const calls = (api.refineApply as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const [, , revisionArg] = calls[calls.length - 1];
+      expect(revisionArg).toBe("rev-g9");
+    });
+  });
+
+  it("自身 apply 成功后的 revision 变化不算 stale", async () => {
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    // apply 成功返回新 revision rev-g1 → onApplied 触发父层 refresh 同步 rev-g1
+    const fetchGlossary = api.fetchGlossary as unknown as ReturnType<typeof vi.fn>;
+    const payload = (await fetchGlossary()) as { glossary_revision: string };
+    fetchGlossary.mockResolvedValue({ ...payload, glossary_revision: "rev-g1" });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-result")).toBeTruthy();
+    });
+    // 不应出现 stale 提示（自己写入不算无关变更）
+    expect(screen.queryByTestId("refine-stale-hint")).toBeNull();
+  });
+
+  it("upsert_result=conflict 显示冲突文案 + 仅写备注/别名次按钮", async () => {
+    (api.refineApply as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      status: "applied",
+      term: "です",
+      upsert_result: "conflict",
+      keep_set: true,
+      note_truncated: false,
+      revision: "rev-g1",
+    });
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-conflict-hint").textContent).toContain("未覆写");
+      expect(screen.getByTestId("refine-conflict-hint").textContent).toContain("裁决");
+    });
+    // 次按钮：note_only:true 重发
+    await user.click(screen.getByTestId("refine-note-only-btn"));
+    await waitFor(() => {
+      const calls = (api.refineApply as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
+      const last = calls[calls.length - 1];
+      expect(last[3]).toBe(true); // noteOnly
+    });
+  });
+
+  it("note_truncated 显示截断警告", async () => {
+    (api.refineApply as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
+      status: "applied",
+      term: "です",
+      upsert_result: "unchanged",
+      keep_set: true,
+      note_truncated: true,
+      revision: "rev-g1",
+    });
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-note-truncated").textContent).toContain("截断");
     });
   });
 });
