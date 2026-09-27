@@ -1062,7 +1062,7 @@ GLOSSARY_REFINE_SYSTEM = Template("""\
     2. 給出一個在$tgt_label 語境下，具high entropy的、有鑑別度的推薦$tgt_label譯法與理由。
 $target_rules
     - 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。
-   3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（歸屬、場景、統一理由）建議。
+    3. 給出 aliases（原文變體/簡稱/拼寫變體）與 note（短落地注，≤64 字，進庫供翻譯使用）建議；長理由寫入 rationale（僅展示，不進庫）。
    语用保真（见下）：推荐 target 时须遵循——日中同形词勿照搬汉字、敬称/称谓按人物关系定译、当て字/表記差異捕获两层义、方言/外来语/文化词按实际语义定译；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
@@ -1070,9 +1070,9 @@ $glossary_target_boundary_policy
 $honorific_prosody_policy
 $book_scope
 【輸出語體】本專案目標語為台灣繁體中文：譯法僅可用繁體字與台灣用語，嚴禁簡體中文、中國大陸用語、簡繁混用；即使 source 含日文漢字，target 也須為繁體中文。
-   僅輸出 JSON：
+    僅輸出 JSON：
 {"source":"原樣返回原文術語","target":"推薦$tgt_label譯法","reading":"讀音(可空)",
- "aliases":["原文變體/簡稱"],"note":"用途、場景與統一理由","rationale":"推薦譯法的總體理由"}\
+ "aliases":["原文變體/簡稱"],"note":"短落地注（≤64 字，進庫供翻譯）","rationale":"長理由（僅展示，不進庫）"}\
 """)
 
 GLOSSARY_REFINE_USER = Template("""\

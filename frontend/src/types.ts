@@ -281,6 +281,7 @@ export interface RefineApplyResult {
   term: string;
   upsert_result: string;
   keep_set: boolean;
+  note_truncated: boolean;
   revision: string;
 }
 

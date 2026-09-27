@@ -17,6 +17,10 @@ from ..config import Config
 from ..llm.base import LLMClient
 from .store import GlossaryStore, GlossaryTerm
 
+# 術語研議 note 雙軌：短落地注（進庫供 translator）硬截斷上限。
+# 獨立於 SSOT 鍵長（_MAX_TERM_LEN=64 管 source/target/alias），語義不同故單獨定義。
+NOTE_MAX_LEN = 64
+
 
 @dataclass(frozen=True)
 class RefineSuggestion:
@@ -166,9 +170,15 @@ class Refiner(Agent):
         suggestion: RefineSuggestion,
         chapter: int | None = None,
     ) -> str:
-        """把建議回寫 glossary.db，回傳 'inserted'|'unchanged'|'conflict'。"""
+        """把建議回寫 glossary.db，回傳 'inserted'|'unchanged'|'conflict'。
+
+        note 雙軌：短落地注硬截斷到 NOTE_MAX_LEN（64 字）再組 GlossaryTerm；
+        完整推理保留在 rationale（僅展示，不進庫）。簽名不變。
+        """
         # 保留既有 type/type_secondary（空讓位有值），避免 refine 路徑洗掉已入庫分類。
         existing = store.get_term(suggestion.source)
+        # note 硬截斷到 64 字（超長仍入庫，由 web 層 note_truncated 警告告知）。
+        note = suggestion.note[:NOTE_MAX_LEN]
         term = GlossaryTerm(
             source=suggestion.source,
             target=suggestion.target,
@@ -176,7 +186,7 @@ class Refiner(Agent):
             type=existing.type if existing is not None else "TERM",
             type_secondary=existing.type_secondary if existing is not None else "",
             aliases=list(suggestion.aliases),
-            note=suggestion.note,
+            note=note,
         )
         term = store.validate_term_claim(
             term,
@@ -186,4 +196,4 @@ class Refiner(Agent):
         return store.upsert_term(term, chapter=chapter)
 
 
-__all__ = ["RefineSuggestion", "Refiner"]
+__all__ = ["NOTE_MAX_LEN", "RefineSuggestion", "Refiner"]

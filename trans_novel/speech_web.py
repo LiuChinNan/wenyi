@@ -1065,7 +1065,7 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         需 confirm===true（否则 400）；revision 不符 → 409 零写入；
         经 ``refiner.apply``（upsert 路径）+ ``set_keep``；事件 provenance=human, channel=web。
         """
-        from .glossary.refiner import RefineSuggestion
+        from .glossary.refiner import NOTE_MAX_LEN, RefineSuggestion
         from .glossary.store import GlossaryStore
 
         try:
@@ -1105,20 +1105,35 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         def _str(value: Any) -> str:
             return value if isinstance(value, str) else ""
 
+        note = _str(proposal.get("note"))
+        note_truncated = len(note) > NOTE_MAX_LEN
+        # note_only：僅寫備註/別名——target 對齊既有条目，強制走 unchanged 合併分支
+        # （store.py 的 unchanged 分支只寫 reading/gender/aliases/note，不改 target）。
+        existing = gstore.get_term(source.strip())
+        note_only = payload.get("note_only") is True
+        target_value = _str(target)
+        if note_only and existing is not None:
+            target_value = existing.target
+
         suggestion = RefineSuggestion(
             source=source.strip(),
-            target=_str(target),
+            target=target_value,
             reading=_str(proposal.get("reading")),
             aliases=[a for a in (proposal.get("aliases") or []) if isinstance(a, str)],
-            note=_str(proposal.get("note")),
+            note=note,
             rationale=_str(proposal.get("rationale")),
         )
-        result = self.refiner.apply(gstore, suggestion)
-        gstore.set_keep(suggestion.source, True)
+        try:
+            result = self.refiner.apply(gstore, suggestion)
+            gstore.set_keep(suggestion.source, True)
+        except ValueError as e:
+            self._json(400, {"error": str(e)})
+            return
         self.store.log_event(
             "glossary_refine",
             term=suggestion.source,
             upsert_result=result,
+            note_only=note_only,
             channel="web",
             provenance="human",
         )
@@ -1127,6 +1142,7 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             "term": suggestion.source,
             "upsert_result": result,
             "keep_set": True,
+            "note_truncated": note_truncated,
             "revision": _glossary_revision(gstore),
         })
 

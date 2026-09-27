@@ -22,15 +22,21 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
   const [result, setResult] = useState<RefineApplyResult | null>(null);
   const [conflicts, setConflicts] = useState<ConflictRow[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [proposalContext, setProposalContext] = useState<{ term: string; revision: string } | null>(null);
+  const [proposalContext, setProposalContext] = useState<{ term: string } | null>(null);
+  const [stale, setStale] = useState(false);
   const conflictRequest = useRef(0);
   const researchRequest = useRef(0);
+  const firstRevisionRender = useRef(true);
+  // 最近一次自身 apply 成功后的 revision：revision 效果用它区分「自己写入导致的
+  // revision 变化」与「无关写入导致的 revision 变化」，前者不算 stale。
+  const appliedRevision = useRef<string | null>(null);
 
-  // 术语或 revision 变化：重置状态 + 拉取冲突（只读），采纳后即时移除已裁决冲突。
+  // 术语变化：全量重置状态 + 拉取冲突（只读）。清提案只跟 term，不跟 revision。
   useEffect(() => {
     let active = true;
     const request = ++conflictRequest.current;
     researchRequest.current += 1;
+    appliedRevision.current = null;
     setProposal(null);
     setProposalContext(null);
     setNoSuggestion(false);
@@ -38,6 +44,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
     setResearching(false);
     setApplying(false);
     setError(null);
+    setStale(false);
     setConflicts([]);
     if (!term) {
       return () => {
@@ -54,13 +61,35 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
     return () => {
       active = false;
     };
-  }, [term, revision]);
+  }, [term]);
+
+  // revision 变化：只标 stale + 重拉冲突，提案卡保留（不重置）。首帧跳过（避免与 term 效果重复拉取）。
+  // 自身 apply 成功导致的 revision 变化不算 stale（清 result 由 term 效果负责）。
+  useEffect(() => {
+    if (firstRevisionRender.current) {
+      firstRevisionRender.current = false;
+      return;
+    }
+    if (!term) return;
+    if (appliedRevision.current === revision) {
+      appliedRevision.current = null;
+      return;
+    }
+    setStale(true);
+    const request = ++conflictRequest.current;
+    fetchConflicts(term)
+      .then((p) => {
+        if (request === conflictRequest.current) setConflicts(p.conflicts);
+      })
+      .catch((e) => {
+        if (request === conflictRequest.current) setError(String(e));
+      });
+  }, [revision]);
 
   // 研究：调 refine/research（零写库），回 proposal 或 no_suggestion。
   async function handleResearch() {
     if (!term || researching) return;
     const researchTerm = term;
-    const researchRevision = revision;
     const request = ++researchRequest.current;
     setResearching(true);
     setError(null);
@@ -69,7 +98,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
       if (request !== researchRequest.current) return;
       if (res.status === "proposed" && res.proposal) {
         setProposal(res.proposal);
-        setProposalContext({ term: researchTerm, revision: researchRevision });
+        setProposalContext({ term: researchTerm });
         setNoSuggestion(false);
       } else {
         setNoSuggestion(true);
@@ -82,13 +111,33 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
   }
 
   // 确认：调 refine/apply（confirm=true 落库），成功后 onApplied（触发 refresh）。
+  // 提案卡保留：staleness 只跟 term（revision 变化只标 stale，确认仍传当前 revision，后端 409 兜底）。
   async function handleConfirm() {
-    const proposalIsCurrent = proposalContext?.term === term && proposalContext.revision === revision;
+    const proposalIsCurrent = proposalContext?.term === term;
     if (!term || !proposal || !proposalIsCurrent || applying || mutationBlocked) return;
     setApplying(true);
     setError(null);
     try {
       const res = await refineApply(proposal, true, revision);
+      appliedRevision.current = res.revision;
+      setResult(res);
+      onApplied(res);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) onStale();
+      setError(String(e));
+    } finally {
+      setApplying(false);
+    }
+  }
+
+  // 仅写备注/别名：同 proposal + note_only:true 重发（target 对齐既有条目，走 unchanged 合并分支）。
+  async function handleNoteOnly() {
+    if (!proposal || applying || mutationBlocked) return;
+    setApplying(true);
+    setError(null);
+    try {
+      const res = await refineApply(proposal, true, revision, true);
+      appliedRevision.current = res.revision;
       setResult(res);
       onApplied(res);
     } catch (e) {
@@ -108,7 +157,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
     );
   }
 
-  const proposalIsCurrent = proposalContext?.term === term && proposalContext.revision === revision;
+  const proposalIsCurrent = proposalContext?.term === term;
 
   return (
     <section className="rounded border border-ink/10 p-3" data-testid="refine-chat">
@@ -118,6 +167,12 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
       {error && (
         <div className="mt-2 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="refine-error">
           {error}
+        </div>
+      )}
+
+      {stale && proposal && proposalIsCurrent && (
+        <div className="mt-2 rounded bg-amber-100 px-3 py-2 text-sm text-amber-700" data-testid="refine-stale-hint">
+          术语库已更新（revision 变化），确认提交时后端可能回 409。
         </div>
       )}
 
@@ -166,6 +221,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
               type="button"
               onClick={handleConfirm}
               disabled={applying || mutationBlocked}
+              title={stale ? "库 revision 已变，提交可能 409" : undefined}
               className="rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
               data-testid="refine-confirm"
             >
@@ -173,8 +229,30 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
             </button>
           </div>
           {result && (
-            <div className="mt-2 text-ink/70" data-testid="refine-result">
-              已应用：upsert {result.upsert_result}，keep 已置位，revision {result.revision}
+            <div className="mt-2 text-sm" data-testid="refine-result">
+              {result.upsert_result === "conflict" ? (
+                <>
+                  <div className="text-amber-700" data-testid="refine-conflict-hint">
+                    未覆写：已记冲突，去下方冲突列表裁决
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleNoteOnly}
+                    disabled={applying || mutationBlocked}
+                    className="mt-1 rounded border border-ink/20 px-2 py-1 text-sm disabled:opacity-50"
+                    data-testid="refine-note-only-btn"
+                  >
+                    仅写备注/别名
+                  </button>
+                </>
+              ) : (
+                <span className="text-ink/70">已应用：upsert {result.upsert_result}，keep 已置位，revision {result.revision}</span>
+              )}
+              {result.note_truncated && (
+                <div className="mt-1 text-amber-700" data-testid="refine-note-truncated">
+                  备注超 64 字已截断入库，完整理由见依据
+                </div>
+              )}
             </div>
           )}
         </div>

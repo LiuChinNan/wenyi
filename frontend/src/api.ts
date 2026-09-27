@@ -132,14 +132,16 @@ export function refineResearch(term: string): Promise<RefineResearchResult> {
 }
 
 // 术语研议 apply（POST，confirm=true 后 upsert 落库 + set_keep）。
+// noteOnly=true 时仅写备注/别名（target 对齐既有条目，走 unchanged 合并分支）。
 export function refineApply(
   proposal: RefineProposal,
   confirm: boolean,
   revision: GlossaryRevision,
+  noteOnly?: boolean,
 ): Promise<RefineApplyResult> {
   return request<RefineApplyResult>("/api/v1/glossary/refine/apply", {
     method: "POST",
-    body: JSON.stringify({ proposal, confirm, revision }),
+    body: JSON.stringify({ proposal, confirm, revision, note_only: noteOnly ?? false }),
   });
 }
 
