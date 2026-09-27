@@ -1564,3 +1564,28 @@ punct-boundary direct change（同 span 同句、強終止符分句、『』零�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 71: Apriori 重構＋oracle 四輪評審＋prompt 落地
+
+**Date**: 2026-09-27
+**Task**: Apriori 重構＋oracle 四輪評審＋prompt 落地
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+通用 Apriori core＋口頭禪／序列重構（116 passed）；逐章對帳 Δ=0 stop 維持；oracle 四輪評審（dump 冗餘／算法適配／槽位擴張／prompt 精修）；prompts.py 4 行證據措辭；spec §15＋research 白話版結案
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ba50549` | (see git log) |
+| `f530dc3` | (see git log) |
+| `7449936` | (see git log) |
+| `f55186a` | (see git log) |
+| `80b3ef9` | (see git log) |
+
+### Status
+
+[OK] **Completed**
