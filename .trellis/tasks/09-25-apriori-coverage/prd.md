@@ -79,6 +79,14 @@ First-principles restatement: user reviews 10 segments, ~1 gets a suggestion. Pr
 - [INFERRED·MED] 跨段與本段授權不同源（敘述者/他者/場景承接皆可能）；未量測前不預設指向本段說話人。
 - 代價：跨段有標籤洩漏與敘述者混淆風險；先完成本段有序 proof，再量測後段增益/誤傷。
 
+## 使用者決策 C：view-only dump（2026-09-25，verbatim）
+
+> C, view only, dump rules only, no anchor index dump; dump only when build time; overwrite existing json;
+
+- [KNOWN·HIGH] 落盤範圍收斂為 `state/<book>/voice_rules.json`：`speaker → [regex, ...]`（decisive 單 cue pattern + 有序 pair 順序近似 `A[\s\S]*?B`），**無 anchors、無 `chN:segment`**；僅構建時原子覆寫；matcher 永不讀回；view-only。
+- [KNOWN·HIGH] 副作用邊界修正：GET 零副作用收斂為「章節 JSON 與 events.jsonl 不寫，唯一的 state 寫入是 `voice_rules.json` 覆寫」；state-hash 比對須排除此檔（`smoke_weak.py` 已排除）。
+- 代價：持久 derived cache（非 SSOT）隨審校推進而刷新；刪檔即回滾，無遷移。
+
 ## LEGACY：首輪草稿更正軌跡
 
 - DEPRECATED by 本輪 A+B 決策：Q1 原要求 A/B/C 單選，使用者選定 A+B。
