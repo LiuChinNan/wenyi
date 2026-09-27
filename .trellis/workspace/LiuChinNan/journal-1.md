@@ -1589,3 +1589,26 @@ punct-boundary direct change（同 span 同句、強終止符分句、『』零�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 72: 术语研议refine apply修复
+
+**Date**: 2026-09-27
+**Task**: 术语研议refine apply修复
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+note双轨≤64截断+note_truncated，note_only次按钮，ValueError→400，前端stale/冲突流程；ruff/pytest/tsc/vitest绿
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6e7964f` | (see git log) |
+| `5d46933` | (see git log) |
+| `cd49707` | (see git log) |
+
+### Status
+
+[OK] **Completed**

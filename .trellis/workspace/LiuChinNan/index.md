@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 71
+- **Total Sessions**: 72
 - **Last Active**: 2026-09-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1591 | Active |
+| `journal-1.md` | ~1614 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 72 | 2026-09-27 | 术语研议refine apply修复 | `6e7964f`, `5d46933`, `cd49707` | `my-v0.5.1` |
 | 71 | 2026-09-27 | Apriori 重構＋oracle 四輪評審＋prompt 落地 | `ba50549`, `f530dc3`, `7449936`, `f55186a`, `80b3ef9` | `my-v0.5.1` |
 | 70 | 2026-09-27 | punct 邊界＋PUCT SSOT＋oracle 複審收尾 | `e8e4579` | `my-v0.5.1` |
 | 69 | 2026-09-26 | MISC雜角下拉+建議排除 | `ff8fb85`, `391b493` | `my-v0.5.1` |
