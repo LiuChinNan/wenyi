@@ -140,6 +140,20 @@ def _is_identity_leaf(leaf_key: str, identity_fields: tuple[str, ...]) -> bool:
     return top in identity_fields
 
 
+def _is_single_root_object(data: Any) -> bool:
+    """R3：單角色/術語 merge 輸出必須是單根物件（含 source/target 等欄位）。
+
+    錯形判定：非 dict、空 dict、或頂層為 ``{"characters": [...]}`` /
+    ``{"terms": [...]}``（list）→ 回退抽樣 + 確定性投票，不寫已處理 digest
+    （對齊 POC identity-index vs rich-merge split 的 R3 契約）。
+    """
+    if not isinstance(data, dict) or not data:
+        return False
+    if isinstance(data.get("characters"), list) or isinstance(data.get("terms"), list):
+        return False
+    return True
+
+
 def _identity_conflicts(
     source: str,
     resolved: dict[str, str],
@@ -1563,6 +1577,7 @@ class Analyzer(Agent):
         chapter_evidence: list[dict[str, Any]],
         aliases: list[str],
         book_brief: str = "",
+        fallback_out: list | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """逐角色 MAJOR VOTING 归并（strong tier，逐角色 1 次，R2）。
 
@@ -1618,7 +1633,11 @@ class Analyzer(Agent):
             c for c in raw_conflicts
             if c["key"] in allowed or c["key"].startswith("pragmatics.")
         ]
-        if not isinstance(data, dict) or not data:
+        # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
+        # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
+        llm_source = data.get("source") if isinstance(data, dict) else None
+        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and llm_source != source
+        if not _is_single_root_object(data) or source_mismatch:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
             # pragmatics 為巢狀部分投票：未命中的子鍵保留抽樣值，不得整包覆寫。
             merged = dict(base)
@@ -1652,6 +1671,8 @@ class Analyzer(Agent):
                     merged_prag = _normalize_pragmatics_dict(None)
                     merged["pragmatics"] = merged_prag
                 merged_prag["deixis"] = deixis_str
+            if fallback_out is not None:
+                fallback_out.append(source)
             return merged, conflicts
         merged = {
             k: (
@@ -1737,6 +1758,7 @@ class Analyzer(Agent):
         term_evidence: list[dict[str, Any]],
         aliases: list[str],
         book_brief: str = "",
+        fallback_out: list | None = None,
     ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
         """多章术语 MAJOR VOTING 归并（strong tier，R4）。
 
@@ -1768,11 +1790,17 @@ class Analyzer(Agent):
         data = self._ask_json(system, user, tier="cheap", default=None)
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
-        if not isinstance(data, dict) or not data:
+        # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
+        # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
+        llm_source = data.get("source") if isinstance(data, dict) else None
+        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and llm_source != source
+        if not _is_single_root_object(data) or source_mismatch:
             merged = dict(base)
             merged.update({k: v for k, v in resolved_nested.items() if v is not None})
             merged["source"] = source
             merged["aliases"] = list(aliases)
+            if fallback_out is not None:
+                fallback_out.append(source)
             return merged, conflicts
         merged = {k: _clean_field(data.get(k)) for k in _TERM_FIELDS}
         merged["source"] = source

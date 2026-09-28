@@ -1479,6 +1479,9 @@ class UnderstandingService:
 
         merged_chars: dict[str, dict] = {}
         all_conflicts: list[dict] = []
+        # R3 follow-up：記錄 fallback 的 canonical（錯形 / source 不符）——
+        # 這些 canonical 不寫新 digest（保留舊 digest），並標 retryable 使重跑重試。
+        char_fallbacks: list[str] = []
         for canon, digest in needs_merge.items():
             # 抽样 entry（同上逻辑）。
             sampling_entry = sampling_chars.get(canon, {})
@@ -1499,6 +1502,7 @@ class UnderstandingService:
                 cluster_evidence,
                 char_aliases.get(canon, []),
                 book_brief=book_brief,
+                fallback_out=char_fallbacks,
             )
             first_chapters = [
                 evidence["first_chapter"]
@@ -1525,6 +1529,19 @@ class UnderstandingService:
             merged_chars[canon] = merged
             all_conflicts.extend(conflicts)
             store.log_event("bible_character_merged", source=canon, digest=digest)
+
+        # R3 follow-up：fallback 的 canonical 標 retryable=True（manual=False 缺省值，
+        # 不降級既有 manual 記錄），使下一輪 gating 重新 canonicalize + 重 merge。
+        # 旗標必須同時落在 merged_chars 條目上——new_chars 重建以 merged_chars 優先
+        # （rec = merged_chars.get(src, c)），只寫 analysis 記錄會被靜默丟棄。
+        for canon in char_fallbacks:
+            character_identity.upsert_character_master(
+                analysis, canon, {"retryable": True}, manual=False
+            )
+            _fb_merged = merged_chars.get(canon)
+            if isinstance(_fb_merged, dict):
+                _fb_merged["retryable"] = True
+            store.log_event("bible_character_vote_fallback", source=canon)
 
         # 角色 conflict 落点：canonical.json["conflicts"]（本 task：角色 vote 冲突唯一落点，
         # analysis.json 不再含 character_conflicts 键）。
@@ -1608,14 +1625,22 @@ class UnderstandingService:
         # R9：characters_digest 是 canon-keyed，save 時按 canon 成員過濾（非 raw source）。
         # 舊 bug：用 all_char_sources 過濾會靜默丟失 master 名不等於任何 raw source 的
         # canon 的 digest（7 個主角色在 full re-merge 後丟失 digest）。
+        # R3 follow-up：fallback 的 canonical 不寫新 digest（保留舊 stored digest），
+        # 使未變輸入重跑時 digest 仍不等 → 重試；只有成功 vote 才推進指紋。
+        _char_fallback_set = set(char_fallbacks)
         analysis["characters_digest"] = {
-            k: v for k, v in {**stored_digests, **needs_merge}.items() if k in all_char_canons
+            k: v
+            for k, v in {**stored_digests, **needs_merge}.items()
+            if k in all_char_canons and k not in _char_fallback_set
         }
         # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
         analysis["sampling_characters"] = sampling_chars
         analysis["sampling_terms"] = sampling_terms
         analysis["terms"] = new_terms
-        analysis["terms_digest"] = terms_digest
+        # R3 follow-up：fallback 術語保留舊 stored digest（terms_digest 已 pop 掉
+        # fallback canon），使未變輸入重跑時 digest 仍不等 → 重試；只有成功 vote
+        # 才推進指紋。
+        analysis["terms_digest"] = {**stored_term_digests, **terms_digest}
         store.save_analysis(analysis)
         # R5 glossary 同步改為 seed_glossary(final=True) 後單一 checkpoint
         # （F2）：reconcile 內不再同步——逐章時 canonical 主列多未建，
@@ -1857,6 +1882,9 @@ class UnderstandingService:
         merged: dict[str, dict] = {}
         merged_count = 0
         term_digests: dict[str, str] = {}
+        # R3 follow-up：記錄 fallback 的術語 canonical（錯形 / source 不符），
+        # 這些 canonical 不寫新 digest（保留舊 stored digest），重跑可重試。
+        term_fallbacks: list[str] = []
         for canon in sorted(all_canons):
             evidence = canon_evidence.get(canon, [])
             sampling_entry = sampling_terms.get(canon, {})
@@ -1890,6 +1918,7 @@ class UnderstandingService:
                     evidence,
                     term_aliases.get(canon, []),
                     book_brief=book_brief,
+                    fallback_out=term_fallbacks,
                 )
                 merged_count += 1
             else:
@@ -1916,6 +1945,9 @@ class UnderstandingService:
                     entry["aliases"] = list(term_aliases[canon])
             if entry:
                 merged[canon] = entry
+        # R3 follow-up：fallback 術語不寫新 digest（保留舊 stored digest），重跑可重試。
+        for canon in term_fallbacks:
+            term_digests.pop(canon, None)
         order = [s for s in sampling_terms if s in merged] + sorted(
             set(merged) - set(sampling_terms)
         )
