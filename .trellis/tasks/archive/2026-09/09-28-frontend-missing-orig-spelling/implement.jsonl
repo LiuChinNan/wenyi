@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "FOREIGN_LANG硬闸/note双轨/NOTE_MAX_LEN64与validate_term_claim契约"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "refine research/apply两步契约与ValueError→400/409零写入矩阵"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "复用events.jsonl log_event通道，不新增state文件"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "ValueError snake_case错误码与Agent回退语义"}

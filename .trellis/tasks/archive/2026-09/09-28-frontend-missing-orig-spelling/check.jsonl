@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "校验apply改动不违背SSOT与note双轨"}
+{"file": ".trellis/spec/backend/speech-web.md", "reason": "校验handler改动符合revision/原子/事件契约"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff+pytest命名与测试要求"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端错误展示改动的质量门（typecheck/vitest/build）"}
