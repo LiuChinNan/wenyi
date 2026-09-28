@@ -28,6 +28,7 @@ import hashlib
 import json
 import os
 import webbrowser
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -543,6 +544,38 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _log_web_error(
+        self,
+        endpoint: str,
+        *,
+        term: str | None = None,
+        code: str = "unknown",
+        message: str = "",
+        revision: Any = None,
+    ) -> dict:
+        """记录 web 端点错误到 events.jsonl，回 {code, log_event, log_ts} 供前端展示。
+
+        行字段（design §3.2）：endpoint（refine_research|refine_apply）/ term /
+        code / message(≤200字) / revision；term/revision 缺省时省略。
+        日志失败静默吞掉（不阻断错误响应本身）。
+        """
+        ts = datetime.now().astimezone().isoformat(timespec="seconds")
+        fields: dict[str, Any] = {
+            "endpoint": endpoint,
+            "code": code,
+            "message": (message or "")[:200],
+            "channel": "web",
+        }
+        if term:
+            fields["term"] = term
+        if revision is not None:
+            fields["revision"] = revision
+        try:
+            self.store.log_event("web_error", **fields)
+        except Exception:  # noqa: BLE001 - 日志失败不得阻断错误响应
+            pass
+        return {"code": code, "log_event": "web_error", "log_ts": ts}
+
     def _static_path(self, url_path: str) -> str | None:
         """解析静态路径并限制在 static_dir 根目录内（防路径穿越）。"""
         rel = url_path.split("?", 1)[0].lstrip("/")
@@ -1019,22 +1052,34 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         from .glossary.store import GlossaryStore
 
         if self.refiner is None:
-            self._json(503, {"error": "refine 未配置（无 LLM client）"})
+            log_info = self._log_web_error(
+                "refine_research", code="refiner_unconfigured", message="refine 未配置（无 LLM client）"
+            )
+            self._json(503, {"error": "refine 未配置（无 LLM client）", **log_info})
             return
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            self._json(400, {"error": "Content-Length 非法"})
+            log_info = self._log_web_error(
+                "refine_research", code="invalid_content_length", message="Content-Length 非法"
+            )
+            self._json(400, {"error": "Content-Length 非法", **log_info})
             return
         raw = self.rfile.read(length) if length else b""
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
-            self._json(400, {"error": "请求体不是合法 JSON"})
+            log_info = self._log_web_error(
+                "refine_research", code="invalid_json", message="请求体不是合法 JSON"
+            )
+            self._json(400, {"error": "请求体不是合法 JSON", **log_info})
             return
         term = payload.get("term")
         if not isinstance(term, str) or not term.strip():
-            self._json(400, {"error": "term 必填且非空"})
+            log_info = self._log_web_error(
+                "refine_research", code="missing_term", message="term 必填且非空"
+            )
+            self._json(400, {"error": "term 必填且非空", **log_info})
             return
         term = term.strip()
 
@@ -1042,7 +1087,20 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         existing = gstore.get_term(term)
         existing_text = _build_existing_term_context(existing)
         # run_dir 已在 start_speech_web 啟動時一次性注入（refiner.run_dir）
-        suggestion = self.refiner.research(term, existing_text, store=gstore)
+        try:
+            suggestion = self.refiner.research(term, existing_text, store=gstore)
+        except ValueError as e:
+            log_info = self._log_web_error(
+                "refine_research", term=term, code=str(e), message=str(e)
+            )
+            self._json(400, {"error": str(e), **log_info})
+            return
+        except Exception as e:  # noqa: BLE001 - research 异常兜底转 500（此前裸奤断连接）
+            log_info = self._log_web_error(
+                "refine_research", term=term, code="llm_error", message=str(e)
+            )
+            self._json(500, {"error": str(e), **log_info})
+            return
         if suggestion is None:
             self._json(200, {"status": "no_suggestion", "term": term})
             return
@@ -1072,35 +1130,71 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
-            self._json(400, {"error": "Content-Length 非法"})
+            log_info = self._log_web_error(
+                "refine_apply", code="invalid_content_length", message="Content-Length 非法"
+            )
+            self._json(400, {"error": "Content-Length 非法", **log_info})
             return
         raw = self.rfile.read(length) if length else b""
         try:
             payload = json.loads(raw.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
-            self._json(400, {"error": "请求体不是合法 JSON"})
+            log_info = self._log_web_error(
+                "refine_apply", code="invalid_json", message="请求体不是合法 JSON"
+            )
+            self._json(400, {"error": "请求体不是合法 JSON", **log_info})
             return
 
+        # term 尽力提取（供 web_error 行定位；body 结构不完整时省略）。
+        _proposal = payload.get("proposal")
+        _term_hint = (
+            _proposal.get("source")
+            if isinstance(_proposal, dict) and isinstance(_proposal.get("source"), str)
+            else None
+        )
+
         if self.refiner is None:
-            self._json(503, {"error": "refine 未配置（无 LLM client）"})
+            log_info = self._log_web_error(
+                "refine_apply",
+                term=_term_hint,
+                code="refiner_unconfigured",
+                message="refine 未配置（无 LLM client）",
+            )
+            self._json(503, {"error": "refine 未配置（无 LLM client）", **log_info})
             return
         if payload.get("confirm") is not True:
-            self._json(400, {"error": "需 confirm=true 才落库"})
+            log_info = self._log_web_error(
+                "refine_apply", term=_term_hint, code="missing_confirm", message="需 confirm=true 才落库"
+            )
+            self._json(400, {"error": "需 confirm=true 才落库", **log_info})
             return
         proposal = payload.get("proposal")
         if not isinstance(proposal, dict):
-            self._json(400, {"error": "proposal 必须是对象"})
+            log_info = self._log_web_error(
+                "refine_apply", term=_term_hint, code="invalid_proposal", message="proposal 必须是对象"
+            )
+            self._json(400, {"error": "proposal 必须是对象", **log_info})
             return
         source = proposal.get("source")
         target = proposal.get("target")
         if not isinstance(source, str) or not source.strip():
-            self._json(400, {"error": "proposal.source 必填且非空"})
+            log_info = self._log_web_error(
+                "refine_apply", code="missing_source", message="proposal.source 必填且非空"
+            )
+            self._json(400, {"error": "proposal.source 必填且非空", **log_info})
             return
 
         gstore = GlossaryStore(self.store.glossary_path)
         current_rev = _glossary_revision(gstore)
         if payload.get("revision") != current_rev:
-            self._json(409, {"status": "stale", "revision": current_rev})
+            log_info = self._log_web_error(
+                "refine_apply",
+                term=source.strip(),
+                code="stale_revision",
+                message=f"revision 不符（当前 {current_rev}）",
+                revision=current_rev,
+            )
+            self._json(409, {"status": "stale", "revision": current_rev, **log_info})
             return
 
         def _str(value: Any) -> str:
@@ -1128,7 +1222,14 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             result = self.refiner.apply(gstore, suggestion)
             gstore.set_keep(suggestion.source, True)
         except ValueError as e:
-            self._json(400, {"error": str(e)})
+            log_info = self._log_web_error(
+                "refine_apply",
+                term=suggestion.source,
+                code=str(e),
+                message=str(e),
+                revision=current_rev,
+            )
+            self._json(400, {"error": str(e), **log_info})
             return
         self.store.log_event(
             "glossary_refine",

@@ -83,6 +83,27 @@ def _book_scope_text(analysis: dict) -> str:
     return "【書級設定】\n" + "\n".join(parts)
 
 
+def _carry_orig_spelling(existing_note: str | None, new_note: str) -> str:
+    """FOREIGN_LANG 術語 note 雙軌：新 note 缺 `原語:` 而既有 note 有 → 提取片段前置。
+
+    提取規則：從 `原語:` 起，到最靠近的分隔符（`；`/`。`/`，`/`,`/換行）或結尾為止
+    （取**最早**出現位置——分隔符檢查順序不得影響截取結果）。
+    若新 note 已含 `原語:` 則原樣返回；若既有 note 無 `原語:` 也原樣返回。
+    合併形如 `原語: 英語 harem；<new_note>`，`原語:` 恆在最前，64 截斷永不先砍掉它。
+    """
+    if "原語:" in new_note:
+        return new_note
+    old = existing_note or ""
+    if "原語:" not in old:
+        return new_note
+    rest = old[old.index("原語:"):]
+    positions = [p for p in (rest.find(sep) for sep in ("；", "。", "，", ",", "\n")) if p != -1]
+    fragment = rest[: min(positions)] if positions else rest
+    if new_note:
+        return fragment + "；" + new_note
+    return fragment
+
+
 class Refiner(Agent):
     """對單一術語做單次結構化研究並回寫術語庫。"""
 
@@ -177,8 +198,11 @@ class Refiner(Agent):
         """
         # 保留既有 type/type_secondary（空讓位有值），避免 refine 路徑洗掉已入庫分類。
         existing = store.get_term(suggestion.source)
+        existing_note = existing.note if existing is not None else ""
+        # FOREIGN_LANG 術語：新 note 缺 `原語:` 而既有 note 有 → 提取片段前置（09-28-frontend-missing-orig-spelling）。
+        note = _carry_orig_spelling(existing_note, suggestion.note)
         # note 硬截斷到 64 字（超長仍入庫，由 web 層 note_truncated 警告告知）。
-        note = suggestion.note[:NOTE_MAX_LEN]
+        note = note[:NOTE_MAX_LEN]
         term = GlossaryTerm(
             source=suggestion.source,
             target=suggestion.target,
