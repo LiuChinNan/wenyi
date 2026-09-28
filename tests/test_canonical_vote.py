@@ -455,6 +455,58 @@ class TestVoteMergeCharacter(unittest.TestCase):
         self.assertIsInstance(ir.get("conflicts"), list)
         self.assertIsInstance(ir.get("evidence_refs"), list)
 
+    def test_malformed_characters_list_falls_back(self) -> None:
+        """POC R3：LLM 回錯形（頂層 {"characters":[...]}）→ 走抽樣+確定性投票回退，不寫已處理 digest。"""
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def malformed(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"characters": [{"source": "与野", "target": "与野", "gender": "女"}]}
+
+        orch.analyzer._ask_json = malformed  # type: ignore[method-assign]
+        sampling = {"source": "与野", "target": "与野", "gender": "女"}
+        evidence = [
+            {"source": "与野", "target": "与野", "gender": "女"},
+            {"source": "与野", "target": "与野", "gender": "女"},
+            {"source": "与野", "target": "與野莉々子", "gender": "男"},
+        ]
+        merged, conflicts = orch.analyzer.vote_merge_character(
+            "与野", sampling, evidence, aliases=["与野"], book_brief=""
+        )
+        # 錯形 → 回退抽樣 + 確定性投票結果（不寫已處理 digest）
+        self.assertEqual(merged["source"], "与野")
+        self.assertEqual(merged["target"], "与野")  # 抽樣值（target 不走投票）
+        self.assertEqual(merged["gender"], "女")  # 多數票（女 2 vs 男 1）
+        self.assertEqual(merged["aliases"], ["与野"])
+        self.assertTrue(any(c["key"] == "gender" for c in conflicts))  # 衝突記錄保留
+
+    def test_source_mismatch_fallback_records_fallback_out(self) -> None:
+        """POC R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 走回退，
+        fallback_out 記錄該 canonical（使 reconcile 不寫新 digest、重跑可重試）。"""
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def mismatch(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            # LLM 回傳的 source 與請求 canonical 不符（歷史 65 筆實證 pattern）
+            return {"source": "与野莉々子", "target": "与野", "gender": "女"}
+
+        orch.analyzer._ask_json = mismatch  # type: ignore[method-assign]
+        sampling = {"source": "与野", "target": "与野", "gender": "女"}
+        evidence = [
+            {"source": "与野", "target": "与野", "gender": "女"},
+            {"source": "与野", "target": "与野", "gender": "女"},
+        ]
+        fallbacks: list[str] = []
+        merged, _ = orch.analyzer.vote_merge_character(
+            "与野", sampling, evidence, aliases=["与野"], book_brief="", fallback_out=fallbacks
+        )
+        # source 不符 → 走回退；fallback_out 記錄該 canonical
+        self.assertEqual(fallbacks, ["与野"])
+        self.assertEqual(merged["source"], "与野")  # host 設為 requested
+        self.assertEqual(merged["target"], "与野")  # 抽樣值（target 不走投票）
+        self.assertEqual(merged["gender"], "女")  # 多數票
+        self.assertEqual(merged["aliases"], ["与野"])
+
 
 class TestVoteMergeTerm(unittest.TestCase):
     """Ticket 05 — vote_merge_term（多章术语投票）。"""
@@ -489,6 +541,58 @@ class TestVoteMergeTerm(unittest.TestCase):
             "T", sampling, [{"source": "T", "target": "译"}], aliases=["T"], book_brief=""
         )
         self.assertEqual(merged["target"], "译")
+
+    def test_malformed_terms_list_falls_back(self) -> None:
+        """POC R3：LLM 回錯形（頂層 {"terms":[...]}）→ 走抽樣+確定性投票回退。"""
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def malformed(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"terms": [{"source": "服食ウイルス", "target": "服食病毒"}]}
+
+        orch.analyzer._ask_json = malformed  # type: ignore[method-assign]
+        sampling = {"source": "服食ウイルス", "target": "既有譯名", "reading": "ふくよう", "type": "术语"}
+        evidence = [
+            {"source": "服食ウイルス", "target": "服食病毒"},
+            {"source": "服食ウイルス", "target": "服食病毒"},
+            {"source": "服食ウイルス", "target": "服用病毒"},
+        ]
+        merged, _ = orch.analyzer.vote_merge_term(
+            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief=""
+        )
+        # 錯形 → 回退抽樣 + 確定性投票結果
+        self.assertEqual(merged["source"], "服食ウイルス")
+        self.assertEqual(merged["target"], "服食病毒")  # 多數票（服食病毒 2 vs 服用病毒 1）
+        self.assertEqual(merged["reading"], "ふくよう")  # 抽樣值保留（reading 不走投票）
+        self.assertEqual(merged["type"], "术语")
+        self.assertEqual(merged["aliases"], ["服食ウイルス"])
+
+    def test_term_source_mismatch_fallback_records_fallback_out(self) -> None:
+        """POC R3 follow-up：術語 vote LLM 回傳非空 source ≠ requested → 走回退 + fallback_out 記錄。"""
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def mismatch(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            # LLM 回傳的 source 與請求 canonical 不符
+            return {"source": "別名X", "target": "服食病毒", "type": "术语"}
+
+        orch.analyzer._ask_json = mismatch  # type: ignore[method-assign]
+        sampling = {"source": "服食ウイルス", "target": "既有譯名", "reading": "ふくよう", "type": "术语"}
+        evidence = [
+            {"source": "服食ウイルス", "target": "服食病毒"},
+            {"source": "服食ウイルス", "target": "服食病毒"},
+        ]
+        fallbacks: list[str] = []
+        merged, _ = orch.analyzer.vote_merge_term(
+            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief="",
+            fallback_out=fallbacks,
+        )
+        # source 不符 → 走回退；fallback_out 記錄該 canonical
+        self.assertEqual(fallbacks, ["服食ウイルス"])
+        self.assertEqual(merged["source"], "服食ウイルス")  # host 設為 requested
+        self.assertEqual(merged["target"], "服食病毒")  # 多數票
+        self.assertEqual(merged["reading"], "ふくよう")  # 抽樣值保留
+        self.assertEqual(merged["aliases"], ["服食ウイルス"])
 
 
 class TestReconcileBible(unittest.TestCase):
@@ -540,7 +644,7 @@ class TestReconcileBible(unittest.TestCase):
                 book_brief,
             )
 
-        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
         self._install(fx.orch, canonicalize=spy_canonicalize, vote=fake_vote)
@@ -557,7 +661,7 @@ class TestReconcileBible(unittest.TestCase):
         fx = _OrchFixture()
         self._install(
             fx.orch,
-            vote=lambda source, sampling_entry, chapter_evidence, aliases, book_brief="": (
+            vote=lambda source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None: (
                 {"source": source, "target": source, "aliases": list(aliases)},
                 [],
             ),
@@ -567,7 +671,7 @@ class TestReconcileBible(unittest.TestCase):
         result1, _ = fx.und._reconcile_bible(fx.store, {}, "")
         vote_calls: list[str] = []
 
-        def spy_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def spy_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             vote_calls.append(source)
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
@@ -581,7 +685,7 @@ class TestReconcileBible(unittest.TestCase):
         fx = _OrchFixture()
         vote_calls: list[str] = []
 
-        def spy_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def spy_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             vote_calls.append(source)
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
@@ -695,7 +799,7 @@ class TestReconcileBible(unittest.TestCase):
                 "terms": {},
             }
 
-        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return (
                 {
                     "source": source,
@@ -736,7 +840,7 @@ class TestReconcileBible(unittest.TestCase):
         """
         fx = _OrchFixture()
 
-        def bad_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def bad_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             # 模擬 vote/LLM 產出錯誤身份值
             return (
                 {"source": source, "target": "錯誤新名", "reading": "wrong-kana", "aliases": list(aliases)},
@@ -776,7 +880,7 @@ class TestReconcileBible(unittest.TestCase):
         fx = _OrchFixture()
         votes: list[str] = []
 
-        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             votes.append(source)
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
@@ -810,7 +914,7 @@ class TestReconcileBible(unittest.TestCase):
         """
         fx = _OrchFixture()
 
-        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return ({"source": source, "target": source, "aliases": list(aliases)}, [])
 
         self._install(
@@ -901,7 +1005,7 @@ class TestReduceTerms(unittest.TestCase):
         fx.store.save_term_evidence(1, [{"source": "T1", "target": "甲"}])
         voted: list[str] = []
 
-        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None):
             voted.append(source)
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
@@ -930,7 +1034,7 @@ class TestReduceTerms(unittest.TestCase):
         fx.store.save_term_evidence(1, [{"source": "T1", "target": "甲"}])
         voted: list[str] = []
 
-        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None):
             voted.append(source)
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
@@ -1271,7 +1375,7 @@ class TestConflictsPreserved(unittest.TestCase):
     def test_term_only_rerun_keeps_character_conflicts(self):
         fx = _OrchFixture()
 
-        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return (
                 {"source": source, "target": source, "aliases": list(aliases)},
                 [
@@ -1297,7 +1401,7 @@ class TestConflictsPreserved(unittest.TestCase):
         fx.store.save_term_evidence(0, [{"source": "T", "target": "甲"}])
         fx.store.save_term_evidence(1, [{"source": "T", "target": "甲"}])
 
-        def fake_vote_term(source, sampling_entry, term_evidence, aliases, book_brief=""):
+        def fake_vote_term(source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None):
             return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
 
         fx.orch.analyzer.vote_merge_term = fake_vote_term
@@ -1332,7 +1436,7 @@ class TestFinalSyncAfterSeed(unittest.TestCase):
             "terms": {s: {"aliases": []} for s in a[3]},
         }
         fx.orch.analyzer.vote_merge_character = (
-            lambda source, sampling_entry, chapter_evidence, aliases, book_brief="": (
+            lambda source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None: (
                 {"source": source, "target": source, "aliases": list(aliases)},
                 [],
             )
@@ -1612,7 +1716,7 @@ class TestCharacterConflictsCanonical(unittest.TestCase):
     def test_conflict_lands_in_canonical_and_key_deleted(self):
         fx = _OrchFixture()
 
-        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return (
                 {"source": source, "target": source, "aliases": list(aliases)},
                 [self._gender_conflict(source)],
@@ -1631,7 +1735,7 @@ class TestCharacterConflictsCanonical(unittest.TestCase):
     def test_conflict_dedup_no_duplicates(self):
         fx = _OrchFixture()
 
-        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             return (
                 {"source": source, "target": source, "aliases": list(aliases)},
                 [self._gender_conflict(source)],
@@ -1644,7 +1748,7 @@ class TestCharacterConflictsCanonical(unittest.TestCase):
         fx.store.save_term_evidence(0, [{"source": "T", "target": "甲"}])
         fx.store.save_term_evidence(1, [{"source": "T", "target": "甲"}])
         fx.orch.analyzer.vote_merge_term = (
-            lambda source, sampling_entry, term_evidence, aliases, book_brief="": (
+            lambda source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None: (
                 {"source": source, "target": "甲", "aliases": list(aliases)},
                 [],
             )
@@ -1661,7 +1765,7 @@ class TestCharacterConflictsCanonical(unittest.TestCase):
         fx = _OrchFixture()
         calls = []
 
-        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def vote(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             calls.append(source)
             return (
                 {"source": source, "target": source, "aliases": list(aliases)},

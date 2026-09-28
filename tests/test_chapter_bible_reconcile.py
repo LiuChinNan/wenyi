@@ -81,7 +81,7 @@ class TestChapterBibleReconcile(unittest.TestCase):
                 "terms": {s: {"aliases": []} for s in term_sources},
             }
 
-        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             calls.append(source)
             return (
                 {
@@ -144,7 +144,7 @@ class TestChapterBibleReconcile(unittest.TestCase):
                 "terms": {s: {"aliases": []} for s in term_sources},
             }
 
-        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             calls.append(source)
             return ({"source": source, "target": "甲", "gender": "男"}, [])
 
@@ -203,7 +203,7 @@ class TestChapterBibleReconcile(unittest.TestCase):
                 "terms": {s: {"aliases": []} for s in term_sources},
             }
 
-        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief=""):
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
             merged.append(source)
             return ({"source": source, "target": "甲"}, [])
 
@@ -214,6 +214,64 @@ class TestChapterBibleReconcile(unittest.TestCase):
         self.assertEqual(merged, ["A"])
         analysis = store.load_analysis() or {}
         self.assertEqual([c["source"] for c in analysis.get("characters", [])], ["A"])
+
+    def test_poc_stable_rerun_zero_votes_and_alias_feedback(self):
+        """POC R2/R3：穩定重跑（證據不變）rich vote=0；別名回饋不空；manual 條目不變。"""
+        orch, store = self._orch_and_store()
+        sampling_a = {"source": "A", "target": "甲", "gender": "男"}
+        store.save_analysis(
+            {
+                "characters": [
+                    {"source": "A", "target": "甲", "gender": "男", "manual": True, "aliases": ["A-alias"]}
+                ],
+                "characters_digest": {},
+                "sampling_characters": {"A": sampling_a},
+                "terms": [],
+            }
+        )
+        store.save_character_evidence(0, [{"source": "A", "target": "甲"}])
+
+        calls: list[str] = []
+
+        def fake_canonicalize(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            glossary_aliases,
+            existing,
+            book_brief="",
+            drop_speech_marks=False,
+        ):
+            chars = {s: ({"aliases": ["A-alias"]} if s == "A" else {"aliases": []}) for s in char_sources}
+            terms = {s: {"aliases": []} for s in term_sources}
+            return {"characters": chars, "terms": terms}
+
+        def fake_merge(source, sampling_entry, chapter_evidence, aliases, book_brief="", fallback_out=None):
+            calls.append(source)
+            return ({"source": source, "target": "甲", "gender": "男", "aliases": aliases}, [])
+
+        orch.analyzer.canonicalize_sources = fake_canonicalize
+        orch.analyzer.vote_merge_character = fake_merge
+
+        # 首次：A 為新 source → merge 一次（rich vote 發生）
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
+        first_calls = list(calls)
+        self.assertEqual(first_calls, ["A"])
+
+        # 穩定重跑（證據不變）→ 零額外 merge（rich vote=0）
+        UnderstandingService(orch._runtime)._incremental_reconcile(store, "（无）")
+        self.assertEqual(calls, first_calls)
+
+        # 別名回饋不空：_render_accumulated 渲染含 alias
+        rendered = UnderstandingService(orch._runtime)._render_accumulated(store)
+        self.assertIn("A-alias", rendered)
+
+        # manual 不變：manual=True 條目的 alias 內容未被覆寫
+        analysis = store.load_analysis() or {}
+        chars = {c["source"]: c for c in analysis.get("characters", [])}
+        self.assertTrue(chars["A"].get("manual"))
+        self.assertEqual(chars["A"]["aliases"], ["A-alias"])
 
 
 if __name__ == "__main__":

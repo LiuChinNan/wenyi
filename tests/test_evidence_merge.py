@@ -254,6 +254,152 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             self.assertEqual(len(client.calls), calls_before)  # 零 LLM
             self.assertEqual(store.load_analysis(), first)  # 逐位元不变
 
+    def test_poc_stable_rerun_zero_rich_votes(self):
+        """POC R2：穩定重跑（證據不變）rich vote=0（角色 rich vote + 術語 rich vote 皆 0）。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "綾小路", "target": "绫小路", "note": "主角"}],
+                "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 0}])
+            # 術語證據跨 ≥2 章 → 觸發術語 rich vote（多章術語走 vote_merge_term）
+            store.save_term_evidence(0, [{"source": "魔法", "target": "魔法", "type": "术语", "first_chapter": 0}])
+            store.save_term_evidence(1, [{"source": "魔法", "target": "魔法", "type": "术语", "first_chapter": 1}])
+            chapters = [{"index": 0}, {"index": 1}]
+            loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
+
+            client = FakeClient(handler=routing_handler)
+            orch = Orchestrator(cfg, client=client)
+            book_brief = orch.analyzer.style_brief(analysis)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
+
+            # 首次 rich vote 發生（角色 + 術語各 1 次）
+            first_char_votes = len([c for c in client.calls if "角色归并" in c["messages"][0]["content"]])
+            first_term_votes = len([c for c in client.calls if "术语多数投票归并" in c["messages"][0]["content"]])
+            self.assertGreaterEqual(first_char_votes, 1)
+            self.assertGreaterEqual(first_term_votes, 1)
+
+            # 穩定重跑（證據不變）→ rich vote=0
+            char_votes_before = len([c for c in client.calls if "角色归并" in c["messages"][0]["content"]])
+            term_votes_before = len([c for c in client.calls if "术语多数投票归并" in c["messages"][0]["content"]])
+            analysis2 = store.load_analysis() or {}
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis2, loaded, chapters, book_brief)
+            char_votes_after = len([c for c in client.calls if "角色归并" in c["messages"][0]["content"]])
+            term_votes_after = len([c for c in client.calls if "术语多数投票归并" in c["messages"][0]["content"]])
+            self.assertEqual(char_votes_after, char_votes_before)  # 角色 rich vote=0
+            self.assertEqual(term_votes_after, term_votes_before)  # 術語 rich vote=0
+
+    def test_poc_final_vote_count_per_canonical(self):
+        """POC R2/R3：每個 dirty canonical 至多一次成功 vote；失敗重試另計，不標記已處理。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "綾小路", "target": "绫小路", "note": "主角"}],
+                "terms": [{"source": "魔法", "target": "魔法", "type": "术语"}],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 0}])
+            store.save_character_evidence(1, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 1}])
+            store.save_term_evidence(0, [{"source": "魔法", "target": "魔法", "type": "术语", "first_chapter": 0}])
+            store.save_term_evidence(1, [{"source": "魔法", "target": "魔法", "type": "术语", "first_chapter": 1}])
+            chapters = [{"index": 0}, {"index": 1}]
+            loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
+
+            # 角色 vote 恒成功；術語 vote 首次失敗、重試成功。
+            term_calls = {"n": 0}
+
+            def handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "角色归并" in system:
+                    return json.dumps(
+                        {"source": "綾小路", "target": "绫小路", "gender": "男"},
+                        ensure_ascii=False,
+                    )
+                if "术语多数投票归并" in system:
+                    term_calls["n"] += 1
+                    if term_calls["n"] == 1:
+                        raise RuntimeError("term vote transient failure")
+                    return json.dumps(
+                        {"source": "魔法", "target": "魔法", "type": "术语"},
+                        ensure_ascii=False,
+                    )
+                return "{}"
+
+            client = FakeClient(handler=handler)
+            orch = Orchestrator(cfg, client=client)
+            book_brief = orch.analyzer.style_brief(analysis)
+
+            # 首次終局：角色 1 次成功 vote；術語首次失敗（fallback，不寫 digest）
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            char_votes_first = len([c for c in client.calls if "角色归并" in c["messages"][0]["content"]])
+            self.assertEqual(char_votes_first, 1)  # 角色：至多一次成功 vote
+            # 術語首次失敗 → fallback，該 canonical 不寫新 digest（保留舊 stored digest）
+            analysis_after_first = store.load_analysis() or {}
+            self.assertNotIn("魔法", analysis_after_first.get("terms_digest") or {})
+            self.assertIn("綾小路", (analysis_after_first.get("characters_digest") or {}))
+
+            # 重試：術語 vote 成功 → 寫 digest，該 canonical 不再 dirty
+            UnderstandingService(orch._runtime)._finalize_bible(
+                store, analysis_after_first, loaded, chapters, book_brief
+            )
+            term_votes_total = len([c for c in client.calls if "术语多数投票归并" in c["messages"][0]["content"]])
+            self.assertEqual(term_votes_total, 2)  # 首次失敗 + 重試成功 = 2 次請求（重試另計）
+            analysis_after_retry = store.load_analysis() or {}
+            self.assertIn("魔法", analysis_after_retry.get("terms_digest") or {})  # 重試後 digest 已寫入
+
+    def test_poc_fallback_leaves_digest_unchanged(self):
+        """POC R3：錯形/source 不符 fallback 不寫新 digest（保留舊 stored digest），重跑可重試。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "綾小路", "target": "绫小路", "note": "主角"}],
+                "terms": [],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 0}])
+            store.save_character_evidence(1, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 1}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}, {"index": 1}]
+            loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
+
+            # 角色 vote 回錯形（頂層 {"characters":[...]}）→ fallback，不寫 digest
+            def malformed_handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "角色归并" in system:
+                    return json.dumps(
+                        {"characters": [{"source": "綾小路", "target": "绫小路"}]},
+                        ensure_ascii=False,
+                    )
+                return "{}"
+
+            client = FakeClient(handler=malformed_handler)
+            orch = Orchestrator(cfg, client=client)
+            book_brief = orch.analyzer.style_brief(analysis)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            after_first = store.load_analysis() or {}
+            # 錯形 fallback → 角色不寫新 digest（保留舊 stored digest）
+            self.assertNotIn("綾小路", after_first.get("characters_digest") or {})
+            # fallback 條目標 retryable=True（重跑 gating 觸發重 canonicalize + 重 merge）；
+            # manual 不降級（R11）。
+            rec_first = next(
+                c for c in after_first.get("characters", []) if c.get("source") == "綾小路"
+            )
+            self.assertTrue(rec_first.get("retryable"))
+
+            # 重跑：digest 未變 → 重試（仍 fallback，仍不寫 digest）
+            calls_before = len(client.calls)
+            UnderstandingService(orch._runtime)._finalize_bible(
+                store, after_first, loaded, chapters, book_brief
+            )
+            self.assertGreater(len(client.calls), calls_before)  # 重試（fallback 未標記已處理）
+            after_retry = store.load_analysis() or {}
+            self.assertNotIn("綾小路", after_retry.get("characters_digest") or {})  # 仍不寫 digest
+
     def test_evidence_change_remerges_affected_character(self):
         with tempfile.TemporaryDirectory() as d:
             cfg = _config(os.path.join(d, "state"))

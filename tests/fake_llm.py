@@ -76,10 +76,13 @@ def routing_handler(messages, tier, json_mode):
 
     if "角色归并" in system:
         # 角色 MAJOR VOTING（strong）：返回含 rich 欄位的单角色 entry。
-        # source 由 vote_merge_character 身份绑定覆盖。
+        # R3 follow-up：source 须与请求 canonical 一致（source-mismatch 閘），
+        # 故從 user prompt 的【角色 canonical】行解析 requested source 並回傳。
+        m = re.search(r"【角色 canonical】\s*\n\s*(\S+)", user)
+        requested = m.group(1) if m else "波多江秀一"
         return json.dumps(
             {
-                "source": "波多江秀一",
+                "source": requested,
                 "target": "波多江秀一",
                 "gender": "男",
                 "human": "日本人",
@@ -99,9 +102,12 @@ def routing_handler(messages, tier, json_mode):
 
     if "术语多数投票归并" in system:
         # 术语 MAJOR VOTING（strong）：返回单术语 entry。
+        # R3 follow-up：source 须与请求 canonical 一致，從【术语 canonical】行解析。
+        m = re.search(r"【术语 canonical】\s*\n\s*(\S+)", user)
+        requested = m.group(1) if m else "服食ウイルス"
         return json.dumps(
             {
-                "source": "服食ウイルス",
+                "source": requested,
                 "target": "服食病毒",
                 "reading": "",
                 "type": "术语",
