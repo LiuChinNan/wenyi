@@ -791,6 +791,86 @@ class TestRefiner(unittest.TestCase):
             self.assertEqual(len(store.open_conflicts()), 1)
             store.close()
 
+    def test_apply_carries_orig_spelling_from_existing(self):
+        """既有 FOREIGN_LANG（note 含 原語:）+ 新 note 缺 原語 → apply 不炸且原語保留（09-28）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            # 直写种子（upsert_term 不经 validate_term_claim，硬闸只拦收敛边界）
+            store.upsert_term(
+                GlossaryTerm(
+                    source="ハーレム",
+                    target="群交",
+                    type="FOREIGN_LANG",
+                    note="原語: 英語 harem；群交行為",
+                ),
+                manual=True,
+            )
+            refiner = Refiner(FakeClient(), _cfg())
+            from trans_novel.glossary.refiner import RefineSuggestion
+
+            outcome = refiner.apply(
+                store,
+                RefineSuggestion(source="ハーレム", target="群交", note="常見外來語"),
+            )
+            self.assertEqual(outcome, "unchanged")  # target 相同走合併分支，note 落庫
+            term = store.get_term("ハーレム")
+            assert term is not None
+            self.assertEqual(term.note, "原語: 英語 harem；常見外來語")
+            store.close()
+
+    def test_apply_both_notes_missing_orig_spelling_still_rejects(self):
+        """既有 FOREIGN_LANG note 缺 原語 + 新 note 也缺 → apply 仍拋 missing_orig_spelling。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            store.upsert_term(
+                GlossaryTerm(
+                    source="ハーレム",
+                    target="群交",
+                    type="FOREIGN_LANG",
+                    note="常見外來語",
+                ),
+                manual=True,
+            )
+            refiner = Refiner(FakeClient(), _cfg())
+            from trans_novel.glossary.refiner import RefineSuggestion
+
+            with self.assertRaisesRegex(ValueError, "missing_orig_spelling"):
+                refiner.apply(
+                    store,
+                    RefineSuggestion(source="ハーレム", target="群交", note="另一種寫法"),
+                )
+            store.close()
+
+    def test_apply_no_duplication_when_new_note_has_orig_spelling(self):
+        """新 note 自帶 原語 → 不再從既有 note 重複前置（原樣截斷入庫）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = GlossaryStore(os.path.join(d, "g.db"))
+            store.upsert_term(
+                GlossaryTerm(
+                    source="ハーレム",
+                    target="群交",
+                    type="FOREIGN_LANG",
+                    note="原語: 英語 harem；舊註",
+                ),
+                manual=True,
+            )
+            refiner = Refiner(FakeClient(), _cfg())
+            from trans_novel.glossary.refiner import RefineSuggestion
+
+            outcome = refiner.apply(
+                store,
+                RefineSuggestion(
+                    source="ハーレム",
+                    target="群交",
+                    note="原語: 英語 harem；新註",
+                ),
+            )
+            self.assertEqual(outcome, "unchanged")
+            term = store.get_term("ハーレム")
+            assert term is not None
+            self.assertEqual(term.note, "原語: 英語 harem；新註")
+            store.close()
+
 
 class TestRollingContext(unittest.TestCase):
     def test_render_and_bound(self):

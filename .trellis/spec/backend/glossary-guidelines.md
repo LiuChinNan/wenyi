@@ -505,6 +505,7 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
 - **LLM-OUTPUT-PRESERVATION 邊界**：`NOTE_MAX_LEN` 截斷屬「寫庫側收斂 + `note_truncated` 警告無信息丟失」——rationale 保留完整推理，與 analyzer 長度閘丟整條角色不同類；prompt 層規約 note≤64 + rationale 長理由（不新增 prompt 單元測試，靠既有回歸）。
 - **ValueError→400**：web handler 對 `refiner.apply`+`set_keep` 包 `try/except ValueError` → 400 `{error:<code>}`；CLI 路徑維持不捕獲（Typer exit 1）。409 stale 零寫入語義不變。
 - **note_only 空既有 target**：既有條目 target 為空（source_only）時 unchanged 分支不可達（refiner origin 禁空 target）→ 400 可讀錯誤；該情境走衝突裁決（resolve/adopt）而非 note_only。
+- **原語保留（2026-09-28 task `09-28-frontend-missing-orig-spelling`）**：`Refiner.apply` 在截斷前調 `_carry_orig_spelling(existing.note, suggestion.note)`——新 note 無 `原語:` 且既有 note 有 → 抽既有 `原語:` 片段（自 `原語:` 起、至最早 `；/。/，/,/換行/末尾` 止，取最早分隔位置）前置：`(frag + "；" + new)[:NOTE_MAX_LEN]`，`原語:` 恒在首、截斷砍不掉它。新已有 → 不雙寫；新舊皆缺 → 仍走硬閘拒收（`missing_orig_spelling` 不動）。prompt 零改（LLM 不可靠，代碼兜底唯一）。
 
 #### 1.8.4.9 glossary-refine 提示詞富化契約（alias group / ruby 上下文 / 書級 scope，2026-09-20 task `09-20-glossary-refine-enhance`）
 

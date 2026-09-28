@@ -857,6 +857,15 @@ def _count_events(store: RunStore) -> int:
         return sum(1 for line in f if line.strip())
 
 
+def _event_rows(store: RunStore) -> list[dict]:
+    """读 events.jsonl 全部行为 dict 列表（web_error 行断言用）。"""
+    p = store.event_log_path
+    if not os.path.isfile(p):
+        return []
+    with open(p, encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
 def _start_server(d: str, store: RunStore):
     """起本地服务（127.0.0.1，端口 0，不开浏览器），返回 (server, static_dir)。"""
     static_dir = os.path.join(d, "web_static")
@@ -1967,6 +1976,139 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
                 server.server_close()
             after = _db_snapshot(store)
             self.assertEqual(after, before)
+
+    def test_apply_value_error_logs_web_error(self):
+        """FOREIGN_LANG 既有条目 + 新旧 note 皆缺 `原語:` → 400 + web_error 行（09-28）。
+
+        既有 FOREIGN_LANG（note 无 原語:）時 carry-over 无源可抽 → 硬闸照常拒收；
+        响应带 code/log_event/log_ts，events.jsonl 可 grep web_error 行
+        （endpoint/term/code/message 字段齐全），下次免复现直接查日志。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore0 = GlossaryStore(store.glossary_path)
+            # 直写种子（upsert_term 不经 validate_term_claim 收敛边界，FOREIGN_LANG 硬闸不拦）
+            gstore0.upsert_term(
+                GlossaryTerm(source="ハーレム", target="群交", type="FOREIGN_LANG", note="常見外來語"),
+                manual=True,
+            )
+            gstore0.close()
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {
+                            "source": "ハーレム",
+                            "target": "群交",
+                            "note": "常見外來語，無原語標記",
+                        },
+                        "confirm": True,
+                        "revision": revision,
+                    },
+                )
+                self.assertEqual(status, 400)
+                self.assertEqual(data["error"], "missing_orig_spelling")
+                self.assertEqual(data["code"], "missing_orig_spelling")
+                self.assertEqual(data["log_event"], "web_error")
+                self.assertTrue(data["log_ts"])
+            finally:
+                server.shutdown()
+                server.server_close()
+            rows = [r for r in _event_rows(store) if r.get("event") == "web_error"]
+            self.assertEqual(len(rows), 1)
+            row = rows[0]
+            self.assertEqual(row["endpoint"], "refine_apply")
+            self.assertEqual(row["term"], "ハーレム")
+            self.assertEqual(row["code"], "missing_orig_spelling")
+            self.assertIn("missing_orig_spelling", row["message"])
+            self.assertLessEqual(len(row["message"]), 200)
+
+    def test_apply_stale_logs_web_error(self):
+        """409 stale 也记 web_error 行（design：所有失败分支含 409）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                status, data = self._post_apply(
+                    server,
+                    {
+                        "proposal": {"source": "です", "target": "推荐译法", "note": "x"},
+                        "confirm": True,
+                        "revision": "bogus-revision",
+                    },
+                )
+                self.assertEqual(status, 409)
+                self.assertEqual(data["code"], "stale_revision")
+                self.assertEqual(data["log_event"], "web_error")
+                self.assertTrue(data["log_ts"])
+            finally:
+                server.shutdown()
+                server.server_close()
+            rows = [r for r in _event_rows(store) if r.get("event") == "web_error"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["endpoint"], "refine_apply")
+            self.assertEqual(rows[0]["term"], "です")
+            self.assertEqual(rows[0]["code"], "stale_revision")
+
+    def test_research_exception_500_logs_web_error(self):
+        """research 未捕获异常 → 500 + web_error 行（此前裸奤断连接零日志）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, refiner = _start_server_with_refiner(d, store)
+            refiner.research = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("LLM 炸了"))
+            try:
+                body = json.dumps({"term": "です"}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/refine/research",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 500)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["code"], "llm_error")
+                self.assertEqual(data["log_event"], "web_error")
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            rows = [r for r in _event_rows(store) if r.get("event") == "web_error"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["endpoint"], "refine_research")
+            self.assertEqual(rows[0]["term"], "です")
+            self.assertEqual(rows[0]["code"], "llm_error")
+            self.assertIn("LLM 炸了", rows[0]["message"])
+
+    def test_research_value_error_400_logs_web_error(self):
+        """research 抛 ValueError → 400（design §3.2：ValueError→400 / 其他→500）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server, refiner = _start_server_with_refiner(d, store)
+            refiner.research = lambda *a, **k: (_ for _ in ()).throw(ValueError("bad_requestish"))
+            try:
+                body = json.dumps({"term": "です"}).encode("utf-8")
+                conn = HTTPConnection("127.0.0.1", server.server_address[1])
+                conn.request(
+                    "POST",
+                    "/api/v1/glossary/refine/research",
+                    body=body,
+                    headers={"Content-Type": "application/json"},
+                )
+                resp = conn.getresponse()
+                self.assertEqual(resp.status, 400)
+                data = json.loads(resp.read().decode("utf-8"))
+                self.assertEqual(data["code"], "bad_requestish")
+                conn.close()
+            finally:
+                server.shutdown()
+                server.server_close()
+            rows = [r for r in _event_rows(store) if r.get("event") == "web_error"]
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["endpoint"], "refine_research")
 
 
 class TestHostBinding(unittest.TestCase):

@@ -610,3 +610,52 @@ mine_frequent_singletons(transactions, _HABITUAL_MIN_RECUR)
 > Oracle 複審・呈現分組備案（09-27 ora-1）：同族不同支持（如ベラ 8／10／10／9，差集段 `ch4:173/186` 有內文無開頭式）與前綴鏈（如 `「波多江く` 21 vs `くん` 20，差集 `ch6:135` 實為「くぅん」；`ちゃ` 52 vs `ちゃん` 51，差集 `ch5:78` 實為「ちゃーん」）**不可合併刪項**——短詞覆蓋的正是長詞沒有的變體段。方向：視圖按「重複串／稱呼」分組，組內保留原 regex＋支持＋錨點可展開（如 `ベラ(ベラ)+` 只配做組標題）；`$XXXX` 模板暫不加（`$` 為標點語義專用）。成功＝組數縮、子項／錨點／四態不變；任一漂移即停。
 
 > Oracle 複審・適用邊界（09-27 ora-1）：seq Apriori **適用有界**——適合找本書已確認直引的重複字面＋既定 cue 順序（如 `ch5:263/ch6:194`「はあ…俺」同句非相鄰），不適合當「日語詞法」或已驗證習慣。已知缺口：① 5–8 字窗切殘詞（召回可、命名不可）；② 專屬≠口癖（`莉々子ちゃん` 51 段實為稱呼聽者；`波多江くん` 混梅屋敷 2 段）；③ core 挖至 len 3、出口只用 len 2，本書 pair 增益 Δ=0（不錯判，只是不值擴大）。分類器不讀 HanLP sidecar 是硬契約且有實證支撐（sidecar 切碎 `ch5:78`「莉々子／ちゃーん」、`ch6:135`「あた／し」），非包袱。後續實證方向（另案）：內存逐章 held-out，對比「文法」vs「文法＋字窗」新增正確／錯誤；淨新增 ≤0 或新增錯誤即停。
+
+## 16. refine 錯誤可追溯：web_error 事件 + code/log_ts（09-28-frontend-missing-orig-spelling）
+
+### 1. Scope / Trigger
+- Trigger：refine apply 報裸 `ApiError: missing_orig_spelling`，後端無日誌、前端無位點，用戶被迫復現。任務出處：`.trellis/tasks/09-28-frontend-missing-orig-spelling/`。
+
+### 2. Signatures
+```text
+POST /api/v1/glossary/refine/research
+POST /api/v1/glossary/refine/apply
+_log_web_error(store, endpoint, *, term, code, message, revision) -> dict  # 包 log_event try/except，寫失敗吞掉不改主語義
+ApiError += code?: string; logTs?: string  # frontend/src/api.ts；request() 自錯誤 JSON 解析 code/log_ts
+```
+- `endpoint ∈ {"refine_research", "refine_apply"}`；`term` 盡力提取（apply 缺 source 時回 `""`）；`message ≤ 200 字`；`revision` 缺省 `""`。
+- 錯誤包形狀：`{"error": <原樣不動>, "code": <snake碼或原樣>, "log_event": "web_error", "log_ts": <ts>}`；`error` 欄位原樣保留，舊前端只讀 `error` 不破。
+
+### 3. Contracts
+- 兩個 refine handler 的**所有**失敗分支（400/409/503/500 + 未捕獲異常轉 500）先 `log_event("web_error", endpoint/term/code/message/revision)` 再回包；成功不記（防膨脹）。proposal/target/note 只記長度不記全文（`content_len` 模式）。
+- research handler 必有 `try/except ValueError → 400 / except Exception → 500`（此前裸奔斷連接）；apply 沿既有 except，只補日誌。
+- 前端錯誤條：`ApiError <status> (<code>) · 已记日志 <logTs>`；無 code/logTs 回退原樣（兼容舊包）。
+- 不新增 state 文件（沿 §1 禁令，複用 `events.jsonl`）；不碰鎖/DB 路徑；`log_ts` 與行 `ts` 同格式（`timespec="seconds"`），`grep web_error` 即定位。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| refine 任一失敗分支 | 先寫 `web_error` 行再回包（含 code/log_ts） |
+| research 未捕獲異常 | 500 + 日誌（不斷連接） |
+| `log_event` 寫失敗 | 吞掉，主流程語義不變 |
+| 舊前端收新包 | 只讀 `error`，顯示不破 |
+
+### 5. Good / Base / Bad Cases
+- Good：apply 400 回包帶 `code=missing_orig_spelling + log_ts`，`events.jsonl` 有同 ts 的 `web_error` 行，下次免復現。
+- Base：無 code 舊錯仍渲染原樣。
+- Bad：為追溯新開 `web_errors.jsonl`（需鎖/清理治理，否決）；把 proposal 全文記入事件（膨脹，否決）。
+
+### 6. Tests Required
+- `TestGlossaryRefineEndpoints`：apply 400 含 code/log_event/log_ts + `web_error` 行欄位齊；409 也記；research 異常 → 500 + 日誌；research ValueError → 400。
+- `RefineChat.test.tsx`：400 顯示 `400 (code) · 已记日志 <ts>`；舊錯回退。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：失敗分支直接回包，無日誌、無位點（本次事故）。
+except ValueError as e:
+    self._json(400, {"error": str(e)})
+
+# Correct：先記 web_error 再回包，包帶 code/log_ts。
+info = _log_web_error(self.store, "refine_apply", term=term, code=str(e), message=str(e), revision=rev)
+self._json(400, {"error": str(e), **info})
+```

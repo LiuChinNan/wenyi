@@ -904,5 +904,40 @@ class TestSpeechMarkerStoplist(unittest.TestCase):
         self.assertEqual(t.source, "きみ")
 
 
+class TestCarryOrigSpelling(unittest.TestCase):
+    """_carry_orig_spelling 行為測試（09-28-frontend-missing-orig-spelling）。"""
+
+    def test_new_note_already_has_orig_spelling(self):
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling("原語: 英語 hello", "原語: 英語 hello；常見問候")
+        self.assertEqual(result, "原語: 英語 hello；常見問候")
+
+    def test_existing_has_orig_new_does_not(self):
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling("原語: 英語 hello；常見問候語", "常用問候語，語氣友好")
+        self.assertEqual(result, "原語: 英語 hello；常用問候語，語氣友好")
+
+    def test_fragment_stops_at_earliest_separator(self):
+        """分隔符取**最早**出現位置，非檢查順序（，先於；時不得吞進片段）。"""
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling("原語: 英語 hello，foo；bar", "新註")
+        self.assertEqual(result, "原語: 英語 hello；新註")
+
+    def test_existing_no_orig_spelling(self):
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling("普通備註", "新備註")
+        self.assertEqual(result, "新備註")
+
+    def test_empty_new_note(self):
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling("原語: 英語 onanism。片假名轉寫。", "")
+        self.assertEqual(result, "原語: 英語 onanism")
+
+    def test_existing_note_none(self):
+        from trans_novel.glossary.refiner import _carry_orig_spelling
+        result = _carry_orig_spelling(None, "新備註")
+        self.assertEqual(result, "新備註")
+
+
 if __name__ == "__main__":
     unittest.main()

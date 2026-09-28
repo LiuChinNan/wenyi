@@ -122,9 +122,13 @@ vi.mock("./api", () => {
     fetchConflicts: vi.fn().mockResolvedValue(conflicts),
     ApiError: class ApiError extends Error {
       status: number;
-      constructor(status: number, message: string) {
+      code?: string;
+      logTs?: string;
+      constructor(status: number, message: string, code?: string, logTs?: string) {
         super(message);
         this.status = status;
+        this.code = code;
+        this.logTs = logTs;
         this.name = "ApiError";
       }
     },
@@ -320,6 +324,43 @@ describe("术语研议 chat（研）", () => {
     await user.click(screen.getByTestId("refine-confirm"));
     await waitFor(() => {
       expect(screen.getByTestId("refine-note-truncated").textContent).toContain("截断");
+    });
+  });
+
+  it("apply 400 错误显示 status + code + 已记日志位点（09-28）", async () => {
+    (api.refineApply as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new api.ApiError(400, "missing_orig_spelling", "missing_orig_spelling", "2026-09-28T10:00:00+08:00"),
+    );
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      const box = screen.getByTestId("refine-error");
+      expect(box.textContent).toContain("400");
+      expect(box.textContent).toContain("(missing_orig_spelling)");
+      expect(box.textContent).toContain("已记日志 2026-09-28T10:00:00+08:00");
+    });
+  });
+
+  it("旧错误（无 code/logTs）仍渲染原 message（兼容旧包回退）", async () => {
+    (api.refineApply as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new api.ApiError(400, "missing_orig_spelling"),
+    );
+    await renderGlossaryAndSelect();
+    const user = userEvent.setup();
+    await user.click(screen.getByTestId("refine-research-btn"));
+    await waitFor(() => {
+      expect(screen.getByTestId("refine-proposal-card")).toBeTruthy();
+    });
+    await user.click(screen.getByTestId("refine-confirm"));
+    await waitFor(() => {
+      const box = screen.getByTestId("refine-error");
+      expect(box.textContent).toContain("missing_orig_spelling");
+      expect(box.textContent).not.toContain("已记日志");
     });
   });
 });
