@@ -6,6 +6,13 @@ import { ApiError, fetchConflicts, refineApply, refineResearch } from "../api";
 import { researchingDraftLine } from "./chat-draft";
 import type { ConflictRow, RefineApplyResult, RefineProposal } from "../types";
 
+function errorInfo(e: unknown) {
+  if (e instanceof ApiError) {
+    return { message: e.message, code: e.code, logTs: e.logTs, status: e.status };
+  }
+  return { message: String(e) };
+}
+
 interface Props {
   term: string | null;
   revision: string;
@@ -21,7 +28,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
   const [applying, setApplying] = useState(false);
   const [result, setResult] = useState<RefineApplyResult | null>(null);
   const [conflicts, setConflicts] = useState<ConflictRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ message: string; code?: string; logTs?: string; status?: number } | null>(null);
   const [proposalContext, setProposalContext] = useState<{ term: string } | null>(null);
   const [stale, setStale] = useState(false);
   const conflictRequest = useRef(0);
@@ -56,7 +63,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
         if (active && request === conflictRequest.current) setConflicts(p.conflicts);
       })
       .catch((e) => {
-        if (active && request === conflictRequest.current) setError(String(e));
+        if (active && request === conflictRequest.current) setError(errorInfo(e));
       });
     return () => {
       active = false;
@@ -82,7 +89,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
         if (request === conflictRequest.current) setConflicts(p.conflicts);
       })
       .catch((e) => {
-        if (request === conflictRequest.current) setError(String(e));
+        if (request === conflictRequest.current) setError(errorInfo(e));
       });
   }, [revision]);
 
@@ -104,7 +111,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
         setNoSuggestion(true);
       }
     } catch (e) {
-      if (request === researchRequest.current) setError(String(e));
+      if (request === researchRequest.current) setError(errorInfo(e));
     } finally {
       if (request === researchRequest.current) setResearching(false);
     }
@@ -124,7 +131,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
       onApplied(res);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) onStale();
-      setError(String(e));
+      setError(errorInfo(e));
     } finally {
       setApplying(false);
     }
@@ -142,7 +149,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
       onApplied(res);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) onStale();
-      setError(String(e));
+      setError(errorInfo(e));
     } finally {
       setApplying(false);
     }
@@ -166,7 +173,8 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
 
       {error && (
         <div className="mt-2 rounded bg-red-100 px-3 py-2 text-sm text-red-700" data-testid="refine-error">
-          {error}
+          {error.status ? `${error.status} ` : ""}{error.code ? `(${error.code}) ` : ""}{error.message}
+          {error.logTs ? ` · 已记日志 ${error.logTs}` : ""}
         </div>
       )}
 

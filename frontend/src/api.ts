@@ -20,9 +20,13 @@ import type {
 
 export class ApiError extends Error {
   status: number;
-  constructor(status: number, message: string) {
+  code?: string;
+  logTs?: string;
+  constructor(status: number, message: string, code?: string, logTs?: string) {
     super(message);
     this.status = status;
+    this.code = code;
+    this.logTs = logTs;
     this.name = "ApiError";
   }
 }
@@ -40,11 +44,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     data = text;
   }
   if (!res.ok) {
-    const msg =
-      data && typeof data === "object" && "error" in (data as Record<string, unknown>)
-        ? String((data as Record<string, unknown>).error)
-        : `HTTP ${res.status}`;
-    throw new ApiError(res.status, msg);
+    const obj = (data && typeof data === "object" ? data : null) as Record<string, unknown> | null;
+    const msg = obj && "error" in obj ? String(obj.error) : `HTTP ${res.status}`;
+    const code = obj && "code" in obj ? String(obj.code) : undefined;
+    const logTs = obj && "log_ts" in obj ? String(obj.log_ts) : undefined;
+    throw new ApiError(res.status, msg, code, logTs);
   }
   return data as T;
 }
