@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "身份 vs rich 拆分契約：canonical de-alias、MAJOR VOTING、manual 鎖、digest 門控"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "逐章歸併骨架：incremental reconcile、_render_accumulated 回饋、wave 並行、重跑冪等"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "終局 rich 不得因長度丟棄 LLM 輸出"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "單根物件輸出形狀 + host 校驗 source==requested"}

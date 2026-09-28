@@ -124,6 +124,22 @@ canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
 - 身份字段（gender）投票結果權威；pragmatics 子鍵套同一投票鏈並可做
   deterministic union；rich 字段由 LLM 依 `rich_candidates` + 原始章證據綜合，有值優先。
 - 失敗回退抽樣 entry（零中斷）。
+- **R3 單根物件形狀閘（2026-09-28 POC `09-28-poc-identity-rich-split`）**：`vote_merge_character/term`
+  的 LLM 回覆必須是單根物件（含 `source/target` 等欄位），由 `_is_single_root_object(data)` 判定——
+  非 dict / 空 dict / 頂層 `characters` 或 `terms` 為 list（如 `{"characters":[...]}`）一律拒收，
+  走抽樣 + 確定性投票回退，不寫已處理 digest。成功路徑 host 自寫 `merged["source"] = source`
+ （不信任 LLM 回傳 source）。實證：《那些年》411 筆角色回覆頂層皆 `{"characters":[...]}`，
+  65 筆內層 source 與請求名不符。
+- **R3 source 不符閘 + fallback retryable（同 task follow-up）**：回覆非空 `source` ≠ requested
+  canonical → 一律回退（不可覆寫 source 後接納其他欄位）；`fallback_out` list 由呼叫方傳入收集
+  fallback canonical——`_reconcile_bible` 對 fallback 角色標 `retryable=True`（manual 不降級）+
+  `bible_character_vote_fallback` 事件，digest save 過濾 fallback canon（保留舊 stored digest）；
+  `_reduce_terms_v2` 對 fallback 術語 pop 新 digest（`terms_digest` 併回 stored）。效果：fallback
+  不推進指紋，未變輸入重跑必重試，成功 vote 後才可指紋命中跳過；每 dirty canonical 每次終局
+  至多一次**成功** vote，失敗重試另計。
+- **Gotcha（2026-09-28 tre-2 實證，資料丟失級）**：`retryable` 旗標必須同時落 `merged_chars[canon]`——
+  `new_chars` 重建以 merged 條目優先，只寫 `upsert_character_master` 的旗標會被靜默丟棄（runtime 實證
+  persisted=None），fallback 角色下次不再重試。
 
 ### 3.5 glossary 同步（R5 + F2）
 

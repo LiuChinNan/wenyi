@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "校驗身份合併語意：投票鏈、alias 並集、manual 保護、conflict 落點"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "校驗冪等與回饋：digest 門控、append-only、render 形狀、wave 事件序"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "校驗失敗回退：錯形走抽樣+確定性投票、不寫已處理 digest"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "校驗既有測試檔內斷言、禁止為 prompt 新建測試檔"}
