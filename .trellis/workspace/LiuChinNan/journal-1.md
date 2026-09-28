@@ -1612,3 +1612,27 @@ note双轨≤64截断+note_truncated，note_only次按钮，ValueError→400，�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 73: 术语研议missing_orig_spelling修复与web错误日志
+
+**Date**: 2026-09-28
+**Task**: 术语研议missing_orig_spelling修复与web错误日志
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語前置；refine双handler失败记web_error进events.jsonl，错误包带code/log_ts，前端错误条可追溯；spec+ A2UI契约同步
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7a0ace4` | (see git log) |
+| `d1831bb` | (see git log) |
+| `2b2ee69` | (see git log) |
+| `e7bf206` | (see git log) |
+
+### Status
+
+[OK] **Completed**
