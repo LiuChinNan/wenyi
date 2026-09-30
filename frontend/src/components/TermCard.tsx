@@ -1,6 +1,13 @@
 // LEGACY card：主入口已改为 EditableTermGrid；isGlossaryTypeValid 仍是 grid/toolpanel 共用校验。
-import { GENDER_OPTIONS, TERM_TYPE_PRIMARY_ORDER, isGlossaryTypeValid } from "../types";
+import {
+  GENDER_OPTIONS,
+  TERM_TYPE_PRIMARY_ORDER,
+  isGlossaryTypeValid,
+  getSubtypeOptions,
+  getExtraOptions,
+} from "../types";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
+import { ComboboxInput } from "./ComboboxInput";
 
 interface Props {
   row: GlossaryTermRow;
@@ -98,11 +105,12 @@ export function TermCard({
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-medium text-ink/50">子类型</span>
-              <input
+              <ComboboxInput
+                testId={`glossary-subtype-${row.source}`}
                 value={effSubtype}
-                onChange={(e) => addDirty({ term: row.source, subtype: e.target.value, prev: row })}
-                className={inputCls}
-                data-testid={`glossary-subtype-${row.source}`}
+                options={getSubtypeOptions(effType).map((v) => ({ value: v, label: v }))}
+                onCommit={(subtype) => addDirty({ term: row.source, subtype, prev: row })}
+                ariaLabel={`子類型 ${row.source}`}
               />
             </label>
             <label className="flex flex-col gap-1">
@@ -121,12 +129,13 @@ export function TermCard({
               </select>
             </label>
             <label className="flex flex-col gap-1 sm:col-span-2 xl:col-span-1">
-              <span className="text-xs font-medium text-ink/50">备注</span>
-              <input
+              <span className="text-xs font-medium text-ink/50">extra</span>
+              <ComboboxInput
+                testId={`glossary-extra-${row.source}`}
                 value={effExtra}
-                onChange={(e) => addDirty({ term: row.source, extra: e.target.value, prev: row })}
-                className={inputCls}
-                data-testid={`glossary-extra-${row.source}`}
+                options={getExtraOptions(effType)}
+                onCommit={(extra) => addDirty({ term: row.source, extra, prev: row })}
+                ariaLabel={`extra ${row.source}`}
               />
             </label>
             <label className="flex flex-col gap-1">

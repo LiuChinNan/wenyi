@@ -1,8 +1,17 @@
 // 术语审校原生表格：source 是排序、草稿、焦点与滚动的唯一身份键。
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { GENDER_OPTIONS, TERM_TYPE_PRIMARY_ORDER, isGlossaryTypeValid } from "../types";
+import {
+  GENDER_OPTIONS,
+  TERM_TYPE_PRIMARY_ORDER,
+  isGlossaryTypeValid,
+  getSubtypeOptions,
+  getExtraOptions,
+  computeDistinctSubtype,
+  computeDistinctExtra,
+} from "../types";
 import type { GlossaryDirtyOp, GlossaryTermRow } from "../types";
+import { ComboboxInput } from "./ComboboxInput";
 
 export interface EffectiveTermRow extends GlossaryTermRow {
   extra: string;
@@ -34,6 +43,12 @@ const inputCls = "w-full min-w-[8rem] rounded border border-ink/20 bg-white px-2
 export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, scrollTarget, scrollSequence, mutationBlocked, onSelectSource, onRetire, onEdit }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
+
+  // 動態 DISTINCT：從已載 term 表 client-side 計算（零後端新增）。
+  const subtypeInput = rows.map((r) => ({ type: r.effectiveRow.type, type_secondary: r.effectiveRow.type_secondary }));
+  const extraInput = rows.map((r) => ({ type: r.effectiveRow.type, extra: r.effectiveRow.extra }));
+  const subtypeDistinct = computeDistinctSubtype(subtypeInput);
+  const extraDistinct = computeDistinctExtra(extraInput);
 
   useEffect(() => {
     if (!scrollTarget) return;
@@ -92,14 +107,40 @@ export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, sc
                     {!isGlossaryTypeValid(effectiveRow.type) && <option value="">（选择类型）</option>}
                     {TERM_TYPE_PRIMARY_ORDER.map((type) => <option key={type} value={type}>{type}</option>)}
                   </select></td>
-                  <EditableText testId={`glossary-subtype-${serverRow.source}`} value={effectiveRow.type_secondary} onCommit={(subtype) => edit({ subtype })} />
+                  <td className="border-b border-ink/10 px-2 py-1">
+                    <ComboboxInput
+                      testId={`glossary-subtype-${serverRow.source}`}
+                      value={effectiveRow.type_secondary}
+                      options={[
+                        ...getSubtypeOptions(effectiveRow.type).map((v) => ({ value: v, label: v })),
+                        ...(subtypeDistinct[effectiveRow.type] ?? [])
+                          .filter((v) => !getSubtypeOptions(effectiveRow.type).includes(v))
+                          .map((v) => ({ value: v, label: v })),
+                      ]}
+                      onCommit={(subtype) => edit({ subtype })}
+                      ariaLabel={`子類型 ${serverRow.source}`}
+                    />
+                  </td>
                   <td className="border-b border-ink/10 px-2 py-1"><select key={effectiveRow.gender} defaultValue={GENDER_OPTIONS.includes(effectiveRow.gender) ? effectiveRow.gender : "unknown"} onBlur={(event) => {
                     const gender = event.target.value;
                     if (gender !== (GENDER_OPTIONS.includes(effectiveRow.gender) ? effectiveRow.gender : "unknown")) edit({ gender });
                   }} className={inputCls} data-testid={`glossary-gender-${serverRow.source}`}>
                     {GENDER_OPTIONS.map((gender) => <option key={gender} value={gender}>{gender}</option>)}
                   </select></td>
-                  <EditableText testId={`glossary-extra-${serverRow.source}`} value={effectiveRow.extra} onCommit={(extra) => edit({ extra })} />
+                  <td className="border-b border-ink/10 px-2 py-1">
+                    <ComboboxInput
+                      testId={`glossary-extra-${serverRow.source}`}
+                      value={effectiveRow.extra}
+                      options={[
+                        ...getExtraOptions(effectiveRow.type),
+                        ...(extraDistinct[effectiveRow.type] ?? [])
+                          .filter((v) => !getExtraOptions(effectiveRow.type).some((o) => o.value === v))
+                          .map((v) => ({ value: v, label: v })),
+                      ]}
+                      onCommit={(extra) => edit({ extra })}
+                      ariaLabel={`extra ${serverRow.source}`}
+                    />
+                  </td>
                   <EditableText testId={`glossary-alias-to-${serverRow.source}`} value={effectiveRow.alias_to} onCommit={(alias_to) => edit({ alias_to, ...(alias_to ? { canonical: false } : {}) })} />
                   <td className="border-b border-ink/10 px-2 py-1 text-center"><input type="checkbox" checked={effectiveRow.canonical} onChange={(event) => edit({ canonical: event.target.checked, ...(event.target.checked ? { alias_to: "" } : {}) })} data-testid={`glossary-canonical-${serverRow.source}`} /></td>
                   <ReadOnly value={effectiveRow.keep ? "是" : "否"} testId={`glossary-keep-${serverRow.source}`} />

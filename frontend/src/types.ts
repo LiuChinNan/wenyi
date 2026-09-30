@@ -189,6 +189,72 @@ export interface GlossaryDirtyOp {
   prev: GlossaryTermRow;
 }
 
+// v1 預定義 subtype 表（來源：parent research/pairing-review.md v1 表）。
+// 每個 primary type 對應的受控子類型靜態選項；未列 type 一律空（DISTINCT 動態補）。
+export const SUBTYPE_PREDEFINED: Record<string, readonly string[]> = {
+  PERSON: ["name_variant", "nickname", "character_descriptor", "full_name"],
+  TERM: ["giongo", "gitaigo", "gijougo", "onomatopoeia", "slang", "speech_habit", "dialect", "euphemism", "interjection", "colloquial"],
+  ACTION: ["sexual_act"],
+  BODY_PART: ["sexual_anatomy", "anatomical_term"],
+  STATE: ["posture", "sexual_state", "physical_state", "emotional_state", "sexual_fluid"],
+  IDIOM: ["metaphor", "saying", "cultural_ref", "fixed_expression", "proverb", "lyric", "drama_quote", "wordplay"],
+  TITLE: ["honorific_form", "form_of_address"],
+  PRODUCT: ["clothing", "food", "furniture", "accessory", "appliance"],
+  CONCEPT: ["academic_term", "genre_term", "sexual_concept"],
+  SETTING: ["fictional_game", "fictional_disease"],
+};
+
+// ACTION extra 四方向（值 snake，顯示中文）。
+export const ACTION_EXTRA_DIRECTIONS: readonly { value: string; label: string }[] = [
+  { value: "female_to_male", label: "女→男" },
+  { value: "male_to_female", label: "男→女" },
+  { value: "male_to_male", label: "男→男" },
+  { value: "female_to_female", label: "女→女" },
+];
+
+// 依 primary type 取靜態 subtype 選項（v1 預定義）。
+export function getSubtypeOptions(type: string): string[] {
+  return [...(SUBTYPE_PREDEFINED[type] ?? [])];
+}
+
+// 依 primary type 取 extra 選項（ACTION 四方向；其他 type 回空）。
+export function getExtraOptions(type: string): { value: string; label: string }[] {
+  if (type === "ACTION") return [...ACTION_EXTRA_DIRECTIONS];
+  return [];
+}
+
+// 從已載 term 表計算某 type 的 DISTINCT subtype 值（動態段）。
+export function computeDistinctSubtype(terms: { type: string; type_secondary: string }[]): Record<string, string[]> {
+  const map: Record<string, Set<string>> = {};
+  for (const term of terms) {
+    if (!term.type_secondary) continue;
+    const t = term.type;
+    if (!map[t]) map[t] = new Set();
+    map[t].add(term.type_secondary);
+  }
+  const result: Record<string, string[]> = {};
+  for (const [type, set] of Object.entries(map)) {
+    result[type] = [...set].sort();
+  }
+  return result;
+}
+
+// 從 effective rows 計算某 type 的 DISTINCT extra 值（動態段）。
+export function computeDistinctExtra(rows: { type: string; extra: string }[]): Record<string, string[]> {
+  const map: Record<string, Set<string>> = {};
+  for (const row of rows) {
+    if (!row.extra) continue;
+    const t = row.type;
+    if (!map[t]) map[t] = new Set();
+    map[t].add(row.extra);
+  }
+  const result: Record<string, string[]> = {};
+  for (const [type, set] of Object.entries(map)) {
+    result[type] = [...set].sort();
+  }
+  return result;
+}
+
 // 术语主要类型白名单（镜像 trans_novel/glossary/store.py:26 TERM_TYPE_PRIMARY_ORDER）。
 export const TERM_TYPE_PRIMARY_ORDER: readonly string[] = [
   "PERSON", "GPE", "ORG", "LOCATION", "FAC", "LOC",
