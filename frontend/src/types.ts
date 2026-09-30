@@ -206,10 +206,10 @@ export const SUBTYPE_PREDEFINED: Record<string, readonly string[]> = {
 
 // ACTION extra 四方向（值 snake，顯示中文）。
 export const ACTION_EXTRA_DIRECTIONS: readonly { value: string; label: string }[] = [
-  { value: "female_to_male", label: "女→男" },
-  { value: "male_to_female", label: "男→女" },
-  { value: "male_to_male", label: "男→男" },
-  { value: "female_to_female", label: "女→女" },
+  { value: "female_to_male", label: "女→男 (female_to_male)" },
+  { value: "male_to_female", label: "男→女 (male_to_female)" },
+  { value: "male_to_male", label: "男→男 (male_to_male)" },
+  { value: "female_to_female", label: "女→女 (female_to_female)" },
 ];
 
 // subtype 中文標籤表（繁中；值恆為英文 snake，DB 照存英文）。
@@ -271,7 +271,10 @@ export const SUBTYPE_LABELS: Record<string, string> = {
 
 // 依 primary type 取靜態 subtype 選項（v1 預定義）；label 取中文表，未映射回退原值。
 export function getSubtypeOptions(type: string): { value: string; label: string }[] {
-  return (SUBTYPE_PREDEFINED[type] ?? []).map((v) => ({ value: v, label: SUBTYPE_LABELS[v] ?? v }));
+  return (SUBTYPE_PREDEFINED[type] ?? []).map((v) => {
+    const cn = SUBTYPE_LABELS[v];
+    return { value: v, label: cn ? `${cn} (${v})` : v };
+  });
 }
 
 // 依 primary type 取 extra 選項（ACTION 四方向；其他 type 回空）。
