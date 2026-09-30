@@ -108,7 +108,7 @@ export function TermCard({
               <ComboboxInput
                 testId={`glossary-subtype-${row.source}`}
                 value={effSubtype}
-                options={getSubtypeOptions(effType).map((v) => ({ value: v, label: v }))}
+                options={getSubtypeOptions(effType)}
                 onCommit={(subtype) => addDirty({ term: row.source, subtype, prev: row })}
                 ariaLabel={`子類型 ${row.source}`}
               />

@@ -112,9 +112,9 @@ export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, sc
                       testId={`glossary-subtype-${serverRow.source}`}
                       value={effectiveRow.type_secondary}
                       options={[
-                        ...getSubtypeOptions(effectiveRow.type).map((v) => ({ value: v, label: v })),
+                        ...getSubtypeOptions(effectiveRow.type),
                         ...(subtypeDistinct[effectiveRow.type] ?? [])
-                          .filter((v) => !getSubtypeOptions(effectiveRow.type).includes(v))
+                          .filter((v) => !getSubtypeOptions(effectiveRow.type).some((o) => o.value === v))
                           .map((v) => ({ value: v, label: v })),
                       ]}
                       onCommit={(subtype) => edit({ subtype })}

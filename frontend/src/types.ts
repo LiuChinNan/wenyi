@@ -212,9 +212,66 @@ export const ACTION_EXTRA_DIRECTIONS: readonly { value: string; label: string }[
   { value: "female_to_female", label: "女→女" },
 ];
 
-// 依 primary type 取靜態 subtype 選項（v1 預定義）。
-export function getSubtypeOptions(type: string): string[] {
-  return [...(SUBTYPE_PREDEFINED[type] ?? [])];
+// subtype 中文標籤表（繁中；值恆為英文 snake，DB 照存英文）。
+// 未映射值回退顯示原值（動態 DISTINCT／自由輸入不斷）。
+export const SUBTYPE_LABELS: Record<string, string> = {
+  // PERSON
+  name_variant: "名稱變體",
+  nickname: "綽號",
+  character_descriptor: "角色描述",
+  full_name: "全名",
+  // TERM
+  giongo: "擬音語",
+  gitaigo: "擬態語",
+  gijougo: "擬情語",
+  onomatopoeia: "擬聲詞",
+  slang: "俚語",
+  speech_habit: "口癖",
+  dialect: "方言",
+  euphemism: "委婉語",
+  interjection: "感嘆詞",
+  colloquial: "口語",
+  // ACTION
+  sexual_act: "性行為",
+  // BODY_PART
+  sexual_anatomy: "性解剖",
+  anatomical_term: "解剖術語",
+  // STATE
+  posture: "姿勢/體態",
+  sexual_state: "性狀態",
+  physical_state: "生理狀態",
+  emotional_state: "情緒狀態",
+  sexual_fluid: "體液",
+  // IDIOM
+  metaphor: "隱喻",
+  saying: "俗語",
+  cultural_ref: "文化承載",
+  fixed_expression: "固定表達",
+  proverb: "諺語",
+  lyric: "歌詞",
+  drama_quote: "劇文短語",
+  wordplay: "雙關",
+  // TITLE
+  honorific_form: "敬稱形態",
+  form_of_address: "稱呼",
+  // PRODUCT
+  clothing: "服裝",
+  food: "食品",
+  furniture: "家具",
+  accessory: "配件",
+  appliance: "家電",
+  // CONCEPT
+  academic_term: "學術詞",
+  genre_term: "類型詞",
+  sexual_concept: "性概念",
+  // SETTING
+  fictional_game: "虛構遊戲",
+  fictional_disease: "虛構疾病",
+};
+
+// 依 primary type 取靜態 subtype 選項（v1 預定義）；label 取中文表，未映射回退原值。
+export function getSubtypeOptions(type: string): { value: string; label: string }[] {
+  return (SUBTYPE_PREDEFINED[type] ?? []).map((v) => ({ value: v, label: SUBTYPE_LABELS[v] ?? v }));
 }
 
 // 依 primary type 取 extra 選項（ACTION 四方向；其他 type 回空）。

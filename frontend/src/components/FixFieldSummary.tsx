@@ -32,7 +32,7 @@ export function FixFieldSummary({ target, type, gender, noDb, onNoDbChange, subt
         <ComboboxInput
           testId="grep-subtype"
           value={subtype ?? ""}
-          options={getSubtypeOptions(type ?? "").map((v) => ({ value: v, label: v }))}
+          options={getSubtypeOptions(type ?? "")}
           onCommit={onSubtypeChange}
           ariaLabel="子類型"
         />
