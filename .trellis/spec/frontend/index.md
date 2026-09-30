@@ -32,6 +32,29 @@
 
 **Tests Required**（`App.test.tsx` 斷言點）：Tab 不停留建議按鈕/搜尋框；打開下拉按 `3` 指派第 3 候選並關閉；搜尋過濾後編號重排；保存成功回焦原段 combo；stale 不回焦。
 
+### Convention: combobox 開合契約（2026-09-30，`ComboboxInput.tsx` 兩次返工教訓）
+
+**What**：button 觸發器恆顯當前值（永不清空）；容器級 blur（`relatedTarget` 在內不關）＋外點必關；自由輸入僅值變更才 commit；搜尋框/選項 `tabIndex={-1}`；選項 `i+1.` 編號＋1-9 快選（與上條慣例同）。
+
+**Why**：input 觸發＋內搜尋框 `autoFocus` 搶焦＝開即關（真機必現、jsdom 測不出）；`defaultValue` 非受控＝commit 後不刷新。
+
+**Wrong vs Correct**：
+
+```tsx
+// Wrong：focus 清空＋失焦不關
+<input defaultValue={value} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)} />
+// Correct：button 恆顯＋容器級 blur
+<button aria-haspopup="listbox" aria-expanded={open} onClick={toggle}>{label}</button>
+<div onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) close(); }}>
+```
+
+**Tests Required**：DOM 級——focus 不清空、開合、點選 commit、外點關閉、自由輸入 commit、commit 回顯。
+
+### Design Decision：開源 combobox 評估（2026-09-30）
+
+- Radix 出局：無 Combobox 原語（Popover＋手寫 input＝bug 照單全收）。
+- 備選 React Aria `ComboBox`＋`allowsCustomValue`（鍵盤／焦點開箱）；新複雜原語（dialog／menu／calendar）先評 Aria；既有兩件不遷移（~300 行，零用戶收益）。四慣例對照見任務 research（Tab 透傳／快選自寫／Popover 非模態／testid 保留）。
+
 ---
 
 ## Guidelines Index
@@ -47,7 +70,7 @@
 
 > 在 frontend 層寫程式碼前，先確認以下事項：
 
-1. **讀本 index 相關指南**：改動對話審查佈局先讀 `dialog-review-layout.md` 全文（含 A2UI SSOT 與 Wrong vs Correct），改動術語審查先對 `term-review.a2ui.json`（Root/ToolPanel/Grid/ActionPanel/GrepScroller 雙行契約），不要只靠記憶。
+1. **讀本 index 相關指南**：改動對話審查佈局先讀 `dialog-review-layout.md` 全文（含 A2UI SSOT 與 Wrong vs Correct），改動術語審查先對 `term-review.a2ui.json`（Root/ToolPanel/Grid/ActionPanel/GrepScroller 雙行契約），不要只靠記憶。派工 jsonl 必須列 JSON **本體**，只列本 index 指針不算數（2026-09-30 fix-8 教訓：指針餵了、本體沒餵，照樣先斬後奏）。
 2. **確認 A2UI SSOT**：`dialog-review.a2ui.json` / `term-review.a2ui.json` 各為佈局唯一真相；JSX 結構與 CSS 高度必須與其對照一致，不各自定义。
 3. **確認斷點語意**：`md(768px)` 起雙欄是為了 iPad 豎屏；任何 `useIsDesktop`-式 JS 斷點 + 抽屉回退必須有 iPad 真機證據，否則禁加。
 4. **確認高度權威**：高度/寬度/overflow 只收斂到 `index.css` `.dialog-review-*`（`@media(min-width:768px)` + `@supports(dvh)` 覆蓋）；JSX 只留結構類。

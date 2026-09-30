@@ -449,7 +449,8 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
 |---|---|
 | `field == "gender"` 且 value 非 `男/女/未知` | `ValueError("invalid_gender:<value>")` → CLI Exit 2 |
 | `field == "target"` 且 value 違反語言對不變量（含日文假名/々/含日文括註、超長、控制字元） | `ValueError("invalid_term_target_rule:...")` / `("invalid_term_target_length:...")` / `("invalid_term_control_char")` → CLI Exit 2（不寫入；與 `resolve_term` 共用 `_validate_target_write`，08-26-term-write-boundary-sanitize v2 #1） |
-| `field` 非 `target/reading/type/type_secondary/gender/note` | `ValueError("invalid_field:<field>")` → CLI Exit 2 |
+| `field` 非 `target/reading/type/type_secondary/gender/note/extra` | `ValueError("invalid_field:<field>")` → CLI Exit 2 |
+| `field == "extra"` 任意字串（含空） | 直接寫入，無值域閘（suggest 不 enforce，§1.11） |
 | source 不存在 | 回 `False` → CLI Exit 1「术语不存在」 |
 | gender 快捷 flag 多個 / 與 `--field/--value` 并存 | CLI 層 Exit 2（互斥檢查） |
 | 無快捷且缺 `--field`/`--value` | CLI 層 Exit 2 |
@@ -484,6 +485,58 @@ is_speech_marker("俺")  # True；auto writer skip/retire，角色語氣寫入 p
   藏 DROP 在構造裡 = 隱式改庫。
 - **實證**：`state/全人類が.../glossary.db` 中 `translation_memory` 表已無引用，
   舊 `__init__` 的 DROP 是 legacy 清理殘留。
+
+---
+
+## 1.11 extra 欄 term 級落地（2026-09-30，D7；schema 變更強制 7-section）
+
+### 1. Scope / Trigger
+
+- extra 從 ner-occurrence metadata（`nlp_dict.manual.json`＋csv reviewed 行，per-occurrence）升 term 級 SSOT——ACTION 方向碼與 combobox 寫入需要 DB 家（`DISTINCT extra WHERE type=?` 無源則下拉只剩預定義）。
+- occurrence 級 extra 保留（`review_loop` ner 寫入不動）；兩級並存：term 級=裁決值，occurrence 級=標註值。
+
+### 2. Signatures
+
+- `_add_col_if_missing("extra", "TEXT")`（store.py 遷移段，與 gender/type_secondary 同模式）；舊庫開庫自動長欄。
+- `GlossaryTerm.extra: str = ""`；`from_row` 缺欄相容 `(row["extra"] or "") if "extra" in row.keys() else ""`。
+- `upsert_term` 四路徑穿透（INSERT／non-manual UPDATE／provisional／merge-COALESCE）；`set_term_field` 白名單加 `extra`。
+
+### 3. Contracts
+
+- 讀：一律 `or ""`；空 extra 合法（多數術語無 extra）。
+- validation 維持 permissive：extra 無值域閘（suggest 不 enforce——combobox 預定義是提示，不是校驗）。
+
+### 4. Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| 任意字串寫 extra（含空） | 直接寫入 |
+| 舊庫無 extra 欄 | 開庫自動 `ADD COLUMN`，讀回空串 |
+
+### 5. Good / Base / Bad Cases
+
+- Good：`set_term_field(src, "extra", "female_to_male")` → 讀回一致。
+- Base：無欄舊庫開庫→自動長欄→round-trip。
+- Bad：方向值塞 `gender`（D1 反轉教訓：屬性欄不塞關係值，已 revert）。
+
+### 6. Tests Required
+
+- 遷移測試：無欄舊庫→長欄→round-trip＋`set_term_field`（`test_glossary.py`）。
+- `GlossaryTerm` 缺欄相容斷言。
+
+### 7. Wrong vs Correct
+
+```python
+# Wrong：關係值進屬性欄（2026-09-30 已 revert）
+set_term_field(src, "gender", "male_to_female")
+# Correct：關係走 extra，gender 守純值域 男/女/未知
+set_term_field(src, "extra", "male_to_female")
+```
+
+### Design Decision：subtype 高熵唯一歸位（2026-09-30，D8/D9）
+
+- 同一 subtype 只歸一 primary（16 庫 DISTINCT 實證）；循環詞（body／loanword／idiom／physical_action）不進預定義；同義合併（sound_effect→onomatopoeia）；錯配 13 組見 parent task `research/pairing-review.md`，由 `subtype_remap.py`（dry-run／.bak／冪等）執行。
+- gender 守純值域 `男/女/未知`；ACTION 方向僅人工寫 extra，LLM 不教（extra 零校驗，防幻覺入庫，D10）。
 
 #### 1.8.4.10 refine note 雙軌契約（短落地注進庫 / 長 rationale 僅展示，2026-09-27 task `09-27-refine-apply-fix`）
 
