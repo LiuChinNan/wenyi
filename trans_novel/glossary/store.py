@@ -270,6 +270,7 @@ class GlossaryTerm:
     aliases: list[str] = field(default_factory=list)
     first_chapter: int | None = None
     note: str = ""
+    extra: str = ""
     status: str = "ok"
     provenance: str = "unknown"
     # 人工白名单标记（glossary-review 审校时无条件判 keep）；不入 upsert 写入路径，
@@ -289,6 +290,7 @@ class GlossaryTerm:
             aliases=json.loads(row["aliases"] or "[]"),
             first_chapter=row["first_chapter"],
             note=row["note"] or "",
+            extra=(row["extra"] or "") if "extra" in row.keys() else "",
             status=row["status"] or "ok",
             provenance=row["provenance"] if "provenance" in row.keys() else "unknown",
             keep=bool(row["keep"]) if "keep" in row.keys() else False,
@@ -551,6 +553,7 @@ class GlossaryStore:
         self._add_col_if_missing("keep", "INTEGER DEFAULT 0")
         self._add_col_if_missing("note", "TEXT")
         self._add_col_if_missing("type_secondary", "TEXT")
+        self._add_col_if_missing("extra", "TEXT")
         self._add_col_if_missing("updated_at", "REAL")
 
     def _add_col_if_missing(self, col: str, definition: str) -> None:
@@ -809,8 +812,8 @@ class GlossaryStore:
                 self.conn.execute(
                     """INSERT INTO glossary
                        (source,target,reading,type,type_secondary,gender,aliases,
-                        first_chapter,note,status,provenance,updated_at)
-                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                        first_chapter,note,extra,status,provenance,updated_at)
+                       VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (
                         term.source,
                         term.target,
@@ -821,6 +824,7 @@ class GlossaryStore:
                         json.dumps(term.aliases, ensure_ascii=False),
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
+                        term.extra,
                         term.status,
                         term.provenance,
                         now,
@@ -832,8 +836,8 @@ class GlossaryStore:
                 # extractor 直写路径（manual=False）仍走冲突保护（target 不同 → conflict）。
                 self.conn.execute(
                     """UPDATE glossary SET target=?, reading=?, type=?, type_secondary=?,
-                        gender=?, aliases=?, first_chapter=?, note=?, status=?,
-                        provenance=?, updated_at=? WHERE source=?""",
+                        gender=?, aliases=?, first_chapter=?, note=?, extra=?,
+                        status=?, provenance=?, updated_at=? WHERE source=?""",
                     (
                         term.target,
                         term.reading,
@@ -843,6 +847,7 @@ class GlossaryStore:
                         json.dumps(term.aliases, ensure_ascii=False),
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
+                        term.extra,
                         term.status,
                         term.provenance,
                         now,
@@ -854,7 +859,7 @@ class GlossaryStore:
                 # 书级最终 scope 覆写抽样热身占位（PROVISIONAL → FINAL）。
                 self.conn.execute(
                     """UPDATE glossary SET target=?, reading=?, type=?, type_secondary=?, gender=?,
-                        aliases=?, first_chapter=?, note=?, status=?, updated_at=?
+                        aliases=?, first_chapter=?, note=?, extra=?, status=?, updated_at=?
                         WHERE source=?""",
                     (
                         term.target,
@@ -865,6 +870,7 @@ class GlossaryStore:
                         json.dumps(term.aliases, ensure_ascii=False),
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
+                        term.extra,
                         term.status,
                         now,
                         term.source,
@@ -891,6 +897,7 @@ class GlossaryStore:
                        gender=COALESCE(NULLIF(?,''),gender), aliases=?,
                        first_chapter=CASE WHEN ? THEN ? ELSE first_chapter END,
                        note=COALESCE(NULLIF(?,''),note),
+                       extra=COALESCE(NULLIF(?,''),extra),
                        status=CASE WHEN ?='conflict' THEN 'conflict' ELSE status END,
                        updated_at=? WHERE source=?""",
                     (
@@ -900,6 +907,7 @@ class GlossaryStore:
                         replace_provisional,
                         term.first_chapter if term.first_chapter is not None else chapter,
                         term.note,
+                        term.extra,
                         term.status,
                         now,
                         term.source,
@@ -967,7 +975,7 @@ class GlossaryStore:
         """
         if field == "gender" and value not in ("男", "女", "未知"):
             raise ValueError(f"invalid_gender:{value}")
-        if field not in ("target", "reading", "type", "type_secondary", "gender", "note"):
+        if field not in ("target", "reading", "type", "type_secondary", "gender", "note", "extra"):
             raise ValueError(f"invalid_field:{field}")
         # target 字段：人工覆写仍须过 pair validator 与长度/控制字符检查（#1）。
         if field == "target":

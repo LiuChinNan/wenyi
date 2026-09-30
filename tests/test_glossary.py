@@ -611,6 +611,58 @@ class TestGlossary(unittest.TestCase):
         self.assertNotIn("first_chapter", out8)
         self.assertNotIn("updated_at", out8)
 
+    def test_extra_column_migration_and_roundtrip(self):
+        """旧 glossary.db（无 extra 列）开库后自动长栏 + extra 读写 round-trip。"""
+        path = os.path.join(self.tmp.name, "legacy_extra.db")
+        # 1) 构造无 extra 列的旧库
+        conn = sqlite3.connect(path)
+        conn.execute(
+            """CREATE TABLE glossary (
+                source TEXT PRIMARY KEY,
+                target TEXT NOT NULL,
+                reading TEXT,
+                type TEXT,
+                gender TEXT,
+                aliases TEXT,
+                first_chapter INTEGER,
+                note TEXT,
+                status TEXT DEFAULT 'ok',
+                provenance TEXT DEFAULT 'unknown',
+                updated_at REAL
+            )"""
+        )
+        conn.execute(
+            "INSERT INTO glossary (source, target, status, provenance) VALUES ('旧词', '旧译', 'ok', 'auto')"
+        )
+        conn.commit()
+        conn.close()
+
+        # 2) 用 GlossaryStore 开库 → 自动加 extra 列
+        store = GlossaryStore(path)
+        cols = [r[1] for r in store.conn.execute("PRAGMA table_info(glossary)").fetchall()]
+        self.assertIn("extra", cols)
+
+        # 3) round-trip：写入带 extra 的术语
+        store.upsert_term(
+            GlossaryTerm(source="新词", target="新译", extra="补充说明"),
+            chapter=1,
+        )
+        t = store.get_term("新词")
+        self.assertIsNotNone(t)
+        self.assertEqual(t.extra, "补充说明")
+
+        # 4) 旧行（无 extra）读回 extra 为空串
+        t_old = store.get_term("旧词")
+        self.assertIsNotNone(t_old)
+        self.assertEqual(t_old.extra, "")
+
+        # 5) set_term_field 写 extra
+        self.assertTrue(store.set_term_field("旧词", "extra", "人工补充"))
+        t_old2 = store.get_term("旧词")
+        self.assertEqual(t_old2.extra, "人工补充")
+
+        store.close()
+
     def test_from_row_missing_type_secondary_column_is_tolerated(self):
         # 旧 glossary.db（无 type_secondary 列）开起后 from_row 不炸，默认空串。
         path = os.path.join(self.tmp.name, "legacy.db")

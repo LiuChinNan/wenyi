@@ -49,6 +49,17 @@ def test_guide_has_at_least_three_type_lines():
     assert len(lines) >= 3
 
 
+def test_guide_has_phonetic_and_posture_lines():
+    """09-30-prompt-subtypes-posture：四行新 subtypes 在 guide 中。"""
+    assert "擬音語（有聲）(giongo)" in GUIDE
+    assert "擬態語（無聲狀態/動態/質感）(gitaigo)" in GUIDE
+    assert "擬情語（心理/情緒）(gijougo)" in GUIDE
+    assert "姿勢/體態(posture)" in GUIDE
+    assert "抱く→ACTION" in GUIDE
+    assert "仰向け→posture" in GUIDE
+    assert "眠り→STATE" in GUIDE
+
+
 @pytest.mark.parametrize(
     "name",
     ["analyzer_system", "vote_merge_term_system", "glossary_extractor_system"],
@@ -61,3 +72,8 @@ def test_template_injects_guide(name):
     assert "服食ウイルス" in out
     assert "$" not in out
     assert out.index(GUIDE) < out.index("仅输出 JSON")
+    # 09-30：四行新 subtypes 亦注入三模板
+    assert "擬音語（有聲）(giongo)" in out
+    assert "擬態語（無聲狀態/動態/質感）(gitaigo)" in out
+    assert "擬情語（心理/情緒）(gijougo)" in out
+    assert "姿勢/體態(posture)" in out
