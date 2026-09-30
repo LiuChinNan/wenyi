@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "gender 值域與 manual 寫入閘規範"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "invalid_gender 錯誤碼與 Exit 2 契約"}
