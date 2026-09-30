@@ -609,10 +609,11 @@ _TERM_TYPE_GUIDE = (
     "FOREIGN_LANG=外國語（英文/法文等外語，在源文直出，或經源文文字/片假名轉寫；target 依當地語言轉化語義定譯，不得直譯原文外語；note 必須標明原字拼寫，格式 `原語: <語言> <原字拼寫>`，例 `原語: 英語 propaganda`）。例：オナニー（原語: 英語 onanism）、フリーター（原語: 英語 freeter）。\n"
     "IDIOM=俗語/諺語/成語/歌詞核心短語/劇文短語/文化承載/雙關/轉用隱喻等不建議直翻者；type_secondary 載 idiom_kind（proverb/saying/lyric/drama_quote/wordplay/cultural_ref/metaphor）。出現 1 次亦收（豁免日常通用詞不收門檻）。例：快楽の電気椅子（比喻→metaphor）、あばたもえくぼ（歌詞→lyric）。\n"
     "TERM=泛型兜底（術語/稱呼/未歸入上述類型的專有名詞）。【禁 catch-all】能更精確歸類就選更精確者，勿圖省事全填 TERM。例：某咒語。\n"
-    "擬音語（有聲）(giongo)=有聲的擬音/擬聲詞，例：ドキドキ（心跳聲）。\n"
-    "擬態語（無聲狀態/動態/質感）(gitaigo)=無聲的狀態/動態/質感描寫，例：ふわふわ（輕柔蓬鬆）。\n"
-    "擬情語（心理/情緒）(gijougo)=心理/情緒感受，例：わくわく（興奮期待）。\n"
-    "姿勢/體態(posture)=姿勢/體態（動作/狀態/姿勢），例：抱く→ACTION／仰向け→posture／眠り→STATE。\n"
+    "TERM: giongo(擬音語，如ドキドキ)、gitaigo(擬態語，如ふわふわ)、gijougo(擬情語，如わくわく)、onomatopoeia(擬聲詞)、slang(俚語)、speech_habit(口癖)、dialect(方言)、euphemism(委婉語)、interjection(感嘆詞)、colloquial(口語)\n"
+    "BODY_PART: sexual_anatomy(性器官，如乳首/肉棒)、anatomical_term(解剖術語，如陰唇)\n"
+    "IDIOM: metaphor(隱喻，如快楽の電気椅子)、saying(俗語)、cultural_ref(文化承載)、fixed_expression(固定表達)、proverb(諺語)、lyric(歌詞，如あばたもえくぼ)、drama_quote(劇文短語)、wordplay(雙關)\n"
+    "ACTION: sexual_act(性行為，如キス)\n"
+    "STATE: posture(姿勢/體態，如仰向け)、sexual_state(性狀態)、physical_state(生理狀態)、emotional_state(情緒狀態)、sexual_fluid(體液)\n"
     "【類型優先序】文化/雙關義主導者歸 IDIOM（優先於 FOREIGN_LANG）；僅「譯法依賴知曉原文」的外語才歸 FOREIGN_LANG（日常借詞如サラリーマン/ゼミ維持 NORP/CONCEPT，不歸 FOREIGN_LANG）。\n"
     "【總則】優先選最精確的類型；TERM 僅作最後兜底，禁止以 TERM 當 catch-all。"
 )
@@ -644,7 +645,7 @@ _ANALYZER_ENTITY_FIELDS = (
     '"illustrate_reference": { "hair": "長度: 長, 質地: 豐盈波浪, 顏色: 金髮, 表面質感: 柔順有光澤", "face": "", "makeup_style": "", "outfit_style": "", "body": "身高/體重/胸部尺寸與特徵/腰部尺寸與特徵/臀部尺寸與特徵/背部與特徵", "hands": "雙手(前手臂、手掌，手指)尺寸、皮膚顏色與特徵", "legs": "雙腳(大腿、小腿、腳掌，腳指)尺寸、皮膚顏色與特徵", "skin": "帶有溫暖的自然膚色。", "pube_hair": "顏色，濃密/稀疏或無", "breast_detail": "女性乳房尺寸(乳房尺寸對照表，以日系CUP為主，平胸: A CUP; 微乳、嬌小: B CUP; 標準大小、適中:C/D CUP; 豐滿、豐腴: E/F CUP; 大、碩大、巨乳: G CUP；只套用到女性乳房尺寸)、顏色與特徵、女性乳暈尺寸(不套對照表)與特徵與顏色、女性乳頭尺寸(不套對照表)與特徵與顏色。男性不需填寫", "vulva": "女性外陰處尺寸、顏色與特徵。男性不需填寫", "accessories": "配件列表" }, '
     '"pragmatics": { "tenor": "權力/親疏/距離", "deixis": "人稱與稱呼（$tgt_label 用詞）", "stance": "立場姿態", "act": "言語行為/客套程度", "modality": "情態（確定性/義務/欲望）", "register": "語域（正式度/口語度/節奏）", "target_voice": "$tgt_label 可執行生成規約（具體偏好/禁用詞）；必須寫成譯入語可執行指令，不得只抄錄 $src_label 自稱/語尾標記（如 俺/アタシ/ぞ）——source 標記僅可作欄內證據引用" }, '
     '"note":"性格/语气特征，須有精準鑑別度的、能分別此人物跟此書中其他人物；只保留能鑑別此角色與其他角色的關鍵資訊（語用特徵已結構化於 pragmatics，note 不重複）"}],'
-    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 sexual_act, sexual_position, sexual_anatomy, academic_term, legal_term, slang, clothing, fictional_disease, social_setting, speech_habit, giongo, gitaigo, gijougo, posture。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。type 為 FOREIGN_LANG 時，note 必須含 `原語: <語言> <原字拼寫>`（例 `原語: 英語 propaganda`），缺失視為不完整。"}]'
+    '  "terms": [{"source":"原文词(须为章文/样章【字面出现】的单一原文 token；禁括号/斜杠(／或/)拼接别称、禁展开简称/缩写、禁前缀修饰；如『リモコン』不得写作『テレビリモコン』)","reading":"读音(可空)","target":"建议$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"自由字串，簡潔受控子類型，描述 type 的領域/功能，例如 giongo, gitaigo, gijougo, onomatopoeia, slang, speech_habit, dialect, euphemism, interjection, colloquial, sexual_anatomy, anatomical_term, metaphor, saying, cultural_ref, fixed_expression, proverb, lyric, drama_quote, wordplay, sexual_act, posture, sexual_state, physical_state, emotional_state, sexual_fluid。可空。","note":"該術語本身的語義解釋：它是什么、在本书中指涉什么概念/物件/设定；禁止填写角色行为、剧情事件、章节叙事；简洁单一说明，不得重复拼接。source 为音寫/轉寫/刻意變形發音時，note 必须还原实际语句与语感（如はうあーゆー须注明=英语 How are you 的音写，ヤマトナデシコ須注明=大和撫子指理想日本女性而非人名）。type 為 FOREIGN_LANG 時，note 必須含 `原語: <語言> <原字拼寫>`（例 `原語: 英語 propaganda`），缺失視為不完整。"}]'
 )
 
 # 双语填写政策（书级与逐章 ANALYZER 共用；仅用 $src_label/$tgt_label 占位符，
