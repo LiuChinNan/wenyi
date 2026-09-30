@@ -633,6 +633,7 @@ Normalize only canonical reading metadata; preserve source-surface evidence insi
 
 ### 1. Scope / Trigger
 - `glossary.target`＝渲染後 surface 譯法（含合法敬稱如小姐/老師/先生），translator/polisher/reviewer 照讀；canonical 仍手工 `nlp-fix`。`refine` 出現文脈（前 5 hit × 前 6 段）治零上下文瞎猜。
+  **[SUPERSEDED（消費端照讀語）by §16（2026-09-30 `09-30-glossary-contextual-phrasing`，主上裁決）：消費端改為「以 target 為語義與所指錨點，不必逐字照搬」；本節 refine 文脈與兩軌模型契約仍有效。]**
 
 ### 2. Signatures
 - `GLOSSARY_REFINE_USER` ＋【出現文脈】`$occurrences` 槽（空串整段省略）；`build_occurrence_context(run_dir, term, max_hits=5, before=6)`（`nlp/grep.py` SSOT，固定 `skip_reviewed=False`）；`Refiner(client, config, run_dir=...)` 構造器注入。
@@ -667,4 +668,54 @@ occurrences = grep_term(term, run_dir)  # skip_reviewed=True 預設，全審術�
 
 # Correct：證據蒐集固定全量。
 occurrences = grep_term(term, run_dir, skip_reviewed=False)
+```
+
+## 16. Glossary target = 語義與所指錨點（2026-09-30 `09-30-glossary-contextual-phrasing`，主上裁決）
+
+### 1. Scope / Trigger
+- 改動 `trans_novel/agents/prompts.py` 中 glossary 相關 prompt 模板：translator / polisher（polish/expand/drill）/ reviewer / review-agent / arbiter / fixer / title-translator / `GLOSSARY_TARGET_BOUNDARY_POLICY` 消費者描述。
+- 契約核心：glossary `source→target` 是**語義與所指錨點**，非逐字模板。專有名詞（PERSON/GPE/ORG）保持所指一致；敬稱/頭銜（TITLE）與描述性詞條（姿態/動作/狀態/擬聲）可依場景/目標語語用/書中語體做**情境化措辭**。
+
+### 2. Signatures
+- `TRANSLATOR_SYSTEM` 規則 3：「固定譯法」→「語義與所指錨點」＋專有名詞 vs 描述性詞條區分。
+- `TRANSLATOR_USER` 標題：「（必須遵守）」→「（語義與所指參考）」。
+- `REVIEWER_SYSTEM` 術語定義：所指/身份漂移判 terminology；描述性詞條的合理情境化措辭不報錯，源文關鍵姿態/動態遭抹除時報 mistranslation。
+- `POLISHER_SYSTEM` / `POLISHER_EXPAND_SYSTEM` / `POLISHER_DRILL_SYSTEM`：「嚴格沿用…固定譯法」→「參照…語義與所指錨點」。
+- `POLISHER_EXPAND_SYSTEM` 規則 1（line 486）：「固定譯法」→「語義與所指錨點」。
+- `REVIEW_AGENT_SYSTEM`：新增「描述性詞條…不填 consistency」行。
+- `REVIEW_ARBITER_SYSTEM`：新增「描述性詞條…不形成硬一致性衝突」行。
+- `REVIEW_FIXER_SYSTEM`：新增「描述性詞條…不必逐字照搬」行。
+- `REVIEW_FIXER_USER` 標題：「（必須遵守）」→「（語義與所指參考）」。
+- `TITLE_TRANSLATOR_SYSTEM` 規則 3：「嚴格遵守…固定譯法（人名/地名/術語全書一致）」→ 敬稱/頭銜/描述性詞條可情境化措辭。
+- `GLOSSARY_TARGET_BOUNDARY_POLICY`：「translator/polisher/reviewer 照讀」→「以 target 為語義與所指錨點…不必逐字照搬 target 字串」。
+
+### 3. Contracts
+- **專有名詞**（PERSON/GPE/ORG）：所指一致，全書同一所指用同一譯法。
+- **描述性詞條**（姿態/動作/狀態/擬聲）：target 是語義錨點，可視場景/語體/語用調整措辭，不要求逐字一致；不得增添原文未支持的細節，不得抹除原文已有的關鍵姿態/動態。
+- **敬稱/頭銜**（TITLE）：可視角色關係/場景/全書文風調整（如「老師」vs「先生」vs「小姐」）。
+- **JSON 輸出形狀、模板變數契約、`render_glossary()` 資料形狀契約**：不動。
+- **不新增 prompt 專門單測**（調度硬約束）；靠既有迴歸測試守衛。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 專有名詞所指漂移 | reviewer 判術語錯誤 |
+| 描述性詞條情境化措辭 | 不屬術語錯誤，reviewer/arbiter 不填 consistency |
+| 描述性詞條譯文丟失 target 明確承載的詞義（如姿態/動態被抹除） | reviewer 判 mistranslation |
+| 敬稱/頭銜依場景/文風調整 | 不形成硬一致性衝突；surface-PK target 仍是合法譯法候選，非污染 |
+| 語氣 issue | consistency 必空（既有契約不變） |
+
+### 5. Good / Base / Bad Cases
+- Good（主上原例）：`全裸で仁王立ちしていた` 可依場景譯「一絲不掛地岔腿站著」或「他一絲不掛，雙腿岔開，就這麼大剌剌地站在那裡」——姿態/態度不被固定譯名淡化；`ぶるんぶるん` canonical 記「有重量感地大幅反覆擺蕩」，正文依物體/場景選「晃蕩」「甩動」「彈晃」。
+- Base：本批原文未出現的 glossary 詞條不得增譯進正文（`TRANSLATOR_SYSTEM` 規則 3）。
+- Bad（主上原例）：`全裸で仁王立ちしていた` 只譯「一絲不掛地昂然而立」而淡化場景所需姿態；或把專名譯成另一人物，造成所指漂移。
+
+### 6. Tests Required
+- 既有 `tests/test_glossary.py` / `tests/test_style_vote.py` / `tests/test_review_polish.py` / `tests/test_review_agent.py` 守 JSON/schema 與基礎契約；不新增 prompt 專門單測。
+
+### 7. Wrong vs Correct
+```python
+# Wrong：全裸で仁王立ちしていた → 一絲不掛地昂然而立（主上提供的場景對照：姿態被淡化）
+
+# Correct：target 是語義與所指錨點，專有名詞保持一致，描述性詞條可情境化
 ```

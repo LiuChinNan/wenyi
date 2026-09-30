@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "後端全範圍 Quality Check"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "渲染及輸出 schema 回歸"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "測試與 lint 驗收準則"}
+{"file": ".trellis/tasks/09-30-glossary-contextual-phrasing/research/glossary-prompt-audit.md", "reason": "審核所有衝突字句與下游流程"}

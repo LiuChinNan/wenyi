@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "後端預開發與品質檢查契約"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "提示詞占位與輸出格式契約"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 與敬稱語用邊界"}
+{"file": ".trellis/tasks/09-30-glossary-contextual-phrasing/research/glossary-prompt-audit.md", "reason": "三階段與下游衝突指令、檔案行號及既有測試"}
