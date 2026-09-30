@@ -1,5 +1,6 @@
 // 術語 subtype／extra 雙 combobox：靜態 v1 預定義＋動態 DISTINCT＋自由輸入。
 // 依 primary type 過濾下拉選項；自由輸入放行（blur 時 commit）。
+// 互動核心向 SpeakerCombobox showcase 收斂：button 觸發器＋受控 search＋1-9 快選＋外點必關。
 import { useEffect, useRef, useState } from "react";
 
 interface ComboboxOption {
@@ -16,13 +17,13 @@ interface Props {
   ariaLabel?: string;
 }
 
-const inputCls = "w-full min-w-[8rem] rounded border border-ink/20 bg-white px-2 py-1 text-sm";
+const triggerCls = "min-w-[8rem] rounded border border-ink/20 bg-white px-2 py-1 text-sm";
 
 export function ComboboxInput({ value, options, onCommit, testId, placeholder, ariaLabel }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
 
   // 過濾選項（依 query）
   const filtered = query
@@ -36,6 +37,10 @@ export function ComboboxInput({ value, options, onCommit, testId, placeholder, a
     setActive(idx >= 0 ? idx : 0);
   }, [open, value, options]);
 
+  // 觸發器顯示：命中選項顯 label；自由輸入顯原始 value（永不清空）
+  const current = options.find((o) => o.value === value);
+  const display = current ? current.label : value || placeholder || "";
+
   function handleKeyDown(e: React.KeyboardEvent) {
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -43,10 +48,24 @@ export function ComboboxInput({ value, options, onCommit, testId, placeholder, a
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
       setActive((a) => Math.max(a - 1, 0));
+    } else if (open && /^[1-9]$/.test(e.key)) {
+      // 1-9 快選（showcase 74-98）
+      const option = filtered[Number(e.key) - 1];
+      if (option) {
+        e.preventDefault();
+        onCommit(option.value);
+        setOpen(false);
+        setQuery("");
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
       if (filtered[active]) {
         onCommit(filtered[active].value);
+        setOpen(false);
+        setQuery("");
+      } else if (query && query !== value) {
+        // 自由輸入：無匹配時 commit 輸入文字（僅變更才 commit）
+        onCommit(query);
         setOpen(false);
         setQuery("");
       }
@@ -57,26 +76,35 @@ export function ComboboxInput({ value, options, onCommit, testId, placeholder, a
     }
   }
 
-  function handleBlur() {
-    // 自由輸入：blur 時 commit 當前輸入值
-    const current = inputRef.current?.value ?? value;
-    if (current !== value) onCommit(current);
-    setOpen(false);
-    setQuery("");
+  function handleBlur(e: React.FocusEvent) {
+    // 外點必關：容器級 blur，relatedTarget 仍在容器內則不關（showcase 缺此條，本 task 補上）
+    const related = e.relatedTarget as Node | null;
+    if (related && containerRef.current?.contains(related)) return;
+    if (open) {
+      // 自由輸入：無匹配時外點 blur commit 輸入文字（僅變更才 commit）
+      if (query && query !== value && filtered.length === 0) onCommit(query);
+      setOpen(false);
+      setQuery("");
+    }
   }
 
   return (
-    <div className="relative" onKeyDown={handleKeyDown}>
-      <input
-        ref={inputRef}
-        className={inputCls}
-        defaultValue={value}
-        placeholder={placeholder}
+    <div ref={containerRef} className="relative" onKeyDown={handleKeyDown} onBlur={handleBlur}>
+      <button
+        type="button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
         aria-label={ariaLabel}
         data-testid={testId}
-        onFocus={() => setOpen(true)}
-        onBlur={handleBlur}
-      />
+        tabIndex={0}
+        className={triggerCls}
+        onClick={() => {
+          setOpen((o) => !o);
+          setQuery("");
+        }}
+      >
+        {display}
+      </button>
       {open && (
         <div className="absolute z-10 mt-1 w-full">
           <input
@@ -89,14 +117,6 @@ export function ComboboxInput({ value, options, onCommit, testId, placeholder, a
             onChange={(e) => {
               setQuery(e.target.value);
               setActive(0);
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && filtered[active]) {
-                e.stopPropagation();
-                onCommit(filtered[active].value);
-                setOpen(false);
-                setQuery("");
-              }
             }}
           />
           <ul
@@ -112,12 +132,13 @@ export function ComboboxInput({ value, options, onCommit, testId, placeholder, a
                 className={`cursor-pointer px-3 py-1 text-sm ${i === active ? "bg-accent-soft" : ""}`}
                 onMouseDown={(e) => {
                   e.preventDefault();
+                  setActive(i);
                   onCommit(o.value);
                   setOpen(false);
                   setQuery("");
                 }}
               >
-                {o.label}
+                {i + 1}. {o.label}
               </li>
             ))}
             {filtered.length === 0 && <li className="px-3 py-1 text-sm text-ink/50">無匹配選項</li>}

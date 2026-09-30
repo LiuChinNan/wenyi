@@ -35,6 +35,9 @@ export function GrepScroller({ term, revision, editedFields, onApplied, mutation
   const [result, setResult] = useState<NlpFixApplyResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [noDb, setNoDb] = useState("");
+  // 面板本地 subtype/extra（初值＝grid 值；term 切换时重置回 grid 值）
+  const [panelSubtype, setPanelSubtype] = useState<string>(editedFields.subtype ?? "");
+  const [panelExtra, setPanelExtra] = useState<string>(editedFields.extra ?? "");
 
   // term 变化时拉取命中位点（GET 只读）。
   useEffect(() => {
@@ -43,6 +46,8 @@ export function GrepScroller({ term, revision, editedFields, onApplied, mutation
     setResult(null);
     setError(null);
     setNoDb("");
+    setPanelSubtype(editedFields.subtype ?? "");
+    setPanelExtra(editedFields.extra ?? "");
     onOccurrenceCountChange(0);
     if (!term) {
       setOccurrences([]);
@@ -102,10 +107,11 @@ export function GrepScroller({ term, revision, editedFields, onApplied, mutation
         idx,
         target: editedFields.target,
         type: editedFields.type,
-        subtype: editedFields.subtype,
+        // 面板本地值覆写 grid dirty（仅作用于本次应用）
+        subtype: panelSubtype,
         // F4：提交边界把前端 enum（male/female/unknown）映射为后端值域（男/女/未知）
         gender: genderToBackend(editedFields.gender),
-        extra: editedFields.extra,
+        extra: panelExtra,
         alias_to: editedFields.alias_to,
         canonical: editedFields.canonical,
         no_db: noDb,
@@ -144,7 +150,17 @@ export function GrepScroller({ term, revision, editedFields, onApplied, mutation
           {error}
         </div>
       )}
-      <FixFieldSummary target={editedFields.target} type={editedFields.type} gender={editedFields.gender} noDb={noDb} onNoDbChange={setNoDb} />
+      <FixFieldSummary
+        target={editedFields.target}
+        type={editedFields.type}
+        gender={editedFields.gender}
+        noDb={noDb}
+        onNoDbChange={setNoDb}
+        subtype={panelSubtype}
+        extra={panelExtra}
+        onSubtypeChange={setPanelSubtype}
+        onExtraChange={setPanelExtra}
+      />
       <OccurrenceGrid term={term} occurrences={occurrences} selected={selected} onToggle={toggle} onSelectAll={selectAll} onDeselectAll={deselectAll} />
       <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
         <button type="button" onClick={selectAll} disabled={occurrences.length === 0 || mutationBlocked} className="rounded border border-ink/20 px-3 py-1 disabled:opacity-50" data-testid="grep-select-all">
