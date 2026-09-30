@@ -50,10 +50,30 @@
 
 **Tests Required**：DOM 級——focus 不清空、開合、點選 commit、外點關閉、自由輸入 commit、commit 回顯。
 
+### Convention: 顯示中文、寫入英文（2026-10-01）
+
+**What**：`SUBTYPE_LABELS: Record<string,string>`（`types.ts`）給 subtype 下拉中文標籤；`getSubtypeOptions` 回 `{value,label}[]`（同 `getExtraOptions` 形狀）；未映射值回退顯示原值；commit 永遠送英文 snake，DB 只存英文。
+
+**Why**：主上看不懂英文碼，但 DB／prompt／DISTINCT 全是英文 snake——顯示層翻譯，存儲層不動，兩邊不漂移。
+
+**Example**：
+```tsx
+// label 取表，未映射回退原值（動態 DISTINCT／自由輸入不斷裂）
+label: SUBTYPE_LABELS[v] ?? v
+```
+
+**Related**：ACTION extra 中文標籤（`ACTION_EXTRA_DIRECTIONS`）同模式先行。
+
 ### Design Decision：開源 combobox 評估（2026-09-30）
 
 - Radix 出局：無 Combobox 原語（Popover＋手寫 input＝bug 照單全收）。
 - 備選 React Aria `ComboBox`＋`allowsCustomValue`（鍵盤／焦點開箱）；新複雜原語（dialog／menu／calendar）先評 Aria；既有兩件不遷移（~300 行，零用戶收益）。四慣例對照見任務 research（Tab 透傳／快選自寫／Popover 非模態／testid 保留）。
+
+### Design Decision：雙 combobox 共存（2026-10-01）
+
+**Context**：`SpeakerCombobox`（說話人專用：roster／preview 連動／MISC／無自由輸入）與 `ComboboxInput`（通用：自由輸入、term 域）共享 7 成互動核心卻語義不同。
+
+**Decision**：不硬合併（削足適履）；新需求一律用 `ComboboxInput`；共用核心（抽 hook）等下次動說話人 UI 時順手做，現在重構＝零回報迴歸風險。
 
 ---
 
