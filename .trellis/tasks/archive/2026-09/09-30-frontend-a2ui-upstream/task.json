@@ -1,0 +1,29 @@
+{
+  "id": "frontend-a2ui-upstream",
+  "name": "frontend-a2ui-upstream",
+  "title": "前端 A2UI 對齊＋upstream v1 規格遷移",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-09-30",
+  "completedAt": "2026-09-30",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-30-term-a2ui-sync",
+    "09-30-character-a2ui-sync"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
