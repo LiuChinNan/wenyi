@@ -50,9 +50,35 @@
 
 **Tests Required**：DOM 級——focus 不清空、開合、點選 commit、外點關閉、自由輸入 commit、commit 回顯。
 
-### Convention: 顯示中文、寫入英文（2026-10-01）
+### Convention: 下拉 portal 浮層（2026-10-01）
 
-**What**：`SUBTYPE_LABELS: Record<string,string>`（`types.ts`）給 subtype 下拉中文標籤；`getSubtypeOptions` 回 `{value,label}[]`（同 `getExtraOptions` 形狀）；未映射值回退顯示原值；commit 永遠送英文 snake，DB 只存英文。
+**What**：listbox 經 `createPortal` 掛 `document.body`，`position: fixed`，trigger `getBoundingClientRect` 定位（同寬，top＝bottom＋4）；下方空間不足翻轉向上；z 用既有刻度 z-50（高於 sticky 面板 z-10）。
+
+**Why**：`absolute` 下拉困在 overflow 容器裡，被 sticky bottom 面板裁切；portal 免疫。
+
+**Example**：
+```tsx
+createPortal(<div ref={portalRef} className="z-50" style={portalStyle}>…</div>, document.body)
+// blur 守衛須同時認 container 與 portal：
+if (related && (containerRef.current?.contains(related) || portalRef.current?.contains(related))) return;
+```
+
+### Don't: 搜尋框 autoFocus 配容器 blur-close（2026-10-01，三度復發）
+
+**Problem**：
+```tsx
+<input autoFocus onChange={…} />  // 在開即關的容器裡
+<div onBlur={() => setOpen(false)}>
+```
+開→autoFocus 搶焦→容器 blur→關。showcase 敢用 autoFocus 因它無 blur-close；混血必死。
+
+**Instead**：刪 `autoFocus`；打字才經 flag＋effect 聚焦搜尋（`shouldFocusSearch` 模式）；click 路徑零搶焦。
+
+**Prevention**：jsdom 測不出焦點搶奪——凡改開合必加真 focus 回歸測試（click 開後仍開、外點關）。
+
+### Convention: 顯示雙語、寫入英文（2026-10-01，雙語修正）
+
+**What**：下拉 label 形 `中文 (english)`（例 `擬音語 (giongo)`、`女→男 (female_to_male)`）；`SUBTYPE_LABELS` 給中文表；`getSubtypeOptions` 回 `{value,label}[]`；未映射回退原值；過濾同時比 label＋value（中英文皆可搜）；commit 永遠送英文 snake，DB 只存英文。
 
 **Why**：主上看不懂英文碼，但 DB／prompt／DISTINCT 全是英文 snake——顯示層翻譯，存儲層不動，兩邊不漂移。
 
@@ -106,6 +132,7 @@ label: SUBTYPE_LABELS[v] ?? v
 4. **抽屉殘留掃描**：`useIsDesktop` / `inspectorOpen` / `aria-modal` / `role="dialog"` / `.app-inspector-drawer` / `.app-segment-scroll` 全域零命中。
 5. **A2UI 對照**：root/tools/main/feed/inspector 高度與滾動歸屬逐項對 `dialog-review.a2ui.json`；術語側 Root/ToolPanel/Grid/ActionPanel/OccurrenceGrid 雙行契約逐項對 `term-review.a2ui.json`。
 6. **真機矩陣**（無法本地驗時明確標記待驗）：768×1024、1024×768、834×1194，無 backdrop，三區獨立滾到底，SaveBar 可見。
+7. **先重 build 再測**：`web` 吃 `trans_novel/web_static/` 預構建包（`webui_start.sh:10` 先 build）；改完前端不 rebuild 就驗＝看舊包誤報，已浪費三輪 bug 報告（2026-10-01）。
 
 ---
 
