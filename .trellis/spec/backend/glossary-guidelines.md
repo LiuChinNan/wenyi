@@ -2099,7 +2099,7 @@ def parse_selection(raw: str, total: int) -> list[int]  # "1,3-5,a/r" svn-resolv
 def fix_all(store, *, term, type="", subtype="", note="", gender="",
             alias_to="", selected=None, run_dir=None,
             target="", reading="", aliases="", status="", provenance="human") -> FixResult
-def retire_unreviewed(store) -> int
+def retire_unreviewed(store) -> int  # R4：跳過仍有未決衝突（term_conflicts resolved=0）的詞
 
 # trans_novel/nlp/apply.py (SSOT)
 def apply_manual_ner(runstore, entries) -> None  # 全量重寫 source_annotated
@@ -2235,7 +2235,7 @@ if skip_reviewed and any(not (rend <= rs or rstart >= re) for (rs, re) in review
   - glossary.db 優先（target/reading/aliases/status 以 SSOT 為準），analysis 僅補 type/subtype/gender/note/extra/alias_to 空缺欄。
   - `idx` = occurrence 錨點清單 `ch:seg:occ` 以 `;` 連接（取自 `nlp_dict.manual.json` ner 段），供 import 重套；無 manual dict 或 term 無 occurrence 時為空。
   - `grep_count` = term 在全書 `chapters/*.json` 段 source 中的總出現次數（`_count_term_occurrences`：掃全書段 `source.count(term)` 累加）。CSV 預設按 `grep_count` 降序排列（高頻 term 優先）。
-- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → **`build_canonical_update` 純函數在記憶體中計算+驗證 canonical 變更**（P1-b：衝突/未註冊即拋，避免半寫）→ 通過後才 `upsert_term(validated, manual=True)` + `set_keep(1)` + `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源）→ 最後 `save_canonical(built_canon)` + 僅選集 `_write_selected_occurrences(selected)` + `_apply_nlp_rerun(run_dir)`（冪等）。
+- `fix_all` keyword-only → `validate_term_claim(writer="manual")` → **`build_canonical_update` 純函數在記憶體中計算+驗證 canonical 變更**（P1-b：衝突/未註冊即拋，避免半寫）→ 通過後才 `upsert_term(validated, manual=True)` + `merge_absorb(alias_to, aliases=[term])`（glossary.db `X.aliases` 受信源）→ 最後 `save_canonical(built_canon)` + 僅選集 `_write_selected_occurrences(selected)` + `_apply_nlp_rerun(run_dir)`（冪等）。**2026-10-01 R2 解耦：保存不設 keep**（`keep_set=False` 恆定）——keep 改由 Web confirm/unconfirm 端點承載確認語意（見 `speech-web.md` §17）；CLI `glossary-keep` 仍可顯式標記。
   - **P1-a（alias-to 以 master 已註冊簇定位 field）**：`build_canonical_update` 在 alias-to 模式（source != canonical_name）以 `canonical_name` 已存在的簇（`characters` 或 `terms`）定位 field，**不再靠 source/type 推測**；self-master 模式（source == canonical_name）才用 type 推導 field。
   - **衝突偵測僅掃描目標 field 簇**（跨簇同名合法，不誤報）。
   - `set_canonical_mapping` 為薄包裝（load → `build_canonical_update` → save）。
@@ -2249,7 +2249,7 @@ if skip_reviewed and any(not (rend <= rs or rstart >= re) for (rs, re) in review
   - **partial override（manual 顯式覆寫路徑）**：`upsert_term(validated, manual=True)` 走顯式覆寫分支——提供欄位覆蓋 glossary.db 該 entry（target/reading/type/subtype/gender/note/aliases/status/provenance），**不標 conflict、不保留舊值**（回傳 `replaced`）；未提供欄位保留 DB 原值（新 term 用預設 type=TERM/status=ok/provenance=human）。合併後讀回完整 `GlossaryTerm` 傳 `_write_selected_occurrences`。
   - `--idx <ch>/<seg>/<occ>` 單錨點：解析後**早退校驗錨點存在於 NLP sidecar**（`_nlp_anchor_exists`：sidecar 缺失/segment 不存在/段內出現次數 < occ → 不存在）→ 不存在即 `Exit 2`（不寫 term、不 keep=1）；存在才建 `selected=[{chapter,segment,occurrence}]` 跳過 grep。
   - **重跑刷新既有 manual entry metadata（2026-09-03 P1 修復）**：同 tokens+offset 既有條目合併選集 occurrences 後，用 partial override 後讀回的 `GlossaryTerm` 刷新 `label/tags/type/subtype/gender/note/reading/target/source`；**tags 隨 primary type 重算**（design §3.2：tags 派生自 glossary type——否則 type 變更後 dict_tags 通道與 X-NER render 分歧）；`extra`/`alias_to` 僅當前呼叫明確提供（非空字串）時覆蓋。回歸測試 `tests/test_glossary_review_loop.py::test_fix_all_rerun_refreshes_existing_entry_metadata`（含 type 變更 → tags 重算斷言）。
-- alias 雙 write：`大海渡女史 --alias-to 大海渡幸代` 兩行 `keep=1`，canonical 簇含 女史，且 `glossary.db 大海渡幸代.aliases` 含 `大海渡女史`（受信源）。
+- alias 雙 write：`大海渡女史 --alias-to 大海渡幸代` 兩行入 canonical 簇（**R2：不再自動 `keep=1`**，確認走 confirm 端點），且 `glossary.db 大海渡幸代.aliases` 含 `大海渡女史`（受信源）。
 - `glossary import`：`--from` 預設 `<run_dir>/glossary_candidates.csv`。
   - 同書（無 `--to-candidate`）：逐行 `validate_term_claim(writer="manual")` → `upsert_term` + `set_keep(keep 欄)`；`idx` 非空 → `_write_selected_occurrences` 重套 NER + `_apply_nlp_rerun`（reentrant，重跑結果一致）。**單行非法**（target 含 々/假名 → `validate_term_claim` 拋 `ValueError` 或 `upsert_term` 回 `"rejected"`）→ 跳過該行 + 警告，整批續跑。
    - `--to-candidate`：合併進 `<input>` 書的 `glossary_candidates.csv`（NFKC+casefold 歸一 term 為 key，導入行覆蓋/新 term 追加），**不開 GlossaryStore、不碰 db/annotation**。

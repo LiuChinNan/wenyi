@@ -246,12 +246,12 @@ POST /api/v1/glossary/retire                   # _handle_glossary_retire：人�
 
 ### 3. Contracts
 - 讀：`all_terms`（含 retired 供檢視）+ 逐詞 `review_term_verdict` verdict/reason + `keep`；occurrences 為 `Occurrence` 清單，索引 `ch:seg:occ` 冒號契約；conflicts 為 `term_conflicts` 只讀投影。GET 零副作用（禁寫 events/state）。
-- 寫 fix：單詞 `fix_all` 語義（validate→upsert+`set_keep(1)`+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。
+- 寫 fix：單詞 `fix_all` 語義（validate→upsert+canonical+選集 NER；`idx: ["ch:seg:occ"]` 經 `_parse_idx_list_to_selected:370`）。**R2（2026-10-01）：保存不設 keep**——確認走 `/glossary/confirm`（見 §17）。
 - 寫 fix / batch 行新增 `canonical?: boolean`（預設 false；`true` ≡ CLI `--canonical` 提升；與 `alias_to` 並存 → 400 互斥）。前端 TermCard 提供 alias_to 輸入 + 提升勾選（互斥），透傳經 dirty→saveAll/rows。
 - 模型註記（2026-09-21 查實）：per-alias 獨立譯名是現行模型——alias surface 是 glossary.db 獨立 PK row 自帶 target（如 `ゼミ`→`研討課` vs `羽根田ゼミ`→`羽根田教授的研討會`）；`alias_to`/canonical 只做身份歸組，不覆寫 alias row target。
 - 退役 retire：`retire_term(term, note_append="web_retire")` 軟刪（status='retired'，不物理刪除，note 換行追加）；revision 不符 409 零寫入；未知术语 404；成功記 `glossary_retire` 事件並回新 revision。前端每行「退役」鈕（confirm 對話框 + mutationBlocked 門禁），成功後重拉（行合法離開 ok 視圖）。
-- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note/rationale）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert + `set_keep`。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。**note 雙軌（2026-09-27 `09-27-refine-apply-fix`）**：短落地注 `note` 進庫供 translator、長理由 `rationale` 僅提案卡展示不入庫；`refiner.apply` 對 note 硬截斷 `NOTE_MAX_LEN=64`（refiner.py，獨立於 SSOT 鍵 `_MAX_TERM_LEN`）；web 响應帶 `note_truncated: boolean`（原始 note 超長即 true）。
-- refine apply 可選 `note_only: boolean`（缺省 false）：true 且庫內有既有條目 → `target` 對齊既有值強制走 `upsert_term` unchanged 合併分支（只寫 reading/gender/aliases/note，不改 target）；既有條目 target 為空 → `ValueError`（refiner origin 禁空 target）→ 400。`refiner.apply`/`set_keep` 的 `ValueError` 包 400 `{error:<code>}`（沿用 `validate_term_claim` 錯誤碼，如 `invalid_term_target_rule:*`、`speech_marker`）；409 stale 零寫入語義不變。成功事件 `glossary_refine` 帶 `note_only` 欄（審計 note_only 重發）。
+- refine 兩步：research 只回 proposal（source/target/reading/type/subtype/gender/aliases/note/rationale）零寫庫，附【出現文脈】（`build_occurrence_context:grep.py` SSOT：子串命中前 5 × 同章前 6 段原文，零 hit 省略）；apply 需 `confirm===true` 才 upsert。`[LEGACY]` 舊文「+ `set_keep`」已 **DEPRECATED by §17**（R2：保存不設 keep，確認走獨立端點 `/glossary/confirm`）。refiner 可選注入（`SpeechWebHandler.refiner:415`，None → refine 端點 503；`run_dir` 構造期注入，禁 per-request 可變）。**note 雙軌（2026-09-27 `09-27-refine-apply-fix`）**：短落地注 `note` 進庫供 translator、長理由 `rationale` 僅提案卡展示不入庫；`refiner.apply` 對 note 硬截斷 `NOTE_MAX_LEN=64`（refiner.py，獨立於 SSOT 鍵 `_MAX_TERM_LEN`）；web 响應帶 `note_truncated: boolean`（原始 note 超長即 true）。
+- refine apply 可選 `note_only: boolean`（缺省 false）：true 且庫內有既有條目 → `target` 對齊既有值強制走 `upsert_term` unchanged 合併分支（只寫 reading/gender/aliases/note，不改 target）；既有條目 target 為空 → `ValueError`（refiner origin 禁空 target）→ 400。`refiner.apply` 的 `ValueError` 包 400 `{error:<code>}`（沿用 `validate_term_claim` 錯誤碼，如 `invalid_term_target_rule:*`、`speech_marker`）。`[LEGACY]` 舊文「/`set_keep`」已 **DEPRECATED by §17**（refine apply 只 `upsert_term`，不設 keep）。409 stale 零寫入語義不變。成功事件 `glossary_refine` 帶 `note_only` 欄（審計 note_only 重發）。
 - 鎖：handler 不預持 run 鎖——`RunStore.lock` fcntl 不可重入（`runstore.py:88-97`），`_apply_nlp_rerun` → `apply_manual_ner` 內部自取鎖（`nlp/apply.py:55`）；DB/JSON/manual-dict/csv 各腿沿 CLI 語義（僅 rerender 腿內鎖）。
 - 憑證：`web` 在 `_API_CHECK_EXEMPT_COMMANDS`（`cli.py:61`）——無 key 可跑 dialog + glossary 讀寫；refine 無 key 時 503。
 
@@ -270,7 +270,7 @@ POST /api/v1/glossary/retire                   # _handle_glossary_retire：人�
 | 未知 `/api/*` | 404 JSON；不得 SPA fallback（沿 §4） |
 
 ### 5. Good / Base / Bad Cases
-- Good：單詞 fix 落庫三處（db + canonical + 選集 NER）且 `keep=1`。
+- Good：單詞 fix 落庫三處（db + canonical + 選集 NER）；keep 不動（R2 解耦，確認走 confirm 端點）。
 - Base：research 回 proposal 不寫庫；confirm 才 apply。
 - Bad：handler 預持 run 鎖 → 與內層 `apply_manual_ner` 取鎖死鎖（fcntl 不可重入）；必須不預持。
 
@@ -375,7 +375,7 @@ frozenSourceOrder: string[]  // 只在使用者 filter/sort 意圖時計算；re
 - 行身份全頁 = `source`（key/selection/dirty/scroll）；排序只重排派生 rows。
 - `build_glossary_payload()` 每次 glossary list load 只讀一次 `glossary_candidates.csv`：CSV `term` 精確投影至 live `source`，回 `grep_counts_available` + `grep_counts`。CSV 不在 → `false/{}`；可用但缺 key = unknown（`—`，不是零）；CSV-only key 不得外洩。前端不可解析 CSV、不可逐詞 occurrence fan-out。
 - `grep_counts` 只填 cell，不是排序事件。`frozenSourceOrder` 在使用者 filter/sort 意圖時依當下排序 materialize；一般 refresh 保留 retained 相對序，新增匹配行追加末尾。adopt 讓目前詞離開 view 時，先選舊序列下一個 retained row 並滾動至它。
-- 預設 review view = `status=ok` + `confirmation=unconfirmed`（`keep=false`）；confirmation 只讀 live `keep`，與 `verdict` 獨立。`retired` 已由 status 排除。
+- 預設 review view（2026-10-01 B3 起）= 工作隊列：API 不傳 status（`EMPTY_GLOSSARY_FILTERS status=""`），讀入時排除 `retired`；`open_conflict_count>0` 穿透 confirmation 篩選留隊待裁決（`TermReviewWorkbench`）。舊 `status=ok + unconfirmed` 預設 [DEPRECATED by B3]——refine 異譯落 `status=conflict` 會離開舊視圖。confirmation 只讀 live `keep`，與 `verdict` 獨立。
 - 佈局：workbench 垂直堆疊（toolpanel → grid → 全寬 action），grid ≤30vh、occurrence 25–30vh（27vh）各獨立 HV scroller；RWD 三檔 desktop/iPad-tabs/phone-sheet，觸控 ≥44px。
 
 ### 4. Validation & Error Matrix
@@ -658,4 +658,82 @@ except ValueError as e:
 # Correct：先記 web_error 再回包，包帶 code/log_ts。
 info = _log_web_error(self.store, "refine_apply", term=term, code=str(e), message=str(e), revision=rev)
 self._json(400, {"error": str(e), **info})
+```
+
+## 17. 術語審校狀態機：保存／裁決／確認三步解耦（2026-10-01，task `10-01-term-review-state-ui` 已落地）
+
+> 取代同日稍早的「P1 後現行契約」as-is 記錄（該記錄所述 fix 設 keep、refine 恆
+> `keep_set:true`、resolve 設 keep 的耦合行為已由本任務拆除）。狀態機依 PRD
+> R1-R7 落地：`conflict → resolved → confirmed` 分步，不可一步跳過。
+
+### 1. Scope / Trigger
+
+- 觸發：任何改動 glossary Web 寫入端點（fix / resolve / refine apply / confirm / unconfirm / retire）、`retire_unreviewed`、未決衝突投影或術語工具條的工作。
+- 語意軸（三件事正交，UI 不得互相假稱）：
+  - **保存** = 寫欄位（fix_all，manual upsert；不改 keep、不動衝突）
+  - **裁決** = 選定最終 target、關閉同 source 全部未決 `term_conflicts`、置 `status=ok`（不設 keep）
+  - **確認** = 只切 `glossary.keep`（`keep=1` 即「詞條已確認」，收緊後不再是單純白名單）
+
+### 2. Signatures (API / DB)
+
+```text
+POST /api/v1/glossary/fix              # fix_all → upsert_term(manual=True)；keep_set=False 恆定（R2）
+POST /api/v1/glossary/resolve          # resolver.resolve → resolve_term + mark_conflicts_resolved；不設 keep（R2）
+POST /api/v1/glossary/confirm          # 只 set_keep(True)；守衛：存在(404)→未退役(400)→未決=0(400)→revision(409)
+POST /api/v1/glossary/unconfirm        # 只 set_keep(False)；守衛鏈同 confirm
+POST /api/v1/glossary/refine/apply     # Refiner.apply；upsert_result=conflict 時清 keep=0，其餘不動 keep（R3）
+GET  /api/v1/glossary                  # 每詞附 open_conflict_count（term_conflicts resolved=0 計數，R5）
+glossary.keep                           # 確認標記（R2 後新語意；由 confirm/unconfirm/CLI glossary-keep 寫）
+term_conflicts.resolved                 # 逐筆衝突是否已裁決（0/1）
+```
+
+### 3. Contracts
+
+- **R1 合法動作投影**（前端工具條按此顯示，服務端同樣守衛）：未退役且 `open_conflict_count>0` → 僅「處理衝突」；未決=0 且 keep=0 → 僅「確認」；未決=0 且 keep=1 → 僅「取消確認」；`retired` → 無動作。**「可否確認」以未決數為準，不以 `status==ok` 推導**（`merge_absorb` 可記衝突而 status 仍 ok，`store.py:1136-1150`）。
+- **R3**：僅 `refine/apply` 實際回 `upsert_result="conflict"` 才清原 keep=0；研究、備註/note_only 對齊、同譯 unchanged 一律**不動 keep**（保留原值，非隱式 confirm）；回包 `keep_set` 恆 `False`。
+- **R4**：`retire_unreviewed` 跳過未決衝突 >0 的詞；待裁決詞不被當「不保留」停用。
+- **R6**：狀態動作收斂到 `TermToolPanel`「選中詞」分組（NLP Fix／研議留詳情區）；A2UI SSOT 先行更新（`term-review.a2ui.json` `TermSelectionActions`）。暫時不可操作（saving／stale／有草稿）禁用並說明原因；成功刷新後才移動選中（`runSelectedAction` await action 回 true 才 transfer）。
+- 環境／憑證：不引入新 env key；Web 基本讀寫免 API key，LLM refine 缺 key 時回 503（沿 §10）。
+
+### 4. Validation & Error Matrix
+
+| 路徑／條件 | HTTP 與持久化結果 |
+|---|---|
+| `confirm`/`unconfirm` 未知 term | 404、零寫入 |
+| `confirm`/`unconfirm` 已退役 | 400、零寫入 |
+| `confirm`/`unconfirm` 未決 >0 | 400、零寫入（不可從衝突直接確認，AC1） |
+| `confirm`/`unconfirm` revision 過期 | 409 `{status:"stale"}`、零寫入 |
+| `fix` 保存 | 落欄位；keep 不變、未決數不變（AC2） |
+| `resolve` 成功 | 衝突全 resolved=1、`status=ok`、**keep 不變**（AC1：裁決後 keep 仍 0，須另按確認） |
+| `resolve` 未知 term | 404、零寫入 |
+| `resolve` 已退役 | 400、零寫入（退役詞不可復活；守衛只在 Web handler，共用 `resolver.resolve` 供 CLI 語意不動） |
+| `resolve` 未決 = 0 | 400、零寫入（無衝突可裁） |
+| `resolve` revision 過期 | 409 `{status:"stale"}`、零寫入 |
+| `refine/apply` 不同 target | 200 `upsert_result="conflict"`；原 target 不變、未決+1、keep 清 0（AC3） |
+| `refine/apply` 同譯/note_only 對齊 | 200 `unchanged`；keep 不動 |
+| `retire_unreviewed` 遇待裁決詞 | 跳過，不退（AC4） |
+
+### 5. Good / Base / Bad Cases
+
+- **Good**：keep=1 詞經研議寫入新衝突 → keep=0、未決+1 → 「處理衝突」裁決 → status=ok、未決=0、keep 仍 0 → 「確認」→ keep=1。
+- **Base**：`status=ok` 但未決 >0（merge_absorb 遺留）→ 列表仍只顯示「處理衝突」（AC5）。
+- **Bad（禁止）**：從衝突狀態直接調 confirm（400）；resolve 順手 set_keep；fix/refine 隱式確認；把 `keep_set` 解讀為「譯法已套用」（conflict 時原 target 未變）。
+
+### 6. Tests Required (assertion points)
+
+- `tests/test_speech_web.py::TestGlossaryConfirmUnconfirm`：payload `open_conflict_count`、confirm/unconfirm 成功落 keep、404/退役 400/未決 400 零寫入/409 零寫入。
+- `TestGlossaryRefineEndpoints::test_apply_with_confirm_lands_and_keep`（conflict：keep=1→0、keep_set=False）、`test_apply_unchanged_preserves_keep`（同譯不動 keep 雙向）。
+- `TestGlossaryWriteEndpoints::test_fix_lands_in_db_and_keep`（fix 落庫、keep=0）、`test_resolve_marks_term_ok_and_conflicts_resolved`（resolve 不設 keep）。
+- `tests/test_glossary_review_loop.py::TestRetireUnreviewed::test_retire_unreviewed_skips_open_conflicts`（R4）。
+- 前端 `GlossaryGrid.test.tsx`：待裁決只顯示處理衝突、裁決後 keep=0 且選中移下一列。
+
+### 7. Wrong vs Correct
+
+```python
+# Wrong：resolve/refine/fix 順手 set_keep——確認與裁決/保存耦合，衝突一步跳確認。
+resolver.resolve(...); gstore.set_keep(term, True)
+
+# Correct：各端點只改自己狀態；確認唯一入口 = confirm 端點（未決=0 守衛）。
+resolver.resolve(...)   # 只關衝突 + status=ok
+# → UI「確認」→ POST /glossary/confirm → set_keep(True)
 ```
