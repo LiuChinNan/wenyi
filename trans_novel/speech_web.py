@@ -11,10 +11,10 @@ API 边界（见 design.md）：
 - ``GET /api/v1/glossary?status=&search=`` — book-scoped 术语列表（all_terms + 逐词 verdict/reason/keep）
 - ``GET /api/v1/glossary/{term}/occurrences?skip_reviewed=`` — 术语 grep 命中位点（ch:seg:occ 冒号契约）
 - ``GET /api/v1/glossary/{term}/conflicts`` — 术语冲突只读投影（term_conflicts 行，裁决/合并写路径不在首版）
-- ``POST /api/v1/glossary/fix`` — 单词 fix_all 语义（validate→upsert+keep+canonical+NER）
+- ``POST /api/v1/glossary/fix`` — 单词 fix_all 语义（validate→upsert+canonical+NER；keep 由 confirm 端點管，R2 解耦）
 - ``POST /api/v1/glossary/nlp-fix-apply`` — import_pack 同书回放（5 计数）
 - ``POST /api/v1/glossary/refine/research`` — LLM 深度研究术语，回 proposal（零写库）
-- ``POST /api/v1/glossary/refine/apply`` — 人工 confirm 后 upsert 落库 + set_keep
+- ``POST /api/v1/glossary/refine/apply`` — 人工 confirm 后 upsert 落库（conflict 時清 keep；不設 keep）
 
 写入一律经 ``RunStore`` 契约（全书锁 + 原子章节保存 + JSONL 事件），
 GET 投影注入无副作用 event sink，不写章节 JSON 或 events；唯一的 GET 写入是
@@ -243,6 +243,15 @@ def build_glossary_payload(
                 return False
         return True
 
+    # 預取各 source 的未決衝突數（term_conflicts resolved=0）
+    open_counts: dict[str, int] = {}
+    for term in terms:
+        rows = glossary.conn.execute(
+            "SELECT COUNT(*) FROM term_conflicts WHERE source=? AND resolved=0",
+            (term.source,),
+        ).fetchone()
+        open_counts[term.source] = rows[0] if rows else 0
+
     items = []
     for term in terms:
         if not _match(term):
@@ -261,6 +270,7 @@ def build_glossary_payload(
             "status": term.status,
             "provenance": term.provenance,
             "keep": term.keep,
+            "open_conflict_count": open_counts.get(term.source, 0),
             "verdict": verdict,
             "reason": reason,
         })
@@ -697,6 +707,12 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         if path == "/api/v1/glossary/refine/apply":
             self._handle_glossary_refine_apply()
             return
+        if path == "/api/v1/glossary/confirm":
+            self._handle_glossary_confirm()
+            return
+        if path == "/api/v1/glossary/unconfirm":
+            self._handle_glossary_unconfirm()
+            return
         if not path.startswith("/api/v1/chapters/") or not path.endswith("/speaker-batch"):
             self._json(404, {"error": "unknown API"})
             return
@@ -810,7 +826,13 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         })
 
     def _handle_glossary_resolve(self) -> None:
-        """POST /api/v1/glossary/resolve：人工采纳最终译法并清除未决冲突。"""
+        """POST /api/v1/glossary/resolve：人工采纳最终译法并清除未决冲突。
+
+        守衛鏈：術語存在（404）→ 未退役（400）→ 存在未決衝突（400，無衝突可裁決）→ revision 一致（409）。
+        守衛只加在 Web handler（CLI 共用 ``resolver.resolve`` 不動）；任一守衛違反皆零寫入。
+        成功：``resolver.resolve`` 選定最終 target、關閉同 source 未決紀錄、置 status=ok（不設 keep）；
+        事件 ``glossary_resolve``，provenance=human, channel=web。
+        """
         from .glossary import resolver
         from .glossary.store import GlossaryStore
 
@@ -837,19 +859,29 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
 
         term = term.strip()
         gstore = GlossaryStore(self.store.glossary_path)
+        existing = gstore.get_term(term)
+        if existing is None:
+            self._json(404, {"error": "術語不存在"})
+            return
+        if existing.status == "retired":
+            self._json(400, {"error": "術語已退役，不可裁決"})
+            return
+        open_count = gstore.conn.execute(
+            "SELECT COUNT(*) FROM term_conflicts WHERE source=? AND resolved=0", (term,)
+        ).fetchone()[0]
+        if open_count == 0:
+            self._json(400, {"error": "無未決衝突可裁決"})
+            return
         current_rev = _glossary_revision(gstore)
         if payload.get("revision") != current_rev:
             self._json(409, {"status": "stale", "revision": current_rev})
             return
         try:
-            resolved = resolver.resolve(gstore, term, target)
+            resolver.resolve(gstore, term, target)
         except ValueError as exc:
             self._json(400, {"error": str(exc)})
             return
-        if not resolved:
-            self._json(404, {"error": "术语不存在"})
-            return
-        gstore.set_keep(term, True)
+        # R2：裁決只選定最終 target、關閉同 source 未決紀錄、置 status=ok（不設 keep）
 
         self.store.log_event(
             "glossary_resolve",
@@ -1119,10 +1151,10 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         self._json(200, {"status": "proposed", "term": term, "proposal": proposal})
 
     def _handle_glossary_refine_apply(self) -> None:
-        """POST /api/v1/glossary/refine/apply：人工 confirm 后 upsert 落库 + set_keep。
+        """POST /api/v1/glossary/refine/apply：人工 confirm 后 upsert 落库（R2/R3：不設 keep）。
 
         需 confirm===true（否则 400）；revision 不符 → 409 零写入；
-        经 ``refiner.apply``（upsert 路径）+ ``set_keep``；事件 provenance=human, channel=web。
+        经 ``refiner.apply``（upsert 路径）；``upsert_result=conflict`` 時清 keep=0，其餘不動 keep；事件 provenance=human, channel=web。
         """
         from .glossary.refiner import NOTE_MAX_LEN, RefineSuggestion
         from .glossary.store import GlossaryStore
@@ -1220,7 +1252,10 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
         )
         try:
             result = self.refiner.apply(gstore, suggestion)
-            gstore.set_keep(suggestion.source, True)
+            # R3：研議新衝突清確認——僅 conflict 時清 keep=0；研究／備註／note_only／
+            # 同譯一律不動 keep（AC3「不動」= 保留原值，非隱式 confirm；R2 確認只走 confirm 端點）
+            if result == "conflict":
+                gstore.set_keep(suggestion.source, False)
         except ValueError as e:
             log_info = self._log_web_error(
                 "refine_apply",
@@ -1243,10 +1278,116 @@ class SpeechWebHandler(BaseHTTPRequestHandler):
             "status": "applied",
             "term": suggestion.source,
             "upsert_result": result,
-            "keep_set": True,
+            "keep_set": False,  # refine 永不設 keep（R2/R3）；conflict 時僅清零
             "note_truncated": note_truncated,
             "revision": _glossary_revision(gstore),
         })
+
+    def _handle_glossary_confirm(self) -> None:
+        """POST /api/v1/glossary/confirm：人工確認術語（只置 keep=1，不改其他欄位）。
+
+        守衛鏈：術語存在（404）→ 未退役（400）→ 未決衝突數 = 0（400）→ revision 一致（409）。
+        成功：``set_keep(term, True)``；事件 ``glossary_confirm``，provenance=human, channel=web。
+        """
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "請求體不是合法 JSON"})
+            return
+
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        term = term.strip()
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        existing = gstore.get_term(term)
+        if existing is None:
+            self._json(404, {"error": "術語不存在"})
+            return
+        if existing.status == "retired":
+            self._json(400, {"error": "術語已退役"})
+            return
+        open_count = gstore.conn.execute(
+            "SELECT COUNT(*) FROM term_conflicts WHERE source=? AND resolved=0", (term,)
+        ).fetchone()[0]
+        if open_count > 0:
+            self._json(400, {"error": f"尚有 {open_count} 筆未決衝突，請先處理"})
+            return
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+        gstore.set_keep(term, True)
+        self.store.log_event(
+            "glossary_confirm",
+            term=term,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {"status": "applied", "term": term, "revision": _glossary_revision(gstore)})
+
+    def _handle_glossary_unconfirm(self) -> None:
+        """POST /api/v1/glossary/unconfirm：取消人工確認（只置 keep=0，不改其他欄位）。
+
+        守衛鏈同 confirm：術語存在（404）→ 未退役（400）→ 未決衝突數 = 0（400）→ revision 一致（409）。
+        成功：``set_keep(term, False)``；事件 ``glossary_unconfirm``，provenance=human, channel=web。
+        """
+        from .glossary.store import GlossaryStore
+
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            self._json(400, {"error": "Content-Length 非法"})
+            return
+        raw = self.rfile.read(length) if length else b""
+        try:
+            payload = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            self._json(400, {"error": "請求體不是合法 JSON"})
+            return
+
+        term = payload.get("term")
+        if not isinstance(term, str) or not term.strip():
+            self._json(400, {"error": "term 必填且非空"})
+            return
+        term = term.strip()
+
+        gstore = GlossaryStore(self.store.glossary_path)
+        existing = gstore.get_term(term)
+        if existing is None:
+            self._json(404, {"error": "術語不存在"})
+            return
+        if existing.status == "retired":
+            self._json(400, {"error": "術語已退役"})
+            return
+        open_count = gstore.conn.execute(
+            "SELECT COUNT(*) FROM term_conflicts WHERE source=? AND resolved=0", (term,)
+        ).fetchone()[0]
+        if open_count > 0:
+            self._json(400, {"error": f"尚有 {open_count} 筆未決衝突，請先處理"})
+            return
+        current_rev = _glossary_revision(gstore)
+        if payload.get("revision") != current_rev:
+            self._json(409, {"status": "stale", "revision": current_rev})
+            return
+        gstore.set_keep(term, False)
+        self.store.log_event(
+            "glossary_unconfirm",
+            term=term,
+            channel="web",
+            provenance="human",
+        )
+        self._json(200, {"status": "applied", "term": term, "revision": _glossary_revision(gstore)})
 
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
         """静默默认访问日志，避免污染 CLI 控制台。"""

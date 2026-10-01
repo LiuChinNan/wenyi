@@ -2,7 +2,7 @@
 
 `fix_all` 是 keyword-only 入口：對單一 term 執行 7 參數（term/type/subtype/
 note/gender/extra/alias_to）→ `validate_term_claim(writer="manual")` →
-`upsert_term` + `set_keep(1)`（alias_to 時 canonical 條目同時 keep=1）+
+`upsert_term`（保存不設 keep，R2 解耦）+
 `set_canonical_mapping`（canonical.json 衝突/未註冊拋 `ValueError(tip)`）+
 選集 occurrences → `nlp_dict.manual.json` ner 段（複用
 `refine.collect_surface_variants` 型態機制）+ `ner_candidates.csv` reviewed=true 行
@@ -77,8 +77,7 @@ def fix_all(
       target pair 規則 + alias 清洗）
     - `upsert_term` 寫入/更新（**partial override**：提供欄位覆蓋 DB 原值、
       未提供保留原值；新 term 空 target 走 `source_only`）
-    - `set_keep(term, 1)` 標 reviewed；`alias_to` 時 canonical 條目同時
-      `set_keep(1)`（prd「both keep=1 not retired」）
+    - 保存不設 keep（R2：保存與確認解耦）；`alias_to` 時僅 `merge_absorb` 入簇
     - `canonical` 自為 master / `alias_to` 指向 master：經 `set_canonical_mapping`
       寫 canonical.json（衝突/未註冊拋 `ValueError(tip)`）+ glossary.db
       `aliases` 雙寫（受信源，`merge_absorb` 去重）
@@ -177,9 +176,9 @@ def fix_all(
                 else:
                     built_canon = build_canonical_update(canon, term, alias_to, derived_type)
 
-    # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）+ set_keep(1)
+    # upsert_term（manual 路徑：顯式覆寫，不走 extractor 衝突保護）
+    # 保存只寫欄位，不改 keep（R2：保存與確認解耦）
     result = store.upsert_term(validated, manual=True)
-    keep_set = store.set_keep(term, True)
 
     # glossary.db aliases 雙寫（受信源）
     canonical_updated = False
@@ -197,7 +196,6 @@ def fix_all(
         canonical_entry = store.get_term(alias_to)
         if canonical_entry is not None:
             store.merge_absorb(alias_to, aliases=[term])
-            store.set_keep(alias_to, True)
 
     # 選集 occurrences → manual dict ner 段 + ner_candidates.csv reviewed 行
     occurrences_written = 0
@@ -221,7 +219,7 @@ def fix_all(
     return FixResult(
         source=term,
         upsert_result=result,
-        keep_set=keep_set,
+        keep_set=False,
         canonical_updated=canonical_updated,
         occurrences_written=occurrences_written,
     )
@@ -690,12 +688,17 @@ def retire_unreviewed(store: GlossaryStore) -> int:
     """把 `keep=0` 剩餘全 `retire_term` 軟刪（status='retired'）。
 
     全拒 term 亦退。回傳被退行數。
+    R4：跳過仍有未決衝突的詞（open conflict count > 0），待裁決詞不被誤退。
     """
     count = 0
     for term in store.all_terms():
         if term.status == "retired":
             continue
         if not term.keep:
+            # R4：跳過仍有未決衝突的詞
+            open_conflicts = [c for c in store.term_conflicts(term.source) if not c["resolved"]]
+            if open_conflicts:
+                continue
             if store.retire_term(term.source, note_append="retired_unreviewed"):
                 count += 1
     return count

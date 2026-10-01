@@ -138,9 +138,9 @@ class TestFullClosedLoop:
         assert result.occurrences_written in (0, len(selected)), (
             f"occurrences_written={result.occurrences_written}"
         )
-        # glossary.db 雙寫（受信源）
-        assert store.get_term("大海渡女史").keep is True
-        assert store.get_term("大海渡幸代").keep is True
+        # glossary.db 雙寫（受信源）；R2：fix_all 保存不設 keep（確認走 confirm 端點）
+        assert store.get_term("大海渡女史").keep is False
+        assert store.get_term("大海渡幸代").keep is False
         assert "大海渡女史" in store.get_term("大海渡幸代").aliases
         # canonical.json 簇（reference-only）
         runstore = RunStore(run_dir, create=False)
@@ -181,10 +181,10 @@ class TestFullClosedLoop:
         assert before == after, "apply-nlp 非冪等（source_annotated 改變）"
 
         # 6) retire：keep=0 → status=retired
-        # 真書 glossary.db 已 217/218 條 retired；closed-loop 後僅 大海渡女史
-        # （keep=1, status=ok）未退，故 retire_unreviewed 回傳 0（其餘 keep=0 條已 retired 被跳過）。
+        # R2 後 fix_all 不設 keep → 大海渡女史/大海渡幸代/大海渡 三條 keep=0、無未決衝突
+        # → retire_unreviewed 退未 retired 者（大海渡 在真書 db 已 retired → 跳過）。
         retired = retire_unreviewed(store)
-        assert retired in (0, 1), f"retire 回傳 {retired}"
+        assert retired == 2, f"retire 回傳 {retired}"
         for t in store.all_terms():
             if not t.keep:
                 assert t.status == "retired", f"{t.source} 未退（keep=0 但 status={t.status}）"

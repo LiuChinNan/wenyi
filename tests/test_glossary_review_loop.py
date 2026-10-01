@@ -352,10 +352,10 @@ class TestFixAll:
             note="大海渡幸代 變體",
         )
         assert result.upsert_result == "inserted"
-        assert result.keep_set is True
+        assert result.keep_set is False
         term = store.get_term("大海渡女史")
         assert term is not None
-        assert term.keep is True
+        assert term.keep is False
         assert term.provenance == "human"
         # 新 term 無 DB target → 空 target 走 manual source_only（design：
         # target 查 DB 直讀，無快照；禁止 target=term 寫日文 surface）
@@ -375,7 +375,7 @@ class TestFixAll:
         assert term is not None
         assert term.target == "你好悠"  # 未被日文 surface 覆寫
         assert term.status == "ok"
-        assert term.keep is True
+        assert term.keep is False
         store.close()
 
     def test_fix_all_invalid_gender_rejected(self, tmp_path: Path):
@@ -471,7 +471,7 @@ class TestFixAll:
             run_dir=run_dir,
         )
         assert result.occurrences_written == 2
-        assert result.keep_set is True
+        assert result.keep_set is False
 
         # manual dict ner 段（tokens/tags/surface/label/occurrences）
         # 同 token 窗口跨段聚合為一型態（collect_surface_variants 語意，
@@ -572,8 +572,8 @@ class TestFixAll:
         finally:
             store.close()
 
-    def test_fix_all_alias_marks_canonical_keep(self, tmp_path: Path):
-        """prd「both keep=1 not retired」：alias 入簇後 canonical 條目同 keep=1。"""
+    def test_fix_all_alias_no_keep_side_effect(self, tmp_path: Path):
+        """R2：保存（fix_all）不設 keep——alias 入簇後兩條目 keep 均為 0。"""
         db_path = str(tmp_path / "glossary.db")
         run_dir = str(tmp_path)
         # R3：角色 master 在 analysis.json（非 canonical.json）
@@ -586,8 +586,8 @@ class TestFixAll:
         store = GlossaryStore(db_path)
         store.upsert_term(GlossaryTerm(source="大海渡幸代", target="大海渡幸代", type="PERSON"))
         fix_all(store, term="大海渡女史", type="PERSON", alias_to="大海渡幸代", run_dir=run_dir)
-        assert store.get_term("大海渡女史").keep is True
-        assert store.get_term("大海渡幸代").keep is True
+        assert store.get_term("大海渡女史").keep is False
+        assert store.get_term("大海渡幸代").keep is False
         store.close()
 
     def test_fix_all_partial_override_preserves_existing(self, tmp_path: Path):
@@ -623,7 +623,21 @@ class TestFixAll:
         assert term is not None
         assert term.target == "新譯"  # 顯式覆寫舊譯
         assert term.status != "conflict"  # 不標 conflict
-        assert term.keep is True
+        assert term.keep is False  # R2：保存不設 keep
+        store.close()
+
+    def test_fix_all_preserves_existing_keep(self, tmp_path: Path):
+        """AC2：保存已確認詞（keep=1）的欄位編輯不改 keep——fix_all 不 touch keep。"""
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="はうあーゆー", target="舊譯"))
+        store.set_keep("はうあーゆー", True)
+        result = fix_all(store, term="はうあーゆー", type="TERM", target="新譯")
+        assert result.upsert_result == "replaced"
+        assert result.keep_set is False
+        term = store.get_term("はうあーゆー")
+        assert term is not None
+        assert term.keep is True  # keep=1 原樣保留（保存不取消確認）
         store.close()
 
     def test_fix_all_new_params_write_db(self, tmp_path: Path):
@@ -971,6 +985,26 @@ class TestRetireUnreviewed:
         assert store.get_term("B").status == "retired"
         store.close()
 
+    def test_retire_unreviewed_skips_open_conflicts(self, tmp_path: Path):
+        """R4：仍有未決衝突的詞（keep=0 待裁決）不被 retire_unreviewed 誤退。"""
+        import time
+
+        db_path = str(tmp_path / "glossary.db")
+        store = GlossaryStore(db_path)
+        store.upsert_term(GlossaryTerm(source="待裁決", target="舊譯"))
+        store.upsert_term(GlossaryTerm(source="乾淨", target="乙"))
+        store.conn.execute(
+            "INSERT INTO term_conflicts (source, existing_target, proposed_target, chapter, note, resolved, created_at) "
+            "VALUES (?, ?, ?, 0, 'test', 0, ?)",
+            ("待裁決", "舊譯", "新譯提案", time.time()),
+        )
+        store.conn.commit()
+        count = retire_unreviewed(store)
+        assert count == 1  # 僅「乾淨」被退
+        assert store.get_term("待裁決").status == "ok"  # 待裁決詞保留
+        assert store.get_term("乾淨").status == "retired"
+        store.close()
+
 
 class TestGlossaryImport:
     """T5: glossary import（同书 upsert + idx 重套 NER / --to-candidate 合并）。"""
@@ -1234,15 +1268,14 @@ class TestIntegration:
             run_dir=run_dir,
         )
         assert result.upsert_result == "inserted"
-        assert result.keep_set is True
+        assert result.keep_set is False
         assert result.canonical_updated is True
 
         # 6. retire
         retired = retire_unreviewed(store)
-        # 大海渡 keep=0 → retired；大海渡女史 keep=1 不退；
-        # 大海渡幸代 經 canonical alias（both keep=1，prd 3a）不退
-        assert retired == 1
+        # R2：fix_all 不設 keep → 三條目全 keep=0、無未決衝突 → 全退
+        assert retired == 3
         assert store.get_term("大海渡").status == "retired"
-        assert store.get_term("大海渡女史").status == "source_only"
-        assert store.get_term("大海渡幸代").keep is True
+        assert store.get_term("大海渡女史").status == "retired"
+        assert store.get_term("大海渡幸代").status == "retired"
         store.close()

@@ -2369,7 +2369,7 @@ def nlp_fix_fix(
     流程：`grep --skip-reviewed` 列 occurrence 位点 → stdin 选号
     （`1,2 3-5` / `a`=全选 / `r`=全拒）→ fix_all 闭环：
     validate_term_claim(manual) → upsert_term（target 查库直读，新词
-    source_only）+ set_keep(1)（alias_to 时 canonical 条目同 keep=1）
+    source_only；保存只写术语字段、不设 keep——人工确认走独立端点，§17 状态机）
     + set_canonical_mapping（canonical / alias_to；冲突/未注册报错）→ manual_dict ner 段（仅选集）
     → ner_candidates.csv reviewed 行 → apply-nlp 全量重写 source_annotated。
     """

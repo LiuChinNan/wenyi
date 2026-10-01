@@ -1031,11 +1031,11 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
-            # 验证落库 + keep=1
+            # 验证落库 + keep=0（R2：保存不設 keep）
             gstore = GlossaryStore(store.glossary_path)
             term = gstore.get_term("です")
             self.assertIsNotNone(term)
-            self.assertTrue(term.keep)
+            self.assertFalse(term.keep)
 
     def _post_fix(self, server, payload: dict) -> tuple[int, dict]:
         conn = HTTPConnection("127.0.0.1", server.server_address[1])
@@ -1459,7 +1459,7 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
             resolved = GlossaryStore(store.glossary_path).get_term("与野")
             self.assertEqual(resolved.target, "与野同学")
             self.assertEqual(resolved.status, "ok")
-            self.assertTrue(resolved.keep)
+            self.assertFalse(resolved.keep)  # R2：裁決不設 keep
             conflicts = GlossaryStore(store.glossary_path).term_conflicts("与野")
             self.assertTrue(conflicts)
             self.assertTrue(all(row["resolved"] for row in conflicts))
@@ -1538,6 +1538,105 @@ class TestGlossaryWriteEndpoints(unittest.TestCase):
             finally:
                 server.shutdown()
                 server.server_close()
+
+
+class TestGlossaryResolveGuards(unittest.TestCase):
+    """B1：Web resolve 端點過渡守衛（retired→400、無未決衝突→400、零寫入）。"""
+
+    def _post_resolve(self, server, term: str, target: str, revision: str) -> tuple[int, dict]:
+        """POST /api/v1/glossary/resolve 輔助。"""
+        body = json.dumps({"term": term, "target": target, "revision": revision}).encode("utf-8")
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request(
+            "POST",
+            "/api/v1/glossary/resolve",
+            body=body,
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    def _get_revision(self, server) -> str:
+        """GET /api/v1/glossary 取 glossary_revision。"""
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request("GET", "/api/v1/glossary")
+        data = json.loads(conn.getresponse().read().decode("utf-8"))
+        conn.close()
+        return data["glossary_revision"]
+
+    def _add_open_conflict(self, gstore: GlossaryStore, source: str, proposed: str) -> None:
+        """向 term_conflicts 插入一條未決衝突（resolved=0）。"""
+        import time
+
+        gstore.conn.execute(
+            "INSERT INTO term_conflicts (source, existing_target, proposed_target, chapter, note, resolved, created_at) "
+            "VALUES (?, ?, ?, 0, 'test', 0, ?)",
+            (source, "既存", proposed, time.time()),
+        )
+        gstore.conn.commit()
+
+    def test_resolve_retired_term_400(self):
+        """POST resolve 已退役術語 → 400，零寫入（status 仍 retired、DB 快照與事件數不變）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.retire_term("です")
+            before = _db_snapshot(store)
+            events_before = _count_events(store)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(server)
+                status, _ = self._post_resolve(server, "です", "推薦譯法", revision)
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+            self.assertEqual(_db_snapshot(store), before)
+            self.assertEqual(_count_events(store), events_before)
+            self.assertEqual(GlossaryStore(store.glossary_path).get_term("です").status, "retired")
+
+    def test_resolve_no_open_conflicts_400(self):
+        """POST resolve 無未決衝突（open_conflict_count==0）→ 400，零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            # です 在 _make_glossary_store 中為首次插入（target=""），無 term_conflicts 行 → open_conflict_count==0
+            before = _db_snapshot(store)
+            events_before = _count_events(store)
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(server)
+                status, _ = self._post_resolve(server, "です", "推薦譯法", revision)
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+            self.assertEqual(_db_snapshot(store), before)
+            self.assertEqual(_count_events(store), events_before)
+
+    def test_resolve_success_with_open_conflict(self):
+        """POST resolve 有未決衝突 → 200，target/status 生效、衝突清除、revision 前進。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            self._add_open_conflict(gstore, "与野", "別譯法")
+            server = _start_server(d, store)
+            try:
+                revision = self._get_revision(server)
+                status, data = self._post_resolve(server, "与野", "与野同学", revision)
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
+                self.assertNotEqual(data["revision"], revision)
+            finally:
+                server.shutdown()
+                server.server_close()
+            resolved = GlossaryStore(store.glossary_path).get_term("与野")
+            self.assertEqual(resolved.target, "与野同学")
+            self.assertEqual(resolved.status, "ok")
+            self.assertFalse(resolved.keep)  # R2：裁決不設 keep
+            conflicts = GlossaryStore(store.glossary_path).term_conflicts("与野")
+            self.assertTrue(all(row["resolved"] for row in conflicts))
 
 
 def _refine_fake_handler(messages, tier, json_mode):
@@ -1665,6 +1764,10 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
         """POST refine/apply confirm=true + 有效 revision → 200，术语落库且 keep=1。"""
         with tempfile.TemporaryDirectory() as d:
             store = _make_glossary_store(d)
+            # AC3：既有 keep=1 的詞經研議寫入新衝突 → keep 清 0
+            gstore0 = GlossaryStore(store.glossary_path)
+            gstore0.set_keep("です", True)
+            gstore0.close()
             server, _ = _start_server_with_refiner(d, store)
             try:
                 revision = self._get_glossary_revision(store, server)
@@ -1692,7 +1795,7 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 data = json.loads(resp.read().decode("utf-8"))
                 self.assertEqual(data["status"], "applied")
-                self.assertTrue(data["keep_set"])
+                self.assertFalse(data["keep_set"])  # R3：conflict 時 keep_set=False
                 # 既有 target 空 vs 新 target 非空 → upsert 走冲突机制（保留旧值、记冲突）
                 self.assertEqual(data["upsert_result"], "conflict")
                 conn.close()
@@ -1704,10 +1807,43 @@ class TestGlossaryRefineEndpoints(unittest.TestCase):
             self.assertIsNotNone(term)
             # 冲突机制保留既有空 target；新 target 记入 term_conflicts 待裁决
             self.assertEqual(term.target, "")
-            self.assertTrue(term.keep)
+            self.assertFalse(term.keep)  # R3：conflict 時清 keep=0
             conflicts = gstore.term_conflicts("です")
             self.assertEqual(len(conflicts), 1)
             self.assertEqual(conflicts[0]["proposed_target"], "推荐译法")
+
+    def test_apply_unchanged_preserves_keep(self):
+        """AC3：refine/apply 同譯（unchanged）不動 keep——keep=0 保持 0，keep=1 保持 1。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore0 = GlossaryStore(store.glossary_path)
+            gstore0.upsert_term(GlossaryTerm(source="与野", target="旧译法", note="x"), manual=True)
+            gstore0.set_keep("与野", True)
+            gstore0.upsert_term(GlossaryTerm(source="山田", target="旧译"), manual=True)
+            gstore0.close()
+            server, _ = _start_server_with_refiner(d, store)
+            try:
+                revision = self._get_glossary_revision(store, server)
+                for term_src in ("与野", "山田"):
+                    status, data = self._post_apply(
+                        server,
+                        {
+                            "proposal": {"source": term_src, "target": "旧译法" if term_src == "与野" else "旧译"},
+                            "confirm": True,
+                            "revision": revision,
+                        },
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertEqual(data["upsert_result"], "unchanged")
+                    self.assertFalse(data["keep_set"])  # refine 永不設 keep
+                    revision = data["revision"]
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            # keep=1 同譯 refine → 仍 1（不動）；keep=0 同譯 refine → 仍 0（不隱式 confirm）
+            self.assertTrue(gstore.get_term("与野").keep)
+            self.assertFalse(gstore.get_term("山田").keep)
 
     def test_conflicts_read_shape(self):
         """GET /api/v1/glossary/{term}/conflicts 回该术语的 term_conflicts 行（只读）。"""
@@ -2239,6 +2375,235 @@ class TestHostBinding(unittest.TestCase):
                     result = CliRunner().invoke(app, ["web", src])
                 self.assertEqual(result.exit_code, 1, result.output)
                 self.assertIn("--port", result.output)
+
+
+class TestGlossaryConfirmUnconfirm(unittest.TestCase):
+    """T2 後端：open_conflict_count 投影 + confirm/unconfirm 端點守衛。"""
+
+    def _post(self, server, path: str, payload: dict) -> tuple[int, dict]:
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request(
+            "POST",
+            path,
+            body=json.dumps(payload).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return resp.status, data
+
+    def _get(self, server, path: str) -> dict:
+        conn = HTTPConnection("127.0.0.1", server.server_address[1])
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        data = json.loads(resp.read().decode("utf-8"))
+        conn.close()
+        return data
+
+    def _add_open_conflict(self, gstore: GlossaryStore, source: str, proposed: str) -> None:
+        """向 term_conflicts 插入一條未決衝突（resolved=0）。"""
+        import time
+        gstore.conn.execute(
+            "INSERT INTO term_conflicts (source, existing_target, proposed_target, chapter, note, resolved, created_at) "
+            "VALUES (?, ?, ?, 0, 'test', 0, ?)",
+            (source, "既存", proposed, time.time()),
+        )
+        gstore.conn.commit()
+
+    def test_payload_includes_open_conflict_count(self):
+        """GET /api/v1/glossary 每詞回傳 open_conflict_count（term_conflicts resolved=0 計數）。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            self._add_open_conflict(gstore, "です", "別譯法")
+            self._add_open_conflict(gstore, "です", "另一譯法")
+            server = _start_server(d, store)
+            try:
+                data = self._get(server, "/api/v1/glossary")
+                terms = {t["source"]: t for t in data["terms"]}
+                self.assertEqual(terms["です"]["open_conflict_count"], 2)
+                self.assertEqual(terms["与野"]["open_conflict_count"], 0)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_confirm_success_sets_keep(self):
+        """POST /api/v1/glossary/confirm 成功 → 200 + keep=1。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, data = self._post(
+                    server,
+                    "/api/v1/glossary/confirm",
+                    {"term": "です", "revision": revision},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
+            finally:
+                server.shutdown()
+                server.server_close()
+            gstore = GlossaryStore(store.glossary_path)
+            term = gstore.get_term("です")
+            self.assertTrue(term.keep)
+
+    def test_confirm_unknown_term_404(self):
+        """POST /api/v1/glossary/confirm 未知術語 → 404。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/confirm",
+                    {"term": "不存在", "revision": revision},
+                )
+                self.assertEqual(status, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_confirm_retired_term_400(self):
+        """POST /api/v1/glossary/confirm 已退役術語 → 400。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.retire_term("です")
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/confirm",
+                    {"term": "です", "revision": revision},
+                )
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_confirm_open_conflicts_400(self):
+        """POST /api/v1/glossary/confirm 有未決衝突 → 400 零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            self._add_open_conflict(gstore, "です", "別譯法")
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/confirm",
+                    {"term": "です", "revision": revision},
+                )
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertFalse(term.keep)
+
+    def test_confirm_stale_409(self):
+        """POST /api/v1/glossary/confirm revision 不符 → 409 零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/confirm",
+                    {"term": "です", "revision": "stale-rev"},
+                )
+                self.assertEqual(status, 409)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertFalse(term.keep)
+
+    def test_unconfirm_success_sets_keep_false(self):
+        """POST /api/v1/glossary/unconfirm 成功 → 200 + keep=0。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.set_keep("です", True)
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, data = self._post(
+                    server,
+                    "/api/v1/glossary/unconfirm",
+                    {"term": "です", "revision": revision},
+                )
+                self.assertEqual(status, 200)
+                self.assertEqual(data["status"], "applied")
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertFalse(term.keep)
+
+    def test_unconfirm_unknown_term_404(self):
+        """POST /api/v1/glossary/unconfirm 未知術語 → 404。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/unconfirm",
+                    {"term": "不存在", "revision": revision},
+                )
+                self.assertEqual(status, 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_unconfirm_open_conflicts_400(self):
+        """POST /api/v1/glossary/unconfirm 有未決衝突 → 400 零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.set_keep("です", True)
+            self._add_open_conflict(gstore, "です", "別譯法")
+            server = _start_server(d, store)
+            try:
+                revision = self._get(server, "/api/v1/glossary")["glossary_revision"]
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/unconfirm",
+                    {"term": "です", "revision": revision},
+                )
+                self.assertEqual(status, 400)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertTrue(term.keep)
+
+    def test_unconfirm_stale_409(self):
+        """POST /api/v1/glossary/unconfirm revision 不符 → 409 零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            store = _make_glossary_store(d)
+            gstore = GlossaryStore(store.glossary_path)
+            gstore.set_keep("です", True)
+            server = _start_server(d, store)
+            try:
+                status, _ = self._post(
+                    server,
+                    "/api/v1/glossary/unconfirm",
+                    {"term": "です", "revision": "stale-rev"},
+                )
+                self.assertEqual(status, 409)
+            finally:
+                server.shutdown()
+                server.server_close()
+            term = GlossaryStore(store.glossary_path).get_term("です")
+            self.assertTrue(term.keep)
 
 
 if __name__ == "__main__":
