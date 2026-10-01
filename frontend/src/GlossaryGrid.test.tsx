@@ -32,6 +32,7 @@ vi.mock("./api", () => {
         keep: false,
         verdict: "keep",
         reason: "",
+        open_conflict_count: 0,
       },
       {
         source: "山田",
@@ -48,6 +49,7 @@ vi.mock("./api", () => {
         keep: false,
         verdict: "noise",
         reason: "type_not_whitelisted:称谓",
+        open_conflict_count: 0,
       },
     ],
     grep_counts_available: true,
@@ -74,6 +76,8 @@ vi.mock("./api", () => {
     fetchGlossary: vi.fn().mockResolvedValue(glossaryList),
     submitGlossaryFix: vi.fn().mockResolvedValue(fixResult),
     submitGlossaryResolve: vi.fn().mockResolvedValue(fixResult),
+    submitGlossaryConfirm: vi.fn().mockResolvedValue(fixResult),
+    submitGlossaryUnconfirm: vi.fn().mockResolvedValue(fixResult),
     submitGlossaryRetire: vi.fn().mockResolvedValue({ status: "applied", term: "です", revision: "rev-g1" }),
     fetchOccurrences: vi.fn().mockResolvedValue({ term: "です", count: 0, occurrences: [] }),
     submitNlpFixApply: vi.fn().mockResolvedValue({
@@ -216,69 +220,104 @@ describe("术语审查 grid（定）", () => {
     expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1");
   });
 
-  it("采纳当前词后刷新为 ok、keep，并清除同词草稿", async () => {
+  it("待裁決詞只顯示處理衝突，裁決後維持 keep=0 並移到下一列", async () => {
+    const user = userEvent.setup();
+    const fetchGlossary = api.fetchGlossary as unknown as ReturnType<typeof vi.fn>;
+    const payload = await fetchGlossary() as GlossaryListPayload;
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      terms: payload.terms.map((term) => term.source === "です" ? { ...term, status: "ok", keep: false, open_conflict_count: 2 } : term),
+    });
+    await renderGlossary();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    expect(screen.getByTestId("glossary-selection-state").textContent).toContain("待裁決 2 筆");
+    expect(screen.getByTestId("glossary-resolve")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-confirm")).toBeNull();
+
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      glossary_revision: "rev-g1",
+      terms: payload.terms.map((term) => term.source === "です" ? { ...term, keep: false, open_conflict_count: 0 } : term),
+    });
+    await user.click(screen.getByTestId("glossary-resolve"));
+    await waitFor(() => {
+      expect(api.submitGlossaryResolve).toHaveBeenCalledWith("です", "推荐译法", "rev-g0");
+      expect(screen.getByTestId("glossary-row-山田").className).toContain("bg-accent/10");
+      expect(screen.getByTestId("glossary-selection-announcement").textContent).toContain("山田");
+      expect(document.activeElement).toBe(screen.getByTestId("glossary-row-山田"));
+    });
+    await user.selectOptions(screen.getByTestId("glossary-filter-confirmation"), "all");
+    expect(screen.getByTestId("glossary-keep-です").textContent).toBe("否");
+  });
+
+  it("研議異譯刷新後仍在預設工作隊列，可選中處理衝突", async () => {
     const user = userEvent.setup();
     await renderGlossary();
-    await user.clear(screen.getByTestId("glossary-target-です"));
-    await user.type(screen.getByTestId("glossary-target-です"), "采纳译法");
-    await user.tab();
-    await waitFor(() => expect(screen.getByTestId("glossary-dirty-count").textContent).toContain("1"));
+    const fetchGlossary = api.fetchGlossary as unknown as ReturnType<typeof vi.fn>;
+    const payload = await fetchGlossary() as GlossaryListPayload;
+    const refineConflict = {
+      ...payload.terms[0],
+      source: "研議異譯",
+      target: "既有譯法",
+      status: "conflict",
+      keep: true,
+      open_conflict_count: 1,
+    };
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      count: payload.count + 1,
+      terms: [...payload.terms, refineConflict],
+    });
+    await user.click(screen.getByTestId("glossary-refresh"));
+
+    await waitFor(() => expect(screen.getByTestId("glossary-row-研議異譯")).toBeTruthy());
+    await user.click(screen.getByTestId("glossary-row-研議異譯"));
+    expect(screen.getByTestId("glossary-selection-state").textContent).toContain("待裁決 1 筆");
+    expect(screen.getByTestId("glossary-resolve")).toBeTruthy();
+  });
+
+  it("未決=0 時只顯示確認／取消確認；點擊只走 confirm/unconfirm 端點", async () => {
+    const user = userEvent.setup();
+    const fetchGlossary = api.fetchGlossary as unknown as ReturnType<typeof vi.fn>;
+    const payload = await fetchGlossary() as GlossaryListPayload;
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      terms: payload.terms.map((term) => term.source === "です" ? { ...term, keep: false, open_conflict_count: 0 } : term),
+    });
+    await renderGlossary();
     await user.click(screen.getByTestId("glossary-row-です"));
-    (api.fetchGlossary as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce({
-      pair: "ja->zh-Hant",
-      count: 2,
-      glossary_revision: "rev-g1",
-      grep_counts_available: true,
-      grep_counts: { "です": 3, "山田": 8 },
-      terms: [
-        {
-          source: "です",
-          target: "采纳译法",
-          reading: "ヨノ",
-          type: "TERM",
-          type_secondary: "",
-          gender: "",
-          aliases: ["です"],
-          first_chapter: 1,
-          note: "冷静主角",
-          status: "ok",
-          provenance: "human",
-          keep: true,
-          verdict: "keep",
-          reason: "",
-        },
-        {
-          source: "山田",
-          target: "山田",
-          reading: "ヤマダ",
-          type: "称谓",
-          type_secondary: "",
-          gender: "男",
-          aliases: [],
-          first_chapter: 2,
-          note: "",
-          status: "ok",
-          provenance: "auto",
-          keep: false,
-          verdict: "noise",
-          reason: "type_not_whitelisted:称谓",
-        },
-      ],
+    // 確認後 keep=true 會離開預設 unconfirmed 視圖 → 切 all 讓詞持續可見可斷言
+    await user.selectOptions(screen.getByTestId("glossary-filter-confirmation"), "all");
+    expect(screen.getByTestId("glossary-selection-state").textContent).toContain("待確認");
+    expect(screen.getByTestId("glossary-confirm")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-resolve")).toBeNull();
+    expect(screen.queryByTestId("glossary-unconfirm")).toBeNull();
+
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      terms: payload.terms.map((term) => term.source === "です" ? { ...term, keep: true, open_conflict_count: 0 } : term),
     });
-    await user.click(screen.getByTestId("glossary-adopt"));
+    await user.click(screen.getByTestId("glossary-confirm"));
     await waitFor(() => {
-      const calls = (api.submitGlossaryResolve as unknown as ReturnType<typeof vi.fn>).mock.calls as Array<unknown[]>;
-      const [term, target, revision] = calls[calls.length - 1] as [string, string, string];
-      expect(term).toBe("です");
-      expect(target).toBe("采纳译法");
-      expect(revision).toBe("rev-g0");
-      expect(screen.queryByTestId("glossary-row-です")).toBeNull();
-      expect(screen.getByTestId("glossary-row-山田").className).toContain("bg-accent/10");
-      expect(screen.getByTestId("glossary-dirty-count").textContent).toBe("无未保存改动");
+      expect(api.submitGlossaryConfirm).toHaveBeenCalledWith("です", "rev-g0");
+      // AC6：成功後選中移到下一個可見詞（山田 keep=0 → 待確認）
+      expect(screen.getByTestId("glossary-keep-です").textContent).toBe("是");
+      expect(screen.getByTestId("glossary-selection-announcement").textContent).toContain("山田");
     });
-    await user.selectOptions(screen.getByTestId("glossary-filter-confirmation"), "confirmed");
-    expect(screen.getByTestId("glossary-status-です").textContent).toBe("ok");
-    expect(screen.getByTestId("glossary-keep-です").textContent).toBe("是");
+    // 取消確認：重新選中已確認的 です → 只顯示取消確認
+    await user.click(screen.getByTestId("glossary-row-です"));
+    expect(screen.getByTestId("glossary-selection-state").textContent).toContain("已確認");
+    expect(screen.getByTestId("glossary-unconfirm")).toBeTruthy();
+    expect(screen.queryByTestId("glossary-confirm")).toBeNull();
+    fetchGlossary.mockResolvedValueOnce({
+      ...payload,
+      terms: payload.terms.map((term) => term.source === "です" ? { ...term, keep: false, open_conflict_count: 0 } : term),
+    });
+    await user.click(screen.getByTestId("glossary-unconfirm"));
+    await waitFor(() => {
+      expect(api.submitGlossaryUnconfirm).toHaveBeenCalledWith("です", "rev-g0");
+      expect(screen.getByTestId("glossary-keep-です").textContent).toBe("否");
+    });
   });
 
   it("F3：同词多字段编辑合并为一条 dirty（不覆盖）", async () => {
@@ -424,7 +463,7 @@ describe("术语审查 grid（定）", () => {
     expect(screen.queryByTestId("glossary-row-旧 conflict")).toBeNull();
   });
 
-  it("退役行：确认后调 retire 端点，行离开待审视图", async () => {
+  it("退役操作只在选中词工具条：确认后调 retire 端点，行离开待审视图", async () => {
     const user = userEvent.setup();
     await renderGlossary();
     vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -432,7 +471,9 @@ describe("术语审查 grid（定）", () => {
     const payload = await fetchGlossary() as GlossaryListPayload;
     // 下一次重拉只剩山田（です已 retired）→ 行离开视图
     fetchGlossary.mockResolvedValueOnce({ ...payload, terms: payload.terms.filter((t) => t.source !== "です") });
-    await user.click(screen.getByTestId("glossary-retire-です"));
+    expect(screen.queryByTestId("glossary-retire-です")).toBeNull();
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await user.click(screen.getByTestId("glossary-retire-selected"));
     const submitRetire = api.submitGlossaryRetire as unknown as ReturnType<typeof vi.fn>;
     await waitFor(() => expect(submitRetire).toHaveBeenCalledWith("です", "rev-g0"));
     await waitFor(() => expect(screen.queryByTestId("glossary-row-です")).toBeNull());
@@ -444,7 +485,8 @@ describe("术语审查 grid（定）", () => {
     const user = userEvent.setup();
     await renderGlossary();
     vi.spyOn(window, "confirm").mockReturnValue(false);
-    await user.click(screen.getByTestId("glossary-retire-です"));
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await user.click(screen.getByTestId("glossary-retire-selected"));
     expect(api.submitGlossaryRetire as unknown as ReturnType<typeof vi.fn>).not.toHaveBeenCalled();
     expect(screen.getByTestId("glossary-row-です")).toBeTruthy();
     (window.confirm as unknown as ReturnType<typeof vi.fn>).mockRestore();
@@ -457,7 +499,8 @@ describe("术语审查 grid（定）", () => {
     (api.submitGlossaryRetire as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
       new (api.ApiError as unknown as new (s: number, m: string) => api.ApiError)(409, "stale"),
     );
-    await user.click(screen.getByTestId("glossary-retire-です"));
+    await user.click(screen.getByTestId("glossary-row-です"));
+    await user.click(screen.getByTestId("glossary-retire-selected"));
     await waitFor(() => expect(screen.getByTestId("glossary-stale-flag")).toBeTruthy());
     // 行仍在（未刷新），草稿模型不受影响
     expect(screen.getByTestId("glossary-row-です")).toBeTruthy();

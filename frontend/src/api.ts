@@ -9,6 +9,7 @@ import type {
   GlossaryFixResult,
   GlossaryListPayload,
   GlossaryRevision,
+  GlossaryStateActionResult,
   NlpFixApplyResult,
   NlpFixRow,
   OccurrencesPayload,
@@ -101,6 +102,22 @@ export function submitGlossaryResolve(
   return request<GlossaryFixResult>("/api/v1/glossary/resolve", {
     method: "POST",
     body: JSON.stringify({ term, target, revision }),
+  });
+}
+
+// 詞條確認只切 keep；後端以 revision、退役狀態與未決衝突數守衛。
+export function submitGlossaryConfirm(term: string, revision: string): Promise<GlossaryStateActionResult> {
+  return request<GlossaryStateActionResult>("/api/v1/glossary/confirm", {
+    method: "POST",
+    body: JSON.stringify({ term, revision }),
+  });
+}
+
+// 取消確認只清 keep；不回寫詞條欄位或衝突狀態。
+export function submitGlossaryUnconfirm(term: string, revision: string): Promise<GlossaryStateActionResult> {
+  return request<GlossaryStateActionResult>("/api/v1/glossary/unconfirm", {
+    method: "POST",
+    body: JSON.stringify({ term, revision }),
   });
 }
 

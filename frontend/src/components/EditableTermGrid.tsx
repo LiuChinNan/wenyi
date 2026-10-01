@@ -32,15 +32,13 @@ interface Props {
   selectedSource: string | null;
   scrollTarget: string | null;
   scrollSequence: number;
-  mutationBlocked: boolean;
   onSelectSource: (source: string) => void;
-  onRetire: (source: string) => void;
   onEdit: (source: string, patch: Omit<GlossaryDirtyOp, "term" | "prev">, prev: GlossaryTermRow) => void;
 }
 
 const inputCls = "w-full min-w-[8rem] rounded border border-ink/20 bg-white px-2 py-1 text-sm";
 
-export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, scrollTarget, scrollSequence, mutationBlocked, onSelectSource, onRetire, onEdit }: Props) {
+export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, scrollTarget, scrollSequence, onSelectSource, onEdit }: Props) {
   const scrollerRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
 
@@ -147,11 +145,8 @@ export function EditableTermGrid({ rows, grepCountsAvailable, selectedSource, sc
                   <ReadOnly value={effectiveRow.reading || "—"} />
                   <EditableText testId={`glossary-note-${serverRow.source}`} value={effectiveRow.note} onCommit={(note) => edit({ note })} />
                   <ReadOnly value={effectiveRow.verdict} testId={`glossary-verdict-${serverRow.source}`} />
-                   <ReadOnly value={effectiveRow.reason || "—"} testId={`glossary-reason-${serverRow.source}`} wide />
-                   <td className="border-b border-ink/10 px-2 py-1"><button type="button" onClick={(event) => {
-                     event.stopPropagation();
-                     if (window.confirm(`退役术语「${serverRow.source}」？`)) onRetire(serverRow.source);
-                   }} disabled={mutationBlocked} className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 disabled:opacity-50" data-testid={`glossary-retire-${serverRow.source}`}>退役</button></td>
+                    <ReadOnly value={effectiveRow.reason || "—"} testId={`glossary-reason-${serverRow.source}`} wide />
+                    <td className="border-b border-ink/10 px-2 py-1 text-xs text-ink/45">請在上方選中詞操作</td>
                    <td className={`border-b border-ink/10 px-3 py-2 text-right tabular-nums ${grepCountsAvailable ? "" : "bg-ink/[0.03] text-ink/35"}`} title={grepCountsAvailable ? undefined : "trans-novel glossary export <input>"} data-testid={`glossary-grep-count-${serverRow.source}`}>{grepCountsAvailable ? (grepCount ?? "—") : "—"}</td>
                   <ReadOnly value={effectiveRow.status} testId={`glossary-status-${serverRow.source}`} />
                   <ReadOnly value={effectiveRow.aliases.join("、") || "—"} wide />

@@ -1,6 +1,14 @@
 // 术语审查（glossary）核心状态与保存逻辑（book-scoped 列表、逐词 dirty、fix 保存、409 留草稿）。
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, fetchGlossary, submitGlossaryFix, submitGlossaryResolve, submitGlossaryRetire } from "../api";
+import {
+  ApiError,
+  fetchGlossary,
+  submitGlossaryConfirm,
+  submitGlossaryFix,
+  submitGlossaryResolve,
+  submitGlossaryRetire,
+  submitGlossaryUnconfirm,
+} from "../api";
 import { genderFromBackend, genderToBackend } from "../gender-map";
 import type {
   GlossaryDirtyOp,
@@ -16,7 +24,9 @@ export interface GlossaryFilters {
 }
 
 export const EMPTY_GLOSSARY_FILTERS: GlossaryFilters = {
-  status: "ok",
+  // 空字串是預設工作隊列：API 不傳 status 以取得 conflict，讀入時排除 retired。
+  // null 是使用者在狀態篩選選「全部」後的全歷史檢視。
+  status: "",
   verdict: null,
   confirmation: "unconfirmed",
   search: "",
@@ -35,8 +45,9 @@ export function useGlossaryReview() {
   const [saving, setSaving] = useState(false);
   const listRequestSequence = useRef(0);
 
-  const applyList = useCallback((list: Awaited<ReturnType<typeof fetchGlossary>>) => {
-    setTerms(list.terms.map((term) => ({ ...term, gender: genderFromBackend(term.gender) })));
+  const applyList = useCallback((list: Awaited<ReturnType<typeof fetchGlossary>>, workQueue = false) => {
+    const visibleTerms = workQueue ? list.terms.filter((term) => term.status !== "retired") : list.terms;
+    setTerms(visibleTerms.map((term) => ({ ...term, gender: genderFromBackend(term.gender) })));
     setGlossaryRevision(list.glossary_revision);
     setGrepCountsAvailable(list.grep_counts_available === true);
     setGrepCounts(list.grep_counts ?? {});
@@ -50,7 +61,7 @@ export function useGlossaryReview() {
     try {
       const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
       if (requestSequence !== listRequestSequence.current) return false;
-      applyList(list);
+      applyList(list, filters.status === "");
       setError(null);
       return true;
     } catch (e) {
@@ -103,14 +114,16 @@ export function useGlossaryReview() {
   const adopt = useCallback(
     async (term: string) => {
       const row = terms.find((item) => item.source === term);
-      if (!row) return;
+      if (!row) return false;
       const operation = dirty.find((item) => item.term === term);
+      setSaving(true);
       setError(null);
       try {
         await submitGlossaryResolve(term, operation?.target ?? row.target, glossaryRevision);
-        await loadList();
+        if (!(await loadList())) return false;
         undoDirty(term);
         setStale(false);
+        return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           setStale(true);
@@ -118,6 +131,9 @@ export function useGlossaryReview() {
         } else {
           setError(String(e));
         }
+        return false;
+      } finally {
+        setSaving(false);
       }
     },
     [dirty, glossaryRevision, loadList, terms, undoDirty],
@@ -125,13 +141,15 @@ export function useGlossaryReview() {
 
   const retire = useCallback(
     async (term: string) => {
-      if (!terms.some((item) => item.source === term)) return;
+      if (!terms.some((item) => item.source === term)) return false;
+      setSaving(true);
       setError(null);
       try {
         await submitGlossaryRetire(term, glossaryRevision);
-        await loadList();
+        if (!(await loadList())) return false;
         undoDirty(term);
         setStale(false);
+        return true;
       } catch (e) {
         if (e instanceof ApiError && e.status === 409) {
           setStale(true);
@@ -139,10 +157,43 @@ export function useGlossaryReview() {
         } else {
           setError(String(e));
         }
+        return false;
+      } finally {
+        setSaving(false);
       }
     },
     [glossaryRevision, loadList, terms, undoDirty],
   );
+
+  // 確認／取消確認只改 keep；API 成功且列表刷新後才回報成功，供視圖安全移動選取。
+  const setConfirmation = useCallback(
+    async (term: string, confirmed: boolean) => {
+      if (!terms.some((item) => item.source === term)) return false;
+      setSaving(true);
+      setError(null);
+      try {
+        if (confirmed) await submitGlossaryConfirm(term, glossaryRevision);
+        else await submitGlossaryUnconfirm(term, glossaryRevision);
+        if (!(await loadList())) return false;
+        setStale(false);
+        return true;
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 409) {
+          setStale(true);
+          setError("术语表已变更（409）：草稿已保留，请刷新。");
+        } else {
+          setError(String(e));
+        }
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [glossaryRevision, loadList, terms],
+  );
+
+  const confirm = useCallback((term: string) => setConfirmation(term, true), [setConfirmation]);
+  const unconfirm = useCallback((term: string) => setConfirmation(term, false), [setConfirmation]);
 
   // 全部保存：逐词调 fix（每次成功后重拉列表同步新 revision）；409 → stale 留草稿。
   const saveAll = useCallback(async () => {
@@ -168,7 +219,7 @@ export function useGlossaryReview() {
         // fix 会 bump updated_at → 重拉列表同步新 revision 供后续词使用（同上做读入 normalize）
         const list = await fetchGlossary(filters.status ?? undefined, filters.search || undefined);
         revision = list.glossary_revision;
-        applyList(list);
+        applyList(list, filters.status === "");
       }
       setDirty([]);
       setStale(false);
@@ -203,6 +254,8 @@ export function useGlossaryReview() {
     undoDirty,
     undoAll,
     adopt,
+    confirm,
+    unconfirm,
     retire,
     glossaryRevision,
     grepCountsAvailable,

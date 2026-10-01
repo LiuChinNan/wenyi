@@ -241,7 +241,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
               {result.upsert_result === "conflict" ? (
                 <>
                   <div className="text-amber-700" data-testid="refine-conflict-hint">
-                    未覆写：已记冲突，去下方冲突列表裁决
+                    已记录待裁决：未覆写词条，请在上方工具条裁决冲突。
                   </div>
                   <button
                     type="button"
@@ -254,7 +254,7 @@ export function RefineChat({ term, revision, onApplied, mutationBlocked, onStale
                   </button>
                 </>
               ) : (
-                <span className="text-ink/70">已应用：upsert {result.upsert_result}，keep 已置位，revision {result.revision}</span>
+                <span className="text-ink/70">提案已應用：upsert {result.upsert_result}，revision {result.revision}</span>
               )}
               {result.note_truncated && (
                 <div className="mt-1 text-amber-700" data-testid="refine-note-truncated">

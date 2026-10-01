@@ -537,6 +537,8 @@ export function App() {
               saveAll={g.saveAll}
               refresh={g.refresh}
               adopt={g.adopt}
+              confirm={g.confirm}
+              unconfirm={g.unconfirm}
               retire={g.retire}
               markStale={g.markStale}
             />

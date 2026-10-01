@@ -133,6 +133,8 @@ export interface GlossaryTermRow {
   keep: boolean;
   verdict: string;
   reason: string;
+  // 同 source 未裁決 conflict 投影；確認合法性唯一前端依據，不能以 status 推導。
+  open_conflict_count: number;
 }
 
 // 术语列表 payload（GET /api/v1/glossary）。
@@ -171,6 +173,13 @@ export interface GlossaryFixResult {
   keep_set: boolean;
   canonical_updated: number;
   occurrences_written: number;
+  revision: GlossaryRevision;
+}
+
+// 確認／取消確認端點回應：只回報狀態、詞條與新 revision。
+export interface GlossaryStateActionResult {
+  status: "applied";
+  term: string;
   revision: GlossaryRevision;
 }
 

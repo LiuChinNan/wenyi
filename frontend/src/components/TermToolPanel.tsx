@@ -17,10 +17,16 @@ interface Props {
   terms: GlossaryTermRow[];
   saving: boolean;
   stale: boolean;
+  selected: GlossaryTermRow | undefined;
+  mutationBlocked: boolean;
   onLocateDirty: () => void;
   onUndoAll: () => void;
   onSaveAll: () => void;
   onRefresh: () => void;
+  onResolve: (term: string) => void;
+  onConfirm: (term: string) => void;
+  onUnconfirm: (term: string) => void;
+  onRetire: (term: string) => void;
 }
 
 const fieldCls = "min-h-9 rounded border border-ink/20 bg-white px-2 py-1 text-sm";
@@ -36,10 +42,16 @@ export function TermToolPanel({
   terms,
   saving,
   stale,
+  selected,
+  mutationBlocked,
   onLocateDirty,
   onUndoAll,
   onSaveAll,
   onRefresh,
+  onResolve,
+  onConfirm,
+  onUnconfirm,
+  onRetire,
 }: Props) {
   const blocked = dirty.some((op) => {
     const effectiveType = op.type ?? terms.find((term) => term.source === op.term)?.type ?? "";
@@ -53,9 +65,26 @@ export function TermToolPanel({
     });
   }
 
+  const selectionBlockReason = saving
+    ? "儲存中，請稍候"
+    : stale
+      ? "術語表已變更，請先重新整理"
+      : dirty.length > 0
+        ? "有未儲存草稿，請先全部儲存或撤銷"
+        : null;
+  const selectedRetired = selected?.status === "retired";
+  const openConflictCount = selected?.open_conflict_count ?? 0;
+  const selectionState = selectedRetired
+    ? "已退役"
+    : openConflictCount > 0
+      ? `待裁決 ${openConflictCount} 筆`
+      : selected?.keep
+        ? "已確認"
+        : "待確認";
+
   return (
     <section
-      className="sticky top-0 z-20 -mx-4 border-y border-ink/10 bg-paper/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded sm:border"
+      className="term-review-toolbar sticky top-0 z-20 -mx-4 border-y border-ink/10 bg-paper/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded sm:border"
       data-testid="term-focus-toolbar"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -166,6 +195,75 @@ export function TermToolPanel({
           </div>
         )}
       </div>
+      {selected && (
+        <section
+          className="mt-3 border-t border-ink/10 pt-3"
+          aria-label="選中詞動作"
+          data-testid="term-selection-actions"
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            <div className="min-w-0">
+              <span className="text-ink/55">選中詞</span>
+              <strong className="ml-2 break-all">{selected.source}</strong>
+              <span className="ml-2 rounded bg-ink/5 px-2 py-1 text-xs text-ink/70" data-testid="glossary-selection-state">
+                {selectionState}
+              </span>
+            </div>
+            {!selectedRetired && (
+              <div className="ml-auto flex flex-wrap items-center gap-2">
+                {openConflictCount > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => onResolve(selected.source)}
+                    disabled={mutationBlocked}
+                    title={selectionBlockReason ?? undefined}
+                    className="min-h-9 rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
+                    data-testid="glossary-resolve"
+                  >
+                    處理衝突
+                  </button>
+                ) : selected.keep ? (
+                  <button
+                    type="button"
+                    onClick={() => onUnconfirm(selected.source)}
+                    disabled={mutationBlocked}
+                    title={selectionBlockReason ?? undefined}
+                    className="min-h-9 rounded border border-ink/30 bg-white px-3 py-1 disabled:opacity-50"
+                    data-testid="glossary-unconfirm"
+                  >
+                    取消確認
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onConfirm(selected.source)}
+                    disabled={mutationBlocked}
+                    title={selectionBlockReason ?? undefined}
+                    className="min-h-9 rounded bg-accent px-3 py-1 text-white disabled:opacity-50"
+                    data-testid="glossary-confirm"
+                  >
+                    確認
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => onRetire(selected.source)}
+                  disabled={mutationBlocked}
+                  title={selectionBlockReason ?? undefined}
+                  className="min-h-9 rounded border border-red-300 bg-white px-3 py-1 text-red-700 disabled:opacity-50"
+                  data-testid="glossary-retire-selected"
+                >
+                  退役…
+                </button>
+              </div>
+            )}
+            {selectedRetired && <span className="text-sm text-ink/55">此詞已退役，僅供檢視。</span>}
+          </div>
+          {selectionBlockReason && !selectedRetired && (
+            <p className="mt-2 text-xs text-amber-700" data-testid="glossary-selection-blocked-reason">{selectionBlockReason}</p>
+          )}
+        </section>
+      )}
     </section>
   );
 }

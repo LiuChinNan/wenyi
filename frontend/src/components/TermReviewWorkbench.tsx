@@ -24,8 +24,10 @@ interface Props {
   undoAll: () => void;
   saveAll: () => void;
   refresh: () => void;
-  adopt: (term: string) => void;
-  retire: (term: string) => void;
+  adopt: (term: string) => Promise<boolean>;
+  confirm: (term: string) => Promise<boolean>;
+  unconfirm: (term: string) => Promise<boolean>;
+  retire: (term: string) => Promise<boolean>;
   markStale: () => void;
 }
 
@@ -35,7 +37,7 @@ function compareValue(left: string, right: string): number {
   return left.localeCompare(right, "zh-Hant");
 }
 
-export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision, saving, stale, grepCountsAvailable, grepCounts, appliedListEpoch, addDirty, undoAll, saveAll, refresh, adopt, retire, markStale }: Props) {
+export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision, saving, stale, grepCountsAvailable, grepCounts, appliedListEpoch, addDirty, undoAll, saveAll, refresh, adopt, confirm, unconfirm, retire, markStale }: Props) {
   const [selectedSource, setSelectedSource] = useState<string | null>(null);
   const [sort, setSort] = useState<TermSort>({ field: "grep_count", direction: "desc" });
   const [scrollTarget, setScrollTarget] = useState<string | null>(null);
@@ -43,6 +45,7 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
   const [actionTab, setActionTab] = useState<ActionTab>("nlp");
   const [frozenSourceOrder, setFrozenSourceOrder] = useState<string[]>([]);
   const [viewIntentEpoch, setViewIntentEpoch] = useState(0);
+  const [selectionAnnouncement, setSelectionAnnouncement] = useState("");
   const initializedOrder = useRef(false);
   const lastAppliedListEpoch = useRef(appliedListEpoch);
   const lastViewIntentEpoch = useRef(viewIntentEpoch);
@@ -51,7 +54,8 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
   const filteredRows = useMemo(() => {
     const rows: GridRow[] = terms
       .filter((term) => !filters.verdict || term.verdict === filters.verdict)
-      .filter((term) => filters.confirmation === "all" || (filters.confirmation === "confirmed" ? term.keep : !term.keep))
+      // 未決衝突優先於舊 keep 值：它們尚不可確認，必須留在工作隊列供裁決。
+      .filter((term) => term.open_conflict_count > 0 || filters.confirmation === "all" || (filters.confirmation === "confirmed" ? term.keep : !term.keep))
       .map((serverRow) => {
         const patch = dirtyBySource.get(serverRow.source);
         const effectiveRow: EffectiveTermRow = {
@@ -138,12 +142,7 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
     setSort(nextSort);
   }
 
-  function adoptSelected(term: string) {
-    transferSelectionBeforeExit(term);
-    adopt(term);
-  }
-
-  function transferSelectionBeforeExit(term: string) {
+  function transferSelectionAfterSuccess(term: string) {
     const currentOrder = visibleRows.map((row) => row.serverRow.source);
     const index = currentOrder.indexOf(term);
     const nextSource = index < 0 ? undefined : currentOrder[(index + 1) % currentOrder.length];
@@ -151,12 +150,20 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
       setSelectedSource(nextSource);
       setScrollTarget(nextSource);
       setScrollSequence((value) => value + 1);
+      setSelectionAnnouncement(`已選取下一個可見詞「${nextSource}」。`);
+    } else {
+      setSelectedSource(null);
+      setSelectionAnnouncement("無下一個可見詞，已清除選取。");
     }
   }
 
+  async function runSelectedAction(term: string, action: (source: string) => Promise<boolean>) {
+    if (await action(term)) transferSelectionAfterSuccess(term);
+  }
+
   function retireSelected(term: string) {
-    transferSelectionBeforeExit(term);
-    retire(term);
+    if (!window.confirm(`退役術語「${term}」？未儲存草稿將捨棄。`)) return;
+    void runSelectedAction(term, retire);
   }
 
   function locateDirty() {
@@ -193,26 +200,31 @@ export function TermReviewWorkbench({ terms, filters, setFilter, dirty, revision
         terms={terms}
         saving={saving}
         stale={stale}
+        selected={selected?.serverRow}
+        mutationBlocked={stale || saving || dirty.length > 0}
         onLocateDirty={locateDirty}
         onUndoAll={undoAll}
         onSaveAll={saveAll}
         onRefresh={refresh}
+        onResolve={(term) => void runSelectedAction(term, adopt)}
+        onConfirm={(term) => void runSelectedAction(term, confirm)}
+        onUnconfirm={(term) => void runSelectedAction(term, unconfirm)}
+        onRetire={retireSelected}
       />
-      <EditableTermGrid rows={visibleRows} grepCountsAvailable={grepCountsAvailable} selectedSource={selectedSource} scrollTarget={scrollTarget} scrollSequence={scrollSequence} mutationBlocked={stale || saving} onSelectSource={setSelectedSource} onRetire={retireSelected} onEdit={edit} />
+      <EditableTermGrid rows={visibleRows} grepCountsAvailable={grepCountsAvailable} selectedSource={selectedSource} scrollTarget={scrollTarget} scrollSequence={scrollSequence} onSelectSource={setSelectedSource} onEdit={edit} />
       <div className="mt-3">
         <TermActionPanel
           term={selectedSource}
           revision={revision}
           editedFields={selectedFields}
           onApplied={refresh}
-          terms={terms}
-          adopt={adoptSelected}
           mutationBlocked={stale || saving}
           onStale={markStale}
           actionTab={actionTab}
           onActionTabChange={setActionTab}
         />
       </div>
+      <p className="sr-only" aria-live="polite" data-testid="glossary-selection-announcement">{selectionAnnouncement}</p>
     </div>
   );
 }
