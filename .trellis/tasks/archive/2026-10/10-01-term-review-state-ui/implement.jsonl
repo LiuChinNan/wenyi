@@ -1,0 +1,6 @@
+{"file":".trellis/spec/backend/index.md","reason":"後端開發前讀 glossary 與 Web 寫入契約索引、質量門檻"}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"keep、status、衝突與 glossary.db 的既有資料契約"}
+{"file":".trellis/spec/backend/speech-web.md","reason":"Web API revision、寫入事件與錯誤行為契約"}
+{"file":".trellis/spec/frontend/index.md","reason":"Term review UI 的視覺互動、A2UI 與驗證規範"}
+{"file":".trellis/spec/frontend/term-review.a2ui.json","reason":"術語工具條與行動區的佈局 SSOT，搬動狀態按鈕前必讀"}
+{"file":".trellis/tasks/10-01-term-review-state-ui/research/state-ui-review.md","reason":"已核驗時序、真實反例及收斂後設計風險"}

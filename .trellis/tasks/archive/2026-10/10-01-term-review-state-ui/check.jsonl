@@ -1,0 +1,6 @@
+{"file":".trellis/spec/backend/index.md","reason":"跨層驗收與後端測試入口"}
+{"file":".trellis/spec/backend/glossary-guidelines.md","reason":"複核人工保留、衝突、退役契約"}
+{"file":".trellis/spec/backend/speech-web.md","reason":"核對 API revision、狀態錯誤處理與事件"}
+{"file":".trellis/spec/frontend/index.md","reason":"對照 UI/UX 與前端 Quality Check"}
+{"file":".trellis/spec/frontend/term-review.a2ui.json","reason":"核對工具條／詳情區佈局唯一權威"}
+{"file":".trellis/tasks/10-01-term-review-state-ui/research/state-ui-review.md","reason":"使用實測證據審查狀態機，避免假想錯誤"}
