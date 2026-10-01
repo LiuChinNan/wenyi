@@ -1636,3 +1636,26 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 74: 術語審查狀態機三步解耦
+
+**Date**: 2026-10-02
+**Task**: 術語審查狀態機三步解耦
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+保存／裁決／確認解耦：後端 keep 副作用拆除＋confirm/unconfirm 端點＋未決投影，前端 toolbar 選中詞狀態機＋預設待裁決可見；oracle 複審 9 項接受修復，實書 51 詞正規化；後端 181＋前端 107 全綠
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c38b518` | (see git log) |
+| `0a894ea` | (see git log) |
+| `96081b1` | (see git log) |
+
+### Status
+
+[OK] **Completed**
