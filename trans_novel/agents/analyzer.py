@@ -154,6 +154,34 @@ def _is_single_root_object(data: Any) -> bool:
     return True
 
 
+def _unwrap_single_item_shell(data: Any, primary_keys: tuple[str, ...] = ("characters", "terms")) -> Any:
+    """解包单元素包裹壳（A2，2026-10-21；2026-10-22 vLLM 实测扩展）。
+
+    实测（research/debug-findings.md 症状 2）：合并 LLM 回
+    ``{"characters": [{...}]}``、带空附属键的变体（``terms``/``conflicts`` 为
+    空 list）、乃至带**非空**附属键的全圣经壳（``characters``+``terms`` 各 1 条，
+    附属键是模型自作主张回写的越权内容）→ 单根校验不过 → 100% fallback、
+    每轮重做。
+
+    契约：**主键**（调用方声明，角色归并=characters / 术语归并=terms）值为
+    单元素 list[dict] → 取内层 dict 再过 ``_is_single_root_object`` 校验；
+    附属键内容由 schema 白名单语义自然忽略（越权字段不采纳，同名 canon 的
+    归并会带证据重生成）。主键缺席/空壳/多元素壳/非壳 → 原样返回（保持
+    回退语意）。
+    """
+    if not isinstance(data, dict):
+        return data
+    for key in primary_keys:
+        items = data.get(key)
+        if (
+            isinstance(items, list)
+            and len(items) == 1
+            and isinstance(items[0], dict)
+        ):
+            return items[0]
+    return data
+
+
 def _identity_conflicts(
     source: str,
     resolved: dict[str, str],
@@ -179,6 +207,59 @@ def _identity_conflicts(
             }
         )
     return conflicts
+
+
+def _norm_name(name: str) -> str:
+    """名稱正規化（NFKC + 簡繁統一 + 空白壓縮），供字形變體比對。"""
+    from zhconv import convert as _zh_convert
+
+    name = unicodedata.normalize("NFKC", str(name))
+    name = _zh_convert(name, "zh-hant")
+    return re.sub(r"\s+", " ", name).strip()
+
+
+def _source_matches(llm_source: str, requested: str) -> bool:
+    """LLM 回傳 source 與 requested canonical 是否相符（含簡繁字形變體）。
+
+    2026-10-22 實證：vLLM Qwen3.5 對 canonical 名 echo 常落簡體字形
+    （丁家的司機→丁家的司机、凌詩雅→凌诗雅）——逐字相等誤判 mismatch
+    而走 fallback。規則：NFKC + zhconv 統一轉傳統字形 + 空白正規化後
+    相等（zhconv 已在依賴中）。
+    """
+    try:
+        return bool(llm_source) and _norm_name(llm_source) == _norm_name(requested)
+    except Exception:
+        return bool(llm_source) and str(llm_source).strip() == str(requested).strip()
+
+
+def _source_form_on_accept(requested: str, base: Any, evidence: Any) -> str:
+    """接受合併時 source 欄的正名（2026-10-22 主上定案）：源文本字面 form 優先。
+
+    source 欄必須保持**章源文字面 form**：若 requested canonical 與抽樣/證據
+    字面僅字形差異（簡繁/NFKC/空白），取證據字面——不得讓 target 字形漂移
+    反向固化為 master（本書實證：章 evidence 字面＝簡體「丁家的司机」，而舊
+    record source＝繁體「丁家的司機」target=null 是歷史 target-form 漂移）。
+    requested 與證據字面完全相等或證據無字形相近字面（LLM 合成 master，如
+    「丁市長」「傅若昕的男友」）→ 原樣返回 requested（canon 身份鍵不動，
+    digest keying 不受影響）。
+    """
+    candidates: list[str] = []
+    # 章證據字面優先（章源文本 SSOT）；證據全空才用抽樣 base（base 可能是
+    # stale seed——源文本字面缺失時的次級權威，不得覆寫證據字面）。
+    for e in evidence if isinstance(evidence, list) else []:
+        if isinstance(e, dict) and isinstance(e.get("source"), str) and e.get("source"):
+            candidates.append(str(e["source"]))
+    if not candidates and isinstance(base, dict) and isinstance(base.get("source"), str) and base.get("source"):
+        candidates.append(str(base["source"]))
+    # 優先取「與 requested 原始字形不同」的變體候選（章源文本 form）；抽樣 base
+    # 可能就是 master 本尊（同形於 requested）——先掃完找變體，找不到才回退。
+    # 注意以原始字串比對差異：正規化後變體與 requested 必相等，不能用正規化值判。
+    for cand in candidates:
+        if not _source_matches(requested, cand):
+            continue
+        if str(cand) != str(requested):
+            return cand
+    return requested
 
 
 def _text(value: Any, default: str = "") -> str:
@@ -318,6 +399,45 @@ def _union_clauses(
     )
     top = [c for c, _ in ranked[:cap]]
     return "。".join(top)
+
+
+# 字段领地（2026-10-21 geju「kill the wrong concept」）：union 只属于散文（prose）。
+_NUMERIC_LEAF_KEYS = frozenset({"first_chapter"})
+_CONTROLLED_LEAF_KEYS = frozenset({"type", "type_secondary", "type_primary"})
+
+
+def _field_territory(leaf_key: str) -> str:
+    """字段领地判定（design.md 领地契约，2026-10-21）。
+
+    - ``numeric``（``first_chapter``）：数值域，平票取 min（最早首章），零 LLM、
+      禁入 union（根因：``"22。6"`` 式拼接进 seed_glossary 后 ``int()`` 崩溃）。
+    - ``controlled``（type/type_secondary/type_primary）：受控词表，平票 + 抽样无值
+      → 交 LLM 自由裁决（unresolved），永不 `。` 拼接。
+    - ``prose``（默认，含 pragmatics.* 等散文字段）：保留既有确定性 union 路径。
+    """
+    if leaf_key in _NUMERIC_LEAF_KEYS:
+        return "numeric"
+    if leaf_key in _CONTROLLED_LEAF_KEYS:
+        return "controlled"
+    return "prose"
+
+
+def _parse_first_chapter(value: Any) -> int:
+    """把 first_chapter 解析为章号（A3，2026-10-21）。
+
+    - int/float：直接转 int（float 截断）；
+    - str：regex 提取全部整数取 min（旧污染值 ``"22。6"`` → 6）；
+    - bool/None/其他类型/无整数：0（保底，不丢 LLM 输出——对齐 LLM 输出保护原则）。
+    """
+    if isinstance(value, bool):
+        return 0
+    if isinstance(value, (int, float)):
+        return int(value)
+    if isinstance(value, str):
+        matches = re.findall(r"\d+", value)
+        if matches:
+            return min(int(m) for m in matches)
+    return 0
 
 
 def _funnel_unknown_variants(value: Any) -> Any:
@@ -948,17 +1068,20 @@ def _resolve_votes(
     1. 多数（plurality，唯一最高票）→ 直接赢；
     2. 平票 → 抽样 tie-break（抽样仅作 tie-break 权威，不作普通一票，
        且拒绝 absence 值——R1 含占位變體）；
-    3. 平票且抽样无值：
+    3. 平票且抽样无值（字段领地，2026-10-21）：
        - **R7**：身份字段（``identity_fields``，target/reading/gender 等）
          不並存 → 交 LLM 自由裁决（unresolved）；
-       - 非身份字段（pragmatics.* 等）→ 确定性 union（拆子句、去占位、
+       - **numeric**（first_chapter 数值域）：平票取 min（最早首章），零 LLM；
+       - **controlled**（type/type_secondary/type_primary 受控词表）：不並存 →
+         交 LLM 自由裁决（unresolved）；
+       - **prose**（pragmatics.* 等散文字段）→ 确定性 union（拆子句、去占位、
          去重，top-3 以 `。` 連接，reason=並存，零 LLM）；
     4. 所有值皆 absence 或 union 空 → unresolved（交 LLM 自由裁决 + 记 conflict）。
 
     返回 ``(resolved, unresolved, reasons)``：
     - ``resolved``：{leaf_key: 裁决值}（平铺）；
     - ``unresolved``：交 LLM 的 leaf key 清单；
-    - ``reasons``：{leaf_key: "多数"|"抽样"|"並存"}。
+    - ``reasons``：{leaf_key: "多数"|"抽样"|"並存"|"first_chapter_min"}。
     """
     entries = [e for e in chapter_evidence if isinstance(e, dict)]
     counts = _count_votes(entries)
@@ -1004,10 +1127,25 @@ def _resolve_votes(
         if _is_identity_leaf(leaf_key, identity_fields):
             unresolved.append(leaf_key)
             continue
-        # 非身份字段平票 + 抽样无值 → 确定性 union（design.md 2.4，零 LLM）：
+        # 字段领地判定（2026-10-21）：union 只属于 prose；领地判定先于 union。
+        known_values = [v for v in value_counts if not _is_unknown_value(v)]
+        if _field_territory(leaf_key) == "numeric":
+            # 数值域（first_chapter）：平票取 min（最早首章），零 LLM、禁入 union。
+            if known_values:
+                resolved[leaf_key] = str(min(_parse_first_chapter(v) for v in known_values))
+                reasons[leaf_key] = "first_chapter_min"
+                continue
+            # 全部值皆 absence → 交 LLM 自由裁决
+            unresolved.append(leaf_key)
+            continue
+        if _field_territory(leaf_key) == "controlled":
+            # 受控词表（type/type_secondary/type_primary）：平票 + 抽样无值 → 不並存，
+            # 交 LLM 自由裁决（复用 R7 的 unresolved 通道，conflicts 记录走 _identity_conflicts）。
+            unresolved.append(leaf_key)
+            continue
+        # prose 字段平票 + 抽样无值 → 确定性 union（design.md 2.4，零 LLM）：
         # 拆子句、去占位、去重；单一子句 → 直接赢；多子句 → 按
         # (票數 desc, specificity desc) 取 top-3 以 `。` 連接，reason=並存。
-        known_values = [v for v in value_counts if not _is_unknown_value(v)]
         if known_values:
             union_result = _union_clauses(known_values, value_counts)
             if union_result:
@@ -1195,7 +1333,7 @@ class Analyzer(Agent):
             # glossary 主条目（只可作人名 alias），auto 写入路径在此拦截。
             if is_speech_marker(source):
                 continue
-            fc = int(ch.get("first_chapter", 0)) if final else 0
+            fc = _parse_first_chapter(ch.get("first_chapter", 0)) if final else 0
             _res = store.upsert_term(
                 GlossaryTerm(
                     source=source,
@@ -1222,7 +1360,7 @@ class Analyzer(Agent):
             # glossary 主条目（只可作人名 alias），auto 写入路径在此拦截。
             if is_speech_marker(source):
                 continue
-            fc = int(tm.get("first_chapter", 0)) if final else 0
+            fc = _parse_first_chapter(tm.get("first_chapter", 0)) if final else 0
             # 優先讀 type_primary（相容已跑過的中間版本 prompt），回退 type；
             # type 歸一化由 upsert_term SSOT 統一處理（_normalize_term_type）。type_secondary 直接讀。
             _type_val = _text(tm.get("type_primary")) or _text(tm.get("type")) or "TERM"
@@ -1625,6 +1763,7 @@ class Analyzer(Agent):
             rich_candidates=rich_cands_json,
         )
         data = self._ask_json(system, user, tier="cheap", default=None)
+        data = _unwrap_single_item_shell(data, ("characters",))  # A2：主键壳解包（先于单根校验）
         resolved_nested = _reconstruct_nested(resolved)
         raw_conflicts = _identity_conflicts(source, resolved, reasons, vote_counts)
         # 2026-09-17：target/reading 不走多數投票 → 衝突僅保留 gender + pragmatics.* 欄位
@@ -1636,7 +1775,7 @@ class Analyzer(Agent):
         # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
         # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
         llm_source = data.get("source") if isinstance(data, dict) else None
-        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and llm_source != source
+        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and not _source_matches(llm_source, source)
         if not _is_single_root_object(data) or source_mismatch:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
             # pragmatics 為巢狀部分投票：未命中的子鍵保留抽樣值，不得整包覆寫。
@@ -1683,7 +1822,9 @@ class Analyzer(Agent):
             for k in _CHARACTER_FIELDS
             if k not in _RICH_FIELD_SET
         }
-        merged["source"] = source
+        # 源文本字面 form 優先（2026-10-22 主上定案）：requested canon 若與章
+        # 證據字面僅字形差異，source 欄回歸證據字面，不固化 target 字形漂移。
+        merged["source"] = _source_form_on_accept(source, base, chapter_evidence)
         merged["aliases"] = list(aliases)
         # P1：reading 後處理（去敬稱/後綴、截斷置空）
         merged["reading"] = _sanitize_reading(merged.get("reading"))
@@ -1788,12 +1929,13 @@ class Analyzer(Agent):
             book_brief=book_brief or "（无）",
         )
         data = self._ask_json(system, user, tier="cheap", default=None)
+        data = _unwrap_single_item_shell(data, ("terms",))  # A2：单元素包裹壳解包（先于单根校验）
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
         # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
         # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
         llm_source = data.get("source") if isinstance(data, dict) else None
-        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and llm_source != source
+        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and not _source_matches(llm_source, source)
         if not _is_single_root_object(data) or source_mismatch:
             merged = dict(base)
             merged.update({k: v for k, v in resolved_nested.items() if v is not None})
@@ -1803,7 +1945,9 @@ class Analyzer(Agent):
                 fallback_out.append(source)
             return merged, conflicts
         merged = {k: _clean_field(data.get(k)) for k in _TERM_FIELDS}
-        merged["source"] = source
+        # 源文本字面 form 優先（2026-10-22 主上定案）：term.source 必須是章源文
+        # 字面 form；requested canon 僅字形差異時回歸證據字面。
+        merged["source"] = _source_form_on_accept(source, base, term_evidence)
         merged["aliases"] = list(aliases)
         for k in _TERM_IDENTITY_FIELDS:
             rv = resolved_nested.get(k)

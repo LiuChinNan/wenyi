@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import tempfile
 import unittest
@@ -64,7 +65,6 @@ class _OrchFixture:
 
 def _write_manifest(store: RunStore) -> None:
     """写入最小 manifest 使 RunStore.exists() 为真（CLI 命令的进度守卫）。"""
-    import json
 
     with open(store.manifest_path, "w", encoding="utf-8") as f:
         json.dump({"title": "book", "fmt": "txt"}, f)
@@ -255,6 +255,128 @@ class TestVoteResolution(unittest.TestCase):
         ]
         resolved, _, _ = _resolve_votes(base, evidence)
         self.assertEqual(resolved["target"], "与野")
+
+    def test_first_chapter_tie_resolves_to_min(self) -> None:
+        """A1 numeric 领地：first_chapter 平票 → 取 min（最早首章），零 LLM、不 `。` 拼接。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        # first_chapter 平票 {"6":1, "22":1} + 抽样无值 → 取 min（最早首章）
+        base = {}
+        evidence = [
+            {"source": "全裸", "first_chapter": 6},
+            {"source": "全裸", "first_chapter": 22},
+        ]
+        resolved, unresolved, reasons = _resolve_votes(base, evidence)
+        self.assertEqual(resolved["first_chapter"], "6")
+        self.assertEqual(reasons["first_chapter"], "first_chapter_min")
+        self.assertNotIn("first_chapter", unresolved)
+        self.assertNotIn("。", resolved["first_chapter"])
+
+    def test_first_chapter_polluted_value_resolves_to_min(self) -> None:
+        """A1+A3：旧污染值 "22。6"（union 残留）→ 解析整数取 min → 6。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        base = {}
+        evidence = [
+            {"source": "全裸", "first_chapter": "22。6"},
+            {"source": "全裸", "first_chapter": 30},
+        ]
+        resolved, unresolved, _ = _resolve_votes(base, evidence)
+        # "22。6" → 整数 [22, 6] → min 6；30 → 30；总 min = 6
+        self.assertEqual(resolved["first_chapter"], "6")
+
+    def test_controlled_vocab_tie_unresolved(self) -> None:
+        """A1 controlled 领地：type（identity R7）与 type_secondary（受控词表）
+        平票 + 抽样无值 → unresolved（交 LLM 自由裁决），永不 `。` 拼接。"""
+        from trans_novel.agents.analyzer import _resolve_votes
+
+        base = {}
+        evidence = [
+            {"source": "全裸", "type": "erotic_concept"},
+            {"source": "全裸", "type": "cultural_ref"},
+        ]
+        resolved, unresolved, _ = _resolve_votes(base, evidence, ("target", "reading", "type"))
+        self.assertIn("type", unresolved)
+        self.assertNotIn("type", resolved)
+
+        # type_secondary 非身份字段 → controlled 领地分支（2026-10-21）
+        evidence2 = [
+            {"source": "魔法", "type_secondary": "erotic_concept"},
+            {"source": "魔法", "type_secondary": "cultural_ref"},
+        ]
+        resolved2, unresolved2, _ = _resolve_votes(base, evidence2, ("target", "reading", "type"))
+        self.assertIn("type_secondary", unresolved2)
+        self.assertNotIn("type_secondary", resolved2)
+        self.assertNotIn("。", resolved2.get("type_secondary", ""))
+
+    def test_source_matches_variant(self) -> None:
+        """2026-10-22 實證：LLM source echo 落簡體字形 → 字形變體視為相符。"""
+        from trans_novel.agents.analyzer import _source_matches
+
+        self.assertTrue(_source_matches("丁家的司机", "丁家的司機"))
+        self.assertTrue(_source_matches("凌诗雅", "凌詩雅"))
+        self.assertTrue(_source_matches("  綾小路 ", "綾小路"))
+        self.assertFalse(_source_matches("无关角色", "綾小路"))  # 真錯形仍 fallback
+        self.assertFalse(_source_matches("", "綾小路"))
+
+    def test_source_form_on_accept(self) -> None:
+        """接受合併時 source 正名：源文本字面 form 優先（2026-10-22 主上定案）。"""
+        from trans_novel.agents.analyzer import _source_form_on_accept
+
+        # 歷史漂移實證：requested 繁體 canon、章證據字面簡體 → 回歸字面
+        self.assertEqual(
+            _source_form_on_accept("丁家的司機", {"source": "丁家的司机"}, [{"source": "丁家的司机"}]),
+            "丁家的司机",
+        )
+        # requested == 證據字面（健康書）→ 原樣
+        self.assertEqual(_source_form_on_accept("林颖儿", {"source": "林颖儿"}, []), "林颖儿")
+        # LLM 合成 master，證操無字形相近字面 → requested 不動
+        self.assertEqual(
+            _source_form_on_accept("丁市長", {"source": "校长"}, [{"source": "校长"}]),
+            "丁市長",
+        )
+        # 同義改寫不誤判（census 實證二類）
+        self.assertEqual(
+            _source_form_on_accept("偷拍男生", {"source": "偷拍的男生"}, []),
+            "偷拍男生",
+        )
+        # 抽樣 base 無 source、證據空 → requested 原樣
+        self.assertEqual(_source_form_on_accept("X", {}, []), "X")
+
+    def test_parse_first_chapter(self) -> None:
+        """A3：_parse_first_chapter 解析契约（int / 污染值 / 0 保底）。"""
+        from trans_novel.agents.analyzer import _parse_first_chapter
+
+        self.assertEqual(_parse_first_chapter(6), 6)
+        self.assertEqual(_parse_first_chapter(22.9), 22)
+        self.assertEqual(_parse_first_chapter("22。6"), 6)  # 旧污染值 → min(22, 6)
+        self.assertEqual(_parse_first_chapter("22"), 22)
+        self.assertEqual(_parse_first_chapter(None), 0)
+        self.assertEqual(_parse_first_chapter("abc"), 0)
+        self.assertEqual(_parse_first_chapter(True), 0)
+
+    def test_unwrap_single_item_shell(self) -> None:
+        """A2：_unwrap_single_item_shell 解包单元素壳；空壳/多元素壳/非壳原样返回。"""
+        from trans_novel.agents.analyzer import _unwrap_single_item_shell
+
+        inner = {"source": "波多江", "target": "波多江", "gender": "女"}
+        self.assertIs(_unwrap_single_item_shell({"characters": [inner]}), inner)
+        self.assertIs(_unwrap_single_item_shell({"terms": [inner]}), inner)
+        multi = {"characters": [inner, dict(inner)]}
+        self.assertIs(_unwrap_single_item_shell(multi), multi)
+        empty = {"characters": []}
+        self.assertIs(_unwrap_single_item_shell(empty), empty)
+        # A2 扩展（2026-10-22 实测壳形）：主键单元素 → 无论附属键空/非空都解包；
+        # 主键缺席/多元素壳不解包
+        self.assertIs(_unwrap_single_item_shell({"characters": [inner], "terms": [], "conflicts": []}, ("characters",)), inner)
+        _with_junk = {"characters": [inner], "terms": [{"source": "x"}], "conflicts": []}
+        self.assertIs(_unwrap_single_item_shell(_with_junk, ("characters",)), inner)
+        self.assertIs(_unwrap_single_item_shell(_with_junk, ("terms",)), _with_junk["terms"][0])
+        _multi = {"characters": [inner, inner], "terms": []}
+        self.assertIs(_unwrap_single_item_shell(_multi, ("characters",)), _multi)
+        _empty = {"characters": [], "terms": []}
+        self.assertIs(_unwrap_single_item_shell(_empty, ("characters",)), _empty)
+        self.assertIsNone(_unwrap_single_item_shell(None, ("characters",)))
 
 
 class TestCanonicalize(unittest.TestCase):
@@ -456,29 +578,52 @@ class TestVoteMergeCharacter(unittest.TestCase):
         self.assertIsInstance(ir.get("evidence_refs"), list)
 
     def test_malformed_characters_list_falls_back(self) -> None:
-        """POC R3：LLM 回錯形（頂層 {"characters":[...]}）→ 走抽樣+確定性投票回退，不寫已處理 digest。"""
+        """POC R3 + A2（2026-10-21）：单元素 ``{"characters":[x]}`` 壳解包走正常归并；
+        多元素壳仍走抽样 + 确定性投票回退。"""
         fx = _OrchFixture()
         orch = fx.orch
-
-        def malformed(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
-            return {"characters": [{"source": "与野", "target": "与野", "gender": "女"}]}
-
-        orch.analyzer._ask_json = malformed  # type: ignore[method-assign]
         sampling = {"source": "与野", "target": "与野", "gender": "女"}
         evidence = [
             {"source": "与野", "target": "与野", "gender": "女"},
             {"source": "与野", "target": "与野", "gender": "女"},
             {"source": "与野", "target": "與野莉々子", "gender": "男"},
         ]
-        merged, conflicts = orch.analyzer.vote_merge_character(
-            "与野", sampling, evidence, aliases=["与野"], book_brief=""
+
+        def single_shell(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"characters": [{"source": "与野", "target": "与野莉々子", "gender": "女", "human": "日本人"}]}
+
+        orch.analyzer._ask_json = single_shell  # type: ignore[method-assign]
+        fallbacks: list[str] = []
+        merged, _ = orch.analyzer.vote_merge_character(
+            "与野", sampling, evidence, aliases=["与野"], book_brief="", fallback_out=fallbacks
         )
-        # 錯形 → 回退抽樣 + 確定性投票結果（不寫已處理 digest）
+        # A2：单元素壳解包 → 正常归并，非回退
+        self.assertEqual(fallbacks, [])
         self.assertEqual(merged["source"], "与野")
-        self.assertEqual(merged["target"], "与野")  # 抽樣值（target 不走投票）
-        self.assertEqual(merged["gender"], "女")  # 多數票（女 2 vs 男 1）
+        self.assertEqual(merged["target"], "与野莉々子")  # LLM 内层值
+        self.assertEqual(merged["gender"], "女")
+        self.assertEqual(merged["human"], "日本人")  # rich 字段 LLM 值
         self.assertEqual(merged["aliases"], ["与野"])
-        self.assertTrue(any(c["key"] == "gender" for c in conflicts))  # 衝突記錄保留
+
+        def multi_shell(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {
+                "characters": [
+                    {"source": "与野", "target": "与野", "gender": "女"},
+                    {"source": "与野", "target": "与野", "gender": "女"},
+                ]
+            }
+
+        orch.analyzer._ask_json = multi_shell  # type: ignore[method-assign]
+        fallbacks2: list[str] = []
+        merged2, conflicts2 = orch.analyzer.vote_merge_character(
+            "与野", sampling, evidence, aliases=["与野"], book_brief="", fallback_out=fallbacks2
+        )
+        # 多元素壳 → 仍走回退（抽样 + 确定性投票）
+        self.assertEqual(fallbacks2, ["与野"])
+        self.assertEqual(merged2["target"], "与野")  # 抽样值（target 不走投票）
+        self.assertEqual(merged2["gender"], "女")  # 多数票
+        self.assertEqual(merged2["aliases"], ["与野"])
+        self.assertTrue(any(c["key"] == "gender" for c in conflicts2))  # 冲突记录保留
 
     def test_source_mismatch_fallback_records_fallback_out(self) -> None:
         """POC R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 走回退，
@@ -543,29 +688,60 @@ class TestVoteMergeTerm(unittest.TestCase):
         self.assertEqual(merged["target"], "译")
 
     def test_malformed_terms_list_falls_back(self) -> None:
-        """POC R3：LLM 回錯形（頂層 {"terms":[...]}）→ 走抽樣+確定性投票回退。"""
+        """POC R3 + A2（2026-10-21）：单元素 ``{"terms":[x]}`` 壳解包走正常归并；
+        多元素壳仍走抽样 + 确定性投票回退。"""
         fx = _OrchFixture()
         orch = fx.orch
-
-        def malformed(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
-            return {"terms": [{"source": "服食ウイルス", "target": "服食病毒"}]}
-
-        orch.analyzer._ask_json = malformed  # type: ignore[method-assign]
         sampling = {"source": "服食ウイルス", "target": "既有譯名", "reading": "ふくよう", "type": "术语"}
         evidence = [
             {"source": "服食ウイルス", "target": "服食病毒"},
             {"source": "服食ウイルス", "target": "服食病毒"},
             {"source": "服食ウイルス", "target": "服用病毒"},
         ]
+
+        def single_shell(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"terms": [
+                {
+                    "source": "服食ウイルス",
+                    "target": "服食病毒",
+                    "reading": "ふくよう",
+                    "type": "erotic_concept",
+                }
+            ]}
+
+        orch.analyzer._ask_json = single_shell  # type: ignore[method-assign]
+        fallbacks: list[str] = []
         merged, _ = orch.analyzer.vote_merge_term(
-            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief=""
+            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief="",
+            fallback_out=fallbacks,
         )
-        # 錯形 → 回退抽樣 + 確定性投票結果
+        # A2：单元素壳解包 → 正常归并，非回退
+        self.assertEqual(fallbacks, [])
         self.assertEqual(merged["source"], "服食ウイルス")
-        self.assertEqual(merged["target"], "服食病毒")  # 多數票（服食病毒 2 vs 服用病毒 1）
-        self.assertEqual(merged["reading"], "ふくよう")  # 抽樣值保留（reading 不走投票）
-        self.assertEqual(merged["type"], "术语")
-        self.assertEqual(merged["aliases"], ["服食ウイルス"])
+        self.assertEqual(merged["target"], "服食病毒")  # LLM 内层值（多数票一致）
+        self.assertEqual(merged["reading"], "ふくよう")  # 抽样值保留
+        self.assertEqual(merged["type"], "erotic_concept")  # LLM 内层值
+
+        def multi_shell(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {
+                "terms": [
+                    {"source": "服食ウイルス", "target": "服食病毒"},
+                    {"source": "服食ウイルス", "target": "服用病毒"},
+                ]
+            }
+
+        orch.analyzer._ask_json = multi_shell  # type: ignore[method-assign]
+        fallbacks2: list[str] = []
+        merged2, _ = orch.analyzer.vote_merge_term(
+            "服食ウイルス", sampling, evidence, aliases=["服食ウイルス"], book_brief="",
+            fallback_out=fallbacks2,
+        )
+        # 多元素壳 → 仍走回退（抽样 + 确定性投票）
+        self.assertEqual(fallbacks2, ["服食ウイルス"])
+        self.assertEqual(merged2["target"], "服食病毒")  # 多数票（服食病毒 2 vs 服用病毒 1）
+        self.assertEqual(merged2["reading"], "ふくよう")  # 抽样值保留
+        self.assertEqual(merged2["type"], "术语")  # 抽样值
+        self.assertEqual(merged2["aliases"], ["服食ウイルス"])
 
     def test_term_source_mismatch_fallback_records_fallback_out(self) -> None:
         """POC R3 follow-up：術語 vote LLM 回傳非空 source ≠ requested → 走回退 + fallback_out 記錄。"""
@@ -957,7 +1133,6 @@ class TestReconcileBible(unittest.TestCase):
         # orphan（無 master 也無 alias）→ 丟棄
         self.assertFalse(any(c.get("canonical") == "幽靈" for c in confs))
         # orphan drop 有 log event
-        import json
 
         with open(fx.store.event_log_path, encoding="utf-8") as f:
             events = [json.loads(line) for line in f if line.strip()]
@@ -1044,6 +1219,153 @@ class TestReduceTerms(unittest.TestCase):
         voted.clear()
         fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
         self.assertEqual(voted, [])  # digest 命中 → 零重投
+
+    def test_digest_hit_missing_entry_backfill_no_revoting(self):
+        """A4 — digest 命中但 existing_terms 缺 entry → 零 LLM 回填 + 强制落盘 + 事件记录。"""
+        fx = _OrchFixture()
+        fx.store.save_canonical(
+            {
+                "version": 1,
+                "characters": {},
+                "terms": {"T1": {"aliases": ["T1a"]}, "T2": {"aliases": []}},
+                "conflicts": [],
+            }
+        )
+        fx.store.save_term_evidence(0, [{"source": "T1", "target": "甲"}, {"source": "T2", "target": "乙"}])
+        fx.store.save_term_evidence(1, [{"source": "T1", "target": "甲"}])
+        voted: list[str] = []
+
+        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None):
+            voted.append(source)
+            return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
+
+        self._install(fx.orch, canonicalize=self._identity_canonicalize, vote_term=fake_vote)
+        # 第 1 轮：T1 多章 → 1 次投票；T2 单章收编（零 LLM）
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
+        self.assertEqual(voted, ["T1"])
+
+        # 模拟 crash 失步：保留 terms_digest，删掉 T1 entry（debug-findings 症状 3）
+        broken = dict(analysis)
+        broken["terms"] = [t for t in analysis.get("terms", []) if t.get("source") != "T1"]
+        self.assertNotIn("T1", {t.get("source") for t in broken.get("terms", [])})
+
+        voted.clear()
+        # 第 2 轮：digest 命中 + T1 entry 缺失 → A4 零 LLM 回填，不重投
+        fx.und._reconcile_bible(fx.store, broken, "")
+        self.assertEqual(voted, [])  # A4：零 LLM 重投
+        loaded = fx.store.load_analysis() or {}
+        terms2 = {t["source"]: t for t in loaded.get("terms", [])}
+        self.assertIn("T1", terms2)  # 回填 entry 已落盘
+        self.assertEqual(terms2["T1"]["target"], "甲")
+        self.assertEqual(set(terms2["T1"]["aliases"]), {"T1a"})
+        self.assertEqual(terms2["T1"]["first_chapter"], 0)  # min(0, 1) = 0
+        self.assertIn("T2", terms2)  # 既有 entry 原样复用
+
+    def test_b2_remerge_capped_after_repeat_fallbacks(self):
+        """B2 — 证据 digest 未变连续 ≥2 次归并失败 → 不再重投 LLM，复用既有 entry。"""
+        fx = _OrchFixture()
+        fx.store.save_canonical(
+            {
+                "version": 1,
+                "characters": {},
+                "terms": {"T1": {"aliases": ["T1a"]}},
+                "conflicts": [],
+            }
+        )
+        fx.store.save_term_evidence(0, [{"source": "T1", "target": "甲"}])
+        fx.store.save_term_evidence(1, [{"source": "T1", "target": "乙"}])
+        voted: list[str] = []
+
+        def fake_vote(source, sampling_entry, term_evidence, aliases, book_brief="", fallback_out=None):
+            voted.append(source)
+            if fallback_out is not None:
+                fallback_out.append(source)  # 模拟系统性 fallback（R3：digest 不写）
+            return ({"source": source, "target": "甲", "aliases": list(aliases)}, [])
+
+        self._install(fx.orch, canonicalize=self._identity_canonicalize, vote_term=fake_vote)
+        # 第 1 轮：fallback → streak=1，digest 被 pop（R3 重试通道保持不变）
+        analysis, _ = fx.und._reconcile_bible(fx.store, {}, "")
+        self.assertEqual(voted, ["T1"])
+        entry = next(t for t in analysis["terms"] if t["source"] == "T1")
+        self.assertEqual(entry["merge_fail_streak"], 1)
+        self.assertNotIn("T1", analysis["terms_digest"])
+
+        # 第 2 轮：digest 仍未写 → 重投 → 再 fallback → streak=2
+        voted.clear()
+        fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        self.assertEqual(voted, ["T1"])
+        entry2 = next(t for t in (fx.store.load_analysis() or {})["terms"] if t["source"] == "T1")
+        self.assertEqual(entry2["merge_fail_streak"], 2)
+
+        # 第 3 轮：证据未变（digest == merge_fail_digest）→ 封顶，零 LLM
+        voted.clear()
+        capped_events: list[tuple] = []
+        _orig_log = fx.store.log_event
+
+        def _recording_log(event, **data):
+            if event == "bible_remerge_capped":
+                capped_events.append((data.get("kind"), data.get("source"), data.get("streak")))
+            return _orig_log(event, **data)
+
+        fx.store.log_event = _recording_log
+        try:
+            fx.und._reconcile_bible(fx.store, fx.store.load_analysis() or {}, "")
+        finally:
+            fx.store.log_event = _orig_log
+        self.assertEqual(voted, [])  # 封顶：不重投
+        loaded = fx.store.load_analysis() or {}
+        entry3 = next(t for t in loaded["terms"] if t["source"] == "T1")
+        self.assertEqual(entry3["merge_fail_streak"], 2)  # 复用既有 entry，未再递增
+        self.assertEqual(capped_events, [("term", "T1", 2)])  # 事件已记录
+
+
+class TestSeedGlossaryFirstChapter(unittest.TestCase):
+    """A3 — seed_glossary first_chapter 容错：污染值 "22。6" 不再让 int() 崩溃。"""
+
+    def test_seed_polluted_first_chapter_no_crash(self) -> None:
+        fx = _OrchFixture()
+        from trans_novel.glossary.store import GlossaryStore
+
+        analysis = {
+            "characters": [
+                {"source": "与野", "target": "与野", "first_chapter": "22。6"},
+            ],
+            "terms": [
+                {"source": "全裸", "target": "全裸", "first_chapter": "22。6"},
+            ],
+        }
+        store = GlossaryStore(fx.store.glossary_path)
+        try:
+            n = fx.orch.analyzer.seed_glossary(store, analysis, final=True)
+            self.assertEqual(n, 2)
+            character = store.get_term("与野")
+            term = store.get_term("全裸")
+            self.assertIsNotNone(character)
+            self.assertIsNotNone(term)
+            assert character is not None and term is not None
+            self.assertEqual(character.first_chapter, 6)  # min(22, 6) = 6
+            self.assertEqual(term.first_chapter, 6)
+        finally:
+            store.close()
+
+    def test_seed_missing_first_chapter_defaults_zero(self) -> None:
+        fx = _OrchFixture()
+        from trans_novel.glossary.store import GlossaryStore
+
+        analysis = {
+            "characters": [{"source": "与野", "target": "与野"}],
+            "terms": [],
+        }
+        store = GlossaryStore(fx.store.glossary_path)
+        try:
+            n = fx.orch.analyzer.seed_glossary(store, analysis, final=True)
+            self.assertEqual(n, 1)
+            character = store.get_term("与野")
+            self.assertIsNotNone(character)
+            assert character is not None
+            self.assertEqual(character.first_chapter, 0)
+        finally:
+            store.close()
 
 
 class TestGlossarySync(unittest.TestCase):

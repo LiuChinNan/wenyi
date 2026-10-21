@@ -23,7 +23,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from ..agents.analyzer import _STYLE_KEYS, _is_unknown_value
+from ..agents.analyzer import _STYLE_KEYS, _is_unknown_value, _source_matches
 from ..agents.char_index import select_chapter_characters
 from ..errors import error_record
 from ..glossary.store import (
@@ -1264,7 +1264,18 @@ class UnderstandingService:
             return mapped
 
         mapped = _mapped_sources(canonical, analysis)
-        unmapped_chars = [s for s in all_char_sources if s not in mapped]
+        # 字形變體感知（2026-10-22）：stale sampling raw（如繁體 key）與既有 master
+        # 僅字形差異 → 視為已映射，不得進 canonicalize——否則 canonicalize fallback
+        # 的 retryable upsert 會把它升級成第二 master（平行雙軌 canon，半收斂燒 merge）。
+        _char_masters_now = character_identity.load_character_index(analysis)
+        unmapped_chars = [
+            s
+            for s in all_char_sources
+            if s not in mapped
+            and not any(
+                m != s and _source_matches(m, s) for m in _char_masters_now
+            )
+        ]
         unmapped_terms = [s for s in all_term_sources if s not in mapped]
         # 角色 retryable 來自 analysis.json（R3）
         retryable_chars = [
@@ -1327,16 +1338,36 @@ class UnderstandingService:
                     if not isinstance(entry, dict):
                         continue
                     c = str(c)
-                    existing_rec = character_identity.load_character_index(analysis).get(c)
+                    # 2026-10-22 防護：canonicalize LLM 自行挑 canonical 名（本書
+                    # 實證挑了繁體「孫燕姿」「老大爺」，與既有簡體 master 平行雙軌
+                    # → digest key 漂擺 kill-loop，research 附錄五）。提案名與既有
+                    # master 僅字形差異 → 併入既有 master，不新建 row（master 集合
+                    # 單調不增；aliases 並集下輪語意相同僅字形差異）。
+                    _char_idx_prop = character_identity.load_character_index(analysis)
+                    target = c
+                    if c not in _char_idx_prop:
+                        _variant_hit = next(
+                            (
+                                m
+                                for m in _char_idx_prop
+                                if c != m and _source_matches(c, m)
+                            ),
+                            None,
+                        )
+                        if isinstance(_variant_hit, str) and _variant_hit:
+                            target = _variant_hit
+                    existing_rec = _char_idx_prop.get(target)
                     proposal_aliases = [
                         a for a in (entry.get("aliases") or []) if isinstance(a, str) and a.strip()
                     ]
                     merged_aliases = sorted(
-                        set((existing_rec or {}).get("aliases") or []) | set(proposal_aliases)
+                        set((existing_rec or {}).get("aliases") or [])
+                        | set(proposal_aliases)
+                        | ({c} if target != c else set())
                     )
                     character_identity.upsert_character_master(
                         analysis,
-                        c,
+                        target,
                         {"aliases": merged_aliases, "retryable": False},
                         manual=bool(entry.get("manual", False)),
                     )
@@ -1409,12 +1440,68 @@ class UnderstandingService:
             canonical, analysis
         )
         # raw 不在任何簇 → 自为 canonical。
+        # 2026-10-22 字形收束：歷史遺留的 stale sampling raw（如繁體 key）若與既有
+        # master 僅字形差異 → 併入該 master，不自成 canon——否則 source 欄正名後
+        # 新舊字形兩套 canon/digest key 平行雙軌，每輪半收斂持續燒 merge。
         for src in set(sampling_chars) | set(char_evidence):
-            char_canon_map.setdefault(str(src), str(src))
-            char_aliases.setdefault(str(src), [])
+            src_s = str(src)
+            if src_s in char_canon_map:
+                continue
+            variant_master = next(
+                (
+                    m
+                    for m in set(char_canon_map.values())
+                    if m != src_s and _source_matches(m, src_s)
+                ),
+                None,
+            )
+            if isinstance(variant_master, str) and variant_master:
+                char_canon_map[src_s] = variant_master
+                char_aliases.setdefault(variant_master, [])
+            else:
+                char_canon_map.setdefault(src_s, src_s)
+                char_aliases.setdefault(src_s, [])
         for src in set(sampling_terms) | set(term_evidence):
-            term_canon_map.setdefault(str(src), str(src))
-            term_aliases.setdefault(str(src), [])
+            src_s = str(src)
+            if src_s in term_canon_map:
+                continue
+            variant_master = next(
+                (
+                    m
+                    for m in set(term_canon_map.values())
+                    if m != src_s and _source_matches(m, src_s)
+                ),
+                None,
+            )
+            if isinstance(variant_master, str) and variant_master:
+                term_canon_map[src_s] = variant_master
+                term_aliases.setdefault(variant_master, [])
+            else:
+                term_canon_map.setdefault(src_s, src_s)
+                term_aliases.setdefault(src_s, [])
+
+        # master 層字形收束（2026-10-22）：同名異形的兩個 master（簡繁平行
+        # canon，歷史 upsert 產生）→ 併為一；master 選**章證據字面**側（源文本
+        # 字面 form 契約）。敗方 master 的 rows 由 rebuild 的 all_char_sources
+        # 過濾丟棄（其 source 非 raw 字面），digest 以勝出 master 重算一次。
+        _char_masters_sorted = sorted(set(char_canon_map.values()))
+        _evidence_literals = set(char_evidence) | set(sampling_chars)
+        _char_remap: dict[str, str] = {}
+        for _a in _char_masters_sorted:
+            if _a in _char_remap:
+                continue
+            for _b in _char_masters_sorted:
+                if _b == _a or _b in _char_remap or _b in _char_remap.values():
+                    continue
+                if not _source_matches(_a, _b) or _a == _b:
+                    continue
+                _winner = _b if (_b in _evidence_literals and _a not in _evidence_literals) else _a
+                _char_remap[_b if _winner == _a else _a] = _winner
+        if _char_remap:
+            char_canon_map = {
+                raw: _char_remap.get(canon, canon)
+                for raw, canon in char_canon_map.items()
+            }
 
         # 证据归一到 canonical + digest（先 de-alias 再 digest）。
         # digest 输入 = 抽样 entry + 簇内全部章证据 + aliases（vote LLM 的
@@ -1449,7 +1536,7 @@ class UnderstandingService:
         stored_term_digests = analysis.get("terms_digest")
         if not isinstance(stored_term_digests, dict):
             stored_term_digests = {}
-        new_terms, terms_digest, term_merged = self._reduce_terms_v2(
+        new_terms, terms_digest, term_merged, terms_backfilled, term_fallbacks = self._reduce_terms_v2(
             sampling_terms,
             term_evidence,
             term_canon_map,
@@ -1457,6 +1544,7 @@ class UnderstandingService:
             book_brief,
             stored_digests=stored_term_digests,
             existing_terms=analysis.get("terms"),
+            store=store,
         )
 
         # R3：角色 bible 反映「活集」；analysis.json 中已不在活集的角色會被移除
@@ -1470,6 +1558,8 @@ class UnderstandingService:
             bool(terms_digest) != bool(stored_term_digests)
             or set(terms_digest) != set(stored_term_digests)
             or any(terms_digest.get(k) != v for k, v in stored_term_digests.items())
+            or terms_backfilled  # A4：发生回填必须强制落盘（否则 early-return 丢回填）
+            or bool(term_fallbacks)  # B2：fallback streak 变动必须落盘（否则 R3 重试链丢状态）
         )
 
         if not chars_changed and not terms_changed:
@@ -1482,6 +1572,8 @@ class UnderstandingService:
         # R3 follow-up：記錄 fallback 的 canonical（錯形 / source 不符）——
         # 這些 canonical 不寫新 digest（保留舊 digest），並標 retryable 使重跑重試。
         char_fallbacks: list[str] = []
+        # B2：本輪封頂跳過 LLM 的 canon（其舊 conflict 行不參與 F1 剪枝，見下）。
+        _capped_canons: set[str] = set()
         for canon, digest in needs_merge.items():
             # 抽样 entry（同上逻辑）。
             sampling_entry = sampling_chars.get(canon, {})
@@ -1496,6 +1588,26 @@ class UnderstandingService:
                 if char_canon_map.get(raw) == canon
                 for e in evs
             ]
+            # B2（2026-10-21）：先取既有 merged 記錄；證據 digest 未變且連續 ≥2 次
+            # 歸併失敗 → 復用上輪 fallback 結果，本輪不再重投 LLM（fail_digest 相等
+            # 保證證據真變更時仍可重試；R3 的 digest 不寫/重試通道語意不變）。
+            _prev_rec = character_identity.load_character_index(analysis).get(canon)
+            _fail_streak = (
+                int(_prev_rec.get("merge_fail_streak") or 0) if isinstance(_prev_rec, dict) else 0
+            )
+            _fail_digest = _prev_rec.get("merge_fail_digest") if isinstance(_prev_rec, dict) else None
+            if (
+                _fail_streak >= 2
+                and _fail_digest == digest
+                and isinstance(_prev_rec, dict)
+                and _prev_rec.get("source")
+            ):
+                _capped_canons.add(canon)
+                merged_chars[canon] = dict(_prev_rec)
+                store.log_event(
+                    "bible_remerge_capped", kind="character", source=canon, streak=_fail_streak
+                )
+                continue
             merged, conflicts = self._runtime.analyzer.vote_merge_character(
                 canon,
                 sampling_entry,
@@ -1514,7 +1626,7 @@ class UnderstandingService:
             # R3：manual/retryable 旗標存 analysis.json 記錄——vote merge 產出的
             # merged 條目不含旗標，從既有記錄繼承（否則 rebuild 抹掉旗標，
             # retryable 重投/manual 保護語意丟失）。
-            _prev_rec = character_identity.load_character_index(analysis).get(canon)
+            # （_prev_rec 已在 B2 封頂檢查時取得，不再重複 load。）
             if isinstance(_prev_rec, dict):
                 for _flag in ("manual", "retryable"):
                     if _prev_rec.get(_flag) and not merged.get(_flag):
@@ -1526,6 +1638,14 @@ class UnderstandingService:
                     _prev_val = _prev_rec.get(_id_field)
                     if isinstance(_prev_val, str) and not _is_unknown_value(_prev_val.strip()):
                         merged[_id_field] = _prev_val.strip()
+            # B2：失敗 streak 記在 merged 記錄（隨 analysis["characters"] 持久化）；
+            # 成功即清除，fallback 則 +1（digest 不寫由 _char_fallback_set 過濾保持不變）。
+            if canon in char_fallbacks:
+                merged["merge_fail_streak"] = _fail_streak + 1
+                merged["merge_fail_digest"] = digest
+            else:
+                merged.pop("merge_fail_streak", None)
+                merged.pop("merge_fail_digest", None)
             merged_chars[canon] = merged
             all_conflicts.extend(conflicts)
             store.log_event("bible_character_merged", source=canon, digest=digest)
@@ -1567,7 +1687,7 @@ class UnderstandingService:
                     key=c.get("key", ""),
                 )
                 continue
-            if master in needs_merge:
+            if master in needs_merge and master not in _capped_canons:
                 continue  # F1：needs_merge 角色的旧 conflict 移除（本轮 merge 会产新 conflict）
             c2 = dict(c)
             c2["canonical"] = master
@@ -1582,7 +1702,7 @@ class UnderstandingService:
             canon_name = str(c.get("canonical", ""))
             master = character_identity.find_character_master(analysis, canon_name)
             if master is not None:
-                if master in needs_merge:
+                if master in needs_merge and master not in _capped_canons:
                     continue  # F1
                 c2 = dict(c)
                 c2["canonical"] = master
@@ -1602,7 +1722,12 @@ class UnderstandingService:
 
         existing = analysis.get("characters")
         existing = existing if isinstance(existing, list) else []
-        new_chars: list[dict] = []
+        # 2026-10-22：接受合併時 merged["source"] 會正名回章源文字面 form
+        # （_source_form_on_accept），此時 canon 產物的 source 可能與某既有
+        # raw 行的 source 相同——需要 provenance 去重：本輪 merge 產物優先，
+        # 不得產生同 source 重複記錄（歷史漂移行由 all_char_sources 過濾丟棄）。
+        kept_char_rows: list[dict] = []
+        canon_char_rows: list[dict] = []
         seen: set[str] = set()
         for c in existing:
             if not isinstance(c, dict) or not c.get("source"):
@@ -1614,12 +1739,18 @@ class UnderstandingService:
             rec = merged_chars.get(src, c)
             # 過濾無 source 的空記錄（無證據且無抽樣的角色 merge 回傳 {}）。
             if isinstance(rec, dict) and rec.get("source"):
-                new_chars.append(rec)
+                kept_char_rows.append(rec)
         # R3：角色 bible 以 master 為單位（all_char_canons），非 raw source。
         for canon in sorted(all_char_canons - seen):
             rec = merged_chars.get(canon)
             if isinstance(rec, dict) and rec.get("source"):
-                new_chars.append(rec)
+                canon_char_rows.append(rec)
+        # 同 source 去重保留最終 source 鍵：本輪 merge 產物（canon 行）優先覆蓋
+        # 既有同 source 行（後寫覆蓋）。健康書 master==raw 字面 → 两表互斥，零變化。
+        _char_by_source: dict[str, dict] = {}
+        for rec in kept_char_rows + canon_char_rows:
+            _char_by_source[str(rec["source"])] = rec
+        new_chars = list(_char_by_source.values())
 
         analysis["characters"] = new_chars
         # R9：characters_digest 是 canon-keyed，save 時按 canon 成員過濾（非 raw source）。
@@ -1631,7 +1762,7 @@ class UnderstandingService:
         analysis["characters_digest"] = {
             k: v
             for k, v in {**stored_digests, **needs_merge}.items()
-            if k in all_char_canons and k not in _char_fallback_set
+            if k in all_char_canons and k not in _char_fallback_set | _capped_canons
         }
         # 保留抽样 seed（merge 后 characters 已是 merged bible，seed 另存供 digest 稳定）。
         analysis["sampling_characters"] = sampling_chars
@@ -1855,7 +1986,8 @@ class UnderstandingService:
         book_brief: str,
         stored_digests: dict[str, str] | None = None,
         existing_terms: list[dict] | None = None,
-    ) -> tuple[list[dict], dict[str, str], int]:
+        store=None,
+    ) -> tuple[list[dict], dict[str, str], int, bool]:
         """术语归并（R4）：多章出现术语走 vote_merge_term，单章直接收编。
 
         - 证据经 canonical 映射归一到 canonical source。
@@ -1882,6 +2014,13 @@ class UnderstandingService:
         merged: dict[str, dict] = {}
         merged_count = 0
         term_digests: dict[str, str] = {}
+        term_backfilled = False
+        # B2（2026-10-21）：existing entry 索引（回填 / 封頂共用）。
+        existing_by_source = {
+            str(t["source"]): t
+            for t in (existing_terms or [])
+            if isinstance(t, dict) and t.get("source")
+        }
         # R3 follow-up：記錄 fallback 的術語 canonical（錯形 / source 不符），
         # 這些 canonical 不寫新 digest（保留舊 stored digest），重跑可重試。
         term_fallbacks: list[str] = []
@@ -1902,16 +2041,54 @@ class UnderstandingService:
             digest = self._evidence_digest(_digest_input)
             term_digests[canon] = digest
             prev = (stored_digests or {}).get(canon)
-            if prev == digest and existing_terms:
+            if prev == digest:
                 # digest 命中：复用既有 merged 条目（不重投，零 LLM）。
-                entry = next(
-                    (t for t in existing_terms if isinstance(t, dict) and t.get("source") == canon),
-                    None,
-                )
+                entry = existing_by_source.get(canon)
                 if entry:
                     merged[canon] = entry
                     continue
+                # A4（2026-10-21）：digest 命中但 existing_terms 缺该 entry
+                # （上轮 crash 后 terms 与 digest 失步）→ 零 LLM 回填最小 entry，
+                # 不重投 vote_merge_term（一次性自愈，之后收敛）。
+                backfill = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
+                backfill["source"] = canon
+                if term_aliases.get(canon):
+                    backfill["aliases"] = list(term_aliases[canon])
+                backfill_first_chapter: int | None = None
+                for e in ([sampling_entry] + evidence):
+                    if not isinstance(e, dict):
+                        continue
+                    for k in ("target", "reading", "type"):
+                        if k not in backfill and e.get(k):
+                            backfill[k] = e.get(k)
+                    fc = e.get("first_chapter")
+                    if isinstance(fc, int):
+                        backfill_first_chapter = (
+                            fc if backfill_first_chapter is None
+                            else min(backfill_first_chapter, fc)
+                        )
+                if backfill_first_chapter is not None:
+                    backfill["first_chapter"] = backfill_first_chapter
+                if backfill:
+                    merged[canon] = backfill
+                    term_backfilled = True
+                if store is not None:
+                    store.log_event("term_digest_entry_backfill", source=canon)
+                continue
             if len(canon_chapters.get(canon, set())) >= 2 and evidence:
+                # B2 封顶（2026-10-21）：证据 digest 未变且连续 ≥2 次归并失败 →
+                # 复用既有 fallback entry，本轮不再重投 LLM（fail_digest == digest
+                # 保证证据真变更时仍可重试；digest pop 的 R3 重试通道语义不变）。
+                prev_entry = existing_by_source.get(canon)
+                fail_streak = int(prev_entry.get("merge_fail_streak") or 0) if prev_entry else 0
+                fail_digest = prev_entry.get("merge_fail_digest") if prev_entry else None
+                if fail_streak >= 2 and fail_digest == digest and prev_entry:
+                    merged[canon] = prev_entry
+                    if store is not None:
+                        store.log_event(
+                            "bible_remerge_capped", kind="term", source=canon, streak=fail_streak
+                        )
+                    continue
                 entry, _conflicts = self._runtime.analyzer.vote_merge_term(
                     canon,
                     sampling_entry,
@@ -1920,6 +2097,14 @@ class UnderstandingService:
                     book_brief=book_brief,
                     fallback_out=term_fallbacks,
                 )
+                # B2：失败 streak 记在 entry 自身（落 analysis["terms"] 随书级状态持久化）；
+                # 成功即清除，失败则 +1（digest pop 由下方 term_fallbacks 循环保持不变）。
+                if canon in term_fallbacks:
+                    entry["merge_fail_streak"] = fail_streak + 1
+                    entry["merge_fail_digest"] = digest
+                else:
+                    entry.pop("merge_fail_streak", None)
+                    entry.pop("merge_fail_digest", None)
                 merged_count += 1
             else:
                 # 单章收编：first-wins + note 取较长者（旧 _reduce_terms 语义）。
@@ -1952,7 +2137,7 @@ class UnderstandingService:
             set(merged) - set(sampling_terms)
         )
         result = [merged[s] for s in order]
-        return result, term_digests, merged_count
+        return result, term_digests, merged_count, term_backfilled, term_fallbacks
 
     def _glossary_aliases(self, store: RunStore) -> dict[str, list[str]]:
         """读 glossary.db 既有 aliases（R1 三源之一）。失败回退空 dict。"""

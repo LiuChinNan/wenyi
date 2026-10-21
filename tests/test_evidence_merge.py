@@ -22,6 +22,7 @@ from trans_novel.agents.analyzer import Analyzer, _rich_candidates, drop_unknown
 from trans_novel.config import Config
 from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.pipeline import character_identity
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
 from trans_novel.pipeline.understanding import UnderstandingRunOptions, UnderstandingService
@@ -367,12 +368,18 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             chapters = [{"index": 0}, {"index": 1}]
             loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
 
-            # 角色 vote 回錯形（頂層 {"characters":[...]}）→ fallback，不寫 digest
+            # 角色 vote 回多元素錯形（頂層 {"characters":[x, y]}）→ fallback，不寫 digest。
+            # A2（2026-10-21）：单元素壳已解包接受，多元素壳仍 fallback。
             def malformed_handler(messages, tier, json_mode):
                 system = messages[0]["content"]
                 if "角色归并" in system:
                     return json.dumps(
-                        {"characters": [{"source": "綾小路", "target": "绫小路"}]},
+                        {
+                            "characters": [
+                                {"source": "綾小路", "target": "绫小路"},
+                                {"source": "綾小路", "target": "绫小路"},
+                            ]
+                        },
                         ensure_ascii=False,
                     )
                 return "{}"
@@ -399,6 +406,298 @@ class TestFinalizeBibleDigest(unittest.TestCase):
             self.assertGreater(len(client.calls), calls_before)  # 重試（fallback 未標記已處理）
             after_retry = store.load_analysis() or {}
             self.assertNotIn("綾小路", after_retry.get("characters_digest") or {})  # 仍不寫 digest
+
+    def test_a2_single_shell_unwrapped_writes_digest(self):
+        """A2（2026-10-21）：单元素 ``{"characters":[x]}`` 壳解包接受 → 归并成功、写 digest；
+        旧契约（POC R3）单元素壳 fallback 不写 digest——A2 根治「100% fallback 每轮全量重做」kill-loop。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "綾小路", "target": "绫小路", "note": "主角"}],
+                "terms": [],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 0}])
+            store.save_character_evidence(1, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 1}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}, {"index": 1}]
+            loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
+
+            # 角色 vote 回单元素壳 → A2 解包接受（非 fallback）
+            def single_shell_handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "角色归并" in system:
+                    return json.dumps(
+                        {"characters": [{"source": "綾小路", "target": "绫小路"}]},
+                        ensure_ascii=False,
+                    )
+                return "{}"
+
+            client = FakeClient(handler=single_shell_handler)
+            orch = Orchestrator(cfg, client=client)
+            book_brief = orch.analyzer.style_brief(analysis)
+            UnderstandingService(orch._runtime)._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            after_first = store.load_analysis() or {}
+            # A2：单元素壳接受 → 归并成功 → 写 digest
+            self.assertIn("綾小路", after_first.get("characters_digest") or {})
+            # 非 fallback：无 retryable 旗標
+            rec = next(c for c in after_first.get("characters", []) if c.get("source") == "綾小路")
+            self.assertNotIn("retryable", rec)
+
+            # 重跑：digest 命中 → 零 LLM 重投、无 fallback
+            calls_before = len(client.calls)
+            UnderstandingService(orch._runtime)._finalize_bible(
+                store, after_first, loaded, chapters, book_brief
+            )
+            self.assertEqual(len(client.calls), calls_before)  # 零 LLM 调用
+            after_retry = store.load_analysis() or {}
+            self.assertIn("綾小路", after_retry.get("characters_digest") or {})
+
+    def test_b2_character_remerge_capped_after_repeat_fallbacks(self):
+        """B2（2026-10-21）：角色证据 digest 未变连续 ≥2 次归并失败 → 第 3 轮零 LLM，
+        复用上轮 fallback 结果（R3 digest 不写语义不变，retryable 人工闭环保留）。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "綾小路", "target": "绫小路", "note": "主角"}],
+                "terms": [],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 0}])
+            store.save_character_evidence(1, [{"source": "綾小路", "target": "绫小路", "age": "18岁", "first_chapter": 1}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}, {"index": 1}]
+            loaded = {0: self._chapter_with_analysis(), 1: self._chapter_with_analysis()}
+
+            char_calls: list[int] = []
+            cap_events: list[str] = []
+
+            # 角色 vote 回错误 source → 系统性 fallback（触发 digest 不写）
+            def wrong_source_handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "角色归并" in system:
+                    char_calls.append(1)
+                    return json.dumps({"source": "无关角色"}, ensure_ascii=False)
+                return "{}"
+
+            client = FakeClient(handler=wrong_source_handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            book_brief = orch.analyzer.style_brief(analysis)
+
+            # 第 1 轮：fallback → streak=1，digest 不写
+            svc._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            first = store.load_analysis() or {}
+            self.assertNotIn("綾小路", first.get("characters_digest") or {})
+            rec1 = next(c for c in first.get("characters", []) if c.get("source") == "綾小路")
+            self.assertEqual(rec1.get("merge_fail_streak"), 1)
+
+            # 第 2 轮：digest 仍不写 → 重投 → 再 fallback → streak=2
+            svc._finalize_bible(store, first, loaded, chapters, book_brief)
+            second = store.load_analysis() or {}
+            rec2 = next(c for c in second.get("characters", []) if c.get("source") == "綾小路")
+            self.assertEqual(rec2.get("merge_fail_streak"), 2)
+            self.assertEqual(len(char_calls), 2)
+
+            # 第 3 轮：证据未变 → 封顶零 LLM，复用既有 fallback 结果
+            orig_log = store.log_event
+
+            def recording_log(event, **data):
+                if event == "bible_remerge_capped":
+                    cap_events.append(data.get("kind", ""))
+                return orig_log(event, **data)
+
+            store.log_event = recording_log
+            try:
+                svc._finalize_bible(store, second, loaded, chapters, book_brief)
+            finally:
+                store.log_event = orig_log
+            self.assertEqual(len(char_calls), 2)  # 第 3 轮零 LLM 角色归并
+            self.assertEqual(cap_events, ["character"])
+            capped = store.load_analysis() or {}
+            rec3 = next(c for c in capped.get("characters", []) if c.get("source") == "綾小路")
+            self.assertEqual(rec3.get("merge_fail_streak"), 2)  # 未再递增（复用）
+            self.assertNotIn("綾小路", capped.get("characters_digest") or {})  # digest 仍不写
+
+    def test_accept_path_source_form_convergence_dedups_legacy_drift_row(self):
+        """2026-10-22 主上定案：接受合併時 source 正名回章源文字面 form。
+
+        實證狀態遷移：本書 analysis 同時有 legacy 繁體 master 行（source=丁家的司機、
+        target=null、aliases=[簡體]）與簡體 raw 行——接受合併後 canon 產物 source
+        回歸證據字面（簡體），legacy 繁體行丟棄，且 rebuild 不得產生同 source 重複。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [
+                    {"source": "丁家的司机", "target": "丁家的司機", "gender": "男"},
+                    {"source": "丁家的司機", "target": None, "aliases": ["丁家的司机"]},
+                ],
+                "terms": [],
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "丁家的司机", "target": "丁家的司機", "age": "中年", "first_chapter": 0}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}]
+            loaded = {0: self._chapter_with_analysis()}
+
+            accept_shell = json.dumps(
+                {
+                    "characters": [
+                        {
+                            "source": "丁家的司机",  # LLM echo 簡體字形
+                            "reading": "",
+                            "target": "丁家的司機",
+                            "gender": "男",
+                            "human": "人類",
+                            "age": "中年",
+                            "note": "司機",
+                        }
+                    ],
+                    "terms": [],
+                    "conflicts": [],
+                },
+                ensure_ascii=False,
+            )
+
+            def accept_variant_handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "角色归并" in system:
+                    return accept_shell
+                return "{}"
+
+            client = FakeClient(handler=accept_variant_handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            book_brief = orch.analyzer.style_brief(analysis)
+
+            svc._finalize_bible(store, analysis, loaded, chapters, book_brief)
+            result = store.load_analysis() or {}
+            rows = [c for c in result.get("characters", []) if "丁家" in str(c.get("source"))]
+            # 恰一條：legacy 繁體行丟棄、簡體行不重複
+            self.assertEqual(len(rows), 1, f"expect single converged row, got: {rows}")
+            rec = rows[0]
+            self.assertEqual(rec["source"], "丁家的司机")  # 源文本字面（簡體）
+            self.assertEqual(rec.get("target"), "丁家的司機")
+            # digest 以當輪 canon（繁體 master）記錄為允許的中間態：下一輪
+            # canon 重映射為簡體後自然齊平；本斷言只鎖記錄層收斂。
+
+    def test_variant_sample_seed_collapsed_into_current_master(self):
+        """2026-10-22 字形收束：stale sampling raw（繁體）與既有 master（簡體）
+        僅字形差異 → 併入 master，不自成平行 canon——否則每輪雙軌 digest、
+        半收斂持續燒 merge（run6/run7 實證 26 條繁體孤兒 key）。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [{"source": "刘若英", "target": "劉若英", "gender": "女"}],
+                "terms": [],
+                # 舊 cycles 殘留的繁體 sampling seed
+                "sampling_characters": {"劉若英": {"source": "劉若英", "target": "劉若英"}},
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "刘若英", "target": "劉若英", "age": "四十", "first_chapter": 0}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}]
+            loaded = {0: self._chapter_with_analysis()}
+
+            accept_shell = json.dumps(
+                {
+                    "characters": [
+                        {"source": "刘若英", "reading": "", "target": "劉若英", "gender": "女", "age": "四十", "note": "歌手"}
+                    ],
+                    "terms": [],
+                    "conflicts": [],
+                },
+                ensure_ascii=False,
+            )
+
+            def accept_handler(messages, tier, json_mode):
+                if "角色归并" in messages[0]["content"]:
+                    return accept_shell
+                return "{}"
+
+            client = FakeClient(handler=accept_handler)
+            orch = Orchestrator(cfg, client=client)
+            svc = UnderstandingService(orch._runtime)
+            svc._finalize_bible(store, analysis, loaded, chapters, orch.analyzer.style_brief(analysis))
+            result = store.load_analysis() or {}
+
+            canons = set((result.get("characters_digest") or {}).keys())
+            self.assertEqual(canons, {"刘若英"}, f"canon keys not collapsed: {canons}")
+            rows = [c for c in result.get("characters", []) if "若英" in str(c.get("source"))]
+            self.assertEqual(len(rows), 1, f"expect single collapsed row, got: {rows}")
+            self.assertEqual(rows[0]["source"], "刘若英")
+            # stale sampling seed 維持原儲存（digest 種子不動），但不再產生第二 canon
+            self.assertIn("sampling_characters", result)
+
+    def test_canonicalize_proposal_variant_master_merged_into_existing(self):
+        """2026-10-22 附錄五：canonicalize LLM 自挑繁體 canonical 名（孫燕姿）→
+        accept 路徑不得新建平行 master row，須併入既有簡體 master（aliases ∪），
+        否則 digest key 漂擺 kill-loop 永不收斂。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _config(os.path.join(d, "state"))
+            store = RunStore(os.path.join(d, "state"))
+            analysis = {
+                "characters": [
+                    {"source": "孙燕姿", "target": "孫燕姿", "gender": "女", "note": "歌手"}
+                ],
+                "terms": [],
+                # 舊 cycles 殘留的繁體 sampling seed誘發 LLM 提案繁體名
+                "sampling_characters": {"孫燕姿": {"source": "孫燕姿", "target": "孫燕姿"}},
+            }
+            store.save_analysis(analysis)
+            store.save_character_evidence(0, [{"source": "孙燕姿", "gender": "女", "first_chapter": 0}])
+            store.save_term_evidence(0, [])
+            chapters = [{"index": 0}]
+            loaded = {0: self._chapter_with_analysis()}
+
+            proposal = json.dumps(
+                {
+                    "characters": {
+                        # LLM 自挑繁體名，把簡體既有 master 名放進 aliases
+                        "孫燕姿": {"aliases": ["孙燕姿"]}
+                    },
+                    "terms": {},
+                },
+                ensure_ascii=False,
+            )
+
+            def proposal_handler(messages, tier, json_mode):
+                system = messages[0]["content"]
+                if "canonical 归一提案" in system:
+                    return proposal
+                if "角色归并" in system:
+                    return json.dumps(
+                        {
+                            "characters": [
+                                {"source": "孙燕姿", "reading": "", "target": "孫燕姿", "gender": "女", "note": "歌手"}
+                            ],
+                            "terms": [],
+                            "conflicts": [],
+                        },
+                        ensure_ascii=False,
+                    )
+                return "{}"
+
+            orch = Orchestrator(cfg, client=FakeClient(handler=proposal_handler))
+            svc = UnderstandingService(orch._runtime)
+            svc._finalize_bible(store, analysis, loaded, chapters, orch.analyzer.style_brief(analysis))
+            result = store.load_analysis() or {}
+
+            idx = character_identity.load_character_index(result)
+            self.assertNotIn(
+                "孫燕姿", idx, f"平行繁體 master row 不應存在: {sorted(idx)}"
+            )
+            rec = idx.get("孙燕姿") or {}
+            self.assertIn(
+                "孫燕姿", rec.get("aliases") or [], f"提案名應併為別名: {rec}"
+            )
+            canons = set((result.get("characters_digest") or {}).keys())
+            self.assertEqual(canons, {"孙燕姿"}, f"digest 應收束於簡體 master: {canons}")
 
     def test_evidence_change_remerges_affected_character(self):
         with tempfile.TemporaryDirectory() as d:
