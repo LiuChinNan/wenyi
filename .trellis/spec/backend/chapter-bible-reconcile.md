@@ -751,3 +751,120 @@ else:
 - **W3**：`attribute_chapter` 內部 `confirmed/mixed` 守衛（dialog_attribution.py:185-186）已足，勿加第二層；觀測事件 `dialog_char_filter`(chapter,total,filtered)。
 - **指紋 messages 偏差（accept）**：實作用 `action_fingerprint(dialog_input, [], profile)`（空 messages）。design 允許；空 messages 時指紋只含 eff + canonical + profile，prompt 模板微調不觸發 dialog 重跑、唯內容變更才觸發——優於 `_fingerprint_messages` 模式。
 - **不變式**：`extract`/`reduce` 不動；`nlp-fix fix` 不動 `segment.meta.status` → re-entry 必靠指紋（非清 status）；X-NER 空章 → `filtered == total`（回退全量）。
+
+## 16. 終局歸併四契約：字段領地 / 殼解包 / seed 容錯 / 收斂封頂（2026-10-21/23 `10-21-bible-merge-kill-loop`）
+
+### 16.1 Scope / Trigger
+- Trigger：改動 `_resolve_votes` 決算規則、`vote_merge_character`/`vote_merge_term`
+  的 LLM 回傳校驗、`seed_glossary` 的數值欄位解析、或 fallback/digest 收斂語意時必讀。
+- 背景實證：`research/debug-findings.md`（task `10-21-bible-merge-kill-loop`）——
+  四症狀同一根因：歸併邊界缺字段價值域契約 + fallback 無收口 → `int("22。6")`
+  崩潰 + 每輪重投 ~400 LLM 調用永不收斂。
+
+### 16.2 字段領地（field territory）——統一決算契約
+- **不變式**：散文 union（`_union_clauses` 「。」拼接）只屬於 prose 字段。
+- `_field_territory(leaf_key)`：`first_chapter` → `numeric`；
+  `type`/`type_secondary`/`type_primary` → `controlled`；其餘 → `prose`。
+- `_resolve_votes` 決算鏈：多數 → 抽樣 tie-break → **領地分流**：
+  | 領地 | 平票+抽樣無值行為 |
+  |---|---|
+  | numeric | `str(min(int(v)))`（首章取早，零 LLM） |
+  | controlled | 走 unresolved（交 LLM 自由裁決；conflict 行為與 identity 一致） |
+  | prose | 原 `_union_clauses`（僅散文保留） |
+
+### 16.3 殼解包（LLM 回傳包裹殼）契約
+- `_unwrap_single_item_shell(data, primary_keys)`：
+  - **主鍵聲明制**：角色歸併調用點傳 `("characters",)`，術語歸併傳 `("terms",)`。
+  - 主鍵值為單元素 `list[dict]` → 取內層 dict（**不論**其他頂層鍵空/非空）。
+  - 2026-10-22 vLLM（Qwen3.5-27B）實測殼形有三種：`{"characters":[x]}`、
+    `{"characters":[x],"terms":[],"conflicts":[]}`（空附屬鍵）、
+    `{"characters":[x],"terms":[y],"conflicts":[]}`（**非空**附屬鍵）。
+    附屬鍵內容**不一定**是垃圾（實錄 terms[0]=「一三」＝源文本作者名字面，
+    屬合法術語），但角色 endpoint 只收角色條目——語意是 **endpoint 白名單
+    收束**（schema 防越權），不是內容判廢：附屬鍵被忽略，同名 canon 的術語
+    歸併會帶證據重生成。
+  - 主鍵缺席/多元素殼/非 dict → 原樣返回 → `_is_single_root_object` 照舊 fallback。
+- **source 相符判定**：`source_mismatch` 改用 `_source_matches(llm_source, requested)`——
+  NFKC + zhconv（zh-hant）+ 空白正規化後相等。2026-10-22 實證：LLM 對 canonical
+  名 echo 常落簡體字形（`丁家的司機`→`丁家的司机`），逐字相等誤判 → 39/60 fallback。
+  同義改寫（`傅若昕的男友`→`男友`）不在此列，照舊 fallback（canonical 名權威不讓渡）。
+- **source 欄正名（accept 路徑，2026-10-22 主上定案）**：`merged["source"] =
+  _source_form_on_accept(source, base, evidence)`——**源文本字面 form 優先**：
+  requested canon 與抽樣/證據字面僅字形差異（且原始字串不同）→ 取證據字面，
+  不得讓 target 字形漂移反向固化為 master（本書實證：章 evidence 字面＝簡體
+  `丁家的司机`，而舊 record source＝繁體 `丁家的司機` target=null 是歷史
+  target-form 漂移）；同義改寫/證據無字形相近字面（LLM 合成 master 如
+  `丁市長`）→ requested 原樣。canon 身份鍵/digest keying 不動（仍按當輪 canon
+  幾鍵，下輪 canon 重映射後自然齊平）。rebuild 需同人 source 去重（本輪 merge
+  產物優先），否則正名後會殘留同 source 重複記錄。
+- **stale seed 字形收束（reconcile 前置，簡繁雙軌治本）**：
+  a) `unmapped_chars` 判定變體感知——raw 與既有 master 併形即視為已映射，
+     不進 canonicalize、不標 retryable（canonicalize fallback 的
+     `upsert_character_master(retryable=True)` 會把 stale raw 升級成第二 master，
+     research 附錄四實證）；`_source_form_on_accept` 候選規則＝**章證據字面
+     SSOT 優先**（變體→取證據字面、同形→requested），base（抽樣 seed）僅
+     全空證據時抄用，不得覆寫證據字面；
+  b) master 對 master 同形異寫收束為一 canon：master 選章證據字面側；敗方
+     master rows 由 rebuild 的 `all_char_sources` 過濾丟棄，digest 以勝出
+     master 重算一次（單輪一次性重 merge 成本，之後齊平）；
+  c) **canonicalize accept 路徑防護（附錄五）**：proposal canonical 名由 LLM
+     自選（實證挑繁體 `孫燕姿`/`老大爺` 與既有簡體 master 平行雙軌）——
+     提案名與既有 master 僅字形差異 → 併入既有 master（aliases ∪ 提案名），
+     **不新建 master row**；master 集合單調不增，否則 digest key 每輪漂擺
+     kill-loop（run8 收斂成果被 run9 提案覆滅的實錄）。
+
+### 16.4 seed 邊界數值容錯
+- `seed_glossary` 對 `first_chapter` 一律走 `_parse_first_chapter(val)`：
+  int 原樣；float 截斷；str 取其中全部整數的 `min`（`"22。6"` → 6，不再崩
+  `invalid literal for int()`）；bool/None/無整數 → 0。
+- **禁止**在歸併層對該值用裸 `int()`——舊 `analysis.json` 的污染值必須能過。
+
+### 16.5 A4 digest 命中零 LLM 回填
+- `_reduce_terms_v2` digest 命中但 `analysis["terms"]` 缺 entry（上輪 crash 後
+  失步）→ 從 `existing_by_source`/sampling/首條 evidence 零 LLM 回填最小 entry +
+  `term_digest_entry_backfill` 事件；`terms_backfilled` 強制 save。
+
+### 16.6 B2 收斂封頂（fallback retry 有界）
+- **R3 語意保留**：fallback 不寫新 digest（term `terms_digest` pop / char
+  `characters_digest` 過濾 `_char_fallback_set | _capped_canons`）→ 舊 stored
+  digest 合併保留 → digest mismatch 供重試。
+- **封頂**：同一 canon，證據 digest 與上次失敗記錄相同（`fail_digest == digest`）
+  且連續失敗 `merge_fail_streak >= 2` → 本輪零 LLM：terms 復用
+  `existing_by_source[canon]`；characters 復用 `load_character_index(analysis)[canon]`；
+  記 `bible_remerge_capped` 事件。證據真變更（digest 變）→ 不封頂，照常重投。
+- streak 持久化在 entry 記錄上（`merge_fail_streak` + `merge_fail_digest`）；
+  成功歸併清除。
+- **被壓縮前實證坑**：streak 落盤依賴 save——若該輪 `chars_changed/terms_changed`
+  全 False，digest 門 early-return 會丟 streak → `_reconcile_bible` 的
+  `terms_changed` 必須含 `bool(term_fallbacks)`（B2 修）。
+- **封頂 canon 的 conflict 行**：不參與 F1 剪枝（`master not in _capped_canons`），
+  缺席會讓人工閉環失去衝突記錄。
+- **Gotcha（封頂 ≠ digest_hit）**：封頂 canon 永遠在 `needs_merge` →
+  `chars_changed` 為 True → `bible_merge_skipped` 事件不會出現；真實 LLM 成本
+  已為零，跳過事件的缺席不是回歸。要觸發重試：清 entry 的 `merge_fail_streak`
+  或使該 canon 證據/aliases 變更。
+
+### 16.7 Tests Required
+- `tests/test_canonical_vote.py`：領地分流、`_parse_first_chapter`、
+  `_unwrap_single_item_shell`（含 primary_keys 語意 + 越權附屬鍵）、
+  `TestSeedGlossaryFirstChapter`、`test_b2_remerge_capped_after_repeat_fallbacks`。
+- `tests/test_evidence_merge.py`：A2 殼解包寫 digest（
+  `test_a2_single_shell_unwrapped_writes_digest`）、角色封頂零 LLM
+  （`test_b2_character_remerge_capped_after_repeat_fallbacks`）。
+
+### 16.8 Wrong vs Correct
+#### Wrong
+```python
+# 受控/數值字段也走散文 union → "22。6" 落盤 → int() 崩潰
+resolved[leaf_key] = _union_clauses(winners)          # first_chapter 平票
+int(entry["first_chapter"])                          # seed 邊界裸 int()
+# fallback 永遠重投 LLM（同證據 8 輪 × 66 canon = kill-loop）
+```
+#### Correct
+```python
+if _field_territory(leaf_key) == "numeric":
+    resolved[leaf_key] = str(min(_parse_first_chapter(v) for v in winners))
+fc = _parse_first_chapter(entry.get("first_chapter", 0))   # seed 邊界
+if fail_streak >= 2 and fail_digest == digest:
+    ...  # 封頂：零 LLM 復用既有結果
+```
