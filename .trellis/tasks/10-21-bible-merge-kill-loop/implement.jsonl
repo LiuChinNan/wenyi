@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend 分层契约与质量项"}
+{"file": ".trellis/tasks/10-21-bible-merge-kill-loop/research/debug-findings.md", "reason": "实证根因与 file:line 证据"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "bible 归并/digest 既有契约，A1/A4 改动必须在其中范围内演进"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "A3 容错不得丢弃 LLM 产出（长度/数据保护红线）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 契约：失败回退默认值，不中断管线的边界"}

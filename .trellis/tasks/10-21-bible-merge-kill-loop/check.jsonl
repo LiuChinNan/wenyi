@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "质量检查参照"}
+{"file": ".trellis/tasks/10-21-bible-merge-kill-loop/research/debug-findings.md", "reason": "验收必须覆盖的四症状"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "归并语义核对"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "验收红线核对"}
