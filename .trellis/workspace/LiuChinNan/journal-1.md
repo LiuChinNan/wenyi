@@ -1659,3 +1659,28 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 75: bible merge kill-loop 修復：字段領地/殼解包/source字面正名/字形收束三層/canonicalize accept 防護
+<!-- trellis-session: v=2 fp=c5fba5a83fba3baa -->
+
+**Date**: 2026-10-22
+**Task**: bible merge kill-loop 修復：字段領地/殼解包/source字面正名/字形收束三層/canonicalize accept 防護
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+修復 pipe_p1 understand 歸併 kill-loop（invalid literal 崩潰 + 每輪 30+ 分鐘 ~400 次 LLM 不收斂）。落地：字段領地+殼解包主鍵聲明制+seed int 容錯+digest 命中零 LLM 回填；B2 fallback 封頂；_source_matches 字形變體相符；_source_form_on_accept source 欄回歸章源文本字面；rebuild 同人 source 去重；unmapped/master 層字形收束；canonicalize accept 併入既有 master 防護（run9 實證 LLM 自挑繁體名建平行 row）。實證 11 輪 vLLM 直連：零崩潰、run11 merged 0/fallback 0/capped 9 零 LLM/1.7 分鐘、digest 孤兒鍵 0。回歸 1961 passed、ruff 綠；spec §16 三層收束契約 + index 同步。}
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2978a0d` | feat(bible): 終局歸併契約——字段領地/殼解包/seed容錯/收斂封頂/source字面正名 |
+| `45be662` | docs(spec): chapter-bible-reconcile §16 終局歸併契約（含字形收束三層） |
+| `61d8379` | chore(task): 10-21-bible-merge-kill-loop 規劃/研究/驗收紀錄 |
+| `8f1fc94` | docs(spec): backend index 補 §16 終局歸併契約摘要 |
+
+### Status
+
+[OK] **Completed**

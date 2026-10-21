@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 74
-- **Last Active**: 2026-10-02
+- **Total Sessions**: 75
+- **Last Active**: 2026-10-22
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1661 | Active |
+| `journal-1.md` | ~1686 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 75 | 2026-10-22 | bible merge kill-loop 修復：字段領地/殼解包/source字面正名/字形收束三層/canonicalize accept 防護 | `2978a0d`, `45be662`, `61d8379`, `8f1fc94` | `my-v0.5.1` |
 | 74 | 2026-10-02 | 術語審查狀態機三步解耦 | `c38b518`, `0a894ea`, `96081b1` | `my-v0.5.1` |
 | 73 | 2026-09-28 | 术语研议missing_orig_spelling修复与web错误日志 | `7a0ace4`, `d1831bb`, `2b2ee69`, `e7bf206` | `my-v0.5.1` |
 | 72 | 2026-09-27 | 术语研议refine apply修复 | `6e7964f`, `5d46933`, `cd49707` | `my-v0.5.1` |
