@@ -711,6 +711,25 @@ class RunStore:
         """原子保存 canonical 映射 SSOT（state/<book>/canonical.json）。"""
         write_json_atomic(self.canonical_path, data)
 
+    @property
+    def replay_cache_path(self) -> str:
+        """返回 LLM 请求位元组级 replay 缓存文件路径（state/<book>/llm_replay_cache.json）。"""
+        return os.path.join(self.run_dir, "llm_replay_cache.json")
+
+    def load_replay_cache(self) -> dict:
+        """读取 LLM replay 缓存；文件尚不存在或损坏时返回空 dict。"""
+        if os.path.isfile(self.replay_cache_path):
+            try:
+                data = self._read_json(self.replay_cache_path)
+                return data if isinstance(data, dict) else {}
+            except (OSError, json.JSONDecodeError, TypeError):
+                return {}
+        return {}
+
+    def save_replay_cache(self, data: dict) -> None:
+        """原子保存 LLM 请求 replay 缓存（write_json_atomic）。"""
+        write_json_atomic(self.replay_cache_path, data)
+
     def save_character_evidence(self, ci: int, chars: list) -> None:
         """原子保存某章的角色证据到暂存文件（按章 keyed，幂等覆写该章）。"""
         data = self.load_character_evidence()

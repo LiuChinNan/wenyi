@@ -158,6 +158,10 @@ class LLMConfig(BaseModel):
     # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关。
     # 与 log_raw_llm_io（events.jsonl 详细度）语义分离：本开关控制独立文件。
     log_llm_io: bool = False
+    # LLM 请求位元组级 replay 缓存（state/<book>/llm_replay_cache.json）：
+    # 同一 payload 重放直接回放缓存回应（零网络），2026-10-22 vote-replay-memoize。
+    # CLI 运行预设开；测试预设关（测试显式置 False）。
+    replay_cache: bool = True
     # 可选 chat_template 文件路径；加载后缓存为 chat_template_content 透传 extra_body。
     chat_template: str | None = None
     chat_template_content: str | None = None
@@ -366,6 +370,8 @@ class Config(BaseModel):
             sampling=llm_raw.get("sampling"),
             chat_template=llm_raw.get("chat_template"),
             log_llm_io=llm_raw.get("log_llm_io", False),
+            # 位元組級 replay 缓存開關：CLI 預設開，測試/配置可顯式關。
+            replay_cache=bool(llm_raw.get("replay_cache", True)),
         )
         # 採樣擴展欄位（top_k/min_p/repetition_penalty）僅兼容家族可透傳；
         # 全域與逐檔 sampling 都要擋，避免對不支援的 provider 靜默傳無效參數。

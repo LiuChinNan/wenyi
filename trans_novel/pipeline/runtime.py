@@ -31,6 +31,7 @@ from ..config import Config
 from ..glossary.extractor import GlossaryExtractor
 from ..llm.base import LLMClient
 from ..llm.factory import build_client
+from ..llm.replay_cache import LLMReplayCache
 from ..llm.usage import merge_usage_summaries, usage_delta
 from .language import normalize_lang
 from .metrics import RunMetricsRecorder
@@ -150,6 +151,10 @@ class PipelineRuntime:
         self.client.set_event_sink(store.log_event)
         if self.config.llm.log_llm_io:
             self.client.set_io_sink(store.log_llm_io)
+        # B 案（2026-10-22 vote-replay-memoize）：配置开时绑定位元组级
+        # replay 缓存（state/<book>/llm_replay_cache.json 原子持久化）。
+        if self.config.llm.replay_cache:
+            self.client.set_replay_cache(LLMReplayCache(store.replay_cache_path))
 
     def punctuation_enabled(self) -> bool:
         """判断当前目标语言是否应启用中文标点规范化。"""

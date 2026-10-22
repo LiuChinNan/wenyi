@@ -1438,6 +1438,12 @@ def web(
     # R5：refine I/O 審計——flag 開時啟動時一次性把全量 LLM I/O 審計接進既有鏈
     if config.llm.log_llm_io:
         client.set_io_sink(store.log_llm_io)
+    # B 案（2026-10-22 vote-replay-memoize）：配置開時綁定位元組級 replay 緩存
+    # （state/<book>/llm_replay_cache.json）。
+    if config.llm.replay_cache:
+        from .llm.replay_cache import LLMReplayCache
+
+        client.set_replay_cache(LLMReplayCache(store.replay_cache_path))
 
     # 非 loopback 时默认不开浏览器
     is_loopback = host in ("127.0.0.1", "localhost")
@@ -2129,6 +2135,12 @@ def glossary_refine(
         # R5：refine I/O 審計——flag 開時把全量 LLM I/O 審計接進既有鏈（llm_request_logs.jsonl）
         if config.llm.log_llm_io:
             client.set_io_sink(store.log_llm_io)
+        # B 案（2026-10-22 vote-replay-memoize）：配置開時綁定位元組級 replay 緩存
+        # （state/<book>/llm_replay_cache.json 原子持久化）。
+        if config.llm.replay_cache:
+            from .llm.replay_cache import LLMReplayCache
+
+            client.set_replay_cache(LLMReplayCache(store.replay_cache_path))
         refiner = Refiner(client, config, run_dir=store.run_dir)
         suggestion = refiner.research(source, existing_text, store=glossary)
         if suggestion is None:
