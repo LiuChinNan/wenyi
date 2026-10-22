@@ -74,6 +74,21 @@ def _resume_batches(segments, max_chars: int, retainable=None) -> list[list]:
     return batches
 
 
+def _is_source_echo(source: str, target: str) -> bool:
+    """判定模型把源文原样照抄为译文（简体 echo）。
+
+    满足条件：去空白后 source == target，且 source 的中文字符数 > 6。
+    调用处需另行判断 ``segment.kind == "text"``（heading/meta/目录类段
+    target==source 属合法，不套守衛）。
+    """
+    src = (source or "").strip()
+    tgt = (target or "").strip()
+    if not src or src != tgt:
+        return False
+    cjk = sum(1 for ch in src if "\u4e00" <= ch <= "\u9fff")
+    return cjk > 6
+
+
 class TranslationService:
     """正文翻译、术语抽取与标题/目录翻译的领域服务。"""
 
@@ -463,12 +478,25 @@ class TranslationService:
                 for s, t in zip(b, targets):
                     if random.random() < rate:
                         bt_samples.append((s.source, t or ""))
-            for s, t in zip(b, targets):
-                s.target = t
-                # 段級潤色旗標：翻譯只產出 polished=False，章末潤色遍成功才翻 True。
-                s.polished = False
-                if digest_map is not None:
-                    s.meta["nlp_digest"] = digest_map.get(s.index)
+            # 簡體 echo 守衛（10-22-translate-echo-guard）：kind==text 段模型把源文照抄
+            # 成 target → 判定 echo 失敗，不寫入，走既有單段重試通道重試一次；重試正譯
+            # → 寫入；仍 echo → 拒寫（target 留空）+ 記 translate_echo_rejected 事件，不中斷管線。
+            self._apply_and_retry_echoed(
+                store,
+                ci,
+                b,
+                targets,
+                digest_map,
+                term_snapshot,
+                ctx_text,
+                chapter_style,
+                book_synopsis,
+                chapter_digest,
+                annotation_contexts,
+                ch_index,
+                batch_speakers,
+                batch_statuses,
+            )
             # 增量持久化译文，下次中断从此批之后续跑。
             store.save_chapter(chapter)
             # 只处理当前批次触及的注释逻辑段。多个注释段严格按原文顺序
@@ -1121,3 +1149,99 @@ class TranslationService:
         targets = [strip_ruby_markers(target) for target in targets]
 
         return targets
+
+    @staticmethod
+    def _apply_segment_target(
+        segment: Segment,
+        target: str,
+        digest_map: dict[int, str] | None,
+    ) -> None:
+        """写入单段译文 + 润色旗標 + digest（正常/echo 重試共用入口）。"""
+        segment.target = target
+        # 段級潤色旗標：翻譯只產出 polished=False，章末潤色遍成功才翻 True。
+        segment.polished = False
+        if digest_map is not None:
+            segment.meta["nlp_digest"] = digest_map.get(segment.index)
+
+    def _retry_single_segment(
+        self,
+        segment: Segment,
+        term_snapshot,
+        ctx_text: str,
+        style: str,
+        book_synopsis: str,
+        chapter_digest: str,
+        annotation_context,
+        characters,
+        speaker: str | None,
+        status: str | None,
+    ) -> str:
+        """既有单段重試通道：複用 translator 的单段翻译兜底重投一次。"""
+        targets = self._runtime.translator.translate_batch(
+            [segment.eff],
+            raw_sources=[segment.source],
+            glossary_terms=term_snapshot,
+            style=style,
+            context=ctx_text,
+            book_synopsis=book_synopsis,
+            chapter_digest=chapter_digest,
+            annotation_contexts=[annotation_context],
+            characters=characters,
+            speakers=[speaker],
+            statuses=[status],
+        )
+        return [strip_ruby_markers(target) for target in targets][0]
+
+    def _apply_and_retry_echoed(
+        self,
+        store,
+        ci: int,
+        batch,
+        targets: list[str],
+        digest_map: dict[int, str] | None,
+        term_snapshot,
+        ctx_text: str,
+        chapter_style: str,
+        book_synopsis: str,
+        chapter_digest: str,
+        annotation_contexts,
+        ch_index,
+        batch_speakers,
+        batch_statuses,
+    ) -> None:
+        """写入批次译文 + 簡體 echo 守衛（10-22-translate-echo-guard）。
+
+        kind==text 且模型把源文照抄成 target（中文字符數 > 6）的段判定為 echo
+        失敗，不寫入該段，改走既有單段重試通道重試一次；重試為正譯 → 寫入；
+        仍 echo → 拒寫（target 留空）+ 記 ``translate_echo_rejected`` 事件，不中斷管線
+        （拒寫段下次 resume 時 target 為空，自然重譯）。
+        """
+        echoed: list[tuple[Segment, str, int]] = []
+        for i, s in enumerate(batch):
+            target = targets[i]
+            if s.kind == "text" and _is_source_echo(s.source, target):
+                echoed.append((s, target, i))
+                continue
+            self._apply_segment_target(s, target, digest_map)
+        for s, _echoed_target, i in echoed:
+            retry_target = self._retry_single_segment(
+                s,
+                term_snapshot,
+                ctx_text,
+                chapter_style,
+                book_synopsis,
+                chapter_digest,
+                annotation_contexts[s.index],
+                ch_index,
+                batch_speakers[i],
+                batch_statuses[i],
+            )
+            if s.kind == "text" and _is_source_echo(s.source, retry_target):
+                store.log_event(
+                    "translate_echo_rejected",
+                    chapter=ci,
+                    segment=s.index,
+                    reason="echo_persisted",
+                )
+            else:
+                self._apply_segment_target(s, retry_target, digest_map)

@@ -73,6 +73,7 @@ def _config(state_dir: str):
             "llm": {
                 "provider": "fake",
                 "tiers": {"strong": {"model": "p"}, "cheap": {"model": "f"}},
+                "replay_cache": False,  # memoize 測試預設關（design 取捨）
             },
             "segment": {"max_chars_per_batch": 1800},
             "pipeline": {
@@ -2594,6 +2595,132 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
                 out = orch._preparation.load_lexical_evidence(store, 0, chapter_obj=chapter)
             self.assertEqual({e["surface"] for e in out["entities_reviewed"]}, {"羽根田"})
             self.assertTrue(any("不存在词XYZ" in m for m in cm.output))
+
+
+class _EchoStore:
+    """stub store：僅 log_event（echo 守衛單元測試用）。"""
+
+    def __init__(self):
+        self.events: list[tuple[str, dict]] = []
+
+    def log_event(self, name: str, **payload: dict):
+        self.events.append((name, payload))
+
+
+class _FakeTranslator:
+    """stub translator：translate_batch 按呼叫順序回傳腳本值（echo 守衛單元測試用）。"""
+
+    def __init__(self, retry_values: list[str]):
+        self.retry_values = list(retry_values)
+        self.retry_calls = 0
+
+    def translate_batch(
+        self,
+        sources,
+        *,
+        raw_sources=None,
+        glossary_terms=None,
+        style="",
+        context="",
+        book_synopsis="",
+        chapter_digest="",
+        annotation_contexts=None,
+        nlp_annotations=None,
+        characters=None,
+        speakers=None,
+        statuses=None,
+    ):
+        # 單段重試通道：len(sources)==1 即單段重試呼叫
+        if len(sources) == 1:
+            self.retry_calls += 1
+            if self.retry_values:
+                return [self.retry_values.pop(0)]
+            return list(sources)
+        return list(sources)
+
+
+def _echo_seg(index: int, source: str, kind: str = "text"):
+    from trans_novel.ingest.models import Segment
+
+    return Segment(index=index, source=source, kind=kind)
+
+
+def _echo_service(retry_values: list[str]):
+    from types import SimpleNamespace
+
+    from trans_novel.pipeline.translation import TranslationService
+
+    runtime = SimpleNamespace(
+        translator=_FakeTranslator(retry_values),
+        config=SimpleNamespace(),
+    )
+    return TranslationService(runtime, annotations=None)
+
+
+class TestTranslateEchoGuard(unittest.TestCase):
+    """簡體 echo 守衛（10-22-translate-echo-guard）三態 + 純函數單測。"""
+
+    def test_is_source_echo_pure(self):
+        from trans_novel.pipeline.translation import _is_source_echo
+
+        # 正譯（target != source）→ False
+        self.assertFalse(_is_source_echo("今天天氣真的不錯", "今天天气真的挺好"))
+        # 完全 echo 且中文字符數 > 6（8 個 CJK）→ True
+        self.assertTrue(_is_source_echo("今天天氣真的不錯", "今天天氣真的不錯"))
+        # echo 但中文字符數 <= 6（6 個 CJK）→ False
+        self.assertFalse(_is_source_echo("少喝点，少喝点", "少喝点，少喝点"))
+        # 空 source / 空 target → False
+        self.assertFalse(_is_source_echo("", ""))
+        self.assertFalse(_is_source_echo("今天天氣真的不錯", ""))
+
+    def test_normal_translation_written(self):
+        """正常譯文（非 echo）→ 寫入 target + polished=False，無事件。"""
+        store = _EchoStore()
+        svc = _echo_service([])
+        batch = [_echo_seg(0, "你慢慢說"), _echo_seg(1, "我聽著")]
+        targets = ["你慢慢說呀", "我在聽"]  # 均非 echo
+        svc._apply_and_retry_echoed(
+            store, 0, batch, targets, None, None, "", "", "", "",
+            [[], []], None, [None, None], [None, None],
+        )
+        self.assertEqual(batch[0].target, "你慢慢說呀")
+        self.assertEqual(batch[1].target, "我在聽")
+        self.assertIs(batch[0].polished, False)
+        self.assertEqual(store.events, [])
+
+    def test_echo_retry_proper_written(self):
+        """echo → 單段重試通道重試一次，重試為正譯 → 寫入，無 reject 事件。"""
+        store = _EchoStore()
+        echo_src = "今天天氣真的不錯"
+        svc = _echo_service(["今天天气真的挺好"])  # 重試回正譯
+        batch = [_echo_seg(0, echo_src)]
+        targets = [echo_src]  # 批次 echo
+        svc._apply_and_retry_echoed(
+            store, 0, batch, targets, None, None, "", "", "", "",
+            [[]], None, [None], [None],
+        )
+        self.assertEqual(batch[0].target, "今天天气真的挺好")
+        self.assertIs(batch[0].polished, False)
+        self.assertEqual(store.events, [])
+        self.assertEqual(svc._runtime.translator.retry_calls, 1)
+
+    def test_echo_twice_rejected(self):
+        """echo 兩次 → 拒寫（target 留空）+ translate_echo_rejected 事件（段 index + 原因），不中斷。"""
+        store = _EchoStore()
+        echo_src = "今天天氣真的不錯"
+        svc = _echo_service([echo_src])  # 重試仍回 echo
+        batch = [_echo_seg(0, echo_src)]
+        targets = [echo_src]
+        svc._apply_and_retry_echoed(
+            store, 0, batch, targets, None, None, "", "", "", "",
+            [[]], None, [None], [None],
+        )
+        self.assertIsNone(batch[0].target)  # 拒寫，target 留空
+        self.assertEqual(store.events, [
+            ("translate_echo_rejected",
+             {"chapter": 0, "segment": 0, "reason": "echo_persisted"})
+        ])
+        self.assertEqual(svc._runtime.translator.retry_calls, 1)
 
 
 if __name__ == "__main__":
