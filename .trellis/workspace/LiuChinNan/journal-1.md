@@ -1756,3 +1756,26 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 79: extractor dump note 截斷（鍥桿 A）＋era 分層實證
+<!-- trellis-session: v=2 fp=abd3b0bba348adb5 -->
+
+**Date**: 2026-10-22
+**Task**: extractor dump note 截斷（鍥桿 A）＋era 分層實證
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+兩次採證反轉：terms_in 過濾已上線(3ecd9c2, 08-25)；今日肥大(med 32k/max 150k)非舊 binary 而是章級掃描命中全表 44%＋note 內嵌『本批出現於』引用(行均~117字)。交付：render_glossary note_max_len 參數化(預設 None 後向相容, 8 呼叫點零變化)，extractor dump 端 24 字截斷(INPUT 側 LLM 輸出保護許可例外)；既有測試檔補截斷案例。§19 spec 增補。R2 回放(三項:dump 縮量/aliases 污染率/R1 前綴)待主上重啟 pipe_p1.sh 跑一章收數。schema 例盤點、09-06 欄位線維持排隊。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b011af6` | perf(glossary): extractor dump note 截斷 24 字（INPUT 側；render_glossary note_max_len 參數化） |
+| `3ae59d3` | docs(spec): prompts-conventions §19 dump note 截斷契約（era 分層實證＋例外邊界） |
+
+### Status
+
+[OK] **Completed**

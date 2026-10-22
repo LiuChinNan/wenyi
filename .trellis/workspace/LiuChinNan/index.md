@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 78
+- **Total Sessions**: 79
 - **Last Active**: 2026-10-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1758 | Active |
+| `journal-1.md` | ~1781 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 79 | 2026-10-22 | extractor dump note 截斷（鍥桿 A）＋era 分層實證 | `b011af6`, `3ae59d3` | `my-v0.5.1` |
 | 78 | 2026-10-22 | extractor aliases 硬規化（prompt 執法） | `87d2b68`, `72d57a6` | `my-v0.5.1` |
 | 77 | 2026-10-22 | batch-grep-prefix：翻譯前綴批級/章級 grep + 重試拆半 + 對齊事件可觀測 | `bcc4804`, `244974b` | `my-v0.5.1` |
 | 76 | 2026-10-22 | vote 重燒環 + replay memoize + echo 守衛三修 | `05241a8`, `9b65f75`, `954f0cd`, `bf4f4e2`, `91b182e` | `my-v0.5.1` |
