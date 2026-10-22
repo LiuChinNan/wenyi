@@ -730,3 +730,11 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
 4. **重試拆半**：整批 `AlignmentError` 用盡 `align_retry_limit` 前一搏（attempt 3，config=3）按下標中點拆兩半各呼一次，成功半 zip 回填原下標；`align_retry_limit<=1` 維持原路徑。半批不遞歸深拆（YAGNI）。
 5. **兜底可觀測**：`translate_batch(on_align_fallback=…)` 進逐段兜底前恰呼一筆 → `batch_align_fallback` 事件（見 logging-guidelines）。整批 path 與拆半 path 各自**至多一筆**，不得雙記。
 6. prompt 模板文本零改動（translator_system/user 不動）；行為測試靠 `tests/test_translator_prefix_filter.py`（僅確定性邏輯，禁新增 prompt 模板測試檔）。
+
+## 18. GlossaryExtractor aliases 硬規（2026-10-22 `10-22-extractor-alias-surface-gate`，主上定案）
+
+- **契約**：aliases 只收同一指涉在【本章原文】中字面過詞形的原形寫法（全名/簡稱/變體字形）。dirty 四類拒收：a. target 語言譯文詞族（如 樱乳 aliases=[美乳,酥胸]）；b. 別條術語的 source/canonical 原文名（交叉引用進 note）；c. 語義說明/家族統一建議（merge 側職責）；d. 括號註/斜杠拼接。允許為空，輸出前逐 alias 自檢「原文本體有無此詞形」。
+- **依據**：19:00 run 實證 13 條提案 10 條污染（research 见 `archive/2026-10/10-22-batch-grep-prefix` 的 alias 放大器.Data：R1 批級 alias-grep 拿譯文詞掃簡中源文 → 跨段誤配注入）。
+- **執法位置**：`GLOSSARY_EXTRACTOR_SYSTEM` 條款（item 2 內嵌）+ schema 行一句話同步；`prompts.py:112` 共享邊界政策不動。
+- **主上定案**：舊庫 aliases 清洗遷移不做（殘存誤配面已知並封存）；確定性守閘 stop rule——重啟後一章樣本污染率仍 >50% 才升級，重現才開案。
+- **驗收**：重啟 pipe 跑一章抽樣污染率 <20%（基線 10/13 在任務 research 檔）。
