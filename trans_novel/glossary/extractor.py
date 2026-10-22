@@ -180,7 +180,7 @@ class GlossaryExtractor(Agent):
             "glossary_extractor_user",
             src=self.src,
             tgt=self.tgt,
-            glossary=prompts.render_glossary(existing),
+            glossary=prompts.render_glossary(existing, note_max_len=24),
             source=source_text,
             target=target_text,
             nlp_annotations="",  # R4v2（08-25-glossary-extract-gates）：glossary 抽取端停用 NLP 注入

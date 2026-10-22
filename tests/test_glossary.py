@@ -611,6 +611,34 @@ class TestGlossary(unittest.TestCase):
         self.assertNotIn("first_chapter", out8)
         self.assertNotIn("updated_at", out8)
 
+    def test_render_glossary_note_truncation(self):
+        # R1：dump 行 note 超過 24 字截斷補『…』（INPUT 側，extractor 端 note_max_len=24）。
+        long_note = "本批出現於「處子陰核」「幽谷深處的陰核」，全書須與「陰蒂」保持一致"  # 33 字 > 24
+        short_note = "簡短"  # 2 字 ≤ 24
+
+        # 1) note_max_len=24：長 note 截斷補『…』
+        out = prompts_mod.render_glossary(
+            [GlossaryTerm(source="陰核", target="陰核", type="TERM", note=long_note)],
+            note_max_len=24,
+        )
+        self.assertIn(f"备注:{long_note[:24]}…", out)
+        self.assertNotIn(f"备注:{long_note})", out)
+
+        # 2) 短 note 不截斷
+        out2 = prompts_mod.render_glossary(
+            [GlossaryTerm(source="冰箱", target="冰箱", type="TERM", note=short_note)],
+            note_max_len=24,
+        )
+        self.assertIn(f"备注:{short_note})", out2)
+        self.assertNotIn("…", out2)
+
+        # 3) note_max_len=None（默認）：後向相容，note 全文保留
+        out3 = prompts_mod.render_glossary(
+            [GlossaryTerm(source="陰核", target="陰核", type="TERM", note=long_note)],
+        )
+        self.assertIn(f"备注:{long_note})", out3)
+        self.assertNotIn("…", out3)
+
     def test_extra_column_migration_and_roundtrip(self):
         """旧 glossary.db（无 extra 列）开库后自动长栏 + extra 读写 round-trip。"""
         path = os.path.join(self.tmp.name, "legacy_extra.db")

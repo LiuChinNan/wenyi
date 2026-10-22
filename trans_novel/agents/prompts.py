@@ -1417,12 +1417,16 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
 
 
 # ── 渲染辅助 ───────────────────────────────────────────────────────────────
-def render_glossary(terms: list[GlossaryTerm]) -> str:
+def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = None) -> str:
     """把术语对象渲染为适合注入模型提示词的逐行对照表。
 
     行格式：`- source → target(type；读音:R；性别:G；子类型:S；备注:N；状态:冲突)[别名: a, b]`
     有值必 export，不分 type 门控；空值整段省略。
     永不渲染：provenance / keep / first_chapter / updated_at / extra / alias_to。
+
+    ``note_max_len`` 为可选：提供时，``note`` 长度超过该值则截断并补『…』（INPUT 侧截断，
+    属 LLM 输出保护原则的许可例外；db/导出的 note 仍保持全文）。默认 None＝不截断，
+    向后兼容既有调用方。
     """
     if not terms:
         return "（暂无）"
@@ -1437,7 +1441,10 @@ def render_glossary(terms: list[GlossaryTerm]) -> str:
         if t.type_secondary:
             inner.append(f"子类型:{t.type_secondary}")
         if t.note:
-            inner.append(f"备注:{t.note}")
+            note = t.note
+            if note_max_len is not None and len(note) > note_max_len:
+                note = note[:note_max_len] + "…"
+            inner.append(f"备注:{note}")
         if t.status == "conflict":
             inner.append("状态:冲突")
         inner_str = "；".join(inner)
