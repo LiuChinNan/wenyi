@@ -738,3 +738,10 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
 - **執法位置**：`GLOSSARY_EXTRACTOR_SYSTEM` 條款（item 2 內嵌）+ schema 行一句話同步；`prompts.py:112` 共享邊界政策不動。
 - **主上定案**：舊庫 aliases 清洗遷移不做（殘存誤配面已知並封存）；確定性守閘 stop rule——重啟後一章樣本污染率仍 >50% 才升級，重現才開案。
 - **驗收**：重啟 pipe 跑一章抽樣污染率 <20%（基線 10/13 在任務 research 檔）。
+
+## 19. GlossaryExtractor dump note 截斷（2026-10-22 `10-22-extractor-dump-batch-grep`）
+
+- **契約**：`render_glossary(terms, *, note_max_len=None)`——note 超上限截補『…』，keyword-only 預設 None 後向相容；只有 extractor dump 端（`glossary/extractor.py`）傳 `note_max_len=24`，其餘 8 個呼叫點行為零變化。
+- **定性**：INPUT 側截斷＝LLM 輸出保護原則許可例外；db/匯出/merge 的 note 本體保持全文，嚴禁把此例外溢出到 output 側。
+- **實證**：era 分層（`tasks/10-22-extractor-dump-batch-grep/research/dump-era-evidence.md`）——terms_in 過濾後命中集仍佔全表 44%，行長大頭是 note 內嵌『本批出現於』引用；24 字上限預期中位 32k→~12k，實縮回放待 `pipe_p1.sh` 重啟一章收數。
+- **槓桿不取**：top-N 命中上限（丟錨風險無實證）、glossary 家族合併（另案）。
