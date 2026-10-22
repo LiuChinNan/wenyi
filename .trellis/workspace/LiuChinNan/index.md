@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 76
+- **Total Sessions**: 77
 - **Last Active**: 2026-10-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1712 | Active |
+| `journal-1.md` | ~1735 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 77 | 2026-10-22 | batch-grep-prefix：翻譯前綴批級/章級 grep + 重試拆半 + 對齊事件可觀測 | `bcc4804`, `244974b` | `my-v0.5.1` |
 | 76 | 2026-10-22 | vote 重燒環 + replay memoize + echo 守衛三修 | `05241a8`, `9b65f75`, `954f0cd`, `bf4f4e2`, `91b182e` | `my-v0.5.1` |
 | 75 | 2026-10-22 | bible merge kill-loop 修復：字段領地/殼解包/source字面正名/字形收束三層/canonicalize accept 防護 | `2978a0d`, `45be662`, `61d8379`, `8f1fc94` | `my-v0.5.1` |
 | 74 | 2026-10-02 | 術語審查狀態機三步解耦 | `c38b518`, `0a894ea`, `96081b1` | `my-v0.5.1` |

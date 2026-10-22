@@ -1710,3 +1710,26 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 77: batch-grep-prefix：翻譯前綴批級/章級 grep + 重試拆半 + 對齊事件可觀測
+<!-- trellis-session: v=2 fp=be6988ecb72e7b71 -->
+
+**Date**: 2026-10-22
+**Task**: batch-grep-prefix：翻譯前綴批級/章級 grep + 重試拆半 + 對齊事件可觀測
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+考古 262MB llm_request_logs 後定因：章級術語快照近乎全表（2,903條）入 prefix（1-seg 兜底 prompt 104,678 字），對齊失敗（段數±1、JSON 截斷）致尾端 83 筆一段一請求、39.2M tokens。實作：R1 術語批級 grep（terms_in SSOT）；R2 角色章級 grep（char_keys source+alias，不含 target，章內跨批 byte 穩定護前綴快取，09-06 rich-dedup 標 SUPERSEDED）；R3 兜底繼承縮水；R4 attempt3 中點拆半、成功半原下標回填；R5 batch_align_fallback 事件恰一筆。ruff 綠；全套 1,985 過、3 失敗經 stash 對照定性 pre-existing。spec：prompts-conventions §17＋logging-guidelines 事件樣式。trellis-check 子代理因模型不可用兩度失敗，降載主 session inline 檢查。待辦：驗收7 pipe_p1.sh 實測回放（人工，token 成本），未跑。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bcc4804` | feat(translate): 批級術語/章級角色 grep 前綴 + 重試拆半 + batch_align_fallback 事件 |
+| `244974b` | docs(spec): translator prefix grep 契約（prompts-conventions §17）＋ batch_align_fallback 事件樣式 |
+
+### Status
+
+[OK] **Completed**
