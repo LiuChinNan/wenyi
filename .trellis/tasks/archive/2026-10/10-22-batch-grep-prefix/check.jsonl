@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "品質檢查入口與 Quality Check 清單"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "事件命名/樣式規約（batch_align_fallback 校驗）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "回歸測試途徑要求：失守 byte 斷言需列修正途徑"}
