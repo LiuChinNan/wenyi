@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 契約：失敗回退不中斷管線；拒寫語意對齊"}
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "polish 等長契約對照（translate 段無守衛的歷史背景）"}

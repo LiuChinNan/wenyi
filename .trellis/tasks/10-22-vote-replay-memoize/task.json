@@ -1,0 +1,28 @@
+{
+  "id": "vote-replay-memoize",
+  "name": "vote-replay-memoize",
+  "title": "修 vote merge source-mismatch 燒錄環 + LLM 請求位元組級 memoize",
+  "description": "A: analyzer.py source_mismatch 門檻接受簇 alias/base.source，消 ~1505 條已知必死重放；B: LLM 層 payload 位元組級 memoize（state JSON 持久化），單 run 868 條重放歸零並免疫未來 gating bug。驗收：重跑 pipe_p1 相同書位 → 該等重複請求歸零、現有回歸測試全綠。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-10-22",
+  "completedAt": null,
+  "branch": "my-v0.5.1",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "10-22-translate-echo-guard"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

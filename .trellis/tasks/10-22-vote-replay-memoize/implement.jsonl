@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "vote merge/digest 門控契約與 R3 fallback 語意"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "_reconcile_bible 共用核心 + §16 終局契約（B2 封頂/_source_matches）"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "LLM schema 校驗分層（門檻插點要在 host 驗證前後語意一致）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Agent 契約 _ask_json 失敗回退 + 協議校驗分層"}
+{"file": ".trellis/tasks/10-22-vote-replay-memoize/research/llm-redundancy-analysis.md", "reason": "本 task 根因證據（file:line + ts 實測）"}

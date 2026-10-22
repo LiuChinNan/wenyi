@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 品質閘"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "對照斜線契約驗守衛不越權"}
