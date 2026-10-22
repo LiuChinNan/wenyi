@@ -18,7 +18,7 @@ import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from ..agents.char_index import select_chapter_characters
+from ..agents.char_index import char_keys, normalize_text, select_chapter_characters
 from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
 from ..glossary.lookup_names_ja import (
@@ -87,6 +87,30 @@ def _is_source_echo(source: str, target: str) -> bool:
         return False
     cjk = sum(1 for ch in src if "\u4e00" <= ch <= "\u9fff")
     return cjk > 6
+
+
+def _chapter_mentioned_characters(
+    characters: list[dict] | None,
+    text_segs: list[Segment],
+) -> list[dict]:
+    """R2 章級角色提及 grep（10-22-batch-grep-prefix OQ1）。
+
+    匹配鍵 = ``char_keys(c, include_target=False)``（source + aliases，NFKC 正規化，
+    不含 target）。任一鍵命中章文本（本章 source 拼接）即入選；本章零提及 → 空列表。
+    集合在章首計算一次、章內各批一致 → 角色區塊跨批 byte 穩定，護前綴快取。
+    匹配複用 ``char_index.char_keys`` / ``normalize_text``（SSOT）。
+    """
+    if not characters:
+        return []
+    ch_text = normalize_text("\n".join(s.eff for s in text_segs))
+    mentioned: list[dict] = []
+    for c in characters:
+        if not isinstance(c, dict):
+            continue
+        keys = char_keys(c, include_target=False)
+        if any(key and key in ch_text for key in keys):
+            mentioned.append(c)
+    return mentioned
 
 
 class TranslationService:
@@ -374,6 +398,9 @@ class TranslationService:
         # 正常 skip（译文与术语 checkpoint 都在）不抽、不刷；缺 checkpoint 的已译
         # 批仍补抽并标记 stale，保证中途续跑不漏抽取、又不在纯 skip 上白刷整表。
         term_snapshot = self.chapter_term_snapshot(glossary, text_segs)
+        # R2（10-22）：章級角色提及 grep（source+別名 NFKC 命中章文本，不含 target）；
+        # 章內各批共用同一集合（前綴跨批 byte 穩定）。
+        chapter_characters = _chapter_mentioned_characters(characters, text_segs)
         term_snapshot_stale = False
 
         # 逐批串行：每批渲染最新上下文 → 处理 → 立即把译文并入上下文供下一批参照。
@@ -468,9 +495,11 @@ class TranslationService:
                 book_synopsis,
                 chapter_digest,
                 annotation_contexts=annotation_contexts[batch_start : batch_start + len(b)],
-                characters=ch_index,
+                characters=chapter_characters,
                 speakers=batch_speakers,
                 statuses=batch_statuses,
+                store=store,
+                ci=ci,
             )
             # 回译抽检抽样（rate>0 时按概率入样；章末统一回译比对）。
             rate = self._runtime.config.pipeline.backtranslate_sample
@@ -493,7 +522,7 @@ class TranslationService:
                 book_synopsis,
                 chapter_digest,
                 annotation_contexts,
-                ch_index,
+                chapter_characters,
                 batch_speakers,
                 batch_statuses,
             )
@@ -1122,6 +1151,8 @@ class TranslationService:
         characters: list[dict] | None = None,
         speakers: list[str | None] | None = None,
         statuses: list[str | None] | None = None,
+        store=None,
+        ci: int = 0,
     ) -> list[str]:
         """单个批次：整批翻译 → 润色。
 
@@ -1129,9 +1160,16 @@ class TranslationService:
         全书概览/本章梗概作为恒定前缀注入，让译者把握全局。
         标点规范化在章末统一执行，以维持跨段引号状态。
         LLM 审校不在翻译批内做；全书完成后由独立 Review 阶段统一执行。
+
+        R5（10-22）：``store``/``ci`` 注入 → 整批对齐失败进兜底前记
+        ``batch_align_fallback`` 事件；未注入时静默（向后兼容）。
         """
         sources = [s.eff for s in batch]
         raw_sources = [s.source for s in batch]
+        on_align_fallback = None
+        if store is not None:
+            def on_align_fallback(payload: dict) -> None:
+                store.log_event("batch_align_fallback", chapter=ci, **payload)
         targets = self._runtime.translator.translate_batch(
             sources,
             raw_sources=raw_sources,
@@ -1144,6 +1182,7 @@ class TranslationService:
             characters=characters,
             speakers=speakers,
             statuses=statuses,
+            on_align_fallback=on_align_fallback,
         )
         # 模型偶发把源文注音标记〘假名〙抄进译文时剥掉。
         targets = [strip_ruby_markers(target) for target in targets]
@@ -1175,8 +1214,18 @@ class TranslationService:
         characters,
         speaker: str | None,
         status: str | None,
+        store=None,
+        ci: int = 0,
     ) -> str:
-        """既有单段重試通道：複用 translator 的单段翻译兜底重投一次。"""
+        """既有单段重試通道：複用 translator 的单段翻译兜底重投一次。
+
+        R5（10-22）：``store``/``ci`` 注入 → 单段批对齐失败进兜底前记
+        ``batch_align_fallback`` 事件；未注入时静默（向后兼容）。
+        """
+        on_align_fallback = None
+        if store is not None:
+            def on_align_fallback(payload: dict) -> None:
+                store.log_event("batch_align_fallback", chapter=ci, **payload)
         targets = self._runtime.translator.translate_batch(
             [segment.eff],
             raw_sources=[segment.source],
@@ -1189,6 +1238,7 @@ class TranslationService:
             characters=characters,
             speakers=[speaker],
             statuses=[status],
+            on_align_fallback=on_align_fallback,
         )
         return [strip_ruby_markers(target) for target in targets][0]
 
@@ -1205,7 +1255,7 @@ class TranslationService:
         book_synopsis: str,
         chapter_digest: str,
         annotation_contexts,
-        ch_index,
+        chapter_characters,
         batch_speakers,
         batch_statuses,
     ) -> None:
@@ -1232,9 +1282,11 @@ class TranslationService:
                 book_synopsis,
                 chapter_digest,
                 annotation_contexts[s.index],
-                ch_index,
+                chapter_characters,
                 batch_speakers[i],
                 batch_statuses[i],
+                store=store,
+                ci=ci,
             )
             if s.kind == "text" and _is_source_echo(s.source, retry_target):
                 store.log_event(

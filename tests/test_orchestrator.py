@@ -2228,13 +2228,16 @@ class TestGlossaryScope(unittest.TestCase):
                 self.assertIn("ホリキタ", p)  # 别名「堀北」在正文：保留
 
     def test_full_scope_keeps_all(self):
+        """full：章級快照保留全部三條（不裁）；R1 起 prompt 注入改為批級 grep——
+        僅本批正文出現的詞條進 prompt（ホリキタ 經別名「堀北」命中注入；
+        外部人物X/無関係用語 批內未出現 → 不注入，非丟棄）。"""
         with tempfile.TemporaryDirectory() as d:
             translate_prompts = self._run_with_terms(d, "full")
             self.assertTrue(translate_prompts)
             for p in translate_prompts:
-                self.assertIn("外部人物X", p)
-                self.assertIn("無関係用語", p)
-                self.assertIn("ホリキタ", p)
+                self.assertIn("ホリキタ", p)  # 別名「堀北」在批內正文：注入
+                self.assertNotIn("外部人物X", p)  # 批級 grep 未命中：不注入
+                self.assertNotIn("無関係用語", p)  # 批級 grep 未命中：不注入
 
     def test_batch_glossary_refreshes_following_prompts(self):
         """批次翻译后实时抽取术语，后续批次 prompt 立即带上新称谓。"""
@@ -2629,6 +2632,7 @@ class _FakeTranslator:
         characters=None,
         speakers=None,
         statuses=None,
+        on_align_fallback=None,
     ):
         # 單段重試通道：len(sources)==1 即單段重試呼叫
         if len(sources) == 1:

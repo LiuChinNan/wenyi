@@ -423,8 +423,12 @@ class TestTranslatorPragmaticsLock(unittest.TestCase):
         self.assertIn("預設語域", system)
 
     def test_batch_speaker_prefilter_rich_and_lock(self):
-        """批級去重（09-06-translator-rich-dedup）：當批說話人 rich+lock、非說話人不注、
-        mixed-only 說話人不入選、note 只在命中段 lock 行一次（確定性斷言，零 LLM）。"""
+        """R2 章級提及集合取代 09-06 批級說話人預過濾（10-22-batch-grep-prefix OQ1）。
+
+        characters 為上游傳入的章級提及集合：rich 以整個集合渲染（非當批說話人不再
+        被批級篩除）；lock 逐段 speaker/status 邏輯不變（mixed/unresolved 段豁免強規則、
+        note_once 注入）。
+        """
         captured: dict = {}
 
         def handler(messages, tier, json_mode):
@@ -461,19 +465,19 @@ class TestTranslatorPragmaticsLock(unittest.TestCase):
             statuses=["auto", "mixed", None],
         )
         user = captured["user"]
-        # 說話人 A（与野，auto）：rich 8 欄區塊 + lock 檔案，note 只在命中段行一次。
+        # R2：rich 以整個章級集合渲染（include_note=False，note 去重契約不變）。
         self.assertIn("【說話人角色檔（rich）】", user)
         self.assertIn("性别: male", user)
+        # 非當批說話人（柊木）不再被批級篩除 → 出現在 rich 區塊（09-06 決策被取代）。
+        self.assertIn("柊木", user)
+        # 語用鎖：角色語用檔案列整個集合（OL 的 target_voice 出現）；逐段說話人行不變。
         self.assertIn("【角色語用鎖】", user)
+        self.assertIn("target_voice: 用「您/請」", user)
         self.assertEqual(user.count("｜note: 直率吐槽"), 1)
-        # rich 區不帶 note（R5）：note 只出現在 lock 命中段行。
+        # rich 區不帶 note（R5 去重契約不變）。
         self.assertNotIn("性格/语气: 直率吐槽", user)
-        # 索引內非當批說話人 B（柊木）：零注入（rich/lock/profiles 全無）。
-        self.assertNotIn("柊木", user)
-        # mixed-only 說話人 C（OL）：不注 rich/lock 檔案；逐段行仍列（帶狀態）。
-        self.assertNotIn("target_voice: 用「您/請」", user)
+        # 逐段說話人行（lock）邏輯一字不動：mixed 段仍列（帶狀態）、null 段不列。
         self.assertIn("段1: OL（mixed）", user)
-        # 無語用資料的 null 段（段2）不列行。
         self.assertNotIn("段2:", user)
 
     def test_note_once_translator_same_speaker_two_segments(self):

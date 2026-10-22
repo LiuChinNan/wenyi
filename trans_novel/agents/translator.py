@@ -9,13 +9,14 @@
 
 from __future__ import annotations
 
-from ..glossary.store import GlossaryTerm
+from typing import Callable
+
+from ..glossary.store import GlossaryStore, GlossaryTerm
 from ..llm.json_parser import JsonParseError
 from ..nlp import refine
 from . import langprofile, prompts
 from .analyzer import render_character_rich_brief
 from .base import Agent
-from .char_index import char_keys, normalize_text
 
 
 class AlignmentError(Exception):
@@ -68,6 +69,22 @@ class Translator(Agent):
             normalized.append(segment_items)
         return normalized
 
+    def _filter_batch_terms(
+        self,
+        glossary_terms: list[GlossaryTerm],
+        sources: list[str],
+    ) -> list[GlossaryTerm]:
+        """R1 批級術語 grep：只保留 source/別名命中本批源文本的術語。
+
+        複用 ``GlossaryStore.terms_in``（NFKC 正規化 + alias 匹配 + provisional
+        過濾內建，SSOT；禁止另寫 matcher）。本過濾屬「性質選擇」（grep），
+        非長度截斷——不違反 LLM 輸出保護原則（其審計結論明列「截斷餵給 LLM 的
+        INPUT」不在此限）。
+        """
+        if not glossary_terms:
+            return []
+        return GlossaryStore.terms_in(glossary_terms, "\n".join(sources))
+
     def _call_batch(
         self,
         sources: list[str],
@@ -84,6 +101,8 @@ class Translator(Agent):
     ) -> list[str]:
         """调用一次批量翻译，并严格校验输出类型、数量和非空性。"""
         n = len(sources)
+        # R1：批級術語 grep——只保留 source/別名命中本批源文本的術語（複用 terms_in SSOT）。
+        glossary_terms = self._filter_batch_terms(glossary_terms or [], sources)
         system = prompts.render(
             "translator_system",
             src=self.src,
@@ -96,40 +115,23 @@ class Translator(Agent):
         system += "\n" + prompts.INLINE_ANNOTATION_RULE
         # 角色語用鎖規則恆在 system（規則內含「無角色語用資料則忽略」語義，前綴穩定）。
         system += "\n" + prompts.PRAGMATICS_RULE
-        # 批級角色過濾（09-06-translator-rich-dedup）：lock/rich 只注當批說話人。
-        # - 章級索引外角色已在 translation.py 擋掉；此處批內去重：非當批說話人
-        #   只留 style_brief 身份短行（章級 style 內），不進 lock/rich。
-        # - status 為 unresolved/mixed 的段不套角色強規則（PRAGMATICS_RULE 規則 8）；
-        #   說話人僅出現在該類段時，其角色不注 rich/lock（R3 口徑）。
-        # - 無當批說話人 → lock/rich 全空（與「非當批說話人身份行 only」一致）。
-        # - 匹配口徑：NFKC + casefold 正規化（與 char_index 四信號同口徑，SSOT）。
+        # R2（10-22 batch-grep-prefix OQ1）：characters 為上游傳入的章級提及集合
+        # （source+別名 NFKC grep，不含 target）。09-06 批級說話人預過濾決策被
+        # 本 chapter 級決策取代：
+        # - rich：以章級集合整體渲染（render_character_rich_brief include_note=False）；
+        # - lock：render_pragmatics_lock 逐段 speaker/status 邏輯一字不動
+        #   （unresolved/mixed 段豁免強規則、note_once 注入、speaker 匹配維持
+        #   char_keys(include_target=True) 三鍵口徑，在 lock 渲染內完成）。
+        # - 章內跨批穩定：characters 集合在章級固定 → prompt 前綴 byte 穩定，護前綴快取。
         rich_text = ""
         lock_text = ""
         if characters:
-            speaker_norm_set = {normalize_text(sp) for sp in (speakers or []) if sp is not None}
-            active: list[dict] = []
-            for c in characters:
-                if not isinstance(c, dict):
-                    continue
-                keys = char_keys(c, include_target=True)
-                if not (keys & speaker_norm_set):
-                    continue
-                # status 條件：存在任一「該說話人 + 非 unresolved/mixed」段才入選。
-                for i, sp in enumerate(speakers or []):
-                    if sp is None or normalize_text(sp) not in keys:
-                        continue
-                    status = statuses[i] if statuses and i < len(statuses) else ""
-                    if status not in ("unresolved", "mixed"):
-                        active.append(c)
-                        break
-            if active:
-                # rich（8 欄去 note）：當批說話人角色檔；note 只留在 lock 命中段行。
-                rich_text = render_character_rich_brief(
-                    active, include_note=False, header="【說話人角色檔（rich）】"
-                )
-                lock_text = prompts.render_pragmatics_lock(
-                    active, speakers, statuses, note_once=True
-                )
+            rich_text = render_character_rich_brief(
+                characters, include_note=False, header="【說話人角色檔（rich）】"
+            )
+            lock_text = prompts.render_pragmatics_lock(
+                characters, speakers, statuses, note_once=True
+            )
         # 角色語用鎖區塊：rich + lock 串接；兩者皆空 → 空串（向後相容，與現況 byte 相同）。
         pragmatics_lock = "\n".join(x for x in (rich_text, lock_text) if x)
         user = prompts.render(
@@ -214,12 +216,16 @@ class Translator(Agent):
         characters: list[dict] | None = None,
         speakers: list[str | None] | None = None,
         statuses: list[str | None] | None = None,
+        on_align_fallback: Callable[[dict], None] | None = None,
     ) -> list[str]:
         """翻译一批源段，返回与之等长的译文列表。
 
         ``sources`` 为喂给 LLM 的源文（R1 用 ``eff``）；``raw_sources`` 为原始
         ``source``，供 ``_needs_translation`` 过滤（R1：过滤仍看 raw source，
         避免 ``<X-NER>`` 标签内的字母让纯数字/符号段被误判为需翻译）。
+
+        ``on_align_fallback``：整批用尽重试、进入逐段兜底前恰回调一次（R5 可观测）；
+        payload 含 start_index/count/attempts/reason，chapter 由调用端闭包补。
         """
         glossary_terms = glossary_terms or []
         n = len(sources)
@@ -246,7 +252,82 @@ class Translator(Agent):
         translated_statuses = [statuses[i] for i in translated_indices] if statuses else None
 
         attempts = self.config.pipeline.align_retry_limit + 1
-        for _ in range(attempts):
+        targets = list(sources)
+        last_error: AlignmentError | None = None
+        for attempt in range(attempts):
+            if attempt == 2 and attempts >= 3:
+                # R4：attempt 3 按下標中點拆兩半，各呼一次 _call_batch（半批內術語/
+                # 角色隨半批文本重濾，R1/R2）；成功半按原下標 zip 回填；半批失敗
+                # 不重試半批——未成功半進逐段兜底（YAGNI，不做遞歸深拆）。
+                n_src = len(translated_sources)
+                mid = n_src // 2
+                split_done: set[int] = set()
+                split_failed = False
+                for start, end in ((0, mid), (mid, n_src)):
+                    if start == end:
+                        continue
+                    sub_indices = [translated_indices[i] for i in range(start, end)]
+                    sub_speakers = (
+                        [translated_speakers[i] for i in range(start, end)]
+                        if translated_speakers is not None
+                        else None
+                    )
+                    sub_statuses = (
+                        [translated_statuses[i] for i in range(start, end)]
+                        if translated_statuses is not None
+                        else None
+                    )
+                    try:
+                        sub_translated = self._call_batch(
+                            translated_sources[start:end],
+                            glossary_terms,
+                            style,
+                            context,
+                            book_synopsis,
+                            chapter_digest,
+                            translated_annotation_contexts[start:end],
+                            nlp_annotations=nlp_annotations,
+                            characters=characters,
+                            speakers=sub_speakers,
+                            statuses=sub_statuses,
+                        )
+                        for index, target in zip(sub_indices, sub_translated):
+                            targets[index] = target
+                            split_done.add(index)
+                    except AlignmentError as error:
+                        last_error = error
+                        split_failed = True
+                # R5：進逐段兜底前恰記一筆事件（未注入回調靜默，向後相容）。
+                if split_failed and on_align_fallback is not None:
+                    on_align_fallback(
+                        {
+                            "start_index": translated_indices[0] if translated_indices else 0,
+                            "count": len(sources),
+                            "attempts": attempts,
+                            "reason": str(last_error),
+                        }
+                    )
+                for i in range(len(translated_sources)):
+                    index = translated_indices[i]
+                    if index in split_done:
+                        continue
+                    try:
+                        targets[index] = self._translate_one(
+                            translated_sources[i],
+                            glossary_terms,
+                            style,
+                            context,
+                            book_synopsis,
+                            chapter_digest,
+                            translated_annotation_contexts[i],
+                            nlp_annotations=nlp_annotations,
+                            characters=characters,
+                            speakers=[speakers[index]] if speakers else None,
+                            statuses=[statuses[index]] if statuses else None,
+                        )
+                    except Exception as error:
+                        raise AlignmentError(f"逐段兜底翻译在第 {index} 段失败") from error
+                return targets
             try:
                 translated = self._call_batch(
                     translated_sources,
@@ -261,17 +342,26 @@ class Translator(Agent):
                     speakers=translated_speakers,
                     statuses=translated_statuses,
                 )
-                targets = list(sources)
                 for index, target in zip(translated_indices, translated):
                     targets[index] = target
                 return targets
-            except AlignmentError:
+            except AlignmentError as error:
                 # 只恢复模型输出协议/对齐错误；传输错误已由 provider 统一处理。
+                last_error = error
                 continue
 
-        # 兜底：逐段翻译。任一段仍失败时显式中断，保留已落盘
+        # 整批重試用盡 → 兜底：逐段翻译。任一段仍失败时显式中断，保留已落盘
         # 批次供续跑；不能用空字符串占位，否则章节会被错误标记为已完成。
-        targets = list(sources)
+        # R5：進兜底前恰記一筆事件（未注入回調靜默，向後相容）。
+        if last_error is not None and on_align_fallback is not None:
+            on_align_fallback(
+                {
+                    "start_index": translated_indices[0] if translated_indices else 0,
+                    "count": len(sources),
+                    "attempts": attempts,
+                    "reason": str(last_error),
+                }
+            )
         for index, source, annotation_context in zip(
             translated_indices,
             translated_sources,
