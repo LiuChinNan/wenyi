@@ -719,3 +719,14 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
 
 # Correct：target 是語義與所指錨點，專有名詞保持一致，描述性詞條可情境化
 ```
+
+## 17. Translator prefix 批級/章級 grep 契約（2026-10-22 `10-22-batch-grep-prefix`，主上定案）
+
+翻譯 user prompt 的注入集合從「章級快照全包」改為 grep-driven：
+
+1. **術語（batch 內事）**：`Translator._filter_batch_terms`（translator.py）在 `_call_batch` 開頭以 `GlossaryStore.terms_in(terms, "\n".join(sources))` 過濾（NFKC + source/alias 命中 + provisional 跳過，SSOT）。匹配性質＝性質選擇（grep），非長度截斷——LLM 輸出保護原則的「截斷餵給 LLM 的 INPUT」豁免類。`chapter_term_snapshot` 保留為章級候選池。
+2. **角色（chapter 內事）**：`pipeline/translation.py::_chapter_mentioned_characters`——`char_keys(c, include_target=False)`（source+aliases，**不含 target**，OQ1 主上定案）任一鍵 NFKC 命中章文本即入選；章首算一次、章內各批共用 → rich/lock 區塊跨批 byte 穩定，護前綴快取。
+3. **SUPERSEDED**：`09-06-translator-rich-dedup` 的「非當批說話人只留身份短行、不進 rich」批級篩除已由本契約取代（角色=章級 grep）；`render_pragmatics_lock` 的逐段 speaker/status 邏輯（unresolved/mixed 豁免、speaker 三鍵 include_target 口徑）**不變**。
+4. **重試拆半**：整批 `AlignmentError` 用盡 `align_retry_limit` 前一搏（attempt 3，config=3）按下標中點拆兩半各呼一次，成功半 zip 回填原下標；`align_retry_limit<=1` 維持原路徑。半批不遞歸深拆（YAGNI）。
+5. **兜底可觀測**：`translate_batch(on_align_fallback=…)` 進逐段兜底前恰呼一筆 → `batch_align_fallback` 事件（見 logging-guidelines）。整批 path 與拆半 path 各自**至多一筆**，不得雙記。
+6. prompt 模板文本零改動（translator_system/user 不動）；行為測試靠 `tests/test_translator_prefix_filter.py`（僅確定性邏輯，禁新增 prompt 模板測試檔）。

@@ -332,3 +332,10 @@ self._emit_pair(req_with_start_ts, resp_or_error_with_end_ts)
 ```
 
 > 禁止回退雙檔：舊 `llm_prompts_path` / `llm_responses_path` 已刪除；舊 state 雙檔僅留置，`scrips/merge_llm_pairs.py` 只服務舊檔。
+
+## batch_align_fallback 事件（2026-10-22 `10-22-batch-grep-prefix`）
+
+- 記點：`Translator.translate_batch` 整批重試用盡、**進逐段兜底前**恰記一筆（拆半 path 內同樣只記一筆後 return，兩 path 互斥不雙記）。
+- payload：`chapter`（閉包注入）、`start_index`（第一個需翻段的全章下標，非批首）、`count`（batch 段數）、`attempts`（align_retry_limit+1）、`reason`（末次 AlignmentError 訊息）。
+- 管道：呼叫端 `pipeline/translation.py` 注入 `on_align_fallback` 閉包 → `store.log_event`；未注入靜默（向後相容）。
+- Tests：`tests/test_translator_prefix_filter.py`（恰一筆 + None 相容）。
