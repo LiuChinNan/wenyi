@@ -232,6 +232,34 @@ def _source_matches(llm_source: str, requested: str) -> bool:
         return bool(llm_source) and str(llm_source).strip() == str(requested).strip()
 
 
+def _known_source_names(
+    source: str,
+    aliases: list[str],
+    base: dict,
+    evidence: list[dict],
+) -> list[str]:
+    """PRD A（2026-10-22 vote-replay-memoize）：构建簇内已知名集合。
+
+    已知名 = {source} ∪ aliases ∪ {base.source} ∪ {evidence 的 e["source"]}。
+    供加宽 ``source_mismatch`` 判定：LLM 回传簇内非 canonical 名（alias / 抽样
+    base.source / 章证据 source 字面）不判死（根因实证：`老陈` master / `肥宅陈`
+    抽样 base，LLM echo `肥宅陈` 被整包判死、digest 永不推进 → 逐章 reconcile
+    重放同一请求）。
+    """
+    names: list[str] = [source]
+    for alias in aliases or []:
+        if isinstance(alias, str) and alias.strip():
+            names.append(alias.strip())
+    base_source = base.get("source") if isinstance(base, dict) else None
+    if isinstance(base_source, str) and base_source.strip():
+        names.append(base_source)
+    for e in evidence or []:
+        e_source = e.get("source") if isinstance(e, dict) else None
+        if isinstance(e_source, str) and e_source.strip():
+            names.append(e_source)
+    return names
+
+
 def _source_form_on_accept(requested: str, base: Any, evidence: Any) -> str:
     """接受合併時 source 欄的正名（2026-10-22 主上定案）：源文本字面 form 優先。
 
@@ -1772,10 +1800,17 @@ class Analyzer(Agent):
             c for c in raw_conflicts
             if c["key"] in allowed or c["key"].startswith("pragmatics.")
         ]
-        # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
+        # R3 follow-up + PRD A（2026-10-22）：LLM 回傳非空 source 且 ≠ 簇內任何已知名
+        # （canonical / aliases / base.source / 章證據 source 字面）→ 錯形/source 不符，
         # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
+        # 簇感知判定消除 `老陈`/`肥宅陈` 類誤判 fallback 重放。
         llm_source = data.get("source") if isinstance(data, dict) else None
-        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and not _source_matches(llm_source, source)
+        known_names = _known_source_names(source, aliases, base, chapter_evidence)
+        source_mismatch = (
+            isinstance(llm_source, str)
+            and bool(llm_source)
+            and not any(_source_matches(llm_source, kn) for kn in known_names)
+        )
         if not _is_single_root_object(data) or source_mismatch:
             # 失败回退：抽样 entry + 确定性投票结果（不中断管线）。
             # pragmatics 為巢狀部分投票：未命中的子鍵保留抽樣值，不得整包覆寫。
@@ -1813,6 +1848,13 @@ class Analyzer(Agent):
             if fallback_out is not None:
                 fallback_out.append(source)
             return merged, conflicts
+        # PRD A：LLM 回傳 source 命中簇內非 canonical 已知名（alias / base.source /
+        # 章證據 source 字面）時，強制正名回 requested canonical（source 欄仍由
+        # `_source_form_on_accept` 字面契約管轄，不影響 digest keying）。
+        if isinstance(llm_source, str) and bool(llm_source) and not _source_matches(
+            llm_source, source
+        ):
+            data["source"] = source
         merged = {
             k: (
                 _normalize_pragmatics_dict(data.get(k))
@@ -1932,10 +1974,17 @@ class Analyzer(Agent):
         data = _unwrap_single_item_shell(data, ("terms",))  # A2：单元素包裹壳解包（先于单根校验）
         resolved_nested = _reconstruct_nested(resolved)
         conflicts = _identity_conflicts(source, resolved, reasons, _count_votes(term_evidence))
-        # R3 follow-up：LLM 回傳非空 source 且 ≠ requested canonical → 錯形/source 不符，
+        # R3 follow-up + PRD A（2026-10-22）：LLM 回傳非空 source 且 ≠ 簇內任何已知名
+        # （canonical / aliases / base.source / 術語證據 source 字面）→ 錯形/source 不符，
         # 走抽樣 + 確定性投票回退（不覆寫 source 後接納其他欄位），並記入 fallback_out。
+        # 簇感知判定（同角色路徑，消除術語側同款誤判 fallback 重放）。
         llm_source = data.get("source") if isinstance(data, dict) else None
-        source_mismatch = isinstance(llm_source, str) and bool(llm_source) and not _source_matches(llm_source, source)
+        known_names = _known_source_names(source, aliases, base, term_evidence)
+        source_mismatch = (
+            isinstance(llm_source, str)
+            and bool(llm_source)
+            and not any(_source_matches(llm_source, kn) for kn in known_names)
+        )
         if not _is_single_root_object(data) or source_mismatch:
             merged = dict(base)
             merged.update({k: v for k, v in resolved_nested.items() if v is not None})
@@ -1944,6 +1993,11 @@ class Analyzer(Agent):
             if fallback_out is not None:
                 fallback_out.append(source)
             return merged, conflicts
+        # PRD A：LLM 回傳 source 命中簇內非 canonical 已知名時強制正名回 requested。
+        if isinstance(llm_source, str) and bool(llm_source) and not _source_matches(
+            llm_source, source
+        ):
+            data["source"] = source
         merged = {k: _clean_field(data.get(k)) for k in _TERM_FIELDS}
         # 源文本字面 form 優先（2026-10-22 主上定案）：term.source 必須是章源文
         # 字面 form；requested canon 僅字形差異時回歸證據字面。

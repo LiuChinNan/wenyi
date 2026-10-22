@@ -652,6 +652,36 @@ class TestVoteMergeCharacter(unittest.TestCase):
         self.assertEqual(merged["gender"], "女")  # 多數票
         self.assertEqual(merged["aliases"], ["与野"])
 
+    def test_cluster_alias_source_not_mismatch(self) -> None:
+        """PRD A：LLM echo 簇內已知名（base.source=`肥宅陈`）→ 不判 mismatch，
+        強制正名後走正常合併路徑；無 fallback_out（根因實證：`老陈` master /
+        `肥宅陈` 抽樣 base，LLM 回 `肥宅陈` 被整包判死 → digest 永不推進、重放）。
+        """
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def cluster_echo(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"source": "肥宅陈", "target": "老陈", "gender": "男", "human": "中国人"}
+
+        orch.analyzer._ask_json = cluster_echo  # type: ignore[method-assign]
+        sampling = {"source": "肥宅陈", "target": "老陈", "gender": "男"}
+        evidence = [
+            {"source": "老陈", "gender": "男"},
+            {"source": "老陈", "gender": "男"},
+        ]
+        fallbacks: list[str] = []
+        merged, conflicts = orch.analyzer.vote_merge_character(
+            "老陈", sampling, evidence, aliases=["肥宅陈"], book_brief="", fallback_out=fallbacks
+        )
+        # `肥宅陈` ∈ 已知名（base.source / alias）→ 不判 mismatch
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(merged["source"], "老陈")  # 強制正名為 requested canonical
+        self.assertEqual(merged["target"], "老陈")
+        self.assertEqual(merged["gender"], "男")
+        self.assertEqual(merged["human"], "中国人")  # rich 欄位 LLM 值
+        self.assertEqual(merged["aliases"], ["肥宅陈"])
+        self.assertEqual(conflicts, [])  # gender 全一致 → 無衝突
+
 
 class TestVoteMergeTerm(unittest.TestCase):
     """Ticket 05 — vote_merge_term（多章术语投票）。"""
@@ -769,6 +799,31 @@ class TestVoteMergeTerm(unittest.TestCase):
         self.assertEqual(merged["target"], "服食病毒")  # 多數票
         self.assertEqual(merged["reading"], "ふくよう")  # 抽樣值保留
         self.assertEqual(merged["aliases"], ["服食ウイルス"])
+
+    def test_term_cluster_alias_source_not_mismatch(self) -> None:
+        """PRD A 術語路徑：LLM echo 簇內已知名（alias `全裸生活`）→ 不判 mismatch，
+        強制正名後走正常合併；無 fallback_out。"""
+        fx = _OrchFixture()
+        orch = fx.orch
+
+        def cluster_echo(system, user, *, tier="strong", key=None, default=None, max_tokens=None):
+            return {"source": "全裸生活", "target": "全裸", "type": "术语", "note": "术语说明"}
+
+        orch.analyzer._ask_json = cluster_echo  # type: ignore[method-assign]
+        sampling = {"source": "全裸生活", "target": "全裸"}
+        evidence = [
+            {"source": "全裸", "target": "全裸"},
+            {"source": "全裸", "target": "全裸"},
+        ]
+        fallbacks: list[str] = []
+        merged, conflicts = orch.analyzer.vote_merge_term(
+            "全裸", sampling, evidence, aliases=["全裸生活", "すっぽんぽん"],
+            book_brief="", fallback_out=fallbacks,
+        )
+        self.assertEqual(fallbacks, [])
+        self.assertEqual(merged["source"], "全裸")  # 強制正名
+        self.assertEqual(merged["target"], "全裸")
+        self.assertEqual(merged["aliases"], ["全裸生活", "すっぽんぽん"])
 
 
 class TestReconcileBible(unittest.TestCase):
