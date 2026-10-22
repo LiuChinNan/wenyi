@@ -1733,3 +1733,26 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 78: extractor aliases 硬規化（prompt 執法）
+<!-- trellis-session: v=2 fp=09c5cc68c5e07544 -->
+
+**Date**: 2026-10-22
+**Task**: extractor aliases 硬規化（prompt 執法）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+19:00 log 實證 extractor aliases 污染（13 條 10 污染：譯文詞族/跨 canonical/家系訴求）→ GLOSSARY_EXTRACTOR_SYSTEM 硬規條款（dirty a-d 拒收+留空原則+輸出前自檢）+ schema 行一句同步。geju/goudi 判斷：prompt 執法不對稱是根因，不加守閘、不做舊庫遷移（主上定案）。stop rule 啟動門檻：重啟一章樣本污染率>50% 才升級。post-fix 自修兩處瑕疵（編號亂序、字面過詞形亂碼）。驗收：重啟 pipe 跑一章污染率<20% 待回放。新案 queue：瘦身回翻請求、schema 例盤點補缺（主上已定向）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `87d2b68` | feat(glossary): extractor aliases 硬規——僅收原文 surface 變體，禁 target 詞族/跨 canonical 引用 |
+| `72d57a6` | docs(spec): prompts-conventions §18 aliases 硬規契約（含 stop rule 與驗收口徑） |
+
+### Status
+
+[OK] **Completed**
