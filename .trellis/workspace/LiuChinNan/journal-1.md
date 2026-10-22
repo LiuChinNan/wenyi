@@ -1684,3 +1684,29 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 76: vote 重燒環 + replay memoize + echo 守衛三修
+<!-- trellis-session: v=2 fp=efda2ef7cde744c7 -->
+
+**Date**: 2026-10-22
+**Task**: vote 重燒環 + replay memoize + echo 守衛三修
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+日誌審查：909/3268 位元組級重複請求（20.8% chars）；根因 vote source-mismatch 逐章重燒（老陈 digest 2ea9… 30+ 次 merged、fallback 1505）。修：A 簇感知正名門檻、B LLMReplayCache（only-success put + 分批/usage_summary 收尾 flush）、translate 對話段簡體 echo 守衛三態（子 task 10-22-translate-echo-guard 已歸檔）+ 存量 39 段清空（備份 temp/chapters_bak_1022）。spec 新指南 llm-replay-and-echo-guard.md。pytest 1975 綠。父 task vote-replay-memoize 留 in_progress 等 e2e 四點驗收（重複率≤5%、老陈 digest 落盤、replay cache、ch24 reopen 無 echo）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `05241a8` | feat(llm): vote source-mismatch 簇感知正名（解 digest 不推進重燒環） |
+| `9b65f75` | feat(llm): LLM 位元組級 replay memoize + usage_summary 收尾 flush |
+| `954f0cd` | feat(translate): 對話段簡體 echo 守衛（target==source 拒寫+重試） |
+| `bf4f4e2` | docs(spec): llm-replay-and-echo-guard 指南（gate 死路徑重試環教訓） |
+| `91b182e` | chore(task): 10-22 vote-replay-memoize + translate-echo-guard 規劃/研究紀錄 |
+
+### Status
+
+[OK] **Completed**
