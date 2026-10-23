@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 81
+- **Total Sessions**: 82
 - **Last Active**: 2026-10-24
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1830 | Active |
+| `journal-1.md` | ~1852 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 82 | 2026-10-24 | llm-redundancy-fix 收尾：全套綠＋修3測試＋4 commit＋歸檔 | `79d644e` | `my-v0.5.1` |
 | 81 | 2026-10-24 | Option A 總帳＋1.4 校準：glossary 溢出族修復收尾 | `adf32af`, `78df1ff`, `282250b`, `a6a778b` | `my-v0.5.1` |
 | 80 | 2026-10-23 | 修復 translate_titles 全表注入 400（R1-R5） | `e002164`, `5728e72`, `91bd8fd` | `my-v0.5.1` |
 | 79 | 2026-10-22 | extractor dump note 截斷（鍥桿 A）＋era 分層實證 | `b011af6`, `3ae59d3` | `my-v0.5.1` |

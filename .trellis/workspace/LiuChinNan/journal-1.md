@@ -1828,3 +1828,25 @@ translate_titles 因 all_terms() 全表 408k 字符撐爆 vLLM 180k 上限 400�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 82: llm-redundancy-fix 收尾：全套綠＋修3測試＋4 commit＋歸檔
+<!-- trellis-session: v=2 fp=cbf5a6961a5222af -->
+
+**Date**: 2026-10-24
+**Task**: llm-redundancy-fix 收尾：全套綠＋修3測試＋4 commit＋歸檔
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+M1a/M1b/R4/M3＋R2完成，M2依閘留待下輪；修 docx/term-guide 3 pre-existing 失敗，全套2009 passed；spec四檔增補；4 commit落地並archive。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `79d644e` | chore(task): archive 10-22-llm-redundancy-fix |
+
+### Status
+
+[OK] **Completed**
