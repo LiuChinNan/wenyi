@@ -241,24 +241,27 @@ def _require_input_file(input_path: str) -> None:
 def _validate_output_format(fmt: str) -> str:
     """规范化并校验用户可选择的输出格式。"""
     normalized = fmt.strip().lower()
-    allowed = {"epub", "txt", "html", "markdown", "pdf"}
+    allowed = {"epub", "txt", "html", "markdown", "pdf", "docx"}
     if normalized not in allowed:
-        console.print(f"[red]不支持的输出格式：{fmt}（可选 epub / txt / html / markdown / pdf）[/]")
+        console.print(
+            f"[red]不支持的输出格式：{fmt}（可选 epub / txt / html / markdown / pdf / docx）[/]"
+        )
         raise typer.Exit(2)
     return normalized
 
 
 def _resolve_output_format(input_path: str, explicit: str | None) -> str:
-    """从输入路径推导输出格式；显式指定优先。
+    """用户未指定 --format 时：.docx 默认出 docx，其余默认 epub；显式值经白名单校验。
 
     测试契约（tests/test_docx.py）：``_resolve_output_format("a.docx", None)=="docx"``、
     ``_resolve_output_format("a.epub", None)=="epub"``、显式 ``"epub"`` 覆盖扩展名、
-    未知扩展名回退显式值。
+    显式非法值经 :func:`_validate_output_format` 拒收。
     """
-    if explicit:
-        return explicit.strip().lower()
-    ext = os.path.splitext(input_path)[1].lower().lstrip(".")
-    return ext or "epub"
+    if explicit is not None and str(explicit).strip():
+        return _validate_output_format(str(explicit))
+    if os.path.splitext(input_path)[1].lower() == ".docx":
+        return "docx"
+    return "epub"
 
 
 def _validate_pdf_engine(engine: str) -> str:
@@ -382,7 +385,7 @@ def _translate_impl_or_raise(
     from .pipeline.orchestrator import Orchestrator
 
     _require_input_file(input_path)
-    fmt = _validate_output_format(fmt)
+    fmt = _resolve_output_format(input_path, fmt)
     pdf_engine = _validate_pdf_engine(pdf_engine)
     config = _load_config()
     if review is not None:
@@ -1193,10 +1196,10 @@ def translate(
         min=0,
         help="仅翻译并保存指定章节（从 0 起）；不执行审校、QA、报告和导出",
     ),
-    fmt: str = typer.Option(
-        "epub",
+    fmt: str | None = typer.Option(
+        None,
         "--format",
-        help="最终导出格式：epub / txt / html / markdown / pdf",
+        help="最终导出格式：epub / txt / html / markdown / pdf / docx；默认随输入（.docx→docx，其余→epub）",
     ),
     out: str | None = typer.Option(
         None,
@@ -3318,10 +3321,10 @@ def assemble(
         "--out",
         help="单语版输出路径；默认写入源文件旁的 output 目录",
     ),
-    fmt: str = typer.Option(
-        "epub",
+    fmt: str | None = typer.Option(
+        None,
         "--format",
-        help="导出格式：epub / txt / html / markdown / pdf",
+        help="导出格式：epub / txt / html / markdown / pdf / docx；默认随输入（.docx→docx，其余→epub）",
     ),
     pdf_engine: str = typer.Option(
         "weasyprint",
@@ -3344,7 +3347,7 @@ def assemble(
     from .assemble.writer import bilingual_out_path
 
     config = _load_config()
-    fmt = _validate_output_format(fmt)
+    fmt = _resolve_output_format(input, fmt)
     pdf_engine = _validate_pdf_engine(pdf_engine)
     store = _runstore_for(config, input)
     if not store.exists():
