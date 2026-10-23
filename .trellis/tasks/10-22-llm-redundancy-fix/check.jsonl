@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/llm-replay-and-echo-guard.md", "reason": "驗證 in-flight coalescing 未破壞 only-success put / 事件契約"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "批化輸出不截斷的品質檢查依據"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "max_tokens 鏈與截斷防護檢查"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/naming 品質閘"}
+{"file": ".trellis/workspace/LiuChinNan/research/2026-1022-llm-request-redundancy-review.md", "reason": "AC 對照的證據基準"}

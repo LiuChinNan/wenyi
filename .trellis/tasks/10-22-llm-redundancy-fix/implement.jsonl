@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/llm-replay-and-echo-guard.md", "reason": "M1a race 閘核心契約：only-success put、replay memoize 設計與事件"}
+{"file": ".trellis/spec/backend/canonical-dealias.md", "reason": "M3/M2 批合併的 vote merge / canonicalize 契約與回退語意"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "reconcile 輪級單飛閘所在層契約（wave 並行、事件確定性）"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "輸出截斷/finish_reason/max_tokens 優先級鏈——批合併 max_tokens 放大依據"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "硬契約：LLM 輸出不得因長度丟棄（批化必放大 max_tokens）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "M1b 模板重排的 render 佔位與政策文本契約"}
+{"file": ".trellis/workspace/LiuChinNan/research/2026-1022-llm-request-redundancy-review.md", "reason": "三輪深查證據與 M1/M2/M3/R 系列裁定（唯一證據源）"}
