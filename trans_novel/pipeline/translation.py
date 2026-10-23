@@ -13,11 +13,13 @@
 
 from __future__ import annotations
 
+import math
 import os
 import random
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
+from ..agents.analyzer import render_character_rich_brief
 from ..agents.char_index import char_keys, normalize_text, select_chapter_characters
 from ..agents.polisher import PolisherError
 from ..glossary.extractor import TranslatedSegmentEvidence
@@ -113,6 +115,101 @@ def _chapter_mentioned_characters(
     return mentioned
 
 
+# R3（2026-10-23）：prompt 字符→token 保守换算比。本机 vLLM 实测
+# 408,035 字符 ≈ 180,001 tokens（≈2.27 字符/token）；取 1.5 为保守下界，
+# estimate ≥ 真实值，拆半偏多属安全方向（宁可多拆，不可漏拆）。
+_PROMPT_CHARS_PER_TOKEN = 1.5
+
+
+def estimate_prompt_tokens(system: str, user: str) -> int:
+    """估算一次 LLM 请求的 prompt token 数（保守下界，ceil 向上取整）。
+
+    est = ceil((len(system) + len(user)) / _PROMPT_CHARS_PER_TOKEN)。
+    """
+    return math.ceil((len(system) + len(user)) / _PROMPT_CHARS_PER_TOKEN)
+
+
+def _split_title_batch(
+    batch: list[dict[str, object]],
+    render_batch: Callable[[list[dict[str, object]]], tuple[str, str]],
+    budget_tokens: int,
+) -> list[list[dict[str, object]]]:
+    """R3：标题批超输入预算时折半重算，递归至每批达标。
+
+    ``render_batch`` 是渲染回调（拆半后随半批重算术语/角色子集，只控批边界、
+    不改 prompt 内容结构）。单条批次仍超预算 → ``ValueError``（配置/数据错误，
+    不静默截断）。
+    """
+    system, user = render_batch(batch)
+    est = estimate_prompt_tokens(system, user)
+    if est <= budget_tokens:
+        return [batch]
+    if len(batch) == 1:
+        chars = len(system) + len(user)
+        raise ValueError(
+            f"单条标题批仍超预算：chars={chars}，est_tokens={est}，"
+            f"budget_tokens={budget_tokens}"
+        )
+    mid = len(batch) // 2
+    left = _split_title_batch(batch[:mid], render_batch, budget_tokens)
+    right = _split_title_batch(batch[mid:], render_batch, budget_tokens)
+    return left + right
+
+
+def _titles_batch_digests(
+    batch_items: list[dict[str, object]],
+    digests_by_entry_id: dict[str, str],
+    chapter_digests: dict[int, str],
+) -> str:
+    """R5：标题批【相邻章摘要】块内容生成（2026-10-23 title-batch-glossary-overflow）。
+
+    摘要与待译标题按位置一一对应（模板声明）：TOC entry 项经 ``digests_by_entry_id``
+    （manifest 章的 toc_entry_id → 章 meta 的 source_digest 反查）；spine 回退章项按
+    ``chapter_digests`` 的章 index 取摘要；无对应章（扉页/版权项）→ 空摘要（空行，
+    保持位置对齐）。摘要是 LLM 产物，依「LLM 输出保护」原则原样传入、不设长度上限。
+    批内摘要全空 → 返回空串（与既有 setdefault 行为字节相容）。
+    """
+    digests: list[str] = []
+    for item in batch_items:
+        record = item["record"]
+        entry_id = record.get("entry_id")
+        if isinstance(entry_id, str):
+            digests.append(digests_by_entry_id.get(entry_id, ""))
+        else:
+            index = record.get("index")
+            if isinstance(index, int):
+                digests.append(chapter_digests.get(index, ""))
+            else:
+                digests.append("")
+    if any(digests):
+        return "\n".join(digests)
+    return ""
+
+
+def _titles_batch_characters(
+    characters: list[dict] | None,
+    titles_text: str,
+) -> list[dict]:
+    """R4：标题批级角色提及 grep（2026-10-23 title-batch-glossary-overflow）。
+
+    匹配键 = ``char_keys(c, include_target=False)``（source + aliases，NFKC 正规化，
+    不含 target——与 10-22-batch-grep-prefix OQ1 同口径，不复用不另写 matcher）。
+    匹配文本 = 该批 titles 换行拼接（标题批不是滚动正文，无跨批前缀缓存收益，
+    取批级最小上下文）。零提及 → 空列表（prompt 新块自动省略，结构同现状）。
+    """
+    if not characters:
+        return []
+    text = normalize_text(titles_text)
+    mentioned: list[dict] = []
+    for c in characters:
+        if not isinstance(c, dict):
+            continue
+        keys = char_keys(c, include_target=False)
+        if any(key and key in text for key in keys):
+            mentioned.append(c)
+    return mentioned
+
+
 class TranslationService:
     """正文翻译、术语抽取与标题/目录翻译的领域服务。"""
 
@@ -125,6 +222,57 @@ class TranslationService:
         self.digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None
         # NLP dict state 解析函数：由编排器注入（PreparationService.resolve_ner_dict_state）
         self.dict_state_fn: Callable[[RunStore], tuple] | None = None
+        # R3：服务端上下文窗口探测缓存（服务级，进程内不重复探测）
+        self._server_max_model_len: int | None = None
+
+    def _probe_server_window(self, store: RunStore) -> int | None:
+        """R3：服务端上下文窗口探测（拆分基准 = 服务端上限，不是 llm.max_tokens 输出账面）。
+
+        对 ``client.base_url`` 发一次 ``GET /models``（Bearer 认证同既有 client），
+        取 ``data[0].max_model_len``。探测失败 → 记 ``prompt_budget_probe_failed``
+        事件并抛明确错误（fail loud，不猜测）；客户端未暴露 base_url（离线
+        FakeClient）→ 返回 None（回退既有粗分路径）。结果缓存在
+        ``self._server_max_model_len``，每次 translate_titles 调用探测一次，
+        不在批循环内重复探测。
+        """
+        if self._server_max_model_len is not None:
+            return self._server_max_model_len
+        client = self._runtime.client
+        base_url = getattr(client, "base_url", None)
+        if not base_url:
+            return None
+        url = base_url.rstrip("/") + "/models"
+        headers: dict[str, str] = {}
+        api_key_env = getattr(client, "api_key_env", None)
+        if api_key_env:
+            api_key = os.environ.get(api_key_env, "").strip()
+            if api_key:
+                headers["Authorization"] = f"Bearer {api_key}"
+        try:
+            import httpx
+
+            resp = httpx.get(url, headers=headers or None, timeout=httpx.Timeout(10.0))
+            resp.raise_for_status()
+            data = resp.json()
+            items = data.get("data") or []
+            if not items:
+                raise ValueError("探测 /models 返回空 data 列表")
+            raw = items[0].get("max_model_len")
+            if raw is None:
+                raise ValueError("探测 /models 缺 max_model_len 字段")
+            max_model_len = int(raw)
+            if max_model_len <= 0:
+                raise ValueError(f"max_model_len 非正数：{max_model_len}")
+        except Exception as exc:
+            store.log_event(
+                "prompt_budget_probe_failed",
+                url=url,
+                error=repr(exc),
+            )
+            raise ValueError(f"探测服务端上下文窗口失败 {url}: {exc!r}") from exc
+        self._server_max_model_len = max_model_len
+        store.log_event("prompt_budget_probe", max_model_len=max_model_len)
+        return max_model_len
 
     def nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
         """计算一章的 per-segment 翻译输入戳记（segment.index → nlp_digest）。
@@ -1000,6 +1148,22 @@ class TranslationService:
             if isinstance(entry.get("entry_id"), str)
         }
 
+        # R5：逐章摘要（prepare 预扫产物 source_digest，synopsizer 落盘）反查进标题批
+        # 【相邻章摘要】槽位：TOC 项经 toc_entry_id 反查所属章；spine 回退章按 index 直取；
+        # 无对应章（扉页/版权项）→ 空摘要。摘要是 LLM 产物，原样传入、不设长度上限。
+        digests_by_entry_id: dict[str, str] = {}
+        for manifest_chapter in chapters:
+            eid = manifest_chapter.get("toc_entry_id")
+            if isinstance(eid, str):
+                loaded = loaded_chapters.get(manifest_chapter.get("index"))
+                digests_by_entry_id[eid] = (
+                    (loaded.meta.get("source_digest") or "") if loaded else ""
+                )
+        chapter_digests = {
+            idx: loaded.meta.get("source_digest") or ""
+            for idx, loaded in loaded_chapters.items()
+        }
+
         def sync_chapter_titles() -> None:
             """让逻辑 Chapter 复用其起始目录节点的同一译名。"""
             nonlocal changed
@@ -1072,9 +1236,40 @@ class TranslationService:
             batches.append(current)
 
         completed = 0
-        glossary_text = prompts.render_glossary(glossary.all_terms())
-        for batch_index, batch in enumerate(batches):
-            titles = [str(item["source"]) for item in batch]
+        # 预取一次术语快照（保持 rowid 序与既有缓存契约）；每批循环内只用
+        # terms_in 取命中本批标题的子集再渲染，避免全量 glossary 撑爆 180k 上限。
+        terms = glossary.all_terms()
+        # R4：角色批级 grep 数据——角色来源 = analysis.json 的 characters（与
+        # 正文 translated 路径 translation.py 的 analysis.get("characters") 同源）；
+        # 匹配键与匹配文本口径见 _titles_batch_characters 文档。
+        analysis = store.load_analysis() or {}
+        characters = analysis.get("characters") or []
+
+        def render_title_batch(batch_items: list[dict[str, object]]) -> tuple[str, str]:
+            """渲染一个标题批的 system/user prompt。
+
+            术语子集、角色子集与逐章摘要均随批级重算（_split_title_batch 折半后
+            对每个半批重新过滤/重新按位对应），只控批边界、不改 prompt 内容结构。
+            """
+            titles = [str(item["source"]) for item in batch_items]
+            titles_text = "\n".join(titles)
+            # 术语命中子集（与正文批次 terms_in 语义对齐：跳过 provisional、
+            # source/alias 匹配源文）。空子集时 render_glossary 渲染占位。
+            subset = GlossaryStore.terms_in(terms, titles_text)
+            glossary_text = prompts.render_glossary(subset)
+            # R4：批内标题 grep 命中角色 → 渲染 rich 角色檔；零命中 → 空串
+            # （模板 $characters_rich 行渲染为空，无悬空标题，向后相容）。
+            mentioned = _titles_batch_characters(characters, titles_text)
+            characters_rich = (
+                render_character_rich_brief(
+                    mentioned, include_note=False, header="【标题提及角色檔（rich）】"
+                )
+                if mentioned
+                else ""
+            )
+            # R5：逐章摘要按批内项位置一一对应（TOC 项经 toc_entry_id 反查所属章、
+            # spine 回退章按 index 直取）；批内全空 → 空串（字节相容）。
+            digests_text = _titles_batch_digests(batch_items, digests_by_entry_id, chapter_digests)
             system = prompts.render(
                 "title_translator_system",
                 src=self._runtime.config.source_lang,
@@ -1086,9 +1281,51 @@ class TranslationService:
                 src=self._runtime.config.source_lang,
                 tgt=self._runtime.config.target_lang,
                 glossary=glossary_text,
+                characters_rich=characters_rich,
+                digests=digests_text,
                 n=len(titles),
                 numbered_titles=prompts.numbered(titles),
             )
+            return system, user
+
+        # R3：服务端上下文窗口探测作为拆分基准（不是 llm.max_tokens 输出账面——
+        # title_translate 路径未显式传 max_tokens，reserve 取 cfg.llm.max_tokens）。
+        max_model_len = self._probe_server_window(store)
+        input_budget_tokens: int | None = None
+        if max_model_len is not None:
+            # reserve 为 None（未配置）时按 0 处理（输出无上限）
+            reserve = self._runtime.config.llm.max_tokens or 0
+            input_budget_tokens = max_model_len - reserve
+            if input_budget_tokens <= 0:
+                store.log_event(
+                    "titles_budget_invalid",
+                    max_model_len=max_model_len,
+                    reserve=reserve,
+                )
+                raise ValueError(
+                    f"标题翻译输入预算 <= 0：max_model_len={max_model_len}，reserve={reserve}"
+                )
+
+        final_batches: list[list[dict[str, object]]] = []
+        for coarse in batches:
+            if input_budget_tokens is None:
+                # 离线/无 base_url 客户端（FakeClient）：沿用既有 40 项/4000 字符粗分
+                final_batches.append(coarse)
+            else:
+                # 超预算批折半重算术语/角色子集，递归至每批达标
+                final_batches.extend(
+                    _split_title_batch(coarse, render_title_batch, input_budget_tokens)
+                )
+        if len(final_batches) > len(batches):
+            store.log_event(
+                "titles_batch_split",
+                before=len(batches),
+                after=len(final_batches),
+            )
+
+        for batch_index, batch in enumerate(final_batches):
+            system, user = render_title_batch(batch)
+            titles = [str(item["source"]) for item in batch]
             try:
                 data = self._runtime.client.complete_json(
                     [

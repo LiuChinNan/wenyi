@@ -586,6 +586,7 @@ $digests
 【专有名词对照表】
 $glossary
 
+$characters_rich
 【待译标题】（共 $n 条）
 $numbered_titles
 
@@ -1464,6 +1465,10 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("roster", "")
     kwargs.setdefault("chapter_digest", "")
     kwargs.setdefault("book_synopsis", "")
+    # 标题批级角色 grep 注入位（2026-10-23 title-batch-glossary-overflow R4）：
+    # render_character_rich_brief 产物（含【标题提及角色檔（rich）】标题行）；
+    # 零命中批渲染为空串，模板 $characters_rich 行变空行（语用锁「无资料时区块省略」先例）。
+    kwargs.setdefault("characters_rich", "")
     return tmpl.safe_substitute(**kwargs)
 
 
