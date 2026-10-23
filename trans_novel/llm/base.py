@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Any
 
+from .budget import clamp_output_tokens, estimate_messages_tokens
 from .json_parser import parse_json_loose
 from .replay_cache import LLMReplayCache, build_replay_key
 from .usage import UsageTracker
@@ -111,6 +112,19 @@ class LLMClient(ABC):
     def validate_credentials(self) -> None:
         """校验 provider 调用所需凭据；本地或测试 provider 默认免检。"""
 
+    def _ledger_tokens(self) -> int | None:
+        """Option A 总帐 hook：有 ``cfg.max_tokens`` 的 provider 返回总帐，否则 None。
+
+        全部真实 provider 经 ``OpenAICompatibleBaseClient``/``GeminiClient`` 持有
+        ``self.cfg``；``FakeClient`` 无 cfg → None → clamp 恒等（fake 路径零 churn）。
+        未配置（None/非正）→ None（D4 定稿：不猜 fallback）。
+        """
+        cfg = getattr(self, "cfg", None)
+        value = getattr(cfg, "max_tokens", None)
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+            return None
+        return value
+
     @abstractmethod
     def _complete(
         self,
@@ -153,7 +167,16 @@ class LLMClient(ABC):
         key，循环必然终止）。错误回应不被 in-flight 或快取回放（only-success）。
         未绑定 replay cache（`cache is None`）时走历史行为（无 in-flight 表，
         逐位元等价）。
+
+        Option A（2026-10-23）：ledger 已配置时先 clamp 输出上限
+        （`ledger − est_input` 口径），位于 replay-key 计算之前，使
+        key/日志/审计一致记录生效值；clamp 不足即 fail-loud（调用方分批）。
         """
+        ledger = self._ledger_tokens()
+        if ledger is not None:
+            max_tokens = clamp_output_tokens(
+                max_tokens, estimate_messages_tokens(messages), ledger
+            )
         cache = self._replay_cache
         key = build_replay_key(stage, tier, json_mode, max_tokens, messages) if cache is not None else None
         # 逾時逸出標記：waiter 逾時後不再重等，直接重入 provider（不連坐，

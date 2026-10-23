@@ -2153,41 +2153,6 @@ class TestStyleAnalysis(unittest.TestCase):
         self.assertNotIn("內容分級", absent)
         self.assertNotIn("\n\n\n", absent)
 
-    def test_translate_titles_injects_style_and_adjacent_digests(self):
-        """标题翻译按标题所属章注入风格及 N-1/N/N+1 源文梗概。"""
-        with tempfile.TemporaryDirectory() as directory:
-            txt = os.path.join(directory, "novel.txt")
-            write_sample_txt(txt)
-            cfg = _config(os.path.join(directory, "state"))
-            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).prepare(txt)
-            store.save_analysis({"genre": "校园", "content_rating": "R-18"})
-            for index, digest in enumerate(("第零章梗概", "第一章梗概")):
-                chapter = store.load_chapter(index)
-                chapter.meta["source_digest"] = digest
-                store.save_chapter(chapter)
-
-            title_users: list[str] = []
-
-            def title_handler(messages, tier, json_mode):
-                if "标题翻译" in messages[0]["content"]:
-                    title_users.append(messages[-1]["content"])
-                    return json.dumps({"titles": ["标题零", "标题一"]}, ensure_ascii=False)
-                return routing_handler(messages, tier, json_mode)
-
-            glossary = GlossaryStore(store.glossary_path)
-            try:
-                UnderstandingService(
-                    Orchestrator(cfg, client=FakeClient(handler=title_handler))._runtime
-                )._translate_titles(store, glossary)
-            finally:
-                glossary.close()
-
-            self.assertEqual(len(title_users), 1)
-            user = title_users[0]
-            self.assertIn("內容分級：R-18", user)
-            self.assertIn("[0] 第0章：第零章梗概\n第1章：第一章梗概", user)
-            self.assertIn("[1] 第0章：第零章梗概\n第1章：第一章梗概", user)
-
 
 class TestGlossaryScope(unittest.TestCase):
     def _run_with_terms(self, d, scope):

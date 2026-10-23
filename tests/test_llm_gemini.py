@@ -304,7 +304,11 @@ def test_gemini_client_schema_maps_to_response_schema():
 
 
 def test_gemini_client_global_max_tokens_fallback():
-    """全局 llm.max_tokens 在显式值缺省时生效（显式值仍优先）。"""
+    """全局 llm.max_tokens 在显式值缺省时生效（显式值仍优先）。
+
+    Option A 总帐口径（2026-10-23）：缺省时生效 = ledger − est_input；
+    本用例 content="test" → est=ceil(4/1.5)=3。
+    """
     cfg = LLMConfig(
         provider="gemini",
         api_key_env="TEST_GEMINI_KEY",
@@ -320,10 +324,10 @@ def test_gemini_client_global_max_tokens_fallback():
     client = GeminiClient(cfg)
     client._client = mock_client_instance
 
-    # 显式值缺省 → 回落全局默认
+    # 显式值缺省 → 回落全局默认（Option A：ledger − est = 100000 − 3）
     client.complete([{"role": "user", "content": "test"}])
     config_arg = mock_client_instance.models.generate_content.call_args.kwargs["config"]
-    assert config_arg.get("max_output_tokens") == 100000
+    assert config_arg.get("max_output_tokens") == 100000 - 3
 
     # 显式值仍优先
     client.complete([{"role": "user", "content": "test"}], max_tokens=500)

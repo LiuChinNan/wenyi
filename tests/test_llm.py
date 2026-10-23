@@ -600,6 +600,9 @@ class TestOutputTruncationDetection(unittest.TestCase):
         self.assertEqual(result, '{"a": 1}')
 
     def test_max_tokens_falls_back_to_global_default(self):
+        # Option A 总帐口径（2026-10-23）：ledger = cfg.llm.max_tokens = 单请求
+        # input+output 总帐；未显式传参时生效输出 = ledger − est_input。
+        # 本用例 messages=[{"role":"user","content":"x"}] → est=ceil(1/1.5)=1。
         client = self._client(cfg_max_tokens=100000)
         captured = {}
         response = self._fake_response(finish_reason="stop")
@@ -614,7 +617,7 @@ class TestOutputTruncationDetection(unittest.TestCase):
         with patch.object(client, "_ensure_client", return_value=fake_sdk):
             client.complete([{"role": "user", "content": "x"}])
 
-        self.assertEqual(captured["max_tokens"], 100000)
+        self.assertEqual(captured["max_tokens"], 100000 - 1)
 
     def test_explicit_max_tokens_takes_priority_over_global(self):
         client = self._client(cfg_max_tokens=100000)

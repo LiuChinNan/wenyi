@@ -13,7 +13,6 @@
 
 from __future__ import annotations
 
-import math
 import os
 import random
 from collections.abc import Callable
@@ -34,6 +33,18 @@ from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import strip_ruby_markers
 from ..ingest.models import Chapter, Segment
 from ..ingest.segmenter import batch_segments
+from ..llm.budget import (
+    _PROMPT_CHARS_PER_TOKEN as _PROMPT_CHARS_PER_TOKEN,  # noqa: F401 re-export（测试导入路径）
+)
+from ..llm.budget import (
+    CLAMP_FLOOR,
+    input_budget_for,
+    probe_server_window,
+    split_batch_by_budget,
+)
+from ..llm.budget import (
+    estimate_prompt_tokens as estimate_prompt_tokens,  # noqa: F401 re-export（测试导入路径）
+)
 from ..llm.errors import EmptyContentError
 from ..postprocess.punct import normalize_zh_segments
 from .context import RollingContext
@@ -115,18 +126,9 @@ def _chapter_mentioned_characters(
     return mentioned
 
 
-# R3（2026-10-23）：prompt 字符→token 保守换算比。本机 vLLM 实测
-# 408,035 字符 ≈ 180,001 tokens（≈2.27 字符/token）；取 1.5 为保守下界，
-# estimate ≥ 真实值，拆半偏多属安全方向（宁可多拆，不可漏拆）。
-_PROMPT_CHARS_PER_TOKEN = 1.5
-
-
-def estimate_prompt_tokens(system: str, user: str) -> int:
-    """估算一次 LLM 请求的 prompt token 数（保守下界，ceil 向上取整）。
-
-    est = ceil((len(system) + len(user)) / _PROMPT_CHARS_PER_TOKEN)。
-    """
-    return math.ceil((len(system) + len(user)) / _PROMPT_CHARS_PER_TOKEN)
+# R3（2026-10-23）：prompt 字符→token 保守换算比与折半切分已抽至
+# ``trans_novel.llm.budget``（三站共用）；此处 re-export 保既有测试导入路径。
+# （原体注释见 budget.py；_split_title_batch 留薄壳保"标题批"文案字节断言。）
 
 
 def _split_title_batch(
@@ -134,26 +136,8 @@ def _split_title_batch(
     render_batch: Callable[[list[dict[str, object]]], tuple[str, str]],
     budget_tokens: int,
 ) -> list[list[dict[str, object]]]:
-    """R3：标题批超输入预算时折半重算，递归至每批达标。
-
-    ``render_batch`` 是渲染回调（拆半后随半批重算术语/角色子集，只控批边界、
-    不改 prompt 内容结构）。单条批次仍超预算 → ``ValueError``（配置/数据错误，
-    不静默截断）。
-    """
-    system, user = render_batch(batch)
-    est = estimate_prompt_tokens(system, user)
-    if est <= budget_tokens:
-        return [batch]
-    if len(batch) == 1:
-        chars = len(system) + len(user)
-        raise ValueError(
-            f"单条标题批仍超预算：chars={chars}，est_tokens={est}，"
-            f"budget_tokens={budget_tokens}"
-        )
-    mid = len(batch) // 2
-    left = _split_title_batch(batch[:mid], render_batch, budget_tokens)
-    right = _split_title_batch(batch[mid:], render_batch, budget_tokens)
-    return left + right
+    """R3 标题批薄壳：委托共享折半（``item_label="标题批"`` 保 fail-loud 文案）。"""
+    return split_batch_by_budget(batch, render_batch, budget_tokens, item_label="标题批")
 
 
 def _titles_batch_digests(
@@ -222,57 +206,14 @@ class TranslationService:
         self.digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None
         # NLP dict state 解析函数：由编排器注入（PreparationService.resolve_ner_dict_state）
         self.dict_state_fn: Callable[[RunStore], tuple] | None = None
-        # R3：服务端上下文窗口探测缓存（服务级，进程内不重复探测）
-        self._server_max_model_len: int | None = None
 
     def _probe_server_window(self, store: RunStore) -> int | None:
-        """R3：服务端上下文窗口探测（拆分基准 = 服务端上限，不是 llm.max_tokens 输出账面）。
+        """R3 薄壳：委托共享 ``llm.budget.probe_server_window``。
 
-        对 ``client.base_url`` 发一次 ``GET /models``（Bearer 认证同既有 client），
-        取 ``data[0].max_model_len``。探测失败 → 记 ``prompt_budget_probe_failed``
-        事件并抛明确错误（fail loud，不猜测）；客户端未暴露 base_url（离线
-        FakeClient）→ 返回 None（回退既有粗分路径）。结果缓存在
-        ``self._server_max_model_len``，每次 translate_titles 调用探测一次，
-        不在批循环内重复探测。
+        服务级实例缓存已删除（三调用方同享 budget 模块级 1-slot 缓存，
+        design §1）。语义不变：无 base_url → None；探测失败 → 事件 + raise。
         """
-        if self._server_max_model_len is not None:
-            return self._server_max_model_len
-        client = self._runtime.client
-        base_url = getattr(client, "base_url", None)
-        if not base_url:
-            return None
-        url = base_url.rstrip("/") + "/models"
-        headers: dict[str, str] = {}
-        api_key_env = getattr(client, "api_key_env", None)
-        if api_key_env:
-            api_key = os.environ.get(api_key_env, "").strip()
-            if api_key:
-                headers["Authorization"] = f"Bearer {api_key}"
-        try:
-            import httpx
-
-            resp = httpx.get(url, headers=headers or None, timeout=httpx.Timeout(10.0))
-            resp.raise_for_status()
-            data = resp.json()
-            items = data.get("data") or []
-            if not items:
-                raise ValueError("探测 /models 返回空 data 列表")
-            raw = items[0].get("max_model_len")
-            if raw is None:
-                raise ValueError("探测 /models 缺 max_model_len 字段")
-            max_model_len = int(raw)
-            if max_model_len <= 0:
-                raise ValueError(f"max_model_len 非正数：{max_model_len}")
-        except Exception as exc:
-            store.log_event(
-                "prompt_budget_probe_failed",
-                url=url,
-                error=repr(exc),
-            )
-            raise ValueError(f"探测服务端上下文窗口失败 {url}: {exc!r}") from exc
-        self._server_max_model_len = max_model_len
-        store.log_event("prompt_budget_probe", max_model_len=max_model_len)
-        return max_model_len
+        return probe_server_window(store, self._runtime.client)
 
     def nlp_digest_map(self, store: RunStore, chapter: Chapter) -> dict[int, str] | None:
         """计算一章的 per-segment 翻译输入戳记（segment.index → nlp_digest）。
@@ -1288,28 +1229,55 @@ class TranslationService:
             )
             return system, user
 
-        # R3：服务端上下文窗口探测作为拆分基准（不是 llm.max_tokens 输出账面——
-        # title_translate 路径未显式传 max_tokens，reserve 取 cfg.llm.max_tokens）。
-        max_model_len = self._probe_server_window(store)
+        # R3/Option A（2026-10-23 总帐口径）：split 基准只依赖 ledger
+        #（cfg.llm.max_tokens = 单请求 input+output 总帐），与 probe 解耦。
+        # title_translate 未显式传 max_tokens → 输出下限 = clamp floor；
+        # base.complete() 内 clamp 保证生效输出 = ledger − est（不足 floor 即 fail-loud）。
+        ledger = self._runtime.config.llm.max_tokens
         input_budget_tokens: int | None = None
-        if max_model_len is not None:
-            # reserve 为 None（未配置）时按 0 处理（输出无上限）
-            reserve = self._runtime.config.llm.max_tokens or 0
-            input_budget_tokens = max_model_len - reserve
-            if input_budget_tokens <= 0:
+        if ledger is not None:
+            try:
+                input_budget_tokens = input_budget_for(ledger, CLAMP_FLOOR)
+            except ValueError:
                 store.log_event(
                     "titles_budget_invalid",
+                    ledger=ledger,
+                    output_need=CLAMP_FLOOR,
+                )
+                raise
+            # probe 降级为服务端现实校验（warn-only）：ledger 超窗口只告警，
+            # 不 raise；探针自身失败（事件已落）跳过校验，fail-loud 留给真实请求。
+            try:
+                max_model_len = self._probe_server_window(store)
+            except ValueError:
+                max_model_len = None
+            if max_model_len is not None and ledger > max_model_len:
+                store.log_event(
+                    "prompt_over_server_window",
+                    ledger=ledger,
                     max_model_len=max_model_len,
-                    reserve=reserve,
                 )
-                raise ValueError(
-                    f"标题翻译输入预算 <= 0：max_model_len={max_model_len}，reserve={reserve}"
-                )
+        else:
+            # LEGACY（ledger 未配置）：沿用 probe−reserve 路径，reserve=0；
+            # 探针失败保持既有 raise 语义；无 base_url 回退粗分。
+            max_model_len = self._probe_server_window(store)
+            if max_model_len is not None:
+                reserve = 0
+                input_budget_tokens = max_model_len - reserve
+                if input_budget_tokens <= 0:
+                    store.log_event(
+                        "titles_budget_invalid",
+                        max_model_len=max_model_len,
+                        reserve=reserve,
+                    )
+                    raise ValueError(
+                        f"标题翻译输入预算 <= 0：max_model_len={max_model_len}，reserve={reserve}"
+                    )
 
         final_batches: list[list[dict[str, object]]] = []
         for coarse in batches:
             if input_budget_tokens is None:
-                # 离线/无 base_url 客户端（FakeClient）：沿用既有 40 项/4000 字符粗分
+                # LEGACY（ledger 未配置）：沿用既有 40 项/4000 字符粗分
                 final_batches.append(coarse)
             else:
                 # 超预算批折半重算术语/角色子集，递归至每批达标

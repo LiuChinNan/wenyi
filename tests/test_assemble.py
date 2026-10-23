@@ -37,7 +37,6 @@ from trans_novel.ingest.segmenter import load_document
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import RunStore
-from trans_novel.pipeline.understanding import UnderstandingService
 
 _FB2_WITH_IMAGES = """\
 <?xml version="1.0" encoding="utf-8"?>
@@ -1163,7 +1162,10 @@ class TestTitleTranslation(unittest.TestCase):
                     ),
                     self.assertRaisesRegex(RuntimeError, "invalid number"),
                 ):
-                    UnderstandingService(orchestrator._runtime)._translate_titles(store, glossary)
+                    # R2-Delete（2026-10-23）：UnderstandingService._translate_titles
+                    # 已删（与 TranslationService.translate_titles 双胞胎且无生产调用）；
+                    # 本用例改道唯一标题入口，契约不变（数量不符 → RuntimeError）。
+                    orchestrator._translation.translate_titles(store, glossary)
             finally:
                 glossary.close()
 
