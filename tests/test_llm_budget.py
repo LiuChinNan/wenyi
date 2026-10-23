@@ -33,7 +33,7 @@ def _item(i: int) -> dict[str, object]:
 
 class TestEstimate(unittest.TestCase):
     def test_prompt_tokens_ceil(self):
-        self.assertEqual(estimate_prompt_tokens("a" * 20, "b" * 10), 20)
+        self.assertEqual(estimate_prompt_tokens("a" * 20, "b" * 10), 22)
         self.assertEqual(estimate_prompt_tokens("", ""), 0)
 
     def test_messages_sum_includes_system(self):
@@ -42,7 +42,7 @@ class TestEstimate(unittest.TestCase):
             {"role": "system", "content": "s" * 15},
             {"role": "user", "content": "u" * 15},
         ]
-        self.assertEqual(estimate_messages_tokens(messages), 20)
+        self.assertEqual(estimate_messages_tokens(messages), 22)
         # 非 str content 按空计，不炸
         self.assertEqual(estimate_messages_tokens([{"role": "user", "content": None}]), 0)
         self.assertEqual(estimate_messages_tokens([]), 0)

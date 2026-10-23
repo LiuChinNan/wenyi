@@ -307,7 +307,7 @@ def test_gemini_client_global_max_tokens_fallback():
     """全局 llm.max_tokens 在显式值缺省时生效（显式值仍优先）。
 
     Option A 总帐口径（2026-10-23）：缺省时生效 = ledger − est_input；
-    本用例 content="test" → est=ceil(4/1.5)=3。
+    本用例 content="test" → est=ceil(4/1.4)=3。
     """
     cfg = LLMConfig(
         provider="gemini",

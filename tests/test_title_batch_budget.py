@@ -1,7 +1,7 @@
 """标题批预算拆分与角色批级 grep 纯函数测试（10-23-title-batch-glossary-overflow R3/R4/R5）。
 
 覆盖：
-- ``estimate_prompt_tokens``：ceil 保守估算（chars / 1.5）。
+- ``estimate_prompt_tokens``：ceil 保守估算（chars / 1.4）。
 - ``_split_title_batch``：超预算折半递归、单条超预算 ValueError、
   拆半后每半批重算子集（render_batch 调用次数断言）。
 - ``_titles_batch_characters``：char_keys(include_target=False) 口径的
@@ -29,22 +29,23 @@ def _item(source: str) -> dict[str, object]:
 
 
 class TestEstimatePromptTokens(unittest.TestCase):
-    """estimate_prompt_tokens：ceil(chars / 1.5) 保守下界。"""
+    """estimate_prompt_tokens：ceil(chars / 1.4) 保守下界。"""
 
     def test_ceil_math(self):
-        # 30 字符 / 1.5 = 20.0 → 20
-        self.assertEqual(estimate_prompt_tokens("a" * 20, "b" * 10), 20)
-        # 31 字符 / 1.5 = 20.67 → 21（向上取整）
-        self.assertEqual(estimate_prompt_tokens("a" * 21, "b" * 10), 21)
+        # 30 字符 / 1.4 = 21.43 → 22
+        self.assertEqual(estimate_prompt_tokens("a" * 20, "b" * 10), 22)
+        # 31 字符 / 1.4 = 22.14 → 23（向上取整）
+        self.assertEqual(estimate_prompt_tokens("a" * 21, "b" * 10), 23)
         # 空 prompt → 0
         self.assertEqual(estimate_prompt_tokens("", ""), 0)
 
     def test_ratio_constant(self):
         # 实测 408,035 字符 ≈ 180,001 tokens（≈2.27 字符/token）；
-        # 1.5 为保守下界，estimate ≥ 真实值 → 拆半偏多安全。
-        self.assertEqual(_PROMPT_CHARS_PER_TOKEN, 1.5)
-        # 408,035 字符 → ceil(408035/1.5) = 272024（≥ 180,001 真实值）
-        self.assertEqual(estimate_prompt_tokens("x" * 408035, ""), 272024)
+        # 1.4 为保守下界（2026-10-24 校准：CJK 散文实测 1.45，1.5 低估 3.8%），
+        # estimate ≥ 真实值 → 拆半偏多安全。
+        self.assertEqual(_PROMPT_CHARS_PER_TOKEN, 1.4)
+        # 408,035 字符 → ceil(408035/1.4) = 291454（≥ 180,001 真实值）
+        self.assertEqual(estimate_prompt_tokens("x" * 408035, ""), 291454)
 
 
 class TestSplitTitleBatch(unittest.TestCase):
@@ -56,7 +57,7 @@ class TestSplitTitleBatch(unittest.TestCase):
 
         def render_batch(items):
             # 每批 6 项，system 100 字符 + user 100 字符 = 200 字符
-            # → est = ceil(200/1.5) = 134 ≤ 200 预算
+            # → est = ceil(200/1.4) = 143 ≤ 200 预算
             rendered[len(items)] = True
             return "s" * 100, "u" * 100
 
@@ -71,8 +72,8 @@ class TestSplitTitleBatch(unittest.TestCase):
         def render_batch(items):
             calls.append(len(items))
             # prompt 体量随批内项数增长：8 项批 chars = 100 + 250*8 = 2100
-            # → est = 1400 > 1000 预算 → 拆 4+4；
-            # 4 项批 chars = 100 + 250*4 = 1100 → est = 734 ≤ 1000 → 达标
+            # → est = 1500 > 1000 预算 → 拆 4+4；
+            # 4 项批 chars = 100 + 250*4 = 1100 → est = 786 ≤ 1000 → 达标
             return "s" * 100, "u" * (250 * len(items))
 
         out = _split_title_batch(batch, render_batch, 1000)
@@ -88,16 +89,16 @@ class TestSplitTitleBatch(unittest.TestCase):
 
         def render_batch(items):
             calls.append(len(items))
-            # 4 项：chars 300 → est 200 > 100 → 拆 2+2；
-            # 2 项：chars 300 → est 200 > 100 → 拆 1+1；
-            # 1 项：chars 300 → est 200 > 100 → ValueError
+            # 4 项：chars 300 → est 215 > 100 → 拆 2+2；
+            # 2 项：chars 300 → est 215 > 100 → 拆 1+1；
+            # 1 项：chars 300 → est 215 > 100 → ValueError
             return "s" * 150, "u" * 150
 
         with self.assertRaises(ValueError) as ctx:
             _split_title_batch(batch, render_batch, 100)
         self.assertIn("单条标题批仍超预算", str(ctx.exception))
         self.assertIn("chars=300", str(ctx.exception))
-        self.assertIn("est_tokens=200", str(ctx.exception))
+        self.assertIn("est_tokens=215", str(ctx.exception))
         self.assertIn("budget_tokens=100", str(ctx.exception))
         # 左半批的单条超预算即抛错，右半批不再渲染（异常传播）
         self.assertEqual(calls, [4, 2, 1])

@@ -21,10 +21,12 @@ import os
 from collections.abc import Callable
 from typing import Any
 
-# prompt 字符→token 保守换算比。本机 vLLM 实测 408,035 字符 ≈ 180,001 tokens
-# （≈2.27 字符/token）；取 1.5 为保守下界，estimate ≥ 真实值，
+# prompt 字符→token 换算比。两次实测：术语表 408,035 字符 ≈ 180,001 tokens
+# （≈2.27 字符/token）；CJK 译文散文 92,092 字符 ≈ 63,709 tokens（≈1.45）。
+# 2026-10-24 校准：1.5 在散文面低估 3.8%，改取 1.4 为保守下界
+# （低于已观测最密 1.45，留约 3% 余量），estimate ≥ 真实值，
 # 拆半偏多属安全方向（宁可多拆，不可漏拆）。
-_PROMPT_CHARS_PER_TOKEN = 1.5
+_PROMPT_CHARS_PER_TOKEN = 1.4
 
 # clamp 输出下限：与 provider thinking 档 ``max(max_tokens, 4096)`` 对齐。
 CLAMP_FLOOR = 4096

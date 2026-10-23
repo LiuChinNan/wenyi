@@ -98,8 +98,8 @@ class TestDigestBlocks(unittest.TestCase):
 
 class TestSplitChunks(unittest.TestCase):
     def _render(self, items):
-        # prompt 体量随块数增长：1 块 chars=350 → est=234；
-        # 2 块 chars=600 → est=400；3 块 chars=850 → est=567
+        # prompt 体量随块数增长：1 块 chars=350 → est=250；
+        # 2 块 chars=600 → est=429；3 块 chars=850 → est=608
         return "s" * 100, "u" * (250 * len(items))
 
     def test_overlap_keeps_boundary_visible(self):
