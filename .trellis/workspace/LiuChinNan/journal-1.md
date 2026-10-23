@@ -1803,3 +1803,28 @@ translate_titles 因 all_terms() 全表 408k 字符撐爆 vLLM 180k 上限 400�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 81: Option A 總帳＋1.4 校準：glossary 溢出族修復收尾
+<!-- trellis-session: v=2 fp=d52da62fbb2ac632 -->
+
+**Date**: 2026-10-24
+**Task**: Option A 總帳＋1.4 校準：glossary 溢出族修復收尾
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+10-23-qa-understanding-glossary-overflow：llm/budget 共享模組＋base clamp 接線、consistency 分塊＋dedup、understanding R2-Delete；真機驗收逼出保守比 1.5→1.4 校準；pytest 2046 passed/12 skipped
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `adf32af` | fix(pipeline): Option A 總帳＋共享 llm/budget＋consistency 分塊＋understanding R2-Delete |
+| `78df1ff` | docs(spec): prompts-conventions §21 Option A 總帳修訂＋新增 §22 共享預算/分塊契約 |
+| `282250b` | fix(llm): 保守换算比 1.5→1.4（CJK 散文实测 1.45 证伪旧下界） |
+| `a6a778b` | docs(spec): §21 保守比 1.4 校准＋Good 例重算（总帐口径） |
+
+### Status
+
+[OK] **Completed**
