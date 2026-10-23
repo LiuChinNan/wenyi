@@ -803,8 +803,10 @@ vLLM `max_model_len=180000` → `title_translate` 階段 400 敗。
   與 probe 解耦。probe 降級為服務端現實校驗（`ledger > max_model_len` →
   `prompt_over_server_window` warn-only；探針自身失敗 → `prompt_budget_probe_failed`
   後 ledger 路徑繼續、LEGACY 路徑保持 raise）。共享實現見 §22。
-- **字符→token 保守估**：`_PROMPT_CHARS_PER_TOKEN = 1.5`（實測本語料 ≈2.27 字符/token；
-  取小值使估計 ≥ 真實 → 拆分偏多，安全方向）。
+- **字符→token 保守估**：`_PROMPT_CHARS_PER_TOKEN = 1.4`（2026-10-24 校准：
+  术语表实测 ≈2.27 字符/token；CJK 译文散文实测 92,092 字符 ≈ 63,709 tokens
+  （≈1.45）——旧值 1.5 在散文面低估 3.8%，改取 1.4（低于已观测最密 1.45，
+  留约 3% 余量）；取小值使估計 ≥ 真實 → 拆分偏多，安全方向）。
 - **摘要**：來=`chapter.meta["source_digest"]`（prepare 預掃 `synopsizer.digest_chapter`
   落盤產物；標題階段零新 LLM 調用）。LLM 輸出保護：原樣傳入，無長度上限；
   不做 grep 過濾（按章對位，非文本匹配）。
@@ -821,8 +823,9 @@ vLLM `max_model_len=180000` → `title_translate` 階段 400 敗。
 
 ### 5. Good/Base/Bad Cases
 
-- **Good**（實測本書）：40 目錄項 + 136 條術語子集 + 部分 digest → user 21,295 chars，
-  est 15,746 ≪ 80,000，單批直送。
+- **Good**（實測本書，2026-10-24 按 ÷1.4 重算）：40 目錄項 + 136 條術語子集 +
+  部分 digest → user 21,295 chars，est 15,211 ≪ 總帳（ledger 100,000，
+  split 預算 95,904），單批直送。
 - **Base**：零命中批（無術語/角色/摘要）渲染 = 現狀 byte 相容。
 - **Bad**（已被本節禁止）：`glossary_text = render_glossary(glossary.all_terms())`
   塞進任何按批重用的小請求——術語塊只許按批命中子集。
