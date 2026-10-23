@@ -794,12 +794,15 @@ vLLM `max_model_len=180000` → `title_translate` 階段 400 敗。
   （snapshot=`all_terms()` 循環外 1 次，rowid 序緩存契約不動）；角色
   `char_keys(c, include_target=False)`（source+aliases NFKC，不含 target，同 §17 OQ1 口徑）。
   兩者皆 SSOT matcher，禁止另寫。
-- **預算基準 = 服務端，不是 config `llm.max_tokens`**（該鍵是輸出帳面，
-  `openai_compatible.py:179` / `analyzer.py:2094` 口徑不許重釋）：
-  `GET {llm.base_url}/models → data[0].max_model_len`（每 translate_titles 調用探測一次，
-  服務級快取；實測本機 vLLM = 180000）。`input_budget = max_model_len − reserve`，
-  `reserve = cfg.llm.max_tokens or 0`（title 路徑未顯式傳 max_tokens → provider 落
-  cfg 值 100000）。
+- **預算基準 [LEGACY → Option A，2026-10-23 主上定案]**：
+  LEGACY（`10-23-title-batch-glossary-overflow` 當時）：`input_budget = max_model_len − reserve`
+ （`reserve = cfg.llm.max_tokens or 0`），探針即拆分基準。
+  Option A（`10-23-qa-understanding-glossary-overflow` 起）：`cfg.llm.max_tokens` 重釋為
+  **單請求 input+output 總帳 ledger**（本地 vLLM 單進程 200k，兩併發進程各分 100k，
+  必須被尊重）；split 基準只依賴 ledger（`input_budget_for(ledger, output_need)`），
+  與 probe 解耦。probe 降級為服務端現實校驗（`ledger > max_model_len` →
+  `prompt_over_server_window` warn-only；探針自身失敗 → `prompt_budget_probe_failed`
+  後 ledger 路徑繼續、LEGACY 路徑保持 raise）。共享實現見 §22。
 - **字符→token 保守估**：`_PROMPT_CHARS_PER_TOKEN = 1.5`（實測本語料 ≈2.27 字符/token；
   取小值使估計 ≥ 真實 → 拆分偏多，安全方向）。
 - **摘要**：來=`chapter.meta["source_digest"]`（prepare 預掃 `synopsizer.digest_chapter`
@@ -850,6 +853,61 @@ for batch in batches:                            # 每批命中子集
                           characters_rich=rich or "", digests=digests_text or "", ...)
 ```
 
-同族注入口（尚未修，另案）：`agents/consistency.py:49`、`pipeline/understanding.py:1060`
-的 `terms_active()` 全表渲染——實測 408k 字符 ≈ est 272,024 ≫ 預算 80,000，
-同屬 400 溢出家族；修復應套用本節批級 grep + 預算拆分模式。
+同族注入口（已修，見 §22）：`agents/consistency.py:49`、
+`pipeline/understanding.py:1060` 的 `terms_active()` 全表渲染——實測 408k 字符 ≈
+est 272,024，同屬 400 溢出家族；consistency 套用本節批級 grep + 分塊模式，
+understanding 雙胞胎實現已刪除（R2-Delete）。
+
+## 22. 共享請求預算模塊與一致性分塊契約（2026-10-23 `10-23-qa-understanding-glossary-overflow`，主上定案）
+
+### 1. Scope / Trigger
+
+`trans_novel/llm/budget.py`：三站（titles / consistency / understanding-legacy）共用的
+請求預算實現 + `LLMClient.complete` 一次接線覆蓋全部調用。事故實證同 §21
+（全表 408,035 字符 ≈ est 272,024 ≈ 總帳 100,000 的 2.7 倍）。
+
+### 2. Signatures
+
+- `estimate_prompt_tokens(system, user) -> int`（自 translation.py 遷入，原签名不變；
+  `translation.py` 留 re-export 保測試導入路徑）。
+- `estimate_messages_tokens(messages) -> int`——base.complete() 接線用（D1：全消息求和）。
+- `split_batch_by_budget(batch, render_batch, budget_tokens, *, item_label="批次")`——
+  折半遞歸泛化；`translation._split_title_batch` 改薄殼（`item_label="标题批"` 保文案）。
+- `input_budget_for(ledger, output_need) -> int`——split 基準；`<= 0` fail-loud。
+- `clamp_output_tokens(max_tokens, est_input, ledger, floor=4096) -> int`——兩分支：
+  顯式原樣或 fail-loud（floor 不殺顯式小參數）；None 派生 `ledger − est`，
+  不足 floor fail-loud。無 clamp 專用事件（I/O 審計已記生效值）。
+- `probe_server_window(store, client) -> int | None`——模塊級 1-slot 緩存
+ （key=base_url，成功才寫）；無 base_url → None；失敗事件 + raise
+  （ledger 路徑調用方 catch 後 warn-only 繼續，LEGACY 路徑保持 raise）。
+- `LLMClient._ledger_tokens() -> int | None`——讀 `self.cfg.max_tokens`
+ （`FakeClient` 無 cfg → None → clamp 恆等，fake 路徑零 churn；未配置 → 恆等，D4）。
+
+### 3. Contracts
+
+- **ledger = `cfg.llm.max_tokens` = 單請求 input+output 總帳**（Option A）；
+  clamp 位於 replay-key 計算之前（key/日誌/審計一致記生效值）。
+- **consistency 分塊**：摘要改結構化塊 `[(label, snippet)]`（600 字/章上限不變，
+  空摘要章跳過）；按章序連續成塊、相鄰塊 1 章重疊；逐块 `terms_in` 命中子集 +
+  cheap 請求 → `issues` 以 `(where, type, detail)` 精確三元組 dedup 合併；
+  任一塊失敗 → 事件後繼續、最終 raise（agent 層 fail-loud；
+  `review_workflow.run_consistency_qa` 轉為 `consistency_qa_error` + 返回 []，
+  管線層保持韌性）。事件：`consistency_scan_split`（>1 塊才落）、
+  `consistency_scan_chunk` / `consistency_scan_chunk_failed`。
+- **understanding R2-Delete**：`_translate_titles` 零生產調用（僅兩測試點）→
+  整函數刪除，標題唯一入口為 `TranslationService.translate_titles`；
+  相鄰章 digest 窗口能力隨之退役（死代碼能力，不隨遷）；
+  `tests/test_orchestrator.py` 相鄰章斷言同刪（契約變更）。
+- **漂移檢測語義錨點**：术语漂移 = 摘要譯文 vs 表內 target 單一 SSOT 對照，
+  分塊無損；跨章代詞/文風跨塊自比對降級為重疊章可見對（誠實邊界，不入硬閘）。
+
+### 4. Validation & Error Matrix
+
+- 實測收減（本書真實語料）：全表 408,035 → 命中子集 697 條 / 82,600 字符
+  （20.2%，僅記信息項）；單塊 est 61,375 ≤ budget 95,904；
+  est + 輸出下限 65,471 ≤ 總帳 100,000（且 ≤ 探針 180,000 窗口）。
+- 回歸：`tests/test_title_batch_budget.py` 零改寫（純函數）；
+  受 Option A 影響的是 provider-cfg 測試（全局回退期望值改為 `ledger − est`）；
+  FakeClient 路徑（無 cfg）行為不變。
+- 回滾點：revert `llm/budget.py` 新檔 / consistency.py / understanding.py +
+  translation.py re-export；無 db/manifest 結構變化。
