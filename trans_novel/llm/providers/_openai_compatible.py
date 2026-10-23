@@ -176,6 +176,9 @@ class OpenAICompatibleBaseClient(LLMClient, Generic[OptionsT]):
         self.api_key_env = cfg.api_key_env or default_api_key_env
         self.tiers = tiers
         self.requires_api_key = requires_api_key
+        # M1a：上报 provider HTTP 超时（秒），供 in-flight 等待超时计算
+        # （config.llm.timeout，config.py:150 默认 600）。
+        self.provider_timeout = float(cfg.timeout)
         if not self.base_url:
             raise ValueError(f"{provider_name} provider 需要配置 llm.base_url")
         self._client: Any = None

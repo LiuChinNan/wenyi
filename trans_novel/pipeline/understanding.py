@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
@@ -169,6 +170,128 @@ class UnderstandingService:
 
     def __init__(self, runtime: PipelineRuntime):
         self._runtime = runtime
+        # M1a（2026-10-22 llm-redundancy-fix）：輪級單飛閘——同輪 in-flight
+        # 同輸入 canonicalize → 後來者複用首次提案（不二次送 LLM；失敗/逾時重入）。
+        self._canonicalize_inflight: dict[str, dict] = {}
+        self._canonicalize_inflight_lock = threading.Lock()
+
+    @staticmethod
+    def _canonicalize_fingerprint(
+        sampling_chars: dict,
+        sampling_terms: dict,
+        char_sources: list[str],
+        term_sources: list[str],
+        aliases: dict,
+        existing: dict | None,
+        book_brief: str,
+        drop_speech_marks: bool,
+    ) -> str:
+        """canonicalize 全量輸入指紋（MD5，同輪同輸入 → 同 key，確定性）。"""
+        payload = json.dumps(
+            {
+                "sampling_chars": sampling_chars,
+                "sampling_terms": sampling_terms,
+                "char_sources": char_sources,
+                "term_sources": term_sources,
+                "aliases": aliases,
+                "existing": existing,
+                "book_brief": book_brief,
+                "drop_speech_marks": drop_speech_marks,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        )
+        return hashlib.md5(payload.encode("utf-8")).hexdigest()
+
+    def _canonicalize_single_flight(
+        self,
+        sampling_chars: dict,
+        sampling_terms: dict,
+        char_sources: list[str],
+        term_sources: list[str],
+        aliases: dict,
+        *,
+        existing: dict | None = None,
+        book_brief: str = "",
+        drop_speech_marks: bool = False,
+    ) -> dict | None:
+        """M1a 輪級單飛閘：同輪 in-flight 同輸入的 canonicalize → 後來者複用首次提案。
+
+        - 先手：登記 in-flight Event → 執行 `analyzer.canonicalize_sources` → 記錄
+          結果 → 釋放 Event（失敗也 set，後到者見結果為 None 即重入自行重打，
+          不連坐）。
+        - 後到者：等待 Event → 完成且結果非空 → 直接複用首次提案（零額外 LLM）。
+        - 等待逾時或首次失敗（結果 None）→ 本呼叫者接管：移除 in-flight 記錄、
+          set 喚醒其他等待者、自行重入 `analyzer.canonicalize_sources`（loop 重入，
+          不遞迴；先手 finally 會 pop key，保證終止）。
+        - 與 client 層 in-flight coalescing 同語意：錯誤回應不被複用（only-success）。
+        """
+        key = self._canonicalize_fingerprint(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            aliases,
+            existing,
+            book_brief,
+            drop_speech_marks,
+        )
+        # check-and-act 原子化（TOCTOU）：兩線程同時通過 None 檢查時，只允許
+        # 一個成為先手、另一個改走等待路徑——否則各自打 provider，恰是要擋的重複。
+        with self._canonicalize_inflight_lock:
+            holder = self._canonicalize_inflight.get(key)
+            if holder is None:
+                holder = {"event": threading.Event(), "result": [None]}
+                self._canonicalize_inflight[key] = holder
+                first_mover = True
+            else:
+                first_mover = False
+        if first_mover:
+            try:
+                result = self._runtime.analyzer.canonicalize_sources(
+                    sampling_chars,
+                    sampling_terms,
+                    char_sources,
+                    term_sources,
+                    aliases,
+                    existing=existing,
+                    book_brief=book_brief,
+                    drop_speech_marks=drop_speech_marks,
+                )
+                holder["result"][0] = result
+                return result
+            finally:
+                with self._canonicalize_inflight_lock:
+                    self._canonicalize_inflight.pop(key, None)
+                holder["event"].set()
+        # 同 key 已有 in-flight 呼叫 → 等待其完成。
+        completed = holder["event"].wait(timeout=self._canonicalize_wait_timeout())
+        if completed and holder["result"][0] is not None:
+            return holder["result"][0]
+        # 逾時或首次失敗（結果 None）→ 本呼叫者接管：移除 in-flight 記錄、
+        # 喚醒其他等待者，自行重入 LLM 呼叫（不連坐，重試語意照舊）。
+        # identity guard：兩個逾時等待者併發接管時只移除自己持有的 holder。
+        with self._canonicalize_inflight_lock:
+            if self._canonicalize_inflight.get(key) is holder:
+                self._canonicalize_inflight.pop(key, None)
+        holder["event"].set()
+        return self._runtime.analyzer.canonicalize_sources(
+            sampling_chars,
+            sampling_terms,
+            char_sources,
+            term_sources,
+            aliases,
+            existing=existing,
+            book_brief=book_brief,
+            drop_speech_marks=drop_speech_marks,
+        )
+
+    def _canonicalize_wait_timeout(self) -> float:
+        """輪級單飛閘等待超時：provider HTTP 超時 + 30s slack（同 client 層 M1a）。"""
+        client = self._runtime.client
+        base = client.provider_timeout if client.provider_timeout else 600
+        return base + 30
 
     # ── 全书理解预扫（逐章证据 map + 书级 scope reduce + 全书概览）─────────────
 
@@ -1300,7 +1423,9 @@ class UnderstandingService:
             first_run = not (
                 character_identity.load_character_index(analysis) or (canonical.get("terms") or {})
             )
-            proposal = self._runtime.analyzer.canonicalize_sources(
+            # M1a 輪級單飛閘：同輪 in-flight 同輸入的 canonicalize → 後來者複用
+            # 首次提案（不二次送 LLM；失敗/逾時重入，不連坐）。
+            proposal = self._canonicalize_single_flight(
                 sampling_chars,
                 sampling_terms,
                 (unmapped_chars + retryable_chars) if not first_run else list(all_char_sources),
@@ -2024,6 +2149,9 @@ class UnderstandingService:
         # R3 follow-up：記錄 fallback 的術語 canonical（錯形 / source 不符），
         # 這些 canonical 不寫新 digest（保留舊 stored digest），重跑可重試。
         term_fallbacks: list[str] = []
+        # M3（2026-10-22）：多章術語候選收錄——loop 內只收錄，loop 後按
+        # bible.term_merge_batch_size（預設 20）切批合併；=0 走既有單詞路徑。
+        voting_items: list[tuple[str, dict, list[dict], list[str], int]] = []
         for canon in sorted(all_canons):
             evidence = canon_evidence.get(canon, [])
             sampling_entry = sampling_terms.get(canon, {})
@@ -2089,23 +2217,12 @@ class UnderstandingService:
                             "bible_remerge_capped", kind="term", source=canon, streak=fail_streak
                         )
                     continue
-                entry, _conflicts = self._runtime.analyzer.vote_merge_term(
-                    canon,
-                    sampling_entry,
-                    evidence,
-                    term_aliases.get(canon, []),
-                    book_brief=book_brief,
-                    fallback_out=term_fallbacks,
+                # M3（2026-10-22）：收錄多章術語候選，loop 後按
+                # bible.term_merge_batch_size 切批改批合併（=0 時走既有單詞路徑）。
+                voting_items.append(
+                    (canon, sampling_entry, evidence, term_aliases.get(canon, []), fail_streak)
                 )
-                # B2：失败 streak 记在 entry 自身（落 analysis["terms"] 随书级状态持久化）；
-                # 成功即清除，失败则 +1（digest pop 由下方 term_fallbacks 循环保持不变）。
-                if canon in term_fallbacks:
-                    entry["merge_fail_streak"] = fail_streak + 1
-                    entry["merge_fail_digest"] = digest
-                else:
-                    entry.pop("merge_fail_streak", None)
-                    entry.pop("merge_fail_digest", None)
-                merged_count += 1
+                entry = None
             else:
                 # 单章收编：first-wins + note 取较长者（旧 _reduce_terms 语义）。
                 entry = dict(sampling_entry) if isinstance(sampling_entry, dict) else {}
@@ -2130,6 +2247,77 @@ class UnderstandingService:
                     entry["aliases"] = list(term_aliases[canon])
             if entry:
                 merged[canon] = entry
+        # M3 術語批合併（2026-10-22 LLM 重複請求修復）：
+        # - batch_size>0：10-20 詞/請求；批內缺項/壞 JSON/source 不符的詞 →
+        #   既有單詞路徑 salvage（不連坐，記 term_batch_fallback 事件）。
+        # - batch_size=0：完全走既有單詞路徑（回退開關，行為等價）。
+        # B2 fail_streak / R3 digest pop 語意不變（收尾 locus 仍在單詞路徑）。
+        batch_size = self._runtime.config.bible.term_merge_batch_size
+        if batch_size > 0:
+            for start in range(0, len(voting_items), batch_size):
+                batch = voting_items[start:start + batch_size]
+                items = [
+                    {
+                        "source": canon,
+                        "sampling_entry": sampling_entry,
+                        "term_evidence": evidence,
+                        "aliases": aliases,
+                    }
+                    for canon, sampling_entry, evidence, aliases, _ in batch
+                ]
+                batch_results = self._runtime.analyzer.vote_merge_term_batch(
+                    items, book_brief=book_brief, fallback_out=term_fallbacks
+                )
+                for (canon, sampling_entry, evidence, aliases, fail_streak), (entry, _conflicts) in zip(
+                    batch, batch_results
+                ):
+                    if entry is None:
+                        # 該詞缺項/壞 JSON/source 不符 → 既有單詞路徑（重試語意，記事件）
+                        if store is not None:
+                            store.log_event("term_batch_fallback", source=canon)
+                        # batch 階段已將該詞加入 term_fallbacks；單詞重試成功（未再 append）
+                        # 時移除該詞全部出現，使 B2/R3 語意與既有單詞路徑等價（成功不寫
+                        # fail 字段、digest 保留寫入）；單詞路徑再失敗（有 append）則保留
+                        # 全部出現（streak+1、digest 不寫，R3 重試通道不變）。
+                        _was_fallback = canon in term_fallbacks
+                        _fb_len_before = len(term_fallbacks)
+                        entry, _conflicts = self._runtime.analyzer.vote_merge_term(
+                            canon,
+                            sampling_entry,
+                            evidence,
+                            aliases,
+                            book_brief=book_brief,
+                            fallback_out=term_fallbacks,
+                        )
+                        if _was_fallback and entry is not None and len(term_fallbacks) == _fb_len_before:
+                            term_fallbacks[:] = [x for x in term_fallbacks if x != canon]
+                    if canon in term_fallbacks:
+                        entry["merge_fail_streak"] = fail_streak + 1
+                        entry["merge_fail_digest"] = term_digests[canon]
+                    else:
+                        entry.pop("merge_fail_streak", None)
+                        entry.pop("merge_fail_digest", None)
+                    merged[canon] = entry
+                    merged_count += 1
+        else:
+            # batch_size=0：完全走既有單詞路徑（回退開關）。
+            for canon, sampling_entry, evidence, aliases, fail_streak in voting_items:
+                entry, _conflicts = self._runtime.analyzer.vote_merge_term(
+                    canon,
+                    sampling_entry,
+                    evidence,
+                    aliases,
+                    book_brief=book_brief,
+                    fallback_out=term_fallbacks,
+                )
+                if canon in term_fallbacks:
+                    entry["merge_fail_streak"] = fail_streak + 1
+                    entry["merge_fail_digest"] = term_digests[canon]
+                else:
+                    entry.pop("merge_fail_streak", None)
+                    entry.pop("merge_fail_digest", None)
+                merged[canon] = entry
+                merged_count += 1
         # R3 follow-up：fallback 術語不寫新 digest（保留舊 stored digest），重跑可重試。
         for canon in term_fallbacks:
             term_digests.pop(canon, None)

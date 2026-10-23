@@ -92,6 +92,10 @@ pipeline:
   review_clean_confirmations: 2 # 连续两轮未发现问题才视为影子译文通过
   glossary_scope: chapter # chapter=本章相关词条；full=全量表
 
+bible:
+  # 术语投票归并批大小（10-20 词/请求）；0 = 关闭，走既有单词路径（回退开关）
+  term_merge_batch_size: 20
+
 # ── 敬称策略（日语源文本时生效，其它语言通常不会用到）────────────────────
 honorific:
   # keep_style: 体现语气（前辈/小X/X君…）; normalize: 按统一规则；drop: 省略
@@ -303,6 +307,19 @@ class CanonicalConfig(BaseModel):
     drop_speech_marks: bool = False
 
 
+class BibleConfig(BaseModel):
+    """Bible 归并批参数（M3 术语批合并，2026-10-22 LLM 重复请求修复）。
+
+    ``term_merge_batch_size=0`` = 关闭，全走既有单词路径（回退开关，
+    主上可随时关）。批合并只改 LLM 调用形态（10-20 词/请求），
+    术语 SSOT（glossary.db）、digest 命中零 LLM 复用、单词收尾契约
+    （source 字面 form / B2 fail_streak / R3 digest pop）全部照旧。
+    max_tokens 随批放大（N × 单词输出预估 + 余量，llm.max_tokens 为上限）。
+    """
+
+    term_merge_batch_size: int = Field(default=20, ge=0)
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -312,6 +329,7 @@ class Config(BaseModel):
     output: OutputConfig = Field(default_factory=OutputConfig)
     nlp: NlpConfig = Field(default_factory=NlpConfig)
     canonical: CanonicalConfig = Field(default_factory=CanonicalConfig)
+    bible: BibleConfig = Field(default_factory=BibleConfig)
     honorific_strategy: str = "keep_style"
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -406,6 +424,7 @@ class Config(BaseModel):
             output=output,
             nlp=NlpConfig.model_validate(raw.get("nlp", {}) or {}),
             canonical=CanonicalConfig.model_validate(raw.get("canonical", {}) or {}),
+            bible=BibleConfig.model_validate(raw.get("bible", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),

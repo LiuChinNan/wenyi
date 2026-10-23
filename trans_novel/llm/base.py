@@ -17,6 +17,12 @@ Messages = list[dict[str, str]]
 EventSink = Callable[..., None]
 _LOGGER = logging.getLogger(__name__)
 
+# in-flight 等待超时 = provider HTTP 超时 + 30s slack（2026-10-22 llm-redundancy-fix M1a）：
+# 14:04 空回应 ~7 分钟，wait 必须长过 provider 超时，否则 waiter 会在第一笔
+# 尚未完成时提前重打。未设 provider_timeout 时回退 600s（config.py:150 默认值）。
+_INFLIGHT_WAIT_SLACK = 30
+_DEFAULT_PROVIDER_TIMEOUT = 600
+
 
 class LLMClient(ABC):
     """所有 provider 实现此接口。"""
@@ -32,6 +38,17 @@ class LLMClient(ABC):
         # LLM 请求位元组级 memoize 缓存（2026-10-22 vote-replay-memoize）；
         # 未绑定（None）时 complete 行为与历史行为逐位元等价。
         self._replay_cache: "LLMReplayCache | None" = None
+        # M1a（2026-10-22 llm-redundancy-fix）：in-flight coalescing 表
+        # （key -> 完成信号）：同 key 并发调用合并——第一笔 in-flight 期间，
+        # 后到者等待其完成并回放成功响应（only-success 契约不变：失败不 put）。
+        self._inflight: dict[str, threading.Event] = {}
+        self._inflight_lock = threading.Lock()
+        # provider HTTP 超时（秒）：有配置超时的 provider 在 __init__ 写入本字段
+        # （OpenAI-compatible 家族 / Gemini）；未设定时回退 600s 默认
+        # （config.py:150 LLMConfig.timeout 默认值）。
+        self.provider_timeout: float | None = None
+        # in-flight 等待超时覆写（测试用；None = provider_timeout + 30s slack）。
+        self._inflight_wait_override: float | None = None
 
     def set_event_sink(self, sink: EventSink | None) -> None:
         """绑定运行事件出口；Orchestrator 用它把重试实时写入书籍日志。"""
@@ -58,6 +75,17 @@ class LLMClient(ABC):
         """绑定 LLM 请求位元组级 replay 缓存（2026-10-22 vote-replay-memoize）。"""
         self._replay_cache = cache
 
+    def _inflight_wait_timeout(self) -> float:
+        """in-flight 等待超时：provider 超时 + 30s slack（M1a）。
+
+        provider 未上报超时（`provider_timeout is None`，如本地/fake provider）
+        时回退 600s 默认值。测试可经 `_inflight_wait_override` 覆写为小值。
+        """
+        if self._inflight_wait_override is not None:
+            return self._inflight_wait_override
+        base = self.provider_timeout if self.provider_timeout else _DEFAULT_PROVIDER_TIMEOUT
+        return base + _INFLIGHT_WAIT_SLACK
+
     def usage_summary(self) -> dict[str, Any]:
         """返回累计 token 用量快照（totals + by_tier + cache_hit_rate）。
 
@@ -65,6 +93,13 @@ class LLMClient(ABC):
         各 CLI 命令收尾时都会打印用量快照，是确定的收尾点；未达
         ``flush_every`` 批次阈值的少量新 key 在此落盘，进程退出不再丢。
         未绑定缓存 / 无新增 key 时为 no-op。
+
+        R2（2026-10-22 llm-redundancy-fix）计量注记：``cache_hit_rate=0.0``
+        是本地计量缺口，不是真实命中率——vLLM 的
+        ``/v1/chat/completions`` 返回 ``prompt_tokens_details: null`` 时无
+        cached_tokens 可计；真实托付值以 server `/metrics`
+        （``vllm:prefix_cache_queries_total``/``hits_total``）对拍核算。
+        若 provider 升级回填 ``prompt_tokens_details``，本地计量自动生效。
         """
         if self._replay_cache is not None:
             try:
@@ -110,32 +145,137 @@ class LLMClient(ABC):
         （stage|tier|json_mode|max_tokens|messages 完整序列）命中缓存时直接回放
         缓存回应（零网络），日志仍写一条 memoize 标记成对（log 只增不断，
         统计仍可算重复率）；未命中且成功才写入缓存（失败请求不推进缓存）。
+
+        M1a（2026-10-22 llm-redundancy-fix）：in-flight coalescing——同 key 的
+        并发调用合并：第一笔 in-flight 期间，后到者等待其完成并回放成功响应
+        （事件 `llm_inflight_coalesced` + memoized 成对日志）；等待者超时或第一笔
+        失败（无 put）→ 后到者自行重入 provider（不递归；第一笔 finally 会 pop
+        key，循环必然终止）。错误回应不被 in-flight 或快取回放（only-success）。
+        未绑定 replay cache（`cache is None`）时走历史行为（无 in-flight 表，
+        逐位元等价）。
         """
         cache = self._replay_cache
         key = build_replay_key(stage, tier, json_mode, max_tokens, messages) if cache is not None else None
-        if cache is not None:
-            cached = cache.get(key)
-            if cached is not None:
-                request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
-                request_record = {
-                    "ts": request_ts,
-                    "tier": tier,
-                    "stage": stage,
-                    "json_mode": json_mode,
-                    "max_tokens": max_tokens,
-                    "messages": messages,
-                    "memoized": True,
-                }
+        # 逾時逸出標記：waiter 逾時後不再重等，直接重入 provider（不連坐，
+        # provider 計數 +1；第一筆的 finally 會 pop key，迴圈保證終止）。
+        escaped_timeout = False
+        while True:
+            if cache is not None:
+                cached = cache.get(key)
+                if cached is not None:
+                    request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+                    request_record = {
+                        "ts": request_ts,
+                        "tier": tier,
+                        "stage": stage,
+                        "json_mode": json_mode,
+                        "max_tokens": max_tokens,
+                        "messages": messages,
+                        "memoized": True,
+                    }
+                    response_record = {
+                        "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+                        "tier": tier,
+                        "stage": stage,
+                        "content": cached,
+                        "memoized": True,
+                    }
+                    self._emit_event("llm_replay_hit", stage=stage, tier=tier)
+                    self._emit_pair(request_record, response_record)
+                    return cached
+
+            if cache is None:
+                break  # 未绑定缓存：保持历史行为（无 in-flight 表）
+
+            with self._inflight_lock:
+                inflight_ev = self._inflight.get(key)
+            if inflight_ev is not None and not escaped_timeout:
+                # 同 key 有 in-flight 调用 → 等待其完成，不第二打 provider。
+                completed = inflight_ev.wait(timeout=self._inflight_wait_timeout())
+                if completed:
+                    cached = cache.get(key)
+                    if cached is not None:
+                        request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+                        request_record = {
+                            "ts": request_ts,
+                            "tier": tier,
+                            "stage": stage,
+                            "json_mode": json_mode,
+                            "max_tokens": max_tokens,
+                            "messages": messages,
+                            "memoized": True,
+                        }
+                        response_record = {
+                            "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+                            "tier": tier,
+                            "stage": stage,
+                            "content": cached,
+                            "memoized": True,
+                        }
+                        self._emit_event("llm_inflight_coalesced", stage=stage, tier=tier)
+                        self._emit_pair(request_record, response_record)
+                        return cached
+                # 完成但無 put（第一筆失敗）或逾時 → 重入自行重打 provider（不連坐）。
+                escaped_timeout = True
+                continue
+
+            # 無同 key in-flight（或逾時後重入）→ 登記為先手。
+            ev = threading.Event()
+            with self._inflight_lock:
+                self._inflight[key] = ev
+            request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+            request_record = {
+                "ts": request_ts,
+                "tier": tier,
+                "stage": stage,
+                "json_mode": json_mode,
+                "max_tokens": max_tokens,
+                "messages": messages,
+            }
+            try:
+                text = self._complete(
+                    messages,
+                    tier=tier,
+                    json_mode=json_mode,
+                    max_tokens=max_tokens,
+                    stage=stage,
+                    schema=schema,
+                )
+                # put 必须发生在 ev.set() 之前：waiter 被唤醒后 cache.get 必中。
+                if cache is not None:
+                    cache.put(key, text)
+                response_ts = datetime.now().astimezone().isoformat(timespec="seconds")
                 response_record = {
-                    "ts": datetime.now().astimezone().isoformat(timespec="seconds"),
+                    "ts": response_ts,
                     "tier": tier,
                     "stage": stage,
-                    "content": cached,
-                    "memoized": True,
+                    "content": text,
                 }
-                self._emit_event("llm_replay_hit", stage=stage, tier=tier)
                 self._emit_pair(request_record, response_record)
-                return cached
+                return text
+            except Exception as exc:
+                error_ts = datetime.now().astimezone().isoformat(timespec="seconds")
+                error_record = {
+                    "ts": error_ts,
+                    "tier": tier,
+                    "stage": stage,
+                    "content": "",
+                    "error": str(exc),
+                }
+                self._emit_pair(request_record, error_record)
+                # 失败路径不 put（only-success 契约）；waiter 被 set 唤醒后 cache.get
+                # 为 None → 重入自行重打，不回放错误响应。
+                raise
+            finally:
+                # identity guard：只 pop 自己登記的 event——逾時逸出者可能已
+                # 重登記新 event，先手不得誤刪（否則第三路會重新註冊再打一次）。
+                with self._inflight_lock:
+                    current = self._inflight.get(key)
+                    if current is ev:
+                        self._inflight.pop(key, None)
+                ev.set()
+
+        # 未绑定缓存的历史路径（byte-identical）：直接打 provider。
         request_ts = datetime.now().astimezone().isoformat(timespec="seconds")
         request_record = {
             "ts": request_ts,
@@ -173,8 +313,6 @@ class LLMClient(ABC):
             "content": text,
         }
         self._emit_pair(request_record, response_record)
-        if cache is not None:
-            cache.put(key, text)
         return text
 
     def _emit_pair(self, request_record: dict, response_record: dict) -> None:

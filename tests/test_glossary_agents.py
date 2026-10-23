@@ -10,6 +10,7 @@ import unittest
 
 from trans_novel.agents.analyzer import Analyzer
 from trans_novel.agents.glossary_reviewer import GlossaryMerger
+from trans_novel.agents.prompts import render_glossary
 from trans_novel.config import Config
 from trans_novel.glossary.extractor import (
     GlossaryExtractor,
@@ -1404,6 +1405,41 @@ class TestParentheticalCleanup(unittest.TestCase):
             self.assertEqual(store.all_terms(), [])
             store.close()
 
+
+class TestRenderGlossarySourceDedup(unittest.TestCase):
+    """R4（2026-10-22 llm-redundancy-fix）：render_glossary 逐 source 渲染去重。"""
+
+    def _term(self, source: str, target: str, **kw) -> GlossaryTerm:
+        return GlossaryTerm(source=source, target=target, type="TERM", **kw)
+
+    def test_duplicate_source_keeps_first(self):
+        """同 source 重複 → 僅留首現；後現行（含不同 target/aliases）不渲染。"""
+        terms = [
+            self._term("小傑", "小傑"),
+            self._term("林穎兒", "林穎兒"),
+            self._term("小傑", "小傑2", aliases=["别名b"]),
+        ]
+        out = render_glossary(terms)
+        self.assertEqual(out.count("- 小傑 →"), 1)
+        self.assertNotIn("小傑2", out)  # 後現行不渲染
+        self.assertIn("- 林穎兒 →", out)
+
+    def test_duplicate_preserves_conflict_flag_of_first(self):
+        """首現行 status=conflict → 去重後衝突語意仍渲染。"""
+        terms = [
+            self._term("雙主張", "甲", status="conflict"),
+            self._term("雙主張", "甲"),
+        ]
+        out = render_glossary(terms)
+        self.assertEqual(out.count("- 雙主張 →"), 1)
+        self.assertIn("状态:冲突", out)
+
+    def test_empty_and_distinct_unchanged(self):
+        """空表照舊「（暂无）」；相異 source 全渲染。"""
+        self.assertEqual(render_glossary([]), "（暂无）")
+        terms = [self._term("a", "甲"), self._term("b", "乙")]
+        out = render_glossary(terms)
+        self.assertEqual(out.count("→"), 2)
 
 
 if __name__ == "__main__":

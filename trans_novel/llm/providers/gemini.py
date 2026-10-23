@@ -157,6 +157,9 @@ class GeminiClient(LLMClient):
     def __init__(self, cfg: LLMConfig) -> None:
         super().__init__()
         self.cfg = cfg
+        # M1a：上报 provider HTTP 超时（秒），供 in-flight 等待超时计算
+        # （config.llm.timeout，config.py:150 默认 600；Gemini SDK 内部换算为毫秒）。
+        self.provider_timeout = float(cfg.timeout)
         self.tiers = resolve_provider_tiers(
             cfg.tiers,
             options_type=GeminiTierOptions,

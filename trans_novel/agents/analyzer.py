@@ -2012,6 +2012,145 @@ class Analyzer(Agent):
             merged["note"] = _prefer_known(note_rv, merged.get("note"))
         return merged, conflicts
 
+    # 術語批合併單詞輸出預估（token 計數，M3）：單詞 rich 條目（source/target/
+    # reading/type/type_secondary/note + conflicts）輸出下限量；N 詞 → N × 下限量
+    # + 安全餘量，llm.max_tokens 帳面為上限——位元組級放大防截斷（LLM 輸出保護）。
+    _TERM_BATCH_TOKENS_PER_ITEM = 512
+    _TERM_BATCH_TOKENS_MARGIN = 1024
+
+    def vote_merge_term_batch(
+        self,
+        items: list[dict[str, Any]],
+        book_brief: str = "",
+        fallback_out: list | None = None,
+    ) -> list[tuple[dict[str, Any] | None, list[dict[str, Any]]]]:
+        """M3：多章术语批合并（2026-10-22 LLM 重复请求修复）。
+
+        输入 ``items``：每项含 ``source`` / ``sampling_entry`` / ``term_evidence`` /
+        ``aliases``。单次 LLM 请求合并 10-20 词；输出 ``{"terms": [...]}`` 数组序 =
+        输入序。返回依输入序的 ``(merged | None, conflicts)``：
+
+        - ``merged=None`` 表示该词缺项/坏 JSON/source 不符 → 调用方走既有
+          ``vote_merge_term`` 单词路径回退（不连坐，重试语义）。
+        - 整批 JSON 错形（非 ``{"terms":[...]}`` 形状）→ 全项 ``merged=None``。
+        - max_tokens 依批放大：``N × _TERM_BATCH_TOKENS_PER_ITEM + 余量``，
+          ``llm.max_tokens``（帐面，默认 100k）为上限；永不落到长度型丢弃。
+        """
+        n = len(items)
+        if n == 0:
+            return []
+
+        # ── 逐词确定性计票/裁决（纯 Python，零 LLM）─────────────────────
+        pre: list[dict[str, Any]] = []
+        blocks: list[str] = []
+        for i, item in enumerate(items):
+            source = str(item.get("source", ""))
+            raw_base = item.get("sampling_entry")
+            base = dict(raw_base) if isinstance(raw_base, dict) else {}
+            evidence = item.get("term_evidence") or []
+            aliases = item.get("aliases") or []
+            counts = _count_votes(evidence)
+            resolved, unresolved, reasons = _resolve_votes(base, evidence, _TERM_IDENTITY_FIELDS)
+            conflicts = _identity_conflicts(source, resolved, reasons, counts)
+            pre.append(
+                {
+                    "source": source,
+                    "base": base,
+                    "evidence": evidence,
+                    "aliases": aliases,
+                    "counts": counts,
+                    "resolved": resolved,
+                    "unresolved": unresolved,
+                    "reasons": reasons,
+                    "conflicts": conflicts,
+                    "resolved_nested": _reconstruct_nested(resolved),
+                }
+            )
+            blocks.append(
+                f"【术语 canonical {i + 1}】{source}\n"
+                f"【canonical aliases】{'、'.join(aliases) if aliases else '（无）'}\n"
+                f"【抽样术语条目】{json.dumps(base, ensure_ascii=False, indent=2) if base else '（无）'}\n"
+                f"【该术语各章证据】{json.dumps(evidence, ensure_ascii=False, indent=2)}\n"
+                f"【各字段计票（per-key-per-value）】{json.dumps(counts, ensure_ascii=False, indent=2) if counts else '（无）'}\n"
+                f"【确定性裁决结果】{json.dumps(resolved, ensure_ascii=False, indent=2) if resolved else '（无）'}\n"
+                f"【待自由裁决字段】{'、'.join(unresolved) if unresolved else '（无）'}\n"
+            )
+
+        index_map = ", ".join(
+            f"{i}={str(item.get('source', ''))}" for i, item in enumerate(items)
+        )
+        system = prompts.render("vote_merge_term_batch_system", src=self.src, tgt=self.tgt)
+        user = prompts.render(
+            "vote_merge_term_batch_user",
+            src=self.src,
+            tgt=self.tgt,
+            book_brief=book_brief or "（无）",
+            term_blocks="\n".join(blocks),
+            index_map=f"【术语 index 对照（输出顺序 = 输入顺序，缺项走回退）】\n{index_map}",
+        )
+
+        # max_tokens 依批放大（LLM 输出保护：N 词 × 单词输出下限 + 余量；
+        # llm.max_tokens 帐面为上限——防未来调参把批输出截断）。
+        ledger = self.config.llm.max_tokens
+        calculated = n * self._TERM_BATCH_TOKENS_PER_ITEM + self._TERM_BATCH_TOKENS_MARGIN
+        max_tokens = min(calculated, ledger) if ledger else calculated
+        data = self._ask_json(
+            system, user, tier="cheap", default=None, max_tokens=max_tokens
+        )
+
+        # ── 解析：count assert + 逐项 salvage（不连坐）──────────────────
+        terms: list[Any] = []
+        if isinstance(data, dict) and isinstance(data.get("terms"), list):
+            terms = data["terms"]
+        elif isinstance(data, list):
+            terms = data
+        elif n == 1 and _is_single_root_object(data):
+            # N=1 时单根对象（无 "terms" 壳）= 单词路徑的正常形狀，接受為單項。
+            terms = [data]
+        # 整批 JSON 錯形（data 為 None / 未知形狀）→ terms 保持空 → 全項回退。
+        # count assert：len(terms) > n 時多餘項忽略（僅取前 n 項）。
+
+        results: list[tuple[dict[str, Any] | None, list[dict[str, Any]]]] = []
+        for i, p in enumerate(pre):
+            conflicts = p["conflicts"]
+            raw_item = terms[i] if i < len(terms) else None
+            if not isinstance(raw_item, dict) or not raw_item:
+                # 缺項 / 空物件（資料感不足）→ 該詞局部 salvage，不連坐其他詞。
+                if fallback_out is not None and p["source"]:
+                    fallback_out.append(p["source"])
+                results.append((None, conflicts))
+                continue
+
+            # 逐詞 source 驗證門：LLM 回傳的 source（若非空）必須命中該詞簇內已知名
+            # （canonical / aliases / base.source / 證據字面，複用既有白名單閘語意，
+            # 不新增長度閘）；命中非 canonical 已知名 → 強制正名回 requested。
+            llm_source = raw_item.get("source")
+            if isinstance(llm_source, str) and bool(llm_source):
+                known_names = _known_source_names(
+                    p["source"], p["aliases"], p["base"], p["evidence"]
+                )
+                if not any(_source_matches(llm_source, kn) for kn in known_names):
+                    if fallback_out is not None:
+                        fallback_out.append(p["source"])
+                    results.append((None, conflicts))
+                    continue
+                if not _source_matches(llm_source, p["source"]):
+                    raw_item = {**raw_item, "source": p["source"]}
+
+            merged = {k: _clean_field(raw_item.get(k)) for k in _TERM_FIELDS}
+            # 源文本字面 form 優先（同單詞路徑 _source_form_on_accept）。
+            merged["source"] = _source_form_on_accept(p["source"], p["base"], p["evidence"])
+            merged["aliases"] = list(p["aliases"])
+            for k in _TERM_IDENTITY_FIELDS:
+                rv = p["resolved_nested"].get(k)
+                if rv is not None and k not in p["unresolved"]:
+                    merged[k] = _prefer_known(merged.get(k), rv)
+            note_rv = p["resolved_nested"].get("note")
+            if note_rv is not None:
+                merged["note"] = _prefer_known(note_rv, merged.get("note"))
+            results.append((merged, conflicts))
+        return results
+
     def vote_merge_style(
         self,
         chapter_values: dict[str, list[str]],

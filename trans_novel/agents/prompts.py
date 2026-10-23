@@ -617,6 +617,14 @@ _TERM_TYPE_GUIDE = (
     "NORP=民族/宗教/政治群體。例：日本人、某教派。\n"
     "PRODUCT=產品/載具/食品（非服務）/物品/器具/家電。例：手機、便當。\n"
     "LANGUAGE=語言/方言。例：日本語。\n"
+    "LOC=非行政區的非設施地點（建物內部位置/區域泛稱）。例：教室後方、屋上水管室。\n"
+    "DATE=日期/年月日/年號年分（季年月日）；節慶命名活動歸 EVENT。例：二〇〇八年、八月十五日。\n"
+    "TIME=時刻/時段。例：放學後的黃昏、凌晨兩點。\n"
+    "CARDINAL=數量詞（個數/人數/回數的純數量）。例：三個、十幾次。\n"
+    "ORDINAL=序數/位次。例：第一、二年級。\n"
+    "PERCENT=百分比。例：百分之九十、九成。\n"
+    "MONEY=金額/貨幣數值。例：三萬日圓、五百元。\n"
+    "QUANTITY=帶單位的量值（長度/重量/容量/面積）。例：三公斤、兩公升。\n"
     "CONCEPT=抽象概念/制度/學術領域。例：ゼミ（研討課）、民主主義。\n"
     "SETTING=世界觀設定與本書虛構/原創產物（書中才存在的病毒、制度、規則、魔法體系）。【裁決規則】本書虛構/原創產物→SETTING；真實世界存在的事物（如東京、冷蔵庫）不歸 SETTING。例：服食ウイルス（書中虛構病毒）→SETTING，type_secondary 照舊 fictional_disease。\n"
     "BODY_PART=身體部位。例：胸、手。\n"
@@ -837,12 +845,6 @@ CANONICALIZE_USER = Template(
     "【全书风格基准】\n"
     "$book_brief\n"
     "\n"
-    "【全部角色原始 source】\n"
-    "$char_sources\n"
-    "\n"
-    "【全部术语原始 source】\n"
-    "$term_sources\n"
-    "\n"
     "【既有 canonical 映射（manual 条目不可改）】\n"
     "$existing\n"
     "\n"
@@ -851,6 +853,12 @@ CANONICALIZE_USER = Template(
     "\n"
     "【抽样条目（参考译名/身份）】\n"
     "$sampling\n"
+    "\n"
+    "【全部角色原始 source】\n"
+    "$char_sources\n"
+    "\n"
+    "【全部术语原始 source】\n"
+    "$term_sources\n"
 )
 
 # 角色多数投票归并（prepare 歸併 Phase 3，strong tier，逐角色 1 次）——
@@ -884,14 +892,14 @@ VOTE_MERGE_CHARACTER_SYSTEM = Template(
 )
 
 VOTE_MERGE_CHARACTER_USER = Template(
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
     "【角色 canonical】\n"
     "$source\n"
     "\n"
     "【canonical aliases】\n"
     "$aliases\n"
-    "\n"
-    "【全书风格基准】\n"
-    "$book_brief\n"
     "\n"
     "【抽样角色圣经条目】\n"
     "$sampling\n"
@@ -937,14 +945,14 @@ VOTE_MERGE_TERM_SYSTEM = Template(
 )
 
 VOTE_MERGE_TERM_USER = Template(
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
     "【术语 canonical】\n"
     "$source\n"
     "\n"
     "【canonical aliases】\n"
     "$aliases\n"
-    "\n"
-    "【全书风格基准】\n"
-    "$book_brief\n"
     "\n"
     "【抽样术语条目】\n"
     "$sampling\n"
@@ -962,6 +970,47 @@ VOTE_MERGE_TERM_USER = Template(
     "$unresolved\n"
     "\n"
     "注意：target 须贴合全书语域与称呼习惯（如校园小说称呼用「同学/学长」而非「小姐/女士」）。\n"
+    "\n" + _ANALYZER_FILL_RULE
+)
+
+# ── 术语批合并（M3，2026-10-22 LLM 重复请求修复）────────────────────────
+# 10-20 词/请求；输出 {"terms":[...]} 数组序 = 输入序，缺项允许（该词走
+# 既有单词路径回退，不连坐）。system 沿用 VOTE_MERGE_TERM 稳定区（身份句 +
+# 计票裁决链 + $target_rules + 双语政策 + type 指南 + target 边界政策），
+# 加「逐词独立、每项只针对其 canonical source、批次内不互相参照」明令；
+# user 稳定区前置（书级风格基准在前）+ 逐词区块（canonical/aliases/证据/
+# 计票/裁决）+ 逐词 index 对照清单（M1b 同构 cache 红利）。
+VOTE_MERGE_TERM_BATCH_SYSTEM = Template(
+    _ANALYZER_IDENTITY
+    + "给定一组术语（每项 = 一个术语簇：抽样条目 + 该术语全部章节证据），用 MAJOR VOTING 对每个术语逐 key 逐值计票归并（术语批合并，M3）：\n"
+    + "1. 【各字段计票】已给出（per-key-per-value），按裁决链取值：多数优先 → 抽样 tie-break → 自由裁决（综合 rich 字段判断）。\n"
+    + "2. 「不明」/空值视为 absence。\n"
+    + "3. 保持 source（canonical 原文词）不变；target 以投票/抽样一致者为准。\n"
+    + "4. 【逐词独立】批内每个术语独立处理：第 i 项只针对其自己的 canonical source 与证据，禁止跨术语参照、互抄 aliases/译法（aliases/译法须只命中该词簇内已知名）。\n"
+    + "5. 任一词资料感不足时该词输出空物件 {}，不连坐其他词。\n"
+    + "$target_rules\n"
+    + "- 例（dirty→拒收）：含日文假名/々/日文括註的 target 一律整条丢弃不写入（如「媒體（マスコミ）」「莉々子」「ハーレム／後宮」），不猜测译法；纯中文 target 才合法。\n"
+    + "6. 【語言裁決】同義候選值同時存在 $tgt_label 版與 $src_label 版時，裁決必須取用 $tgt_label 版；若多數票為 $src_label 版，仍須在輸出時改寫為 $tgt_label 版，source/reading 欄位與引用原文語句除外。\n"
+    + "7. 【reading 校驗】術語 reading 必須是 canonical 讀音（人名讀音以平假名為主；外來語轉寫可用片假名）；含敬稱/後綴（さん/くん/ちゃん/先生/せんせい/教授/女史）或截斷/拼接的 reading 應留空或標記待修，不得凍結為 canonical。\n"
+    + _ANALYZER_BILINGUAL_POLICY + "\n"
+    + _TERM_TYPE_GUIDE
+    + "\n"
+    + GLOSSARY_TARGET_BOUNDARY_POLICY + "\n"
+    + "仅输出 JSON：\n"
+    + "{\n"
+    + '  "terms": [\n'
+    + '    {"source": "原文词", "reading": "读音(可空)", "target": "建议$tgt_label译法", "type": "从【術語 type 分類指南】选择最精确的主要語義類別", "type_secondary": "受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）", "note": "該術語本身的語義解釋", "conflicts": []}\n'
+    + "  ]\n"
+    + "}"
+)
+
+VOTE_MERGE_TERM_BATCH_USER = Template(
+    "【全书风格基准】\n"
+    "$book_brief\n"
+    "\n"
+    "$term_blocks\n"
+    "\n"
+    "$index_map\n"
     "\n" + _ANALYZER_FILL_RULE
 )
 
@@ -1320,6 +1369,8 @@ _DEFAULTS = {
     "vote_merge_character_user": VOTE_MERGE_CHARACTER_USER,
     "vote_merge_term_system": VOTE_MERGE_TERM_SYSTEM,
     "vote_merge_term_user": VOTE_MERGE_TERM_USER,
+    "vote_merge_term_batch_system": VOTE_MERGE_TERM_BATCH_SYSTEM,
+    "vote_merge_term_batch_user": VOTE_MERGE_TERM_BATCH_USER,
     "vote_style_system": VOTE_STYLE_SYSTEM,
     "vote_style_user": VOTE_STYLE_USER,
     "glossary_extractor_system": GLOSSARY_EXTRACTOR_SYSTEM,
@@ -1430,8 +1481,15 @@ def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = Non
     """
     if not terms:
         return "（暂无）"
+    # R4（2026-10-22 llm-redundancy-fix）：逐 source 渲染去重——同一 source 多次
+    # 出現（如 store 併入/ cemetery 聚簇後遺留）會成對照表重複列、無效吃 prompt
+    # 字元。保留首現；首现行若带「状态:冲突」，去重不消除冲突语义（仍随行渲染）。
+    seen_sources: set[str] = set()
     lines = []
     for t in terms:
+        if t.source in seen_sources:
+            continue
+        seen_sources.add(t.source)
         # 括号内字段：type 必现；其余有值才渲染，空值省略
         inner = [t.type]
         if t.reading:

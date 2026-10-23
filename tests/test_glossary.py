@@ -877,6 +877,7 @@ class TestGlossary(unittest.TestCase):
             "merge_character_system",
             "vote_merge_character_system",
             "vote_merge_term_system",
+            "vote_merge_term_batch_system",
             "canonicalize_system",
         ]:
             out = prompts_mod.render(name, src="ja", tgt="zh")
