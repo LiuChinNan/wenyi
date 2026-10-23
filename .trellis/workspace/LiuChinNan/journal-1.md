@@ -1779,3 +1779,27 @@ apply继承FOREIGN_LANG而LLM note缺原語致400，apply侧合并既有原語�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 80: 修復 translate_titles 全表注入 400（R1-R5）
+<!-- trellis-session: v=2 fp=9214c63ef4a91b70 -->
+
+**Date**: 2026-10-23
+**Task**: 修復 translate_titles 全表注入 400（R1-R5）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+translate_titles 因 all_terms() 全表 408k 字符撐爆 vLLM 180k 上限 400。修復：R1 術語批级 terms_in 命中子集；R3 探測服務端 /v1/models max_model_len(180000)−輸出 reserve(cfg 100000)=80k 輸入預算、折半遞歸拆批、單條超限 fail-loud；R4 批级角色 rich 注入（char_keys 不含 target）；R5 逐章摘要 source_digest 對位注入既有 $digests 槽。pytest 2024 綠、ruff 清潔。§21 spec 落檔。R2 同族注入口（consistency.py:49 / understanding.py:1060）另案。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e002164` | fix(pipeline): 標題批注入瘦件＋請求預算契約（R1 術語批级 terms_in 子集＋R3 服務端 max_model_len 預算折半拆分＋R4 批级角色 rich 注入＋R5 逐章摘要對位；修復 4018 條全表 408k 字符撐爆 180k 上限之 title_translate 400） |
+| `5728e72` | docs(spec): prompts-conventions §21 標題批注入與請求預算契約（batch 级 grep 子集＋服務端預算基準＋同族注入口風險留档） |
+| `91bd8fd` | chore(task): 10-23-title-batch-glossary-overflow 規劃＋research 產物 |
+
+### Status
+
+[OK] **Completed**
