@@ -1850,3 +1850,23 @@ M1a/M1b/R4/M3＋R2完成，M2依閘留待下輪；修 docx/term-guide 3 pre-exis
 ### Status
 
 [OK] **Completed**
+
+
+## Session 83: pipe_p1 重啟回放三項驗收
+<!-- trellis-session: v=2 fp=0db4cc3cd5125ed4 -->
+
+**Date**: 2026-10-24
+**Task**: pipe_p1 重啟回放三項驗收
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+10-23 run（214 extractor terms 新回應；21 mains）：(1) dump 未達標 med49k/max121k vs 目標≤12k；note 截斷生效99.6% 省478k字(59%)，但 83.4% dump 行為 alias-only 命中，主因舊庫污染 aliases（我/依彤/穎兒/肉棒）隨 glossary 2903→4062 放大；(2) 新回應 aliases 污染率 0%（11/214 帶 aliases，全命中源文，零跨 canonical），stop rule 未觸發，但 aliases 變稀疏召回待觀察；(3) translator 前綴今日僅18筆 med87k，rich-bible 混雜無法隔離判定。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
