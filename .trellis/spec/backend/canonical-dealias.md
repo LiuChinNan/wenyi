@@ -68,6 +68,7 @@ trans-novel canonical edit <input> <source> --canonical <C> [--alias <a>]... [--
 
 # config（trans_novel/config.py）
 canonical.drop_speech_marks: bool = False   # R6 口癖/敬語開關（長篇）
+bible.term_merge_batch_size: int = 20      # M3 術語批合併批大小（10-20 詞/請求；0=關閉回退單詞路徑，2026-10-22）
 ```
 
 ## 3. Contracts
@@ -529,6 +530,71 @@ resolved, unresolved, reasons = _resolve_votes(base, chapter_evidence, _CHARACTE
 rich_candidates = _rich_candidates(chapter_evidence)
 # prompt 明確：vote_counts = identity/pragmatics；rich_candidates = rich 綜合候選。
 ```
+
+## 10. M3 術語批合併（2026-10-22，task llm-redundancy-fix）
+
+> 術語數量大、thinking floor 每詞全付——`_reduce_terms_v2` 逐詞
+> `vote_merge_term` 的 LLM 呼叫形態改批（10-20 詞/請求）。**收尾契約全不變**：
+> digest keying、術語 SSOT=`glossary.db`、單詞 fallback 語意照舊，僅換呼叫形態。
+
+### 10.1 Signatures
+
+```python
+# trans_novel/agents/analyzer.py
+_TERM_BATCH_TOKENS_PER_ITEM = 512   # 單詞 rich 條目輸出下限（token 預估）
+_TERM_BATCH_TOKENS_MARGIN = 1024
+
+def vote_merge_term_batch(
+    items: list[dict], book_brief: str = "", fallback_out: list | None = None,
+) -> list[tuple[dict | None, list[dict]]]
+    # 每 item：{source, sampling_entry, term_evidence, aliases}
+    # 回傳依輸入序 (merged | None, conflicts)；None = 該詞缺項/壞 JSON/source
+    # 不符 → 呼叫方走既有 vote_merge_term 單詞路徑回退（不連坐）。
+
+# trans_novel/pipeline/understanding.py（_reduce_terms_v2 批宿主）
+batch_size = self._runtime.config.bible.term_merge_batch_size
+```
+
+### 10.2 Contracts
+
+- **config 開關**：`bible.term_merge_batch_size`（`BibleConfig`，預設 20，
+  ge=0；`0` = 全走既有單詞路徑，即時回退不動碼）。yaml 預設節同步。
+- **Word deterministic-first**：批方法內逐詞先跑純 Python 確定性計票/裁決
+  （同單詞路徑），LLM 只作批次綜合；逐詞 source 驗證走既有 `_source_matches`
+  白名單閘（known names = {source} ∪ aliases ∪ base.source ∪ 證據字面），
+  不新增長度閘。
+- **prompt**：`VOTE_MERGE_TERM_BATCH_SYSTEM`（含「逐詞獨立、各項只針對
+  其 canonical source、批內不互相參照」明令；簡體主幹與單詞路徑模板族一致）+
+  `VOTE_MERGE_TERM_BATCH_USER`——**穩定區前置**（同 M1b 契約）：
+  `book_brief → term_blocks（每詞依序）→ index_map → FILL_RULE`。
+  輸出形狀 `{"terms": [...]}`，陣列序 = 輸入序。
+- **max_tokens 隨批放大**：`N × 512 + 1024`，`llm.max_tokens` 帳面為上限
+  ——防截斷（llm-output-preservation 硬契約：批化不得縮詞的輸出預算）。
+- **parse/salvage**：count assert（`len(terms) <= N`；超額項為「未請求項」忽略）；
+  缺項/壞 JSON 詞 → `fallback_out.append(canon)` + 詞走既有單詞路徑（重試語意，
+  記 `term_batch_fallback` 事件）；整批 JSON 錯形 → 全 `None` → 全單詞回退。
+- **B2/R3 等價（Gotcha 級偏離，已釘測試）**：批階段已把詞加入
+  `term_fallbacks`，**單詞重試成功（未再 append）時必須移除該詞全部出現**
+  ——否則誤寫 `merge_fail_streak` + 誤 pop digest，破壞「digest 命中零 LLM
+  復用」契約（`test_poc_stable_rerun_zero_rich_votes` 回歸軍）。
+
+### 10.3 Validation & Error Matrix
+
+| 條件 | 行為 |
+|---|---|
+| `batch_size=0` | 全既有單詞路徑，行為逐位元等價（回退開關） |
+| 批內 1 詞缺項/壞 JSON/source 不符 | 該詞 `None` → 單詞回退；其餘照常入庫（不連坐） |
+| 整批 JSON 錯形 | 全詞 `None` → 全單詞回退（冪等，不重燒一輪批） |
+| 超額項（len(terms) > N） | 忽略未請求項 ≠ 長度型丟棄 |
+| 單詞重試成功 | 從 `term_fallbacks` 移除；不誤寫 fail_streak、不誤 pop digest |
+
+### 10.4 Tests Required
+
+`tests/test_term_merge_batch.py`（11 測試）：全命中 / 單詞壞 JSON 局部 salvage /
+整批回退 / batch_size=0 等價 / max_tokens 放大斷言（fake provider 捕獲參數）/
+B2-R3 等價（fallback 移除後 fail_streak 與 digest 不被污染）。既有
+`test_poc_*` 回歸必綠；批 system 模板入 `tests/test_glossary.py` JSON
+示例守衛清單。
 
 ## 關聯
 

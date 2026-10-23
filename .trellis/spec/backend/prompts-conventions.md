@@ -745,3 +745,23 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
 - **定性**：INPUT 側截斷＝LLM 輸出保護原則許可例外；db/匯出/merge 的 note 本體保持全文，嚴禁把此例外溢出到 output 側。
 - **實證**：era 分層（`tasks/10-22-extractor-dump-batch-grep/research/dump-era-evidence.md`）——terms_in 過濾後命中集仍佔全表 44%，行長大頭是 note 內嵌『本批出現於』引用；24 字上限預期中位 32k→~12k，實縮回放待 `pipe_p1.sh` 重啟一章收數。
 - **槓桿不取**：top-N 命中上限（丟錨風險無實證）、glossary 家族合併（另案）。
+
+## 20. USER 模板穩定區前置契約（M1b，2026-10-22 `llm-redundancy-fix`）
+
+- **契約**：會重複呼叫的 USER 模板（`CANONICALIZE_USER`、`VOTE_MERGE_CHARACTER_USER`、
+  `VOTE_MERGE_TERM_USER`、`VOTE_MERGE_TERM_BATCH_USER`）Section 佈局必須
+  **穩定區在前、動區（per-呼叫變化）最後**——vLLM chained-block prefix cache
+  以最長公共前綴命中；動區在前會整段失效（200k manual map + aliases 每次 miss，
+  實證 79 次 canonicalize 10.3M chars 幾乎全 miss）。
+- **現行序**：
+  - `CANONICALIZE_USER`：`book_brief → existing（manual map）→ glossary_aliases
+    → sampling → char_sources → term_sources`（delta 名單最後）。
+  - `VOTE_MERGE_*_USER`：`book_brief →（per-叢/詞 canonical/aliases/證據/
+    投票/裁決/FILL_RULE 動區，內部相對次序不變）`。
+- **近零語意變化（誠實邊界）**：純 Section 次序對調，零文字/schema 改動；
+  模型對 Section 順序有 recency 效應，行為非位元組級不變——以既有回歸測試
+  （`test_style_vote.py` 內容子串 pin）+ 下輪 translate 實跑對拍為驗收邊界。
+  禁新增 prompt 專門測試檔（主上硬約束）。
+- **未來新模板遵循**：新 USER 模板一律穩定區在前；動區/待裁決區塊放尾端
+  （「上述 JSON」類指涉若指向 system schema 則不受 USER 內排序影響——
+  指涉契約要在 design 記錄）。

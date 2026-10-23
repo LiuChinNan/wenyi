@@ -2333,6 +2333,10 @@ def render_glossary(terms: list[GlossaryTerm]) -> str
  （CONCEPT/TERM 带 gender/note/subtype 照出；首版 per-type 门控已废）。
 - `note` 全量 export，不截断不解析（实测 max 89 字；守 `llm-output-preservation.md` 描述性字段无上限）。
 - 仅 `status=conflict` 标 `；状态:冲突`；`ok` 不标。
+- **逐 source 渲染去重（R4，2026-10-22 llm-redundancy-fix）**：同 source 重複
+  出現（store 併入/聚簇後遺留）只渲染首現行（`seen_sources` set）——後現行
+  不入 prompt（無效字元）；首現行 `status=conflict` 標記保留，去重不消除
+  衝突語意。dedup 僅在渲染層（`render_glossary`），判定/儲存層不去重。
 - 永不进 prompt：`provenance/keep/first_chapter/updated_at` + `extra/alias_to`
  （后两者走 X-NER/canonical 侧通道，`apply.py:93-104` occurrence 层已带，术语行重复即双注）。
 - `terms_active()` 排序 `ORDER BY rowid`（对齐 `all_terms` 前缀缓存契约；`store.py:999-1012`）；
@@ -2343,6 +2347,7 @@ def render_glossary(terms: list[GlossaryTerm]) -> str
 |---|---|
 | 任一 export 字段为空/空串 | 整段省略（`冷蔵庫 → 冰箱(ITEM)` 无括号后缀） |
 | `status=conflict` | 追加 `；状态:冲突`；`ok`/`provisional` 不标 |
+| 同 source 出現兩次 | 僅首現渲染、conflict 標記保留（tests/test_glossary_agents.py::TestRenderGlossarySourceDedup） |
 | label 出现单字简写（`；读:`/`；性:`/`；类:`/`；注:`/`；冲:`） | 测试失败，当 bug 修 |
 | `provenance/keep/first_chapter/updated_at/extra/alias_to` 出现在输出 | 测试失败，当泄漏修 |
 | 新增 per-type 门控（如 reading 仅 PERSON） | 违新规则，除非主上明示 |

@@ -44,6 +44,43 @@
   或 config 置 False，避免 fake provider 測試被快取短路）。
 - 限界：位元組級 = 手動 prompt 同字重跑會重放上輪答案（契約記載，可接受）。
 
+## §2.5 in-flight coalescing：同 key 併發合併（2026-10-22，task llm-redundancy-fix M1a）
+
+> replay memoize（§2）只擋「先完成、後重打」的序列重複；實測 14:16 五連擊證明
+> 併發窗口內（第一筆尚未完成）同 key 請求仍會整群重打 provider（thinking floor
+> 每筆全付）。此層在 `LLMClient.complete` 內合併同 key 併發呼叫。
+
+- **表與鎖**：`LLMClient._inflight: dict[str, threading.Event]` +
+  `_inflight_lock`（`trans_novel/llm/base.py`）。流程：cache.get miss →
+  查 `_inflight`：已有同 key in-flight → `ev.wait(timeout)`；無 → 登記為先手
+  （check-and-place 同持鎖，禁 TOCTOU 分離）。
+- **成功序契約（順序不可換）**：`cache.put(key, text)` → finally pop →
+  `ev.set()`。put 先於 set ⇒ waiter 醒來後 cache.get 必中。失敗序：set 無 put
+  ⇒ waiter 醒來 cache.get 為 None → **loop 重入**走完整 get→註冊→provider
+  流程（禁遞迴；finally pop 保證終止）。錯誤回應永不被回放（only-success 不變）。
+- **逾時逸出（不連坐）**：wait 上限 = `provider_timeout + 30s` slack；
+  `provider_timeout` 由 provider 自報（OpenAI-compatible 家族 / Gemini 的
+  `cfg.timeout`，`config.llm.timeout` 預設 600s）；無可讀值回退 600s 常數。
+  逾時者自行重入 provider（先手逾時滯留不被連坐等待）。
+- **identity guard**：finally 與 逾時接管路徑的 pop 必須驗 identity
+  （`if self._inflight.get(key) is ev`）——先手逾時滯留 + 逸出者已重登記新 event
+  時，誤 pop 會讓第三路重新註冊再打一次。單飛閘同理（見下）。
+- **輪級單飛閘**：`UnderstandingService._canonicalize_single_flight`
+  （trans_novel/pipeline/understanding.py）——同輪同全量輸入
+  （MD5 指紋 = sampling/char_sources/term_sources/aliases/existing/
+  book_brief/drop_speech_marks）的 canonicalize，後到者等第一筆提案、零二次 LLM；
+  失敗/逾時由等待者接管重入。註冊必須 **check-and-place 同一鎖內**
+  （雙檢鎖），否則兩線程同過空檢各自成先手——恰是要擋的重複（inline check 抓到）。
+- **可觀測性**：合併成功 emit `llm_inflight_coalesced` 事件 + request/response
+  成對 log（`memoized: true`），重複率統計不失真。log 只增不斷。
+- **測試後門**：`client._inflight_wait_override` 僅供測試縮短等待值；
+  生產不設定（None 預設）。
+- **已知限界（Out-of-scope）**：**跨進程不共享 in-flight 表**——web
+  （cli.py:1436/1446）與 glossary-refine（cli.py:2134/2143）各自 build client，
+  且 replay cache JSON 檔僅 init 時載入一次：跨進程同 key 會 stale miss + 重打。
+  不引入跨進程鎖；若實測重複主要來自此處，重開 task 再議。框測：web/refine
+  進程收尾也有 `usage_summary()` flush，落盤後同進程下輪啟動會命中。
+
 ## §3 translate 對話段簡體 echo 守衛
 
 - 問題：短對話段 LLM 把簡體源文原樣照抄成 zh-TW target；寫入層原無守衛
@@ -71,3 +108,5 @@
 2. memoize hit/put 鎖序 + 只成功放 put + 日誌成對性（§2）。
 3. echo 守衛閾值/白名單單測三態全綠（§3）。
 4. 涉及 digest keying 的 source 欄寫入只能經 `_source_form_on_accept`。
+5. coalescing 改動時：put 先於 ev.set()、pop identity guard、註冊 check-and-place
+   同鎖、waiter loop 重入禁遞迴、逾時逸出不連坐（§2.5；tests/test_llm_inflight_coalescing.py）。
