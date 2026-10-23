@@ -762,6 +762,94 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
   模型對 Section 順序有 recency 效應，行為非位元組級不變——以既有回歸測試
   （`test_style_vote.py` 內容子串 pin）+ 下輪 translate 實跑對拍為驗收邊界。
   禁新增 prompt 專門測試檔（主上硬約束）。
+  禁新增 prompt 專門測試檔（主上硬約束）。
 - **未來新模板遵循**：新 USER 模板一律穩定區在前；動區/待裁決區塊放尾端
   （「上述 JSON」類指涉若指向 system schema 則不受 USER 內排序影響——
   指涉契約要在 design 記錄）。
+
+## 21. 標題批 prompt 注入與請求預算契約（2026-10-23 `10-23-title-batch-glossary-overflow`，主上定案）
+
+### 1. Scope / Trigger
+
+translate_titles（`pipeline/translation.py`）是 LLM 請求的第四條管線（正文 translate /
+review / polish / **titles**）。本節固化其四項契約：術語/角色批級 grep、逐章摘要對位、
+請求 token 預算拆分。事故實證：4018 條全表渲染 408,035 字符 ≈ 180,001 tokens >
+vLLM `max_model_len=180000` → `title_translate` 階段 400 敗。
+
+### 2. Signatures
+
+- `_titles_batch_characters(characters, titles_text) -> list[dict]`——批級角色 grep。
+- `_titles_batch_digests(batch_items, digests_by_entry_id, chapter_digests) -> str`——
+  摘要按 pending 項位置一一對應（TOC 項 `toc_entry_id` 反查、spine 章按 index、
+  無對應章 → 空行保位）。
+- `estimate_prompt_tokens(system, user) -> int`——`ceil(chars / _PROMPT_CHARS_PER_TOKEN)`。
+- `_split_title_batch(batch, render_batch, budget_tokens) -> list[list[...]]`——折半遞歸。
+- `TranslationService._probe_server_window(store) -> int | None`。
+- prompt 模板：`TITLE_TRANSLATOR_USER` 增 `$characters_rich`（零命中 setdefault "" 省略）；
+  `$digests` 槽位既有、由 translate_titles 開始填充（此前恆空）。
+
+### 3. Contracts
+
+- **注入集合 = grep 命中，非全表**：術語 `GlossaryStore.terms_in(snapshot, titles)`
+  （snapshot=`all_terms()` 循環外 1 次，rowid 序緩存契約不動）；角色
+  `char_keys(c, include_target=False)`（source+aliases NFKC，不含 target，同 §17 OQ1 口徑）。
+  兩者皆 SSOT matcher，禁止另寫。
+- **預算基準 = 服務端，不是 config `llm.max_tokens`**（該鍵是輸出帳面，
+  `openai_compatible.py:179` / `analyzer.py:2094` 口徑不許重釋）：
+  `GET {llm.base_url}/models → data[0].max_model_len`（每 translate_titles 調用探測一次，
+  服務級快取；實測本機 vLLM = 180000）。`input_budget = max_model_len − reserve`，
+  `reserve = cfg.llm.max_tokens or 0`（title 路徑未顯式傳 max_tokens → provider 落
+  cfg 值 100000）。
+- **字符→token 保守估**：`_PROMPT_CHARS_PER_TOKEN = 1.5`（實測本語料 ≈2.27 字符/token；
+  取小值使估計 ≥ 真實 → 拆分偏多，安全方向）。
+- **摘要**：來=`chapter.meta["source_digest"]`（prepare 預掃 `synopsizer.digest_chapter`
+  落盤產物；標題階段零新 LLM 調用）。LLM 輸出保護：原樣傳入，無長度上限；
+  不做 grep 過濾（按章對位，非文本匹配）。
+
+### 4. Validation & Error Matrix
+
+- 探測失敗/缺 `max_model_len` → `prompt_budget_probe_failed` 事件 + ValueError（fail loud，
+  不猜測；此時後續 LLM 調用本也必敗）。
+- `input_budget <= 0` → `titles_budget_invalid` 事件 + ValueError。
+- 單條標題批仍超預算 → ValueError（帶 chars/est/budget 數字；配置/數據錯誤不靜默截斷）。
+- 實際發生拆批 → `titles_batch_split` 事件（before/after 批數，至多一筆/調用）。
+- 客戶端無 `base_url`（離線 FakeClient）→ 探針回 None → 回退既有 40 項/4000 字符粗分
+  （唯一許可的靜默回退點）。
+
+### 5. Good/Base/Bad Cases
+
+- **Good**（實測本書）：40 目錄項 + 136 條術語子集 + 部分 digest → user 21,295 chars，
+  est 15,746 ≪ 80,000，單批直送。
+- **Base**：零命中批（無術語/角色/摘要）渲染 = 現狀 byte 相容。
+- **Bad**（已被本節禁止）：`glossary_text = render_glossary(glossary.all_terms())`
+  塞進任何按批重用的小請求——術語塊只許按批命中子集。
+
+### 6. Tests Required
+
+- `tests/test_title_batch_budget.py`（僅確定性邏輯，遵守「禁新增 prompt 模板測試檔」硬約束）：
+  estimate ceil 邊界、折半遞歸（render 調用次數斷言＝重算子集）、單條超限 ValueError、
+  char grep 三態（source/alias 命中/target 不參與/零提及）、digest 對位反查與全空回退。
+- 回歸：正文 translate/review/polish 既 تست 不得受 $characters_rich setdefault 影響。
+
+### 7. Wrong vs Correct
+
+#### Wrong
+```python
+# 每批標題注入全量術語表（4018 條 → 408,035 字符 → 400）
+glossary_text = prompts.render_glossary(glossary.all_terms())   # 循環外全表
+user = prompts.render("title_translator_user", glossary=glossary_text, ...)
+```
+
+#### Correct
+```python
+terms = glossary.all_terms()                     # 快照 1 次（循環外）
+for batch in batches:                            # 每批命中子集
+    subset = GlossaryStore.terms_in(terms, "\n".join(titles))
+    user = prompts.render("title_translator_user",
+                          glossary=prompts.render_glossary(subset),
+                          characters_rich=rich or "", digests=digests_text or "", ...)
+```
+
+同族注入口（尚未修，另案）：`agents/consistency.py:49`、`pipeline/understanding.py:1060`
+的 `terms_active()` 全表渲染——實測 408k 字符 ≈ est 272,024 ≫ 預算 80,000，
+同屬 400 溢出家族；修復應套用本節批級 grep + 預算拆分模式。
