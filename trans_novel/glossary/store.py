@@ -430,6 +430,45 @@ def is_speech_mark(canon: str) -> bool:
     return any(normalized.endswith(_match_text(s)) for s in _HONORIFIC_SUFFIXES_RAW)
 
 
+# 注入閘 alias 鍵止血（10-24-terms-in-alias-match-guard）：旧库存量 aliases
+# 被代詞/單字污染（`我` x125 等），`terms_in` 拿 alias 掃源文時把無關條目大量
+# 注入 prompt。新提案由 extractor 硬規把關，此處只管存量匹配面。
+_ALIAS_PRONOUN_STOPLIST: frozenset = frozenset(
+    _match_text(s)
+    for s in (
+        # zh 人称代詞（簡繁並列；_match_text 不做簡繁轉換）
+        "我", "你", "妳", "您", "他", "她", "它", "牠",
+        "咱", "俺", "咱们", "咱們",
+        "我们", "我們", "你们", "你們", "妳们", "妳們",
+        "他们", "他們", "她们", "她們", "它们", "它們",
+        # ja 人称代詞：沿用 _SPEECH_PRONOUNS_RAW（敬語後綴不在此表）
+        *_SPEECH_PRONOUNS_RAW,
+        # en 人称代詞（歸一 casefold 後比對，不分大小寫）
+        "i", "me", "my", "mine", "myself",
+        "you", "your", "yours", "yourself", "yourselves",
+        "he", "him", "his", "himself",
+        "she", "her", "hers", "herself",
+        "it", "its", "itself",
+        "we", "us", "our", "ours", "ourselves",
+        "they", "them", "their", "theirs", "themselves",
+    )
+)
+
+
+def _alias_key_allowed(key: str) -> bool:
+    """判断 alias 键是否允许参与 `terms_in` 注入匹配。
+
+    代詞或單字 alias 鑑別力為零（`我` 出現於第一人稱敘述全文），放行只會
+    把無關條目注入 prompt；source 本體鍵不受此限（呼叫方保證只傳 alias）。
+    """
+    normalized = _match_text(key).strip()
+    if not normalized:
+        return False
+    if normalized in _ALIAS_PRONOUN_STOPLIST:
+        return False
+    return len(normalized) > 1
+
+
 _PAREN_SPLIT = re.compile(r"^\s*(.+?)\s*[（(]\s*(.+?)\s*[)）]\s*$")
 
 
@@ -1172,6 +1211,13 @@ class GlossaryStore:
             # 称谓/口癖/固定表达是带语气或场景的派生写法，不能因为 alias
             # 命中裸名就把派生译法注入到普通称呼处。
             keys = term_match_sources(term)
+            # 匹配面止血：alias 鍵若為代詞/單字不參與命中；source 本體鍵永不剔除。
+            source_key = _match_text(term.source).strip()
+            keys = [
+                key
+                for key in keys
+                if _match_text(key).strip() == source_key or _alias_key_allowed(key)
+            ]
             if any(source_matches_text(k, normalized_text) for k in keys):
                 out.append(term)
         return out

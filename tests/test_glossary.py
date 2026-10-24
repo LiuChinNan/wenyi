@@ -202,6 +202,32 @@ class TestGlossary(unittest.TestCase):
         self.assertEqual(len(hits), 1)
         self.assertEqual(hits[0].source, "夏帆ちゃん")
 
+    def test_terms_in_drops_pronoun_and_single_char_alias_keys(self):
+        """10-24 匹配面止血：代詞/單字 alias 鍵不觸發注入；source 本體不受限。"""
+        self.store.upsert_term(
+            GlossaryTerm(
+                source="小杰", target="小傑", type=TYPE_PERSON,
+                aliases=["我", "唐智杰"],
+            )
+        )
+        self.store.upsert_term(
+            GlossaryTerm(source="香肩", target="香肩", aliases=["肩"])
+        )
+        self.store.upsert_term(
+            GlossaryTerm(source="John", target="約翰", aliases=["He"])
+        )
+        # 全文只有代詞/單字：都不該命中
+        self.assertEqual(self.store.terms_in_text("我一個人走在路上。"), [])
+        self.assertEqual(self.store.terms_in_text("He opened the door."), [])
+        # source 本體出現即命中，不受 alias 規則影響
+        hits = self.store.terms_in_text("小杰站在香肩旁邊。")
+        self.assertEqual({t.source for t in hits}, {"小杰", "香肩"})
+        hits = self.store.terms_in_text("John opened the door.")
+        self.assertEqual({t.source for t in hits}, {"John"})
+        # 合法多字 alias 照常觸發
+        hits = self.store.terms_in_text("唐智杰笑了。")
+        self.assertEqual({t.source for t in hits}, {"小杰"})
+
     def test_recurring_terms_require_two_full_text_occurrences(self):
         terms = [
             GlossaryTerm(source="唯一术语", target="Unique"),
