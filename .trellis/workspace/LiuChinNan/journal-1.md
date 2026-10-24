@@ -1870,3 +1870,25 @@ M1a/M1b/R4/M3＋R2完成，M2依閘留待下輪；修 docx/term-guide 3 pre-exis
 ### Status
 
 [OK] **Completed**
+
+
+## Session 84: strata provider migration + zh_TW smoke（含 reasoning/採樣契約釐清）
+<!-- trellis-session: v=2 fp=955f311b8d3ceabb -->
+
+**Date**: 2026-10-24
+**Task**: strata provider migration + zh_TW smoke（含 reasoning/採樣契約釐清）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+新增 StrataClient（llama.cpp 系）並把 config.yaml 遷到 provider=strata／SC117-Qwen3.8-Flash-Next-IQ3_S，金鑰只走 STRATA_API_KEY。建立 19 案 zh_TW smoke（IT＋校園師兄姐→學長姐＋R-18，zh 15/ja 4，temperature=0）連兩次全綠。關鍵釐清：reasoning_effort low/medium/high 在 Strata 無分級（中位數 420/394/430 vs 未設置 430），只有 thinking 開/關有效，深度由服務端依 max_tokens 扣 reserve 決定；『temperature=0 仍不確定』真因是 tiers.<name>.sampling 被 config.py:364-367 靜默丟棄（改放 options.sampling 後完全可重現）；cfg.max_tokens 是總帳（input+output，須對齊 n_ctx 並留 CLAMP_FLOOR 4096）而非輸出上限；超 ctx／reasoning 吃光預算時服務端回 HTTP 200 + content:null 不拋錯。Spec：新增 backend/strata-provider.md，補 sampling-config／error-handling／structured-output／index。全 suite 2054 passed。strata-retest 仍 in_progress（等 R-18 ready 模型）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ffa3afb` | feat(llm): migrate provider to strata (SC117-Qwen3.8-Flash-Next-IQ3_S) |
+
+### Status
+
+[OK] **Completed**

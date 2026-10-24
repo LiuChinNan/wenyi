@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 83
+- **Total Sessions**: 84
 - **Last Active**: 2026-10-24
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1872 | Active |
+| `journal-1.md` | ~1894 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 84 | 2026-10-24 | strata provider migration + zh_TW smoke（含 reasoning/採樣契約釐清） | `ffa3afb` | `my-v0.5.1` |
 | 83 | 2026-10-24 | pipe_p1 重啟回放三項驗收 | - | `my-v0.5.1` |
 | 82 | 2026-10-24 | llm-redundancy-fix 收尾：全套綠＋修3測試＋4 commit＋歸檔 | `79d644e` | `my-v0.5.1` |
 | 81 | 2026-10-24 | Option A 總帳＋1.4 校準：glossary 溢出族修復收尾 | `adf32af`, `78df1ff`, `282250b`, `a6a778b` | `my-v0.5.1` |
