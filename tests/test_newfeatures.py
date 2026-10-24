@@ -10,7 +10,7 @@ import zipfile
 
 from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
-from trans_novel.agents.langprofile import honorific_rule
+from trans_novel.agents.langprofile import honorific_rule, translate_guidance
 from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
@@ -153,6 +153,25 @@ class TestLanguageProfile(unittest.TestCase):
 
         self.assertIn("确定后同一关系全书沿用", rule)
         self.assertNotIn("可酌情保留", rule)
+
+    def test_zh_guidance_is_short_and_high_entropy(self):
+        rule = translate_guidance("zh")
+
+        # 高熵：具體可替換詞，不是「符合中文習慣」這種泛化句。
+        for marker in ("軟體", "影片", "資訊", "伺服器", "計程車"):
+            self.assertIn(marker, rule)
+        self.assertIn("不得只做字形转换", rule)
+        self.assertIn("行程", rule)
+        self.assertLess(len(rule), 600)
+
+    def test_ja_and_en_guidance_do_not_leak_zh_rules(self):
+        ja = translate_guidance("ja")
+        en = translate_guidance("en")
+
+        self.assertNotIn("大陸用語", ja)
+        self.assertNotIn("軟體", ja)
+        self.assertNotIn("日文漢字詞", en)
+        self.assertNotIn("軟體", en)
 
 
 class TestRunAll(unittest.TestCase):

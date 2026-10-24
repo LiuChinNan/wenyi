@@ -47,6 +47,7 @@ from ..llm.budget import (
 )
 from ..llm.errors import EmptyContentError
 from ..postprocess.punct import normalize_zh_segments
+from ..regional.render import render_terms
 from .context import RollingContext
 from .docx_styles import DocxStyleService
 from .runstore import STATUS_DONE, RunStore
@@ -1217,6 +1218,9 @@ class TranslationService:
                 tgt=self._runtime.config.target_lang,
                 n=len(titles),
             )
+            regional_system = self._runtime.regional.block("title")
+            if regional_system:
+                system = f"{system}\n{regional_system}"
             user = prompts.render(
                 "title_translator_user",
                 src=self._runtime.config.source_lang,
@@ -1227,6 +1231,14 @@ class TranslationService:
                 n=len(titles),
                 numbered_titles=prompts.numbered(titles),
             )
+            regional_rows = self._runtime.regional.rows_for(
+                self._runtime.config.source_lang,
+                self._runtime.config.target_lang,
+                titles_text,
+            )
+            regional_terms = render_terms(regional_rows)
+            if regional_terms:
+                user = f"{user}\n{regional_terms}"
             return system, user
 
         # R3/Option A（2026-10-23 总帐口径）：split 基准只依赖 ledger

@@ -109,6 +109,7 @@ class Translator(Agent):
             tgt=self.tgt,
             lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
         )
+        system = self._with_regional_system(system)
         # 前缀缓存：NLP 与内联标注规则恒在 system（规则内含「无标注则忽略」语义），
         # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
         system += "\n" + prompts.NLP_ANNOTATION_RULE
@@ -156,6 +157,7 @@ class Translator(Agent):
             nlp_annotations=nlp_annotations or "",
             pragmatics_lock=pragmatics_lock,
         )
+        user = self._with_regional_terms(user, "\n".join(sources))
         # Provider 瞬时错误只由传输层重试；这里仅把成功响应中的 JSON
         # 协议错误归入对齐恢复，避免 401/403/5xx 被业务层再次放大。
         try:

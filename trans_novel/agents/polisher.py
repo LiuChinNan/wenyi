@@ -447,6 +447,7 @@ class Polisher(Agent):
             system_name = f"polisher_{mode}_system"
             user_name = f"polisher_{mode}_user"
         system = prompts.render(system_name, src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             user_name,
             src=self.src,

@@ -155,6 +155,7 @@ class Refiner(Agent):
         )
         book_scope = _book_scope_text(analysis)
         system = prompts.render("glossary_refine_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "glossary_refine_user",
             src=self.src,

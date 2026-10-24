@@ -8,6 +8,8 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from .regional.manifest import DEFAULT_STAGE_FILES
+
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
 # 修改后无需改代码；模型提供商、流水线和输出开关都在这里。
@@ -122,6 +124,13 @@ nlp:
 # ── 路径 ─────────────────────────────────────────────────────────────────
 paths:
   state_dir: state # 运行状态、各章中间产物、术语库
+
+# ── regional 參考層（預設關閉；不影響既有流程）────────────────────────────
+regional:
+  enabled: false
+  db_path: state/regional_reference.db
+  max_rows_per_batch: 20
+  target_langs: [zh_TW]
 
 # ── 双语输出 ───────────────────────────────────────────────────────────────
 output:
@@ -320,6 +329,27 @@ class BibleConfig(BaseModel):
     term_merge_batch_size: int = Field(default=20, ge=0)
 
 
+class RegionalConfig(BaseModel):
+    """regional 參考層設定；預設關閉，不改變既有 pipeline 行為。
+
+    ``stage_files`` 是 stage → vendor file_id 的 manifest；預設沿用
+    ``regional.manifest.DEFAULT_STAGE_FILES``，避免第二份清單。
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = False
+    vendor_path: str = ""
+    db_path: str = "state/regional_reference.db"
+    max_rows_per_batch: int = Field(default=20, ge=0)
+    target_langs: list[str] = Field(default_factory=lambda: ["zh_TW"])
+    stage_files: dict[str, list[str]] = Field(
+        default_factory=lambda: {
+            stage: list(file_ids) for stage, file_ids in DEFAULT_STAGE_FILES.items()
+        }
+    )
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -330,6 +360,7 @@ class Config(BaseModel):
     nlp: NlpConfig = Field(default_factory=NlpConfig)
     canonical: CanonicalConfig = Field(default_factory=CanonicalConfig)
     bible: BibleConfig = Field(default_factory=BibleConfig)
+    regional: RegionalConfig = Field(default_factory=RegionalConfig)
     honorific_strategy: str = "keep_style"
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -433,6 +464,7 @@ class Config(BaseModel):
             nlp=NlpConfig.model_validate(raw.get("nlp", {}) or {}),
             canonical=CanonicalConfig.model_validate(raw.get("canonical", {}) or {}),
             bible=BibleConfig.model_validate(raw.get("bible", {}) or {}),
+            regional=RegionalConfig.model_validate(raw.get("regional", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),

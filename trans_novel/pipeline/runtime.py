@@ -33,6 +33,7 @@ from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.replay_cache import LLMReplayCache
 from ..llm.usage import merge_usage_summaries, usage_delta
+from ..regional.context import RegionalContext
 from .language import normalize_lang
 from .metrics import RunMetricsRecorder
 from .runstore import RunStore, source_md5
@@ -138,8 +139,24 @@ class PipelineRuntime:
         self.annotation_aligner = AnnotationAligner(self.client, config)
         self.backtrans = BackTranslator(self.client, config)
         self.dialog_attributor = DialogAttributor(self.client, config)
+        self.regional = RegionalContext.from_config(config)
+        self._attach_regional()
         self._active_run_metrics: RunMetricsRecorder | None = None
         self._run_metrics_suppressed = False
+
+    def _attach_regional(self) -> None:
+        """把 regional 快照掛到會使用它的 agent；預設關閉時皆為空串。"""
+        mapping = (
+            (self.translator, "translate"),
+            (self.reviewer, "review"),
+            (self.polisher, "polish"),
+            (self.extractor, "glossary_fam"),
+            (self.analyzer, "glossary_fam"),
+        )
+        lookup = self.regional.rows_for if self.regional.enabled else None
+        for agent, stage in mapping:
+            agent.regional_block = self.regional.block(stage)
+            agent.regional_lookup = lookup
 
     # ── 事件与用量 ────────────────────────────────────────────────────────
     def log_event(self, store: RunStore, event: str, **payload: Any) -> None:
@@ -340,6 +357,9 @@ class PipelineRuntime:
         ):
             ag.src = resolved
             ag.tgt = self.config.target_lang
+        # 來源語言變更（尤其 auto 偵測 en）可能影響 @src 條件文件。
+        self.regional = RegionalContext.from_config(self.config)
+        self._attach_regional()
 
     def apply_manifest_languages(self, manifest: dict[str, Any]) -> None:
         """从既有状态恢复源语言和目标语言，再同步给全部 agent。"""

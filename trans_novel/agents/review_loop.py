@@ -15,6 +15,7 @@ from ..config import Config
 from ..glossary.store import GlossaryTerm
 from ..llm.base import LLMClient
 from ..llm.json_parser import parse_json_result
+from ..regional.render import render_terms
 from ..review.evidence import BookEvidenceIndex
 from ..review.run_store import ReviewRunStore, review_candidate_id
 from . import prompts
@@ -421,10 +422,12 @@ class ReviewAgentLoop:
         config: Config,
         evidence: BookEvidenceIndex,
         debug: ReviewRunStore,
+        regional: Any | None = None,
     ):
         self.config = config
         self.evidence = evidence
         self.debug = debug
+        self.regional = regional
         self._loop = _ActionLoop(client, config, evidence, debug)
 
     @staticmethod
@@ -497,6 +500,10 @@ class ReviewAgentLoop:
             tgt=self.config.target_lang,
             max_evidence_rounds=(self.config.pipeline.review_agent_max_evidence_rounds),
         )
+        if self.regional is not None:
+            block = self.regional.block("review")
+            if block:
+                system = f"{system}\n{block}"
         current_refs = {
             local_index: ref.ref
             for local_index in range(len(sources))
@@ -520,6 +527,15 @@ class ReviewAgentLoop:
             ),
             candidates_json=json.dumps(candidates, ensure_ascii=False, indent=2),
         )
+        if self.regional is not None:
+            rows = self.regional.rows_for(
+                self.config.source_lang,
+                self.config.target_lang,
+                "\n".join((*sources, *targets)),
+            )
+            terms = render_terms(rows)
+            if terms:
+                user = f"{user}\n{terms}"
         allowed_refs = set(current_refs.values())
 
         def issue_refs(index: int, value: Any, valid_refs: set[str]) -> list[str]:
@@ -934,10 +950,12 @@ class ReviewConflictArbiter:
         config: Config,
         evidence: BookEvidenceIndex,
         debug: ReviewRunStore,
+        regional: Any | None = None,
     ):
         self.config = config
         self.evidence = evidence
         self.debug = debug
+        self.regional = regional
         self._loop = _ActionLoop(client, config, evidence, debug)
 
     def arbitrate(self, conflict: dict[str, Any]) -> dict[str, Any]:
@@ -1038,6 +1056,10 @@ class ReviewConflictArbiter:
             tgt=self.config.target_lang,
             max_evidence_rounds=(self.config.pipeline.review_agent_max_evidence_rounds),
         )
+        if self.regional is not None:
+            block = self.regional.block("review")
+            if block:
+                system = f"{system}\n{block}"
         user = prompts.render(
             "review_arbiter_user",
             src=self.config.source_lang,

@@ -67,6 +67,7 @@ _API_CHECK_EXEMPT_COMMANDS = {
     "lexicon",
     "nlp-fix",
     "nlp-util",
+    "regional-build",
     "report",
     "speech",
     "status",
@@ -3950,6 +3951,48 @@ def character_merge(
         f"[green]角色归并完成：{len(analysis.get('characters') or [])} 个角色，"
         f"{len(analysis.get('terms') or [])} 个术语。[/]"
     )
+
+
+@app.command("regional-build", rich_help_panel="术语库")
+def regional_build(
+    vendor: str | None = typer.Option(
+        None,
+        "--vendor",
+        help="localization-tw 目錄；預設 LOCALIZATION_TW_PATH 或相鄰 repo",
+    ),
+    db: str | None = typer.Option(
+        None,
+        "--db",
+        help="要重建的單一 regional sqlite；預設 config regional.db_path 或 state/regional_reference.db",
+    ),
+) -> None:
+    """從 vendor 離線文件重建 regional 參考詞庫（不做網路下載）。"""
+    from pathlib import Path
+
+    from .regional.store import seed_from_vendor
+
+    config = _load_config() if (vendor is None or db is None) else None
+    regional_cfg = config.regional if config is not None else None
+    vendor_path = (
+        vendor
+        or (regional_cfg.vendor_path if regional_cfg is not None else "")
+        or os.environ.get("LOCALIZATION_TW_PATH")
+    )
+    if not vendor_path:
+        vendor_path = str(
+            Path(__file__).resolve().parents[1].parent
+            / "github.ai.translate.localization-tw"
+        )
+    db_path = db or (
+        regional_cfg.db_path if regional_cfg is not None else "state/regional_reference.db"
+    )
+    try:
+        counts = seed_from_vendor(db_path, vendor_path)
+    except (OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+    pairs = "、".join(f"{pair}: {count}" for pair, count in counts.items()) or "0"
+    console.print(f"[green]regional DB 已重建[/]：{db_path}（{pairs}）")
 
 
 app.add_typer(glossary_app, name="glossary", rich_help_panel="术语库")

@@ -8,12 +8,15 @@
 
 **本项目没有 ORM，没有 Postgres，没有迁移框架。**
 
-数据持久化分为两层：
+数据持久化分为三层：
 
 1. **术语库**：`sqlite3` 标准库，每个书籍一个 `glossary.db` (`glossary/store.py`)
 2. **运行态状态**：JSON 文件落盘 (`pipeline/runstore.py` 的 `RunStore`)
+3. **regional 参考库（可选）**：单一 `state/regional_reference.db`，
+   `regional/store.py`，pair-aware lean schema；见 `regional-injection.md`
 
-两者均为**单进程/单用户 CLI** 设计，无连接池、无迁移、无 Alembic/Prisma 等外部依赖。
+前两者为**单进程/单用户 CLI** 设计，无连接池、无迁移、无 Alembic/Prisma 等外部依赖。
+regional 参考库同样是本机 sqlite，可由 `trans-novel regional-build` 全量重建。
 
 ```python
 # glossary/store.py:204-214
@@ -194,3 +197,18 @@ STATUS_DONE = "done"
 - **在 JSON state 中存二进制或大对象**：state 目录仅存元数据 + 索引，输入缓存放在 `source/` 子目录 (`runstore.py:1-14`)。
 - **run 目录复数拼写错误**：stage run 目录名用 `StageRun` 基底的 `prefix-root` stamp（`review-<ts>`/`polish-<ts>`），不要手写复数形式（`polishs` 错字曾导致目录不匹配）。
 - **mutation stage 不写 before 快照**：覆写正文（`polish`）前必须把整章快照到 `before/chapter.json`（state/ gitignored → 快照即唯一回滚），否则无法回滚。
+
+---
+
+## Regional Reference DB（2026-10-24）
+
+- 位置：`Config.regional.db_path`（預設 `state/regional_reference.db`），**全書共用**；
+  與每書 `glossary.db` 分離，不寫回 glossary。
+- Schema：`regional_terms(pair, source, target, domain)`，`PRIMARY KEY (pair, source, target)`；
+  `PRAGMA user_version=1`。無 ORM、無 migration；改 schema 即 bump user_version／重建。
+- 生命週期：`trans-novel regional-build` 全量 `DROP` + 重建；runtime 只讀
+  `rows_in(pair, text, limit)`，不修改 DB。
+- 併發：WAL + `busy_timeout=5000`，與 glossary 同慣例；build 是單次 CLI 操作。
+- 失敗語義：DB 缺失、版本不符、查詢錯誤 → 回空 list + warning；不讓 regional
+  故障中斷翻譯。
+- 詳細契約見 `regional-injection.md`。

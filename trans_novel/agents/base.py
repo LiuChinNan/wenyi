@@ -7,10 +7,12 @@ orchestrator._apply_language 依赖每个 agent 都有 .src 属性——基类�
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from ..config import Config
 from ..llm.base import LLMClient
+from ..regional.render import render_terms
 
 _RAISE = object()  # 哨兵：未提供 default 时异常照常抛出，由调用方自理
 
@@ -22,6 +24,28 @@ class Agent:
         self.config = config
         self.src = config.source_lang
         self.tgt = config.target_lang
+        # Runtime 依 stage 掛入；未掛載時維持空字串／None，既有行為不變。
+        self.regional_block = ""
+        self.regional_lookup: Callable[[str, str, str], list[Any]] | None = None
+
+    def _regional_terms(self, text: str) -> list[Any]:
+        """取當前 pair 的命中 rows；未啟用 regional 時回空 list。"""
+        if self.regional_lookup is None:
+            return []
+        return self.regional_lookup(self.src, self.tgt, text)
+
+    def _with_regional_system(self, system: str) -> str:
+        """有 stage 參考塊才附加；關閉時回傳原字串（byte 不變）。"""
+        if not self.regional_block:
+            return system
+        return f"{system}\n{self.regional_block}"
+
+    def _with_regional_terms(self, user: str, text: str) -> str:
+        """有命中 rows 才附加；零命中時回傳原 user（byte 不變）。"""
+        block = render_terms(self._regional_terms(text))
+        if not block:
+            return user
+        return f"{user}\n{block}"
 
     def _ask_json(
         self,

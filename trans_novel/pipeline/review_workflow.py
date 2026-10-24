@@ -420,6 +420,7 @@ class ReviewService:
                     self._runtime.config,
                     evidence,
                     debug,
+                    regional=self._runtime.regional,
                 ).arbitrate(group)
 
             if workers == 1:
@@ -575,6 +576,10 @@ class ReviewService:
         style = self._runtime.analyzer.style_brief(analysis)
         book_synopsis = str(analysis.get("book_synopsis", "") or "")
         fixer = ReviewFixer(self._runtime.client, self._runtime.config)
+        fixer.regional_block = self._runtime.regional.block("review")
+        fixer.regional_lookup = (
+            self._runtime.regional.rows_for if self._runtime.regional.enabled else None
+        )
 
         def propose(
             job: tuple[tuple[int, int], list[dict[str, Any]]],
@@ -1685,6 +1690,7 @@ class ReviewService:
                     self._runtime.config,
                     evidence,
                     debug,
+                    regional=self._runtime.regional,
                 ).review_chunk(
                     chapter=chapter_index,
                     chunk_base=chunk_base,

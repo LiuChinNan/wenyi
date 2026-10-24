@@ -81,6 +81,7 @@ class Reviewer(Agent):
         if not sources:
             return ReviewResult([])
         system = prompts.render("reviewer_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "reviewer_user",
             src=self.src,
@@ -89,6 +90,10 @@ class Reviewer(Agent):
             n=len(sources),
             pairs=prompts.numbered_pairs(sources, targets),
             pragmatics_lock=prompts.render_pragmatics_lock(characters, speakers, statuses),
+        )
+        user = self._with_regional_terms(
+            user,
+            "\n".join((*sources, *targets)),
         )
         messages = [
             {"role": "system", "content": system},

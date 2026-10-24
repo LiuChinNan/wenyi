@@ -914,3 +914,53 @@ understanding 雙胞胎實現已刪除（R2-Delete）。
   FakeClient 路徑（無 cfg）行為不變。
 - 回滾點：revert `llm/budget.py` 新檔 / consistency.py / understanding.py +
   translation.py re-export；無 db/manifest 結構變化。
+
+## 23. Regional 參考塊注入（2026-10-24 `10-24-localization-tw-integration`）
+
+### 1. Scope / Trigger
+
+`trans_novel/regional/` 與 `Config.regional`；改動 translator／title／review／polish／
+glossary producer 的 vendor 規範注入時必讀。
+
+### 2. Contracts
+
+- `regional.enabled` 預設 false；false 時 `Agent.regional_block == ""`、
+  `regional_lookup is None`，所有 prompt bytes 與舊版相同。
+- **system block append-only**：`Agent._with_regional_system` 在 `prompts.render()` 後
+  附加；**不新增模板 placeholder**。`$regional_terms` 草案已作廢，避免空 slot
+  改變既有 template bytes。
+- **user rows append-only**：`Agent._with_regional_terms` 只在命中非空時附加
+  `【區域用語參考（僅列本批命中；依語境判斷，不硬套）】`；零命中不改 user。
+- **pair 過濾**：`RegionalContext.rows_for(src,tgt,text)` 只查
+  `zh->zh_TW`／`ja->zh_TW`；非 zh_TW target 回空。不得把 zh rows 給 ja 任務。
+- **stage 文件**：`compile_stage` 以 shell 開頭、固定 file_id 順序；未知 file_id 是
+  配置錯誤；單檔缺失跳過、全缺回空。vendor 全文不得進 `$lang_guidance`。
+- **權威順序**：本地 `PUNCT_RULE`／`PRAGMATIC_FAITHFULNESS`／glossary 錨點／
+  角色語用鎖 ＞ vendor 參考；shell 已寫明。
+
+### 3. Injection points
+
+- `translator._call_batch`：system 在 NLP/INLINE/PRAGMATICS 追加前；user 以當批
+  source 命中。
+- `translation.render_title_batch`：system `runtime.regional.block("title")`；
+  user 以標題文本命中。
+- `reviewer.review_result`：system block；user 以 sources+targets 命中。
+- `ReviewAgentLoop`／`ReviewConflictArbiter`：optional `regional`；system block；
+  loop user 以 sources+targets 命中。
+- `ReviewFixer`：Agent helper；runtime 建構後掛 block/lookup。
+- `polisher` 三模式、`glossary extractor/history`、`analyzer canonicalize/vote`：
+  system block；無 rows。
+- 已知缺口：CLI 直接建構的 `glossary.refiner.Refiner`／`GlossaryMerger` 尚未自動
+  掛 regional context；`review_loop` 的 arbiter user 不加 rows。
+
+### 4. Validation
+
+```bash
+uv run pytest tests/test_regional.py tests/test_newfeatures.py -q
+uv run trans-novel regional-build --vendor <vendor> --db <temp>
+```
+
+- `tests/test_regional.py` 覆蓋 loader/manifest/store/context/runtime 與 zh/ja pair
+  隔離、簡體 variant、enabled/disabled byte 行為。
+- 100k 預算探針見 `regional-injection.md` §5；translate 完整組 est 48,303、
+  餘裕 51,697（20 段 zh 樣本）。

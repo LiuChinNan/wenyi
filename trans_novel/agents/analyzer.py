@@ -1694,6 +1694,7 @@ class Analyzer(Agent):
             tgt=self.tgt,
             speech_marks_rule=speech_marks_rule,
         )
+        system = self._with_regional_system(system)
         user = prompts.render(
             "canonicalize_user",
             src=self.src,
@@ -1957,6 +1958,7 @@ class Analyzer(Agent):
             base, term_evidence, _TERM_IDENTITY_FIELDS
         )
         system = prompts.render("vote_merge_term_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "vote_merge_term_user",
             src=self.src,
@@ -2080,6 +2082,7 @@ class Analyzer(Agent):
             f"{i}={str(item.get('source', ''))}" for i, item in enumerate(items)
         )
         system = prompts.render("vote_merge_term_batch_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "vote_merge_term_batch_user",
             src=self.src,

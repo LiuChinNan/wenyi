@@ -40,6 +40,7 @@ class GlossaryMerger(Agent):
             return None
         self.dropped = []
         system = prompts.render("glossary_merge_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "glossary_merge_user",
             n=len(group),

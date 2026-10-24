@@ -176,6 +176,7 @@ class GlossaryExtractor(Agent):
         空串時不注入，行為與未啟用 picker 完全一致。
         """
         system = prompts.render("glossary_extractor_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "glossary_extractor_user",
             src=self.src,
@@ -288,6 +289,7 @@ class GlossaryExtractor(Agent):
             )
 
         system = prompts.render("glossary_history_system", src=self.src, tgt=self.tgt)
+        system = self._with_regional_system(system)
         user = prompts.render(
             "glossary_history_user",
             src=self.src,
