@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "重測走 slow marker，不污染預設 suite"}

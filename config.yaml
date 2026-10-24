@@ -1,24 +1,30 @@
 language:
-  source: ja
+  source: auto
   target: zh_TW
 llm:
-  provider: openai-compatible
+  provider: strata
   base_url: http://localhost:18001/v1
-  api_key_env: API_KEY
+  api_key_env: STRATA_API_KEY
   # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关
   log_llm_io: true
   # deepseek | openai | openrouter | qwen | none
-  reasoning_style: qwen
+  # strata 必须用 openai：其 reasoning_effort 只认请求顶层；qwen 风格把 effort 塞进
+  # chat_template_kwargs 内，实测被 Strata 忽略（仅剩 thinking 二元开关）。
+  reasoning_style: openai
+  # 总帐口径 = 输入+输出（base.py _ledger_tokens → clamp_output_tokens），
+  # 必须对齐服务端上下文窗口（/props n_ctx）并留 ≥ CLAMP_FLOOR(4096) 给输出。
+  # 现值对齐 Strata n_ctx=100000（远端 2026-10-26 调整后）；ctx 变动须同步改这里。
   max_tokens: 100000
   # chat_template: path/to/chat_template.jinja
   # 本機未驗證此 vLLM 是否接受每請求 chat_template；服務端拒絕時改用 --chat-template。
   tiers:
     strong:
-      model: Qwen3.5-27B
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
       options:
         thinking: true
-        # 长文必须 medium：high 会让本地 qwen3 推理模型把整个 token 预算烧在
-        # thinking 里、不吐答案（伪造成 timeout/空响应）。见模型卡说明。
+        # 实测更正：Strata 忽略 reasoning_effort 的 low/medium/high 差异
+        # （中位数 420/394/430，与「未设置」同级）。唯一可靠控制是 thinking 开/关；
+        # thinking 深度上限由服务端按 max_tokens 扣 answer reserve 决定。
         reasoning_effort: medium
         # G1 生成（translate/polish）：Qwen3.5 Thinking Mode 模型卡基準
         sampling: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0, repetition_penalty: 1.0}
@@ -27,21 +33,21 @@ llm:
     # 偏離模型卡基準 1.0。首跑 0.3 時 12/15 章 EmptyContentError（thinking 燒盡
     # 預算不吐答案，events len=0 reasoning>0 fr=stop），上調 0.5 遠離退化區。
     cheap:
-      model: Qwen3.5-27B
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
       options:
         thinking: true
         # 首跑 medium 時 EmptyContentError 燒盡率 60-80%（thinking 8k-48k tok 不吐答案，
         # events llm_ask_fallback 實證）→ 主上裁決降 low 砍思考預算（2026-08-29）
         reasoning_effort: low
         sampling: {temperature: 0.5, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0, repetition_penalty: 1.0}
-    # 机械任务（digest 摘要、回译、review-fix、glossary-refine）不需要推理；
-    # 开启 thinking 会把 completion 预算烧光，导致 digest 被截断（content=0）。关掉即可。
+    # 機械任務（digest 摘要、回譯、review-fix、glossary-refine）關閉思考：
+    # thinking=false → reasoning_effort=none，實測 reasoning 0、content 正常。
+    # 這是本部署唯一有效的 reasoning 控制槓桿。
     fast:
-      model: Qwen3.5-27B
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
       options:
-        thinking: true
-        reasoning_effort: low
-        # G3/G4 机械：Qwen3.5 Instruct Mode（低溫 0.3）
+        thinking: false
+        # G3/G4 机械：低温 0.3
         sampling: {temperature: 0.3, top_p: 0.95, top_k: 20, presence_penalty: 0.0, repetition_penalty: 1.0}
 pipeline:
   review: true

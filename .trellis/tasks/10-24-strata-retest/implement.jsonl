@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "smoke 斷言真機輸出，不可因長度丟棄"}

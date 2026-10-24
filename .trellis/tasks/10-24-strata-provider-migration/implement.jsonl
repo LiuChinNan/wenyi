@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/sampling-config.md", "reason": "strata reasoning_effort 檔位與 sampling 透傳依據"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "金鑰缺失須 fail-loud，不可靜默"}

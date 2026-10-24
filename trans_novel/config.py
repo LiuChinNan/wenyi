@@ -393,7 +393,15 @@ class Config(BaseModel):
         )
         # 採樣擴展欄位（top_k/min_p/repetition_penalty）僅兼容家族可透傳；
         # 全域與逐檔 sampling 都要擋，避免對不支援的 provider 靜默傳無效參數。
-        _COMPATIBLE_PROVIDERS = {"openai-compatible", "vllm", "ollama", "openai", "openrouter"}
+        # strata 為 llama.cpp 系 OpenAI 兼容服務（/props 預設含 top_k），同屬兼容家族。
+        _COMPATIBLE_PROVIDERS = {
+            "openai-compatible",
+            "vllm",
+            "ollama",
+            "openai",
+            "openrouter",
+            "strata",
+        }
         _EXTENDED_KEYS = {"top_k", "min_p", "repetition_penalty"}
         if provider_norm not in _COMPATIBLE_PROVIDERS:
             samplings: list[tuple[str, SamplingConfig | None]] = [("llm.sampling", llm.sampling)]
@@ -409,7 +417,7 @@ class Config(BaseModel):
                 if extended:
                     raise ValueError(
                         f"{label}: provider={llm.provider} 不支持擴展採樣欄位 {sorted(extended)}，"
-                        "僅 openai-compatible / vllm / ollama 家族可透傳"
+                        "僅 openai-compatible / vllm / ollama / strata 家族可透傳"
                     )
         segment = SegmentConfig.model_validate(raw.get("segment", {}) or {})
         pipeline = PipelineConfig.model_validate(raw.get("pipeline", {}) or {})

@@ -62,6 +62,7 @@ def build_request_kwargs(..., tier_sampling, global_sampling, chat_template_cont
 | penalties 超出 [-2,2] / repetition ≤0 / NaN/inf | pydantic ValidationError（中文上下文） |
 | sampling 含未知鍵 | `extra="forbid"` 拒絕 |
 | 非 openai-compatible 家族配擴展鍵 | 啟動 ValueError（歸一化後判定） |
+| `tiers.<name>.sampling`（未包在 options 內） | **靜默丟棄**（覆蓋為 None），採樣不送出 |
 | `chat_template` 檔案不存在 | 啟動 ValueError |
 | 未配置任何採樣 | 請求不含相關欄位（行為與舊版完全一致） |
 
@@ -71,6 +72,12 @@ def build_request_kwargs(..., tier_sampling, global_sampling, chat_template_cont
   同一請求頂層+extra_body 各得其所。
 - **Base**：完全不配 `llm.sampling` → payload 與歷史版本 byte 等價。
 - **Bad**：把 `repetition_penalty` 放頂層發給真 OpenAI API → 400。
+- **Bad（靜默，2026-10-26 實證）**：把 `sampling` 寫在 `tiers.<name>.sampling`
+  （`options` 的兄弟層級）→ `from_dict` 只讀 `options.sampling`，且
+  `config.py:367` `tier["sampling"] = tier_sampling` 會把該值覆蓋成 `None`，
+  採樣參數整組丟失且**不報錯**。實際後果：`temperature: 0` 不會送出，
+  服務端回退預設（Strata `/props` 為 1.0），表現為「temperature=0 仍不確定」。
+  正確寫法：`tiers.<name>.options.sampling`。
 
 ## 6. Tests Required
 

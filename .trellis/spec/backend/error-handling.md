@@ -148,6 +148,15 @@ if any(isinstance(item, permanent_types) for item in chain):
 - vLLM 建議 `--reasoning-parser qwen3`；Qwen 系服務端只認 `chat_template_kwargs`，
   不認 `reasoning_effort`（那是 openai/deepseek 方言）
 
+**Strata 方言 gotcha（2026-10-26，詳見 `strata-provider.md`）**：
+
+- 必須 `reasoning_style: "openai"`（頂層 `reasoning_effort`）；但實測
+  `low`/`medium`/`high` **不分級**，只有 `thinking=false → "none"` 有效。
+- **`content: null` + HTTP 200**：輸入超 ctx 或 reasoning 吃光預算時，服務端
+  回 200 且 `message.content` 為 `null`（僅 `reasoning_content`），**不拋錯**
+  ——與 vLLM 的 `finish_reason=length` 攔截不同路徑，勿假設會被
+  `OutputTruncationError` 接住。
+
 **Validation & Error Matrix**（`llm/providers/_openai_compatible.py:239-256`）：
 
 | 条件 | 行为 | 事件 |

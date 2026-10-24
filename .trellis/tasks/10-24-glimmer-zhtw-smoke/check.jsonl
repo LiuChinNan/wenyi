@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "real-call smoke must skip without endpoint, not pollute default suite"}

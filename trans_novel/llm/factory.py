@@ -33,6 +33,10 @@ def build_client(config: Config) -> LLMClient:
         from .providers.vllm import VLLMClient
 
         return VLLMClient(config.llm)
+    if provider == "strata":
+        from .providers.strata import StrataClient
+
+        return StrataClient(config.llm)
     if provider in ("gemini", "google"):
         from .providers.gemini import GeminiClient
 
@@ -44,5 +48,5 @@ def build_client(config: Config) -> LLMClient:
     raise ValueError(
         f"未知 provider：{provider}"
         "（支持 deepseek / openai / openrouter / openai-compatible / "
-        "ollama / vllm / gemini / fake）"
+        "ollama / vllm / strata / gemini / fake）"
     )

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM output must not be dropped by length; smoke asserts real model output preserved"}
+{"file": ".trellis/spec/backend/sampling-config.md", "reason": "vLLM tier sampling/thinking config for Qwen baseline vs glimmer"}

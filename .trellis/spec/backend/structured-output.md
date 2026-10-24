@@ -17,7 +17,7 @@ agent._ask_json(prompt, ..., schema=...)                         # Agent 層透�
 
 | Provider | 機制 | 出處 |
 |---|---|---|
-| vllm、openai | `response_format={"type":"json_schema","json_schema":{"name","schema"}}`（`supports_json_schema=True`） | `_openai_compatible.py` |
+| vllm、openai、strata | `response_format={"type":"json_schema","json_schema":{"name","schema"}}`（`supports_json_schema=True`） | `_openai_compatible.py`、`strata.py` |
 | gemini | `GenerateContentConfig.response_schema`（僅 OpenAPI 子集，**不保證 minItems/maxItems**） | `gemini.py` |
 | deepseek / openrouter / ollama / 通用 openai-compatible | 降級：`json_object` + prompt 注入 schema 摘要 + warning 日誌 | 同上 |
 
