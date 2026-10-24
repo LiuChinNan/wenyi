@@ -1,0 +1,10 @@
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/runtime-measurements.md", "reason": "實測基準：真實請求形狀、各 stage 體積、per-stage 注入矩陣、ledger clamp 行為"}
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/vendor-prompt-review.md", "reason": "vendor 9 文件清單、指令衝突點、離線驗證記錄"}
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/language-guide-vs-skill.md", "reason": "三 pair 語言指南與 vendor skill 的邊界、替換/保留裁決"}
+{"file": ".trellis/spec/backend/index.md", "reason": "backend spec 總索引與掛條目慣例"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 模板/占位/快照契約；二維 slot 增補點"}
+{"file": ".trellis/spec/backend/database-guidelines.md", "reason": "sqlite3 慣例（WAL/原子寫）；regional 參考庫為第二 sqlite 用途"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "regional 注入現行契約與已知缺口"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "新 regional/ 模組落位規則"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "fail-open 慣例"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "glossary SSOT 邊界（regional rows 不得寫回）與鍵長/繁體校驗慣例"}

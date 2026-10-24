@@ -1,0 +1,7 @@
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/runtime-measurements.md", "reason": "檢查基準：注入後 est 不得超 §3 矩陣；AC5 額硬閘 80k"}
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/vendor-prompt-review.md", "reason": "9 文件覆蓋核對（AC3）與殼裁決針對點"}
+{"file": ".trellis/tasks/10-24-localization-tw-integration/research/language-guide-vs-skill.md", "reason": "guide 短而硬、三 pair 不洩漏的驗收依據"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "驗證 append-only 注入契約、byte 恆定"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "檢查 regional 機制、schema、pair 過濾與已知缺口"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "pytest/ruff 品質總則"}
+{"file": ".trellis/spec/backend/index.md", "reason": "驗證新條目已掛索引"}
