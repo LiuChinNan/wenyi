@@ -230,42 +230,49 @@ def build_ruby_context(
     return "【ruby 讀音文脈（含作者振假名標注的段）\n" + "\n".join(hits)
 
 
-def parse_selection(raw: str) -> tuple[set[int], bool, bool]:
+def parse_selection(raw: str) -> tuple[set[int], bool, bool, set[int]]:
     """解析 stdin 選號字串（svn resolve 式）。
 
-    語法：`1,2 3-5 a/r`
+    語法：`1,2 3-5 -11 -20-25 a/r`
     - `1,2` → 選 {1, 2}
     - `3-5` → 選 {3, 4, 5}
-    - `a` → accept all（全選）
-    - `r` → reject all（全拒）
+    - `-11` / `-20-25` → 從選集中**剔除** 11（或 20..25），剔除先收集，
+      結尾統一從 `selected` 減除（`1-31 -11` → {1..31} - {11}）
+    - `a` → accept all（全選；可與剔除併用：`a -5`）
+    - `r` → reject all（全拒；與 `a` 同時出現時 `r` 優先）
+    - 空輸入 → 全拒
 
-    回傳 `(selected_set, accept_all, reject_all)`。
+    回傳 `(selected_set, accept_all, reject_all, excluded)`。`excluded` 為
+    **原始剔除集**（已從 `selected` 減除，但仍原樣回傳）：`a -5` 的 selected
+    為空集合，呼叫端須以「總數 N 折算」`set(range(1, N + 1)) - excluded`。
+    非數字 token 維持既有「容忍忽略」語義。
     """
     raw = raw.strip()
     if not raw:
-        return set(), False, True  # 空輸入 = 全拒
+        return set(), False, True, set()  # 空輸入 = 全拒
 
-    accept_all = raw.lower() == "a"
-    reject_all = raw.lower() == "r"
-    if accept_all:
-        return set(), True, False
-    if reject_all:
-        return set(), False, True
+    tokens = [token for token in re.split(r"[\s,]+", raw) if token]
+    if any(token.lower() == "r" for token in tokens):
+        return set(), False, True, set()
+    accept_all = any(token.lower() == "a" for token in tokens)
 
     selected: set[int] = set()
-    # 解析 `1,2 3-5` 混合格式
-    for token in re.split(r"[\s,]+", raw):
-        token = token.strip()
-        if not token:
-            continue
-        if re.fullmatch(r"\d+-\d+", token):
-            lo, hi = token.split("-")
+    excluded: set[int] = set()
+    # 解析 `1,2 3-5 -11` 混合格式；`-N` / `-N-M` 為剔除（前綴負號）
+    for token in tokens:
+        drop = token.startswith("-")
+        body = token[1:] if drop else token
+        bucket = excluded if drop else selected
+        if re.fullmatch(r"\d+-\d+", body):
+            lo, hi = body.split("-")
             lo_i, hi_i = int(lo), int(hi)
             if lo_i <= hi_i:
-                selected.update(range(lo_i, hi_i + 1))
-        elif re.fullmatch(r"\d+", token):
-            selected.add(int(token))
+                bucket.update(range(lo_i, hi_i + 1))
+        elif re.fullmatch(r"\d+", body):
+            bucket.add(int(body))
         else:
             # 非數字 token（如 `a`/`r` 已處理，其餘忽略）
             pass
-    return selected, False, False
+    if accept_all:
+        return set(), True, False, excluded
+    return selected - excluded, False, False, excluded

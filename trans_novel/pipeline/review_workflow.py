@@ -44,7 +44,7 @@ from ..llm.usage import usage_delta
 from ..review.evidence import BookEvidenceIndex
 from ..review.qa_store import QaRunStore, latest_qa_result
 from ..review.run_store import ReviewOutcome, ReviewRunStore
-from .runstore import STATUS_DONE
+from .runstore import STATUS_DONE, review_content_digest
 
 if TYPE_CHECKING:
     from .runstore import RunStore
@@ -85,35 +85,6 @@ def _review_overlay_digest(
         separators=(",", ":"),
     ).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
-
-
-def _review_content_digest(chapters) -> str:
-    """计算本次 Review 实际读取的正文摘要（MD5）。
-
-    2026-09-04 起 Review 读取 ``Segment.eff``（source_annotated or source，
-    R1/R3），故摘要基于 ``eff``：仅 ``source_annotated`` 变化（nlp fix 加/删
-    标）也能使续跑检查点失效（translation DONE + annotated 变 → stale 重跑）。
-    有意与 ``runstore.content_digest``（polish 快照 SSOT，raw source 基）分叉。
-    """
-    payload = [
-        (
-            chapter.index,
-            text_index,
-            segment.index,
-            segment.anchor or "",
-            segment.kind,
-            segment.eff,
-            segment.target or "",
-        )
-        for chapter in chapters
-        for text_index, segment in enumerate(chapter.text_segments)
-    ]
-    encoded = json.dumps(
-        payload,
-        ensure_ascii=False,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hashlib.md5(encoded).hexdigest()
 
 
 def _review_net_changes(
@@ -898,8 +869,8 @@ class ReviewService:
         )
         total = sum(len(chapter.text_segments) for chapter in review_chapters)
         analysis = store.load_analysis() or {}
-        subject_content_digest = _review_content_digest(review_chapters)
-        context_content_digest = _review_content_digest(loaded)
+        subject_content_digest = review_content_digest(review_chapters)
+        context_content_digest = review_content_digest(loaded)
 
         # 断点续跑：未完成 Review 须内容、审校配置、术语表指纹一致
         debug = ReviewRunStore.find_resumable(

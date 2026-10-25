@@ -423,3 +423,94 @@ messages = self._runtime.reviewer.build_messages(
 > **注意（2026-10-25 另一改動）**：`a4024fc` 移除了 reviewer/fixer 的 regional 注入。
 > 本節量測數字（含 45,668 chars regional block ≈ 32.6k est）是**移除前**的狀態；
 > 若恢復 regional 注入，預算常數須重算，勿直接沿用本文 est。
+
+## Scenario: review-apply — Review 建議的唯一落盤入口（2026-10-26）
+
+### 1. Scope / Trigger
+- 觸發：改動 `review-apply` 命令、`ReviewApplyService` / `ApplyRunStore`、
+  `parse_selection` 選號語法、或「Review 建議如何變成正文」的鏈路時必讀。
+- 任務：`10-25-review-apply-command`。真書實證：131 段一次落盤、二次套用被閘拒、
+  重審 ch2 原 seg12 問題不再重報。
+
+### 2. Signatures
+```python
+# trans_novel/pipeline/review_apply.py（新檔；仿 polish mutation 通道）
+ApplyRunStore(book_run_dir, *, now=None)      # applies/apply-<ts>/；StageRun 子類
+ApplyRunStore.start(*, scope, source_review_id, change_count)
+ApplyRunStore.finish(*, status, termination, summary, subject_content_digest,
+                     context_content_digest, applied, error=None) -> dict
+ReviewApplyService(runtime).run(input_path, *, review_id=None, chapter=None,
+                                apply_all=False, select=None, progress=None)
+    -> ReviewApplyOutcome      # select 為前端交互回呼；CLI 持 stdin/console
+
+# trans_novel/pipeline/runstore.py
+review_content_digest(chapters) -> str   # 原 review_workflow 私有函數搬移公開（SSOT）
+
+# trans_novel/nlp/grep.py
+parse_selection(raw) -> tuple[set[int], bool, bool, set[int]]
+    # 第 4 值 = excluded 原始剔除集；`a -5` 時呼叫端以總數 N 折算
+```
+CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`。
+
+### 3. Contracts
+- **只讀契約不破**（2026-10-26 主上結構走 geju/goudi 定案）：`review`/`qa` 仍零寫入
+  正式章；`review_apply.py` 是 `changes[].suggested_target` 的**唯一**落盤入口，
+  不 reuse、不內嵌 translate 流程。
+- **座標 SSOT**：`changes[].index` = `enumerate(chapter.text_segments)` 位置；
+  禁止 `segment.index` 欄位查找（空白 source 段可致兩者分歧）。
+- **三道閘**（寫入唯三許可）：
+  1. 來源閘 — 只吃 `status=completed` 的 review（running/failed 運行
+     `result.json` 的 issues/changes 殘缺；預設走
+     `RunStore._iter_review_results_newest` 排序取最新 completed）。
+  2. 新鮮度閘 — 重算 `review_content_digest` 比對 record `content_digests.context`
+     （章級 run 另比 subject）；**缺 context → fail-closed 拒絕**；正文在 review
+     後被改 → 拒絕零寫入。apply 本身造成的 digest 變化即「同 review 不可重放」
+     ——冪等性=同批不重寫，非任意重放。
+  3. 前置狀態閘 — 鎖內**先驗完全部將觸章的 `STATUS_DONE` 才開始寫**（半套用事故：
+     迴圈中途 raise 時先前章已落盤 → 部分寫入；trellis-check 已修 + 回歸測試
+     `test_untranslated_chapter_blocks_all_writes`）。
+- **mutation 面**：只改 `segment.target`；`polished`/`source`/段拓撲不動；有變章
+  才寫 `applies/apply-<ts>/before|after/ch<N>.json` 快照（before=回滾源）；
+  `suggested==現值` 跳過計數 `skipped_idempotent`（選單預先剔除冪等行）。
+- **result.json 契約**：`applied[] = {chapter, index, review_result, issue_key_count}`
+  ——**不複製 `suggested_target`**（SSOT 留 `reviews/<id>/result.json`）。
+  `usage.json = {"totals": {}}`（零 LLM，不走 `flush_usage`）；事件
+  `review_apply_started/finished` 雙寫（run store + 本書 events.jsonl）。
+- **交互選號（主上 2026-10-25 裁示，仿 `nlp fix`）**：`1,2 3-5 -11 / a / r / 回車`；
+  `parse_selection` 回傳擴 4-tuple（3 個消費端同步）；選號不得越界。交互發生在
+  apply 目錄創建之前（拒絕/EOF 不留 running 殘檔）；但**全拒/零套用仍落
+  `status=succeeded` 的空記錄**（契約：零寫入≠零記錄）。
+- 錯誤記錄走 `errors.error_record` SSOT（code 白名單），不得手拼 code。
+
+### 4. Validation & Error Matrix
+| 情形 | 行為 |
+|---|---|
+| running/failed review 被指定 | `ValueError`（列出目錄名與 status），Exit 1 |
+| 指定 review 無 `changes` | `ValueError`，不建 apply 目錄 |
+| `--chapter` 與 review scope 衝突 | `ValueError`，早退 |
+| 新鮮度不符 / 缺 context | `ValueError`，Exit 1，零寫入 |
+| 將觸章非 `STATUS_DONE` | 鎖內前置 raise（零寫入）+ failed 記錄 + error 落盤 |
+| 座標越界 / 章不存在 | `ValueError`「請重跑 review」 |
+| 選號越界 | 忽略並提示（與 nlp fix 同語義） |
+
+### 5. Tests Required
+- `tests/test_review_apply.py`：三閘、冪等、座標、選號折算、before/after 快照
+  、零套用空記錄、`parse_selection` 除法、錯誤落盤 + error_record 白名單。
+- `tests/test_glossary_review_loop.py`：既有 `parse_selection` 4-tuple 解包。
+- `tests/test_architecture_boundaries.py` 不受影響（service 在 pipeline/，
+  polish 先例）。
+
+### 6. Wrong vs Correct
+#### Wrong
+```python
+for ci in sorted(by_chapter):
+    if statuses[ci] != STATUS_DONE: raise ...   # 前面章已 save → 半套用
+    ...
+code = getattr(error, "reason", None) or type(error).__name__   # 繞過 whitelist
+```
+#### Correct
+```python
+blocked = [ci for ci in sorted(by_chapter) if statuses.get(ci) != STATUS_DONE]
+if blocked: raise ValueError(... 零写入 ...)
+record = error_record(error)
+```

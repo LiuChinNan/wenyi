@@ -1582,6 +1582,90 @@ def review(
     console.print(f"审校目录：{outcome.run_dir}")
 
 
+@app.command(rich_help_panel="质量检查")
+def review_apply(
+    input: str = typer.Argument(..., help="全书正文已经翻译完成的源文件"),
+    review_id: str | None = typer.Option(
+        None,
+        "--review-id",
+        help="来源 Review 目录名或时间戳（缺省取最新 status=completed 的一次）",
+    ),
+    chapter: int | None = typer.Option(
+        None,
+        "--chapter",
+        min=0,
+        help="只套用该章的修改建议（从 0 起）；全书 Review 视为覆盖该章",
+    ),
+    apply_all: bool = typer.Option(
+        False,
+        "--all",
+        help="非交互全选（等价于选号 a）",
+    ),
+):
+    """把 Review 的影子修改建议写回正式章节（纯落盘、零 LLM；附 before/after 快照）。
+
+    只改 `segment.target`，不动 `polished`/`source`/段拓扑；来源必须是
+    status=completed 的 Review，且正文自审校后未被改过（否则拒绝写入、零改动）。
+    `segment.polished` 不会被改写——套用不等於重润。
+    """
+    from .llm.factory import build_client
+    from .nlp.grep import parse_selection
+    from .pipeline.review_apply import ReviewApplyService
+    from .pipeline.runtime import PipelineRuntime
+
+    _require_input_file(input)
+    config = _load_config()
+    runtime = PipelineRuntime(config, client=build_client(config))
+    service = ReviewApplyService(runtime)
+
+    def _select(rows: list[dict[str, Any]]) -> set[int]:
+        """仿 nlp fix 选号：逐条 旧 → 新，stdin 解析 `1,2 3-5 -11 / a / r`。"""
+        for number, row in enumerate(rows, 1):
+            head = Text()
+            head.append(f"[{number}] ")
+            head.append(f"ch{row['chapter']} seg{row['segment_index']}  ")
+            current = str(row["current"])
+            # P2-9：正文可能含 Rich markup，用 Text 物件關閉解讀（防終端偽造）
+            head.append(current if len(current) <= 40 else current[:40] + "…", style="dim")
+            head.append(" → ")
+            head.append(str(row["suggested"]), style="bold")
+            console.print(head)
+        console.print("选号（如 1,2 3-5 -11 / a=全选 / r=全拒；回车=全拒）：")
+        raw = sys.stdin.readline().strip()
+        chosen, accept_all, _reject_all, excluded = parse_selection(raw)
+        if accept_all:
+            chosen = set(range(1, len(rows) + 1))
+        chosen -= excluded
+        out_of_range = sorted(n for n in chosen if not 1 <= n <= len(rows))
+        if out_of_range:
+            console.print(f"[yellow]选号 {out_of_range} 超出范围，忽略。[/]")
+        return {n for n in chosen if 1 <= n <= len(rows)}
+
+    try:
+        # 无 LLM、无长任务：不挂 Progress（spinner 会与 stdin 选号交错输出）。
+        outcome = service.run(
+            input,
+            review_id=review_id,
+            chapter=chapter,
+            apply_all=apply_all,
+            select=None if apply_all else _select,
+        )
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    applied_result = outcome.result
+    applied_summary = applied_result["summary"]
+    console.print(
+        f"[bold green]审校建议套用完成[/]：套用 {applied_summary['applied']} 段，"
+        f"幂等跳过 {applied_summary['skipped_idempotent']} 段 · "
+        f"来源 review {applied_result['source_review_id']} · "
+        f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
+    )
+    console.print(f"套用目录：{outcome.run_dir}（before/ 即回滚源）")
+    console.print("导出物仍是旧文本：重跑 assemble 重建 epub/txt 等产物才会反映本次修改。")
+
+
 @app.command(rich_help_panel="NLP 標注")
 def review_nlp(
     input: str = typer.Argument(..., help="已建立翻译状态的源文件"),
@@ -2459,9 +2543,10 @@ def nlp_fix_fix(
                 util.print_occurrences(occurrences, store, term, before, after)
                 console.print("选号（如 1,2 3-5 / a=全选 / r=全拒；回车=全拒）：")
                 raw = sys.stdin.readline().strip()
-                chosen, accept_all, _reject_all = parse_selection(raw)
+                chosen, accept_all, _reject_all, excluded = parse_selection(raw)
                 if accept_all:
                     chosen = set(range(1, len(occurrences) + 1))
+                chosen -= excluded
                 for sel_idx in sorted(chosen):
                     if not 1 <= sel_idx <= len(occurrences):
                         console.print(f"[yellow]选号 {sel_idx} 超出范围，忽略。[/]")
@@ -2749,9 +2834,10 @@ def speech_fix(
     # stdin 選號
     console.print("选号（如 1,2 3-5 / a=全选 / 回车=全拒）：")
     raw = sys.stdin.readline().strip()
-    chosen, accept_all, _reject_all = parse_selection(raw)
+    chosen, accept_all, _reject_all, excluded = parse_selection(raw)
     if accept_all:
         chosen = set(range(1, len(dialog_segs) + 1))
+    chosen -= excluded
     selected = []
     for sel_idx in sorted(chosen):
         if not 1 <= sel_idx <= len(dialog_segs):

@@ -821,6 +821,39 @@ def content_digest(chapters: Iterable[Chapter]) -> str:
     ).encode("utf-8")
     return hashlib.md5(encoded).hexdigest()
 
+
+def review_content_digest(chapters: Iterable[Chapter]) -> str:
+    """计算本次 Review 实际读取的正文摘要（MD5）。
+
+    2026-09-04 起 Review 读取 ``Segment.eff``（source_annotated or source，
+    R1/R3），故摘要基于 ``eff``：仅 ``source_annotated`` 变化（nlp fix 加/删
+    标）也能使续跑检查点失效（translation DONE + annotated 变 → stale 重跑）。
+    有意与 ``runstore.content_digest``（polish 快照 SSOT，raw source 基）分叉。
+
+    ``review-apply`` 的新鲜度闸共用本函数（SSOT；原为 review_workflow 私有
+    ``_review_content_digest``，2026-10-25 搬移公开）。
+    """
+    payload = [
+        (
+            chapter.index,
+            text_index,
+            segment.index,
+            segment.anchor or "",
+            segment.kind,
+            segment.eff,
+            segment.target or "",
+        )
+        for chapter in chapters
+        for text_index, segment in enumerate(chapter.text_segments)
+    ]
+    encoded = json.dumps(
+        payload,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.md5(encoded).hexdigest()
+
+
 def source_chapter_digest(chapter: Chapter) -> str:
     """計算單章**源文**的 MD5 摘要（NLP sidecar 校驗用）。
 

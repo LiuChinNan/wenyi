@@ -108,27 +108,27 @@ class TestGrepTerm:
     """Step 3: grep_term + parse_selection。"""
 
     def test_parse_selection_basic(self):
-        selected, accept_all, reject_all = parse_selection("1,2 3-5")
+        selected, accept_all, reject_all, _excluded = parse_selection("1,2 3-5")
         assert selected == {1, 2, 3, 4, 5}
         assert not accept_all
         assert not reject_all
 
     def test_parse_selection_accept_all(self):
-        selected, accept_all, reject_all = parse_selection("a")
+        selected, accept_all, reject_all, _excluded = parse_selection("a")
         assert accept_all is True
         assert not reject_all
 
     def test_parse_selection_reject_all(self):
-        selected, accept_all, reject_all = parse_selection("r")
+        selected, accept_all, reject_all, _excluded = parse_selection("r")
         assert reject_all is True
         assert not accept_all
 
     def test_parse_selection_empty(self):
-        selected, accept_all, reject_all = parse_selection("")
+        selected, accept_all, reject_all, _excluded = parse_selection("")
         assert reject_all is True
 
     def test_parse_selection_range(self):
-        selected, _, _ = parse_selection("3-5")
+        selected, _, _, _excluded = parse_selection("3-5")
         assert selected == {3, 4, 5}
 
     def test_grep_skips_reviewed_occurrences(self, tmp_path: Path):
