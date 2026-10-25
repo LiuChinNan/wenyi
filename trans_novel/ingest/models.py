@@ -76,6 +76,16 @@ class Chapter(BaseModel):
         """需要送翻译的非空 Segment。"""
         return [s for s in self.segments if s.source.strip()]
 
+    @property
+    def unpolished_segments(self) -> list[Segment]:
+        """待润色段：只有明确 ``polished is False`` 才算。
+
+        ``polished`` 旗標的 SSOT 判定（spec: ``backend/polish-pipeline.md`` §3）：
+        ``None`` 是遺留段、視為已潤色，不得回填也不得重潤。章末潤色遍與
+        translate 的狀態重入共用本屬性，避免同一語義在多處各寫一次。
+        """
+        return [s for s in self.text_segments if s.polished is False]
+
     def to_dict(self) -> dict[str, Any]:
         """序列化章节及其全部段落为普通字典。"""
         return self.model_dump()

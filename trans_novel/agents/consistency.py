@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
 from ..glossary.store import GlossaryStore
@@ -22,16 +23,16 @@ class ConsistencyChecker(Agent):
         title = (title or "").strip()
         return title or f"章节 {index + 1}"
 
-    def _chapter_digest_blocks(
+    def _chapter_blocks(
         self, store: RunStore, max_chars_each: int = 600
-    ) -> list[tuple[str, str]]:
-        """提取已完成章节的首尾译文，产出结构化摘要块列表（R1 分块检测面）。
+    ) -> list[tuple[int, str, str]]:
+        """提取已完成章节的首尾译文，产出 ``(章号, 章节标签, 摘要片段)`` 三元组。
 
-        每块 = (章节标签, 摘要片段)，600 字上限/章不变；空摘要章跳过
-        （旧 `_chapter_digests` 会保留空标签块，此处收紧——无调用方依赖旧形状）。
+        单一块来源（SSOT）：分块检测面与 re-entry 摘要都从这里取；600 字上限/章
+        不变；空摘要章跳过（旧 `_chapter_digests` 会保留空标签块，此处收紧）。
         """
         m = store.load_manifest()
-        blocks: list[tuple[str, str]] = []
+        blocks: list[tuple[int, str, str]] = []
         for c in m["chapters"]:
             if c["status"] != STATUS_DONE:
                 continue
@@ -42,10 +43,37 @@ class ConsistencyChecker(Agent):
             snippet = "……".join([t for t in head + tail if t])[:max_chars_each]
             if not snippet:
                 continue
+            ci = int(c["index"])
             blocks.append(
-                (self._chapter_label(str(c.get("title", "")), int(c["index"])), snippet)
+                (ci, self._chapter_label(str(c.get("title", "")), ci), snippet)
             )
         return blocks
+
+    def _chapter_digest_blocks(
+        self, store: RunStore, max_chars_each: int = 600
+    ) -> list[tuple[str, str]]:
+        """结构化摘要块列表（R1 分块检测面）：``(章节标签, 摘要片段)``。
+
+        保留二元形状给分块渲染层；来源是 ``_chapter_blocks``（同一 SSOT）。
+        """
+        return [
+            (label, snippet)
+            for _ci, label, snippet in self._chapter_blocks(store, max_chars_each)
+        ]
+
+    @staticmethod
+    def qa_block_digest(label: str, snippet: str) -> str:
+        """章級 QA 輸入摘要：唯一影響該章檢出面的兩項（標籤 + 摘要片段）。"""
+        return hashlib.md5(
+            f"{label}\x00{snippet}".encode("utf-8")
+        ).hexdigest()
+
+    def chapter_qa_digests(self, store: RunStore) -> dict[int, str]:
+        """章號 → 章級 QA 輸入摘要；re-entry 閘以它比對 ``meta["qa_digest"]``。"""
+        return {
+            ci: self.qa_block_digest(label, snippet)
+            for ci, label, snippet in self._chapter_blocks(store)
+        }
 
     def _render_chunk_request(
         self, system: str, chunk: list[tuple[str, str]], subset_text: str
@@ -105,6 +133,11 @@ class ConsistencyChecker(Agent):
         """试算块渲染 est 是否超预算（子集随块重算，与真实请求同口径）。"""
         system, user = render_chunk(chunk)
         return estimate_prompt_tokens(system, user) > budget_tokens
+
+    def system_digest(self) -> str:
+        """系統提示摘要：prompt 模板變更須使 QA re-entry 失效（與章摘要合構成輸入）。"""
+        system = prompts.render("consistency_system", src=self.src, tgt=self.tgt)
+        return hashlib.sha256(system.encode("utf-8")).hexdigest()
 
     def check(self, store: RunStore, glossary: GlossaryStore) -> list[dict[str, Any]]:
         """结合术语表和各章摘要扫描跨章一致性问题。"""

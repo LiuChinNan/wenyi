@@ -303,6 +303,20 @@ class TranslationService:
                     )
                     store.save_context(context.to_dict())
                     self._runtime.flush_usage(store, scope="chapter")
+                # 潤色狀態重入（與 dialog 的 meta.status 驅動 re-entry 同構，
+                # understanding.py:727-731）：以上迴圈只走 pending_chapters，
+                # 而章末潤色遍只活在 translate_chapter 內 —— 章一旦 done，
+                # 它的 polished=False 段就再也沒有入口。此處以既有的段級
+                # polished 旗標（ingest/models.py:33-35）為工作偵測補跑：
+                # 已全潤色的書 0 次 LLM 呼叫，重跑冪等。
+                if self._runtime.config.pipeline.polish and only_chapter is None:
+                    self.repolish_unpolished_chapters(
+                        store,
+                        glossary,
+                        style,
+                        characters,
+                        progress=progress,
+                    )
                 # 全书译完后翻译各章标题和目录项（书名保持原文，借术语表保持专名一致）
                 if not store.pending_chapters():
                     self.translate_titles(store, glossary, progress=progress)
@@ -313,6 +327,45 @@ class TranslationService:
             progress(total, total, "翻译完成")
         store.log_event("translate_run_finished", total_segments=total)
         return store
+
+    def repolish_unpolished_chapters(
+        self,
+        store: RunStore,
+        glossary: GlossaryStore,
+        style: str,
+        characters: list[dict] | None = None,
+        *,
+        progress: ProgressFn | None = None,
+    ) -> None:
+        """對已 done 但仍含 ``polished is False`` 段的章補跑潤色。
+
+        工作偵測複用既有段級旗標（``ingest/models.py:33-35``）：``None`` 是遺留段、
+        視為已潤色，只有明確 ``False`` 才送 LLM。已全潤色的書 0 次呼叫，重跑冪等。
+        逐章沿用 ``run_chapter_polish_pass``（子批失敗記 ``polish_deferred`` 續跑）。
+        """
+        unpolished: list[tuple[int, Chapter]] = []
+        for item in store.load_manifest().get("chapters", []):
+            if item.get("status") != STATUS_DONE:
+                continue
+            chapter = store.load_chapter(item["index"])
+            if chapter.unpolished_segments:
+                unpolished.append((item["index"], chapter))
+        if not unpolished:
+            return
+        store.log_event("polish_reentry_started", chapters=[ci for ci, _ in unpolished])
+        for pos, (ci, chapter) in enumerate(unpolished):
+            if progress:
+                progress(pos, len(unpolished), f"补润色第 {ci} 章…")
+            self.run_chapter_polish_pass(
+                ci,
+                store,
+                chapter,
+                chapter.text_segments,
+                self.chapter_term_snapshot(glossary, chapter.text_segments),
+                style,
+                characters=characters,
+            )
+        store.log_event("polish_reentry_finished", chapters=len(unpolished))
 
     @staticmethod
     def load_translation_inputs(
@@ -805,7 +858,7 @@ class TranslationService:
         缺省用 runtime 的潤色代理。
         """
         polisher = polisher or self._runtime.polisher
-        unpolished = [s for s in text_segs if s.polished is False]
+        unpolished = chapter.unpolished_segments
         if not unpolished:
             return
         sub_batches = self._pack_contiguous(

@@ -148,6 +148,15 @@ RegionalContext.from_config(config) -> RegionalContext
 重建一次，避免重複載入與重掛。預設 enabled=false → block 空、lookup None，
 prompt bytes 不變。
 
+**不變式（2026-10-25 更正）**：`apply_language()` 的 agent 迴圈必須覆蓋
+`PipelineRuntime` 持有的**每一個** `Agent`（凡 `Agent.__init__` 綁過
+`self.src = config.source_lang` 者）。曾漏 `dialog_attributor`，使其 `src` 停在
+`"auto"`，`_is_candidate` 對 `src != "ja"` 一律回 `False` → 全書對話歸屬
+零候選、零 LLM，卻仍蓋 `dialog_fingerprint` 而永久不重入（實證見
+`chapter-bible-reconcile.md` §15.8 W2）。回歸：
+`tests/test_dialog_prefill.py::TestDialogSourceLanguagePropagation::test_apply_language_covers_every_agent_holding_src`
+以屬性掃描（非硬列清單）守此不變式。
+
 ## 4. Validation & Error Matrix
 
 | 條件 | 行為 |

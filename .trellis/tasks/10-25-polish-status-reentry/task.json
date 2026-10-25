@@ -1,0 +1,28 @@
+{
+  "id": "polish-status-reentry",
+  "name": "polish-status-reentry",
+  "title": "polish 全書補潤色出口（run_all）與 p1/p2 管線修正",
+  "description": "translate --polish 只對 pending 章生效，已 done 章永不重入，導致 --no-polish 翻完的書整本 polished=False（實測 3034 段全 False）；新增 PolishService.run_all 全書補潤色出口（沿用 --chapter 省略語意，不加新 flag）並修正 pipe_p1/p2 分工",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-10-25",
+  "completedAt": null,
+  "branch": "my-v0.5.1",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "title": "polished 狀態驅動重入：translate --polish 補潤已 done 章"
+  }
+}

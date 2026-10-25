@@ -714,7 +714,19 @@ class UnderstandingService:
                 sort_keys=True,
                 ensure_ascii=False,
             )
-            dialog_input = "\n".join(s.eff for s in ch.text_segments) + "\n" + char_sig
+            # 指紋必須含「實際決定候選段的 agent src」：`_analyzer_profile` 讀的是
+            # `config.source_lang`（apply_language 後＝已解析語言），而
+            # `_is_candidate` 看的是 `dialog_attributor.src`。兩者曾分岔（agent 未
+            # 列入 apply_language）→ 整本書 0 候選、0 LLM，卻仍蓋上指紋，
+            # 於是永久不再重入（實測：60 章 dialog_prefill segments=0 且無 dialog LLM）。
+            # 納入 agent src 後，該類既有狀態指紋必然失配 → 每章重問一次後收斂。
+            dialog_input = (
+                "\n".join(s.eff for s in ch.text_segments)
+                + "\n"
+                + char_sig
+                + "\n"
+                + str(getattr(self._runtime.dialog_attributor, "src", ""))
+            )
             dialog_fp = action_fingerprint(dialog_input, [], _analyzer_profile(self._runtime))
             stored_fp = ch.meta.get("dialog_fingerprint")
             # 指紋未變且全部已審段皆鎖定（confirmed/mixed）→ 跳過（0 LLM）。

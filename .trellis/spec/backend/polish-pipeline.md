@@ -18,10 +18,18 @@
 # ingest/models.py — Segment 新增欄位
 polished: bool | None = None   # None=遺留段(視為已潤色) / False=待潤 / True=已潤
 
+# ingest/models.py — polished 的 SSOT 判定（唯一一處）
+Chapter.unpolished_segments: list[Segment]   # 過濾 text_segments 中 polished is False
+
 # pipeline/polish.py（2026-08-30 B2 起為唯一入口）
 class PolishService:
     def run(input_path, *, chapter, mode="polish", full=False, progress=None)
         -> PolishOutcome   # PolishOutcome(run_dir, result, usage)，pipeline/polish_run.py
+
+# pipeline/translation.py — 狀態驅動重入（2026-10-25）
+TranslationService.repolish_unpolished_chapters(
+    store, glossary, style, characters=None, *, progress=None
+) -> None   # 對 done 但仍含未潤色段的章補跑 run_chapter_polish_pass
 
 # pipeline/orchestrator.py（legacy，已 DEPRECATED，待 unify 刪除）
 def _process_batch(...) -> _BatchResult        # 純翻譯，無 polisher 呼叫
@@ -38,7 +46,9 @@ CLI：`trans-novel polish --chapter N [--mode MODE] [--full]`（2026-08-30 起�
 |---|---|
 | `Segment.polished` | 翻譯寫 target 時置 `False`；潤色成功置 `True`；`to_dict/from_dict` 序列化進 `chapters/<chN>.json` |
 | `None` 語義 | 舊資料缺欄位 → 遺留已潤色段，潤色遍跳過（**不回填、不全書重潤**） |
-| `pipeline.polish` | 只控制章末潤色遍是否執行；**不再影響翻譯批次流程** |
+| `polished` 判定 SSOT | 只有 `Chapter.unpolished_segments` 一處定義「待潤色段」；章末潤色遍、translate 狀態重入、`PolishService.run` 子集三處共用 |
+| `pipeline.polish` | ① 控制章末潤色遍是否執行；② 控制 translate 結束時是否對已 done 章做潤色狀態重入（2026-10-25）。**不影響翻譯批次流程** |
+| 潤色狀態重入 | 章一旦 `done` 就不再進 `translate_chapter`（`targets = pending_chapters()`），其 `polished=False` 段失去唯一入口。故 `pipeline.polish=True` 的全書 `translate` 在章迴圈後掃 `done × unpolished_segments` 補跑。已全潤色的書 0 次 LLM。`only_chapter` 路徑不掃（該章由 `translate_chapter` 自行潤色） |
 | 章末順序 | 批次翻譯 → 標點規範化 → **潤色遍** → 同步 `context.recent_targets` 與 `translation_history` → 全章術語抽取 |
 | `polish_deferred` 事件 | 子批失敗時寫入 events.jsonl：`reason/chapter/start_index/count`；該子批保持 `False`，其餘子批繼續 |
 | `run_polish` 三態 | 章內有 `False` 段 → 只補這些段；無 → 全章現行行為；`--full` → 強制全章 |
@@ -53,22 +63,64 @@ CLI：`trans-novel polish --chapter N [--mode MODE] [--full]`（2026-08-30 起�
 | 潤色遍全部成功 | 對應段 `True` + `save_chapter` 增量落盤 |
 | 舊格式章檔載入 | 不報錯，`polished=None`，遍跳過 |
 | `run_polish` 無 `False` 段且未 `--full` | 全章模式（現行語義） |
+| `pipeline.polish=True` 但 `pending_chapters()` 為空（全書已 done） | **不得**是 no-op：章迴圈後的重入掃 `done × unpolished_segments`，逐章跑 `run_chapter_polish_pass` |
+| 重入掃描時某章 `unpolished_segments` 為空 | 0 次 LLM、0 次 `save_chapter`（`polished` 即工作偵測，重跑冪等） |
+| 重入掃描遇 `PolisherError`/`EmptyContentError` | 沿用章末遍語意：記 `polish_deferred`，該子批留 `False`，續跑其餘子批與其餘章；**不中斷 translate** |
+| 重入掃描遇 `LLMError`（重試耗盡） | **向上拋** → abort translate（與章末遍同語意，未新增錯誤策略）。已知代價：全書翻譯成功後仍可能因潤色 502 中止收尾 |
+| `translate --chapter N`（`only_chapter` 非 None） | 不掃全書；該章由 `translate_chapter` 自身章末遍潤色（避免單章命令隱性改動他章） |
 
 ## 5. Good/Base/Bad Cases
 
-- **Good**：17 段批潤色失敗 → 譯文已在盤、旗標 `False`，稍後 `polish --chapter N --pending` 補跑。
+- **Good**：17 段批潤色失敗 → 譯文已在盤、旗標 `False`，下次 `translate`（`pipeline.polish`
+  為真）的狀態重入會自動補跑，或 `polish --chapter N` 單章補跑。
 - **Base**：全新翻譯 → 全部段 `False` → 章末遍一次跑完 → 全 `True`。
 - **Bad**（禁止）：在 `_process_batch` 內呼叫 `polisher.rewrite()`——重現丟譯文缺陷。
+- **Bad（2026-10-25 實證）**：先用 `translate --no-polish` 翻完全書，再指望
+  `translate --polish` 補潤。章已 `done` → `targets` 為空 → 0 請求 → 全書
+  `polished` 永久 `False`（實測 `state/全裸が合法の…` 3034 段全 `False`，
+  `events.jsonl` 同秒 `translate_run_started {"chapters": []}` /
+  `translate_run_finished`，`llm_request_logs` 全檔無 `Polisher` stage）。
+  重入閘就是為此而加。
 
 ## 6. Tests Required
 
 - `tests/test_orchestrator.py`：翻譯後段 `target` 非空且 `polished is False`；
   失敗子批 defer + 其餘完成 + 章 DONE + `polish_deferred` 事件存在；
-  legacy 無欄位跳過；下一章 prompt 收到的是**潤色後**的前章文本（滾動上下文同步回歸）。
+  legacy 無欄位跳過；下一章 prompt 收到的是**潤色後**的前章文本（滾動上下文同步回歸）；
+  `test_translate_polish_reenters_done_chapters`（先 `--no-polish` 翻完 → 再 `--polish`
+  時 pending 為空仍須補潤；斷言點：`pending_chapters() == []` 且每章 `polished` 全 `True`）
+  與 `test_translate_polish_reentry_is_idempotent`（已全潤色 → 0 次潤色請求；
+  斷言點：handler 中潤色 prompt 命中數 == 0）。
 - `tests/test_run_polish.py`：只補 `False` 段（payload 斷言）、成功清旗、
   非 pending 段不變、`--full` 全章、CLI 轉發。
 
+> **RED 要求**：兩支重入測試都必須在「關掉重入條件」時 fail。已驗證
+> （`if False and ...` → `test_translate_polish_reenters_done_chapters` FAIL，
+> 報 `第 0 章 polished 應被狀態重入翻 True`）。只加綠燈測試不算證據。
+
 ## 7. Wrong vs Correct
+
+### 7.0 潤色狀態重入（2026-10-25）
+
+#### Wrong
+```python
+# 只把章末潤色遍留在 translate_chapter 內，靠 pending_chapters() 當唯一入口。
+# 章一旦 DONE 就永遠不再進入 → polished=False 的段沒有入口。
+targets = store.pending_chapters()          # 全書已 done 時 = []
+for ci in targets:
+    self.translate_chapter(...)             # 章末潤色遍不會跑
+```
+
+#### Correct
+```python
+# 章迴圈後補一次狀態驅動重入（與 dialog 的 meta.status 重入同構）
+for ci in targets:
+    self.translate_chapter(...)
+if self._runtime.config.pipeline.polish and only_chapter is None:
+    self.repolish_unpolished_chapters(store, glossary, style, characters, progress=progress)
+```
+
+### 7.1 潤色遍必須在落盤之後（2026-08-25 原始契約）
 
 ### Wrong
 

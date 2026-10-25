@@ -42,6 +42,7 @@ from ..llm.budget import (
 )
 from ..llm.usage import usage_delta
 from ..review.evidence import BookEvidenceIndex
+from ..review.qa_store import QaRunStore, latest_qa_result
 from ..review.run_store import ReviewOutcome, ReviewRunStore
 from .runstore import STATUS_DONE
 
@@ -710,12 +711,67 @@ class ReviewService:
 
         角色語用 QA（issue 06）：确定性 ``pragmatics_mismatch`` 計數（零 LLM），
         只记事件 ``pragmatics_qa_finished``，不抛错、不阻断管线（exit 0）。
+
+        re-entry 闸：QA 输入 = 各章输入摘要（章標籤＋摘要片段）＋系统提示摘要＋
+        ledger＋术语表指纹。四者全同 → 0 请求直接复用上次 issues。章摘要存在
+        ``qa/qa-*/result.json`` 的 ``chapter_digests``（不寫 chapters/*.json：
+        Review 只讀契約由測試守門，而 QA 是在 Review 內被呼叫的）。
         """
         try:
             checker = ConsistencyChecker(self._runtime.client, self._runtime.config)
             glossary = GlossaryStore(store.glossary_path)
-            qa_issues = checker.check(store, glossary)
-            store.log_event("consistency_qa_finished", count=len(qa_issues))
+            digests = checker.chapter_qa_digests(store)
+            system_digest = checker.system_digest()
+            ledger = self._runtime.config.llm.max_tokens
+            glossary_fp = self._review_glossary_fingerprint(glossary.all_terms())
+            latest = latest_qa_result(store.run_dir)
+            if self._qa_reusable(latest, digests, system_digest, ledger, glossary_fp):
+                reused = list((latest or {}).get("issues") or [])
+                store.log_event(
+                    "consistency_qa_skipped",
+                    qa_id=str((latest or {}).get("qa_id") or ""),
+                    reason="qa_inputs_unchanged",
+                    count=len(reused),
+                    chapters=len(digests),
+                )
+                store.log_event(
+                    "pragmatics_qa_finished",
+                    pragmatics_mismatch=self._count_pragmatics_mismatch(store),
+                )
+                return reused
+            run = QaRunStore(store.run_dir)
+            usage_before = self._runtime.client.usage_summary()
+            try:
+                qa_issues = checker.check(store, glossary)
+            except Exception as error:  # noqa: BLE001 - 记录后按原契约返回空表
+                run.finish(
+                    status="failed",
+                    issues=[],
+                    summary={},
+                    chapter_digests=digests,
+                    system_digest=system_digest,
+                    ledger=ledger,
+                    glossary_fingerprint=glossary_fp,
+                    error={"error": str(error), "type": type(error).__name__},
+                )
+                raise
+            run.finish(
+                status="completed",
+                issues=qa_issues,
+                summary={"issue_count": len(qa_issues), "chapters": len(digests)},
+                chapter_digests=digests,
+                system_digest=system_digest,
+                ledger=ledger,
+                glossary_fingerprint=glossary_fp,
+            )
+            run.save_usage(usage_delta(self._runtime.client.usage_summary(), usage_before))
+            self._runtime.flush_usage(store, scope="qa")
+            store.log_event(
+                "consistency_qa_finished",
+                count=len(qa_issues),
+                qa_id=run.qa_id,
+                chapters=len(digests),
+            )
             store.log_event(
                 "pragmatics_qa_finished",
                 pragmatics_mismatch=self._count_pragmatics_mismatch(store),
@@ -724,6 +780,31 @@ class ReviewService:
         except Exception as error:  # noqa: BLE001
             store.log_event("consistency_qa_error", error=str(error))
             return []
+
+    def _qa_reusable(
+        self,
+        latest: dict[str, Any] | None,
+        digests: dict[int, str],
+        system_digest: str,
+        ledger: int | None,
+        glossary_fp: str,
+    ) -> bool:
+        """上次已完成的 QA 能否原樣复用：書級三指纹 + 每章输入摘要全同。
+
+        章摘要比對 QA 記錄內的 ``chapter_digests``，不讀 chapters/*.json。
+        """
+        if not isinstance(latest, dict) or not digests:
+            return False
+        if latest.get("system_digest") != system_digest:
+            return False
+        if latest.get("ledger") != ledger:
+            return False
+        if latest.get("glossary_fingerprint") != glossary_fp:
+            return False
+        saved = latest.get("chapter_digests")
+        if not isinstance(saved, dict):
+            return False
+        return saved == {str(ci): digest for ci, digest in digests.items()}
 
     @staticmethod
     def _count_pragmatics_mismatch(store: RunStore) -> int:

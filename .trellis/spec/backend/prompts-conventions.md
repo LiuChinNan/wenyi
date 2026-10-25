@@ -472,7 +472,7 @@ if seg.index in non_dialog:
 - `_mandatory_chars(roster_text, digest, segs) -> int`：roster + digest + 本批 `eff`（無 synopsis、無 xner 參數）。
 - `_preflight_split(batch, budget, roster_text, digest, src) -> list | None`：固定開銷先扣，剩餘給段文本；`available<=0` → `None`；段文本超剩餘 → 對半拆；單候選段仍超 → `None`。**split 後每 sub 重算子集＋roster**（禁 parent-batch roster 一套到底）。
 - `attribute_chapter(chapter, characters=None, digest="")`／`_ask_attributions(system, segs, characters, digest="", roster_text="")`：digest-only（無 synopsis）。
-- 調用方 `understanding.py:_prefill_dialog`：`digest_by_chapter`（`loaded` 章序 → `meta.source_digest`）；N 章傳 `第{N-1}章：…\n第{N}章：…`（仿 `_translate_titles` 相鄰章模式，缺章跳行，禁 N+1）；`dialog_fingerprint` 仍 eff＋char_sig（不動）。
+- 調用方 `understanding.py:_prefill_dialog`：`digest_by_chapter`（`loaded` 章序 → `meta.source_digest`）；N 章傳 `第{N-1}章：…\n第{N}章：…`（仿 `_translate_titles` 相鄰章模式，缺章跳行，禁 N+1）；`dialog_fingerprint` 仍 eff＋char_sig（不動）——**2026-10-25 起再加 `dialog_attributor.src`**，理由見 `chapter-bible-reconcile.md` §15.8 W2。
 - 模板：user 佔位 `$roster/$chapter_digest（本章及前章）/$batch_text/$judge_ranges`（**無 `$book_synopsis`、無 `$xner_block`**）；`render()` 保留兩者 setdefault 作向後相容（其他模板調用方不動）。
 - `REMOVED by 09-17`：獨立 `_xner_block`／`_parse_xner_attrs`（行內標註純重複）；`DEPRECATED`：FULL roster（不可回歸）。
 

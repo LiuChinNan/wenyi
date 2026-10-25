@@ -264,6 +264,60 @@ class TestOrchestrator(unittest.TestCase):
                 "polished=True 已落盤",
             )
 
+    def test_translate_polish_reenters_done_chapters(self):
+        """狀態驅動重入：章已 done 時 --polish 仍須補潤其 polished=False 段。
+
+        回歸背景：章末潤色遍只活在 translate_chapter 內，而章級選擇器是
+        pending_chapters()。先以 --no-polish 翻完的書，全部 done 後
+        polished 永久卡 False —— 這正是 pipe_p1（--no-polish）/
+        pipe_p2（--polish）分工下實際發生的情況。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            # 第一輪：--no-polish，翻完全書 → 全章 done 且 polished=False
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = False
+            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+            self.assertEqual(store.pending_chapters(), [], "第一輪應翻完全書")
+            for chapter in (store.load_chapter(0), store.load_chapter(1)):
+                for seg in chapter.text_segments:
+                    self.assertTrue(seg.target, "譯文非空")
+                    self.assertFalse(seg.polished, "第一輪只產出 polished=False")
+
+            # 第二輪：--polish。pending 為空（translate 0 請求），仍須補潤。
+            cfg2 = _config(os.path.join(d, "state"))
+            cfg2.pipeline.polish = True
+            store2 = Orchestrator(cfg2, client=FakeClient(handler=routing_handler)).run(txt)
+            self.assertEqual(store2.pending_chapters(), [], "第二輪無待譯章")
+            for ci in (0, 1):
+                reloaded = store2.load_chapter(ci)
+                self.assertTrue(
+                    all(s.polished for s in reloaded.text_segments),
+                    f"第 {ci} 章 polished 應被狀態重入翻 True",
+                )
+
+    def test_translate_polish_reentry_is_idempotent(self):
+        """已全潤色的書再跑 --polish：0 段送潤色（polished 旗標即工作偵測）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+            Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+
+            polisher = []
+
+            def handler(messages, tier, json_mode):
+                if "潤色编辑" in messages[0]["content"] or "润色编辑" in messages[0]["content"]:
+                    polisher.append(messages)
+                return routing_handler(messages, tier, json_mode)
+
+            cfg2 = _config(os.path.join(d, "state"))
+            cfg2.pipeline.polish = True
+            Orchestrator(cfg2, client=FakeClient(handler=handler)).run(txt)
+            self.assertEqual(polisher, [], "已全潤色的書不得再送任何潤色請求")
+
 class TestSegmentLevelResume(unittest.TestCase):
     def _tr_handler(self, tag):
         """返回带标记的翻译 handler（译文形如 {tag}译{i}），其余走默认路由。"""

@@ -97,9 +97,9 @@ class PolishService:
                 raise ValueError(f"未知润色模式：{mode}（可选 {' / '.join(POLISH_MODES)}）")
 
             text_segs = chapter_obj.text_segments
-            has_false = any(s.polished is False for s in text_segs)
-            use_subset = (not full) and has_false
-            sub_segs = [s for s in text_segs if s.polished is False] if use_subset else text_segs
+            unpolished = chapter_obj.unpolished_segments
+            use_subset = (not full) and bool(unpolished)
+            sub_segs = unpolished if use_subset else text_segs
             targets = [s.target or "" for s in sub_segs]
             sources = [s.eff for s in sub_segs]
             run = PolishRunStore(store.run_dir)

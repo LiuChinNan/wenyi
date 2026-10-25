@@ -1320,5 +1320,141 @@ class TestPerSubRosterPreflight(unittest.TestCase):
         self.assertNotEqual(sub0_roster, sub1_roster)
 
 
+class TestDialogSourceLanguagePropagation(unittest.TestCase):
+    """回歸：apply_language 未涵蓋 dialog_attributor 導致全書 0 歸屬。
+
+    現場證據（state/全裸が合法の…）：`llm_response` 全書無 dialog stage、
+    `dialog_prefill` 60 章皆 `segments=0`、3036 段 `meta.status` 全 None，
+    但 `dialog_fingerprint` 已蓋章 → 永久不再重入。
+    根因：`Agent.__init__` 綁 `self.src = config.source_lang`（config 為 `auto`），
+    `apply_language` 更新 8 個 agent 卻漏了 `dialog_attributor`，
+    而 `_is_candidate` 對 `src != "ja"` 直接回 False → 零候選 → 零 LLM。
+    """
+
+    def _cfg(self, source: str) -> Config:
+        return Config.from_dict(
+            {
+                "language": {"source": source, "target": "zh"},
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+
+    def test_apply_language_covers_every_agent_holding_src(self) -> None:
+        """不變量：runtime 持有的每個 Agent 都必須被 apply_language 更新 src。
+
+        以屬性掃描而非硬列清單，避免日後新增 agent 再次漏接。
+        """
+        from trans_novel.agents.base import Agent
+        from trans_novel.pipeline.runtime import PipelineRuntime
+
+        cfg = self._cfg("auto")
+        runtime = PipelineRuntime(cfg, client=FakeClient(handler=None))
+        runtime.apply_language("ja")
+
+        agents = {name: obj for name, obj in vars(runtime).items() if isinstance(obj, Agent)}
+        self.assertIn("dialog_attributor", agents, "runtime 應持有 dialog_attributor")
+        stale = {name: obj.src for name, obj in agents.items() if obj.src != "ja"}
+        self.assertEqual(stale, {}, "apply_language 漏更新 agent 的 src")
+
+    def test_dialog_attributes_when_language_is_autodetected(self) -> None:
+        """source=auto 的書，窗口解析出 ja 後對話歸屬必須真的送出並寫回。"""
+        from tests.fake_llm import routing_handler
+        from trans_novel.ingest.models import Document
+        from trans_novel.pipeline.orchestrator import Orchestrator
+        from trans_novel.pipeline.understanding import UnderstandingService
+
+        seen: list[str] = []
+
+        def handler(messages, tier, json_mode):
+            if "歸屬專家" in messages[0]["content"]:
+                seen.append(messages[-1]["content"])
+                return json.dumps(
+                    {"attributions": [{"index": 0, "speaker": "与野", "conf": 0.9}], "complete": True},
+                    ensure_ascii=False,
+                )
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(d)
+            doc = Document(
+                title="t",
+                source_lang="ja",
+                target_lang="zh",
+                fmt="txt",
+                chapters=[
+                    Chapter(
+                        index=0,
+                        title="",
+                        segments=[
+                            Segment(index=0, source="「" + "叙" * 598 + "」", kind="text", meta={}),
+                            Segment(index=1, source="対" * 600, kind="text", meta={}),
+                        ],
+                    )
+                ],
+            )
+            manifest = store.stage_document(doc)
+            store.save_manifest(manifest)
+            store.save_analysis({"characters": [{"source": "与野"}], "terms": []})
+
+            orch = Orchestrator(self._cfg("auto"), client=FakeClient(handler=handler))
+            # 生產路徑：activate() 會把解析到的語言套進 config 與各 agent
+            orch._preparation.activate(store)
+            UnderstandingService(orch._runtime).build(store)
+
+            self.assertTrue(seen, "對話歸屬必須實際送出（src 已解析為 ja）")
+            ch = store.load_chapter(0)
+            self.assertEqual(ch.segments[0].meta["status"], "auto")
+            self.assertEqual(ch.segments[0].meta["speaker"], "与野")
+
+    def test_dialog_fingerprint_tracks_agent_src(self) -> None:
+        """指紋須含 agent 實際 src：src 分岔造成的空跑不得被永久視為完成。"""
+        from tests.fake_llm import routing_handler
+        from trans_novel.ingest.models import Document
+        from trans_novel.pipeline.orchestrator import Orchestrator
+        from trans_novel.pipeline.understanding import UnderstandingService
+
+        def handler(messages, tier, json_mode):
+            if "歸屬專家" in messages[0]["content"]:
+                return json.dumps({"attributions": [], "complete": True}, ensure_ascii=False)
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            store = RunStore(d)
+            doc = Document(
+                title="t",
+                source_lang="ja",
+                target_lang="zh",
+                fmt="txt",
+                chapters=[
+                    Chapter(
+                        index=0,
+                        title="",
+                        segments=[
+                            Segment(index=0, source="「" + "叙" * 598 + "」", kind="text", meta={}),
+                            Segment(index=1, source="対" * 600, kind="text", meta={}),
+                        ],
+                    )
+                ],
+            )
+            manifest = store.stage_document(doc)
+            store.save_manifest(manifest)
+            store.save_analysis({"characters": [{"source": "与野"}], "terms": []})
+
+            orch = Orchestrator(self._cfg("ja"), client=FakeClient(handler=handler))
+            svc = UnderstandingService(orch._runtime)
+            svc.build(store)
+            fp_before = store.load_chapter(0).meta.get("dialog_fingerprint")
+            self.assertIsNotNone(fp_before)
+
+            # 模擬舊狀態：agent src 曾是未解析的 auto → 指紋必須失配，允許重入
+            orch._runtime.dialog_attributor.src = "auto"
+            svc.build(store)
+            self.assertNotEqual(
+                store.load_chapter(0).meta.get("dialog_fingerprint"),
+                fp_before,
+                "agent src 變更必須使對話指紋失效",
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -205,3 +205,106 @@ outcome = review.run_session(store, terms, chapter=..., progress=...)
 並按 `input_budget_for(ledger, CLAMP_FLOOR)` 對渲染後 prompt 折半。
 事件：`review_budget_split` / `review_chunk_budget`（每塊 `est_tokens`/`budget_tokens`/`terms`）/
 `review_budget_impossible`；`review_chunk_split` 仍專指 JSON 畸形拆半，勿混用。
+
+## Scenario: 跨章一致性 QA 的 re-entry 閘（2026-10-25）
+
+### 1. Scope / Trigger
+- 觸發：改動 `ReviewService.run_consistency_qa`、`ConsistencyChecker` 的輸入面、
+  `qa/` 執行記錄格式、或「這次要不要跑 QA」的判定時，必讀本節。
+- 屬跨層契約（agents ↔ pipeline ↔ 檔案持久化），且與 Review 的**只讀契約**相交。
+
+### 2. Signatures
+```python
+# agents/consistency.py
+ConsistencyChecker._chapter_blocks(store, max_chars_each=600)
+    -> list[tuple[int, str, str]]           # (章號, 章節標籤, 摘要片段)  唯一來源
+ConsistencyChecker._chapter_digest_blocks(store, max_chars_each=600)
+    -> list[tuple[str, str]]                # 二元視圖，供分塊渲染層
+ConsistencyChecker.qa_block_digest(label: str, snippet: str) -> str   # md5 hex32
+ConsistencyChecker.chapter_qa_digests(store) -> dict[int, str]
+ConsistencyChecker.system_digest() -> str   # consistency_system 渲染後 sha256 hex64
+
+# review/qa_store.py
+QaRunStore(book_run_dir, *, now=None)       # 目錄 qa/qa-<stamp>/
+QaRunStore.finish(*, status, issues, summary, chapter_digests,
+                  system_digest, ledger, glossary_fingerprint, error=None) -> dict
+latest_qa_result(book_run_dir) -> dict | None   # 只回 status=="completed"
+
+# pipeline/review_workflow.py
+ReviewService.run_consistency_qa(store) -> list[dict]      # 簽名不變
+```
+CLI 無新增旗標：既有的 `qa` 命令與 `translate --qa/--no-qa` 即入口。
+
+### 3. Contracts
+- **章級工作偵測**：`qa_block_digest(label, snippet)`，`snippet` = 該章首 3 + 末 2 段
+  `target`、`"……".join` 後截 600 字；空摘要章不入表。
+- **書級指紋三項**：`system_digest`（prompt 模板）、`ledger`（`config.llm.max_tokens`）、
+  `glossary_fingerprint`（`(source,target,type)` 排序後 sha256，與 Review 共用
+  `_review_glossary_fingerprint`）。
+- **跳過條件**：`latest_qa_result` 存在、`status=="completed"`、三書級指紋全同、
+  `chapter_digests` 與當前逐章摘要**完全相等**（含 key 集合）。→ 0 請求。
+- **跳過必須回傳上次 `issues`**：`qa_issues` 會進 `report["consistency_issues"]`，
+  只跳過不回傳等於「問題消失」的假陰性。
+- **落盤**：`qa/qa-<stamp>/result.json` 含 `qa_id / status / started_at / finished_at /
+  chapter_digests{str(ci): digest} / system_digest / ledger / glossary_fingerprint /
+  summary / issues`；`usage.json` 記本次增量；`events.jsonl` 記 `qa_finished`。
+- **事件**：`consistency_qa_skipped {qa_id, reason:"qa_inputs_unchanged", count, chapters}`。
+- **`qa_digest` 存放位置**：QA 執行記錄，**不在** `chapters/*.json`（見 §4 硬邊界）。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 無 `qa/` 目錄或無 completed 記錄 | 重跑 |
+| 最新記錄 `status="failed"` | 視為無記錄 → 重跑（`latest_qa_result` 略過） |
+| 任一書級指紋不同 | 重跑 |
+| `chapter_digests` 任一 key/值不同 | 重跑 |
+| 全部相同 | 0 請求 + 回傳上次 issues + 記 `consistency_qa_skipped` |
+| `checker.check` 拋錯 | 寫 `status="failed"` 記錄後 re-raise；外層記 `consistency_qa_error` 並回 `[]`（exit 0 契約不變） |
+| **章級摘要寫進 `chapters/*.json`** | **禁止**：擊穿 Review 只讀契約，被 `test_review_never_modifies_body_or_translation_state` 以章檔位元組比對擋下（本設計第一版即因此改掉） |
+| `blocks` 為空（無 DONE 章或全空摘要） | `check` 回 `[]`；`chapter_digests` 為空 → `_qa_reusable` 直接 False（不誤判為可跳過） |
+
+### 5. Good/Base/Bad Cases
+- **Good**：翻完 → `qa` 跑一次（N 請求）→ 不改任何內容再跑 `qa` → 0 請求、
+  回傳同一份 issues、事件 `consistency_qa_skipped`。
+- **Base**：首次跑無記錄 → 正常掃描 → 寫 `qa/qa-<stamp>/`。
+- **Bad（實測）**：改正文後仍要重跑（摘要變）；只改術語表同樣重跑（指紋變）。
+- **Bad（禁止）**：把 `chapter_digests` 寫進 `chapter.meta`。第一版如此實作，
+  `test_review_never_modifies_body_or_translation_state` 立即 fail
+  （`chapters/ch0.json` 位元組出現 `"qa_digest"`）。
+
+### 6. Tests Required
+`tests/test_qa_reentry.py`（4 支，全部以 `replay_cache: false` 關掉請求去重才數得準）：
+- `test_qa_reentry_skips_unchanged_inputs`：斷言點 = 第二次呼叫後 QA handler 命中數
+  仍為 1、回傳 issues 與第一次相同、事件含 `consistency_qa_skipped`。
+- `test_qa_reentry_invalidated_by_body_change`：改 `target` → 命中數 2。
+- `test_qa_reentry_invalidated_by_glossary_change`：`upsert_term(..., manual=True)` → 命中數 2。
+- `test_failed_or_running_record_is_never_reused`：`status="failed"` 記錄使
+  `latest_qa_result` 回 `None`；`completed` 記錄可取回 issues。
+- **RED 要求**：關掉閘門（`if False and self._qa_reusable(...)`）→ 首支測試 FAIL
+  （`2 != 1`）。已驗證。
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+# 每次呼叫都全書重掃；相同輸入重跑 N 次 = N 倍 cheap-tier 請求
+qa_issues = checker.check(store, glossary)
+store.log_event("consistency_qa_finished", count=len(qa_issues))
+return qa_issues
+
+# 或：把工作偵測寫進章檔（擊穿 Review 只讀契約）
+chapter.meta["qa_digest"] = digest
+store.save_chapter(chapter)
+```
+
+#### Correct
+```python
+digests = checker.chapter_qa_digests(store)
+latest = latest_qa_result(store.run_dir)
+if self._qa_reusable(latest, digests, checker.system_digest(), ledger, glossary_fp):
+    store.log_event("consistency_qa_skipped", reason="qa_inputs_unchanged", ...)
+    return list(latest.get("issues") or [])      # 必須回傳，不是空表
+run = QaRunStore(store.run_dir)
+qa_issues = checker.check(store, glossary)
+run.finish(status="completed", issues=qa_issues, summary={...},
+           chapter_digests=digests, system_digest=..., ledger=..., glossary_fingerprint=...)
+```

@@ -354,6 +354,7 @@ class PipelineRuntime:
             self.backtrans,
             self.extractor,
             self.annotation_aligner,
+            self.dialog_attributor,
         ):
             ag.src = resolved
             ag.tgt = self.config.target_lang
