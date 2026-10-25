@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "檢查點：glossary 注入範圍是否已改成 chunk 級命中子集、LEGACY 段是否保留、事件欄位是否入表"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "檢查點：reviewer/polisher 是否已從例外改列同一 batch 內事契約；是否誤加 prompt 模板 byte 斷言測試"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "檢查點：過濾是否走 GlossaryStore.terms_in SSOT（禁另寫 matcher）、是否誤刪 glossary 條目"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "檢查點：本次不得引入任何因長度丟棄 LLM 輸出的邏輯；術語過濾屬『截斷餵給 LLM 的 INPUT』豁免類，須標明"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "檢查點：ruff/pytest 全綠、命名與註解語言（中文 docstring）符合規範"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "檢查點：regional block/rows 是否仍 append-only 注入，未被預算邏輯誤刪"}

@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "本次改動主場：glossary 注入範圍契約（:47、§6 Gotcha :183-190）必須改寫並保留 LEGACY，另有 review 目錄產物/chunks/斷點續跑契約需維持"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§727 已定「術語是 batch 內事」契約；reviewer/polisher 目前是例外，本任務收斂例外並補 request-budget 折半條目"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§1665 寫 translator/polisher 章級快照，與 batch 內事契約有張力；TERM matcher（terms_in / provisional 跳過 / speech marker stoplist）是過濾唯一 SSOT"}
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "潤色遍 _run_chapter_polish_pass 的段級 polished 旗標、失敗 polish_deferred 語意不可改；折半只能在批次層進行"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "reviewer/polisher prompt 有 append-only regional stage block（review 45,668 chars / polish 26,018 chars），屬既有契約，預算計算必須包含且不得移除"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "預算 fail-loud（ValueError）與 polish 恢復分級、事件記錄契約需沿用既有形狀"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名與必要模式；新測試檔放置與風格須符合"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "領域邏輯歸 service、agents 不反向依賴 pipeline（char_index.select_chapter_characters 需注入 log_event 而非 import pipeline）"}

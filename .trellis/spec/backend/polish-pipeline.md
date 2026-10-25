@@ -43,6 +43,7 @@ CLI：`trans-novel polish --chapter N [--mode MODE] [--full]`（2026-08-30 起�
 | `polish_deferred` 事件 | 子批失敗時寫入 events.jsonl：`reason/chapter/start_index/count`；該子批保持 `False`，其餘子批繼續 |
 | `run_polish` 三態 | 章內有 `False` 段 → 只補這些段；無 → 全章現行行為；`--full` → 強制全章 |
 | 快照/原子寫 | `run_polish` 沿用 PolishRunStore before/after 快照 + 校驗全過才覆寫 |
+| 術語與請求預算（2026-10-25） | `Polisher.rewrite` 收到的 `glossary_terms` 是**章級候選池**：真正的請求粒度是 `_pack_by_budget` 切的子批，故逐子批以 `GlossaryStore.terms_in` 取命中子集注入；`cfg.llm.max_tokens` 已配置時再按 `input_budget_for(ledger, CLAMP_FLOOR)` 對渲染後 prompt 折半（渲染與實送共用 `Polisher.build_messages`）。`ledger` 未配置 = LEGACY，單一子批、術語不裁剪、byte 等價 |
 
 ## 4. Validation & Error Matrix
 

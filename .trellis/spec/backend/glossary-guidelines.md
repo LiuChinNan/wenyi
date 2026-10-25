@@ -1662,8 +1662,13 @@ for bucket in _DICT_BUCKETS:
 
 - **注入側必須按請求範圍裁剪**：用 `GlossaryStore.terms_in(terms, text)`
   只送「source/別名在本次餵給模型的源文中出現」的條目。
-  - translator/polisher：章級（`_chapter_term_snapshot`，orchestrator.py:3333）
-  - reviewer：chunk 級（`review_once` 內，orchestrator.py `_review_chapter`）
+  - translator：批級（`_filter_batch_terms`，translator.py:104-105）
+  - reviewer：chunk 級（`review_chapter` 內 `terms_in(章級候選池, 塊源文)`，2026-10-25
+    `review-budget-glossary-bloat` 起生效；此前一度退化成章級整池注入並撞總帳）
+  - polisher：子批級（`Polisher.rewrite` 內 `terms_in`，2026-10-25 起；此前是章級整池）
+  - 上述三者的共同口徑：`chapter_term_snapshot` / 章級 `terms_in` **只是候選池**，
+    真正注入的永遠是請求範圍內的命中子集；且注入前必須通過
+    `input_budget_for(ledger, CLAMP_FLOOR)` 的渲染後预算檢查（超則折半，單筆仍超則 fail-loud）。
   - GlossaryExtractor：批級（`extract_and_store` 內，extractor.py:299）
 - **新增消費全量術語表的路徑前，先問：這個 LLM 呼叫真的需要全書視野嗎？**
   取證索引（BookEvidenceIndex）需要全量；prompt 注入幾乎從不需要。

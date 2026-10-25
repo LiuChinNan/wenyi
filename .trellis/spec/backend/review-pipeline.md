@@ -44,7 +44,8 @@ def run_review(...) ...        # 保留（translate --steps review 用），內�
 | 執行路徑 | `review` 命令 → `ReviewService.run_session` → `review_round` → `self.review_chapter`（無 legacy callback） |
 | shadow overlay | 正式 chapter/manifest/glossary **永不修改**；每輪 Fix 只更新記憶體 overlay + 本次 reviews/ 目錄 |
 | `run_session` 每次 | 獨立一輪 Review（不跳過已完成，總新建目錄）；斷點續跑靠 `ReviewRunStore.find_resumable`（digest+config+glossary 指紋一致） |
-| glossary 注入範圍 | **chapter 級**：`review_round`（review_workflow.py:360-364）在 `glossary_scope=="chapter"` 時 `term_snapshot = GlossaryStore.terms_in(all_terms, 章源文)`，傳給 `review_chapter` 逐 chunk 使用（**非 chunk 級再裁剪**，見 §6 Gotcha） |
+| glossary 注入範圍 | **章級候選池 + chunk 級命中子集**：`review_round`（review_workflow.py:366-370）在 `glossary_scope=="chapter"` 時先取 `term_snapshot = GlossaryStore.terms_in(all_terms, 章源文)` 作候選池，再由 `review_chapter` 逐 chunk 以 `terms_in(候選池, 塊源文)` 取命中子集注入（2026-10-25 `review-budget-glossary-bloat` 修正；§6 Gotcha 為 LEGACY 敘述） |
+| 請求預算 | `ledger = cfg.llm.max_tokens` 已配置時，粗分塊（`max_chars_per_batch * 3` 源文字元）之上再按 `input_budget_for(ledger, CLAMP_FLOOR)` 對**渲染後** prompt 折半（渲染與實送共用 `Reviewer.build_messages`）；單段仍超帳 → `ValueError` + `review_budget_impossible` 事件。ledger 未配置 → LEGACY 粗分、章級注入、byte 等價 |
 | 目錄產物 | `reviews/<id>/` 含 `events.jsonl` / `result.json` / `rounds/` / `usage.json` / **`chunks/`**（service `review_chapter` 寫的逐 chunk 診斷） |
 | `consistency_qa` / `backtranslate_sample` | `review` 命令**不再執行**（舊 `Orchestrator.run_review` 有；2026-08-30 直呼 service 後移除）——**降 LLM 成本，符合 auto-merge 方針**；若需保留需顯式開關 |
 
@@ -180,11 +181,27 @@ outcome = review.run_session(store, terms, chapter=..., progress=...)
 > `consistency_qa` 對 review 命令失效）。這是刻意的降本行為（LLM auto-merge 方針），
 > 但屬行為變化——若日後需要，須加顯式低成本開關，勿靜默依賴 config。
 
-## Gotcha: glossary chapter 級裁剪 vs legacy chunk 級
+## Gotcha: glossary chapter 級 vs chunk 級（2026-10-25 定案：改回 chunk 級）
 
-> **Warning**: legacy `_review_chapter`（orchestrator.py:370）在章級基礎上**再**做 chunk 級
-> 裁剪 `terms_in(terms, chunk源文)`；service `review_chapter` 直接用章級 `term_snapshot`
+> **LEGACY（原敘述，保留作決策軌跡）**：legacy `_review_chapter`（orchestrator.py:370）在章級基礎上
+> **再**做 chunk 級裁剪 `terms_in(terms, chunk源文)`；service `review_chapter` 直接用章級 `term_snapshot`
 > （review_workflow.py:1553）。差異：每 chunk 注入的是整章詞表（非僅命中該 chunk 的子集）。
 > 對詞條多的章是 token 略增，但**有界於章、非全書**（state 實證：ch20 只傳 4 條），且更貼
 > `glossary_scope=chapter` 配置語意。勿以「全量注入」誤報——全書詞表只在
 > `glossary_scope != "chapter"` 時才進 prompt。
+>
+> **DEPRECATED BY 2026-10-25 `review-budget-glossary-bloat`**：「token 略增」的前提被實測否證，
+> 且該偏離同時違反 `glossary-guidelines.md` §10.1「reviewer：chunk 級」既有契約。
+
+**否證證據（本書 `onethree-那些年，属于我的校园女神（改写）`，state 實測）**：
+章級快照 ch2 = 1,117 條 / 130,022 chars ≈ 92.9k est，ch7 = 204,527 chars ≈ 146k est
+——單章詞表本身就大於 `ledger=100,000`，`reviewer_system` + regional `review` stage block
+（45,668 chars）+ 書級 81 名角色語用檔（15,663 chars）再疊上去，首塊 est = 148,690
+（實跑 `request budget` 錯誤 `est_input=148025`）；全書 37 章僅 ch0/ch1 過帳。
+維持章級注入時，render-aware 折半後仍有 12,314 個**單段塊**超帳 → 數學上不可能。
+
+**現行契約**：章級 `terms_in` 只當候選池，`review_chapter` 逐 chunk 以
+`GlossaryStore.terms_in(候選池, 塊源文)` 注入命中子集（與 translator/polisher 同口徑），
+並按 `input_budget_for(ledger, CLAMP_FLOOR)` 對渲染後 prompt 折半。
+事件：`review_budget_split` / `review_chunk_budget`（每塊 `est_tokens`/`budget_tokens`/`terms`）/
+`review_budget_impossible`；`review_chunk_split` 仍專指 JSON 畸形拆半，勿混用。

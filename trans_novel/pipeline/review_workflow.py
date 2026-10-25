@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from threading import Lock
 from typing import TYPE_CHECKING, Any
 
+from ..agents.char_index import select_chapter_characters
 from ..agents.consistency import ConsistencyChecker
 from ..agents.review_fixer import (
     ProvisionalPatch,
@@ -33,6 +34,12 @@ from ..agents.review_loop import (
 from ..agents.reviewer import ReviewOutputError
 from ..errors import error_record
 from ..glossary.store import GlossaryStore, GlossaryTerm
+from ..llm.budget import (
+    CLAMP_FLOOR,
+    estimate_prompt_tokens,
+    input_budget_for,
+    split_batch_by_budget,
+)
 from ..llm.usage import usage_delta
 from ..review.evidence import BookEvidenceIndex
 from ..review.run_store import ReviewOutcome, ReviewRunStore
@@ -361,6 +368,7 @@ class ReviewService:
         if progress:
             progress(0, total, review_label)
         raw_issues: list[dict[str, Any]] = []
+        ledger = self._runtime.config.llm.max_tokens
         for chapter in loaded:
             text_segs = chapter.text_segments
             if self._runtime.config.pipeline.glossary_scope == "chapter":
@@ -368,6 +376,9 @@ class ReviewService:
                 term_snapshot = GlossaryStore.terms_in(all_terms, source_text)
             else:
                 term_snapshot = all_terms
+            chapter_characters = self._review_chapter_characters(
+                debug.log_event, chapter, text_segs, characters, ledger=ledger
+            )
 
             def on_chunk_finished(segment_count: int) -> None:
                 """在一个顶层审校块完成后推进本轮全书段落进度。"""
@@ -385,7 +396,7 @@ class ReviewService:
                 target_overrides=target_overrides,
                 review_round=review_round,
                 on_chunk_finished=on_chunk_finished,
-                characters=characters,
+                characters=chapter_characters,
             )
             for issue in chapter_issues:
                 issue["chapter"] = chapter.index
@@ -1472,6 +1483,38 @@ class ReviewService:
             )
             raise
 
+    @staticmethod
+    def _review_chapter_characters(
+        log_event: Callable[..., None],
+        chapter,
+        text_segs,
+        characters: list[dict] | None,
+        *,
+        ledger: int | None,
+    ) -> list[dict] | None:
+        """取本章角色语用档子集（SSOT ``select_chapter_characters``）。
+
+        Option A 总帐口径（2026-10-25 review-budget-glossary-bloat）：书级 characters
+        全量注入本书实测 81 名 = 15,663 chars，是每块请求的固定开销。改为章级子集，
+        与 translator/polisher 同口径。``ledger`` 未配置走 LEGACY：原样返回书级清单，
+        保持既有 prompt 字节等价。选角失败（fallback 仍空等）降级为书级并记事件，
+        不让 review 因选角边缘情形整轮 abort（review 产物是只读建议）。
+        """
+        if ledger is None or characters is None:
+            return characters
+        try:
+            subset, _matched = select_chapter_characters(
+                log_event, chapter.index, characters, text_segs
+            )
+        except ValueError as error:
+            log_event(
+                "review_char_index_failed",
+                chapter=chapter.index,
+                error=str(error),
+            )
+            return characters
+        return subset
+
     def review_chapter(
         self,
         text_segs,
@@ -1492,11 +1535,108 @@ class ReviewService:
         越界 index 直接丢弃（模型幻觉防御）。各块只读固定译文和术语快照，
         可并行调用；结构化输出畸形时递归拆半，单段按配置有限重试；
         结果始终按原块顺序合并，保持确定性。
+
+        Option A 总帐口径（2026-10-25 review-budget-glossary-bloat）：``ledger`` 已配置
+        时，粗分块（``max_chars_per_batch * 3`` 源文字符）之上再按
+        ``input_budget_for(ledger, CLAMP_FLOOR)`` 折半重算，使**渲染后**的 est 不超
+        单请求总帐；术语按块命中子集注入（``terms_in`` SSOT，与 translator 同口径）。
+        ``ledger`` 未配置 → 完全沿用既有粗分与章级术语注入（LEGACY，prompt 字节等价）。
         """
-        budget = self._runtime.config.segment.max_chars_per_batch * 3
-        chunks = self.pack_contiguous(text_segs, budget)
-        if not chunks:
+        ledger = self._runtime.config.llm.max_tokens
+        budget_aware = ledger is not None and callable(
+            getattr(self._runtime.reviewer, "build_messages", None)
+        )
+        if ledger is not None and not budget_aware and debug is not None:
+            debug.log_event("review_budget_estimator_unavailable", chapter=chapter_index)
+
+        coarse_chunks = self.pack_contiguous(
+            text_segs, self._runtime.config.segment.max_chars_per_batch * 3
+        )
+        if not coarse_chunks:
             return []
+
+        overrides = target_overrides or {}
+        # text_segments 的位置口径（与 overrides 的章内段号一致）；折叠后在折半
+        # 子块内仍能定位，不依赖 chunk_base 传递。
+        positions = {id(segment): position for position, segment in enumerate(text_segs)}
+
+        def target_for(segment) -> str:
+            """读取本轮影子译文；无章位置时回退正式译文。"""
+            if chapter_index is None:
+                return segment.target or ""
+            return overrides.get(
+                (chapter_index, positions[id(segment)]),
+                segment.target or "",
+            )
+
+        def chunk_payload(chunk: list) -> tuple[list[str], list[str]]:
+            """块内原文/本轮影子译文（长度与 chunk 一一对应）。"""
+            return [s.eff for s in chunk], [target_for(segment) for segment in chunk]
+
+        def chunk_terms_for(srcs: list[str]) -> list:
+            """块内术语命中子集；LEGACY（ledger 未配置）走既有章级注入。"""
+            if not budget_aware:
+                return terms
+            return GlossaryStore.terms_in(terms, "\n".join(srcs))
+
+        def render_chunk_request(chunk: list) -> tuple[str, str]:
+            """渲染块级审校请求；估算与实送共用 reviewer.build_messages（禁第二份）。"""
+            srcs, tgts = chunk_payload(chunk)
+            messages = self._runtime.reviewer.build_messages(
+                srcs,
+                tgts,
+                chunk_terms_for(srcs),
+                characters=characters,
+                speakers=[(s.meta or {}).get("speaker") for s in chunk],
+                statuses=[(s.meta or {}).get("status") for s in chunk],
+            )
+            return messages[0]["content"], messages[1]["content"]
+
+        chunks = coarse_chunks
+        if budget_aware:
+            budget_tokens = input_budget_for(ledger, CLAMP_FLOOR)
+            chunks = []
+            try:
+                for coarse_chunk in coarse_chunks:
+                    chunks.extend(
+                        split_batch_by_budget(
+                            coarse_chunk,
+                            render_chunk_request,
+                            budget_tokens,
+                            item_label="審校塊",
+                        )
+                    )
+            except ValueError as error:
+                if debug is not None:
+                    debug.log_event(
+                        "review_budget_impossible",
+                        chapter=chapter_index,
+                        budget_tokens=budget_tokens,
+                        error=str(error),
+                    )
+                raise
+            if debug is not None:
+                if len(chunks) > len(coarse_chunks):
+                    debug.log_event(
+                        "review_budget_split",
+                        chapter=chapter_index,
+                        before=len(coarse_chunks),
+                        after=len(chunks),
+                        blocks=len(text_segs),
+                    )
+                base = 0
+                for chunk in chunks:
+                    srcs, _tgts = chunk_payload(chunk)
+                    debug.log_event(
+                        "review_chunk_budget",
+                        chapter=chapter_index,
+                        chunk_base=base,
+                        segment_count=len(chunk),
+                        est_tokens=estimate_prompt_tokens(*render_chunk_request(chunk)),
+                        budget_tokens=budget_tokens,
+                        terms=len(chunk_terms_for(srcs)),
+                    )
+                    base += len(chunk)
 
         jobs: list[tuple[int, list]] = []
         base = 0
@@ -1514,19 +1654,8 @@ class ReviewService:
 
         def review_once(chunk_base: int, chunk: list, *, attempt: int = 1) -> list[dict]:
             """调用一次审校，并把合法块内索引映射为章内索引。"""
-            srcs = [s.eff for s in chunk]
-            overrides = target_overrides or {}
-
-            def target_for(local_index: int, segment) -> str:
-                """读取本轮影子译文；无章位置时回退正式译文。"""
-                if chapter_index is None:
-                    return segment.target or ""
-                return overrides.get(
-                    (chapter_index, chunk_base + local_index),
-                    segment.target or "",
-                )
-
-            tgts = [target_for(local_index, segment) for local_index, segment in enumerate(chunk)]
+            srcs, tgts = chunk_payload(chunk)
+            chunk_terms = chunk_terms_for(srcs)
 
             # 断点续跑：chunk 缓存检查（跳过 reviewer + agent loop LLM 调用）
             round_prefix = f"r{review_round}-" if review_round is not None else ""
@@ -1631,7 +1760,7 @@ class ReviewService:
                     review_result = self._runtime.reviewer.review_result(
                         srcs,
                         tgts,
-                        terms,
+                        chunk_terms,
                         characters=characters,
                         speakers=[(s.meta or {}).get("speaker") for s in chunk],
                         statuses=[(s.meta or {}).get("status") for s in chunk],

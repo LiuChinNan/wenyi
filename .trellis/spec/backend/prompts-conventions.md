@@ -725,6 +725,7 @@ occurrences = grep_term(term, run_dir, skip_reviewed=False)
 翻譯 user prompt 的注入集合從「章級快照全包」改為 grep-driven：
 
 1. **術語（batch 內事）**：`Translator._filter_batch_terms`（translator.py）在 `_call_batch` 開頭以 `GlossaryStore.terms_in(terms, "\n".join(sources))` 過濾（NFKC + source/alias 命中 + provisional 跳過，SSOT）。匹配性質＝性質選擇（grep），非長度截斷——LLM 輸出保護原則的「截斷餵給 LLM 的 INPUT」豁免類。`chapter_term_snapshot` 保留為章級候選池。
+   **2026-10-25 擴及 review/polish**（`10-25-review-budget-glossary-bloat`）：`Reviewer` 逐 chunk、`Polisher.rewrite` 逐子批執行同一 `terms_in` 過濾；`ledger`（`cfg.llm.max_tokens`）已配置時，渲染後 prompt 另須通過 `input_budget_for(ledger, CLAMP_FLOOR)` 折半。估算與實送共用 `Reviewer.build_messages` / `Polisher.build_messages`（同一份渲染，禁第二份估算渲染——本事故根因即估算與實送漂移）。`ledger` 未配置 = LEGACY，注入與塊邊界皆 byte 等價。
 2. **角色（chapter 內事）**：`pipeline/translation.py::_chapter_mentioned_characters`——`char_keys(c, include_target=False)`（source+aliases，**不含 target**，OQ1 主上定案）任一鍵 NFKC 命中章文本即入選；章首算一次、章內各批共用 → rich/lock 區塊跨批 byte 穩定，護前綴快取。
 3. **SUPERSEDED**：`09-06-translator-rich-dedup` 的「非當批說話人只留身份短行、不進 rich」批級篩除已由本契約取代（角色=章級 grep）；`render_pragmatics_lock` 的逐段 speaker/status 邏輯（unresolved/mixed 豁免、speaker 三鍵 include_target 口徑）**不變**。
 4. **重試拆半**：整批 `AlignmentError` 用盡 `align_retry_limit` 前一搏（attempt 3，config=3）按下標中點拆兩半各呼一次，成功半 zip 回填原下標；`align_retry_limit<=1` 維持原路徑。半批不遞歸深拆（YAGNI）。
@@ -944,14 +945,17 @@ glossary producer 的 vendor 規範注入時必讀。
   source 命中。
 - `translation.render_title_batch`：system `runtime.regional.block("title")`；
   user 以標題文本命中。
-- `reviewer.review_result`：system block；user 以 sources+targets 命中。
-- `ReviewAgentLoop`／`ReviewConflictArbiter`：optional `regional`；system block；
-  loop user 以 sources+targets 命中。
-- `ReviewFixer`：Agent helper；runtime 建構後掛 block/lookup。
+- `reviewer.review_result`：**不載 vendor block**（review stage 空）；user 仍以
+  sources+targets 命中 rows。
+- `ReviewAgentLoop`／`ReviewConflictArbiter`：optional `regional`；預設 block 空；
+  loop user 以 sources+targets 命中 rows。
+- `ReviewFixer`：Agent helper；預設 block 空；user 以 source+current_target 命中 rows。
 - `polisher` 三模式、`glossary extractor/history`、`analyzer canonicalize/vote`：
   system block；無 rows。
 - 已知缺口：CLI 直接建構的 `glossary.refiner.Refiner`／`GlossaryMerger` 尚未自動
   掛 regional context；`review_loop` 的 arbiter user 不加 rows。
+- **`$honorific_prosody_policy` 只在 `src=ja` 注入**；zh/en 來源為空字串，
+  不得把日文敬稱政策塞進中文審校/翻譯 prompt（2026-10-25 修正）。
 
 ### 4. Validation
 

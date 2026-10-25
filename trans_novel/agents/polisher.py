@@ -31,8 +31,10 @@ from __future__ import annotations
 import datetime
 import json
 import os
+from typing import Any
 
-from ..glossary.store import GlossaryTerm
+from ..glossary.store import GlossaryStore, GlossaryTerm
+from ..llm.budget import CLAMP_FLOOR, input_budget_for, split_batch_by_budget
 from ..llm.errors import EmptyContentError
 from ..llm.json_parser import JsonParseError, parse_json_loose
 from . import prompts
@@ -137,21 +139,99 @@ class Polisher(Agent):
 
         budget = int(self.config.segment.max_chars_per_batch * 2 / 3)
         chunks = self._pack_by_budget(targets, sources, budget, speakers, statuses)
+        # Option A 总帐口径（2026-10-25 review-budget-glossary-bloat）：真实的请求
+        # 粒度是 _pack_by_budget 切出的子批，故预算折半与术语命中子集都在此落地
+        # （contract：glossary_terms 是候选池，最终注入按子批命中子集渲染）。
+        ledger = self.config.llm.max_tokens
+        budget_tokens = input_budget_for(ledger, CLAMP_FLOOR) if ledger is not None else None
         result: list[str] = []
-        for sub_targets, sub_sources, sub_speakers, sub_statuses in chunks:
-            result.extend(
-                self._adaptive(
-                    mode,
-                    sub_targets,
-                    sub_sources,
-                    glossary_terms,
-                    style,
-                    characters=characters,
-                    speakers=sub_speakers,
-                    statuses=sub_statuses,
+        for group in chunks:
+            for piece in self._split_pieces_by_budget(
+                group, mode, glossary_terms, style, characters, budget_tokens
+            ):
+                sub_targets, sub_sources, sub_glossary, sub_speakers, sub_statuses = piece
+                result.extend(
+                    self._adaptive(
+                        mode,
+                        sub_targets,
+                        sub_sources,
+                        sub_glossary,
+                        style,
+                        characters=characters,
+                        speakers=sub_speakers,
+                        statuses=sub_statuses,
+                    )
+                )
+        return result
+
+    def _split_pieces_by_budget(
+        self,
+        group: tuple,
+        mode: str,
+        glossary_terms: list[GlossaryTerm] | None,
+        style: str,
+        characters: list[dict] | None,
+        budget_tokens: int | None,
+    ) -> list[tuple]:
+        """把一个子批按单请求总帐折半，并按最终批源文取术语命中子集。
+
+        ``budget_tokens is None``（ledger 未配置）→ 原样返回单一子批且术语不裁剪，
+        维持 LEGACY 行为字节等价。估算与实送共用 ``build_messages``，禁第二份渲染。
+        单段仍超预算 → ``split_batch_by_budget`` 的 ``ValueError`` fail-loud。
+        """
+        sub_targets, sub_sources, sub_speakers, sub_statuses = group
+        total = len(sub_targets)
+
+        def slice_of(indexes: list[int]) -> tuple:
+            """按索引切片四并列数组（sources/speakers/statuses 允许 None）。"""
+            srcs = [sub_sources[i] for i in indexes] if sub_sources is not None else None
+            sps = [sub_speakers[i] for i in indexes] if sub_speakers is not None else None
+            sts = [sub_statuses[i] for i in indexes] if sub_statuses is not None else None
+            return srcs, sps, sts
+
+        def piece_terms(indexes: list[int]) -> list[GlossaryTerm] | None:
+            """最终批术语命中子集（SSOT terms_in）；LEGACY 原样返回候选池。"""
+            if budget_tokens is None or glossary_terms is None:
+                return glossary_terms
+            srcs, _sps, _sts = slice_of(indexes)
+            text = "\n".join(srcs if srcs is not None else [sub_targets[i] for i in indexes])
+            return GlossaryStore.terms_in(list(glossary_terms), text)
+
+        def render(indexes: list[int]) -> tuple[str, str]:
+            """渲染批级润色请求（估算侧与实送同源）。"""
+            srcs, sps, sts = slice_of(indexes)
+            messages = self.build_messages(
+                mode,
+                [sub_targets[i] for i in indexes],
+                srcs,
+                piece_terms(indexes),
+                style,
+                None,
+                characters=characters,
+                speakers=sps,
+                statuses=sts,
+            )
+            return messages[0]["content"], messages[1]["content"]
+
+        indexes = list(range(total))
+        batches = (
+            [indexes]
+            if budget_tokens is None
+            else split_batch_by_budget(indexes, render, budget_tokens, item_label="潤色批")
+        )
+        pieces: list[tuple] = []
+        for batch_indexes in batches:
+            srcs, sps, sts = slice_of(batch_indexes)
+            pieces.append(
+                (
+                    [sub_targets[i] for i in batch_indexes],
+                    srcs,
+                    piece_terms(batch_indexes),
+                    sps,
+                    sts,
                 )
             )
-        return result
+        return pieces
 
     def _pack_by_budget(
         self,
@@ -422,7 +502,7 @@ class Polisher(Agent):
                     return recovered
             raise
 
-    def _rewrite_once(
+    def build_messages(
         self,
         mode: str,
         targets: list[str],
@@ -433,11 +513,12 @@ class Polisher(Agent):
         characters: list[dict] | None = None,
         speakers: list[str | None] | None = None,
         statuses: list[str | None] | None = None,
-    ) -> list[str]:
-        """对单个子批执行一次润色并校验带索引对象契约，返回按 i 升序的译文列表。
+    ) -> list[dict[str, Any]]:
+        """渲染一次润色请求的 messages（估算与实送共用同一份，禁第二份渲染逻辑）。
 
-        corrective 非 None 时表示这是一次「纠偏重投」：把上一次的失败原因与应
-        返回形状明确回灌给模型，常能自愈 off-by-one / 段合并位移。
+        Option A 总帐口径（2026-10-25 review-budget-glossary-bloat）：调用方需在送出前
+        按 ``estimate_messages_tokens`` 预算折半，故 prompt 组装只此一处，避免估算侧
+        另写渲染造成漂移。
         """
         n = len(targets)
         # 模板命名：polish → polisher_system/user；expand/drill → polisher_<mode>_system/user
@@ -464,12 +545,46 @@ class Polisher(Agent):
             corrective=_corrective_note(corrective, n),
             pragmatics_lock=prompts.render_pragmatics_lock(characters, speakers, statuses),
         )
+        return [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ]
+
+    def _rewrite_once(
+        self,
+        mode: str,
+        targets: list[str],
+        sources: list[str] | None,
+        glossary_terms: list[GlossaryTerm] | None,
+        style: str,
+        corrective: PolisherError | None = None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
+    ) -> list[str]:
+        """对单个子批执行一次润色并校验带索引对象契约，返回按 i 升序的译文列表。
+
+        corrective 非 None 时表示这是一次「纠偏重投」：把上一次的失败原因与应
+        返回形状明确回灌给模型，常能自愈 off-by-one / 段合并位移。
+        """
+        messages = self.build_messages(
+            mode,
+            targets,
+            sources,
+            glossary_terms,
+            style,
+            corrective,
+            characters=characters,
+            speakers=speakers,
+            statuses=statuses,
+        )
+        # 结构错误日志需要原始 prompt 与批大小；直接取实送 messages，避免再渲染一次。
+        n = len(targets)
+        system = messages[0]["content"]
+        user = messages[1]["content"]
         try:
             text = self.client.complete(
-                [
-                    {"role": "system", "content": system},
-                    {"role": "user", "content": user},
-                ],
+                messages,
                 tier="strong",
                 json_mode=True,
                 stage=type(self).__name__,

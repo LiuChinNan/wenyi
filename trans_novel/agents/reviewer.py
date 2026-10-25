@@ -66,7 +66,7 @@ class Reviewer(Agent):
             statuses=statuses,
         ).issues
 
-    def review_result(
+    def build_messages(
         self,
         sources: list[str],
         targets: list[str],
@@ -74,12 +74,14 @@ class Reviewer(Agent):
         characters: list[dict] | None = None,
         speakers: list[str | None] | None = None,
         statuses: list[str | None] | None = None,
-        *,
-        trace: Callable[[str, dict[str, Any]], None] | None = None,
-    ) -> ReviewResult:
-        """返回带恢复元数据的问题列表；服务异常仍由调用方直接处理。"""
-        if not sources:
-            return ReviewResult([])
+    ) -> list[dict[str, Any]]:
+        """渲染一次审校请求的 messages（估算与实送共用同一份，禁第二份渲染逻辑）。
+
+        Option A 总帐口径（2026-10-25 review-budget-glossary-bloat）：pipeline 层要
+        在送出前按 ``estimate_messages_tokens`` 预算折半，必须拿到**与实送完全相同**
+        的 prompt；若估算侧另写渲染，任何模板或注入改动都会让两者漂移——那正是本次
+        事故的成因（估算低估 → 实送爆总帐）。因此 reviewer 的 prompt 组装只此一处。
+        """
         system = prompts.render("reviewer_system", src=self.src, tgt=self.tgt)
         system = self._with_regional_system(system)
         user = prompts.render(
@@ -95,10 +97,33 @@ class Reviewer(Agent):
             user,
             "\n".join((*sources, *targets)),
         )
-        messages = [
+        return [
             {"role": "system", "content": system},
             {"role": "user", "content": user},
         ]
+
+    def review_result(
+        self,
+        sources: list[str],
+        targets: list[str],
+        glossary_terms=None,
+        characters: list[dict] | None = None,
+        speakers: list[str | None] | None = None,
+        statuses: list[str | None] | None = None,
+        *,
+        trace: Callable[[str, dict[str, Any]], None] | None = None,
+    ) -> ReviewResult:
+        """返回带恢复元数据的问题列表；服务异常仍由调用方直接处理。"""
+        if not sources:
+            return ReviewResult([])
+        messages = self.build_messages(
+            sources,
+            targets,
+            glossary_terms,
+            characters=characters,
+            speakers=speakers,
+            statuses=statuses,
+        )
         if trace:
             trace("request", {"messages": [dict(message) for message in messages]})
         try:
