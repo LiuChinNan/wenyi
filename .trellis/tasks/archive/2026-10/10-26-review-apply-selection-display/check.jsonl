@@ -1,0 +1,3 @@
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"ruff/pytest/assertion 套路"}
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"review 只讀契約與 cases/錯誤矩陣斷言點"}
+{"file":".trellis/tasks/10-26-review-apply-selection-display/design.md","reason":"AC1-AC8 判定基準（menu/merge/display/取消零目錄）"}

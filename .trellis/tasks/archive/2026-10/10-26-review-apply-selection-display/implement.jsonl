@@ -1,0 +1,5 @@
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"§Scenario review-apply 契約（e9aacff）：三道閘/座標/result.json 契約——本 task 產物不得回歸"}
+{"file":".trellis/spec/backend/index.md","reason":"Pre-Development Checklist 與 SSOT 門檻"}
+{"file":".trellis/tasks/10-25-review-apply-command/design.md","reason":"前作 design：座標=enumerate、digest 閘、selection 語法系主宰"}
+{"file":".trellis/tasks/10-26-review-apply-selection-display/design.md","reason":"本 task 定案：viable 菜單、newer-win 合併、ctx 互檢、rows 四要素顯示"}
+{"file":".trellis/spec/backend/orchestrator-architecture.md","reason":"CLI 直呼 service、交互回呼縫（select/select_reviews 由 CLI 持 console/stdin）"}
