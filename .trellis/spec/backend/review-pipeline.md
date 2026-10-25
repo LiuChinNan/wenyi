@@ -333,3 +333,93 @@ run.finish(status="completed", issues=qa_issues, summary={...},
 `run_session` docstring 的「每次調用都是一輪獨立 Review」契約；不要單方面接線。
 與 §QA re-entry 的差別：QA 是**確定性掃描**（同輸入必同輸出），Review 是**品質閘**
 （每次都要重新挑錯），兩者不該共用同一套跳過語義。
+
+## Scenario: 審校／潤色 prompt 的請求預算契約（2026-10-25 `review-budget-glossary-bloat`）
+
+### 1. Scope / Trigger
+- 觸發：改動 `Reviewer` / `Polisher` 的 prompt 組裝、`review_chapter` 的切塊、
+  術語/角色注入範圍，或新增任何「送進 LLM 前的估算」時，必讀本節。
+- 屬跨層契約（agents ↔ pipeline ↔ `llm/budget.py`），事故型態＝估算與實送不同步，
+  fail-loud 發生在 `LLMClient.complete`，整輪 Review abort、無輸出。
+
+### 2. Signatures
+```python
+# agents/reviewer.py ——估算與實送共用同一份渲染（唯一入口）
+Reviewer.build_messages(sources, targets, glossary_terms=None,
+                        characters=None, speakers=None, statuses=None) -> list[dict]
+# agents/polisher.py ——同上
+Polisher.build_messages(mode, targets, sources, glossary_terms, style,
+                        corrective=None, characters=None,
+                        speakers=None, statuses=None) -> list[dict]
+# llm/budget.py
+input_budget_for(ledger: int, output_need: int) -> int          # ledger − output_need
+split_batch_by_budget(batch, render_batch, budget_tokens, *, item_label) -> list[list]
+# pipeline/review_workflow.py
+ReviewService.review_chapter(text_segs, terms, *, chapter_index, evidence, debug,
+                             target_overrides, review_round,
+                             on_chunk_finished, characters) -> list[dict]
+```
+
+### 3. Contracts
+- `ledger = cfg.llm.max_tokens`（單請求 input+output 總帳）；可用輸入 = `ledger − CLAMP_FLOOR`（4,096）。
+- 切塊兩段：粗分 `segment.max_chars_per_batch * 3` **源文字元**（保留，小章塊數不變）→
+  逐粗塊以 `split_batch_by_budget` 對**渲染後** `estimate_prompt_tokens` 折半至達標。
+- 術語注入：章級 `terms_in` 只當**候選池**；實際注入 = `terms_in(候選池, 塊源文)`。
+  polish 同理，粒度 = `_pack_by_budget` 子批（真實請求粒度）。
+- 角色語用檔：`select_chapter_characters`（`agents/char_index.py` SSOT）章級子集；
+  `characters is None` 時不觸發選角。
+- 事件（全部 metadata-only）：`review_budget_split`（`before`/`after`/`blocks`）、
+  `review_chunk_budget`（`chapter`/`chunk_base`/`segment_count`/`est_tokens`/`budget_tokens`/`terms`）、
+  `review_budget_impossible`、`review_budget_estimator_unavailable`、`review_char_index_failed`。
+  `review_chunk_split` **只**代表 JSON 畸形拆半，不得挪用。
+- `ledger` 未配置 = LEGACY：粗分邊界、章級整池注入、書級角色全量 → prompt byte 等價。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| `ledger` 已配置、每塊 est ≤ budget | 正常送出；每塊記 `review_chunk_budget` |
+| 粗塊超 budget、可折半 | 折半後重算渲染 → 遞迴至達標 |
+| 單段仍超 budget | `ValueError("单条審校塊仍超预算…")`；記 `review_budget_impossible`；**零 LLM 呼叫** |
+| reviewer 無 `build_messages`（stub） | 記 `review_budget_estimator_unavailable`，退回粗分（不折半） |
+| `select_chapter_characters` 拋 `ValueError` | 記 `review_char_index_failed`，沿用書級清單（不 abort） |
+| `ledger <= CLAMP_FLOOR` | `input_budget_for` 拋 `ValueError`，前置失敗 |
+
+### 5. Good / Base / Bad Cases（本書實測）
+- **Good**：ch2 5 塊 est 91,902 / 94,556 / 95,170 / 90,636 / 77,832（budget 95,904）；
+  第 1 輪完成 230 段 / 49 issues / 0 conflict。
+- **Base（LEGACY）**：`max_tokens` 未配置 → 塊邊界 = `pack_contiguous`，8 個預算測試中
+  兩條專鎖此語義。
+- **Bad**：修前 ch2 首塊 est 148,690（章級 1,117 條 + 書級 81 角色）→ 實跑
+  `est_input=148025` abort，全書 35/37 章都會撞。維持章級注入時 render-aware 折半
+  仍有 12,314 個單段塊超帳 → 切塊無法救，必須改注入範圍。
+
+### 6. Tests Required
+`tests/test_review_budget.py`（8 案，僅確定性邏輯）：
+1. `test_ledger_filters_to_chunk_hits` — 命中在場、未命中不在場
+2. `test_only_chunk_hits_injected` — LEGACY 下章級池原樣注入
+3. `test_every_sent_request_fits_budget` — 每個實送 `messages` 的 est ≤ budget
+4. `test_single_segment_over_budget_raises_before_any_call` — `ValueError` + 事件 + 零呼叫
+5. `test_legacy_keeps_pack_contiguous_boundaries` — LEGACY 塊邊界不變
+6. `test_estimate_matches_sent_messages` — `build_messages` 與估算同源
+7. `test_pieces_fit_budget_and_filter_terms` / `test_legacy_single_piece_keeps_all_terms` — polish
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+# 估算側另寫一份渲染（模板/注入一改就漂移 → 本次事故）
+system = prompts.render("reviewer_system", ...)
+user = prompts.render("reviewer_user", glossary=render_glossary(章級整池), ...)
+est = estimate_prompt_tokens(system, user)
+text = self.client.complete([{"role": "system", "content": system}, ...])  # 與 est 不同步
+```
+#### Correct
+```python
+messages = self._runtime.reviewer.build_messages(
+    srcs, tgts, GlossaryStore.terms_in(terms, "\n".join(srcs)),   # 塊級命中子集
+    characters=chapter_characters, speakers=speakers, statuses=statuses,
+)
+# 送出的就是被 split_batch_by_budget 估算過的那份 messages
+```
+> **注意（2026-10-25 另一改動）**：`a4024fc` 移除了 reviewer/fixer 的 regional 注入。
+> 本節量測數字（含 45,668 chars regional block ≈ 32.6k est）是**移除前**的狀態；
+> 若恢復 regional 注入，預算常數須重算，勿直接沿用本文 est。

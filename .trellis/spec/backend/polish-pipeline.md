@@ -206,3 +206,58 @@ self.polisher = Polisher(runtime.client, runtime.config)
 self.polisher = self._runtime.polisher
 self.polisher.run_dir = store.run_dir
 ```
+
+## Scenario: 潤色請求預算與術語子集（2026-10-25 `review-budget-glossary-bloat`）
+
+### 1. Scope / Trigger
+- 觸發：改動 `Polisher` prompt 組裝、`rewrite` 的子批切法、或術語注入範圍時必讀。
+- 完整預算契約見 `review-pipeline.md`「Scenario: 審校／潤色 prompt 的請求預算契約」；
+  本節只記 polisher 專屬差異。
+
+### 2. Signatures
+```python
+Polisher.build_messages(mode, targets, sources, glossary_terms, style,
+                        corrective=None, characters=None,
+                        speakers=None, statuses=None) -> list[dict]
+Polisher._split_pieces_by_budget(group, mode, glossary_terms, style,
+                                 characters, budget_tokens) -> list[tuple]
+    # group = (targets, sources, speakers|None, statuses|None)
+    # 回傳 [(targets, sources, glossary, speakers|None, statuses|None), ...]
+```
+
+### 3. Contracts
+- **真實請求粒度 = `_pack_by_budget` 子批**（`max_chars_per_batch * 2 / 3` 源文字元），
+  不是呼叫方傳進來的整批；預算折半與術語裁剪都必須落在這層，否則對請求無效。
+- `glossary_terms` 入參語義改為**候選池**；實際注入 = `terms_in(候選池, 子批源文)`。
+- `ledger` 未配置（LEGACY）→ 單一子批、術語不裁剪、prompt byte 等價。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| 子批 est ≤ budget | 直接 `_adaptive` |
+| 超 budget 且可折半 | 切半重算（含術語子集重算）→ 各自 `_adaptive` |
+| 單段仍超 budget | `ValueError("单条潤色批仍超预算…")` fail-loud（與 `complete` 的總帳閘一致，不靜默） |
+| 折半後模型仍結構化失敗 | 既有 `polish_deferred` 路徑不變：記事件、該子批保持 `polished=False`、其餘續跑 |
+
+### 5. Good / Base / Bad Cases（本書實測）
+- **Good**：全書 653 子批，最大 est 89,000（budget 95,904），超帳 0。
+- **Bad**：修前 643 個子批超帳，最大 175,923；ch2 首子批 119,061（章級整池注入）。
+
+### 6. Tests Required
+`tests/test_review_budget.py`：
+- `test_pieces_fit_budget_and_filter_terms` — 每片 est ≤ budget、非命中術語不在 prompt
+- `test_legacy_single_piece_keeps_all_terms` — LEGACY 單片且術語原樣
+- `tests/test_polisher_modes.py` — 既有三模式等長/索引契約回歸
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+# 在 pipeline 層過濾/折半 —— 對真實請求無效（polisher 會再切 2/3 預算）
+sub_batches = pack(unpolished, max_chars_per_batch)
+polisher.rewrite("polish", targets, glossary_terms=章級整池, ...)
+```
+#### Correct
+```python
+# 在真請求邊界（rewrite → _split_pieces_by_budget）折半並取命中子集
+pieces = polisher._split_pieces_by_budget(group, "polish", 章級候選池, style, chars, budget_tokens)
+```
