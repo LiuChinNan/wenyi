@@ -36,3 +36,26 @@
 - check 遺留觀察（未修，記錄）：cancelled summary 缺 `unresolved_issue_count`
   形狀不對稱；`unresolved_issue_count` 多源重報會重複計數；head type×N 依 ≤3
   reasons 統計可能低估。
+
+
+## Session 85: review-apply 閉環：影子建議落盤 + 來源可選/合併 + 行顯示四要素
+<!-- trellis-session: v=2 fp=9f100309cf4c0f51 -->
+
+**Date**: 2026-10-26
+**Task**: review-apply 閉環：影子建議落盤 + 來源可選/合併 + 行顯示四要素
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+兩連 task（10-25-review-apply-command → e9aacff；10-26-review-apply-selection-display → cbc63be）：新增 review-apply 命令把 Review 影子修改建議落進正式章（三道閘：completed-only 來源 / review_content_digest 新鮮度 fail-closed / 鎖內 STATUS_DONE 前置全驗；before/after 快照；零 LLM）；再依主上裁示砍「默認最新」——viable review 菜單可單選/合併（newer-win + ctx 互檢整批拒 + r 取消零目錄），選號行升級原文/舊譯/新譯/理由四要素（理由池 = result.json issues ∪ rounds final_issues，實證修复 rows 理由空）。parse_selection 擴 4-tuple + -N 剔除。真書演練：131 段落盤 + 重審 ch2 6→2 項 seg12 不再重報；雙源合併 5 行衝突率 0%。全量 2136 passed；spec §Scenario review-apply 全契約入庫。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e9aacff` | feat(cli): 新增 review-apply 命令——Review 影子修改建议唯一落盘入口（含选号语法扩充） |
+| `cbc63be` | feat(review-apply): 来源 selectable/合并——viable 审显菜单砍「默认最新」，行显示四要素 |
+
+### Status
+
+[OK] **Completed**
