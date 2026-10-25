@@ -948,15 +948,16 @@ glossary producer 的 vendor 規範注入時必讀。
   source 命中。
 - `translation.render_title_batch`：system `runtime.regional.block("title")`；
   user 以標題文本命中。
-- `reviewer.review_result`：**不載 vendor block**（review stage 空）；user 仍以
-  sources+targets 命中 rows。
-- `ReviewAgentLoop`／`ReviewConflictArbiter`：optional `regional`；預設 block 空；
-  loop user 以 sources+targets 命中 rows。
-- `ReviewFixer`：Agent helper；預設 block 空；user 以 source+current_target 命中 rows。
+- `reviewer.build_messages`／`review_result`：**不載 vendor block、不載
+  regional rows**（review stage 空）。
+- `ReviewAgentLoop`／`ReviewConflictArbiter`：**不接 regional**；不得因
+  `stage_files.review` 或 rows 命中而追加任何參考區塊。
+- `ReviewFixer`：**不接 regional**；fixer 只看 source/current_target 與
+  issue 證據。
 - `polisher` 三模式、`glossary extractor/history`、`analyzer canonicalize/vote`：
   system block；無 rows。
 - 已知缺口：CLI 直接建構的 `glossary.refiner.Refiner`／`GlossaryMerger` 尚未自動
-  掛 regional context；`review_loop` 的 arbiter user 不加 rows。
+  掛 regional context。
 - **`$honorific_prosody_policy` 只在 `src=ja` 注入**；zh/en 來源為空字串，
   不得把日文敬稱政策塞進中文審校/翻譯 prompt（2026-10-25 修正）。
 
@@ -969,5 +970,45 @@ uv run trans-novel regional-build --vendor <vendor> --db <temp>
 
 - `tests/test_regional.py` 覆蓋 loader/manifest/store/context/runtime 與 zh/ja pair
   隔離、簡體 variant、enabled/disabled byte 行為。
-- 100k 預算探針見 `regional-injection.md` §5；translate 完整組 est 48,303、
-  餘裕 51,697（20 段 zh 樣本）。
+- review isolation 必須直接斷言：reviewer／loop／arbiter／fixer 的 messages
+  不含 `【區域用語參考`，也不含 vendor `【參考文件`；不可只用
+  `regional.enabled=false` 間接覆蓋。
+- 新 guide 後 ja→zh_TW translate system 實測 5,797 chars；舊 100k 探針的
+  translate 完整組 est 48,303／餘裕 51,697 是 guide 擴充前數字，需重測，
+  不得直接沿用。
+
+### 5. Good / Base / Bad Cases
+
+- **Good**：`target_langs=[zh_TW]`、`stage_files={}`；translator 只帶本地
+  guide＋命中 rows；title 同理；reviewer/fixer/loop/arbiter 完全無 regional
+  區塊。
+- **Base**：`regional.enabled=false`；所有 block 空、lookup None；prompt bytes
+  與舊版相同。
+- **Bad**：把 vendor 全文塞 `$lang_guidance`；把 regional rows 注入 review
+  路徑；或把 `japanese.md` 無條件給 zh 任務。
+
+### 6. Tests Required
+
+- `tests/test_regional.py`：translator/title 有 rows、review 路徑無 rows；
+  config opt-in review 仍無 vendor；`zh` 來源不含日文敬稱政策。
+- `tests/test_newfeatures.py`：`TARGET_ZH_TW_RULE`／`$target_usage` 在
+  translator/reviewer/polisher/title 模板均可渲染；pair guide 只對 zh_TW 生效。
+- `llm_request_logs.jsonl` 生產驗證：`【台灣用語規範包`、`【參考文件：`、
+  `【區域用語參考` 的 review 段計數為 0。
+
+### 7. Wrong vs Correct
+
+#### Wrong
+
+```python
+# review 路徑把命中的 regional rows 塞進 user
+rows = runtime.regional.rows_for(src, tgt, "\n".join(sources))
+user = f"{user}\n{render_terms(rows)}"
+```
+
+#### Correct
+
+```python
+# review/fixer/loop/arbiter 不接 regional；rows 只給 translator/title
+messages = reviewer.build_messages(sources, targets, glossary_terms=terms)
+```

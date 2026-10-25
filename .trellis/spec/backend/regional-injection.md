@@ -45,7 +45,7 @@ regional.vendor_path: str = ""                 # 空 → env → 相鄰 repo
 regional.db_path: str = "state/regional_reference.db"
 regional.target_langs: list[str] = ["zh_TW"]   # gate；不是展示用
 regional.max_rows_per_batch: int = 20          # ge=0
-regional.stage_files: dict[str, list[str]]     # 預設 DEFAULT_STAGE_FILES
+regional.stage_files: dict[str, list[str]]     # 預設 DEFAULT_STAGE_FILES = {}
 ```
 
 `RegionalConfig` 是 `extra="forbid"`；舊 key `only_target_langs`／`stage_docs`
@@ -113,7 +113,7 @@ RegionalContext.from_config(config) -> RegionalContext
 - translate（可選）：`skill`、`vocabulary`、`chinese_traditional`、
   `japanese@ja`、`english@en`。
 - title／polish（可選）：`vocabulary`、`chinese_traditional`。
-- review：**空**；即使 opt-in 也不建議載 vendor 文件。
+- review：**忽略**；review path isolation，即使 opt-in 也不注入 vendor 文件／rows。
 - glossary_fam（可選）：`vocabulary`、`terminology_workflow`、
   `linguipedia_cross_strait`。
 - `translation_challenges`、`tools_resources`：**reference-only**，不建議
@@ -135,14 +135,33 @@ RegionalContext.from_config(config) -> RegionalContext
 |---|---|---|
 | `agents/translator.py` `_call_batch` | no；有 opt-in 才 append | 當批源文 |
 | `pipeline/translation.py` `render_title_batch` | no；有 opt-in 才 append | 標題文本 |
-| `agents/reviewer.py` `review_result` | **no** | **no** |
+| `agents/reviewer.py` `build_messages`／`review_result` | **no** | **no** |
 | `agents/review_loop.py` `ReviewAgentLoop` | **no** | **no** |
-| `agents/review_loop.py` `ReviewConflictArbiter` | **no** | no |
+| `agents/review_loop.py` `ReviewConflictArbiter` | **no** | **no** |
 | `agents/review_fixer.py` | **no** | **no** |
 | `agents/polisher.py` 三模式 | no；有 opt-in 才 append | no |
 | `glossary/extractor.py`（extractor/history） | no；有 opt-in 才 append | no |
 | `agents/analyzer.py`（canonicalize/vote×2） | no；有 opt-in 才 append | no |
 | `glossary/refiner.py`、`agents/glossary_reviewer.py` | helper 已備；CLI 未掛 context | no |
+
+**Review path is intentionally isolated（2026-10-25 `a4024fc`）**：reviewer、
+review-loop、conflict-arbiter、fixer **不接** `RegionalContext`；即使
+`regional.stage_files.review` 有值，也不注入 vendor 文件；也不注入 regional
+rows。避免參考詞庫把 review 的問題判斷帶向「照詞表改」而非語境判斷。
+`PipelineRuntime._attach_regional()` 的實際映射只有：
+
+```python
+mapping = (
+    (self.translator, "translate"),
+    (self.polisher, "polish"),
+    (self.extractor, "glossary_fam"),
+    (self.analyzer, "glossary_fam"),
+)
+```
+
+`pipeline/translation.py::render_title_batch` 是唯一直接讀
+`runtime.regional.block("title")` / `rows_for(...)` 的 title 路徑；不在 mapping
+內，不影響 review isolation。
 
 ### DB 内容契約
 
@@ -158,7 +177,8 @@ RegionalContext.from_config(config) -> RegionalContext
 ### Runtime 生命週期
 
 `PipelineRuntime.__init__` 建一次 `RegionalContext`，`_attach_regional()`
-掛到 translator / reviewer / polisher / extractor / analyzer。
+只掛到 translator / polisher / extractor / analyzer；reviewer、review-loop、
+conflict-arbiter、fixer 不掛（review path isolation）。
 **唯一重建點是 `apply_language()`**（source 變更或 manifest 恢復時都會經過它）；
 `apply_manifest_languages()` 只先改 target 再呼叫 `apply_language()`，不得再自行
 重建一次，避免重複載入與重掛。預設 enabled=false → block 空、lookup None，
@@ -180,6 +200,7 @@ prompt bytes 不變。
 | `regional.enabled=false` | 不讀 vendor、不開 DB；block 空、lookup None |
 | target 非 zh_TW 族 | context disabled |
 | target 不在 `target_langs` | context disabled |
+| review / fixer / loop / arbiter | 不接 regional；即使 `stage_files.review` 有值也不注入 vendor/rows |
 | vendor 目錄缺檔 | 逐檔 warning＋跳過；不 raise |
 | vendor 全缺 | stage block 空串；pipeline 繼續 |
 | `stage_files` 未知 file_id | `compile_stage` raise `ValueError`；context catch 後 blocks 全空＋warning |
@@ -196,14 +217,17 @@ prompt bytes 不變。
 ## 5. Good / Base / Bad Cases
 
 - **Good**：`enabled=true`、`target_langs=[zh_TW]`、DB 存在；預設
-  `stage_files={}`，translate 只載本地 guide＋命中 rows，system 3,359 chars；
-  Reviewer system 1,919 chars、無 vendor 文件、無 regional rows；無命中時
-  user 逐 byte 不變。需要 vendor 文件時才在 config 顯式 opt-in。
+  `stage_files={}`，translate 只載本地 guide＋命中 rows；新 guide 後
+  ja→zh_TW 實測 system **5,797 chars**（`llm_request_logs.jsonl`；舊 3,359
+  是 guide 擴充前樣本，勿沿用）。Reviewer 無 vendor 文件、無 regional rows，
+  `tests/test_regional.py` 守 system <6000 chars；無命中時 user 逐 byte 不變。
+  需要 vendor 文件時才在 config 顯式 opt-in。
 - **Base**：`enabled=false`（預設）；所有 block 空、lookup None；既有
   translator/reviewer/polisher prompt 與舊版相同。
 - **Bad**：把 9 份全文塞進 `$lang_guidance`／Reviewer system；或把
   `japanese.md` 無條件給 zh 任務；或把 `translation_challenges`／
-  `tools_resources` 當 review 指令；或把 regional rows 寫回 glossary。
+  `tools_resources` 當 review 指令；或把 regional rows 注入 review/fixer/
+  loop/arbiter；或把 regional rows 寫回 glossary。
 
 ## 6. Tests Required
 
@@ -224,10 +248,13 @@ uv run trans-novel regional-build --db <temp>
 - context/runtime：`target_langs` gate、enabled 時 lookup 可用但預設 block 空、
   disabled 不改 prompt、en→ja `apply_language` 後 conditional file 消失。
 - 注入：translator 預設只含 rows、不含 vendor block；opt-in 時才含指定文件；
-  reviewer 不載 vendor 文件、不含 regional rows，system <6000 chars；disabled
-  時兩者都不含 regional 區塊。
+  reviewer 不載 vendor 文件、不含 regional rows，system <6000 chars；
+  review-loop／arbiter／fixer 也不得因 config opt-in 而出現 regional 區塊；
+  disabled 時全部不含 regional 區塊。
 - 語言污染：`src=zh` 的 Reviewer system 不含
   `日文小說稱呼與聲音表演`（`HONORIFIC_PROSODY_POLICY` 只在 ja 注入）。
+- review isolation 回歸應直接斷言「無 `【區域用語參考`」與「無 vendor
+  `【參考文件`」，不能只靠 `regional.enabled=false` 間接覆蓋。
 
 目前實測（離線／單元範圍）：`tests/test_regional.py` 19 passed；
 `tests/test_newfeatures.py` 19 passed；
@@ -305,17 +332,39 @@ translate: [skill, vocabulary, chinese_traditional, japanese@ja, english@en]
 **Correct**：regional 是唯讀參考；glossary 仍只由 extractor/refine/
 resolve/seed 寫入，region rows 只 append 進 user prompt。
 
+### 7.6 在 review/fixer/loop/arbiter 注入 regional rows
+
+**Wrong**：
+
+```python
+# reviewer.build_messages：把命中的 regional rows 塞進 review user
+rows = self.regional_lookup(self.src, self.tgt, "\n".join(sources))
+user = f"{user}\n{render_terms(rows)}"
+```
+
+**Correct**：
+
+```python
+# reviewer/fixer/loop/arbiter 不接 regional；review 只看 source/target/
+# glossary 錨點與角色語用。regional rows 只給 translator/title。
+messages = self.build_messages(sources, targets, glossary_terms=...)
+```
+
 ## 8. 預算（現行量測）
 
 - `llm.max_tokens=100000` 是**每個請求** input+output 總帳；兩個併發請求各
   100,000（合計 200,000），`LLMClient` 不會自動除二。
-- **預設**（`stage_files={}`）：zh 來源 translate 實測 system 3,359 chars、
-  `est_input` 2,788、輸出餘裕 97,212（20 段 zh 樣本）；只有 guide＋rows。
-- 若 config opt-in translate 文件（skill/vocab/chinese），system 約 29,378
-  chars、est 21,373、餘裕 78,627；這是可選實驗，不是預設。
+- **預設**（`stage_files={}`）：ja→zh_TW translate 新 guide 後實測 system
+  **5,797 chars**（`state/<book>/llm_request_logs.jsonl`）；只有 guide＋命中
+  rows。舊 zh 樣本 3,359 chars／est 2,788／餘裕 97,212 是 guide 擴充前量測，
+  不得直接當現值。
+- 若 config opt-in translate 文件（skill/vocab/chinese），舊量測 system 約
+  29,378 chars、est 21,373、餘裕 78,627；guide 擴充後須重測，這是可選實驗，
+  不是預設。
 - ja 來源 opt-in `japanese.md` 再增加約 15k chars；仍低於 100k。
 - all-9 system est 75,150 與 review 49,088 chars 都是歷史壞版；不作任何
-  stage 驗收配置。Review 的 `reviewer_system` 實測 1,919 chars。
+  stage 驗收配置。Review 的舊 `reviewer_system` 量測 1,919 chars 也是 guide
+  前樣本；現行 review 無 vendor/rows，回歸只守 <6000 chars。
 - 超限依 design stop rule 裁文件；但 49k 事故的判準是**任務不相關/重複**，
   不是等到 100k 才處理。
 
@@ -327,3 +376,5 @@ resolve/seed 寫入，region rows 只 append 進 user prompt。
   未另案重構。
 - vendor 文件內的半形標點與本地 `PUNCT_RULE` 衝突；預設不注入 vendor，
   只有 opt-in 時才靠 shell 裁決；177B 真樣本效果尚未實測。
+- review path 不接 regional 是**刻意契約**，不是待補缺口；若要恢復，必須
+  另立 review 預算與污染測試，不能只把 `regional` 參數塞回去。
