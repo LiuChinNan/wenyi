@@ -7,7 +7,7 @@
 ## Current Status
 
 <!-- @@@auto:current-status -->
-- **Active File**: `journal-1.md`
+- **Active File**: `journal-2.md`
 - **Total Sessions**: 84
 - **Last Active**: 2026-10-24
 <!-- @@@/auto:current-status -->
@@ -19,7 +19,8 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1894 | Active |
+| `journal-2.md` | ~7 | Active |
+| `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
 ---
