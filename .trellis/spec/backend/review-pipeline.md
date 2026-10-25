@@ -440,8 +440,20 @@ ApplyRunStore.start(*, scope, source_review_id, change_count)
 ApplyRunStore.finish(*, status, termination, summary, subject_content_digest,
                      context_content_digest, applied, error=None) -> dict
 ReviewApplyService(runtime).run(input_path, *, review_id=None, chapter=None,
-                                apply_all=False, select=None, progress=None)
-    -> ReviewApplyOutcome      # select 為前端交互回呼；CLI 持 stdin/console
+                                apply_all=False, select=None, progress=None,
+                                select_reviews=None) -> ReviewApplyOutcome
+    # select/select_reviews 為交互回呼（rows, excluded 兩參）；CLI 持 stdin/console
+
+ReviewCandidate                      # viable 候選物件（review_id/scope/termination/
+                                     # issue_count/change_count/context_digest/result）
+_list_candidates(store, loaded=None) -> (viable, excluded[{name, reason}])
+    # viable ⇔ completed ∧ content_digests.context==當前正文 ∧ changes 非空；
+    # 排序 SSOT = RunStore._iter_review_results_newest（最新在前，菜單 [1]=最新）
+_merge_results(candidates, *, chapter=None, store=None) -> dict
+    # ctx 互檢→整批拒；stamp 升序 newer-win；(ch,idx) 同值折疊 folded_count、
+    # 異值覆蓋 superseded_count；reasons join（result.json issues 權威 ∪ rounds/*/
+    # final_issues.json 歷史輪次池——changes 引用輪次 key 而最終 issues[] 只留尾輪）
+    # 取消 = 回呼回空集 → outcome(status="cancelled")，不建目錄不寫任何檔含事件
 
 # trans_novel/pipeline/runstore.py
 review_content_digest(chapters) -> str   # 原 review_workflow 私有函數搬移公開（SSOT）
@@ -450,7 +462,10 @@ review_content_digest(chapters) -> str   # 原 review_workflow 私有函數搬�
 parse_selection(raw) -> tuple[set[int], bool, bool, set[int]]
     # 第 4 值 = excluded 原始剔除集；`a -5` 時呼叫端以總數 N 折算
 ```
-CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`。
+CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
+（`--review-id` 與 `--all` 互斥；缺省＝**交互 review 菜單**，可用者全列、被剔者附
+原因，`1` 單選 / `1,2` 合併 / `a` 全部合并 / `r` 取消——2026-10-26 主上裁示
+「NO last review result only」，**不再默認取最新**）。
 
 ### 3. Contracts
 - **只讀契約不破**（2026-10-26 主上結構走 geju/goudi 定案）：`review`/`qa` 仍零寫入
@@ -460,8 +475,10 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`�
   禁止 `segment.index` 欄位查找（空白 source 段可致兩者分歧）。
 - **三道閘**（寫入唯三許可）：
   1. 來源閘 — 只吃 `status=completed` 的 review（running/failed 運行
-     `result.json` 的 issues/changes 殘缺；預設走
-     `RunStore._iter_review_results_newest` 排序取最新 completed）。
+     `result.json` 的 issues/changes 殘缺）。2026-10-26 起閘上移至**候選層**：
+     `_list_candidates` 只列 viable（completed ∧ digest 相符 ∧ changes 非空），
+     排除清單四類原因（狀態/digest 缺失/不符/changes 空）在菜單顯示；
+     `--all` 遇 viable 空集 → `ValueError` 列全部排除原因。
   2. 新鮮度閘 — 重算 `review_content_digest` 比對 record `content_digests.context`
      （章級 run 另比 subject）；**缺 context → fail-closed 拒絕**；正文在 review
      後被改 → 拒絕零寫入。apply 本身造成的 digest 變化即「同 review 不可重放」
@@ -481,6 +498,22 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`�
   apply 目錄創建之前（拒絕/EOF 不留 running 殘檔）；但**全拒/零套用仍落
   `status=succeeded` 的空記錄**（契約：零寫入≠零記錄）。
 - 錯誤記錄走 `errors.error_record` SSOT（code 白名單），不得手拼 code。
+- **多源合併（2026-10-26 定案）**：多選/`a`/`--all` 時逐 viable 源 `changes` 求並；
+  同 `(chapter,index)` suggested 相同 → 折疊計 `folded_count`，不同 → **較新 review
+  覆蓋**（stamp 升序遍歷）計 `superseded_count`；選中集 ctx digest 互檢不一致 →
+  整批 `ValueError`（半套禁止）。`--all` 來源不含 `--chapter` 指定章 →
+  `ValueError`「审校范围不含第 N 章」。summary 增
+  `source_reviews / superseded_count / folded_count / excluded_reviews`；
+  `source_review_id` 頂層 = 選中最新者（單源=唯一）。**真書停止規則演練：衝突率 0%**。
+- **rows 顯示（R5-R6）**：row 增 `source`（`Segment.eff` 全文）、
+  `reasons[]`（≤3 + `reason_total`；join 被選源 issues by `issue_key`，缺鍵安靜
+  跳過）、`source_ids`（新→舊）。CLI 行 = head `來自 review-<id>`（type×N）+
+  `原文 / 舊譯 / 新譯` 全文 + `理由：detail；建議：suggestion`；**全部經 Rich
+  `Text` 物件**（P2-9 防注入）。
+- **理由池 Gotcha**：`changes[].issue_keys` 引用**任意輪次**的 issue，result.json
+  `issues[]` 只留尾輪存活項 → pool = result.json issues ∪
+  `rounds/*/final_issues.json`（目錄名升序、缺檔/壞 JSON 靜默跳過、同鍵
+  result.json 權威覆蓋；輪次 IO 只對被選 viable 源觸發）。
 
 ### 4. Validation & Error Matrix
 | 情形 | 行為 |
@@ -492,10 +525,20 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`�
 | 將觸章非 `STATUS_DONE` | 鎖內前置 raise（零寫入）+ failed 記錄 + error 落盤 |
 | 座標越界 / 章不存在 | `ValueError`「請重跑 review」 |
 | 選號越界 | 忽略並提示（與 nlp fix 同語義） |
+| 來源菜單 `r` / 回車 | 取消：`status=cancelled` outcome，**不建目錄、不寫事件**，Exit 0 |
+| `--review-id` 與 `--all` 同用 | `ValueError` 互斥，Exit 1，service 未構建 |
+| 選中集 ctx digest 互不一致 | `ValueError` 整批拒（零寫入） |
+| `--all` 且 viable 空集 | `ValueError` 列全部排除原因（fail-loud） |
 
 ### 5. Tests Required
-- `tests/test_review_apply.py`：三閘、冪等、座標、選號折算、before/after 快照
-  、零套用空記錄、`parse_selection` 除法、錯誤落盤 + error_record 白名單。
+- `tests/test_review_apply.py`（42 tests）：三閘、冪等、座標、選號折算、
+  before/after 快照、零套用空記錄、`parse_selection` 除法、錯誤落盤 +
+  error_record 白名單；**來源層**：viable/排除清單、菜單多選合併、newer-win
+  `superseded_count`、同值 折疊、ctx 互檢整批拒、r 取消零目錄零事件、
+  `--review-id`/`--all` 互斥、rows 四要素（原文/舊譯/新譯/理由）、
+  輪次池 fallback（`test_reasons_fall_back_to_round_final_issues`、
+  `test_result_json_issues_stay_authoritative_over_rounds`、
+  `test_missing_or_corrupt_round_issues_are_skipped_silently`）。
 - `tests/test_glossary_review_loop.py`：既有 `parse_selection` 4-tuple 解包。
 - `tests/test_architecture_boundaries.py` 不受影響（service 在 pipeline/，
   polish 先例）。
@@ -507,10 +550,14 @@ for ci in sorted(by_chapter):
     if statuses[ci] != STATUS_DONE: raise ...   # 前面章已 save → 半套用
     ...
 code = getattr(error, "reason", None) or type(error).__name__   # 繞過 whitelist
+pool = _public_issues(result)   # 只用 result.json issues → changes 引用輪次
+                                # key 落空，理由行整排消失（真書 ch2 seg63 實證）
 ```
 #### Correct
 ```python
 blocked = [ci for ci in sorted(by_chapter) if statuses.get(ci) != STATUS_DONE]
 if blocked: raise ValueError(... 零写入 ...)
 record = error_record(error)
+pool = _round_issues(review_dir)                      # 歷史輪次池
+pool.update(_public_issues(result["issues"]))          # result.json 權威覆蓋
 ```

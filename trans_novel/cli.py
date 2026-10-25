@@ -1588,7 +1588,7 @@ def review_apply(
     review_id: str | None = typer.Option(
         None,
         "--review-id",
-        help="来源 Review 目录名或时间戳（缺省取最新 status=completed 的一次）",
+        help="来源 Review 目录名或时间戳（单源直通：跳过来源菜单，行选号照走）",
     ),
     chapter: int | None = typer.Option(
         None,
@@ -1599,14 +1599,18 @@ def review_apply(
     apply_all: bool = typer.Option(
         False,
         "--all",
-        help="非交互全选（等价于选号 a）",
+        help="非交互：合并全部可用 review 并全选建议（跳过来源菜单与行选号）",
     ),
 ):
     """把 Review 的影子修改建议写回正式章节（纯落盘、零 LLM；附 before/after 快照）。
 
     只改 `segment.target`，不动 `polished`/`source`/段拓扑；来源必须是
-    status=completed 的 Review，且正文自审校后未被改过（否则拒绝写入、零改动）。
+    status=completed 且正文自审校后未被改过（否则拒绝写入、零改动）。
     `segment.polished` 不会被改写——套用不等於重润。
+
+    来源选择（2026-10-26 起不再「默认取最新」）：缺省先出来源菜单（可用 review
+    全列，被剔除者附原因），可单选/多选合并（`1` / `1,2` / `a`=全部合并 /
+    `r`=取消）；`--review-id` 单源直通；`--all` 非交互合并全部可用来源。
     """
     from .llm.factory import build_client
     from .nlp.grep import parse_selection
@@ -1614,25 +1618,26 @@ def review_apply(
     from .pipeline.runtime import PipelineRuntime
 
     _require_input_file(input)
+    if review_id and apply_all:
+        console.print("[red]错误：--review-id 与 --all 互斥，请择一使用。[/]")
+        raise typer.Exit(1)
     config = _load_config()
     runtime = PipelineRuntime(config, client=build_client(config))
     service = ReviewApplyService(runtime)
 
-    def _select(rows: list[dict[str, Any]]) -> set[int]:
-        """仿 nlp fix 选号：逐条 旧 → 新，stdin 解析 `1,2 3-5 -11 / a / r`。"""
-        for number, row in enumerate(rows, 1):
-            head = Text()
-            head.append(f"[{number}] ")
-            head.append(f"ch{row['chapter']} seg{row['segment_index']}  ")
-            current = str(row["current"])
-            # P2-9：正文可能含 Rich markup，用 Text 物件關閉解讀（防終端偽造）
-            head.append(current if len(current) <= 40 else current[:40] + "…", style="dim")
-            head.append(" → ")
-            head.append(str(row["suggested"]), style="bold")
-            console.print(head)
-        console.print("选号（如 1,2 3-5 -11 / a=全选 / r=全拒；回车=全拒）：")
+    def _line(prefix: str, body: str, *, style: str | None = None) -> Text:
+        """P2-9：正文/理由可能含 Rich markup，一律用 Text 物件拼（防终端伪造）。"""
+        text = Text(prefix, style="bold")
+        text.append(body, style=style)
+        return text
+
+    def _pick(rows: list[dict[str, Any]], prompt: str) -> set[int]:
+        """stdin 选号（`1,2 3-5 -11 / a / r / 回车`），越界忽略。"""
+        console.print(prompt)
         raw = sys.stdin.readline().strip()
-        chosen, accept_all, _reject_all, excluded = parse_selection(raw)
+        chosen, accept_all, reject_all, excluded = parse_selection(raw)
+        if reject_all:
+            return set()
         if accept_all:
             chosen = set(range(1, len(rows) + 1))
         chosen -= excluded
@@ -1641,6 +1646,68 @@ def review_apply(
             console.print(f"[yellow]选号 {out_of_range} 超出范围，忽略。[/]")
         return {n for n in chosen if 1 <= n <= len(rows)}
 
+    def _select_reviews(
+        rows: list[dict[str, Any]],
+        excluded: list[dict[str, str]],
+    ) -> set[int]:
+        """来源菜单（R1）：可多选合并；`r`/回车=取消（零写入零目录）。"""
+        for number, row in enumerate(rows, 1):
+            head = Text()
+            head.append(f"[{number}] ")
+            head.append(str(row.get("review_id") or ""), style="bold")
+            scope = row.get("scope_chapter")
+            head.append("  ")
+            head.append("全书" if scope is None else f"第 {scope} 章", style="cyan")
+            head.append(f"  {row.get('termination') or 'unknown'}  ")
+            head.append(
+                f"问题 {row.get('issue_count', 0)} 项 · 建议 {row.get('change_count', 0)} 项",
+                style="dim",
+            )
+            console.print(head)
+        for row in excluded:
+            line = Text("  排除 ", style="yellow")
+            line.append(str(row.get("name") or ""))
+            line.append(f"：{row.get('reason') or ''}", style="dim")
+            console.print(line)
+        return _pick(rows, "选号（如 1 / 1,2 / a=全部合并 / r=取消；回车=取消）：")
+
+    def _select(rows: list[dict[str, Any]]) -> set[int]:
+        """行选号（R6）：原文 / 旧译 / 新译 / 理由四要素全展示，不分页。"""
+        for number, row in enumerate(rows, 1):
+            head = Text()
+            head.append(f"[{number}] ")
+            head.append(f"ch{row['chapter']} seg{row['segment_index']} ")
+            source_ids = [str(item) for item in (row.get("source_ids") or []) if item]
+            if source_ids:
+                head.append("來自 " + "、".join(source_ids), style="cyan")
+            reasons = list(row.get("reasons") or [])
+            if reasons:
+                counts: dict[str, int] = {}
+                for reason in reasons:
+                    label = str(reason.get("type") or "issue")
+                    counts[label] = counts.get(label, 0) + 1
+                head.append(
+                    "（" + "、".join(f"{label}×{name}" for label, name in counts.items()) + "）",
+                    style="dim",
+                )
+            console.print(head)
+            console.print(_line("    原文：", str(row.get("source") or "")))
+            console.print(_line("    舊譯：", str(row.get("current") or ""), style="dim"))
+            console.print(_line("    新譯：", str(row.get("suggested") or ""), style="bold"))
+            for reason in reasons:
+                detail = str(reason.get("detail") or "")
+                suggestion = str(reason.get("suggestion") or "")
+                body = Text("    理由：")
+                body.append(detail)
+                if suggestion:
+                    body.append("；建議：")
+                    body.append(suggestion)
+                console.print(body)
+            remaining = int(row.get("reason_total") or 0) - len(reasons)
+            if remaining > 0:
+                console.print(Text(f"    理由：…等 {remaining} 條", style="dim"))
+        return _pick(rows, "选号（如 1,2 3-5 -11 / a=全选 / r=全拒；回车=全拒）：")
+
     try:
         # 无 LLM、无长任务：不挂 Progress（spinner 会与 stdin 选号交错输出）。
         outcome = service.run(
@@ -1648,6 +1715,7 @@ def review_apply(
             review_id=review_id,
             chapter=chapter,
             apply_all=apply_all,
+            select_reviews=None if (apply_all or review_id) else _select_reviews,
             select=None if apply_all else _select,
         )
     except (IngestError, ImportError, OSError, ValueError) as error:
@@ -1655,11 +1723,22 @@ def review_apply(
         raise typer.Exit(1) from None
 
     applied_result = outcome.result
+    if applied_result.get("status") == "cancelled":
+        console.print("已取消：未套用任何建议（未创建 apply 目录）。")
+        return
+
     applied_summary = applied_result["summary"]
+    sources = applied_summary.get("source_reviews") or [applied_result["source_review_id"]]
+    merge_note = ""
+    if applied_summary.get("superseded_count") or applied_summary.get("folded_count"):
+        merge_note = (
+            f" · 合并覆盖 {applied_summary.get('superseded_count', 0)} 行"
+            f" / 折叠 {applied_summary.get('folded_count', 0)} 行"
+        )
     console.print(
         f"[bold green]审校建议套用完成[/]：套用 {applied_summary['applied']} 段，"
         f"幂等跳过 {applied_summary['skipped_idempotent']} 段 · "
-        f"来源 review {applied_result['source_review_id']} · "
+        f"来源 review {'、'.join(str(item) for item in sources)}{merge_note} · "
         f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
     )
     console.print(f"套用目录：{outcome.run_dir}（before/ 即回滚源）")

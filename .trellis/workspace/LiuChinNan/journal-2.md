@@ -20,3 +20,19 @@
 - 後續候選（未排）：selection folding 三處重複 → `resolve_selection(raw, total)` helper；
   `content_digests.subject` 語義分叉（apply=本次落盤章集合 vs review=被審範圍）需文件化；
   `unresolved_issue_count` 未隨 `--chapter` 過濾。
+
+## 2026-10-26（續）review-apply 來源可選/合并 + 行顯示（10-26-review-apply-selection-display）
+
+- 主上兩連裁示：來源不可「NO last review result only」→ viable 菜單多選合併；
+  行顯示四要素（原文/舊譯/新譯/理由）。
+- 落地：review_apply.py +454（_list_candidates/_merge_results/select_reviews 回呼/
+  cancelled outcome）、cli 雙層交互 + R6 顯示、tests 23→42。
+- check lane 掃到實證缺口：rows 理由行空——`changes[].issue_keys` 引用任意輪次
+  issue，result.json `issues[]` 只留尾輪存活項（ch2 seg83 實證 key 在
+  `rounds/002/final_issues.json`）。修：pool = result.json issues ∪
+  rounds/*/final_issues.json（同鍵 result 權威覆蓋、輪次 IO 只對被選源）。
+- AC8 真書：雙源合併 5 行（ch2×3 + ch16×2）、排除清單四類原因、衝突率 0%；
+  全量 2136 passed / ruff 綠。
+- check 遺留觀察（未修，記錄）：cancelled summary 缺 `unresolved_issue_count`
+  形狀不對稱；`unresolved_issue_count` 多源重報會重複計數；head type×N 依 ≤3
+  reasons 統計可能低估。
