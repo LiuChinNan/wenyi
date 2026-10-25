@@ -1,0 +1,6 @@
+{"file":".trellis/spec/backend/index.md","reason":"後端 index：Pre-Development Checklist 與鎖/SSOT 門檻"}
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"ReviewService 只讀契約——review-apply 不得破壞；result.json 產物格式"}
+{"file":".trellis/spec/backend/polish-pipeline.md","reason":"mutation stage 慣例：鎖內寫章、before/after 快照、polished 旗標 SSOT"}
+{"file":".trellis/spec/backend/flow-diagrams.md","reason":"選號 SSOT（parse_selection）與交互命令既有模式"}
+{"file":".trellis/tasks/10-25-review-apply-command/design.md","reason":"座標=enumerate、digest 閘、parse_selection 4-tuple 擴充的定案"}
+{"file":".trellis/spec/backend/orchestrator-architecture.md","reason":"service 直呼模式（CLI 不經 Orchestrator）與 mock patch 目標規則"}

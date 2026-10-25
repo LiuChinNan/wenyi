@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/index.md","reason":"質量門檻與 SSOT 治理總則"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"ruff/pytest/naming 與既有測試套路"}
+{"file":".trellis/tasks/10-25-review-apply-command/design.md","reason":"檢查隨附：R1-R8 與 AC1-AC7 的判定基準（座標/digest/選號語法）"}
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"驗證 review 產物未動 + chapters 只能被 review-apply 寫"}
