@@ -26,6 +26,7 @@ These guides help you **ask the right questions before coding**.
 | [High-Entropy Writing & 語言認知學 Review](./high-entropy-review-guide.md) | 契約文件寫作基準（主上原話 verbatim + 決策軌跡 + 否決軌跡）+ E1-E6 六維 review 準則 | 寫/改任何 PRD/DESIGN/implement/spec；主上要求「過語言認知學 review」時 |
 | [Sub-Agent Reconciliation](./subagent-reconciliation.md) | 子代理空結果 ≠ 沒做事；先對帳工作樹再驗證 | 任何預期改檔的子代理任務結束後 |
 | [Test Isolation](./test-isolation.md) | mock stdlib 測試容忍無關平台探測，勿斷言從未被呼叫 | 硬化 mock stdlib 的測試、隔離紅/全套件綠 |
+| [State-Field Re-entry](./state-field-reentry-thinking-guide.md) | 狀態欄位必須有「重入閘」；三種靜默空跑形態、八項 checklist、RED 驗證要求 | 新增/修改任何 status、digest、fingerprint 欄位；或發現某命令「回報成功但 0 請求」 |
 
 ---
 
@@ -53,6 +54,17 @@ These guides help you **ask the right questions before coding**.
 - [ ] Multiple branches update the same derived state from `kind` / `action`
 
 → Read [Code Reuse Thinking Guide](./code-reuse-thinking-guide.md)
+
+### When Adding a Status / Digest / Fingerprint Field
+
+- [ ] 這個欄位除了「偵測」之外，有「重入」嗎？（已完成者下次還會被看嗎）
+- [ ] 處理失敗時會不會仍然蓋上「已完成」印記？
+- [ ] digest 輸入是否包含所有決定結果的變數（配置／prompt／agent src／詞表）？
+- [ ] 跳過時能交回先前的產物嗎？（不能＝假陰性）
+- [ ] 該檔案有只讀契約嗎？（例：Review 不得改 `chapters/*.json`）
+- [ ] 測試做了 RED 驗證嗎？（關掉修正 → 必須 fail）
+
+→ Read [State-Field Re-entry Thinking Guide](./state-field-reentry-thinking-guide.md)
 
 ### When Verifying AI Cross-Review Results
 

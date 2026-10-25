@@ -308,3 +308,28 @@ qa_issues = checker.check(store, glossary)
 run.finish(status="completed", issues=qa_issues, summary={...},
            chapter_digests=digests, system_digest=..., ledger=..., glossary_fingerprint=...)
 ```
+
+## Gotcha: 已完成 Review 刻意不跳過（2026-10-25 覆核）
+
+> **Warning**: `ReviewService.run_session` 只對**未完成**的 Review 續跑
+> （`ReviewRunStore.find_resumable` 比對 `subject_content_digest` + 配置快照 +
+> `glossary_fingerprint`）；**已完成**的 Review 一律新開一輪目錄，不復用。
+
+**這不是缺陷，是被測試鎖住的行為**：
+`tests/test_orchestrator.py::TestReviewReporting::test_review_always_reruns_and_creates_a_new_review_directory`
+斷言第二次 `run_review` 的審校請求數 = 第一次 × 2。
+
+**陷阱（已踩）**：`review_workflow.py` 內有兩個**死碼**看似就是為「跳過已完成 Review」準備的：
+
+- `ReviewService._review_skip_eligible(store, latest, terms)` — 比對 `rounds/metadata.json`
+  的 `config` 與 `glossary_fingerprint`
+- `ReviewService._review_usage_from_dir(store, review_id)` — 讀既有目錄的 `usage.json`
+
+全倉**無呼叫者**。2026-10-25 我把它接進 `run_session`（外加
+`latest_review_covering` + `content_digests.subject` 比對）→ 上述測試立刻 FAIL
+（`4 != 8`），已 revert。
+
+**若日後要啟用**：先決定「review 是否仍須每次獨立」這個產品語義，同步改測試與
+`run_session` docstring 的「每次調用都是一輪獨立 Review」契約；不要單方面接線。
+與 §QA re-entry 的差別：QA 是**確定性掃描**（同輸入必同輸出），Review 是**品質閘**
+（每次都要重新挑錯），兩者不該共用同一套跳過語義。
