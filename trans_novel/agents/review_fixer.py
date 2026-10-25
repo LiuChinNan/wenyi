@@ -232,9 +232,9 @@ class ReviewFixer(Agent):
             lang_guidance=prompts.langprofile.translate_guidance(
                 self.src,
                 self.config.honorific_strategy,
+                tgt=self.tgt,
             ),
         )
-        system = self._with_regional_system(system)
         user = prompts.render(
             "review_fixer_user",
             src=self.src,
@@ -259,7 +259,6 @@ class ReviewFixer(Agent):
             source=source,
             current_target=current_target,
         )
-        user = self._with_regional_terms(user, f"{source}\n{current_target}")
         messages = [
             {"role": "system", "content": system},
             {"role": "user", "content": user},

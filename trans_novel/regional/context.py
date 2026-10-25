@@ -27,6 +27,14 @@ def _norm(code: str) -> str:
     return (code or "").strip().lower().replace("-", "_")
 
 
+def _canon_tw_target(code: str) -> str:
+    """把 zh_TW / zh-Hant / zh_Hant_TW 等別名收斂成 zh_tw。"""
+    normalized = _norm(code)
+    if normalized in _TW_TARGETS or normalized.startswith("zh_tw"):
+        return "zh_tw"
+    return normalized
+
+
 def _is_tw_target(code: str) -> bool:
     normalized = _norm(code)
     return normalized in _TW_TARGETS or normalized.startswith("zh_tw")
@@ -69,20 +77,28 @@ class RegionalContext:
         target = getattr(config, "target_lang", "")
         if not _is_tw_target(target):
             return cls()
-        allowed_targets = {_norm(code) for code in settings.target_langs}
-        if _norm(target) not in allowed_targets:
+        allowed_targets = {_canon_tw_target(code) for code in settings.target_langs}
+        if _canon_tw_target(target) not in allowed_targets:
             return cls()
 
+        stage_files = settings.stage_files
+        if not stage_files:
+            return cls(
+                enabled=True,
+                blocks={},
+                db_path=settings.db_path,
+                max_rows=settings.max_rows_per_batch,
+            )
         vendor = settings.vendor_path or os.environ.get("LOCALIZATION_TW_PATH")
         vendor_path = vendor or str(default_vendor_path())
         docs = load_vendor_docs(vendor_path)
         blocks: dict[str, str] = {}
         try:
-            for stage in settings.stage_files:
+            for stage in stage_files:
                 blocks[stage] = compile_stage(
                     stage,
                     docs,
-                    settings.stage_files,
+                    stage_files,
                     src=getattr(config, "source_lang", ""),
                 )
         except (OSError, ValueError) as error:

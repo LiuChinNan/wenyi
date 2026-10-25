@@ -9,15 +9,15 @@
 
 ## Goal（v4，依 2026-10-24 主上裁示：A 案 + 單一 DB 雙向）
 
-1. **Per-stage 規範注入（A 案）**：config 定義 stage→文件 manifest；PipelineRuntime 載入一次快照，分發至 translate（含 title）、polish、review 鏈、glossary 族各 stage 的 system prompt。全 9 份文件各有歸屬，沒有 stage 吃全量。
+1. **Per-stage 規範注入（A 案，opt-in）**：config 定義 stage→文件 manifest；PipelineRuntime 載入一次快照。**預設 `stage_files={}`，不注入 vendor 文件**；只有短 guide、本地契約與命中 DB rows 進 prompt。需要 vendor 文件時才顯式 opt-in；`translation_challenges`／`tools_resources` 為 reference-only，`review` 不建議載 vendor。
 2. **單一 SQLite 參考詞庫，雙向支援**：同一個可配置 SQLite DB 同時支援 `zh->zh_TW` 與 `ja->zh_TW`；本功能的參考查詢只開啟 config 指定的那一個 DB，不同時掛多個候選 DB。**逐批只注入 grep 命中的 DB rows**，非全表。
 3. **衝突裁決殼**：所有注入塊開頭宣告本地契約（PUNCT_RULE／語用保真／glossary SSOT）優先於 vendor 通用指導；vendor 執行指令（跑 scripts、瀏覽器覆核）標明「本任務未執行」。
 4. **spec 記錄**：機制、config 鍵、DB schema 入 `.trellis/spec/backend/`。
-5. **語言指南層（v4.1）**：`ja`／`en` 保留既有短 guide；`zh` 新增本地 `zh→zh_TW` 短而硬的 guide（繁化、台灣用語、專名不漂移、標點依本地、歧義依語境）。vendor 全文不得當 guide；vendor 仍只作 per-stage reference。
+5. **語言指南層（v4.2，含 pivot 假設）**：`zh`／`ja`／`en` 三個 pair 都整合高熵短 guide；`ja→zh_TW` 以 `ja→zh→zh_TW` 為工作假設，因此 ja/en guide 也包含「中文中介→台灣用語」的在地化規則。共同 target 契約由 `TARGET_ZH_TW_RULE` 注入所有 target 產出／審校／潤色模板；vendor 全文仍不得當 guide。
 
 ## Constraints
 
-- **llm.max_tokens ledger 契約**：每個請求 100,000（輸入＋輸出總帳）；兩個併發請求各 100,000，合計 200,000。`llm.max_tokens` 是**單請求** ledger，程式不會依併發數自動除二（`llm/budget.py:3-12`；同檔註解已寫「本地 vLLM 單進程可達 200k，兩併發進程各分 100k」）。注入後任何請求 est 不得讓輸出餘裕低於 `CLAMP_FLOOR=4096`；translate 完整組（殼+vocabulary+chinese_traditional+japanese+translation_challenges）實測 system est 47,555，餘裕 52,445（尚未含 user）。超限按 design stop rule 裁文件，裁文件是配置不是改碼。
+- **llm.max_tokens ledger 契約**：每個請求 100,000（輸入＋輸出總帳）；兩個併發請求各 100,000，合計 200,000。`llm.max_tokens` 是**單請求** ledger，程式不會依併發數自動除二（`llm/budget.py:3-12`；同檔註解已寫「本地 vLLM 單進程可達 200k，兩併發進程各分 100k」）。預設 `stage_files={}`：zh translate system 3,359 chars、est 2,788、餘裕 97,212；vendor 文件只在 opt-in 時增加。超限按 design stop rule 裁文件。
 - **glossary SSOT 不動**：每書 `glossary.db` 的既有寫入/審核流程不變；本任務的新參考 DB 是**唯讀參考資料庫**，row 不可被當成 glossary 術語寫回。
 - **單 DB 約束（本功能範圍）**：本整合的參考查詢在一次執行內只開啟一個由 config 指定的 SQLite DB；不得為 `zh`、`ja` 各建一個候選 DB，也不得把 vendor cache 納為並列查詢源。既有每書 glossary 流程由原管線擁有，不在本參考查詢的候選集合內。
 - **LLM-OUTPUT-PRESERVATION**：regional 檢查只報告，不改寫丟棄譯文；處置由 review loop／人類。
@@ -32,14 +32,14 @@
 
 ## Acceptance Criteria
 
-- [x] AC1 機制：config 可定義 stage→文件 manifest 與 vendor 包路徑；PipelineRuntime 於建構時載入一次、一次執行內 byte 恆定；translate/title/polish×3/review（含 loop/arbiter/fixer）/glossary extractor＋analyzer vote/canonicalize 的最終 system prompt（含 translator.py 追加規則）含指定文件；同 runtime 二次渲染 byte 相同。CLI-only `Refiner`／`GlossaryMerger` 不在本 AC 的 runtime 覆蓋內（見 spec 已知缺口）。
+- [x] AC1 機制：config 可定義 stage→文件 manifest 與 vendor 包路徑；PipelineRuntime 於建構時載入一次、一次執行內 byte 恆定；**預設 stage_files 空**，有 opt-in 時 translate/title/polish/glossary 的最終 system prompt 才含指定文件；review 預設不載 vendor；同 runtime 二次渲染 byte 相同。CLI-only `Refiner`／`GlossaryMerger` 不在本 AC 的 runtime 覆蓋內（見 spec 已知缺口）。
 - [x] AC2 fail-open：包/文件缺失、DB 缺失或空 → 對應塊空串 + log 警示，永不 raise。
-- [x] AC3 覆蓋：注入清單以 `SKILL.md:157-168` 九份文件為集合基準；每份文件至少歸屬一個 stage（english.md 綁 src=en 條件，機制預留 src key）；驗收以清單+byte 斷言核對，不以資料夾 glob。
-- [x] AC4 單一雙向 DB：同一個 config 指定 DB 同時可查 `zh->zh_TW` 與 `ja->zh_TW`；本功能執行期只開啟該 DB；`rows_in(pair, text, limit)` 只回傳當前 pair 命中行；`rows_in` 命中行以 append-only 方式附加到 translator/title/review user；未命中不改變 user byte。seed 對 vendor 繁體來源產生簡體變體（`zhconv` 可用時）；缺 `zhconv` 時警告且不偽造轉換。
-- [x] AC5 預算：fake-client 在每請求 100,000 ledger 下，以代表性批次（含 glossary 子集與約 8k chars user）實測 translate 配置 `est_input + 4096 ≤ 100,000`；量測樣本留存 research。全 9 份全量注入不得作為 translate 驗收配置（est 75,150，輸出餘裕僅 24,850，尚未含真實批次 user）。
-- [x] AC6 品質閘：`uv run pytest tests/` 全綠（真路徑）；`uv run ruff check trans_novel/ tests/` 無新錯。
+- [x] AC3 覆蓋：注入清單以 `SKILL.md:157-168` 九份文件為載入集合；**預設 prompt 不注入任何 vendor 文件**（只 guide+rows）；opt-in 時只接受相關子集；`translation_challenges`／`tools_resources` reference-only；`review` 不注入 vendor。驗收以清單+byte 斷言核對，不以資料夾 glob。
+- [x] AC4 單一雙向 DB：同一個 config 指定 DB 同時可查 `zh->zh_TW` 與 `ja->zh_TW`；本功能執行期只開啟該 DB；`rows_in(pair, text, limit)` 只回傳當前 pair 命中行；rows 只 append 到 translator/title user；review/loop/fixer 不注入 rows；未命中不改變 user byte。seed 對 vendor 繁體來源產生簡體變體（`zhconv` 可用時）；缺 `zhconv` 時警告且不偽造轉換。
+- [x] AC5 預算：fake-client 在每請求 100,000 ledger 下，預設 translate 實測 `est_input=2,788`、餘裕 97,212；opt-in vendor 文件時仍須 `est_input + 4096 ≤ 100,000`；量測樣本留存 research。all-9 與 review 49k 歷史壞版不得作為驗收配置。
+- [x] AC6 品質閘：`uv run pytest tests/ -m 'not slow and not integration'` 全綠；`uv run ruff check trans_novel/ tests/` 無新錯。2 個 Strata live smoke 需 `STRATA_API_KEY`／endpoint，列 blocked，不冒充全綠。
 - [x] AC7 spec：`.trellis/spec/backend/regional-injection.md` 建立、`index.md` 掛條目、`prompts-conventions.md`/`database-guidelines.md` 增補；KILL 清單 override 記錄在案。
-- [x] AC8 語言指南：`translate_guidance("zh")` 回傳含具體台灣用語示例（軟體/影片/資訊/伺服器/計程車）與「不得只做字形轉換」，長度 <600 字；`ja`／`en` 輸出不含 `zh` 規則（不得跨語言洩漏）；不改任何 prompt 模板。`uv run pytest tests/test_newfeatures.py::TestLanguageProfile` 全綠。
+- [x] AC8 語言指南：`translate_guidance("zh", tgt="zh_TW")` 含具體台灣用語示例與「不得只做字形轉換」；`ja`／`en` 在 `tgt=zh_TW` 時含各自源語規則＋「中文中介→台灣用語」pivot 規則；`tgt=zh` 時不注入 pivot/台灣規則；`TARGET_ZH_TW_RULE` 只在 target 為 zh_TW 族時進入 translator/reviewer/polisher/review-agent/arbiter/fixer/title system。`uv run pytest tests/test_newfeatures.py::TestLanguageProfile` 全綠。
 
 ## Out of Scope（v4 不做）
 

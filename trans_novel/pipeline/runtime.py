@@ -148,7 +148,6 @@ class PipelineRuntime:
         """把 regional 快照掛到會使用它的 agent；預設關閉時皆為空串。"""
         mapping = (
             (self.translator, "translate"),
-            (self.reviewer, "review"),
             (self.polisher, "polish"),
             (self.extractor, "glossary_fam"),
             (self.analyzer, "glossary_fam"),

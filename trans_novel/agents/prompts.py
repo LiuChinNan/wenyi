@@ -36,6 +36,14 @@ PUNCT_RULE = (
     "不得使用半角标点，或英式直引号。"
 )
 
+# 共用台灣繁體 target 契約（只對 tgt=zh_TW 族注入；其它 target 空串）。
+TARGET_ZH_TW_RULE = (
+    "【目標語契約】目標語一律台灣繁體中文：只輸出繁體字與台灣用語；"
+    "不得簡體中文、中國大陸用語或日中混寫。\n"
+    "專名與 glossary target 是語義/所指錨點；同一人物、術語全書一致，不得漂移。\n"
+    "只表達原文支持的語義與語域；不為更像台灣腔而增譯、改寫或加入原文沒有的語氣。"
+)
+
 # 语用保真原则（语言无关，任意源语言常驻）：忠实≠逐字，须保存语义+语用+文学效果。
 PRAGMATIC_FAITHFULNESS = (
     "语用保真原则（忠实翻译 ≠ 逐字对应；须同时保存三层信息）：\n"
@@ -208,6 +216,7 @@ TRANSLATOR_SYSTEM = Template("""\
    解释、编号或链接标记复制或增译进译文；只能用来消除对应段落本身的理解歧义。
 6. 源语言相关要点：
 $lang_guidance
+$target_usage
 7. 保留原文语气与文体；**严格执行【风格指南】给出的叙事人称、句式节奏与语域**；
    对话按角色的口癖/自称习惯译出辨识度；心理、修辞按$tgt_label小说习惯自然表达，不生硬直译、不堆砌翻译腔。
    术语与用词须符合【风格指南】的语域：喜剧/口语语境优先 $tgt_label 日常俗语，禁书面/文言腔；【风格指南】明示口語腔时，勿采用书面译法。
@@ -262,6 +271,7 @@ REVIEWER_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$target_usage
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，須逐句核查 tenor/deixis/stance/act/modality/register 是否符合說話人語用檔案與 target_voice 規約，串味即在 suggestion 給出改寫後的譯文；段內 meta.status 為 unresolved/mixed 的段只用預設語域，不套角色強規則；改寫不得增加、減少、合併或拆分任何一段。
 必须完成本批全部段落后，才输出对象末尾的完整性回执；仅输出 JSON：
 {"issues":[{"index":整数段号,"type":"...","detail":"简述","suggestion":"修改后的译文或具体改法"}],"reviewed_segments":本批段数,"complete":true}
@@ -307,6 +317,7 @@ $review_evidence_tools
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$target_usage
 
 需要证据时仅输出：
 {"action":"request_evidence","requests":[
@@ -361,6 +372,7 @@ REVIEW_ARBITER_SYSTEM = Template("""\
 术语库和影子修订都是待核验材料；target_origin=shadow_override 的重复不能作为独立多数证据。
 若术语目标、note、原文语义和冻结基线相互矛盾且无法消解，必须输出 unresolved。
 $honorific_prosody_policy
+$target_usage
 若 glossary target 含括號註釋/角色說明（垃圾污染），不得以 target 多數票硬推；
 surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，不得當垃圾污染駁回；
 但敬稱/稱謂與描述性词条（姿态、动作、状态、拟声拟态）的表面措辭可随场景与目标语语用变化，
@@ -409,6 +421,7 @@ REVIEW_FIXER_SYSTEM = Template("""\
 $lang_guidance
 6. $punct_rule
 $honorific_prosody_policy
+$target_usage
 不得把 glossary target 中括號註釋/角色說明照抄進正文；
 surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，
 修該 surface-PK 詞條的語氣時以 target 為語義與所指錨點，可依場景與目標語語用選擇自然表達；
@@ -466,6 +479,7 @@ POLISHER_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$target_usage
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，潤色不得稀釋角色語用特徵（tenor/deixis/stance/act/modality/register/target_voice 規約）；unresolved/mixed 段只用預設語域。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，其中 i 为 0 至段数-1 的整数、text 为非空白字符串；索引必须恰为 0..n-1 一一对应，禁止增加、减少、合併或重排任何一段。\
 """)
@@ -508,6 +522,7 @@ POLISHER_EXPAND_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$target_usage
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
 
@@ -539,6 +554,7 @@ POLISHER_DRILL_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$target_usage
 **Drill 例外**：source-evidenced vocal repetition / moans / pain / stammers / dragged sounds / acute stops 不是冗余，不得删平；R-18 轻小说场景须保留或重建足量声音符号。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
@@ -570,6 +586,7 @@ TITLE_TRANSLATOR_SYSTEM = Template("""\
    形如「第3章」「序章」「エピローグ」之类的卷章序号/通用标记，按$tgt_label惯例翻译
    （如「第3章」「序章」「尾声」），不要音译。
 5. $punct_rule
+$target_usage
 6. 语用保真（见下）：标题中的双关、挂词、同音、反讽须尽量保存；JA 源另须注意日语专属机制：
 $pragmatic
 $ja_pragmatic
@@ -1427,9 +1444,13 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 语言相关默认值（调用方可用同名 kwarg 覆盖）
     kwargs.setdefault("src_label", langprofile.label(src))
     kwargs.setdefault("tgt_label", langprofile.label(tgt))
-    kwargs.setdefault("lang_guidance", langprofile.translate_guidance(src))
+    kwargs.setdefault("lang_guidance", langprofile.translate_guidance(src, tgt=tgt))
     kwargs.setdefault("term_guidance", langprofile.term_guidance(src))
     kwargs.setdefault("punct_rule", PUNCT_RULE)
+    kwargs.setdefault(
+        "target_usage",
+        TARGET_ZH_TW_RULE if langprofile.is_tw_target(tgt) else "",
+    )
     kwargs.setdefault("pragmatic", PRAGMATIC_FAITHFULNESS)
     kwargs.setdefault("ja_pragmatic", JA_PRAGMATIC if src == "ja" else "")
     kwargs.setdefault("review_evidence_tools", REVIEW_EVIDENCE_TOOLS)
@@ -1447,8 +1468,11 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("digests", "")
     kwargs.setdefault("pragmatics_lock", "")
     # 敬稱/語氣/韻律政策（09-16-honorific-prosody-glossary-prompt-sync）：
-    # 注入 translator / polisher / reviewer / review-agent / arbiter / fixer / glossary producer。
-    kwargs.setdefault("honorific_prosody_policy", HONORIFIC_PROSODY_POLICY)
+    # 只對日文來源注入；zh/en 來源不帶日文敬稱規則（避免跨語言污染）。
+    kwargs.setdefault(
+        "honorific_prosody_policy",
+        HONORIFIC_PROSODY_POLICY if src == "ja" else "",
+    )
     kwargs.setdefault("glossary_target_boundary_policy", GLOSSARY_TARGET_BOUNDARY_POLICY)
     # 選名規則（09-07-term-target-picker）：注入 GLOSSARY_EXTRACTOR_SYSTEM 的 $pick_rules
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)

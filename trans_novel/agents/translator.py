@@ -107,7 +107,11 @@ class Translator(Agent):
             "translator_system",
             src=self.src,
             tgt=self.tgt,
-            lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
+            lang_guidance=langprofile.translate_guidance(
+                self.src,
+                self.config.honorific_strategy,
+                tgt=self.tgt,
+            ),
         )
         system = self._with_regional_system(system)
         # 前缀缓存：NLP 与内联标注规则恒在 system（规则内含「无标注则忽略」语义），

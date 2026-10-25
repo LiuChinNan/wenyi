@@ -16,7 +16,8 @@
    `regional/store.py`，pair-aware lean schema；见 `regional-injection.md`
 
 前两者为**单进程/单用户 CLI** 设计，无连接池、无迁移、无 Alembic/Prisma 等外部依赖。
-regional 参考库同样是本机 sqlite，可由 `trans-novel regional-build` 全量重建。
+regional 参考库同样是本机 sqlite，可由 `trans-novel regional-build` 重建
+`zh->zh_TW` pair；curated `ja->zh_TW` 不会被清除。
 
 ```python
 # glossary/store.py:204-214
@@ -206,7 +207,8 @@ STATUS_DONE = "done"
   與每書 `glossary.db` 分離，不寫回 glossary。
 - Schema：`regional_terms(pair, source, target, domain)`，`PRIMARY KEY (pair, source, target)`；
   `PRAGMA user_version=1`。無 ORM、無 migration；改 schema 即 bump user_version／重建。
-- 生命週期：`trans-novel regional-build` 全量 `DROP` + 重建；runtime 只讀
+- 生命週期：`trans-novel regional-build` 重建 `zh->zh_TW`（DELETE 該 pair），
+  保留 curated `ja->zh_TW`；runtime 只讀
   `rows_in(pair, text, limit)`，不修改 DB。
 - 併發：WAL + `busy_timeout=5000`，與 glossary 同慣例；build 是單次 CLI 操作。
 - 失敗語義：DB 缺失、版本不符、查詢錯誤 → 回空 list + warning；不讓 regional

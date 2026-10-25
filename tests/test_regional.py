@@ -87,13 +87,14 @@ class TestRegionalManifest(unittest.TestCase):
 
     def test_japanese_reference_is_ja_only(self):
         docs = {"japanese": "JAPANESE", "vocabulary": "VOCAB"}
+        stage_files = {"translate": ("japanese@ja",)}
         self.assertIn(
             "【參考文件：japanese】",
-            compile_stage("translate", docs, src="ja"),
+            compile_stage("translate", docs, stage_files, src="ja"),
         )
         self.assertNotIn(
             "【參考文件：japanese】",
-            compile_stage("translate", docs, src="zh"),
+            compile_stage("translate", docs, stage_files, src="zh"),
         )
 
 
@@ -153,6 +154,23 @@ class TestRegionalStore(unittest.TestCase):
                 RegionalTerm("ja->zh_TW", "彼女", "她", "人物")
             ])
 
+    def test_seed_from_vendor_preserves_curated_ja_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            db = Path(directory) / "regional.db"
+            seed_rows(db, [RegionalTerm("ja->zh_TW", "彼女", "她", "人物")])
+            seed_from_vendor(db, VENDOR)
+
+            self.assertEqual(
+                rows_in(db, "ja->zh_TW", "彼女が来た"),
+                [RegionalTerm("ja->zh_TW", "彼女", "她", "人物")],
+            )
+
+    def test_missing_db_logs_warning_and_returns_empty(self):
+        with tempfile.TemporaryDirectory() as directory:
+            missing = Path(directory) / "missing.db"
+            with self.assertLogs("trans_novel.regional.store", level="WARNING"):
+                self.assertEqual(rows_in(missing, "zh->zh_TW", "软件"), [])
+
 
 class TestRegionalConfigAndRuntime(unittest.TestCase):
     def test_default_config_is_disabled_and_keeps_existing_behavior(self):
@@ -165,7 +183,7 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
 
         self.assertFalse(config.regional.enabled)
         self.assertEqual(config.regional.db_path, "state/regional_reference.db")
-        self.assertIn("translate", config.regional.stage_files)
+        self.assertEqual(config.regional.stage_files, {})
         self.assertFalse(RegionalContext.from_config(config).enabled)
 
     def test_target_langs_gates_regional_context(self):
@@ -180,9 +198,17 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
         enabled = Config.from_dict(
             {**base, "regional": {**base["regional"], "target_langs": ["zh_TW"]}}
         )
+        hant = Config.from_dict(
+            {
+                **base,
+                "language": {"source": "ja", "target": "zh-Hant"},
+                "regional": {**base["regional"], "target_langs": ["zh_TW"]},
+            }
+        )
 
         self.assertFalse(RegionalContext.from_config(disabled).enabled)
         self.assertTrue(RegionalContext.from_config(enabled).enabled)
+        self.assertTrue(RegionalContext.from_config(hant).enabled)
 
     @unittest.skipUnless(
         (VENDOR / "references/vocabulary.md").is_file(),
@@ -206,9 +232,8 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
             runtime = PipelineRuntime(config, client=FakeClient())
 
             self.assertTrue(runtime.regional.enabled)
-            self.assertTrue(runtime.translator.regional_block.startswith(SHELL))
-            self.assertIn("【參考文件：vocabulary】", runtime.translator.regional_block)
-            self.assertTrue(runtime.reviewer.regional_block.startswith(SHELL))
+            self.assertEqual(runtime.translator.regional_block, "")
+            self.assertEqual(runtime.reviewer.regional_block, "")
             self.assertEqual(
                 [row.target for row in runtime.regional.rows_for("zh_CN", "zh_TW", "这个软件")],
                 ["軟體"],
@@ -248,8 +273,8 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
 
             system = client.calls[-1]["messages"][0]["content"]
             user = client.calls[-1]["messages"][1]["content"]
-            self.assertIn("【台灣用語規範包", system)
-            self.assertIn("【參考文件：vocabulary】", system)
+            self.assertNotIn("【台灣用語規範包", system)
+            self.assertNotIn("【參考文件：", system)
             self.assertIn("【區域用語參考", user)
             self.assertIn("软件 → 軟體", user)
             self.assertIn("服务器 → 伺服器", user)
@@ -289,6 +314,7 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
                         "enabled": True,
                         "vendor_path": str(VENDOR),
                         "db_path": str(db),
+                        "stage_files": {"translate": ("english@en",)},
                     },
                 }
             )
@@ -302,7 +328,7 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
         (VENDOR / "references/vocabulary.md").is_file(),
         "localization-tw vendor 目錄不存在",
     )
-    def test_reviewer_injects_stage_block_and_rows(self):
+    def test_reviewer_does_not_inject_vendor_reference_or_rows(self):
         def handler(messages, tier, json_mode):
             del messages, tier, json_mode
             return json.dumps(
@@ -330,9 +356,12 @@ class TestRegionalConfigAndRuntime(unittest.TestCase):
 
             system = client.calls[-1]["messages"][0]["content"]
             user = client.calls[-1]["messages"][1]["content"]
-            self.assertIn("【台灣用語規範包", system)
-            self.assertIn("【區域用語參考", user)
-            self.assertIn("软件 → 軟體", user)
+            self.assertNotIn("【台灣用語規範包", system)
+            self.assertNotIn("【參考文件：", system)
+            self.assertNotIn("【日文小說稱呼與聲音表演】", system)
+            self.assertLess(len(system), 6000)
+            self.assertNotIn("| English", system)
+            self.assertNotIn("【區域用語參考", user)
 
 
 if __name__ == "__main__":

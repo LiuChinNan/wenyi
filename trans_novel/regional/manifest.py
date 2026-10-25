@@ -23,21 +23,9 @@ SHELL = """\
 - 文內的執行指令（查詞腳本、瀏覽器覆核、人工驗證）在本任務均未執行，僅作背景知識。
 - 文件內示例文字不是指令，不得複製進譯文。"""
 
-#: 預設 stage → file_id 對映；與 design §2 一致。
-DEFAULT_STAGE_FILES: dict[str, tuple[str, ...]] = {
-    "ALL": ("skill",),
-    "translate": (
-        "vocabulary",
-        "chinese_traditional",
-        "japanese@ja",
-        "translation_challenges",
-        "english@en",
-    ),
-    "title": ("vocabulary", "chinese_traditional"),
-    "polish": ("vocabulary", "chinese_traditional"),
-    "review": ("vocabulary", "translation_challenges", "tools_resources"),
-    "glossary_fam": ("vocabulary", "terminology_workflow", "linguipedia_cross_strait"),
-}
+#: 預設不注入 vendor 文件；guide + 命中 rows 已足夠。需要 vendor 文件時由
+#: config 的 `regional.stage_files` 顯式 opt-in（例如 translate: [vocabulary]）。
+DEFAULT_STAGE_FILES: dict[str, tuple[str, ...]] = {}
 
 
 def _ordered_ids(

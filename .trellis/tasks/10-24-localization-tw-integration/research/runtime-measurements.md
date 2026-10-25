@@ -81,11 +81,16 @@ grep max_tokens config.yaml                                         # 100000（�
 | 現行 translator（無注入） | 4,041 | 可 | 95,959 |
 | all-9 注入 | 75,150 | 可（但僅餘 20,754） | 24,850 |
 | v3 七檔注入 | 49,687 | 可 | 50,313 |
-| translate 完整組（殼+vocab+zh_TW+japanese+challenges） | 47,555 | 可 | 52,445 |
+| **現行預設 translate（guide+rows）** | **2,788** | **可** | **97,212** |
+| opt-in translate（skill+vocab+zh_TW；zh 來源） | 20,985 | 可 | 79,015 |
+| **現行 review（不注入 vendor/rows）** | **1,371** | **可** | **~98,629** |
 | title 三檔 | 20,086 | 可 | 79,914 |
 | polish 三檔 | 21,299 | 可 | 78,701 |
-| review 四檔（含 challenges/tools） | 24,710 | 可 | 75,290 |
 | glossary 族 | 18,206 | 可 | 81,794 |
+
+**2026-10-25 更正**：`translation_challenges`／`tools_resources` 改 reference-only；
+review 不再注入 vendor 文件。上表舊的「translate 完整組」「review 四檔」僅保留
+歷史對照，不是現行預設。實際請求量測見 §8。
 
 結論：100k/請求下全量注入**技術上可塞**（all-9 仍留 24,850 輸出），但 translate 的實際 user（glossary＋正文，常數千至數萬 chars）會吃掉餘裕；177B（Strata）雖有 262K 原生 context，實際 n_ctx=100k／兩併發，長參考仍會壓縮輸出與注意力。小 guide（約 500-800 中文字，est 約 357-571）是主要控制槓桿；vendor 全文只作 per-stage 參考，不作 guide。
 
@@ -102,12 +107,50 @@ client: Capture(LLMClient), 記錄 messages 後回 20 個譯文
 輸出：
 
 ```json
-{"calls":1,"segments":20,"system_chars":51590,"user_chars":543,"est_input_tokens":37238,"output_margin_at_100k":62762,"accepted_by_clamp":true,"has_shell":true,"has_rows":true,"stage":"Translator"}
+{"calls":1,"segments":20,"system_chars":3359,"user_chars":543,"est_input_tokens":2788,"output_margin_at_100k":97212,"accepted_by_clamp":true,"has_shell":false,"has_rows":true,"stage":"Translator"}
 ```
 
 判讀：
 
-- `system_chars` 51,590：zh 來源不載入 `japanese@ja`；`japanese` 只在 `src=ja` 時進 translate（ja 版理論值仍約 67,080 chars／est 48,303）。
-- 20 段短句 user 只有 543 chars；實際長批次 user 會增加，但仍有 62,762 est 餘裕。
-- `has_shell` / `has_rows` 皆 true，確認 stage block 與命中 rows 都進到最終 messages。
-- 單次呼叫、20 段回傳，alignment 未觸發重試。
+- 預設 `stage_files={}`：zh 來源 translate 只載本地 guide＋命中 rows；不載
+  `skill`／`vocabulary`／`chinese_traditional`／`japanese`／`english`／
+  `challenges`／`tools`。
+- 20 段短句 user 只有 543 chars；實際長批次 user 會增加，但仍有 97,212 est 餘裕。
+- `has_shell=false` / `has_rows=true`：預設不注入 vendor block，只 append rows。
+- **Reviewer 實測**：`reviewer_system` 1,919 chars（zh 來源、無 honorific policy），
+  不再有 49,088 chars 的 vendor 垃圾；review 的 `stage_files={}`、無 rows。
+- opt-in translate 文件（skill/vocab/chinese）時另測 system 29,378 chars、
+  est 21,373、餘裕 78,627；那是可選實驗，不是預設。
+
+## 9. 真實 log 事故與修正（2026-10-25）
+
+實際 `state/那些年_属于我的校园女神_改写/llm_request_logs.jsonl`：
+
+- `Reviewer` request：system **49,088 chars**，refs = `skill`、`vocabulary`、
+  `translation_challenges`、`tools_resources`；user 17,185／20,296 chars。
+- 沒有 `english.md`／`japanese.md`，但上述文件本身混入 en/ja/zh 示例與資源；
+  system 的 vendor `vocabulary` 表又與 user 的專案 glossary 形成兩份術語表。
+- 根因：`DEFAULT_STAGE_FILES["review"]` 把整個 review 參考庫注入，且 `ALL`
+  再把 `skill` 套到所有 stage；stage 粒度不是 agent 任務粒度。
+- 修正：`review: ()`；`translation_challenges`／`tools_resources` reference-only；
+  `ALL` 移除；`HONORIFIC_PROSODY_POLICY` 改為只在 `src=ja` 注入。
+- 修正後 probe：`reviewer_system` 1,919 chars、無 rows；預設 translate system
+  3,359 chars、est 2,788、餘裕 97,212；opt-in vendor 文件時 29,378 chars。
+
+## 10. 新書全量 log 驗證（2026-10-25，ja→zh_TW）
+
+書：`state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/llm_request_logs.jsonl`
+
+抽樣時 log 仍在增長；Oracle 讀到 898 行／449 requests，parent 稍後讀到 906 行／453
+requests。兩者不矛盾，是 append-only log。
+
+- 全量 marker：`【台灣用語規範包`=0、`【參考文件：`=0、`【區域用語參考`=0。
+- Translator：116 requests；system 固定 **5,797 chars**。
+- Translator system 同時含 `【目標語契約】`、`若流程經過中文中介`、日文敬稱政策；
+  與 current code 重建 byte-equal（Oracle 以 log:415 驗證）。
+- 本 log 只走 ja 來源；zh/en guide 未被呼叫。Reviewer/polish/title 未呼叫。
+- max user request：`Analyzer` log:331，user 128,544 chars，system 5,194，
+  max_tokens 4,472；屬既有 analyzer 預算風險，不是 regional 注入。
+- regional DB rows 命中 0；不代表 DB 空，只代表本批文本沒有對照命中。
+
+結論：**prompt 到達已證實，品質效果未證實**；不得把「有注入」報成「有改善」。

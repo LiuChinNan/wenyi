@@ -10,6 +10,7 @@ import zipfile
 
 from tests.fake_llm import routing_handler
 from tests.sample_data import write_sample_txt
+from trans_novel.agents import prompts
 from trans_novel.agents.langprofile import honorific_rule, translate_guidance
 from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
@@ -155,7 +156,7 @@ class TestLanguageProfile(unittest.TestCase):
         self.assertNotIn("可酌情保留", rule)
 
     def test_zh_guidance_is_short_and_high_entropy(self):
-        rule = translate_guidance("zh")
+        rule = translate_guidance("zh", tgt="zh_TW")
 
         # 高熵：具體可替換詞，不是「符合中文習慣」這種泛化句。
         for marker in ("軟體", "影片", "資訊", "伺服器", "計程車"):
@@ -164,14 +165,40 @@ class TestLanguageProfile(unittest.TestCase):
         self.assertIn("行程", rule)
         self.assertLess(len(rule), 600)
 
-    def test_ja_and_en_guidance_do_not_leak_zh_rules(self):
-        ja = translate_guidance("ja")
-        en = translate_guidance("en")
+    def test_pair_guides_include_source_rules_and_zh_tw_pivot(self):
+        ja = translate_guidance("ja", tgt="zh_TW")
+        en = translate_guidance("en", tgt="zh_TW")
+        zh = translate_guidance("zh", tgt="zh_TW")
 
-        self.assertNotIn("大陸用語", ja)
-        self.assertNotIn("軟體", ja)
+        self.assertIn("敬语阶层", ja)
+        self.assertIn("情态、时态、冠词", en)
+        for guide in (ja, en, zh):
+            self.assertIn("若流程經過中文中介", guide)
+            self.assertIn("軟件→軟體", guide)
         self.assertNotIn("日文漢字詞", en)
-        self.assertNotIn("軟體", en)
+        self.assertNotIn("若流程經過中文中介", translate_guidance("ja", tgt="zh"))
+
+    def test_target_usage_is_injected_only_for_zh_tw(self):
+        for name in (
+            "translator_system",
+            "reviewer_system",
+            "polisher_system",
+            "polisher_expand_system",
+            "polisher_drill_system",
+            "review_fixer_system",
+            "title_translator_system",
+        ):
+            zh_tw = prompts.render(name, src="ja", tgt="zh_TW")
+            zh = prompts.render(name, src="ja", tgt="zh")
+            self.assertIn("【目標語契約】", zh_tw, name)
+            self.assertNotIn("【目標語契約】", zh, name)
+
+    def test_honorific_prosody_policy_is_ja_only(self):
+        ja = prompts.render("reviewer_system", src="ja", tgt="zh_TW")
+        zh = prompts.render("reviewer_system", src="zh", tgt="zh_TW")
+
+        self.assertIn("日文小說稱呼與聲音表演", ja)
+        self.assertNotIn("日文小說稱呼與聲音表演", zh)
 
 
 class TestRunAll(unittest.TestCase):

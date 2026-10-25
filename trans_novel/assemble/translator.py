@@ -37,7 +37,11 @@ class Translator(Agent):
             "translator_system",
             src=self.src,
             tgt=self.tgt,
-            lang_guidance=langprofile.translate_guidance(self.src, self.config.honorific_strategy),
+            lang_guidance=langprofile.translate_guidance(
+                self.src,
+                self.config.honorific_strategy,
+                tgt=self.tgt,
+            ),
         )
         # REDESIGN（T09）：NLP 標注規則僅在有標注時動態附加，
         # None/空時 system prompt byte 相同（既有測試不破）。

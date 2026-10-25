@@ -6,15 +6,16 @@
 
 ## Stage 0 — 語言指南（獨立，先落地）
 
-- [x] `trans_novel/agents/langprofile.py` `translate_guidance`：新增 `src == "zh"` 分支，6 條短而硬規則（<600 字），包含具體台灣用語示例與「不得只做字形轉換」；`ja`／`en` 分支 byte 不變。
-- [x] `tests/test_newfeatures.py::TestLanguageProfile`：新增 zh guide 具體標記與長度斷言；ja/en 不得洩漏 zh 規則。
-- [x] 驗證：`uv run pytest tests/test_newfeatures.py::TestLanguageProfile -q`；`uv run ruff check trans_novel/agents/langprofile.py tests/test_newfeatures.py`。不改任何 prompt 模板。
+- [x] `trans_novel/agents/langprofile.py` `translate_guidance(src, tgt=...)`：`zh` 高熵規則、`en` 情態/慣用語/語域、`ja` 敬語/性別語/主語省略/和制漢語；`ja`／`en` 在 `tgt=zh_TW` 時加「中文中介→台灣用語」pivot 規則，`tgt=zh` 不加。
+- [x] `prompts.py` `TARGET_ZH_TW_RULE` + `$target_usage`：只對 zh_TW target 注入 translator／reviewer／review-agent／arbiter／fixer／polisher×3／title system。
+- [x] `tests/test_newfeatures.py::TestLanguageProfile`：三 pair 高熵標記、pivot gate、target_usage 只對 zh_TW 注入。
+- [x] 驗證：`uv run pytest tests/test_newfeatures.py::TestLanguageProfile -q`；`uv run ruff check`。`tgt=zh` 不注入 zh_TW 規則。
 
 ## Stage 1 — regional 模組（先測後掛，零行為影響）
 
 - [x] 新 `trans_novel/regional/loader.py`：resolve vendor 路徑 → 讀 9 份文件（id 對映見 design §2 表）→ `dict[file_id] → text`；SKILL 去 frontmatter；lru per-process。
 - [x] 新 `trans_novel/regional/manifest.py`：`compile_stage(stage, docs, stage_files) → str`（shell 開頭＋文件並序拼接；未知 file_id → ValueError 配置錯；單檔缺失 → 跳過+警示；全缺 → 空串）。
-- [x] 新 `trans_novel/regional/store.py`：sqlite3 WAL（同 glossary 慣例）；lean schema `regional_terms(pair, source, target, domain)`＋`PRAGMA user_version=1`（無 meta/status/aliases/seed_source）；`seed_from_vendor(db, vendor_path)` 全量重建、預設寫入 `zh->zh_TW`（vocabulary.md＋linguipedia-cross-strait.md），`ja->zh_TW` 只接受 curated/test-fixture seed；row 校驗（pair 允許值、鍵≤64、target 無假名/々/含日文括註、去重）；`rows_in(pair, text, limit)` 先按 pair 過濾再匹配，多寫法各一列。`zhconv` 可用時 seed 簡體來源變體；缺它則警告、不偽造。
+- [x] 新 `trans_novel/regional/store.py`：sqlite3 WAL（同 glossary 慣例）；lean schema `regional_terms(pair, source, target, domain)`＋`PRAGMA user_version=1`（無 meta/status/aliases/seed_source）；`seed_from_vendor(db, vendor_path)` 只替換 `zh->zh_TW`（保留 curated ja）、預設寫入 vocabulary.md＋linguipedia-cross-strait.md；`ja->zh_TW` 只接受 curated/test-fixture seed；row 校驗（pair 允許值、鍵≤64、target 無假名/々/含日文括註、去重）；`rows_in(pair, text, limit)` 先按 pair 過濾再匹配，多寫法各一列。`zhconv` 可用時 seed 簡體來源變體；缺它則警告、不偽造。
 - [x] CLI：`trans-novel regional-build [--vendor path] [--db path]`（建/重建 config 指定的同一個 DB）。
 - [x] 驗證：`uv run pytest tests/` 全綠（新增 loader/manifest/store 常規單測——**僅 prompt 模板本身不新增單測檔**）；`uv run ruff check trans_novel/ tests/`；`uv run trans-novel regional-build --db <temp>` 冒煙 → row 數計流通＋重跑 idempotent。
 
@@ -29,15 +30,15 @@
 
 - [x] translate：`translator.py` `_call_batch` system append `self.regional_block`（位於既有 NLP/INLINE/PRAGMATICS 追加**之前**，保持追加順序 byte 穩定）；user append 命中 rows（pair=f"{src}->{tgt}"，grep 當批源文，零命中不改 user）。
 - [x] title：`translation.py` `render_title_batch` system append＋user 命中 rows（title translator 繞過 Agent，直接取 runtime snapshot）。
-- [x] review：`reviewer.py` `review_result` system append＋user append（同 pair grep sources+targets）；`ReviewAgentLoop`／`ReviewConflictArbiter` 加 optional regional；`ReviewFixer` 由 workflow 掛 block/lookup。
-- [x] polish：polisher/expand/drill 三 system append；glossary 族 extractor/history＋analyzer canonicalize/vote×2 system append；Refiner/GlossaryMerger helper 已備但 CLI 未掛（已知缺口）。
-- [x] 驗證：fake-client 在 100,000/請求下，translate 完整組＋20 段 user 實測 `est_input=48,303`、餘裕 51,697；all-9 不作 translate 配置；關閉 config 時 test 斷言不含 regional 區塊。
+- [x] review：**預設不注入 vendor 文件，也不注入 regional rows**；`Reviewer` 只保留專案 glossary/user 與本地規則；review loop/arbiter/fixer 同樣不載 rows。測試以 `system < 6000` 防回歸。
+- [x] polish：polisher/expand/drill 三 system append（僅 opt-in）；glossary 族 extractor/history＋analyzer canonicalize/vote×2 system append（僅 opt-in）；Refiner/GlossaryMerger helper 已備但 CLI 未掛（已知缺口）。
+- [x] 驗證：fake-client 在 100,000/請求下，預設 translate（stage_files={}）實測 `est_input=2,788`、餘裕 97,212；review system 1,919 chars；all-9/challenges 不作配置；關閉 config 時 test 斷言不含 regional 區塊。
 
 ## Stage 4 — spec 記錄
 
 - [x] 新 `.trellis/spec/backend/regional-injection.md`：機制/config/單一雙向 schema/pair 選擇與過濾/KILL override 脈絡。
 - [x] `backend/index.md` 掛條目；`prompts-conventions.md` 增補 append-only 注入契約（§23）；`database-guidelines.md` 增 regional 參考庫記錄。
-- [x] 驗證：`uv run pytest tests/` 全綠；`uv run ruff check` 無新錯。
+- [x] 驗證：`uv run pytest tests/ -m 'not slow and not integration'` 全綠；`uv run ruff check` 無新錯；2 個 Strata live smoke blocked（需 API key/endpoint）。
 
 ## Review gates
 

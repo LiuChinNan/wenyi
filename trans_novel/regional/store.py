@@ -22,7 +22,7 @@ ALLOWED_PAIRS = ("zh->zh_TW", "ja->zh_TW")
 MAX_KEY_LEN = 64
 
 _SCHEMA = """
-CREATE TABLE regional_terms (
+CREATE TABLE IF NOT EXISTS regional_terms (
   pair   TEXT NOT NULL,
   source TEXT NOT NULL,
   target TEXT NOT NULL,
@@ -33,6 +33,7 @@ CREATE TABLE regional_terms (
 
 _KANA = re.compile(r"[ぁ-んァ-ヶ]")
 _JAPANESE_ANNOTATION = re.compile(r"[（(][^）)]*[ぁ-んァ-ヶ々][^）)]*[)）]")
+_MISSING_WARNED: set[str] = set()
 
 
 def _simplified(text: str) -> str | None:
@@ -217,10 +218,13 @@ def seed_from_vendor(db_path: str | Path, vendor_path: str | Path) -> dict[str, 
     rows = sorted(unique.values(), key=lambda item: (item[0], item[1], item[2], item[3]))
     conn = _connect(db_path, create=True)
     try:
-        conn.execute("DROP TABLE IF EXISTS regional_terms")
         _ensure_schema(conn)
+        # 只替換 zh->zh_TW；保留 curated ja->zh_TW，避免 regional-build
+        # 靜默刪掉人工資料。ja 由 seed_rows/curated 另行維護。
+        conn.execute("DELETE FROM regional_terms WHERE pair = ?", ("zh->zh_TW",))
         conn.executemany(
-            "INSERT INTO regional_terms (pair, source, target, domain) VALUES (?, ?, ?, ?)",
+            "INSERT OR IGNORE INTO regional_terms (pair, source, target, domain) "
+            "VALUES (?, ?, ?, ?)",
             rows,
         )
         conn.commit()
@@ -281,6 +285,10 @@ def rows_in(
         return []
     path = Path(db_path).expanduser()
     if not path.is_file():
+        key = str(path)
+        if key not in _MISSING_WARNED:
+            _MISSING_WARNED.add(key)
+            _LOGGER.warning("regional DB 不存在，rows 注入停用：%s", path)
         return []
     conn = _connect(path, create=False)
     try:

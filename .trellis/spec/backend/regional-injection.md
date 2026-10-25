@@ -21,12 +21,15 @@
 
 ```
 Config.regional（預設 enabled=false）
-  enabled / vendor_path / db_path / target_langs /
-  max_rows_per_batch / stage_files
-  → RegionalContext（runtime 快照：vendor docs + stage blocks + db_path）
-  → Agent.regional_block / Agent.regional_lookup
-  → system block（stage 文件）＋ user 命中 rows（動態）
+  enabled / vendor_path（build only） / db_path / target_langs /
+  max_rows_per_batch / stage_files（預設 {}，vendor 文件 opt-in）
+  → RegionalContext（db_path + max rows；預設不載 vendor 文件）
+  → Agent.regional_lookup（translator/title 命中 rows）
+  → user `【區域用語參考】`（動態）
 ```
+
+源語 guide 與 `TARGET_ZH_TW_RULE` 走 `prompts.py`/`langprofile.py` 的既有注入，
+不屬於 regional context；vendor 文件預設不進 prompt。
 
 權威順序：本地 `PUNCT_RULE`／`PRAGMATIC_FAITHFULNESS`／glossary 錨點／
 角色語用鎖／風格指南 ＞ vendor 通用指導。vendor 文件只作 stage reference，
@@ -103,6 +106,19 @@ RegionalContext.from_config(config) -> RegionalContext
 - 無條件 id：所有 source 載入。
 - 未知 file_id：`ValueError`（配置錯）；單檔缺失：warning＋跳過；全缺：空串。
 
+**預設注入策略**：`regional.stage_files = {}`，預設**不注入任何 vendor 文件**；
+只有短 guide、本地契約與命中 DB rows 進 prompt。需要 vendor 文件時由 config
+顯式 opt-in；建議值：
+
+- translate（可選）：`skill`、`vocabulary`、`chinese_traditional`、
+  `japanese@ja`、`english@en`。
+- title／polish（可選）：`vocabulary`、`chinese_traditional`。
+- review：**空**；即使 opt-in 也不建議載 vendor 文件。
+- glossary_fam（可選）：`vocabulary`、`terminology_workflow`、
+  `linguipedia_cross_strait`。
+- `translation_challenges`、`tools_resources`：**reference-only**，不建議
+  注入任何 stage。`skill` 不再用 `ALL` 無條件套到所有 stage。
+
 ### Prompt injection
 
 - **system**：`Agent._with_regional_system` 在 `prompts.render()` 之後附加；
@@ -115,23 +131,23 @@ RegionalContext.from_config(config) -> RegionalContext
 
 已接線：
 
-| 位置 | system block | user rows |
+| 位置 | system block（預設） | user rows |
 |---|---|---|
-| `agents/translator.py` `_call_batch` | yes（NLP/INLINE/PRAGMATICS 追加前） | 當批源文 |
-| `pipeline/translation.py` `render_title_batch` | yes | 標題文本 |
-| `agents/reviewer.py` `review_result` | yes | sources + targets |
-| `agents/review_loop.py` `ReviewAgentLoop` | yes | sources + targets |
-| `agents/review_loop.py` `ReviewConflictArbiter` | yes | no |
-| `agents/review_fixer.py` | yes（Agent helper） | source + current_target |
-| `agents/polisher.py` 三模式 | yes | no |
-| `glossary/extractor.py`（extractor/history） | yes | no |
-| `agents/analyzer.py`（canonicalize/vote×2） | yes | no |
+| `agents/translator.py` `_call_batch` | no；有 opt-in 才 append | 當批源文 |
+| `pipeline/translation.py` `render_title_batch` | no；有 opt-in 才 append | 標題文本 |
+| `agents/reviewer.py` `review_result` | **no** | **no** |
+| `agents/review_loop.py` `ReviewAgentLoop` | **no** | **no** |
+| `agents/review_loop.py` `ReviewConflictArbiter` | **no** | no |
+| `agents/review_fixer.py` | **no** | **no** |
+| `agents/polisher.py` 三模式 | no；有 opt-in 才 append | no |
+| `glossary/extractor.py`（extractor/history） | no；有 opt-in 才 append | no |
+| `agents/analyzer.py`（canonicalize/vote×2） | no；有 opt-in 才 append | no |
 | `glossary/refiner.py`、`agents/glossary_reviewer.py` | helper 已備；CLI 未掛 context | no |
 
 ### DB 内容契約
 
-- `seed_from_vendor` 全量 `DROP` + 重建，只 seed `zh->zh_TW`；`ja->zh_TW`
-  只能由 `seed_rows` 的 curated/test fixture 寫入。
+- `seed_from_vendor` 只替換 `zh->zh_TW`（DELETE 該 pair 後 INSERT），保留
+  curated `ja->zh_TW`；`ja->zh_TW` 只能由 `seed_rows` 的 curated/test fixture 寫入。
 - `zhconv` 可用時，seed 對 vendor 繁體來源產生簡體變體；缺 `zhconv` 時
   warning、不偽造。
 - `rows_in` 先按 pair 過濾，再做 NFKC＋ASCII 邊界匹配；DB 缺失／schema
@@ -179,15 +195,15 @@ prompt bytes 不變。
 
 ## 5. Good / Base / Bad Cases
 
-- **Good**：`enabled=true`、`target_langs=[zh_TW]`、vendor 與 DB 存在；
-  zh→zh_TW translate 載入 shell+vocabulary+chinese_traditional+
-  translation_challenges（不載 japanese/english），user 只 append 命中
-  `软件 → 軟體` 等 rows；無命中時 user 逐 byte 不變。
+- **Good**：`enabled=true`、`target_langs=[zh_TW]`、DB 存在；預設
+  `stage_files={}`，translate 只載本地 guide＋命中 rows，system 3,359 chars；
+  Reviewer system 1,919 chars、無 vendor 文件、無 regional rows；無命中時
+  user 逐 byte 不變。需要 vendor 文件時才在 config 顯式 opt-in。
 - **Base**：`enabled=false`（預設）；所有 block 空、lookup None；既有
   translator/reviewer/polisher prompt 與舊版相同。
-- **Bad**：把 9 份全文塞進 `$lang_guidance`；或把 `japanese.md` 無條件給
-  zh 任務；或把 regional rows 寫回 glossary；或共用 config 寫死本機
-  `vendor_path` 絕對路徑。
+- **Bad**：把 9 份全文塞進 `$lang_guidance`／Reviewer system；或把
+  `japanese.md` 無條件給 zh 任務；或把 `translation_challenges`／
+  `tools_resources` 當 review 指令；或把 regional rows 寫回 glossary。
 
 ## 6. Tests Required
 
@@ -205,12 +221,17 @@ uv run trans-novel regional-build --db <temp>
   `english@en`／`japanese@ja` 條件。
 - store：vendor seed >0、重跑同 counts、`ja` 不被偽造、pair 隔離、
   繁體/簡體來源命中、kana target 拒收。
-- context/runtime：`target_langs` gate、enabled 掛 block/lookup、
+- context/runtime：`target_langs` gate、enabled 時 lookup 可用但預設 block 空、
   disabled 不改 prompt、en→ja `apply_language` 後 conditional file 消失。
-- 注入：translator/reviewer enabled 時含 shell＋rows；disabled 時不含。
+- 注入：translator 預設只含 rows、不含 vendor block；opt-in 時才含指定文件；
+  reviewer 不載 vendor 文件、不含 regional rows，system <6000 chars；disabled
+  時兩者都不含 regional 區塊。
+- 語言污染：`src=zh` 的 Reviewer system 不含
+  `日文小說稱呼與聲音表演`（`HONORIFIC_PROSODY_POLICY` 只在 ja 注入）。
 
-目前實測（離線／單元範圍）：`tests/test_regional.py` 17 passed；
-`pytest tests/ -m 'not slow and not integration'` → 2073 passed / 12 skipped /
+目前實測（離線／單元範圍）：`tests/test_regional.py` 19 passed；
+`tests/test_newfeatures.py` 19 passed；
+`pytest tests/ -m 'not slow and not integration'` → 2085 passed / 12 skipped /
 2 deselected；ruff clean；`regional-build` 兩次同列數（idempotent）。
 完整 `pytest tests/` 會包含 2 個 Strata 真機 smoke，需 `STRATA_API_KEY` 與
 可用 endpoint，未在本機驗證。
@@ -242,8 +263,9 @@ regional:
 regional:
   target_langs: [zh_TW]
   stage_files:
-    translate: [vocabulary, chinese_traditional, japanese@ja,
-                translation_challenges, english@en]
+    translate: [skill, vocabulary, chinese_traditional,
+                japanese@ja, english@en]
+    review: []
 ```
 
 ### 7.3 共用 config 寫死 vendor 絕對路徑
@@ -273,8 +295,7 @@ translate: [vocabulary, chinese_traditional, japanese, english]
 **Correct**：
 
 ```yaml
-translate: [vocabulary, chinese_traditional, japanese@ja,
-            translation_challenges, english@en]
+translate: [skill, vocabulary, chinese_traditional, japanese@ja, english@en]
 ```
 
 ### 7.5 把 regional rows 當 glossary
@@ -288,11 +309,15 @@ resolve/seed 寫入，region rows 只 append 進 user prompt。
 
 - `llm.max_tokens=100000` 是**每個請求** input+output 總帳；兩個併發請求各
   100,000（合計 200,000），`LLMClient` 不會自動除二。
-- zh 來源 translate（`japanese@ja` 不載入）實測 system 51,590 chars、
-  `est_input` 37,238、輸出餘裕 62,762（20 段 zh 樣本）。
-- ja 來源會多載 `japanese.md`，理論 system ≈67,080 chars／est 48,303。
-- all-9 system est 75,150：技術上可塞，但輸出餘裕只剩 24,850；不作
-  translate 驗收配置。超限依 design stop rule 裁 stage 文件。
+- **預設**（`stage_files={}`）：zh 來源 translate 實測 system 3,359 chars、
+  `est_input` 2,788、輸出餘裕 97,212（20 段 zh 樣本）；只有 guide＋rows。
+- 若 config opt-in translate 文件（skill/vocab/chinese），system 約 29,378
+  chars、est 21,373、餘裕 78,627；這是可選實驗，不是預設。
+- ja 來源 opt-in `japanese.md` 再增加約 15k chars；仍低於 100k。
+- all-9 system est 75,150 與 review 49,088 chars 都是歷史壞版；不作任何
+  stage 驗收配置。Review 的 `reviewer_system` 實測 1,919 chars。
+- 超限依 design stop rule 裁文件；但 49k 事故的判準是**任務不相關/重複**，
+  不是等到 100k 才處理。
 
 ## 9. 已知缺口
 
@@ -300,6 +325,5 @@ resolve/seed 寫入，region rows 只 append 進 user prompt。
 - `zhconv` 是 build-time optional（dev dependency）。
 - `$target_rules` 仍以 pair 為鍵且只有 `ja` 資料；`zh/en` target invariant
   未另案重構。
-- `ja_pragmatic` code／spec 漂移未修：spec 稱死碼，`prompts.py` 實際注入。
-- vendor 文件內的半形標點與本地 `PUNCT_RULE` 衝突，靠 shell 裁決；
-  177B 真樣本效果尚未實測。
+- vendor 文件內的半形標點與本地 `PUNCT_RULE` 衝突；預設不注入 vendor，
+  只有 opt-in 時才靠 shell 裁決；177B 真樣本效果尚未實測。

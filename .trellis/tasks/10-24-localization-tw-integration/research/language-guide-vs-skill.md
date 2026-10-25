@@ -56,6 +56,8 @@
 
 ## 4. 裁決：merge 還是 replace
 
+> **2026-10-25 override（pivot 假設）**：`ja→zh_TW` 以 `ja→zh→zh_TW` 為工作假設，`ja`／`en` guide 已加入「中文中介→台灣用語」pivot 規則；這不是 vendor 全文 merge，而是高熵規則 merge。`zh->zh_TW` 仍 replace 通用 fallback。共同 target 契約 `TARGET_ZH_TW_RULE` 只對 zh_TW target 注入。
+
 - `ja -> zh_TW`：**保留本地 guide**；vendor `japanese.md` 只作 stage reference。若日後有實測失誤（例如敬語階層、性別語），再抽取具體條目進本地 guide；不整份 merge。
 - `en -> zh_TW`：**保留本地 guide**；vendor `english.md` 只作 stage reference。理由同上；沒有觀察到 en→zh_TW 的具體失誤前，不把英語語法教科書塞進 system。
 - `zh -> zh_TW`：**replace** 掉通用 fallback，新增本地 zh→zh_TW guide（繁簡轉換、台灣用語、專名不漂移、標點依本地、歧義依上下文）。vendor 文件是素材，不是直接貼上。

@@ -5,7 +5,7 @@
 
 ## 0. 格局判斷
 
-**Thesis**：真問題不是「塞不塞」，是「誰該讀哪份、在哪次呼叫讀」。Claude Code 的 skill 機制（漸進披露）把相關性判斷放在執行期工具呼叫；本 repo 的 agent 是無狀態單次 JSON 呼叫，等價移植＝相關性前置到載入期，由 host 端 stage manifest 決定。**每個請求 100,000 ledger；兩個併發各 100,000（合計 200,000）。** 實測 `research/runtime-measurements.md §3`：translate 完整組（殼+四文件）system est 47,555，輸出餘裕 52,445（尚未含 user）；zh 來源不載入 `japanese@ja`，實測 est 37,238、餘裕 62,762；all-9 est 75,150 雖可塞進單一請求，但輸出餘裕只剩 24,850，且 177B（Strata）雖有 262K 原生 context，實際 n_ctx=100k／兩併發下，長參考仍會壓縮輸出與注意力；小 guide + 命中 rows 更可控。因此採 per-stage 挑選，不採全量參考庫。
+**Thesis**：真問題不是「塞不塞」，是「誰該讀哪份、在哪次呼叫讀」。Claude Code 的 skill 機制（漸進披露）把相關性判斷放在執行期工具呼叫；本 repo 的 agent 是無狀態單次 JSON 呼叫，等價移植＝相關性前置到載入期，由 host 端 stage manifest 決定。**每個請求 100,000 ledger；兩個併發各 100,000（合計 200,000）。** 實測 `research/runtime-measurements.md §9`：預設 `stage_files={}`，zh 來源 translate 只載 guide＋命中 rows，system 3,359 chars、est 2,788、餘裕 97,212；review 1,919 chars、無 vendor/rows。舊的 all-9 75,150／review 49,088 證明「stage 有文件就全塞」是垃圾注入；`translation_challenges`／`tools_resources` 改 reference-only。vendor 文件改為顯式 opt-in，預設不進 prompt。
 
 - 商品（品質因果一跳）：LLM 生成時讀到規範＋譯文端被抓中國用語殘留。機制只服務這兩件事；不造 agent 框架。
 - vendor 唯讀上游；修正 vendor 內部矛盾（半形標點）＝不許可，殼句裁決。
@@ -35,23 +35,24 @@ Session 所有權：CLI 每命令新進程 → process-lru 天然 per-command；
 
 ## 2. stage→文件 manifest（唯一真實清單）
 
-文件 id 對映實體檔（驗收以此清單，非 glob）：
+文件 id 對映實體檔（驗收以此清單，非 glob）。**預設不注入任何 stage**；
+下表是可用 file_id 與建議 opt-in 位置，不是預設值。
 
-| file_id | 實體 | 歸屬 stage |
+| file_id | 實體 | 建議 stage（opt-in） |
 |---|---|---|
-| skill_shell | SKILL.md（去 frontmatter）＋裁決殼到各 stage | ALL |
-| vocabulary | references/vocabulary.md | translate, title, polish, review, glossary_fam |
+| skill | SKILL.md（去 frontmatter） | translate, glossary_fam |
+| vocabulary | references/vocabulary.md | translate, title, polish, glossary_fam |
 | chinese_traditional | references/chinese-traditional.md | translate, title, polish |
 | japanese | references/japanese.md | translate（條件：`japanese@ja`） |
-| translation_challenges | translation-challenges.md | translate, review |
+| translation_challenges | translation-challenges.md | **reference-only**（不預設注入） |
 | terminology_workflow | references/terminology-workflow.md | glossary_fam |
-| english | references/english.md | translate（條件：`english@en`；v4 只對 src=en 啟用） |
-| tools_resources | tools-resources.md | review |
+| english | references/english.md | translate（條件：`english@en`） |
+| tools_resources | tools-resources.md | **reference-only**（不預設注入） |
 | linguipedia_cross_strait | references/linguipedia-cross-strait.md | glossary_fam |
 
 stage 邊界（goudi 收斂後）：
 - **translate** = translator（正文）；**title** = title_translator；**polish** = polisher/expand/drill；**review** = reviewer + review_agent + arbiter + fixer；**glossary_fam** = extractor/refine/merge/canonicalize/vote_merge_term(±batch)。
-- rows 注入只到 translate/title/review 的 user append；glossary_fam 與 polish 不吃 rows（polish 收系統知識即可；rows 是審閱資料非潤飾資料）。
+- rows 注入只到 translate/title 的 user append；review/loop/fixer 不注入 rows（避免與 glossary 形成第二套詞表）；glossary_fam 與 polish 也不吃 rows。
 
 config 鍵（新 bundle）：
 
@@ -61,13 +62,14 @@ regional:
   # vendor_path: /path/to/localization-tw
   db_path: state/regional_reference.db        # 本功能唯一的參考 DB（非 state/<book>/）；config 選庫，執行期只開這一個
   target_langs: [zh_TW, zh_Hant]          # 非 zh_TW 族 → 機制靜默關閉（prompt 無區塊）
-  stage_files:
-    ALL: [skill]
-    translate: [vocabulary, chinese_traditional, japanese@ja, translation_challenges, english@en]
-    title:     [vocabulary, chinese_traditional]
-    polish:    [vocabulary, chinese_traditional]
-    review:    [vocabulary, translation_challenges, tools_resources]
-    glossary_fam: [vocabulary, terminology_workflow, linguipedia_cross_strait]
+  stage_files: {}   # 預設不注入 vendor 文件；需要時才 opt-in（例：translate: [vocabulary]）
+  # 例：
+  # stage_files:
+  #   translate: [skill, vocabulary, chinese_traditional, japanese@ja, english@en]
+  #   title: [vocabulary, chinese_traditional]
+  #   polish: [vocabulary, chinese_traditional]
+  #   review: []
+  #   glossary_fam: [vocabulary, terminology_workflow, linguipedia_cross_strait]
 ```
 
 歸一化：`zh_TW/zh_Hant` 族判定復用 `pipeline/language.py` 別名口徑（`zh ≠ zh_TW`）；`target_langs` 只允許 zh_TW 族開啟。
@@ -110,14 +112,15 @@ CREATE TABLE regional_terms (
   - translate：`pair = f"{src}->{tgt}"`；`src=zh/zh_CN` grep 源文，`src=ja` grep ja 源文 → user append（不新增模板 slot）。
   - review：同一 `pair` grep **zh 譯文或源文對應側**（`zh->zh_TW` 主要 grep 譯文抓中國用語殘留；`ja->zh_TW` grep 源文對應術語）→ user append＋回報指令「以既有 issue 機制回報、不得發明新 schema；kind 選 closest 既有類別，note 註記 regional」（issue type 對映依 reviewer issue validator 實測）。
 
-## 4.1 語言指南層（v4.1，2026-10-24）
+## 4.1 語言指南層（v4.2，2026-10-25）
 
-- **保留本地 guide，不把 vendor 全文當 guide**：`ja` 已有 `JA_PRAGMATIC`（`prompts.py:121-137`，`src=="ja"` 時實際注入）＋敬稱政策；`en` 已有 4 條本地規則；兩者維持 byte 不變。
-- **`zh` 取代通用 fallback**：`translate_guidance("zh")` 回傳 6 條短而硬的規則（先還原語義再繁化、具體大陸用語→台灣用語、glossary 專名不漂移、標點依本地、歧義依語境、不得增譯）。長度上限 600 字，測試守門。
-- **權威順序**：本地 guide／PUNCT_RULE／PRAGMATIC／glossary 錨點 ＞ vendor reference。vendor 文件只走 per-stage reference，不進 `$lang_guidance`。
-- **注入範圍的已知限制**：`$lang_guidance` 目前只在 `translator_system`（`translator.py:110`）與 `review_fixer_system`（`review_fixer.py:232`）；`Reviewer`／`Polisher` 模板沒有此占位。這是既有事實，不在本次偷加；review 端的中國用語檢查由 regional rows／stage 文件承擔。
-- **`zh` 的語意**：`pipeline/language.py` 約定 `zh == zh_CN != zh_TW`；`src="zh"` 代表中文來源（可能為簡體），guide 要求先還原語義再輸出台灣繁體。若未來 target 不是 zh_TW，需另案把 guide 改成 target-aware，不在此偷做。
-- **`ja_pragmatic` 漂移**：`prompts.py:118-120` 註解與 spec 說死碼，但 `render()` `:1434` 實際注入；任何日文 guide 改動前先修正文件或確認權威，不靠舊註解推論。
+- **三個 pair 都整合，不是只加 zh**：`translate_guidance(src, tgt=...)` 回傳源語高熵規則；`ja` 以 `ja→zh→zh_TW` 為工作假設，`ja`／`en` 都附「中文中介→台灣用語」pivot 規則。
+- **共同 target 契約**：`TARGET_ZH_TW_RULE` 只在 `tgt` 為 zh_TW 族時注入；已覆蓋 translator／reviewer／review-agent／arbiter／fixer／polisher×3／title 的 system。`tgt=zh` 時為空，不污染簡體流程。
+- **`zh` 分支**：先還原語義再繁化、具體大陸用語→台灣用語、glossary 專名不漂移、兩岸同詞依語境、不得只做字形轉換。
+- **`en` 分支**：情態/時態/冠詞不直譯、片語動詞/慣用語翻功能、語域一致、專名沿用 glossary。
+- **`ja` 分支**：敬稱/敬語階層、性別語與句尾語氣、主語省略與曖昧、擬聲擬態、和制漢語不照搬；再加 zh_TW pivot 規則。
+- **權威順序**：本地 guide／PUNCT_RULE／PRAGMATIC／glossary 錨點 ＞ vendor reference。vendor 文件預設不注入；只作 opt-in reference。
+- **`ja_pragmatic`**：spec 已改正為 `src=="ja"` 才注入；`HONORIFIC_PROSODY_POLICY` 亦只對 ja。
 
 ## 5. KILL / override 軌跡
 
@@ -131,8 +134,8 @@ CREATE TABLE regional_terms (
 
 - **Verdict: go（先證後擴）**。
 - 注入點觸及面：runtime 建構 1 處、Agent base helper 1 處、10+ 個 agent/service render 呼叫點 append、config 鍵 1 組、regional/ 新模組 5 檔。atomic 回滾：卸 config 鍵 → 機制全路徑短路（零行為差）。
-- **First proof**：fake-client 抓 translate stage（shell+vocabulary+chinese_traditional+japanese+translation_challenges）＋代表性 user，在 **100,000/請求** 下驗證 `est_input + 4096 ≤ 100,000`；all-9 全量注入不得作為 translate 配置（實測 est 75,150，餘裕 24,850，尚未含真實批次 user）。再以真書 `--chapter 1` 慢跑標記手動驗（主上裁可）。
-- **Stop rule**：真批次在 100k 下 `est + 4096 > 100,000` → 依序拿掉 translation_challenges、japanese，最低降 guide+DB rows；機制本身不因裁文件改碼。兩個併發請求各 100k，不共享 ledger。
+- **First proof**：fake-client 在預設 `stage_files={}` 下驗證 translate `est_input + 4096 ≤ 100,000`（實測 2,788）；vendor 文件 opt-in 另案驗證，不以全量注入當預設。再以真書 `--chapter 1` 慢跑標記手動驗（主上裁可）。
+- **Stop rule**：預設 guide+rows 已足夠；若 opt-in vendor 文件造成重複術語表、跨語言規則、或三章品質無可觀測提升，立即移除該 stage 文件。100k token 上限不是唯一門檻；任務不相關/重複即為 stop。兩個併發請求各 100k，不共享 ledger。
 - **Falsifier**：注入後 grep 譯文仍出現 vendor 半形標點/大陸用語（殼失效）→ 殼改寫或該文件移 review-only；DB 誤報率實測 >閾值（樣本 ≥3 章）→ 命中行注入關閉、僅留知識文件。
 
 ## 7. 風險記錄
