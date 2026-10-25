@@ -83,7 +83,6 @@ class Reviewer(Agent):
         事故的成因（估算低估 → 实送爆总帐）。因此 reviewer 的 prompt 组装只此一处。
         """
         system = prompts.render("reviewer_system", src=self.src, tgt=self.tgt)
-        system = self._with_regional_system(system)
         user = prompts.render(
             "reviewer_user",
             src=self.src,
@@ -92,10 +91,6 @@ class Reviewer(Agent):
             n=len(sources),
             pairs=prompts.numbered_pairs(sources, targets),
             pragmatics_lock=prompts.render_pragmatics_lock(characters, speakers, statuses),
-        )
-        user = self._with_regional_terms(
-            user,
-            "\n".join((*sources, *targets)),
         )
         return [
             {"role": "system", "content": system},

@@ -12,12 +12,15 @@
 - 取 `_DEFAULTS[name]`（`Template` 字符串），按 `src` 注入语言相关默认值，再 `tmpl.safe_substitute(**kwargs)`（`prompts.py:981`）。
 - `render()` 已 `setdefault` 的占位（`prompts.py:971-980`，调用方可同名 kwarg 覆盖）：
   - `src_label` / `tgt_label` ← `langprofile.label(...)`（如 `ja→"日文"`、`zh_TW→"台灣繁體中文"`）
-  - `lang_guidance` / `term_guidance` ← `langprofile.translate_guidance(src)` / `term_guidance(src)`
+  - `lang_guidance` / `term_guidance` ← `langprofile.translate_guidance(src, tgt=tgt)` / `term_guidance(src)`。
+    `translate_guidance` 是 source+target 高熵規則：`ja` 以 `ja→zh→zh_TW` 為工作假設，
+    `ja`/`en` 在 `tgt=zh_TW` 時附「中文中介→台灣用語」pivot 規則。
+  - `target_usage` ← `TARGET_ZH_TW_RULE` if target is zh_TW else `""`；只對 zh_TW
+    注入 translator/reviewer/review-agent/arbiter/fixer/polisher×3/title system。
   - `punct_rule` ← `PUNCT_RULE`
   - `pragmatic` ← `PRAGMATIC_FAITHFULNESS`（语言无关，常驻）
-  - `ja_pragmatic` ← `""`（**LEGACY 死位**：`JA_PRAGMATIC` 常量仍在 `prompts.py:63`，
-    但 `render()` 現行無條件強制空字串（`:1155`；舊條件邏輯已註釋 `:1154`），
-    任何 `src` 下皆不注入。啟用前勿依賴本佔位；見 `09-04-prompt-audit-000-050` T1。）
+  - `ja_pragmatic` ← `JA_PRAGMATIC if src == "ja" else ""`（`prompts.py:1434` 現行實作；
+    舊註解「LEGACY 死位」已過時。只對日文來源注入，勿再寫成無條件空字串。）
   - `review_evidence_tools` / `nlp_annotations` / `ner_instruction`
 
 **新增常驻块**：定义模块常量 → 在 `render()` 里 `setdefault` → 模板里用 `$placeholder` 引用。
