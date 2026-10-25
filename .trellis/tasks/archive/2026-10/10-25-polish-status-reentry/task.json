@@ -1,0 +1,28 @@
+{
+  "id": "polish-status-reentry",
+  "name": "polish-status-reentry",
+  "title": "狀態驅動重入：polished / meta.status / QA digest",
+  "description": "三個既有狀態欄位都無法在重跑時跳過已完成工作：(1) polished——章 done 後永不進 translate_chapter，--no-polish 翻完的書整本卡 False（實測 3034 段）；(2) meta.status——apply_language 漏 dialog_attributor 使 src 停在 auto，_is_candidate 全 False，全書 0 次 dialog LLM 卻仍蓋 dialog_fingerprint（實測 60 章 segments=0）；(3) QA——每次全書重掃無閘。修法皆為狀態驅動重入，未新增 CLI 旗標、未改 pipe_p1/p2。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "LiuChinNan",
+  "assignee": "LiuChinNan",
+  "createdAt": "2026-10-25",
+  "completedAt": "2026-10-25",
+  "branch": "my-v0.5.1",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": "5ee6a1c, 3d923ce",
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "title": "polished 狀態驅動重入：translate --polish 補潤已 done 章"
+  }
+}
