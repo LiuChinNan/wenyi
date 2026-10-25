@@ -2436,3 +2436,18 @@ if not store.get_term(term): is_no_db = True  # 以 DB absence 猜 entry kind：
 ```python
 is_no_db = (row.get("no_db") == "1")  # 顯式 marker；舊 pack 缺欄 → normal
 ```
+
+## 20. `terms_in` alias 鍵止血（2026-10-24 `10-24-terms-in-alias-match-guard`）
+
+- **契約**：`terms_in` 注入匹配時，alias 鍵若歸一化後 ∈ 人称代詞併集（zh/ja/en 三表，
+  `store.py:_ALIAS_PRONOUN_STOPLIST`，與 `is_speech_marker` 同一 `_match_text` 歸一）
+  或長度 == 1（單字），不參與命中。source 本體鍵永不剔除；`provisional` 跳過、
+  `_SOURCE_ONLY_TYPES` 行為不變。
+- **依據**：2026-10-23 run 實證，dump 行 83.4% 靠 alias-only 命中，主觸發為舊庫污染
+  aliases（`我` x125 等代詞/單字）；主上定案不遷移舊庫，故在匹配面擋。預測砍
+  alias-only 的 27%（dump 全體 ~23%）。
+- **邊界**：只動 `terms_in` 內部過濾；`term_match_sources` 本體不動（review evidence +
+  recurring 共用）。併集不按 src 分流（三表字符集幾無交集；現庫誤傷面為零，見任務
+  research/alias-only-breakdown.md）；殘餘多字跨 term 別名（依彤/肉棒類）另案。
+- **驗收**：回放一章，dump 行 alias-only 佔比降且無既有條目重複提案率上升；升則 stop
+  rule（縮為 extractor 單路徑或 revert）。
