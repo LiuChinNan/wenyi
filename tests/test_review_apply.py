@@ -1230,6 +1230,58 @@ class TestReviewApplySalvage(unittest.TestCase):
             self.assertIn("没有可套用的修改建议", str(ctx.exception))
             self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
 
+    def test_salvage_skips_instruction_suggestions_end_to_end(self):
+        """事故回歸（真書 2026-10-26）：指令型建議不得被寫進正文，差量式安全落地。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            rid = self._failed_with_residue(
+                store,
+                [
+                    # 差量式：左側在現譯恰一次 → 落地成替換後的整段
+                    _salvage_issue(index=0, suggestion="译文甲 → 新译甲"),
+                    # 指令式：不是整段文本 → 必須被跳過
+                    _salvage_issue(index=1, suggestion="改為「乙」", candidate_id="c1"),
+                ],
+            )
+
+            outcome = _service(d).run(txt, review_id=rid, apply_all=True, salvage=True)
+
+            chapter = store.load_chapter(0)
+            self.assertEqual(chapter.text_segments[0].target, "新译甲")
+            self.assertEqual(chapter.text_segments[1].target, "译文乙", "指令不得寫入")
+            self.assertEqual(outcome.result["summary"]["salvaged_count"], 1)
+
+    def test_interactive_selection_does_not_report_skipped_salvage(self):
+        """真書實測回歸：菜單選了搶救來源 → 不得再印「另跳过 M 个可抢救来源」。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store, [{"chapter": 0, "index": 0, "suggested_target": "完成甲"}], now=_stamp(1)
+            )
+            rid = self._failed_with_residue(
+                store, [_salvage_issue(index=1, suggestion="新译乙")], now=_stamp(2)
+            )
+
+            def select_reviews(rows, excluded):
+                ids = [row["review_id"] for row in rows]
+                return {ids.index(rid) + 1}
+
+            outcome = _service(d).run(
+                txt,
+                select_reviews=select_reviews,
+                select=lambda rows: set(range(1, len(rows) + 1)),
+            )
+
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["salvage_skipped"], 0)
+            self.assertEqual(summary["source_reviews"], [rid])
+            self.assertEqual(summary["salvaged_count"], 1)
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "新译乙")
+
     def test_candidate_lists_residue_sources_separately(self):
         """菜單契約：殘料來源進 salvageable（非 viable、非 excluded）。"""
         with tempfile.TemporaryDirectory() as d:

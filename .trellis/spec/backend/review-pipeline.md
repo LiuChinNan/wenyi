@@ -529,8 +529,15 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
     `candidate_id`）已是**全章絕對位置**；`initial_issues`（模型原吐）是
     **chunk 內相對位置**，須加檔名 `r<輪>-ch<章>-base<起點>-n<段數>` 的
     `base`。缺 `chapter` 時由檔名補；顯式 `null` 不猜（計 `invalid`）。
+  - **建議形態守門（2026-10-26 事故後收緊，勿放寬）**：`suggestion` 有三種形態，
+    `resolve_suggestion` 必須分類——① **整段改寫**（多數）直接收；② **差量式**
+    `舊片段 → 新片段`：只在左側於**當前譯文恰出現一次**時做 `replace`，否則放棄；
+    ③ **改寫指令**（`改為「…」` / `將「A」改為「B」` / `（見上条合并修改）`）
+    直接放棄。另有片段守門：長度落在當前譯文 0.4–2.5 倍之外視為 snippet。
+    被擋者計 `instructional`（不靜默）。**事故**：真書首跑把 17/33 條指令當譯文
+    寫進正文（`滑潤度依然极好 → 滑潤度依然極好` 等），靠 `before/` 快照全數回滾。
   - 同 `(chapter,index)` 不同建議 → 留 `review_round` 較大者，計
-    `salvage_conflict_count`。
+    `salvage_conflict_count`（形態守門在衝突判定**之前**執行）。
   - 落盤契約不變：`base_target=None`（走 `_SnapshotChain`）、同走三態閘、
     `applied[].review_result == "salvaged"`（可追溯：不是 fix patch）。
   - **顯式 opt-in**：交互來源菜單列搶救來源（尾標 `[可抢救 N 条]`，選號即同意）；

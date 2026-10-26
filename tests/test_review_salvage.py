@@ -18,6 +18,7 @@ import unittest
 from trans_novel.pipeline.review_salvage import (
     SALVAGED_RESULT,
     load_catalog,
+    resolve_suggestion,
     salvageable_count,
 )
 
@@ -43,6 +44,53 @@ def _issue(**overrides) -> dict:
     }
     base.update(overrides)
     return base
+
+
+class TestResolveSuggestion(unittest.TestCase):
+    """真書 2026-10-26 事故回歸：改寫指令不得被當成整段譯文寫入正文。"""
+
+    def test_full_rewrite_passes(self):
+        self.assertEqual(
+            resolve_suggestion("勉強還穿著衣服，但背心跟熱褲把那豐滿肉感的身段刻意亮出來的少女。",
+                               "勉強還算穿著衣服，但背心跟熱褲把那豐滿肉感的肢體刻意展示出來的少女。"),
+            "勉強還穿著衣服，但背心跟熱褲把那豐滿肉感的身段刻意亮出來的少女。",
+        )
+
+    def test_arrow_diff_is_applied_to_current_not_written_verbatim(self):
+        current = "正因如此，即便在又緊又充滿壓力的穴肉裡，滑潤度依然极好，我的雞巴順順利利地往裡鑽。"
+        self.assertEqual(
+            resolve_suggestion("滑潤度依然极好 → 滑潤度依然極好", current),
+            current.replace("滑潤度依然极好", "滑潤度依然極好"),
+        )
+
+    def test_arrow_with_absent_left_side_is_rejected(self):
+        current = "「唔唔……啊啊……人家……在跟男生親熱……」"
+        self.assertIsNone(resolve_suggestion("嗯嗯……啊啊…… → 唔唔……啊啊……", current))
+
+    def test_arrow_with_ambiguous_left_side_is_rejected(self):
+        current = "唔唔，唔唔，別這樣"
+        self.assertIsNone(resolve_suggestion("唔唔 → 嗯嗯", current))
+
+    def test_arrow_without_current_is_rejected(self):
+        self.assertIsNone(resolve_suggestion("A → B", None))
+
+    def test_instruction_forms_are_rejected(self):
+        current = "菜実閉著雙眼，像是在享受那沉沉地一路頂進來的雞巴觸感似的。"
+        for suggestion in (
+            "改為「觸感」",
+            "將「菜鳥」改為「剛抵達的我」或「剛下飛機的我」",
+            "（见上条合并修改）将「小跑」改为「狂奔」",
+        ):
+            with self.subTest(suggestion=suggestion):
+                self.assertIsNone(resolve_suggestion(suggestion, current))
+
+    def test_snippet_length_guard_rejects_short_fragment(self):
+        current = "「唔嗯……唔嗯……好深……♡ 呀……不要啦，人家會發出好奇怪的聲音的……唔……好激烈……♡」"
+        self.assertIsNone(resolve_suggestion("才不要啦", current))
+
+    def test_length_guard_allows_normal_rewrite_band(self):
+        current = "译文甲"
+        self.assertEqual(resolve_suggestion("新译甲乙", current), "新译甲乙")
 
 
 class TestReviewSalvageCatalog(unittest.TestCase):
@@ -250,6 +298,50 @@ class TestReviewSalvageCatalog(unittest.TestCase):
             self.assertEqual(catalog.count, 1)
             self.assertEqual(catalog.changes[0]["index"], 156)
             self.assertEqual(catalog.changes[0]["suggested_target"], "後處理版")
+
+    def test_instructional_suggestions_are_skipped_and_counted(self):
+        """事故回歸：chunk 內混入「改為「…」」指令 → 不進搶救清單，計 instructional。"""
+        with tempfile.TemporaryDirectory() as run_dir:
+            review_dir = os.path.join(run_dir, "reviews", _REVIEW_ID)
+            _write_json(
+                os.path.join(review_dir, "chunks", "r1-ch7-base0-n100.json"),
+                {
+                    "issues": [
+                        _issue(chapter=7, index=9, suggestion="滑潤度依然极好 → 滑潤度依然極好"),
+                        _issue(chapter=7, index=18, suggestion="像被陽光刺到了一樣 → 像被什麼刺到了一樣"),
+                        _issue(chapter=7, index=60, suggestion="菜実一臉疑惑地發出聲音 → 菜実發出疑惑的聲音"),
+                        _issue(chapter=8, index=2, suggestion="改為「觸感」"),
+                        _issue(chapter=4, index=6, suggestion="將「菜鳥」改為「剛抵達的我」"),
+                        _issue(chapter=9, index=1, suggestion="全新的整段譯文內容"),
+                    ],
+                    "dismissed": [],
+                },
+            )
+            currents = {
+                (7, 9): "正因如此，即便在又緊又充滿壓力的穴肉裡，滑潤度依然极好，我的雞巴往裡鑽。",
+                (7, 18): "菜実用手擋在臉前，像被陽光刺到了一樣，抬起頭仰望我。",
+                (7, 60): "菜実疑惑地輕哼了一聲，但我已經無視她，再度扭動起腰來。",
+                (8, 2): "菜実閉著雙眼，像是在享受那沉沉地一路頂進來的雞巴觸感似的。",
+                (4, 6): "远超日本人平均值、又粗又翹的雞巴，確實把我這個剛下飛機的菜鳥的心折得粉碎。",
+                (9, 1): "舊譯文內容範例",
+            }
+
+            catalog = load_catalog(
+                run_dir, _REVIEW_ID, _STARTED_AT, current_of=lambda ci, idx: currents.get((ci, idx))
+            )
+
+            # 箭頭左側不在現譯(7,60) + 「改為」(8,2) + 「將…改為」(4,6) = 3 條被判指令
+            self.assertEqual(catalog.instructional, 3)
+            self.assertEqual(catalog.count, 3)
+            by_key = {(row["chapter"], row["index"]): row["suggested_target"] for row in catalog.changes}
+            self.assertEqual(
+                by_key[(7, 9)],
+                "正因如此，即便在又緊又充滿壓力的穴肉裡，滑潤度依然極好，我的雞巴往裡鑽。",
+            )
+            self.assertNotIn((7, 60), by_key, "左側不在當前譯文 → 不能硬套")
+            self.assertNotIn((8, 2), by_key)
+            self.assertNotIn((4, 6), by_key)
+            self.assertEqual(by_key[(9, 1)], "全新的整段譯文內容")
 
     def test_synthetic_key_when_candidate_id_missing(self):
         with tempfile.TemporaryDirectory() as run_dir:

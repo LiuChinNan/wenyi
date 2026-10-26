@@ -25,11 +25,69 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 #: 抢救行在 ``applied[]`` 里的来源标记（可追溯：不是 fix 阶段的 patch）。
 SALVAGED_RESULT = "salvaged"
+
+#: 查詢當前正式譯文：``(chapter, index) -> target``（缺章/越界回 ``None``）。
+CurrentLookup = Callable[[int, int], "str | None"]
+
+#: 差量式建議的分隔符（``A → B`` / ``A -> B``）。
+_ARROW = re.compile(r"\s*(?:→|->|—>)\s*")
+
+#: 改寫指令標記：出現即視為「不是整段譯文」。
+_INSTRUCTION_MARKERS = (
+    "改為",
+    "改为",
+    "將「",
+    "将「",
+    "見上條",
+    "见上条",
+    "合併修改",
+    "合并修改",
+    "（見",
+    "(见",
+)
+
+#: 整段譯文的長度比容忍帶（相對當前譯文）。
+_MIN_LEN_RATIO = 0.4
+_MAX_LEN_RATIO = 2.5
+
+
+def resolve_suggestion(suggestion: str, current: str | None) -> str | None:
+    """把一條 ``suggestion`` 解析成**可直接寫入的整段譯文**；不可信則回 ``None``。
+
+    真書實測（2026-10-26）三種類形，必須分開處理：
+
+    1. **整段改寫**（多數）：直接可用。
+    2. **差量式** ``舊片段 → 新片段``：只把該片段在當前譯文中替換（要求左側在
+       當前譯文**恰好出現一次**，否則無法安全定位 → 放棄）。
+    3. **改寫指令** ``改為「X」``／``將「A」改為「B」``／``（見上条合并修改）``：
+       不是整段文本 → 放棄（用 LLM 猜等於二次臆造）。
+
+    另有**片段守門**：長度落在當前譯文 0.4–2.5 倍之外者視為 snippet/雜訊 →
+    放棄。當前譯文未知（``current is None``）時不做長度判定，但差量式一律放棄。
+    """
+    text = suggestion.strip()
+    if not text:
+        return None
+    parts = _ARROW.split(text)
+    if len(parts) >= 2:
+        left, right = parts[0].strip(), parts[-1].strip()
+        if not left or not right or not current:
+            return None
+        if current.count(left) != 1:
+            return None
+        return current.replace(left, right, 1)
+    if any(marker in text for marker in _INSTRUCTION_MARKERS):
+        return None
+    if current:
+        if not (_MIN_LEN_RATIO * len(current) <= len(text) <= _MAX_LEN_RATIO * len(current)):
+            return None
+    return text
 
 
 @dataclass
@@ -39,6 +97,10 @@ class SalvageCatalog:
     changes: list[dict[str, Any]] = field(default_factory=list)
     conflicts: int = 0
     invalid: int = 0
+    #: 建議是「改寫指令」（``A → B`` 無法安全解析、``改為「…」``、片段級 snippet）
+    #: 而非整段譯文 → 一律跳過。真書 2026-10-26 事故：指令被當譯文寫進正文，
+    #: 33 段中 17 段污染，靠 before 快照全數回滾。
+    instructional: int = 0
     source: str = ""
 
     @property
@@ -47,13 +109,30 @@ class SalvageCatalog:
         return len(self.changes)
 
 
-def salvageable_count(run_dir: str, review_id: str, started_at: str) -> int:
+def salvageable_count(
+    run_dir: str,
+    review_id: str,
+    started_at: str,
+    *,
+    current_of: CurrentLookup | None = None,
+) -> int:
     """只取数量（菜單顯示用）：內部仍走完整解析，保證與實際可套數一致。"""
-    return load_catalog(run_dir, review_id, started_at).count
+    return load_catalog(run_dir, review_id, started_at, current_of=current_of).count
 
 
-def load_catalog(run_dir: str, review_id: str, started_at: str) -> SalvageCatalog:
-    """解析指定 Review 的残料并转成 change 行（fail-soft，缺檔即空 catalog）。"""
+def load_catalog(
+    run_dir: str,
+    review_id: str,
+    started_at: str,
+    *,
+    current_of: CurrentLookup | None = None,
+) -> SalvageCatalog:
+    """解析指定 Review 的残料并转成 change 行（fail-soft，缺檔即空 catalog）。
+
+    ``current_of(chapter, index)`` 提供**当前正式译文**（服务侧已载入章节），
+    用于 ① 差量式建議的安全替換 ② 片段級建議的長度守門；缺它時差量式一律放棄
+    （見 ``resolve_suggestion``）。
+    """
     review_dir = os.path.join(run_dir, "reviews", review_id)
     chunks = _read_chunk_docs(review_dir)
     dismissed_ids, dismissed_keys = _dismissed(review_dir, chunks)
@@ -77,6 +156,12 @@ def load_catalog(run_dir: str, review_id: str, started_at: str) -> SalvageCatalo
             catalog.invalid += 1
             continue
         suggestion = suggestion.strip()
+        current = current_of(int(chapter), int(index)) if current_of is not None else None
+        resolved = resolve_suggestion(suggestion, current)
+        if resolved is None:
+            catalog.instructional += 1
+            continue
+        suggestion = resolved
         key = (int(chapter), int(index))
         row = {
             "chapter": int(chapter),

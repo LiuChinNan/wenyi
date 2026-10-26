@@ -121,3 +121,18 @@
   summary `salvaged_count=2`。
 - 測試：+13（module）+10（service/CLI）= 全量 2181 passed / 2 個既有 smoke 環境
   失敗、ruff 綠、pinned format 乾淨。實作由 parent 直接完成（派遣 lane 撞免費額度）。
+
+## 2026-10-26（四）salvage 事故與修復（指令型建議被當譯文寫入）
+
+- **事故**：真書首跑 salvage（`--all` 選三個中斷來源）套 33 段，其中 **17 段**
+  的 `suggestion` 其實是改寫指令（`滑潤度依然极好 → 滑潤度依然極好`、
+  `改為「觸感」`、`將「菜鳥」改為「…」`），被當整段譯文寫進 `chapters/`。
+- **處置**：用該次 apply 的 `before/ch*.json` 全量回滾 8 章（byte-equal 驗證），
+  污染版另存備份；再在 `review_salvage.resolve_suggestion` 加形態守門：
+  ① 整段改寫直收；② `A → B` 只在 A 於現譯恰出現一次時 `replace`；③ 指令式
+  （`改為`/`將「…」改為`/`（見上條`）直接丟；④ 長度比 0.4–2.5 帶外視 snippet。
+  被擋計 `instructional`。守門後真書可搶救 44→20 條（155503 跳過 26 條）。
+- 另修：交互菜單選了搶救來源卻仍印「另跳过 M 个可抢救来源」→ `salvage_skipped`
+  只在非交互路徑計。
+- 測試：module 22（+9 形態守門）+ service/CLI 76；全量 2192 passed / 2 個既有
+  smoke 環境失敗、ruff 綠。
