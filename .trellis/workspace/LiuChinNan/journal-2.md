@@ -136,3 +136,19 @@
   只在非交互路徑計。
 - 測試：module 22（+9 形態守門）+ service/CLI 76；全量 2192 passed / 2 個既有
   smoke 環境失敗、ruff 綠。
+
+## 2026-10-26（四）review-apply `--chapters` 章範圍（10-26-review-apply-chapter-ranges）
+
+- 主上問「--chapter 支不支援範圍」→ 不支援（單 int）。裁示：新增 `--chapters`，
+  不動 `--chapter`（translate/review 同名旗標維持單章語義）。
+- 實作：`parse_chapter_ranges("2-5,7") -> frozenset`（0 起、含頭含尾、容忍空白/
+  尾逗號/重複；空字串與 `5-2`/`a-3`/`3-`/`-3`/`2.5` 一律 ValueError 且訊息含原文）；
+  `run(chapters=)` 正規化（與 chapter 互斥）、filter 改章集合、覆蓋檢查抽到
+  `if not changes` 之外（請求源沒審過的章＝用法錯，零寫入，未覆蓋章一次全列）；
+  `scope` 落盤擴充 `{"chapter": int|null, "chapters": [int]|null}`（單章兩欄皆填）。
+- 測試 +13（語法 4 型 + service 5 + CLI 3 + 1 回歸調整）；全量 2204 passed /
+  2 個既有 smoke 環境失敗；ruff 綠；pinned format 只動到本次新增 hunk
+  （cli.py 其餘漂移屬既有，未動）。
+- 真書 drill（零寫入）：`--chapters 5-2` → Exit 1 含原因；`--chapter 2 --chapters 1-3`
+  → 互斥 Exit 1；`--review-id 155503 --salvage --chapters 2-5` + 全拒 → 11 筆
+  （4 過期/7 冪等，皆為前次已套）→ 訊息「在第 2、3、4、5 章」、未建目錄。

@@ -98,6 +98,54 @@ class ReviewApplyOutcome:
     usage: dict[str, Any]
 
 
+def parse_chapter_ranges(raw: str) -> frozenset[int]:
+    """把章范围语法解析成章集合：``"2-5,7"`` → ``frozenset({2,3,4,5,7})``。
+
+    规则（0 起、范围含头含尾，与 ``--chapter`` 同口径）：
+
+    - 片段以 ``,`` 分隔，容忍前后空白与尾逗号；
+    - ``a`` = 单章 ``a``；``a-b`` = 闭区间；
+    - 负数、非数字、``5-2``（起 > 止）、空片段以外的空字串 → ``ValueError``
+      （消息带原文，CLI 直接打印）。
+
+    空输入（``""`` / 只有空白与逗号）同样报错——**不得**静默当成「全部章」。
+    """
+    text = raw.strip()
+    if not text:
+        raise ValueError("章范围为空，请写如 2-5,7")
+    chapters: set[int] = set()
+    for chunk in text.split(","):
+        part = chunk.strip()
+        if not part:
+            continue
+        if "-" in part:
+            left, _, right = part.partition("-")
+            start_text, end_text = left.strip(), right.strip()
+            if not start_text.isdigit() or not end_text.isdigit():
+                raise ValueError(f"章范围 {part!r} 格式非法，应为 起始-结束（如 2-5）")
+            start, end = int(start_text), int(end_text)
+            if start > end:
+                raise ValueError(f"章范围 {part!r} 起大于止（{start} > {end}）")
+        else:
+            if not part.isdigit():
+                raise ValueError(f"章范围 {part!r} 格式非法，应为非负整数")
+            start = end = int(part)
+        chapters.update(range(start, end + 1))
+    if not chapters:
+        raise ValueError("章范围为空，请写如 2-5,7")
+    return frozenset(chapters)
+
+
+def _scope_label(chapters: set[int] | frozenset[int] | None) -> str:
+    """把章集合转成用户可见标签：``全书`` / ``第 3 章`` / ``第 2、3 章``。"""
+    if not chapters:
+        return "全书"
+    ordered = sorted(chapters)
+    if len(ordered) == 1:
+        return f"第 {ordered[0]} 章"
+    return "第 " + "、".join(str(ci) for ci in ordered) + " 章"
+
+
 @dataclass(frozen=True)
 class ReviewCandidate:
     """一次可当作 review-apply 来源的 Review（已过 viable 闸）。
@@ -582,9 +630,7 @@ class ReviewApplyService:
         salvageable = 0
         if not changes and run_dir and started_at:
             # current_of 讓差量式建議能安全落地、片段級建議被擋掉（真書事故後收緊）。
-            salvageable = salvageable_count(
-                run_dir, name, started_at, current_of=current_of
-            )
+            salvageable = salvageable_count(run_dir, name, started_at, current_of=current_of)
         return ReviewCandidate(
             review_id=name,
             result=result,
@@ -622,9 +668,7 @@ class ReviewApplyService:
         excluded: list[dict[str, str]] = []
         run_dir = str(getattr(store, "run_dir", "") or "")
         for name, result in store._iter_review_results_newest():
-            candidate = self._build_candidate(
-                name, result, run_dir=run_dir, current_of=current_of
-            )
+            candidate = self._build_candidate(name, result, run_dir=run_dir, current_of=current_of)
             if candidate.change_count:
                 viable.append(candidate)
                 continue
@@ -686,7 +730,12 @@ class ReviewApplyService:
 
     # ── changes 与闸门 ───────────────────────────────────────────────────
     @staticmethod
-    def _select_changes(review_result: dict[str, Any], *, chapter: int | None) -> list[dict]:
+    def _select_changes(
+        review_result: dict[str, Any],
+        *,
+        chapter: int | None = None,
+        chapters: frozenset[int] | None = None,
+    ) -> list[dict]:
         """抽取可用 ``changes``（条目级丢弃畸形项，不静默改坐标）。
 
         ``base_target`` 是 Review 当时该段正式译文（旧格式记录无此字段 →
@@ -708,7 +757,10 @@ class ReviewApplyService:
                 continue
             if not isinstance(suggested, str) or not suggested:
                 continue
-            if chapter is not None and ci != chapter:
+            if chapters is not None:
+                if ci not in chapters:
+                    continue
+            elif chapter is not None and ci != chapter:
                 continue
             keys = [k for k in change.get("issue_keys") or [] if isinstance(k, str) and k]
             base_target = change.get("base_target")
@@ -730,6 +782,7 @@ class ReviewApplyService:
         candidates: list[ReviewCandidate],
         *,
         chapter: int | None = None,
+        chapters: frozenset[int] | None = None,
         store: Any | None = None,
         current_of: Any | None = None,
     ) -> dict[str, Any]:
@@ -762,7 +815,9 @@ class ReviewApplyService:
         for candidate in reversed(candidates):  # stamp 升序：较新的后写覆盖较旧的
             pools.append(self._issue_pool(candidate, reviews_dir))
             started_at = candidate.started_at
-            changes_here = self._select_changes(candidate.result, chapter=chapter)
+            changes_here = self._select_changes(
+                candidate.result, chapter=chapter, chapters=chapters
+            )
             if not changes_here and candidate.salvageable_count and run_dir:
                 # 中断记录（changes 恒为空）：把 chunks/rounds 的残料升格成 change 行。
                 catalog = load_catalog(
@@ -772,7 +827,11 @@ class ReviewApplyService:
                 changes_here = [
                     {key: value for key, value in row.items() if key != "salvage_issue"}
                     for row in catalog.changes
-                    if chapter is None or row["chapter"] == chapter
+                    if (
+                        row["chapter"] in chapters
+                        if chapters is not None
+                        else chapter is None or row["chapter"] == chapter
+                    )
                 ]
                 salvage_pool = {
                     row["issue_keys"][0]: row["salvage_issue"]
@@ -845,6 +904,7 @@ class ReviewApplyService:
         *,
         review_id: str | None = None,
         chapter: int | None = None,
+        chapters: frozenset[int] | None = None,
         apply_all: bool = False,
         salvage: bool = False,
         select_reviews: ReviewSelectorFn | None = None,
@@ -880,6 +940,13 @@ class ReviewApplyService:
         ``applies/`` 快照链回推；回推不出（快照/记录损坏、Review 缺
         ``started_at``）才判 ``stale_skipped``——不再整批按过期处理。
         """
+        if chapter is not None and chapters is not None:
+            raise ValueError("chapter 与 chapters 互斥，请择一使用。")
+        selected: frozenset[int] | None = (
+            chapters
+            if chapters is not None
+            else (frozenset({chapter}) if chapter is not None else None)
+        )
         store = self._preparation.locate_existing(input_path, progress=progress)
         manifest = store.load_manifest()
         loaded = [store.load_chapter(item["index"]) for item in manifest.get("chapters", [])]
@@ -900,10 +967,10 @@ class ReviewApplyService:
         if review_id:
             name, result = self._load_review(store, review_id)
             scope_chapter = _review_scope_chapter(result)
-            if chapter is not None and scope_chapter not in (None, chapter):
+            if selected is not None and scope_chapter not in (None, *selected):
                 raise ValueError(
                     f"Review {name} 的审校范围是第 {scope_chapter} 章，"
-                    f"不能用 --chapter {chapter} 套用。"
+                    f"不能用{_scope_label(selected)}的范围套用。"
                 )
             candidate = self._build_candidate(
                 name, result, run_dir=store.run_dir, current_of=current_of
@@ -954,20 +1021,25 @@ class ReviewApplyService:
             viable_all = viable + salvageable_sources
 
         merged = self._merge_results(
-            candidates, chapter=chapter, store=store, current_of=current_of
+            candidates, chapters=selected, store=store, current_of=current_of
         )
         changes = merged["changes"]
         source_reviews = [candidate.review_id for candidate in candidates]
+        # 范围覆盖检查与 changes 是否为空无关：请求了源没审过的章 = 用法错，零写入。
+        uncovered = [
+            ci
+            for ci in sorted(selected or ())
+            if all(candidate.scope_chapter not in (None, ci) for candidate in candidates)
+        ]
+        if uncovered:
+            sources = "、".join(source_reviews)
+            raise ValueError(
+                f"Review {sources} 的审校范围不含{_scope_label(set(uncovered))}，"
+                "不能用此章范围套用。"
+            )
         if not changes:
             sources = "、".join(source_reviews)
-            scope_hint = f"第 {chapter} 章" if chapter is not None else "全书"
-            if chapter is not None and all(
-                candidate.scope_chapter not in (None, chapter) for candidate in candidates
-            ):
-                raise ValueError(
-                    f"Review {sources} 的审校范围不含第 {chapter} 章，"
-                    f"不能用 --chapter {chapter} 套用。"
-                )
+            scope_hint = _scope_label(selected)
             raise ValueError(
                 f"Review {sources} 在{scope_hint}没有修改建议（changes 为空），无需套用。"
             )
@@ -1053,7 +1125,7 @@ class ReviewApplyService:
 
         if not rows:
             sources = "、".join(source_reviews)
-            scope_hint = f"第 {chapter} 章" if chapter is not None else "全书"
+            scope_hint = _scope_label(selected)
             missing_hint = ""
             if stale_unverifiable:
                 reasons_text = "；".join(sorted(unverifiable_reasons)[:3]) or "旧格式记录无基线"
@@ -1076,7 +1148,10 @@ class ReviewApplyService:
             chosen = {int(n) for n in select(rows) if isinstance(n, int)}
         pending = [rows[n - 1] for n in sorted(chosen) if 1 <= n <= len(rows)]
 
-        scope = {"chapter": chapter}
+        scope = {
+            "chapter": chapter if chapter is not None else None,
+            "chapters": sorted(selected) if selected else None,
+        }
         source_review_id = source_reviews[0]
         run = ApplyRunStore(store.run_dir)
         run.start(scope=scope, source_review_id=source_review_id, change_count=len(rows))
@@ -1099,9 +1174,7 @@ class ReviewApplyService:
 
         def _summary() -> dict[str, Any]:
             """终局/失败摘要（R6：新增 ``stale_skipped``，其余沿用 e9aacff/R7）。"""
-            salvaged = sum(
-                1 for item in applied if item.get("review_result") == SALVAGED_RESULT
-            )
+            salvaged = sum(1 for item in applied if item.get("review_result") == SALVAGED_RESULT)
             return {
                 "applied": len(applied),
                 "skipped_idempotent": skipped_idempotent,

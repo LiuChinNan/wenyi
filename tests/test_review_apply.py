@@ -41,7 +41,11 @@ from trans_novel.cli import app
 from trans_novel.config import Config
 from trans_novel.ingest.models import Chapter, Document, Segment
 from trans_novel.nlp.grep import parse_selection
-from trans_novel.pipeline.review_apply import ReviewApplyService, ReviewCandidate
+from trans_novel.pipeline.review_apply import (
+    ReviewApplyService,
+    ReviewCandidate,
+    parse_chapter_ranges,
+)
 from trans_novel.pipeline.runstore import STATUS_DONE, RunStore, review_content_digest
 from trans_novel.pipeline.runtime import PipelineRuntime
 from trans_novel.review.run_store import ReviewRunStore
@@ -316,7 +320,7 @@ class TestReviewApplyService(unittest.TestCase):
             self.assertEqual(result["source_review_id"], rid)
             self.assertEqual(result["summary"]["applied"], 2)
             self.assertEqual(result["summary"]["skipped_idempotent"], 0)
-            self.assertEqual(result["scope"], {"chapter": None})
+            self.assertEqual(result["scope"], {"chapter": None, "chapters": None})
             self.assertEqual(
                 result["content_digests"]["context"],
                 review_content_digest([store.load_chapter(0), store.load_chapter(1)]),
@@ -1097,6 +1101,149 @@ class TestLegacySnapshotChain(unittest.TestCase):
             self.assertEqual(outcome.result["summary"]["applied"], 1)
 
 
+class TestParseChapterRanges(unittest.TestCase):
+    """章範圍語法（--chapters）：0 起、含頭含尾、非法輸入給出可讀原因。"""
+
+    def test_single_and_range_and_mixed(self):
+        self.assertEqual(parse_chapter_ranges("3"), frozenset({3}))
+        self.assertEqual(parse_chapter_ranges("2-5"), frozenset({2, 3, 4, 5}))
+        self.assertEqual(parse_chapter_ranges(" 2-3 , 7 ,9-10 "), frozenset({2, 3, 7, 9, 10}))
+
+    def test_trailing_comma_and_duplicates_collapse(self):
+        self.assertEqual(parse_chapter_ranges("2,2,1-2,"), frozenset({1, 2}))
+
+    def test_zero_is_valid(self):
+        self.assertEqual(parse_chapter_ranges("0-1"), frozenset({0, 1}))
+
+    def test_invalid_inputs_raise_with_reason(self):
+        for raw, expected in (
+            ("", "为空"),
+            ("   ", "为空"),
+            (",,", "为空"),
+            ("5-2", "起大于止"),
+            ("a-3", "格式非法"),
+            ("3-", "格式非法"),
+            ("-3", "格式非法"),
+            ("2.5", "格式非法"),
+        ):
+            with self.subTest(raw=raw):
+                with self.assertRaises(ValueError) as ctx:
+                    parse_chapter_ranges(raw)
+                self.assertIn(expected, str(ctx.exception))
+
+
+class TestReviewApplyChapterRanges(unittest.TestCase):
+    """AC1-AC6：--chapters 過濾、互斥、覆蓋檢查與 scope 落盤。"""
+
+    def _three_chapter_book(self, d: str) -> RunStore:
+        """三章書（每章一段），全部 STATUS_DONE。"""
+        store = RunStore(os.path.join(d, "state", "novel"))
+        chapters = [
+            Chapter(
+                index=ci,
+                title=f"第{ci}章",
+                segments=[Segment(index=0, source=f"源{ci}", target=f"译{ci}", anchor=f"tn{ci}_0")],
+            )
+            for ci in range(3)
+        ]
+        doc = Document(
+            title="novel",
+            fmt="text",
+            source_path="novel.txt",
+            source_lang="ja",
+            target_lang="zh",
+            chapters=chapters,
+        )
+        manifest = store.stage_document(doc)
+        store.save_manifest(manifest)
+        for ci in range(3):
+            store.set_chapter_status(ci, STATUS_DONE)
+        return store
+
+    def test_chapters_writes_only_selected_chapters(self):
+        """AC1：0,2-3 只寫選中章，其他章 byte 級不變。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = self._three_chapter_book(d)
+            _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "新0"},
+                    {"chapter": 1, "index": 0, "suggested_target": "新1"},
+                    {"chapter": 2, "index": 0, "suggested_target": "新2"},
+                ],
+            )
+            before1 = open(store.chapter_path(1), "rb").read()
+
+            outcome = _service(d).run(txt, chapters=parse_chapter_ranges("0,2"), apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新0")
+            self.assertEqual(store.load_chapter(2).text_segments[0].target, "新2")
+            with open(store.chapter_path(1), "rb") as handle:
+                self.assertEqual(handle.read(), before1, "未選中章不得變動")
+            self.assertEqual(outcome.result["scope"], {"chapter": None, "chapters": [0, 2]})
+
+    def test_single_chapter_scope_keeps_both_fields(self):
+        """AC6：--chapter 2 → scope.chapter=2 且 scope.chapters=[2]（舊讀者相容）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = self._three_chapter_book(d)
+            _record_review(store, [{"chapter": 2, "index": 0, "suggested_target": "新2"}])
+
+            outcome = _service(d).run(txt, chapter=2, apply_all=True)
+
+            self.assertEqual(outcome.result["scope"], {"chapter": 2, "chapters": [2]})
+
+    def test_chapter_and_chapters_are_mutually_exclusive(self):
+        """AC3：同時給 chapter 與 chapters → ValueError、零寫入。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = self._three_chapter_book(d)
+            _record_review(store, [{"chapter": 0, "index": 0, "suggested_target": "新0"}])
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, chapter=0, chapters=frozenset({0}), apply_all=True)
+
+            self.assertIn("互斥", str(ctx.exception))
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译0")
+            self.assertEqual(_applies(store), [])
+
+    def test_uncovered_chapters_are_listed_together(self):
+        """AC5：章級來源只覆蓋 ch0 → 請求 0-2 時一次列出未覆蓋的 1、2。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = self._three_chapter_book(d)
+            _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新0"}],
+                chapter=0,
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, chapters=parse_chapter_ranges("0-2"), apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("审校范围不含第 1、2 章", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译0")
+            self.assertEqual(_applies(store), [])
+
+    def test_scope_none_when_no_chapter_filter(self):
+        """AC6：未指定章 → chapter=None、chapters=None（全書）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = self._three_chapter_book(d)
+            _record_review(store, [{"chapter": 0, "index": 0, "suggested_target": "新0"}])
+
+            outcome = _service(d).run(txt, apply_all=True)
+
+            self.assertEqual(outcome.result["scope"], {"chapter": None, "chapters": None})
+
+
 class TestReviewApplySalvage(unittest.TestCase):
     """AC1-AC6：中断 review 的残料抢救通道（10-26-review-apply-salvage）。"""
 
@@ -1315,9 +1462,7 @@ class TestReviewApplySalvage(unittest.TestCase):
                 ],
             )
 
-            outcome = _service(d).run(
-                txt, review_id=rid, chapter=1, apply_all=True, salvage=True
-            )
+            outcome = _service(d).run(txt, review_id=rid, chapter=1, apply_all=True, salvage=True)
 
             self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
             self.assertEqual(store.load_chapter(1).text_segments[0].target, "新译丙")
@@ -1979,6 +2124,7 @@ class TestReviewApplyCli(unittest.TestCase):
                 *,
                 review_id,
                 chapter,
+                chapters=None,
                 apply_all,
                 salvage=False,
                 select_reviews=None,
@@ -1987,6 +2133,7 @@ class TestReviewApplyCli(unittest.TestCase):
             ):
                 captured["review_id"] = review_id
                 captured["chapter"] = chapter
+                captured["chapters"] = chapters
                 captured["apply_all"] = apply_all
                 captured["salvage"] = salvage
                 captured["select_reviews"] = select_reviews
@@ -2010,7 +2157,7 @@ class TestReviewApplyCli(unittest.TestCase):
                                 "termination": "max_rounds_reached",
                                 "issue_count": 1,
                                 "change_count": 1,
-                            }
+                            },
                         ]
                         + (
                             [
@@ -2251,6 +2398,65 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertIn("排除 review-20261025-000001：没有修改建议（状态 running", result.output)
         self.assertIn("合并覆盖 1 行", result.output)
         self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
+
+    def test_cli_chapters_option_parses_ranges(self):
+        """AC1：`--chapters 2-3,5` → service 收到 frozenset({2,3,5})。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService", self._fake_service(captured)
+            ),
+        ):
+            result = CliRunner().invoke(
+                app, ["review-apply", "input.txt", "--all", "--chapters", "2-3,5"]
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertEqual(captured["chapters"], frozenset({2, 3, 5}))
+        self.assertIsNone(captured["chapter"])
+
+    def test_cli_chapter_and_chapters_mutually_exclusive(self):
+        """AC3：兩個旗標同時給 → Exit 1、不呼叫 service。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService", self._fake_service(captured)
+            ),
+        ):
+            result = CliRunner().invoke(
+                app, ["review-apply", "input.txt", "--chapter", "2", "--chapters", "1-3"]
+            )
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn("互斥", result.output)
+        self.assertFalse(captured.get("called"))
+
+    def test_cli_invalid_chapters_syntax_exits(self):
+        """AC4：非法語法 → Exit 1，訊息含原文/原因，零寫入。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        for raw, expected in (("5-2", "起大于止"), ("a-3", "格式非法"), ("", "为空")):
+            with self.subTest(raw=raw):
+                with (
+                    patch("trans_novel.cli._load_config", return_value=cfg),
+                    patch("trans_novel.cli._require_input_file"),
+                    patch(
+                        "trans_novel.pipeline.review_apply.ReviewApplyService",
+                        self._fake_service(captured),
+                    ),
+                ):
+                    result = CliRunner().invoke(
+                        app, ["review-apply", "input.txt", "--all", "--chapters", raw]
+                    )
+                self.assertEqual(result.exit_code, 1, result.output)
+                self.assertIn(expected, result.output)
+                self.assertFalse(captured.get("called"))
 
     def test_cli_salvage_flag_passes_through(self):
         """AC2：`--salvage` 原樣傳給 service（顯式 opt-in）。"""

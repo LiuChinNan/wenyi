@@ -1596,6 +1596,11 @@ def review_apply(
         min=0,
         help="只套用该章的修改建议（从 0 起）；全书 Review 视为覆盖该章",
     ),
+    chapters: str | None = typer.Option(
+        None,
+        "--chapters",
+        help="只套用多个章（从 0 起，逗号/范围，如 2-5,7）；与 --chapter 互斥",
+    ),
     apply_all: bool = typer.Option(
         False,
         "--all",
@@ -1621,6 +1626,9 @@ def review_apply(
     全列，被剔除者附原因），可单选/多选合并（`1` / `1,2` / `a`=全部合并 /
     `r`=取消）；`--review-id` 单源直通；`--all` 非交互合并全部可用来源。
 
+    `--chapter`/`--chapters`：前者单章，后者可写范围（`2-5,7`，含头含尾）；两者
+    互斥。范围只过滤章，逐段三态闸与来源覆盖检查照旧（未覆盖章一次全列）。
+
     `--salvage`：中断的 review（running/failed）永远拿不到 fix 后的 changes，但
     chunks/rounds 里留有带完整改写文本的 issues——显式加此旗标即把它们升格成
     可套用建议（`applied[].review_result == "salvaged"`）。交互菜单本就会列出
@@ -1628,13 +1636,23 @@ def review_apply(
     """
     from .llm.factory import build_client
     from .nlp.grep import parse_selection
-    from .pipeline.review_apply import ReviewApplyService
+    from .pipeline.review_apply import ReviewApplyService, parse_chapter_ranges
     from .pipeline.runtime import PipelineRuntime
 
     _require_input_file(input)
     if review_id and apply_all:
         console.print("[red]错误：--review-id 与 --all 互斥，请择一使用。[/]")
         raise typer.Exit(1)
+    if chapter is not None and chapters is not None:
+        console.print("[red]错误：--chapter 与 --chapters 互斥，请择一使用。[/]")
+        raise typer.Exit(1)
+    chapter_set = None
+    if chapters is not None:
+        try:
+            chapter_set = parse_chapter_ranges(chapters)
+        except ValueError as error:
+            console.print(f"[red]错误：{error}[/]")
+            raise typer.Exit(1) from None
     config = _load_config()
     runtime = PipelineRuntime(config, client=build_client(config))
     service = ReviewApplyService(runtime)
@@ -1732,6 +1750,7 @@ def review_apply(
             input,
             review_id=review_id,
             chapter=chapter,
+            chapters=chapter_set,
             apply_all=apply_all,
             salvage=salvage,
             select_reviews=None if (apply_all or review_id) else _select_reviews,

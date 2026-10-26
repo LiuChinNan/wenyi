@@ -467,7 +467,7 @@ review_content_digest(chapters) -> str   # 原 review_workflow 私有函數搬�
 parse_selection(raw) -> tuple[set[int], bool, bool, set[int]]
     # 第 4 值 = excluded 原始剔除集；`a -5` 時呼叫端以總數 N 折算
 ```
-CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
+CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N | --chapters 2-5,7] [--all] [--salvage]`
 （`--review-id` 與 `--all` 互斥；缺省＝**交互 review 菜單**，可用者全列、被剔者附
 原因，`1` 單選 / `1,2` 合併 / `a` 全部合并 / `r` 取消——2026-10-26 主上裁示
 「NO last review result only」，**不再默認取最新**）。
@@ -560,8 +560,14 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 - 錯誤記錄走 `errors.error_record` SSOT（code 白名單），不得手拼 code。
 - **多源合併（2026-10-26 定案）**：多選/`a`/`--all` 時逐 viable 源 `changes` 求並；
   同 `(chapter,index)` suggested 相同 → 折疊計 `folded_count`，不同 → **較新 review
-  覆蓋**（stamp 升序遍歷）計 `superseded_count`。`--all` 來源不含 `--chapter`
-  指定章 → `ValueError`「审校范围不含第 N 章」。summary 增
+  覆蓋**（stamp 升序遍歷）計 `superseded_count`。**章範圍過濾（2026-10-26 task
+  `10-26-review-apply-chapter-ranges`）**：`--chapter N` 單章、`--chapters 2-5,7`
+  多章（0 起、含頭含尾、兩者互斥）；語法非法／空字串 → CLI `Exit 1` 零寫入；
+  `scope` 落盤 `{"chapter": int|null, "chapters": [int]|null}`（單章時兩者皆填，
+  舊讀者不受影響）。**覆蓋檢查**：請求的每個章都要有選中源覆蓋
+  （`scope_chapter in (None, ci)`），未覆蓋章**一次全列**
+  `ValueError`「审校范围不含第 3、7 章」，與 changes 是否為空無關（用法錯即拒）。
+  summary 增
   `source_reviews / superseded_count / folded_count / excluded_reviews /
   stale_skipped / stale_superseded`；`source_review_id` 頂層 = 選中最新者
   （單源=唯一）。**跨批取代註記（2026-10-26 task
@@ -592,6 +598,9 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 | 指定 review 無 `changes` 但有殘料且未帶 `--salvage` | `ValueError` 明示可搶救條數與旗標，零寫入 |
 | `--all` 遇僅剩搶救來源 | 略過並計 `salvage_skipped`（加 `--salvage` 才納入），CLI 提示 |
 | `--chapter` 與 review scope 衝突 | `ValueError`，早退 |
+| `--chapter` 與 `--chapters` 同時給 | CLI `Exit 1`（互斥），零寫入 |
+| `--chapters` 語法非法／空（`5-2`/`a-3`/`""`） | CLI `Exit 1`（訊息含原文與原因） |
+| 請求章未被任何選中源覆蓋 | `ValueError` 一次列出全部未覆蓋章，零寫入 |
 | 新鮮度不符（逐段 stale） | 靜默跳過計數，不整批拒 |
 | 選中集合併+篩後 pending 為空 | `ValueError`（列三態計數），不建目錄 |
 | 將觸章非 `STATUS_DONE` | 鎖內前置 raise（零寫入）+ failed 記錄 + error 落盤 |
@@ -636,6 +645,10 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 - `tests/test_review_apply.py::TestReviewApplySalvage`（7 tests）：`--review-id` 未帶
   `--salvage` 報錯、搶救落盤 + `applied[].review_result`、`--all` 跳過計數、
   三態閘仍生效、dismissed 不落盤、`_list_candidates` 三類分流、`--chapter` 過濾。
+- `TestParseChapterRanges`（4 tests）+ `TestReviewApplyChapterRanges`（5 tests）：
+  語法（單章/範圍/混合/尾逗號/0 起/非法 8 型）、多章只寫選中章（其他章 byte 不變）、
+  單章 `scope` 兩欄皆填、`chapter`×`chapters` 互斥、未覆蓋章一次列全、全書 scope 為 null；
+  CLI 3 支（解析傳參、互斥 Exit 1、非法語法 Exit 1）。
 - `tests/test_glossary_review_loop.py`：既有 `parse_selection` 4-tuple 解包。
 - `tests/test_architecture_boundaries.py` 不受影響（service 在 pipeline/，
   polish 先例）。
