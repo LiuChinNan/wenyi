@@ -517,6 +517,28 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   3. 前置狀態閘 — 鎖內**先驗完全部將觸章的 `STATUS_DONE` 才開始寫**（半套用事故：
      迴圈中途 raise 時先前章已落盤 → 部分寫入；trellis-check 已修 + 回歸測試
      `test_untranslated_chapter_blocks_all_writes`）。
+- **搶救通道 salvage（2026-10-26 task `10-26-review-apply-salvage`）**：中斷的
+  Review（running/failed）永遠拿不到 `changes[]`——`ReviewRunStore` 只在 `finish`
+  寫入，而 `changes` 由 fix 階段的 patch 產生；但 chunks 裡已有帶**完整段落改寫
+  文本**的 issues（真書實測：failed `155503` 44 條、running `162652` 5 條 /
+  `083711` 2 條）。`review_salvage.py`（純讀、零 LLM）把它們升格成 change 行：
+  - 來源優先序：`rounds/final/initial_issues.json`（仲裁後聚合）→ `chunks/*.json`；
+    剔除集 = `rounds/final/dismissed_issues.json` ∪ chunk 內 `dismissed`
+    （依 `candidate_id`，或 `(chapter,index,detail)`）——**仲裁駁回不得復活**。
+  - **索引語義（實測校正，勿搞錯）**：chunk 內 `issues`（後處理、帶
+    `candidate_id`）已是**全章絕對位置**；`initial_issues`（模型原吐）是
+    **chunk 內相對位置**，須加檔名 `r<輪>-ch<章>-base<起點>-n<段數>` 的
+    `base`。缺 `chapter` 時由檔名補；顯式 `null` 不猜（計 `invalid`）。
+  - 同 `(chapter,index)` 不同建議 → 留 `review_round` 較大者，計
+    `salvage_conflict_count`。
+  - 落盤契約不變：`base_target=None`（走 `_SnapshotChain`）、同走三態閘、
+    `applied[].review_result == "salvaged"`（可追溯：不是 fix patch）。
+  - **顯式 opt-in**：交互來源菜單列搶救來源（尾標 `[可抢救 N 条]`，選號即同意）；
+    `--all` 需 `--salvage`（否則 `summary.salvage_skipped` 計數 + CLI 提示
+    「另跳过 M 个可抢救来源」）；`--review-id` 零 changes 但有殘料 → 未帶旗標即
+    `ValueError` 並提示條數。成功文案附「含抢救建议 N 条（未经 fix 阶段）」。
+  - 已知局限（同舊格式）：Review 後的**純人工**改動若無 apply 痕跡，快照鏈回推
+    看不到 → 仍判可套（`design.md` §8 已接受）。
 - **mutation 面**：只改 `segment.target`；`polished`/`source`/段拓撲不動；有變章
   才寫 `applies/apply-<ts>/before|after/ch<N>.json` 快照（before=回滾源）；
   `suggested==現值` 跳過計數 `skipped_idempotent`（選單預先剔除冪等行）。
@@ -560,6 +582,8 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 |---|---|
 | running/failed review 被指定（含 `changes`） | ~~`ValueError`~~ **SUPERSEDED（2026-10-26 status-agnostic）**：照常可套 |
 | 指定 review 無 `changes` | `ValueError`（理由附真實 status），Exit 1，不建 apply 目錄 |
+| 指定 review 無 `changes` 但有殘料且未帶 `--salvage` | `ValueError` 明示可搶救條數與旗標，零寫入 |
+| `--all` 遇僅剩搶救來源 | 略過並計 `salvage_skipped`（加 `--salvage` 才納入），CLI 提示 |
 | `--chapter` 與 review scope 衝突 | `ValueError`，早退 |
 | 新鮮度不符（逐段 stale） | 靜默跳過計數，不整批拒 |
 | 選中集合併+篩後 pending 為空 | `ValueError`（列三態計數），不建目錄 |
@@ -598,6 +622,13 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   `test_all_stale_superseded_message_breaks_down_count`、
   `test_cli_stale_note_breaks_down_superseded_count`、
   `test_cli_stale_note_omits_superseded_when_none`。
+- `tests/test_review_salvage.py`（13 tests）：來源優先序（rounds/final 勝 chunks）、
+  chunk 相對索引 + `base` 換算、`issues` 絕對位置不重複加 base、dismissed
+  （candidate_id / 位置+detail）不復活、同位置衝突取高輪次、畸形條目計 invalid、
+  壞檔/非 list fail-soft、缺 candidate_id 的合成理由鍵。
+- `tests/test_review_apply.py::TestReviewApplySalvage`（7 tests）：`--review-id` 未帶
+  `--salvage` 報錯、搶救落盤 + `applied[].review_result`、`--all` 跳過計數、
+  三態閘仍生效、dismissed 不落盤、`_list_candidates` 三類分流、`--chapter` 過濾。
 - `tests/test_glossary_review_loop.py`：既有 `parse_selection` 4-tuple 解包。
 - `tests/test_architecture_boundaries.py` 不受影響（service 在 pipeline/，
   polish 先例）。

@@ -156,6 +156,42 @@ def _record_review(
     return debug.review_id
 
 
+def _write_salvage_issues(
+    store: RunStore,
+    review_id: str,
+    issues: list[dict],
+    *,
+    dismissed: list[dict] | None = None,
+    chunk: str = "r1-ch0-base0-n2",
+) -> None:
+    """在既有 review 目錄塞入殘料（模擬中斷：chunks 有 issues、result.json 零 changes）。
+
+    ``ReviewRunStore`` 只在 ``finish`` 寫 ``changes``，故 running/failed 記錄的
+    ``changes`` 恆為空——這正是 salvage 要處理的形狀。
+    """
+    chunk_dir = os.path.join(store.run_dir, "reviews", review_id, "chunks")
+    os.makedirs(chunk_dir, exist_ok=True)
+    _write_json(
+        os.path.join(chunk_dir, f"{chunk}.json"),
+        {"issues": [], "initial_issues": list(issues), "dismissed": list(dismissed or [])},
+    )
+
+
+def _salvage_issue(**overrides) -> dict:
+    """構造一條 chunk 內的 issue（欄位同真書 chunks/*.json）。"""
+    issue = {
+        "chapter": 0,
+        "index": 0,
+        "type": "mistranslation",
+        "detail": "理由",
+        "suggestion": "新译甲",
+        "candidate_id": "r1-ch0-base0-candidate0",
+        "review_round": 1,
+    }
+    issue.update(overrides)
+    return issue
+
+
 def _patch_review_result(store: RunStore, review_id: str, **fields) -> None:
     """就地改寫既有 Review record（模擬未完成卻已有 changes 的來源）。
 
@@ -688,7 +724,7 @@ class TestReviewApplyService(unittest.TestCase):
                 ],
             )
 
-            viable, excluded = _service(d)._list_candidates(store)
+            viable, salvageable, excluded = _service(d)._list_candidates(store)
 
             self.assertEqual([row.review_id for row in viable], [rid])
             self.assertEqual(excluded, [])
@@ -1061,6 +1097,181 @@ class TestLegacySnapshotChain(unittest.TestCase):
             self.assertEqual(outcome.result["summary"]["applied"], 1)
 
 
+class TestReviewApplySalvage(unittest.TestCase):
+    """AC1-AC6：中断 review 的残料抢救通道（10-26-review-apply-salvage）。"""
+
+    def _failed_with_residue(self, store: RunStore, issues: list[dict], **kwargs) -> str:
+        """造一条「零 changes 但有残料」的中断记录（failed 形状）。"""
+        rid = _record_review(store, [], status="running", **kwargs)
+        _patch_review_result(store, rid, status="failed", termination="error")
+        _write_salvage_issues(store, rid, issues)
+        return rid
+
+    def test_salvage_requires_explicit_flag_for_review_id(self):
+        """AC2：`--review-id` 遇零 changes 但有残料 → 未带 --salvage 即报错并提示。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            rid = self._failed_with_residue(store, [_salvage_issue()])
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=rid, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("抢救 1 条建议", message)
+            self.assertIn("--salvage", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
+            self.assertEqual(_applies(store), [])
+
+    def test_salvage_applies_interrupted_review_issues(self):
+        """AC1：`--salvage` → 残料落盘，applied[] 标 salvaged，summary 计数。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            rid = self._failed_with_residue(
+                store,
+                [
+                    _salvage_issue(suggestion="新译甲"),
+                    _salvage_issue(index=1, suggestion="新译乙", candidate_id="c1"),
+                ],
+            )
+
+            outcome = _service(d).run(txt, review_id=rid, apply_all=True, salvage=True)
+
+            chapter = store.load_chapter(0)
+            self.assertEqual(chapter.text_segments[0].target, "新译甲")
+            self.assertEqual(chapter.text_segments[1].target, "新译乙")
+            self.assertEqual(
+                [row["review_result"] for row in outcome.result["applied"]], ["salvaged"] * 2
+            )
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["applied"], 2)
+            self.assertEqual(summary["salvaged_count"], 2)
+            self.assertEqual(summary["salvage_conflict_count"], 0)
+
+    def test_salvage_sources_are_skipped_by_all_without_flag(self):
+        """AC2：`--all` 不自動納入搶救來源；跳過數進 summary 供 CLI 提示。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store, [{"chapter": 0, "index": 0, "suggested_target": "完成甲"}], now=_stamp(1)
+            )
+            self._failed_with_residue(store, [_salvage_issue(index=1)], now=_stamp(2))
+
+            outcome = _service(d).run(txt, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "完成甲")
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "译文乙")
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["salvaged_count"], 0)
+            self.assertEqual(summary["salvage_skipped"], 1)
+
+    def test_salvage_rows_respect_three_state_gate(self):
+        """AC6：搶救行同受逐段閘約束（有 apply 通道改動比對 → stale；已達建議 → 冪等）。
+
+        舊格式（無 base_target）靠 ``_SnapshotChain``：審校後有 apply 碰過該段 →
+        base = 該 apply 的 before 值；現值偏離 → stale。純人工改動（無 apply 痕跡）
+        回推看不到，屬 design §8 已知局限，不在本測試範圍。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            rid = self._failed_with_residue(
+                store,
+                [
+                    _salvage_issue(index=0, suggestion="新译甲"),
+                    _salvage_issue(index=1, suggestion="新译乙", candidate_id="c1"),
+                ],
+                now=_stamp(1),
+            )
+            # 審校後有一次 apply 動過 seg0（快照鏈才有 cutoff 可比）
+            _record_review(
+                store, [{"chapter": 0, "index": 0, "suggested_target": "别版甲"}], now=_stamp(2)
+            )
+            _service(d).run(txt, apply_all=True)
+            chapter = store.load_chapter(0)
+            chapter.text_segments[0].target = "手改甲"  # 偏離該 apply 的 before 值 → stale
+            chapter.text_segments[1].target = "新译乙"  # 已達建議 → 冪等
+            store.save_chapter(chapter)
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=rid, apply_all=True, salvage=True)
+
+            message = str(ctx.exception)
+            self.assertIn("过期跳过 1 段", message)
+            self.assertIn("幂等跳过 1 段", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "手改甲")
+            self.assertEqual(len(_applies(store)), 1, "搶救零寫入不得新建 apply 目錄")
+
+    def test_dismissed_salvage_issue_never_applied(self):
+        """AC3：仲裁駁回的候選不得復活（檔案層 dismissed 權威）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            issue = _salvage_issue()
+            rid = _record_review(store, [], status="running")
+            _patch_review_result(store, rid, status="failed", termination="error")
+            _write_salvage_issues(store, rid, [issue], dismissed=[issue])
+            dismissed_path = os.path.join(
+                store.run_dir, "reviews", rid, "rounds", "final", "dismissed_issues.json"
+            )
+            os.makedirs(os.path.dirname(dismissed_path), exist_ok=True)
+            _write_json(dismissed_path, [issue])
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=rid, apply_all=True, salvage=True)
+
+            self.assertIn("没有可套用的修改建议", str(ctx.exception))
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
+
+    def test_candidate_lists_residue_sources_separately(self):
+        """菜單契約：殘料來源進 salvageable（非 viable、非 excluded）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store, [{"chapter": 0, "index": 0, "suggested_target": "完成甲"}], now=_stamp(1)
+            )
+            rid = self._failed_with_residue(store, [_salvage_issue(index=1)], now=_stamp(2))
+            empty_id = _record_review(store, [], now=_stamp(3))
+
+            viable, salvageable, excluded = _service(d)._list_candidates(store)
+
+            self.assertEqual(len(viable), 1)
+            self.assertEqual([row.review_id for row in salvageable], [rid])
+            self.assertEqual(salvageable[0].salvageable_count, 1)
+            self.assertEqual(salvageable[0].display_row()["salvageable_count"], 1)
+            self.assertEqual({row["name"] for row in excluded}, {empty_id})
+
+    def test_salvage_with_chapter_filter_only_takes_that_chapter(self):
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            rid = self._failed_with_residue(
+                store,
+                [
+                    _salvage_issue(index=0, suggestion="新译甲"),
+                    _salvage_issue(chapter=1, index=0, suggestion="新译丙", candidate_id="c9"),
+                ],
+            )
+
+            outcome = _service(d).run(
+                txt, review_id=rid, chapter=1, apply_all=True, salvage=True
+            )
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
+            self.assertEqual(store.load_chapter(1).text_segments[0].target, "新译丙")
+            self.assertEqual(outcome.result["summary"]["applied"], 1)
+
+
 class TestReviewApplyCandidates(unittest.TestCase):
     """AC1-AC6：来源候选层（viable/剔除）、多源合并、行显示 enrichment。"""
 
@@ -1091,11 +1302,12 @@ class TestReviewApplyCandidates(unittest.TestCase):
                 now=_stamp(4),
             )
 
-            viable, excluded = _service(d)._list_candidates(store)
+            viable, salvageable, excluded = _service(d)._list_candidates(store)
 
             # 最新在前；正文已被改过的 completed 源仍在 viable（逐段闸在 run 里核）
             self.assertEqual([row.review_id for row in viable], [good_id, stale_id])
             self.assertEqual(viable[0].change_count, 1)
+            self.assertEqual(salvageable, [], "無残料 → 不進搶救區")
             reasons = {row["name"]: row["reason"] for row in excluded}
             self.assertEqual(set(reasons), {running_id, empty_id})
             self.assertIn("running", reasons[running_id])
@@ -1698,6 +1910,9 @@ class TestReviewApplyCli(unittest.TestCase):
         applied: int = 2,
         stale_skipped: int = 0,
         stale_superseded: int = 0,
+        salvaged: int = 0,
+        salvage_skipped: int = 0,
+        with_salvage_row: bool = False,
     ):
         """仿 service：两层交互（来源菜单 → 行选号）皆由传回的 callbacks 触发。"""
 
@@ -1713,6 +1928,7 @@ class TestReviewApplyCli(unittest.TestCase):
                 review_id,
                 chapter,
                 apply_all,
+                salvage=False,
                 select_reviews=None,
                 select=None,
                 progress=None,
@@ -1720,6 +1936,7 @@ class TestReviewApplyCli(unittest.TestCase):
                 captured["review_id"] = review_id
                 captured["chapter"] = chapter
                 captured["apply_all"] = apply_all
+                captured["salvage"] = salvage
                 captured["select_reviews"] = select_reviews
                 captured["select"] = select
                 applied_n = applied
@@ -1741,8 +1958,23 @@ class TestReviewApplyCli(unittest.TestCase):
                                 "termination": "max_rounds_reached",
                                 "issue_count": 1,
                                 "change_count": 1,
-                            },
-                        ],
+                            }
+                        ]
+                        + (
+                            [
+                                {
+                                    "review_id": "review-20261025-999999",
+                                    "scope_chapter": None,
+                                    "status": "failed",
+                                    "termination": "error",
+                                    "issue_count": 0,
+                                    "change_count": 0,
+                                    "salvageable_count": 3,
+                                }
+                            ]
+                            if with_salvage_row
+                            else []
+                        ),
                         [
                             {
                                 "name": "review-20261025-000001",
@@ -1825,6 +2057,9 @@ class TestReviewApplyCli(unittest.TestCase):
                             "skipped_idempotent": 0,
                             "stale_skipped": stale_skipped,
                             "stale_superseded": stale_superseded,
+                            "salvaged_count": salvaged,
+                            "salvage_conflict_count": 0,
+                            "salvage_skipped": salvage_skipped,
                             "change_count": applied_n,
                             "unresolved_issue_count": 3,
                             "source_reviews": ["review-20261026-000002"],
@@ -1964,6 +2199,58 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertIn("排除 review-20261025-000001：没有修改建议（状态 running", result.output)
         self.assertIn("合并覆盖 1 行", result.output)
         self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
+
+    def test_cli_salvage_flag_passes_through(self):
+        """AC2：`--salvage` 原樣傳給 service（顯式 opt-in）。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService", self._fake_service(captured)
+            ),
+        ):
+            result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all", "--salvage"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["salvage"])
+
+    def test_cli_review_menu_marks_salvage_sources(self):
+        """菜單：殘料來源帶 `[可抢救 N 条]` 標記（選號即同意）。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService",
+                self._fake_service(captured, with_salvage_row=True),
+            ),
+        ):
+            result = CliRunner().invoke(app, ["review-apply", "input.txt"], input="r\n")
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn("[可抢救 3 条]", result.output)
+
+    def test_cli_reports_salvaged_and_skipped_counts(self):
+        """R6：成功文案標明搶救條數；`--all` 略過的搶救來源另有提示。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService",
+                self._fake_service(captured, salvaged=2, salvage_skipped=1),
+            ),
+        ):
+            result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        flat = result.output.replace("\n", "")
+        self.assertIn("含抢救建议 2 条（未经 fix 阶段）", flat)
+        self.assertIn("另跳过 1 个可抢救来源", flat)
 
     def test_cli_review_menu_marks_incomplete_sources(self):
         """AC4：非 completed 來源在菜單打「未完成」標記（僅提示，不阻擋）。"""

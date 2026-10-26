@@ -68,3 +68,56 @@
   `回滚快照，非数据主源`；assemble 提示明示對象為 output/ 產物。四支 CLI
   測試斷言同步（fake service 補 applied[] 行）。42 passed、全量 2136 passed。
 - 佐證：套用後零 viable → fail-loud 列排除原因正確；wait ch2 重審完成即新源。
+
+## 2026-10-26（四）review-apply 逐段新鮮度閘 + 舊格式快照鏈（10-26-review-apply-segment-gate）
+
+- 實證動機：套 ch2 一段 → 全書 digest 變 → full-book review 其餘 138 段全凍，
+  主上逐章人工 apply 工作流不可用。裁示：segment based diff。
+- 改造：viable = completed ∧ changes 非空；`_check_fresh` 全刪；三態判定
+  （冪等先於 base，退化 base==suggested 歸冪等）；管線 `_review_net_changes`
+  寫出 `base_target`；ctx digest 降級統計；STATUS_DONE 前置閘與座標 SSOT 不變。
+- 舊格式支援（主上再裁示「find a way to support old format」）：`_SnapshotChain`
+  快照鏈回推——review 後無 apply 觸碰該段 → 可套；有 → 最後一次觸碰的
+  before 值；快照缺失/記錄損壞 → 保守 stale。每來源各自 cutoff（共用會誤報
+  審校前 apply）；空白源文段按位置語義過濾。三組 RED 驗證均還原。
+- 真書：020952（139 建議舊格式）進菜單可套；ch4 drill 舊路 stale→新支援後
+  可套；CLI 成功文案含 过期跳过 N 段。57 tests（+SnapshotChain 9 支）、
+  全量 2151 passed、ruff 綠。spec §Scenario 同步（舊 row 規則 SUPERSEDED 標注）。
+- 檢查 lane：首派因增量中途落降重派；trellis-check 完成。
+
+## 2026-10-26（四）來源閘 status-agnostic + 尾訊息取代註記（any-status / stale-note）
+
+- 主上：「I want all status can apply」。實測真書 10 筆 review：4 筆 running/
+  failed/零建議者 `changes` 全 0（`ReviewRunStore` 只在 finish 寫 changes）→
+  拔閘不會多出可套內容，但去掉與「changes 為空」重複的狀態閘與誤導文案。
+- 改造：`_list_candidates` viable = changes 非空（status 不參與）；
+  `_require_completed` → `_require_changes`；剔除理由附真實狀態；候選帶
+  `status`，菜單對非 completed 打「未完成」標記（僅提示）。
+- 尾訊息拆分（前一日主上裁示）：過期段現値命中別源建議 → `stale_superseded`，
+  尾訊息「过期跳过 N 段（其中 M 段已被较新建议取代）」；寫入決策零變更。
+- 驗證：64 tests（+7）、全量 2158 passed / 2 個既有 smoke 環境失敗、ruff 綠、
+  pinned format 乾淨；真書菜單 4 筆理由改為「没有修改建议（状态 …）」、
+  `--review-id review-20261026-083711-342235` 錯誤改為 changes 空而非狀態錯。
+- 實作 lane 首次派發撞免費額度上限（Free usage limit reached），改為 parent 直接
+  實作（上下文完整、改動有界）。
+- 主上另裁示做 salvage（chunks → changes），已列為後續任務。
+
+## 2026-10-26（四）review-apply 搶救通道 salvage（chunks → changes）
+
+- 主上裁示「做 salvage：chunks → changes」。動機實證：中斷 review 的 changes 恆 0
+  （ReviewRunStore 只在 finish 寫），但 chunks 裡已有帶完整段落改寫文本的 issues。
+- 新增 `trans_novel/pipeline/review_salvage.py`（純讀、零 LLM）：來源優先序
+  `rounds/final/initial_issues.json` → `chunks/*.json`；dismissed（candidate_id 或
+  位置+detail）一律剔除；同位置衝突留 review_round 大者並計數。
+- **索引語義實測校正**：chunk 內 `issues`（後處理）已是全章絕對位置；
+  `initial_issues`（模型原吐）是 chunk 內相對位置，須加檔名 `base<起點>`，
+  chapter 缺則由檔名補（顯式 null 不猜）。此點若搞錯會整批套錯段。
+- 顯式 opt-in：菜單列搶救來源（`[可抢救 N 条]`，選號即同意）；`--all` 需
+  `--salvage`（否則計 salvage_skipped + CLI 提示）；`--review-id` 零 changes 有
+  殘料未帶旗標即報錯並提示條數；落盤行 `applied[].review_result="salvaged"`。
+- 真書（副本 state 演練，不動主上書）：failed `155503` 可搶救 44 條（衝突 2）、
+  running `162652` 5 條、`083711` 2 條。`--chapter 2 --salvage` → 寫回 2 段、
+  1 段過期且被較新建議取代（184250/211021 對該段建議＝現值，佐證語義正確）、
+  summary `salvaged_count=2`。
+- 測試：+13（module）+10（service/CLI）= 全量 2181 passed / 2 個既有 smoke 環境
+  失敗、ruff 綠、pinned format 乾淨。實作由 parent 直接完成（派遣 lane 撞免費額度）。

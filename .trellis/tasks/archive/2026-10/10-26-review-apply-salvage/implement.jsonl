@@ -1,0 +1,3 @@
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"§Scenario 三閘/座標/落盤契約（搶救行必須同走逐段閘）"}
+{"file":"trans_novel/pipeline/review_apply.py","reason":"_list_candidates/_merge_results/_SnapshotChain 現況"}
+{"file":"trans_novel/agents/reviewer.py","reason":"issue 產生端欄位（candidate_id/chapter/index/suggestion/review_round）"}

@@ -63,6 +63,7 @@ from typing import Any
 
 from ..errors import error_record
 from .preparation import PreparationService, ProgressFn
+from .review_salvage import SALVAGED_RESULT, load_catalog, salvageable_count
 from .runstore import (
     STATUS_DONE,
     StageRun,
@@ -114,6 +115,8 @@ class ReviewCandidate:
     context_digest: str
     started_at: str = ""
     status: str = ""
+    #: 中断记录可抢救的 issue 数（``changes`` 为空时才解析，见 review_salvage）。
+    salvageable_count: int = 0
 
     def display_row(self) -> dict[str, Any]:
         """返回来源菜单显示字段（不含完整 result，避免把整份 record 交给前端）。"""
@@ -124,6 +127,7 @@ class ReviewCandidate:
             "termination": self.termination,
             "issue_count": self.issue_count,
             "change_count": self.change_count,
+            "salvageable_count": self.salvageable_count,
         }
 
 
@@ -472,21 +476,6 @@ class ReviewApplyService:
             raise ValueError(f"找不到指定 Review：{name}（reviews/{name}/result.json 不存在）")
         return name, path
 
-    @staticmethod
-    def _require_changes(name: str, result: dict[str, Any]) -> None:
-        """来源闸（R1，2026-10-26 起）：唯一判据是 ``changes`` 非空。
-
-        ``status`` 曾经也是硬闸（running/failed 一律拒绝，理由「changes/issues
-        残缺」）。实际上 Review 对 ``chapters/`` 只读，``changes`` 只在 finish
-        时写进 ``result.json``，未完成记录必为空 → 状态闸与「changes 为空」
-        完全重复，只多印一句误导的「仅 completed 可套用」。故改为单一判据；
-        非 completed 来源的完整性提示交给菜单标记（见 ``ReviewCandidate.status``）。
-        """
-        if not ReviewApplyService._select_changes(result, chapter=None):
-            status = result.get("status")
-            label = "" if status == "completed" else f"，状态 {status or 'unknown'}"
-            raise ValueError(f"Review {name} 没有可套用的修改建议（changes 为空{label}）。")
-
     def _load_review(self, store, review_id: str) -> tuple[str, dict[str, Any]]:
         """解析显式 ``--review-id`` 的单源 Review（任意 status 皆可）。"""
         name, path = self._review_result_path(store, review_id)
@@ -497,7 +486,6 @@ class ReviewApplyService:
             raise ValueError(f"Review {name} 的 result.json 无法读取：{error}") from None
         if not isinstance(result, dict):
             raise ValueError(f"Review {name} 的 result.json 格式非法（需为对象）。")
-        self._require_changes(name, result)
         return name, result
 
     @staticmethod
@@ -574,61 +562,90 @@ class ReviewApplyService:
         pool.update(self._public_issues(candidate.result))
         return pool
 
-    def _build_candidate(self, name: str, result: dict[str, Any]) -> ReviewCandidate:
-        """把一条已读入的 Review record 包装成候选（不做 viable 判定）。"""
+    def _build_candidate(
+        self,
+        name: str,
+        result: dict[str, Any],
+        *,
+        run_dir: str = "",
+    ) -> ReviewCandidate:
+        """把一条已读入的 Review record 包装成候选（不做 viable 判定）。
+
+        ``changes`` 为空的记录才去解析抢救残料（中断 Review 的 issues，见
+        ``review_salvage``）——有 changes 的来源永不抢救，也就不产生额外 IO。
+        """
         digests = result.get("content_digests")
         digests = digests if isinstance(digests, dict) else {}
+        changes = self._select_changes(result, chapter=None)
+        started_at = str(result.get("started_at") or "")
+        salvageable = 0
+        if not changes and run_dir and started_at:
+            salvageable = salvageable_count(run_dir, name, started_at)
         return ReviewCandidate(
             review_id=name,
             result=result,
             scope_chapter=_review_scope_chapter(result),
             termination=str(result.get("termination") or ""),
             issue_count=len([i for i in (result.get("issues") or []) if isinstance(i, dict)]),
-            change_count=len(self._select_changes(result, chapter=None)),
+            change_count=len(changes),
             context_digest=str(digests.get("context") or ""),
-            started_at=str(result.get("started_at") or ""),
+            started_at=started_at,
             status=str(result.get("status") or ""),
+            salvageable_count=salvageable,
         )
 
     def _list_candidates(
         self,
         store,
-    ) -> tuple[list[ReviewCandidate], list[dict[str, str]]]:
-        """枚举可用来源（R1/R5）：viable 列表 + 剔除清单（名字 + 原因）。
+    ) -> tuple[list[ReviewCandidate], list[ReviewCandidate], list[dict[str, str]]]:
+        """枚举来源：viable / 可抢救（salvageable）/ 剔除清单（名字 + 原因）。
 
         viable ⇔ ``changes`` 非空——**``status`` 不参与判定**（2026-10-26 task
         ``10-26-review-apply-any-status``：任何状态都可套用），也**与正文 digest
         无关**（逐段闸改造：正文新鲜度在 ``run`` 里逐段核 ``base_target``，见模块
         docstring）。排序 SSOT 复用 ``RunStore._iter_review_results_newest``
         （最新在前）：菜单 ``[1]`` 即最新。
+
+        第三类 **salvageable**（2026-10-26 task ``10-26-review-apply-salvage``）：
+        ``changes`` 为空但 chunks/rounds 里留有带完整改写文本的 issues——已跑完
+        部分的审校工作的残料。**显式 opt-in**：交互选号即同意，`--all`/`--review-id`
+        需 `--salvage`（见 ``run``）。
         """
         viable: list[ReviewCandidate] = []
+        salvageable: list[ReviewCandidate] = []
         excluded: list[dict[str, str]] = []
+        run_dir = str(getattr(store, "run_dir", "") or "")
         for name, result in store._iter_review_results_newest():
-            candidate = self._build_candidate(name, result)
-            if not candidate.change_count:
-                # 剔除理由标真实状态：跑完但零建议 ≠ 未跑完（用户据此判断要不要重跑）。
-                status = candidate.status
-                reason = (
-                    "没有修改建议（changes 为空）"
-                    if status == "completed"
-                    else f"没有修改建议（状态 {status or 'unknown'}，未跑完即中止）"
-                )
-                excluded.append({"name": name, "reason": reason})
+            candidate = self._build_candidate(name, result, run_dir=run_dir)
+            if candidate.change_count:
+                viable.append(candidate)
                 continue
-            viable.append(candidate)
-        return viable, excluded
+            if candidate.salvageable_count:
+                salvageable.append(candidate)
+                continue
+            # 剔除理由标真实状态：跑完但零建议 ≠ 未跑完（用户据此判断要不要重跑）。
+            status = candidate.status
+            reason = (
+                "没有修改建议（changes 为空）"
+                if status == "completed"
+                else f"没有修改建议（状态 {status or 'unknown'}，未跑完即中止）"
+            )
+            excluded.append({"name": name, "reason": reason})
+        return viable, salvageable, excluded
 
     @staticmethod
-    def _no_source_message(excluded: list[dict[str, str]]) -> str:
+    def _no_source_message(excluded: list[dict[str, str]], *, salvageable: int = 0) -> str:
         """构造「无可用来源」的 fail-loud 消息（含每条剔除原因）。"""
         if not excluded:
             return "本书尚无 Review 运行，请先运行 review 再套用建议。"
         detail = "、".join(f"{row['name']}（{row['reason']}）" for row in excluded[:8])
         suffix = "…" if len(excluded) > 8 else ""
+        salvage_hint = (
+            f"另有 {salvageable} 个中断记录可抢救（加 --salvage 纳入）。" if salvageable else ""
+        )
         return (
             "没有可用的 Review 结果（需含修改建议）；"
-            f"已排除：{detail}{suffix}。请先完成 review 或重跑 review 再套用。"
+            f"已排除：{detail}{suffix}。{salvage_hint}请先完成 review 或重跑 review 再套用。"
         )
 
     @staticmethod
@@ -645,6 +662,9 @@ class ReviewApplyService:
                     "skipped_idempotent": 0,
                     "stale_skipped": 0,
                     "stale_superseded": 0,
+                    "salvaged_count": 0,
+                    "salvage_conflict_count": 0,
+                    "salvage_skipped": 0,
                     "change_count": 0,
                     "source_reviews": [],
                     "superseded_count": 0,
@@ -724,14 +744,33 @@ class ReviewApplyService:
           （viable 候选才走到这里，不给 store 的调用端不产生额外 IO）。
         """
         reviews_dir = str(getattr(store, "reviews_dir", "") or "") if store is not None else ""
+        run_dir = str(getattr(store, "run_dir", "") or "") if store is not None else ""
         merged: dict[tuple[int, int], dict[str, Any]] = {}
         superseded = 0
         folded = 0
+        salvage_conflicts = 0
         pools: list[dict[str, dict[str, Any]]] = []
         for candidate in reversed(candidates):  # stamp 升序：较新的后写覆盖较旧的
             pools.append(self._issue_pool(candidate, reviews_dir))
             started_at = candidate.started_at
-            for change in self._select_changes(candidate.result, chapter=chapter):
+            changes_here = self._select_changes(candidate.result, chapter=chapter)
+            if not changes_here and candidate.salvageable_count and run_dir:
+                # 中断记录（changes 恒为空）：把 chunks/rounds 的残料升格成 change 行。
+                catalog = load_catalog(run_dir, candidate.review_id, started_at)
+                salvage_conflicts += catalog.conflicts
+                changes_here = [
+                    {key: value for key, value in row.items() if key != "salvage_issue"}
+                    for row in catalog.changes
+                    if chapter is None or row["chapter"] == chapter
+                ]
+                salvage_pool = {
+                    row["issue_keys"][0]: row["salvage_issue"]
+                    for row in catalog.changes
+                    if row.get("salvage_issue") and row["issue_keys"]
+                }
+                if salvage_pool:
+                    pools.append(salvage_pool)
+            for change in changes_here:
                 key = (change["chapter"], change["index"])
                 existing = merged.get(key)
                 if (
@@ -785,6 +824,7 @@ class ReviewApplyService:
             "changes": [merged[key] for key in sorted(merged)],
             "superseded_count": superseded,
             "folded_count": folded,
+            "salvage_conflict_count": salvage_conflicts,
         }
 
     # ── 主流程 ───────────────────────────────────────────────────────────
@@ -795,6 +835,7 @@ class ReviewApplyService:
         review_id: str | None = None,
         chapter: int | None = None,
         apply_all: bool = False,
+        salvage: bool = False,
         select_reviews: ReviewSelectorFn | None = None,
         select: SelectorFn | None = None,
         progress: ProgressFn | None = None,
@@ -808,6 +849,12 @@ class ReviewApplyService:
         - ``select_reviews`` 回调 → 来源菜单（CLI 持 console/stdin）；回调回
           空集 = 取消 → **零写入零目录**；
         - 三者皆无 → 合并全部 viable（API 安全默认：仍靠行级选号决定写不写）。
+
+        ``salvage``（2026-10-26 task ``10-26-review-apply-salvage``）：纳入
+        ``changes`` 为空但留有残料的**中断 Review**（running/failed 的 chunks
+        issues，见 ``review_salvage``）。**显式 opt-in**：``--all`` / 无回呼时只看
+        此旗标；交互来源菜单会把抢救来源一并列出（选号 = 明确同意）；
+        ``--review-id`` 遇零 changes 且可抢救时，未带旗标即报错并提示。
 
         ``select`` 是行级选号回调（1-based 序号集合，CLI 负责打印与 stdin），
         ``apply_all=True`` 时行级也不交互（全选）。无行级选号 → 零写入但
@@ -827,6 +874,7 @@ class ReviewApplyService:
         loaded = [store.load_chapter(item["index"]) for item in manifest.get("chapters", [])]
 
         excluded: list[dict[str, str]] = []
+        salvage_skipped = 0
         if review_id:
             name, result = self._load_review(store, review_id)
             scope_chapter = _review_scope_chapter(result)
@@ -835,27 +883,48 @@ class ReviewApplyService:
                     f"Review {name} 的审校范围是第 {scope_chapter} 章，"
                     f"不能用 --chapter {chapter} 套用。"
                 )
-            candidates = [self._build_candidate(name, result)]
+            candidate = self._build_candidate(name, result, run_dir=store.run_dir)
+            if not candidate.change_count and not candidate.salvageable_count:
+                # 唯一判据是「有没有可套的东西」；状态只进文案（跑完零建议 ≠ 未跑完）。
+                status = candidate.status
+                label = "" if status == "completed" else f"，状态 {status or 'unknown'}"
+                raise ValueError(f"Review {name} 没有可套用的修改建议（changes 为空{label}）。")
+            if not candidate.change_count and not salvage:
+                raise ValueError(
+                    f"Review {name} 没有 fix 阶段后的修改建议（changes 为空），"
+                    f"但可从中断记录抢救 {candidate.salvageable_count} 条建议"
+                    "（未经 fix 阶段；核对后加 --salvage 纳入）。"
+                )
+            candidates = [candidate]
             # 单源直通仍要看全部 viable 源：现値可能来自别次 Review 的建议（跨批
             # 取代判定需要这份索引），见下方 superseded 注記。
-            viable_all, _ = self._list_candidates(store)
+            viable_all, _, _ = self._list_candidates(store)
         else:
-            viable, excluded = self._list_candidates(store)
-            if not viable:
-                raise ValueError(self._no_source_message(excluded))
-            viable_all = viable
+            viable, salvageable_sources, excluded = self._list_candidates(store)
+            salvage_skipped = 0 if salvage else len(salvageable_sources)
             if apply_all or select_reviews is None:
-                candidates = list(viable)
+                candidates = list(viable) + (list(salvageable_sources) if salvage else [])
+                if not candidates:
+                    raise ValueError(
+                        self._no_source_message(excluded, salvageable=len(salvageable_sources))
+                    )
             else:
+                # 交互菜单：抢救来源一并列出，选号即明确同意（见 design §4）。
+                presented = list(viable) + list(salvageable_sources)
+                if not presented:
+                    raise ValueError(
+                        self._no_source_message(excluded, salvageable=len(salvageable_sources))
+                    )
                 chosen = {
                     int(n)
-                    for n in select_reviews([c.display_row() for c in viable], excluded)
+                    for n in select_reviews([c.display_row() for c in presented], excluded)
                     if isinstance(n, int)
                 }
-                picked = [viable[n - 1] for n in sorted(chosen) if 1 <= n <= len(viable)]
+                picked = [presented[n - 1] for n in sorted(chosen) if 1 <= n <= len(presented)]
                 if not picked:
                     return self._cancelled_outcome()
                 candidates = picked
+            viable_all = viable + salvageable_sources
 
         merged = self._merge_results(candidates, chapter=chapter, store=store)
         changes = merged["changes"]
@@ -1002,11 +1071,17 @@ class ReviewApplyService:
 
         def _summary() -> dict[str, Any]:
             """终局/失败摘要（R6：新增 ``stale_skipped``，其余沿用 e9aacff/R7）。"""
+            salvaged = sum(
+                1 for item in applied if item.get("review_result") == SALVAGED_RESULT
+            )
             return {
                 "applied": len(applied),
                 "skipped_idempotent": skipped_idempotent,
                 "stale_skipped": stale_skipped,
                 "stale_superseded": stale_superseded,
+                "salvaged_count": salvaged,
+                "salvage_conflict_count": merged.get("salvage_conflict_count", 0),
+                "salvage_skipped": salvage_skipped,
                 "change_count": len(rows),
                 "unresolved_issue_count": unresolved,
                 "source_reviews": list(source_reviews),

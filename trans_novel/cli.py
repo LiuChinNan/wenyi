@@ -1601,6 +1601,11 @@ def review_apply(
         "--all",
         help="非交互：合并全部可用 review 并全选建议（跳过来源菜单与行选号）",
     ),
+    salvage: bool = typer.Option(
+        False,
+        "--salvage",
+        help="纳入中断 review（changes 为空）的抢救建议（chunks/rounds 残料，未经 fix 阶段）",
+    ),
 ):
     """把 Review 的影子修改建议写回正式章节（纯落盘、零 LLM；附 before/after 快照）。
 
@@ -1615,6 +1620,11 @@ def review_apply(
     来源选择（2026-10-26 起不再「默认取最新」）：缺省先出来源菜单（可用 review
     全列，被剔除者附原因），可单选/多选合并（`1` / `1,2` / `a`=全部合并 /
     `r`=取消）；`--review-id` 单源直通；`--all` 非交互合并全部可用来源。
+
+    `--salvage`：中断的 review（running/failed）永远拿不到 fix 后的 changes，但
+    chunks/rounds 里留有带完整改写文本的 issues——显式加此旗标即把它们升格成
+    可套用建议（`applied[].review_result == "salvaged"`）。交互菜单本就会列出
+    这些来源（选号即同意）。
     """
     from .llm.factory import build_client
     from .nlp.grep import parse_selection
@@ -1665,6 +1675,8 @@ def review_apply(
             head.append(f"  {row.get('termination') or 'unknown'}  ")
             if row.get("status") not in (None, "", "completed"):
                 head.append(f"[状态 {row.get('status')}·未完成] ", style="yellow")
+            if not row.get("change_count") and row.get("salvageable_count"):
+                head.append(f"[可抢救 {row.get('salvageable_count')} 条] ", style="yellow")
             head.append(
                 f"问题 {row.get('issue_count', 0)} 项 · 建议 {row.get('change_count', 0)} 项",
                 style="dim",
@@ -1721,6 +1733,7 @@ def review_apply(
             review_id=review_id,
             chapter=chapter,
             apply_all=apply_all,
+            salvage=salvage,
             select_reviews=None if (apply_all or review_id) else _select_reviews,
             select=None if apply_all else _select,
         )
@@ -1752,14 +1765,21 @@ def review_apply(
             f"（其中 {stale_superseded} 段已被较新建议取代）" if stale_superseded else ""
         )
         stale_note = f"，过期跳过 {stale_skipped} 段{superseded_hint}"
+    salvaged = int(applied_summary.get("salvaged_count") or 0)
+    salvage_note = f"，含抢救建议 {salvaged} 条（未经 fix 阶段）" if salvaged else ""
+    salvage_skipped = int(applied_summary.get("salvage_skipped") or 0)
     console.print(
         f"[bold green]审校建议套用完成[/]：已写回 chapters/（{chapter_note}）"
         f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段"
-        f"{stale_note} · "
+        f"{stale_note}{salvage_note} · "
         f"来源 review {'、'.join(str(item) for item in sources)}{merge_note} · "
         f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
     )
     console.print(f"套用目录：{outcome.run_dir}（回滚快照，非数据主源）")
+    if salvage_skipped:
+        console.print(
+            f"[yellow]另跳过 {salvage_skipped} 个可抢救来源（中断记录；加 --salvage 纳入）[/]"
+        )
     console.print(
         "output/ 导出物（epub/txt…）仍是上次文本：重跑 assemble 重建后才会带上"
         "本次修改——不影响已写回的 chapters/。"
