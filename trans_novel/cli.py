@@ -1604,9 +1604,11 @@ def review_apply(
 ):
     """把 Review 的影子修改建议写回正式章节（纯落盘、零 LLM；附 before/after 快照）。
 
-    只改 `segment.target`，不动 `polished`/`source`/段拓扑；来源必须是
-    status=completed。新鲜度**按段**核（每条建议的 `base_target` vs 当前译文）：
-    正文已被人工改过的段静默跳过并计入「过期跳过」，其余段照常可套。
+    只改 `segment.target`，不动 `polished`/`source`/段拓扑；来源只要含修改建议
+    即可套用（**任何 status**，running/failed 同样可列可选，菜单会标「未完成」）。
+    新鲜度**按段**核（每条建议的 `base_target` vs 当前译文）：
+    正文已被人工改过的段静默跳过并计入「过期跳过」（其中被较新建议取代者另计），
+    其余段照常可套。
     旧格式记录（无 `base_target`）的基线由 `applies/` 快照链回推，推不出才计过期。
     `segment.polished` 不会被改写——套用不等於重润。
 
@@ -1661,6 +1663,8 @@ def review_apply(
             head.append("  ")
             head.append("全书" if scope is None else f"第 {scope} 章", style="cyan")
             head.append(f"  {row.get('termination') or 'unknown'}  ")
+            if row.get("status") not in (None, "", "completed"):
+                head.append(f"[状态 {row.get('status')}·未完成] ", style="yellow")
             head.append(
                 f"问题 {row.get('issue_count', 0)} 项 · 建议 {row.get('change_count', 0)} 项",
                 style="dim",
@@ -1741,7 +1745,13 @@ def review_apply(
     written_chapters = sorted({int(row["chapter"]) for row in applied_rows if "chapter" in row})
     chapter_note = "、".join(f"ch{ci}" for ci in written_chapters) or "无变更"
     stale_skipped = int(applied_summary.get("stale_skipped") or 0)
-    stale_note = f"，过期跳过 {stale_skipped} 段" if stale_skipped else ""
+    stale_superseded = int(applied_summary.get("stale_superseded") or 0)
+    stale_note = ""
+    if stale_skipped:
+        superseded_hint = (
+            f"（其中 {stale_superseded} 段已被较新建议取代）" if stale_superseded else ""
+        )
+        stale_note = f"，过期跳过 {stale_skipped} 段{superseded_hint}"
     console.print(
         f"[bold green]审校建议套用完成[/]：已写回 chapters/（{chapter_note}）"
         f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段"

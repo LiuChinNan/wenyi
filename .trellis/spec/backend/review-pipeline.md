@@ -445,11 +445,13 @@ ReviewApplyService(runtime).run(input_path, *, review_id=None, chapter=None,
     # select/select_reviews 為交互回呼（rows, excluded 兩參）；CLI 持 stdin/console
 
 ReviewCandidate                      # viable 候選（review_id/scope/termination/
-                                     # issue_count/change_count/result/context_digest；
-                                     # context_digest 僅供人讀/統計，不參與判定）
+                                     # issue_count/change_count/result/context_digest/
+                                     # status；context_digest 僅供人讀/統計，不參與判定）
 _list_candidates(store) -> (viable, excluded[{name, reason}])
-    # viable ⇔ completed ∧ changes 非空（2026-10-26 逐段闸改造：**digest 不再
-    # 參與 viability**；排除清單僅 狀態/changes 空兩類）；
+    # viable ⇔ changes 非空（2026-10-26 逐段闸改造：**digest 不再參與 viability**；
+    # 同日 task `10-26-review-apply-any-status`：**status 亦不參與**——任何
+    # running/failed 只要含 changes 就可套）；排除清單僅「沒有修改建議」一類，
+    # 理由附真實狀態（completed=changes 為空 / 其餘=未跑完即中止）；
     # 排序 SSOT = RunStore._iter_review_results_newest（最新在前，菜單 [1]=最新）
 _merge_results(candidates, *, chapter=None, store=None) -> dict
     # stamp 升序 newer-win（ctx 互檢已隨全書閘刪除）；(ch,idx) 同值折疊
@@ -479,8 +481,16 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 - **三道閘**（2026-10-26 起第二闸由全書 digest 改**逐段 diff**，任務
   `10-26-review-apply-segment-gate`；動機實證：apply ch2 一段即把 full-book
   review 其餘 138 段全凍結，逐章人工 apply 工作流不可用）：
-  1. 來源閘 — `status=completed` ∧ `changes` 非空（running/failed 運行記錄殘缺；
-     剔除清單兩類在菜單顯示；`--all` 遇 viable 空集 → `ValueError` 列全部原因）。
+  1. 來源閘（2026-10-26 task `10-26-review-apply-any-status` 改寫）— **唯一判據
+     `changes` 非空，`status` 不參與**。曾有 `status=completed` 硬閘，理由是
+     「running/failed 記錄殘缺」，但 Review 對 `chapters/` 只讀、`changes` 只在
+     `finish` 時寫入，故未完成記錄必然零 changes → 狀態閘與「changes 為空」完全
+     重複，只多印誤導的「仅 completed 可套用」。現行：非 completed 來源照列照選，
+     菜單打「未完成」標記（僅提示）；剔除清單只有一種理由，並附真實狀態
+     （completed → `没有修改建议（changes 为空）`；其餘 → `（状态 X，未跑完即中止）`）。
+     `--all` 遇 viable 空集 → `ValueError` 列全部原因。
+     實證（真書 10 筆）：4 筆 running/failed/零建議者 `changes` 皆 0，拔閘後仍
+     不可套——但理由從「狀態不合格」變成「沒有建議」，不再誤導。
   2. **逐段新鮮度閘** — 每筆 change 帶 `base_target`（`_review_net_changes` 的
      `baseline`，= 審校當時該段 target）。判定序（先冪等後 base，退化記錄
      base==suggested 時歸冪等）：`current == suggested` → `skipped_idempotent`；
@@ -524,7 +534,11 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   覆蓋**（stamp 升序遍歷）計 `superseded_count`。`--all` 來源不含 `--chapter`
   指定章 → `ValueError`「审校范围不含第 N 章」。summary 增
   `source_reviews / superseded_count / folded_count / excluded_reviews /
-  stale_skipped`；`source_review_id` 頂層 = 選中最新者（單源=唯一）。
+  stale_skipped / stale_superseded`；`source_review_id` 頂層 = 選中最新者
+  （單源=唯一）。**跨批取代註記（2026-10-26 task
+  `10-26-review-apply-stale-note`）**：過期段若現值命中**別源** viable 建議
+  （且非自身建議）→ 另計 `stale_superseded`，尾訊息拆成
+  「过期跳过 N 段（其中 M 段已被较新建议取代）」——純訊息/計數，寫入決策不變。
   （2026-10-26 前 ctx 互檢時代的真書停止規則演練：衝突率 0%——僅存歷史；
   逐段閘後合併不再看 digest。）
 - **rows 顯示（R5-R6）**：row 增 `source`（`Segment.eff` 全文）、
@@ -532,7 +546,8 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   跳過）、`source_ids`（新→舊）。CLI 行 = head `來自 review-<id>`（type×N）+
   `原文 / 舊譯 / 新譯` 全文 + `理由：detail；建議：suggestion`；**全部經 Rich
   `Text` 物件**（P2-9 防注入）。成功輸出**必**明示「已写回 chapters/（章列表）
-  共 N 段」`（`stale_skipped > 0` 時追加「，过期跳过 N 段」；=0 時不顯示）；
+  共 N 段」`（`stale_skipped > 0` 時追加「，过期跳过 N 段」，
+  其中被別源建議取代者再拆「（其中 M 段已被较新建议取代）」；=0 時不顯示）；
   快照目錄行標注「回滚快照，非数据主源」，assemble 提示明示對象是
   `output/` 產物（2026-10-26 實證：模糊文案曾令主上誤判 chapters 未寫回）。
 - **理由池 Gotcha**：`changes[].issue_keys` 引用**任意輪次**的 issue，result.json
@@ -543,8 +558,8 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 ### 4. Validation & Error Matrix
 | 情形 | 行為 |
 |---|---|
-| running/failed review 被指定 | `ValueError`（列出目錄名與 status），Exit 1 |
-| 指定 review 無 `changes` | `ValueError`，不建 apply 目錄 |
+| running/failed review 被指定（含 `changes`） | ~~`ValueError`~~ **SUPERSEDED（2026-10-26 status-agnostic）**：照常可套 |
+| 指定 review 無 `changes` | `ValueError`（理由附真實 status），Exit 1，不建 apply 目錄 |
 | `--chapter` 與 review scope 衝突 | `ValueError`，早退 |
 | 新鮮度不符（逐段 stale） | 靜默跳過計數，不整批拒 |
 | 選中集合併+篩後 pending 為空 | `ValueError`（列三態計數），不建目錄 |
@@ -559,7 +574,7 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
 | `--all` 且 viable 空集 | `ValueError` 列全部排除原因（fail-loud） |
 
 ### 5. Tests Required
-- `tests/test_review_apply.py`（57 tests）：三閘（逐段新鮮度）、冪等、座標、
+- `tests/test_review_apply.py`（64 tests）：三閘（逐段新鮮度）、冪等、座標、
   選號折算、before/after 快照、零套用空記錄、`parse_selection` 除法、錯誤落盤 +
   error_record 白名單；**逐段閘**：AC1 凍結殺除（apply ch2 後同 review ch3
   仍 pending）、AC2 三態+鎖內复核、AC4 空集三態計數訊息；
@@ -574,7 +589,15 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   `--review-id`/`--all` 互斥、rows 四要素（原文/舊譯/新譯/理由）、
   輪次池 fallback（`test_reasons_fall_back_to_round_final_issues`、
   `test_result_json_issues_stay_authoritative_over_rounds`、
-  `test_missing_or_corrupt_round_issues_are_skipped_silently`）。
+  `test_missing_or_corrupt_round_issues_are_skipped_silently`）；
+  **status-agnostic 來源閘**：running+changes 可套、failed+changes 可套、
+  running/failed 零建議 → 理由附狀態（`test_running_review_without_changes_is_
+  excluded_by_changes_gate`）、菜單「未完成」標記（`test_cli_review_menu_marks_
+  incomplete_sources`）；**跨批取代註記**：
+  `test_stale_row_superseded_by_newer_source_is_counted`、
+  `test_all_stale_superseded_message_breaks_down_count`、
+  `test_cli_stale_note_breaks_down_superseded_count`、
+  `test_cli_stale_note_omits_superseded_when_none`。
 - `tests/test_glossary_review_loop.py`：既有 `parse_selection` 4-tuple 解包。
 - `tests/test_architecture_boundaries.py` 不受影響（service 在 pipeline/，
   polish 先例）。
@@ -589,6 +612,8 @@ code = getattr(error, "reason", None) or type(error).__name__   # 繞過 whiteli
 if change["base_target"] is None: stale_skipped += 1            # 舊格式整批作廢
 pool = _public_issues(result)   # 只用 result.json issues → changes 引用輪次
                                 # key 落空，理由行整排消失（真書 ch2 seg63 實證）
+if result["status"] != "completed": raise ...   # 與「changes 為空」重複的閘：
+                                               # 未完成記錄的 changes 恆為空
 ```
 #### Correct
 ```python
@@ -601,4 +626,7 @@ cur == suggested_target: skip_idempotent             # 先冪等（退化記錄�
 elif base is None: base = _SnapshotChain(...).resolve(...)   # 舊格式：快照鏈回推
 elif cur == change["base_target"]: apply             # 逐段 diff（非全書 digest）
 else: stale_skipped += 1                             # 靜默跳過不阻擋其他段
+    if any(other.src != self.src and other.suggested == cur
+           for other in viable): stale_superseded += 1  # 僅訊息拆分，不改寫入
+if not changes: excluded.append((name, "没有修改建议（状态 X…）"))  # status 只進文案
 ```

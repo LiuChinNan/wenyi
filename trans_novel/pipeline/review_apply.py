@@ -5,8 +5,13 @@ overlay 与 ``reviews/<id>/result.json`` 的 ``changes[]``，正式
 ``chapters/ch<N>.json`` 永不被改。本服务是 ``changes[].suggested_target``
 唯一的落盘入口——纯落盘、零 LLM：
 
-1. 来源闸：只接受 ``status=completed`` 的 Review（running/failed 的
-   issues/changes 残缺，误用会套用到半成品）且 ``changes`` 非空；
+1. 来源闸：``changes`` 非空即可套（2026-10-26 task
+   ``10-26-review-apply-any-status`` 定案：**``status`` 不参与判定**——
+   Review 对 ``chapters/`` 是只读阶段，running/failed 记录与 completed 有
+   同样的 write-once 语义；且 ``changes`` 只在 Review ``finish`` 时写进
+   ``result.json``，未完成记录必然零 changes，自然落「没有修改建议」。用户
+   可见的剔除理由标真实状态（跑完零建议 ≠ 未跑完），菜单对非 completed 来源
+   打「未完成」标记，仅提示不阻擋）；
 2. 逐段新鲜度闸（2026-10-26 task ``10-26-review-apply-segment-gate``）：
    判据是**每段**的 ``base_target``（Review 当时该段正式译文）对当前
    ``segment.target`` 的三态 diff，而不是整本正文 digest。旧做法（全书
@@ -29,9 +34,9 @@ overlay 与 ``reviews/<id>/result.json`` 的 ``changes[]``，正式
 2026-10-26（task ``10-26-review-apply-selection-display``）：来源不再「默认
 只取最新一次 completed」，而是**候选集 + 可多选合并**：
 
-- ``_list_candidates`` 枚举全部 viable review（completed + changes 非空），
-  其余连同剔除原因一起返回给菜单显示（正文 digest 不再参与 viability，
-  见下条）；
+- ``_list_candidates`` 枚举全部 viable review（``changes`` 非空，**status 不参与
+  判定**），其余连同剔除原因一起返回给菜单显示（正文 digest 也不再参与
+  viability，见下条）；
 - ``_merge_results`` 逐源（stamp 升序）求并 ``(chapter, index)``；同位置
   different suggested → 较新的覆盖（``superseded_count``）；same suggested →
   折叠（``folded_count``）；行携带 ``base_target`` 供逐段三态闸使用；
@@ -108,12 +113,14 @@ class ReviewCandidate:
     change_count: int
     context_digest: str
     started_at: str = ""
+    status: str = ""
 
     def display_row(self) -> dict[str, Any]:
         """返回来源菜单显示字段（不含完整 result，避免把整份 record 交给前端）。"""
         return {
             "review_id": self.review_id,
             "scope_chapter": self.scope_chapter,
+            "status": self.status,
             "termination": self.termination,
             "issue_count": self.issue_count,
             "change_count": self.change_count,
@@ -466,17 +473,22 @@ class ReviewApplyService:
         return name, path
 
     @staticmethod
-    def _require_completed(name: str, result: dict[str, Any]) -> None:
-        """来源闸（R1）：只有 ``status=completed`` 的 Review 可套用。"""
-        status = result.get("status")
-        if status != "completed":
-            raise ValueError(
-                f"Review {name} 状态为 {status or 'unknown'}，只有 status=completed 的结果可套用"
-                "（running/failed 运行的 changes/issues 残缺）。"
-            )
+    def _require_changes(name: str, result: dict[str, Any]) -> None:
+        """来源闸（R1，2026-10-26 起）：唯一判据是 ``changes`` 非空。
+
+        ``status`` 曾经也是硬闸（running/failed 一律拒绝，理由「changes/issues
+        残缺」）。实际上 Review 对 ``chapters/`` 只读，``changes`` 只在 finish
+        时写进 ``result.json``，未完成记录必为空 → 状态闸与「changes 为空」
+        完全重复，只多印一句误导的「仅 completed 可套用」。故改为单一判据；
+        非 completed 来源的完整性提示交给菜单标记（见 ``ReviewCandidate.status``）。
+        """
+        if not ReviewApplyService._select_changes(result, chapter=None):
+            status = result.get("status")
+            label = "" if status == "completed" else f"，状态 {status or 'unknown'}"
+            raise ValueError(f"Review {name} 没有可套用的修改建议（changes 为空{label}）。")
 
     def _load_review(self, store, review_id: str) -> tuple[str, dict[str, Any]]:
-        """解析显式 ``--review-id`` 的单源 Review（含 completed 闸）。"""
+        """解析显式 ``--review-id`` 的单源 Review（任意 status 皆可）。"""
         name, path = self._review_result_path(store, review_id)
         try:
             with open(path, encoding="utf-8") as f:
@@ -485,7 +497,7 @@ class ReviewApplyService:
             raise ValueError(f"Review {name} 的 result.json 无法读取：{error}") from None
         if not isinstance(result, dict):
             raise ValueError(f"Review {name} 的 result.json 格式非法（需为对象）。")
-        self._require_completed(name, result)
+        self._require_changes(name, result)
         return name, result
 
     @staticmethod
@@ -575,6 +587,7 @@ class ReviewApplyService:
             change_count=len(self._select_changes(result, chapter=None)),
             context_digest=str(digests.get("context") or ""),
             started_at=str(result.get("started_at") or ""),
+            status=str(result.get("status") or ""),
         )
 
     def _list_candidates(
@@ -583,23 +596,25 @@ class ReviewApplyService:
     ) -> tuple[list[ReviewCandidate], list[dict[str, str]]]:
         """枚举可用来源（R1/R5）：viable 列表 + 剔除清单（名字 + 原因）。
 
-        viable ⇔ ``status=completed`` 且 ``changes`` 非空——**与正文 digest
-        无关**（2026-10-26 逐段闸改造：viability 只看来源完整性，正文新鲜度
-        在 ``run`` 里逐段核 ``base_target``，见模块 docstring）。排序 SSOT 复用
-        ``RunStore._iter_review_results_newest``（最新在前）：菜单 ``[1]`` 即最新。
+        viable ⇔ ``changes`` 非空——**``status`` 不参与判定**（2026-10-26 task
+        ``10-26-review-apply-any-status``：任何状态都可套用），也**与正文 digest
+        无关**（逐段闸改造：正文新鲜度在 ``run`` 里逐段核 ``base_target``，见模块
+        docstring）。排序 SSOT 复用 ``RunStore._iter_review_results_newest``
+        （最新在前）：菜单 ``[1]`` 即最新。
         """
         viable: list[ReviewCandidate] = []
         excluded: list[dict[str, str]] = []
         for name, result in store._iter_review_results_newest():
             candidate = self._build_candidate(name, result)
-            status = result.get("status")
-            if status != "completed":
-                excluded.append(
-                    {"name": name, "reason": f"状态 {status or 'unknown'}（仅 completed 可套用）"}
-                )
-                continue
             if not candidate.change_count:
-                excluded.append({"name": name, "reason": "没有修改建议（changes 为空）"})
+                # 剔除理由标真实状态：跑完但零建议 ≠ 未跑完（用户据此判断要不要重跑）。
+                status = candidate.status
+                reason = (
+                    "没有修改建议（changes 为空）"
+                    if status == "completed"
+                    else f"没有修改建议（状态 {status or 'unknown'}，未跑完即中止）"
+                )
+                excluded.append({"name": name, "reason": reason})
                 continue
             viable.append(candidate)
         return viable, excluded
@@ -612,7 +627,7 @@ class ReviewApplyService:
         detail = "、".join(f"{row['name']}（{row['reason']}）" for row in excluded[:8])
         suffix = "…" if len(excluded) > 8 else ""
         return (
-            "没有可用的 Review 结果（仅 completed 且含修改建议的可用）；"
+            "没有可用的 Review 结果（需含修改建议）；"
             f"已排除：{detail}{suffix}。请先完成 review 或重跑 review 再套用。"
         )
 
@@ -629,6 +644,7 @@ class ReviewApplyService:
                     "applied": 0,
                     "skipped_idempotent": 0,
                     "stale_skipped": 0,
+                    "stale_superseded": 0,
                     "change_count": 0,
                     "source_reviews": [],
                     "superseded_count": 0,
@@ -820,10 +836,14 @@ class ReviewApplyService:
                     f"不能用 --chapter {chapter} 套用。"
                 )
             candidates = [self._build_candidate(name, result)]
+            # 单源直通仍要看全部 viable 源：现値可能来自别次 Review 的建议（跨批
+            # 取代判定需要这份索引），见下方 superseded 注記。
+            viable_all, _ = self._list_candidates(store)
         else:
             viable, excluded = self._list_candidates(store)
             if not viable:
                 raise ValueError(self._no_source_message(excluded))
+            viable_all = viable
             if apply_all or select_reviews is None:
                 candidates = list(viable)
             else:
@@ -859,11 +879,29 @@ class ReviewApplyService:
         rows: list[dict[str, Any]] = []
         skipped_idempotent = 0
         stale_skipped = 0
+        stale_superseded = 0
         stale_unverifiable = 0
         unverifiable_reasons: set[str] = set()
         # 每个来源 Review 的 ``started_at`` 各建一条快照链（多源合并时旧格式行
         # 可能来自不同来源，时序闸不能用同一个 cutoff）。
         chains: dict[str, _SnapshotChain] = {}
+        # 跨批取代索引：``(chapter, index) -> 各 viable 源的 suggested``。过期段若
+        # 现値命中**别源**建议（且不等于本行建议），即「已被较新建议取代」——
+        # 只影响尾訊息措辞与 ``stale_superseded`` 计數，不改变任何写入决策。
+        suggestion_index: dict[tuple[int, int], set[str]] = {}
+        for candidate in viable_all:
+            for other in self._select_changes(candidate.result, chapter=None):
+                key = (other["chapter"], other["index"])
+                suggestion_index.setdefault(key, set()).add(other["suggested_target"])
+
+        def _note_stale(ci: int, pos: int, current: str, suggested: str) -> None:
+            """记一次过期跳过；现値命中别源建议时额外计「已被取代」。"""
+            nonlocal stale_skipped, stale_superseded
+            stale_skipped += 1
+            others = suggestion_index.get((ci, pos)) or ()
+            if any(item != suggested and item == current for item in others):
+                stale_superseded += 1
+
         for change in changes:
             ci = change["chapter"]
             chapter_obj = chapter_map.get(ci)
@@ -891,13 +929,13 @@ class ReviewApplyService:
                     chain = chains[started_at] = _SnapshotChain(store.run_dir, started_at)
                 base, reason = chain.resolve(ci, pos, current)
                 if base is None:
-                    stale_skipped += 1
+                    _note_stale(ci, pos, current, change["suggested_target"])
                     stale_unverifiable += 1
                     if reason:
                         unverifiable_reasons.add(reason)
                     continue
             if current != base:
-                stale_skipped += 1
+                _note_stale(ci, pos, current, change["suggested_target"])
                 continue
             rows.append(
                 {
@@ -923,9 +961,12 @@ class ReviewApplyService:
             if stale_unverifiable:
                 reasons_text = "；".join(sorted(unverifiable_reasons)[:3]) or "旧格式记录无基线"
                 missing_hint = f"（其中 {stale_unverifiable} 段因快照链无法核对：{reasons_text}）"
+            superseded_hint = (
+                f"（其中 {stale_superseded} 段已被较新建议取代）" if stale_superseded else ""
+            )
             raise ValueError(
                 f"Review {sources} 在{scope_hint}没有可套用的修改建议："
-                f"过期跳过 {stale_skipped} 段{missing_hint}、"
+                f"过期跳过 {stale_skipped} 段{superseded_hint}{missing_hint}、"
                 f"幂等跳过 {skipped_idempotent} 段（changes 共 {len(changes)} 项，零写入）。"
                 "请重跑 review 或核对正文。"
             )
@@ -965,6 +1006,7 @@ class ReviewApplyService:
                 "applied": len(applied),
                 "skipped_idempotent": skipped_idempotent,
                 "stale_skipped": stale_skipped,
+                "stale_superseded": stale_superseded,
                 "change_count": len(rows),
                 "unresolved_issue_count": unresolved,
                 "source_reviews": list(source_reviews),
@@ -1015,7 +1057,7 @@ class ReviewApplyService:
                             skipped_idempotent += 1
                             continue
                         if current != row["base_target"]:
-                            stale_skipped += 1
+                            _note_stale(ci, pos, current, row["suggested"])
                             continue
                         targets.append((pos, row))
                     if not targets:
@@ -1061,6 +1103,7 @@ class ReviewApplyService:
                 applied=len(applied),
                 skipped_idempotent=skipped_idempotent,
                 stale_skipped=stale_skipped,
+                stale_superseded=stale_superseded,
                 source_review_id=source_review_id,
                 source_reviews=list(source_reviews),
                 chapters=touched,
