@@ -1,13 +1,20 @@
 """review-apply 命令测试（离线）。
 
 覆盖（对照 prd.md Acceptance Criteria）：
-- AC1 R4 幂等：``suggested_target`` == 現行 target 的段 0 寫入且計數正確。
-- AC2 R3 新鮮度閘：手動改一段 target 後 apply 被拒（ValueError）、零寫入。
-- AC3 選號：``1,2 3-5`` / ``1-31 -11`` / ``a -5`` / ``r`` / 回車的
+- AC1 幂等：``suggested_target`` == 現行 target 的段 0 寫入且計數正確。
+- AC2 逐段新鲜度闸（2026-10-26 task ``10-26-review-apply-segment-gate``）：
+  ``current == base_target`` 可套、``== suggested`` 冪等、人工已改段 →
+  ``stale_skipped`` 静默跳过计数（不列行、零写入）；套用某章后同 review
+  其他章仍可用（冻結杀除）。
+- AC3 舊格式記錄（無 ``base_target``）→ 由 ``applies/`` 快照鏈回推基線：
+  未經 post-review apply 動過 → 可套用；被動過 → 用該 apply 的 before 快照值
+  比對；快照/記錄缺失或 Review 缺 ``started_at`` → 才計 ``stale_skipped``
+  （fail-soft，訊息註明原因）。
+- AC4 選號：``1,2 3-5`` / ``1-31 -11`` / ``a -5`` / ``r`` / 回車的
   selected / excluded 折算（``parse_selection`` 決定性測試）+ CLI 交互輸入。
-- AC4 快照：被改章的 before 快照存在，且 diff 只含 ``target``。
-- AC5 最小寫入：未選段 / 未觸章 byte 級不變；``polished`` / source 不動。
-- AC6 來源閘：``status=running`` 的 review 拒用（run-20261025-211021 反例）。
+- AC5 快照：被改章的 before 快照存在，且 diff 只含 ``target``。
+- AC6 最小寫入：未選段 / 未觸章 byte 級不變；``polished`` / source 不動。
+- AC7 來源閘：``status=running`` 的 review 拒用（run-20261025-211021 反例）。
 
 座標契約：``changes[].index`` 是 Review 側 ``enumerate(text_segments)`` 的
 位置，不是 ``Segment.index`` 欄位。
@@ -102,13 +109,30 @@ def _record_review(
     status: str = "completed",
     issues: list[dict] | None = None,
     now: datetime | None = None,
+    with_base: bool = True,
 ) -> str:
     """按正式路径写一条 Review record（digest 由 SSOT 函数算），返回 review_id。
 
     ``now`` 控制目录时间戳（合并测试需要确定的 stamp 先后，``newer-win`` 依赖它）。
+    ``with_base`` 模拟管线 R1：为每条 change 补 ``base_target`` = 记录当时该段的
+    正式译文（``_review_net_changes`` 的 baseline）；``False`` 则写成**旧格式**
+    记录（无该字段 → apply 视作过期，见 AC3）。
     """
     loaded = [store.load_chapter(item["index"]) for item in store.load_manifest()["chapters"]]
     review_chapters = [c for c in loaded if c.index == chapter] if chapter is not None else loaded
+    changes = [dict(change) for change in changes]
+    if with_base:
+        by_index = {item.index: item for item in loaded}
+        for change in changes:
+            if "base_target" in change:
+                continue
+            chapter_obj = by_index.get(change.get("chapter"))
+            pos = change.get("index")
+            if chapter_obj is None or not isinstance(pos, int) or isinstance(pos, bool):
+                continue
+            if not 0 <= pos < len(chapter_obj.text_segments):
+                continue
+            change["base_target"] = chapter_obj.text_segments[pos].target or ""
     debug = ReviewRunStore(store.run_dir, now=now)
     debug.start(
         scope={"chapter": chapter},
@@ -138,6 +162,19 @@ def _applies(store: RunStore) -> list[str]:
 def _read_json(path: str) -> dict:
     with open(path, encoding="utf-8") as f:
         return json.load(f)
+
+
+def _write_json(path: str, data) -> None:
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+
+def _drop_started_at(store: RunStore, review_id: str) -> None:
+    """把 Review record 的 ``started_at`` 拿掉（模拟更早期格式 / 损坏记录）。"""
+    path = os.path.join(store.reviews_dir, review_id, "result.json")
+    data = _read_json(path)
+    data.pop("started_at", None)
+    _write_json(path, data)
 
 
 def _events(path: str) -> list[dict]:
@@ -285,8 +322,74 @@ class TestReviewApplyService(unittest.TestCase):
             self.assertEqual(len(outcome.result["applied"]), 1)
             self.assertEqual(outcome.result["applied"][0]["index"], 1)
 
-    def test_freshness_gate_rejects_after_manual_body_change(self):
-        """AC2：正文在 Review 後被改 → 拒絕、Exit 1 語義、零寫入。"""
+    def test_manually_edited_segment_is_stale_skipped(self):
+        """AC2（逐段闸）：人工已改段 → ``stale_skipped`` 计数、不列行、零写入。
+
+        全書 digest 闸时代这里会整批拒绝（含未动段）；2026-10-26 起只冻结
+        那一段：同批其他段照套。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "新译甲"},
+                    {"chapter": 0, "index": 1, "suggested_target": "新译乙"},
+                ],
+            )
+            # 人工改掉 seg1（偏离 base_target），seg0 未动
+            chapter = store.load_chapter(0)
+            chapter.text_segments[1].target = "手改乙"
+            store.save_chapter(chapter)
+
+            rows_seen: list[list[dict]] = []
+
+            def select(rows):
+                rows_seen.append(rows)
+                return set(range(1, len(rows) + 1))
+
+            outcome = _service(d).run(txt, select=select)
+
+            # 过期段不列行、不写入
+            self.assertEqual(len(rows_seen[0]), 1)
+            self.assertEqual(rows_seen[0][0]["index"], 0)
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "手改乙")
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["applied"], 1)
+            self.assertEqual(summary["stale_skipped"], 1)
+            self.assertEqual(summary["skipped_idempotent"], 0)
+
+    def test_in_lock_recheck_flips_row_to_stale_after_concurrent_edit(self):
+        """兩層闸：選號期間正文被改 → 鎖內复核判過期、不寫入（計 ``stale_skipped``）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(store, [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}])
+
+            def select(rows):
+                # 模擬選號期間的外部改動（人工編輯 / 另一個進程）
+                chapter_obj = store.load_chapter(0)
+                chapter_obj.text_segments[0].target = "手改甲"
+                store.save_chapter(chapter_obj)
+                return {1}
+
+            outcome = _service(d).run(txt, select=select)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "手改甲")
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["applied"], 0)
+            self.assertEqual(summary["stale_skipped"], 1)
+            self.assertFalse(
+                os.path.exists(os.path.join(outcome.run_dir, "before", "ch0.json")),
+                "零寫入的章不得留 before 快照",
+            )
+
+    def test_all_segments_stale_raises_with_counts_and_no_dir(self):
+        """AC2/AC4：全部过期 → ValueError 含三态计数、不建 apply 目录、零写入。"""
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
@@ -295,18 +398,67 @@ class TestReviewApplyService(unittest.TestCase):
                 store,
                 [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
             )
-            # 手動改一段（模擬使用者直接改章檔）
             chapter = store.load_chapter(0)
-            chapter.text_segments[1].target = "手改乙"
+            chapter.text_segments[0].target = "手改甲"
             store.save_chapter(chapter)
 
             with self.assertRaises(ValueError) as ctx:
                 _service(d).run(txt, apply_all=True)
 
-            self.assertIn("过期", str(ctx.exception))
-            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
-            self.assertEqual(store.load_chapter(0).text_segments[1].target, "手改乙")
+            message = str(ctx.exception)
+            self.assertIn("没有可套用的修改建议", message)
+            self.assertIn("过期跳过 1 段", message)
+            self.assertIn("幂等跳过 0 段", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "手改甲")
             self.assertEqual(_applies(store), [])  # 閘門在建目錄前 → 無 apply 目錄
+
+    def test_legacy_record_without_base_target_stays_applicable(self):
+        """AC（支援舊格式）：無 base_target 且無 post-review apply → 回推為可套用。
+
+        舊語義是整批 stale（真書 8 條舊記錄全作廢）；快照鏈回推下「自審校以來
+        未經 apply 動過」⇒ base 即現值 ⇒ 仍可套用（fail-soft 才有意義）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "新译甲"},
+                    {"chapter": 0, "index": 1, "suggested_target": "新译乙"},
+                ],
+                with_base=False,
+            )
+
+            outcome = _service(d).run(txt, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "新译乙")
+            self.assertEqual(outcome.result["summary"]["applied"], 2)
+            self.assertEqual(outcome.result["summary"]["stale_skipped"], 0)
+
+    def test_all_idempotent_raises_with_counts_and_no_dir(self):
+        """AC4：全部冪等 → ValueError 含冪等計數、不建 apply 目錄。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "译文甲"},
+                    {"chapter": 0, "index": 1, "suggested_target": "译文乙"},
+                ],
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("过期跳过 0 段", message)
+            self.assertIn("幂等跳过 2 段", message)
+            self.assertEqual(_applies(store), [])
 
     def test_chapter_filter_limits_scope_and_keeps_other_chapter_bytes(self):
         """AC5：`--chapter` 只動該章；未觸及章 byte 級不變。"""
@@ -511,11 +663,266 @@ class TestReviewApplyService(unittest.TestCase):
             self.assertEqual(result["applied"], [])
 
 
+class TestLegacySnapshotChain(unittest.TestCase):
+    """旧格式 Review（``changes[]`` 无 ``base_target``）的 base 回推（快照链）。
+
+    契约（design.md「舊記錄— 快照鏈重建」）：apply 只 mutate ``applied[]`` 列到的
+    段并留 ``before/ch<N>.json`` + ``finished_at``，故：
+
+    1. 无 post-review apply 动过该段 → base = 当前值 → 可套用；
+    2. 有 → base = 最后一次动过它那次 apply 的 before 值；
+    3. 快照/记录缺失、Review 缺 ``started_at`` → 无法核对 → ``stale_skipped``
+       并注明原因（fail-soft，不半套用、不炸）。
+    """
+
+    @staticmethod
+    def _apply_through_new_review(
+        directory: str,
+        txt: str,
+        store: RunStore,
+        change: dict,
+    ):
+        """用一条新格式 Review 真的跑一次 apply，留下真实的快照链。"""
+        newer = _record_review(store, [change])
+        return _service(directory).run(txt, review_id=newer, apply_all=True)
+
+    def test_each_source_uses_its_own_started_at_cutoff(self):
+        """多源合併：舊格式行必須按**各自來源**的 ``started_at`` 判 apply 時序。
+
+        反例（單一 chain 的實作）：兩條舊格式源共用較舊來源的 cutoff → 較新源
+        被套用前就已存在的 apply 誤判成「審校後動過」→ 過期誤報。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            older = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            # 兩條舊格式源之間夾一次 apply（動 seg1），之後才有較新的舊格式源
+            self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 1, "suggested_target": "中间乙"}
+            )
+            newer = _record_review(
+                store,
+                [{"chapter": 0, "index": 1, "suggested_target": "新译乙"}],
+                with_base=False,
+            )
+
+            outcome = _service(d).run(txt, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "新译乙")
+            summary = outcome.result["summary"]
+            self.assertIn(older, summary["source_reviews"])
+            self.assertIn(newer, summary["source_reviews"])
+            self.assertEqual(summary["applied"], 2)
+            self.assertEqual(summary["stale_skipped"], 0)
+            self.assertEqual(summary["superseded_count"], 1)
+
+    def test_row_reverted_to_apply_before_value_stays_pending(self):
+        """回推出的 base（該次 apply 的 before 值）== 現值 → 仍可套用。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 0, "suggested_target": "中间甲"}
+            )
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "中间甲")
+
+            # 人工回退到該 apply 覆寫前的值（正是審校當時基線）
+            chapter = store.load_chapter(0)
+            chapter.text_segments[0].target = "译文甲"
+            store.save_chapter(chapter)
+
+            outcome = _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(outcome.result["summary"]["applied"], 1)
+            self.assertEqual(outcome.result["summary"]["stale_skipped"], 0)
+
+    def test_row_touched_and_changed_since_is_stale(self):
+        """回推出的 base != 現值 → 静默 stale（非「无法核对」，不算 unverifiable）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 0, "suggested_target": "中间甲"}
+            )
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("过期跳过 1 段", message)
+            self.assertNotIn("快照链无法核对", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "中间甲")
+            self.assertEqual(len(_applies(store)), 1, "被判 stale 时零写入、不建新 apply 目录")
+
+    def test_rows_untouched_by_other_chapter_apply_stay_pending(self):
+        """apply 只动别的章 → 该行未被触碰 → 可套用（逐章工作流不受牵连）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "新译甲"},
+                    {"chapter": 1, "index": 0, "suggested_target": "新译丙"},
+                ],
+                with_base=False,
+            )
+            self._apply_through_new_review(
+                d, txt, store, {"chapter": 1, "index": 0, "suggested_target": "中间丙"}
+            )
+
+            outcome = _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(store.load_chapter(1).text_segments[0].target, "中间丙")
+            summary = outcome.result["summary"]
+            self.assertEqual(summary["applied"], 1)
+            self.assertEqual(summary["stale_skipped"], 1)
+
+    def test_missing_before_snapshot_is_stale_with_reason(self):
+        """快照缺失 → 无法核对 → stale + 訊息註明原因（fail-soft，零写入）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            apply_outcome = self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 0, "suggested_target": "中间甲"}
+            )
+            os.remove(os.path.join(apply_outcome.run_dir, "before", "ch0.json"))
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("过期跳过 1 段", message)
+            self.assertIn("快照链无法核对", message)
+            self.assertIn("快照缺失无法核对", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "中间甲")
+
+    def test_corrupt_apply_record_marks_its_chapter_unverifiable(self):
+        """apply 的 result.json 損壞 → 該章所有段無法核對 → stale（不冒充「沒動過」）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            apply_outcome = self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 0, "suggested_target": "中间甲"}
+            )
+            with open(
+                os.path.join(apply_outcome.run_dir, "result.json"), "w", encoding="utf-8"
+            ) as f:
+                f.write("{ broken json")
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("损坏无法核对", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "中间甲")
+
+    def test_legacy_review_without_started_at_is_stale(self):
+        """Review 缺 ``started_at`` → 无法比对 apply 时序 → stale + 原因。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            _drop_started_at(store, legacy)
+
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            message = str(ctx.exception)
+            self.assertIn("缺 started_at", message)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
+            self.assertEqual(_applies(store), [])
+
+    def test_new_format_rows_never_scan_snapshot_chain(self):
+        """新格式（有 ``base_target``）走快路徑：不建 ``_SnapshotChain``、零額外 IO。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            _record_review(store, [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}])
+
+            with patch(
+                "trans_novel.pipeline.review_apply._SnapshotChain",
+                side_effect=AssertionError("新格式不應掃描快照鏈"),
+            ):
+                outcome = _service(d).run(txt, apply_all=True)
+
+            self.assertEqual(outcome.result["summary"]["applied"], 1)
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+
+    def test_base_is_located_by_text_segment_position(self):
+        """位置語義：before 快照含空白源文段，取值必須按 ``text_segments`` 位置。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            # 章內插入空白源文段：``segments`` 下標位移，``text_segments`` 位置不變
+            chapter = store.load_chapter(0)
+            chapter.segments.insert(0, Segment(index=99, source="   ", target=""))
+            store.save_chapter(chapter)
+            self.assertEqual(len(chapter.text_segments), 2)
+
+            legacy = _record_review(
+                store,
+                [{"chapter": 0, "index": 0, "suggested_target": "新译甲"}],
+                with_base=False,
+            )
+            self._apply_through_new_review(
+                d, txt, store, {"chapter": 0, "index": 0, "suggested_target": "中间甲"}
+            )
+            chapter = store.load_chapter(0)
+            chapter.text_segments[0].target = "译文甲"  # 回退到該 apply 的 before 值
+            store.save_chapter(chapter)
+
+            outcome = _service(d).run(txt, review_id=legacy, apply_all=True)
+
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(outcome.result["summary"]["applied"], 1)
+
+
 class TestReviewApplyCandidates(unittest.TestCase):
     """AC1-AC6：来源候选层（viable/剔除）、多源合并、行显示 enrichment。"""
 
     def test_list_candidates_separates_viable_from_excluded(self):
-        """R1：viable 只留 completed + 正文未变 + changes 非空；其余列名字+原因。"""
+        """R1/R5：viable 只留 completed + changes 非空；正文 digest 不再剔除任何源。"""
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
@@ -543,13 +950,14 @@ class TestReviewApplyCandidates(unittest.TestCase):
 
             viable, excluded = _service(d)._list_candidates(store)
 
-            self.assertEqual([row.review_id for row in viable], [good_id])  # 最新在前
+            # 最新在前；正文已被改过的 completed 源仍在 viable（逐段闸在 run 里核）
+            self.assertEqual([row.review_id for row in viable], [good_id, stale_id])
             self.assertEqual(viable[0].change_count, 1)
             reasons = {row["name"]: row["reason"] for row in excluded}
-            self.assertEqual(set(reasons), {stale_id, running_id, empty_id})
-            self.assertIn("digest", reasons[stale_id])
+            self.assertEqual(set(reasons), {running_id, empty_id})
             self.assertIn("running", reasons[running_id])
             self.assertIn("changes 为空", reasons[empty_id])
+            self.assertFalse(any("digest" in row["reason"] for row in excluded))
 
     def test_explicit_review_id_uses_named_source_not_latest(self):
         """AC6：`--review-id` 直通指定源，不再走「最新」路径。"""
@@ -705,67 +1113,140 @@ class TestReviewApplyCandidates(unittest.TestCase):
             self.assertEqual(summary["applied"], 1)
             self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
 
-    def test_merge_rejects_mixed_context_digests(self):
-        """AC3（单元）：选中集 context digest 互不一致 → 整批拒绝。"""
+    def test_merge_ignores_context_digests(self):
+        """AC1（单元）：不同 context digest 的源仍可合并（digest 不再参与判定）。"""
         with tempfile.TemporaryDirectory() as d:
             service = _service(d)
             candidates = [
                 ReviewCandidate(
-                    review_id="review-20261026-000001",
-                    result={"changes": []},
+                    review_id="review-20261026-000002",
+                    result={
+                        "changes": [
+                            {
+                                "chapter": 0,
+                                "index": 0,
+                                "base_target": "甲",
+                                "suggested_target": "乙",
+                            }
+                        ]
+                    },
                     scope_chapter=None,
                     termination="clean",
                     issue_count=0,
-                    change_count=0,
+                    change_count=1,
                     context_digest="aaa",
                 ),
                 ReviewCandidate(
-                    review_id="review-20261026-000002",
-                    result={"changes": []},
+                    review_id="review-20261026-000001",
+                    result={
+                        "changes": [
+                            {
+                                "chapter": 0,
+                                "index": 1,
+                                "base_target": "丙",
+                                "suggested_target": "丁",
+                            }
+                        ]
+                    },
                     scope_chapter=None,
                     termination="clean",
                     issue_count=0,
-                    change_count=0,
+                    change_count=1,
                     context_digest="bbb",
                 ),
             ]
-            with self.assertRaises(ValueError) as ctx:
-                service._merge_results(candidates)
-            self.assertIn("digest 不一致", str(ctx.exception))
+            merged = service._merge_results(candidates)
 
-    def test_selected_sources_context_mismatch_writes_nothing(self):
-        """AC3（run 级）：候选层异常混入不同 context → ValueError、零写入零目錄。"""
+            self.assertEqual(
+                [(row["chapter"], row["index"]) for row in merged["changes"]],
+                [(0, 0), (0, 1)],
+            )
+            self.assertEqual(merged["superseded_count"], 0)
+            self.assertEqual(merged["folded_count"], 0)
+
+    def test_merge_carries_base_target_from_winning_source(self):
+        """R2：同位置 newer-win 時，行的 ``base_target`` 取勝出來源的那一份。"""
+        with tempfile.TemporaryDirectory() as d:
+            service = _service(d)
+            candidates = [
+                ReviewCandidate(
+                    review_id="review-20261026-000002",
+                    result={
+                        "changes": [
+                            {
+                                "chapter": 0,
+                                "index": 0,
+                                "base_target": "新版基线",
+                                "suggested_target": "新版甲",
+                            }
+                        ]
+                    },
+                    scope_chapter=None,
+                    termination="clean",
+                    issue_count=0,
+                    change_count=1,
+                    context_digest="bbb",
+                ),
+                ReviewCandidate(
+                    review_id="review-20261026-000001",
+                    result={
+                        "changes": [
+                            {
+                                "chapter": 0,
+                                "index": 0,
+                                "base_target": "旧版基线",
+                                "suggested_target": "旧版甲",
+                            }
+                        ]
+                    },
+                    scope_chapter=None,
+                    termination="clean",
+                    issue_count=0,
+                    change_count=1,
+                    context_digest="aaa",
+                ),
+            ]
+            merged = service._merge_results(candidates)
+
+            self.assertEqual(merged["superseded_count"], 1)
+            self.assertEqual(merged["changes"][0]["base_target"], "新版基线")
+            self.assertEqual(merged["changes"][0]["suggested_target"], "新版甲")
+
+    def test_freeze_kill_apply_one_chapter_then_other_chapter_still_usable(self):
+        """AC1（真書事故反例）：套用 ch2 一段後，同 review 的 ch3 建議仍可套。
+
+        全書 digest 闸下第二次 apply 会被整批剔除（真书 apply-20261026-082108
+        的 ch3-ch47 冻結）；逐段闸下只有已套用那段變幂等，其他段照常可套。
+        """
         with tempfile.TemporaryDirectory() as d:
             txt = os.path.join(d, "novel.txt")
             write_sample_txt(txt)
             store = _seed_book(d)
-            service = _service(d)
-            candidates = [
-                ReviewCandidate(
-                    review_id="review-20261026-000001",
-                    result={"changes": [], "content_digests": {"context": "aaa"}},
-                    scope_chapter=None,
-                    termination="clean",
-                    issue_count=0,
-                    change_count=0,
-                    context_digest="aaa",
-                ),
-                ReviewCandidate(
-                    review_id="review-20261026-000002",
-                    result={"changes": [], "content_digests": {"context": "bbb"}},
-                    scope_chapter=None,
-                    termination="clean",
-                    issue_count=0,
-                    change_count=0,
-                    context_digest="bbb",
-                ),
-            ]
-            with patch.object(service, "_list_candidates", return_value=(candidates, [])):
-                with self.assertRaises(ValueError):
-                    service.run(txt, apply_all=True)
+            rid = _record_review(
+                store,
+                [
+                    {"chapter": 0, "index": 0, "suggested_target": "新译甲"},
+                    {"chapter": 0, "index": 1, "suggested_target": "新译乙"},
+                    {"chapter": 1, "index": 0, "suggested_target": "新译丙"},
+                ],
+            )
 
-            self.assertEqual(_applies(store), [])
-            self.assertEqual(store.load_chapter(0).text_segments[0].target, "译文甲")
+            first = _service(d).run(txt, review_id=rid, chapter=0, apply_all=True)
+            self.assertEqual(first.result["summary"]["applied"], 2)
+            self.assertEqual(store.load_chapter(1).text_segments[0].target, "译文丙")
+
+            # 同一 review 再跑一次：ch1 的建議仍可套（未被 ch0 的套用冻結）
+            second = _service(d).run(txt, review_id=rid, chapter=1, apply_all=True)
+            self.assertEqual(second.result["summary"]["applied"], 1)
+            self.assertEqual(second.result["summary"]["stale_skipped"], 0)
+            self.assertEqual(store.load_chapter(1).text_segments[0].target, "新译丙")
+
+            # 已套用过的章再跑 → 全幂等（ValueError 含計數），零写入
+            with self.assertRaises(ValueError) as ctx:
+                _service(d).run(txt, review_id=rid, chapter=0, apply_all=True)
+            self.assertIn("幂等跳过 2 段", str(ctx.exception))
+            self.assertEqual(store.load_chapter(0).text_segments[0].target, "新译甲")
+            self.assertEqual(store.load_chapter(0).text_segments[1].target, "新译乙")
 
     def test_merged_changes_empty_raises_without_dir(self):
         """AC4：`--chapter` 过滤后合并结果为空 → ValueError，不建目录。"""
@@ -1067,7 +1548,7 @@ class TestReviewApplyCandidates(unittest.TestCase):
 
 
 class TestReviewApplyCli(unittest.TestCase):
-    def _fake_service(self, captured: dict, *, applied: int = 2):
+    def _fake_service(self, captured: dict, *, applied: int = 2, stale_skipped: int = 0):
         """仿 service：两层交互（来源菜单 → 行选号）皆由传回的 callbacks 触发。"""
 
         class FakeService:
@@ -1113,7 +1594,7 @@ class TestReviewApplyCli(unittest.TestCase):
                         [
                             {
                                 "name": "review-20261025-000001",
-                                "reason": "正文自审校后已变更（digest 不符）",
+                                "reason": "状态 running（仅 completed 可套用）",
                             }
                         ],
                     )
@@ -1179,12 +1660,18 @@ class TestReviewApplyCli(unittest.TestCase):
                         "status": "succeeded",
                         "source_review_id": "review-20261026-000002",
                         "applied": [
-                            {"chapter": 0, "index": i, "review_result": "fixed", "issue_key_count": 1}
+                            {
+                                "chapter": 0,
+                                "index": i,
+                                "review_result": "fixed",
+                                "issue_key_count": 1,
+                            }
                             for i in range(applied_n)
                         ],
                         "summary": {
                             "applied": applied_n,
                             "skipped_idempotent": 0,
+                            "stale_skipped": stale_skipped,
                             "change_count": applied_n,
                             "unresolved_issue_count": 3,
                             "source_reviews": ["review-20261026-000002"],
@@ -1204,7 +1691,8 @@ class TestReviewApplyCli(unittest.TestCase):
             patch("trans_novel.cli._load_config", return_value=cfg),
             patch("trans_novel.cli._require_input_file"),
             patch(
-                "trans_novel.pipeline.review_apply.ReviewApplyService", self._fake_service(captured)
+                "trans_novel.pipeline.review_apply.ReviewApplyService",
+                self._fake_service(captured, stale_skipped=1),
             ),
         ):
             result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all"])
@@ -1213,8 +1701,24 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertTrue(captured["apply_all"])
         self.assertIsNone(captured["select"])
         self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
+        self.assertIn("过期跳过 1 段", result.output)  # R6：stale_skipped 呈现
         self.assertIn("issues 3 项", result.output)
         self.assertIn("assemble", result.output)
+
+    def test_cli_hides_stale_note_when_zero(self):
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService", self._fake_service(captured)
+            ),
+        ):
+            result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertNotIn("过期跳过", result.output)
 
     def test_cli_interactive_selection_with_exclusion(self):
         cfg = _cfg("/tmp/state")
@@ -1266,7 +1770,7 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertEqual(captured["picked"], {1, 2})
         self.assertEqual(captured["chosen"], {1, 2})
         self.assertIn("问题 4 项 · 建议 2 项", result.output)
-        self.assertIn("排除 review-20261025-000001：正文自审校后已变更", result.output)
+        self.assertIn("排除 review-20261025-000001：状态 running", result.output)
         self.assertIn("合并覆盖 1 行", result.output)
         self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
 
@@ -1369,7 +1873,7 @@ class TestReviewApplyCli(unittest.TestCase):
                 pass
 
             def run(self, input_path, **kwargs):
-                raise ValueError("正文在 Review 之后已被修改")
+                raise ValueError("没有可套用的修改建议：过期跳过 2 段（零写入）")
 
         with (
             patch("trans_novel.cli._load_config", return_value=cfg),
@@ -1379,7 +1883,7 @@ class TestReviewApplyCli(unittest.TestCase):
             result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all"])
 
         self.assertEqual(result.exit_code, 1)
-        self.assertIn("已被修改", result.output)
+        self.assertIn("过期跳过 2 段", result.output)
 
 
 if __name__ == "__main__":

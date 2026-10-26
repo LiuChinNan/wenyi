@@ -1,0 +1,4 @@
+{"file":".trellis/spec/backend/review-pipeline.md","reason":"§Scenario review-apply 現行閘契約（本 task 就是改它；不得半更新）"}
+{"file":".trellis/spec/backend/quality-guidelines.md","reason":"ruff/pytest/assertion 套路"}
+{"file":".trellis/tasks/10-26-review-apply-segment-gate/design.md","reason":"本 task 定案：逐段三態、viability 重定義、status 閘保留時序"}
+{"file":".trellis/tasks/10-25-review-apply-command/design.md","reason":"座標=enumerate SSOT、三閘前置語義先例"}

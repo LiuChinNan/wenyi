@@ -1605,7 +1605,9 @@ def review_apply(
     """把 Review 的影子修改建议写回正式章节（纯落盘、零 LLM；附 before/after 快照）。
 
     只改 `segment.target`，不动 `polished`/`source`/段拓扑；来源必须是
-    status=completed 且正文自审校后未被改过（否则拒绝写入、零改动）。
+    status=completed。新鲜度**按段**核（每条建议的 `base_target` vs 当前译文）：
+    正文已被人工改过的段静默跳过并计入「过期跳过」，其余段照常可套。
+    旧格式记录（无 `base_target`）的基线由 `applies/` 快照链回推，推不出才计过期。
     `segment.polished` 不会被改写——套用不等於重润。
 
     来源选择（2026-10-26 起不再「默认取最新」）：缺省先出来源菜单（可用 review
@@ -1738,9 +1740,12 @@ def review_apply(
     applied_rows = applied_result.get("applied") or []
     written_chapters = sorted({int(row["chapter"]) for row in applied_rows if "chapter" in row})
     chapter_note = "、".join(f"ch{ci}" for ci in written_chapters) or "无变更"
+    stale_skipped = int(applied_summary.get("stale_skipped") or 0)
+    stale_note = f"，过期跳过 {stale_skipped} 段" if stale_skipped else ""
     console.print(
         f"[bold green]审校建议套用完成[/]：已写回 chapters/（{chapter_note}）"
-        f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段 · "
+        f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段"
+        f"{stale_note} · "
         f"来源 review {'、'.join(str(item) for item in sources)}{merge_note} · "
         f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
     )

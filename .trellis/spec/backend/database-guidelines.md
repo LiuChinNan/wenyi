@@ -170,7 +170,7 @@ state/<book>/polishes/polish-<ts>/
 └── usage.json
 ```
 
-- content digest：`content_digest(chapters)` 是单章与全书共同 SSOT；`RunStore.chapter_digest(ci)` 仅委托此函数。review record 的 `content_digests.subject`（章节）与 `content_digests.context`（全书）用于 freshness 判定；polish 后前者不匹配 → stale 可侦测。
+- content digest：`content_digest(chapters)` 是单章与全书共同 SSOT；`RunStore.chapter_digest(ci)` 仅委托此函数。review record 的 `content_digests.subject`（章节）与 `content_digests.context`（全书）用于 review 管線的续跑/过期提示；**`review-apply` 的新鲜度闸已改逐段 `changes[].base_target`（2026-10-26），不得再用全书 digest 判定套用许可**（全书 digest 会因任意一段套用而整批失效）；polish 后前者不匹配 → stale 可侦测。
 - **正文只在全部校验通过后写**：任何错误在覆写前抛出，run 标 failed、`result.json` 写 `error`。
 
 ---

@@ -6,9 +6,19 @@ overlay 与 ``reviews/<id>/result.json`` 的 ``changes[]``，正式
 唯一的落盘入口——纯落盘、零 LLM：
 
 1. 来源闸：只接受 ``status=completed`` 的 Review（running/failed 的
-   issues/changes 残缺，误用会套用到半成品）；
-2. 新鲜度闸：重算 ``review_content_digest``（``eff`` + ``target`` 基）与
-   record 的 ``content_digests`` 比对，不一致即拒绝（零写入）；
+   issues/changes 残缺，误用会套用到半成品）且 ``changes`` 非空；
+2. 逐段新鲜度闸（2026-10-26 task ``10-26-review-apply-segment-gate``）：
+   判据是**每段**的 ``base_target``（Review 当时该段正式译文）对当前
+   ``segment.target`` 的三态 diff，而不是整本正文 digest。旧做法（全书
+   ``review_content_digest`` 比对）粒度远大于套用粒度：套 1 段即污染全书
+   digest，同一次 Review 其余章的整批建议立刻全数被剔——逐章人工 apply
+   工作流被整批冻结（真书实证 apply-20261026-082108-199324）。三态：
+   ``current == suggested`` → 幂等跳过（``skipped_idempotent``）；
+   ``current == base_target`` → 可套用；其余（正文已被人工改过）→
+   静默跳过并计 ``stale_skipped``（不列行、不写入）。
+   **旧格式记录**（``changes[]`` 无 ``base_target``）不整批判过期：走
+   ``_SnapshotChain`` 从 ``applies/`` 快照链回推各段审校当时的 target
+   （见该类 docstring），回推不能证明者才计 ``stale_skipped``；
 3. 坐标：``(chapter, index)`` 的 ``index`` 是 Review 侧
    ``enumerate(chapter.text_segments)`` 的位置，**不是** ``Segment.index``
    字段（``text_segments`` 过滤空白源文段，两者可分歧）；
@@ -19,11 +29,12 @@ overlay 与 ``reviews/<id>/result.json`` 的 ``changes[]``，正式
 2026-10-26（task ``10-26-review-apply-selection-display``）：来源不再「默认
 只取最新一次 completed」，而是**候选集 + 可多选合并**：
 
-- ``_list_candidates`` 枚举全部 viable review（completed + context digest
-  与当前正文相等 + changes 非空），其余连同剔除原因一起返回给菜单显示；
+- ``_list_candidates`` 枚举全部 viable review（completed + changes 非空），
+  其余连同剔除原因一起返回给菜单显示（正文 digest 不再参与 viability，
+  见下条）；
 - ``_merge_results`` 逐源（stamp 升序）求并 ``(chapter, index)``；同位置
   different suggested → 较新的覆盖（``superseded_count``）；same suggested →
-  折叠（``folded_count``）；选中集 context digest 互不一致 → 整批拒绝；
+  折叠（``folded_count``）；行携带 ``base_target`` 供逐段三态闸使用；
 - 行表附带 ``source``（``Segment.eff`` 全文）、``reasons[]``（按
   ``issue_key`` 跨源 join 的审校理由，服务侧封顶 3 条 + ``reason_total``）
   与 ``source_ids``（provenance），CLI 因此可在终端内展示四要素；理由池 =
@@ -46,7 +57,6 @@ from datetime import datetime
 from typing import Any
 
 from ..errors import error_record
-from ..ingest.models import Chapter
 from .preparation import PreparationService, ProgressFn
 from .runstore import (
     STATUS_DONE,
@@ -84,7 +94,11 @@ class ReviewApplyOutcome:
 
 @dataclass(frozen=True)
 class ReviewCandidate:
-    """一次可当作 review-apply 来源的 Review（已过 viable 闸）。"""
+    """一次可当作 review-apply 来源的 Review（已过 viable 闸）。
+
+    ``context_digest`` 仅供人读/统计（Review 当时全书正文摘要），
+    **不再参与 viability 或合并判定**（2026-10-26 逐段新鲜度闸）。
+    """
 
     review_id: str
     result: dict[str, Any]
@@ -93,6 +107,7 @@ class ReviewCandidate:
     issue_count: int
     change_count: int
     context_digest: str
+    started_at: str = ""
 
     def display_row(self) -> dict[str, Any]:
         """返回来源菜单显示字段（不含完整 result，避免把整份 record 交给前端）。"""
@@ -103,6 +118,218 @@ class ReviewCandidate:
             "issue_count": self.issue_count,
             "change_count": self.change_count,
         }
+
+
+#: apply 目录名前缀（``applies/apply-<stamp>``，与 ``StageRun`` 同构）。
+_APPLY_DIR_PREFIX = "apply-"
+
+#: stage 目录名时间戳格式（``StageRun`` / ``ReviewRunStore`` 共用）。
+_STAMP_FORMAT = "%Y%m%d-%H%M%S-%f"
+
+
+def _parse_moment(value: Any) -> datetime | None:
+    """把 ISO 时间串解析成带时区的 ``datetime``；缺失或畸形回 ``None``。"""
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        moment = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return moment if moment.tzinfo is not None else moment.astimezone()
+
+
+def _stamp_moment(stamp: str) -> datetime | None:
+    """按目录名时间戳（本地时区）解析时刻；malformed 回 ``None``。"""
+    try:
+        return datetime.strptime(stamp, _STAMP_FORMAT).astimezone()
+    except ValueError:
+        return None
+
+
+@dataclass(frozen=True)
+class _ApplyRecord:
+    """一次 review-apply 的可核对信息（旧格式 base 重建用）。
+
+    ``touched`` 为 ``None`` 代表 ``result.json`` 缺失/损坏——触碰面不可知，
+    调用端把 ``unverified_chapters`` 内的段判为「无法核对」（fail-soft），
+    不冒充「没动过」。
+    """
+
+    apply_id: str
+    stamp: str
+    finished_at: datetime | None
+    order: float
+    touched: frozenset[tuple[int, int]] | None
+    unverified_chapters: frozenset[int]
+
+
+class _SnapshotChain:
+    """（服务私有）旧格式 Review 的逐段 ``base_target`` 重建。
+
+    背景：2026-10-26 之前落盘的 Review record，``changes[]`` 里没有
+    ``base_target``（该字段是本 task 才写入的），若整批视作过期，真书 8 条
+    旧记录的建议**全部不可用**。但 review-apply 自身留下了可回推的证据：
+    每次 apply 只 mutate ``result.applied[]`` 列到的段，并为每个被改章留
+    ``before/ch<N>.json``（覆写前整章）与 ``finished_at``。于是对 ``(章, 段位置)``：
+
+    1. 没有任何「晚于该 Review 开始」的 apply 动过它 → 自审校以来未经 apply
+       改动 → base = 当前值（可套用）；
+    2. 有 → 取**最后一次**动过它的 apply 的 ``before`` 快照同位置值（即那次
+       覆写前的正文 = 当时的基线）；
+    3. 快照缺失/记录损坏/Review 缺 ``started_at`` → 无法核对 → 回 ``None``
+       + 原因，调用端计 ``stale_skipped``（fail-soft，与三态同语义）。
+
+    **位置语义**（易错）：``before/ch<N>.json`` 是整章 ``to_dict()``，含空白
+    源文段；而 ``applied[].index`` / Review 的 ``index`` 是
+    ``enumerate(text_segments)`` 位置。故读值前先按「非空 ``source``」过滤，
+    与审校/套用侧同口径。
+
+    已知局限（设计已接受）：只认 apply 通道的改动。若用户在 Review 之后
+    **手工**改过某段且该段从未被 apply 触碰过，本回推看不到这次改动
+    （旧格式记录本就没有基线可比），仍会判可套用。新格式记录走
+    ``base_target`` 快路径，不受此限。
+    """
+
+    def __init__(self, book_run_dir: str, review_started_at: str):
+        self._applies_dir = os.path.join(book_run_dir, "applies")
+        self._started = _parse_moment(review_started_at)
+        self._start_stamp = (
+            self._started.strftime(_STAMP_FORMAT) if self._started is not None else ""
+        )
+        self._records: list[_ApplyRecord] | None = None
+
+    # ── 记录扫描（每次 run 只扫一次，命中才建实例）──────────────────────
+    @staticmethod
+    def _snapshot_chapters(run_dir: str) -> frozenset[int]:
+        """从 ``before/`` 快照文件名反推该 apply 触碰过的章集合。"""
+        chapters: set[int] = set()
+        try:
+            names = os.listdir(os.path.join(run_dir, "before"))
+        except OSError:
+            return frozenset()
+        for name in names:
+            if not (name.startswith("ch") and name.endswith(".json")):
+                continue
+            stem = name[2:-5]
+            if stem.isdigit():
+                chapters.add(int(stem))
+        return frozenset(chapters)
+
+    def _load_record(self, name: str) -> _ApplyRecord:
+        """读取一条 apply 目录的时点与触碰面（坏记录退化为「不可核对」）。"""
+        run_dir = os.path.join(self._applies_dir, name)
+        stamp = name[len(_APPLY_DIR_PREFIX) :] if name.startswith(_APPLY_DIR_PREFIX) else name
+        data: Any = None
+        try:
+            with open(os.path.join(run_dir, "result.json"), encoding="utf-8") as f:
+                data = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            data = None
+        finished: datetime | None = None
+        touched: frozenset[tuple[int, int]] | None = None
+        if isinstance(data, dict):
+            finished = _parse_moment(data.get("finished_at"))
+            applied = data.get("applied")
+            if isinstance(applied, list):
+                pairs: set[tuple[int, int]] = set()
+                for row in applied:
+                    if not isinstance(row, dict):
+                        continue
+                    ci, pos = row.get("chapter"), row.get("index")
+                    if isinstance(ci, int) and not isinstance(ci, bool):
+                        if isinstance(pos, int) and not isinstance(pos, bool):
+                            pairs.add((ci, pos))
+                touched = frozenset(pairs)
+        snapshots = self._snapshot_chapters(run_dir)
+        # 有快照却不在 applied[] 的章 = 记录与快照不一致（半套用/损坏）→ 不可核对。
+        unverified = snapshots if touched is None else snapshots - {ci for ci, _ in touched}
+        moment = _stamp_moment(stamp)
+        order = (
+            finished.timestamp()
+            if finished is not None
+            else (moment.timestamp() if moment is not None else 0.0)
+        )
+        return _ApplyRecord(
+            apply_id=name,
+            stamp=stamp,
+            finished_at=finished,
+            order=order,
+            touched=touched,
+            unverified_chapters=frozenset(unverified),
+        )
+
+    def _all_records(self) -> list[_ApplyRecord]:
+        """按目录名升序返回全部 apply 记录（惰性、单次缓存）。"""
+        if self._records is not None:
+            return self._records
+        records: list[_ApplyRecord] = []
+        try:
+            names = sorted(os.listdir(self._applies_dir))
+        except OSError:
+            self._records = records
+            return records
+        for name in names:
+            if not name.startswith(_APPLY_DIR_PREFIX):
+                continue
+            if not os.path.isdir(os.path.join(self._applies_dir, name)):
+                continue
+            records.append(self._load_record(name))
+        self._records = records
+        return records
+
+    def _is_after_review(self, record: _ApplyRecord) -> bool:
+        """该 apply 是否晚于来源 Review 开始（无时点信息时保守判「晚于」）。"""
+        if self._started is None:
+            return True
+        if record.finished_at is not None:
+            return record.finished_at > self._started
+        return record.stamp > self._start_stamp
+
+    def _before_target(self, apply_id: str, chapter: int, index: int) -> str | None:
+        """读某次 apply 的 ``before/ch<N>.json`` 在 ``text_segments`` 位置的值。"""
+        path = os.path.join(self._applies_dir, apply_id, "before", f"ch{chapter}.json")
+        try:
+            with open(path, encoding="utf-8") as f:
+                snapshot = json.load(f)
+        except (OSError, json.JSONDecodeError):
+            return None
+        segments = snapshot.get("segments") if isinstance(snapshot, dict) else None
+        if not isinstance(segments, list):
+            return None
+        texts = [
+            segment
+            for segment in segments
+            if isinstance(segment, dict) and str(segment.get("source") or "").strip()
+        ]
+        if not 0 <= index < len(texts):
+            return None
+        target = texts[index].get("target")
+        if target is None:
+            return ""
+        return target if isinstance(target, str) else None
+
+    # ── 对外：回推单段 base ───────────────────────────────────────────────
+    def resolve(self, chapter: int, index: int, current: str) -> tuple[str | None, str]:
+        """回推 ``(章, 段位置)`` 审校当时的 target；不可核对回 ``(None, 原因)``。"""
+        if self._started is None:
+            return None, "来源 Review 缺 started_at，无法比对 apply 快照时序"
+        post = [record for record in self._all_records() if self._is_after_review(record)]
+        for record in post:
+            if chapter in record.unverified_chapters:
+                return None, f"apply {record.apply_id} 记录/快照损坏无法核对"
+        hits = [
+            record
+            for record in post
+            if record.touched is not None and (chapter, index) in record.touched
+        ]
+        if not hits:
+            # 无 apply 触碰 → 自审校以来该段未经 apply 改动。
+            return current, ""
+        newest = max(hits, key=lambda record: record.order)
+        value = self._before_target(newest.apply_id, chapter, index)
+        if value is None:
+            return None, f"apply {newest.apply_id} 的 before 快照缺失无法核对"
+        return value, ""
 
 
 class ApplyRunStore(StageRun):
@@ -347,23 +574,20 @@ class ReviewApplyService:
             issue_count=len([i for i in (result.get("issues") or []) if isinstance(i, dict)]),
             change_count=len(self._select_changes(result, chapter=None)),
             context_digest=str(digests.get("context") or ""),
+            started_at=str(result.get("started_at") or ""),
         )
 
     def _list_candidates(
         self,
         store,
-        loaded: list[Chapter] | None = None,
     ) -> tuple[list[ReviewCandidate], list[dict[str, str]]]:
-        """枚举可用来源（R1）：viable 列表 + 剔除清单（名字 + 原因）。
+        """枚举可用来源（R1/R5）：viable 列表 + 剔除清单（名字 + 原因）。
 
-        viable ⇔ ``status=completed`` 且 ``content_digests.context`` 等于当前
-        正文摘要（新鲜度闸上移到候选层）且 ``changes`` 非空。排序 SSOT 复用
+        viable ⇔ ``status=completed`` 且 ``changes`` 非空——**与正文 digest
+        无关**（2026-10-26 逐段闸改造：viability 只看来源完整性，正文新鲜度
+        在 ``run`` 里逐段核 ``base_target``，见模块 docstring）。排序 SSOT 复用
         ``RunStore._iter_review_results_newest``（最新在前）：菜单 ``[1]`` 即最新。
         """
-        if loaded is None:
-            manifest = store.load_manifest()
-            loaded = [store.load_chapter(item["index"]) for item in manifest.get("chapters", [])]
-        current = review_content_digest(loaded)
         viable: list[ReviewCandidate] = []
         excluded: list[dict[str, str]] = []
         for name, result in store._iter_review_results_newest():
@@ -373,14 +597,6 @@ class ReviewApplyService:
                 excluded.append(
                     {"name": name, "reason": f"状态 {status or 'unknown'}（仅 completed 可套用）"}
                 )
-                continue
-            if not candidate.context_digest:
-                excluded.append(
-                    {"name": name, "reason": "缺少 content_digests.context（无法校验新鲜度）"}
-                )
-                continue
-            if candidate.context_digest != current:
-                excluded.append({"name": name, "reason": "正文自审校后已变更（digest 不符）"})
                 continue
             if not candidate.change_count:
                 excluded.append({"name": name, "reason": "没有修改建议（changes 为空）"})
@@ -396,7 +612,7 @@ class ReviewApplyService:
         detail = "、".join(f"{row['name']}（{row['reason']}）" for row in excluded[:8])
         suffix = "…" if len(excluded) > 8 else ""
         return (
-            "没有可用的 Review 结果（仅 completed、正文未变更〔未过期〕且含修改建议的可用）；"
+            "没有可用的 Review 结果（仅 completed 且含修改建议的可用）；"
             f"已排除：{detail}{suffix}。请先完成 review 或重跑 review 再套用。"
         )
 
@@ -412,6 +628,7 @@ class ReviewApplyService:
                 "summary": {
                     "applied": 0,
                     "skipped_idempotent": 0,
+                    "stale_skipped": 0,
                     "change_count": 0,
                     "source_reviews": [],
                     "superseded_count": 0,
@@ -426,7 +643,13 @@ class ReviewApplyService:
     # ── changes 与闸门 ───────────────────────────────────────────────────
     @staticmethod
     def _select_changes(review_result: dict[str, Any], *, chapter: int | None) -> list[dict]:
-        """抽取可用 ``changes``（条目级丢弃畸形项，不静默改坐标）。"""
+        """抽取可用 ``changes``（条目级丢弃畸形项，不静默改坐标）。
+
+        ``base_target`` 是 Review 当时该段正式译文（旧格式记录无此字段 →
+        ``None``，由 ``_SnapshotChain`` 从 apply 快照链回推，见 ``run``）。
+        缺失即 ``None``，不做补算（补算等于用今天的正文冒充审校基线，会掩盖
+        人工改动）。
+        """
         raw = review_result.get("changes")
         changes: list[dict[str, Any]] = []
         for change in raw if isinstance(raw, list) else []:
@@ -444,10 +667,12 @@ class ReviewApplyService:
             if chapter is not None and ci != chapter:
                 continue
             keys = [k for k in change.get("issue_keys") or [] if isinstance(k, str) and k]
+            base_target = change.get("base_target")
             changes.append(
                 {
                     "chapter": ci,
                     "index": index,
+                    "base_target": base_target if isinstance(base_target, str) else None,
                     "suggested_target": suggested,
                     "review_result": str(change.get("review_result") or ""),
                     "issue_keys": keys,
@@ -467,11 +692,14 @@ class ReviewApplyService:
 
         行为契约：
 
-        - 选中集各自 ``context_digest`` 必须两两相等，否则整批 ``ValueError``
-          （上下文互检：防「一次请求内容变化后 partial」导致半套用）；
+        - 选中集**不再做 context digest 互检**（2026-10-26 逐段闸改造：正文
+          新鲜度按段核 ``base_target``，跨源合并只需坐标可对齐）；
         - 按 stamp **升序**遍历（``candidates`` 是最新在前，故反向）：同
           ``(chapter, index)`` 后写覆盖前写；suggested 不同 → ``superseded_count``，
           suggested 相同 → ``folded_count``（不重复列行，来源 id 合并）；
+          行保留胜出来源的 ``base_target`` 与 ``review_started_at``（旧格式
+          来源 ``base_target`` 为 ``None`` 时，折叠中若较新来源有基线则顶替，
+          省一次快照链回推）；
         - 每行 ``reasons[]`` 只 join **被选** review 的 issue 池（按
           ``issue_key`` 匹配，缺键安静跳过、去重），最多 ``MAX_REASONS`` 条，
           总数记 ``reason_total`` 供 CLI 显示「…等 N 條」；
@@ -479,13 +707,6 @@ class ReviewApplyService:
           ``result.json["issues"]``（权威）。只给 ``store`` 时才读历史轮次
           （viable 候选才走到这里，不给 store 的调用端不产生额外 IO）。
         """
-        contexts = {candidate.context_digest for candidate in candidates}
-        if len(contexts) > 1:
-            raise ValueError(
-                "选中的 Review 来自不同的正文状态（context digest 不一致），拒绝合并"
-                "（零写入）。请重跑 review 后再套用。"
-            )
-
         reviews_dir = str(getattr(store, "reviews_dir", "") or "") if store is not None else ""
         merged: dict[tuple[int, int], dict[str, Any]] = {}
         superseded = 0
@@ -493,6 +714,7 @@ class ReviewApplyService:
         pools: list[dict[str, dict[str, Any]]] = []
         for candidate in reversed(candidates):  # stamp 升序：较新的后写覆盖较旧的
             pools.append(self._issue_pool(candidate, reviews_dir))
+            started_at = candidate.started_at
             for change in self._select_changes(candidate.result, chapter=chapter):
                 key = (change["chapter"], change["index"])
                 existing = merged.get(key)
@@ -506,12 +728,19 @@ class ReviewApplyService:
                     )
                     if candidate.review_id not in existing["source_ids"]:
                         existing["source_ids"].append(candidate.review_id)
+                    # 折叠时优先用**较新**来源已知的基线：旧格式来源 base 为 None 时
+                    # 由新来源顶替，省掉一次快照链回推（仍是审校当时真值）。
+                    if existing["base_target"] is None and change["base_target"] is not None:
+                        existing["base_target"] = change["base_target"]
+                        existing["review_started_at"] = started_at
                     continue
                 if existing is not None:
                     superseded += 1
                 merged[key] = {
                     "chapter": change["chapter"],
                     "index": change["index"],
+                    "base_target": change["base_target"],
+                    "review_started_at": started_at,
                     "suggested_target": change["suggested_target"],
                     "review_result": change["review_result"],
                     "issue_keys": list(change["issue_keys"]),
@@ -542,46 +771,6 @@ class ReviewApplyService:
             "folded_count": folded,
         }
 
-    @staticmethod
-    def _check_fresh(
-        review_result: dict[str, Any],
-        loaded: list[Chapter],
-        source_review_id: str,
-    ) -> None:
-        """新鲜度闸（R3）：正文在审校后被改 → 拒绝（零写入）。
-
-        ``content_digests.context`` 是 Review 当时的全书摘要；全书 run 的
-        subject == context，章级 run 的 subject 只覆盖该章，故另比该章。
-        """
-        digests = review_result.get("content_digests")
-        digests = digests if isinstance(digests, dict) else {}
-        expected_context = str(digests.get("context") or "")
-        if not expected_context:
-            raise ValueError(
-                f"Review {source_review_id} 缺少 content_digests.context，无法校验新鲜度；"
-                "请重跑 review 再套用。"
-            )
-        if review_content_digest(loaded) != expected_context:
-            raise ValueError(
-                f"正文在 Review {source_review_id} 之后已被修改，建议已过期，拒绝写入（零改动）。"
-                "请先重跑 review 再套用。"
-            )
-        scope_chapter = _review_scope_chapter(review_result)
-        if scope_chapter is None:
-            return
-        expected_subject = str(digests.get("subject") or "")
-        chapter_obj = next((c for c in loaded if c.index == scope_chapter), None)
-        if chapter_obj is None or not expected_subject:
-            raise ValueError(
-                f"Review {source_review_id} 的章级摘要缺失（第 {scope_chapter} 章），"
-                "无法校验新鲜度；请重跑 review。"
-            )
-        if review_content_digest([chapter_obj]) != expected_subject:
-            raise ValueError(
-                f"第 {scope_chapter} 章在 Review {source_review_id} 之后已被修改，建议已过期，"
-                "拒绝写入（零改动）。请先重跑该章 review。"
-            )
-
     # ── 主流程 ───────────────────────────────────────────────────────────
     def run(
         self,
@@ -608,6 +797,14 @@ class ReviewApplyService:
         ``apply_all=True`` 时行级也不交互（全选）。无行级选号 → 零写入但
         **仍落 result.json**（安全默认：service 不自作主张改正文）。
         ``--chapter`` 过滤器作用在**合并后**的 changes 上。
+
+        新鲜度（2026-10-26 起逐段）：每个 change 与**当前该段**做三态 diff
+        （``current == suggested`` → 幂等；``current == base_target`` → 可套用；
+        其余 → ``stale_skipped`` 静默跳过），锁外先筛一次供行选号，锁内
+        ``load_chapter`` 后以同一语义复核一次（防选号期间的并发/人工改动）。
+        旧格式记录（无 ``base_target``）的 base 由 ``_SnapshotChain`` 从
+        ``applies/`` 快照链回推；回推不出（快照/记录损坏、Review 缺
+        ``started_at``）才判 ``stale_skipped``——不再整批按过期处理。
         """
         store = self._preparation.locate_existing(input_path, progress=progress)
         manifest = store.load_manifest()
@@ -616,7 +813,6 @@ class ReviewApplyService:
         excluded: list[dict[str, str]] = []
         if review_id:
             name, result = self._load_review(store, review_id)
-            self._check_fresh(result, loaded, name)
             scope_chapter = _review_scope_chapter(result)
             if chapter is not None and scope_chapter not in (None, chapter):
                 raise ValueError(
@@ -625,7 +821,7 @@ class ReviewApplyService:
                 )
             candidates = [self._build_candidate(name, result)]
         else:
-            viable, excluded = self._list_candidates(store, loaded)
+            viable, excluded = self._list_candidates(store)
             if not viable:
                 raise ValueError(self._no_source_message(excluded))
             if apply_all or select_reviews is None:
@@ -640,8 +836,6 @@ class ReviewApplyService:
                 if not picked:
                     return self._cancelled_outcome()
                 candidates = picked
-            for candidate in candidates:
-                self._check_fresh(candidate.result, loaded, candidate.review_id)
 
         merged = self._merge_results(candidates, chapter=chapter, store=store)
         changes = merged["changes"]
@@ -660,10 +854,16 @@ class ReviewApplyService:
                 f"Review {sources} 在{scope_hint}没有修改建议（changes 为空），无需套用。"
             )
 
-        # 行表 = 用户可选的候选（1-based 序号）；幂等项提前剔除并计数（R4）。
+        # 行表 = 用户可选的候选（1-based 序号）；幂等/过期项提前剔除并计数（R3）。
         chapter_map = {ch.index: ch for ch in loaded}
         rows: list[dict[str, Any]] = []
         skipped_idempotent = 0
+        stale_skipped = 0
+        stale_unverifiable = 0
+        unverifiable_reasons: set[str] = set()
+        # 每个来源 Review 的 ``started_at`` 各建一条快照链（多源合并时旧格式行
+        # 可能来自不同来源，时序闸不能用同一个 cutoff）。
+        chains: dict[str, _SnapshotChain] = {}
         for change in changes:
             ci = change["chapter"]
             chapter_obj = chapter_map.get(ci)
@@ -677,7 +877,27 @@ class ReviewApplyService:
                 )
             current = segments[pos].target or ""
             if current == change["suggested_target"]:
+                # 先判幂等：base_target == suggested_target 的退化记录也不会被当成
+                # 「待套用」重复写入（保住 e9aacff 的计数字义）。
                 skipped_idempotent += 1
+                continue
+            base = change["base_target"]
+            if base is None:
+                # 旧格式记录（Review 未写 base_target）：从 applies/ 快照链回推
+                # 审校当时的该段值（见 _SnapshotChain）；回推不出才判过期。
+                started_at = change["review_started_at"]
+                chain = chains.get(started_at)
+                if chain is None:
+                    chain = chains[started_at] = _SnapshotChain(store.run_dir, started_at)
+                base, reason = chain.resolve(ci, pos, current)
+                if base is None:
+                    stale_skipped += 1
+                    stale_unverifiable += 1
+                    if reason:
+                        unverifiable_reasons.add(reason)
+                    continue
+            if current != base:
+                stale_skipped += 1
                 continue
             rows.append(
                 {
@@ -686,6 +906,7 @@ class ReviewApplyService:
                     "segment_index": segments[pos].index,
                     "source": segments[pos].eff,
                     "current": current,
+                    "base_target": base,
                     "suggested": change["suggested_target"],
                     "review_result": change["review_result"],
                     "issue_key_count": len(change["issue_keys"]),
@@ -693,6 +914,20 @@ class ReviewApplyService:
                     "reasons": list(change["reasons"]),
                     "reason_total": change["reason_total"],
                 }
+            )
+
+        if not rows:
+            sources = "、".join(source_reviews)
+            scope_hint = f"第 {chapter} 章" if chapter is not None else "全书"
+            missing_hint = ""
+            if stale_unverifiable:
+                reasons_text = "；".join(sorted(unverifiable_reasons)[:3]) or "旧格式记录无基线"
+                missing_hint = f"（其中 {stale_unverifiable} 段因快照链无法核对：{reasons_text}）"
+            raise ValueError(
+                f"Review {sources} 在{scope_hint}没有可套用的修改建议："
+                f"过期跳过 {stale_skipped} 段{missing_hint}、"
+                f"幂等跳过 {skipped_idempotent} 段（changes 共 {len(changes)} 项，零写入）。"
+                "请重跑 review 或核对正文。"
             )
 
         # 交互选号在建立 apply 目录之前：用户中断（EOF / 拒绝）不留 running 残档。
@@ -715,6 +950,7 @@ class ReviewApplyService:
             scope=scope,
             change_count=len(rows),
             skipped_idempotent=skipped_idempotent,
+            stale_skipped=stale_skipped,
             superseded_count=merged["superseded_count"],
             folded_count=merged["folded_count"],
         )
@@ -724,10 +960,11 @@ class ReviewApplyService:
         unresolved = sum(candidate.issue_count for candidate in candidates)
 
         def _summary() -> dict[str, Any]:
-            """终局/失败摘要（R7：新增来源与合并统计，其余字段沿用 e9aacff）。"""
+            """终局/失败摘要（R6：新增 ``stale_skipped``，其余沿用 e9aacff/R7）。"""
             return {
                 "applied": len(applied),
                 "skipped_idempotent": skipped_idempotent,
+                "stale_skipped": stale_skipped,
                 "change_count": len(rows),
                 "unresolved_issue_count": unresolved,
                 "source_reviews": list(source_reviews),
@@ -771,8 +1008,14 @@ class ReviewApplyService:
                                 f"Review 记录坐标越界：ch{ci} 位置 {pos}"
                                 f"（该章 {len(segments)} 段），请重跑 review。"
                             )
-                        if (segments[pos].target or "") == row["suggested"]:
+                        # 锁内复核（同一三态语义）：选号到此刻之间正文可能被改，
+                        # 已到建议值 → 幂等；已偏离 base_target → 过期跳过（不写）。
+                        current = segments[pos].target or ""
+                        if current == row["suggested"]:
                             skipped_idempotent += 1
+                            continue
+                        if current != row["base_target"]:
+                            stale_skipped += 1
                             continue
                         targets.append((pos, row))
                     if not targets:
@@ -817,6 +1060,7 @@ class ReviewApplyService:
                 status="succeeded",
                 applied=len(applied),
                 skipped_idempotent=skipped_idempotent,
+                stale_skipped=stale_skipped,
                 source_review_id=source_review_id,
                 source_reviews=list(source_reviews),
                 chapters=touched,

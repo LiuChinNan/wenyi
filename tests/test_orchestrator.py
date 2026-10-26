@@ -1406,6 +1406,7 @@ class TestReviewReporting(unittest.TestCase):
                 {
                     "chapter": 0,
                     "index": 1,
+                    "base_target": "译1",  # R1：审校当时该段正式译文（逐段闸基线）
                     "suggested_target": "影子修订译文。",
                     "issue_keys": patches[0]["issue_keys"],
                     "review_result": "not_rereported",

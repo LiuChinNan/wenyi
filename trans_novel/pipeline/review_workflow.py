@@ -93,7 +93,14 @@ def _review_net_changes(
     patch_records: list[dict[str, Any]],
     active_patches: Mapping[tuple[int, int], dict[str, Any]],
 ) -> list[dict[str, Any]]:
-    """把多轮影子补丁折叠成每段一条的最终修改建议。"""
+    """把多轮影子补丁折叠成每段一条的最终修改建议。
+
+    每条建议带 ``base_target``（审校当时该段的正式译文，即 ``baseline``），
+    供 ``review-apply`` 做**逐段新鲜度闸**（2026-10-26 task
+    ``10-26-review-apply-segment-gate``）：套用判定 = 当前 target 是否仍等于
+    该段基线，与整本正文 digest 无关（全书 digest 会因任意一段套用而失效，
+    使逐章人工 apply 工作流整批冻结）。纯写出：``baseline`` 本就在此处算好。
+    """
     baseline = {
         (chapter.index, text_index): segment.target or ""
         for chapter in chapters
@@ -123,6 +130,7 @@ def _review_net_changes(
             {
                 "chapter": location[0],
                 "index": location[1],
+                "base_target": baseline.get(location),
                 "suggested_target": suggested_target,
                 "issue_keys": sorted(issue_keys_by_location.get(location, set())),
                 "review_result": str(active.get("status") or "provisional"),
