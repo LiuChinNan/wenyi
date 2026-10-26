@@ -1735,14 +1735,20 @@ def review_apply(
             f" · 合并覆盖 {applied_summary.get('superseded_count', 0)} 行"
             f" / 折叠 {applied_summary.get('folded_count', 0)} 行"
         )
+    applied_rows = applied_result.get("applied") or []
+    written_chapters = sorted({int(row["chapter"]) for row in applied_rows if "chapter" in row})
+    chapter_note = "、".join(f"ch{ci}" for ci in written_chapters) or "无变更"
     console.print(
-        f"[bold green]审校建议套用完成[/]：套用 {applied_summary['applied']} 段，"
-        f"幂等跳过 {applied_summary['skipped_idempotent']} 段 · "
+        f"[bold green]审校建议套用完成[/]：已写回 chapters/（{chapter_note}）"
+        f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段 · "
         f"来源 review {'、'.join(str(item) for item in sources)}{merge_note} · "
         f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
     )
-    console.print(f"套用目录：{outcome.run_dir}（before/ 即回滚源）")
-    console.print("导出物仍是旧文本：重跑 assemble 重建 epub/txt 等产物才会反映本次修改。")
+    console.print(f"套用目录：{outcome.run_dir}（回滚快照，非数据主源）")
+    console.print(
+        "output/ 导出物（epub/txt…）仍是上次文本：重跑 assemble 重建后才会带上"
+        "本次修改——不影响已写回的 chapters/。"
+    )
 
 
 @app.command(rich_help_panel="NLP 標注")

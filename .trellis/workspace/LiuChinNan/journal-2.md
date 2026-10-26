@@ -59,3 +59,12 @@
 ### Status
 
 [OK] **Completed**
+
+## 2026-10-26（三）review-apply 成功文案釐清（10-26-review-apply-success-copy）
+
+- AC8 實證：主上把成功輸出「导出物仍是旧文本…重跑 assemble」誤讀為 chapters
+  未寫回（實際 5 段已寫進 ch2/ch16 target 逐項驗證 True）。文案問題非行為問題。
+- 修：成功首行明示 `已写回 chapters/（ch2、ch16）共 5 段`；快照注記
+  `回滚快照，非数据主源`；assemble 提示明示對象為 output/ 產物。四支 CLI
+  測試斷言同步（fake service 補 applied[] 行）。42 passed、全量 2136 passed。
+- 佐證：套用後零 viable → fail-loud 列排除原因正確；wait ch2 重審完成即新源。

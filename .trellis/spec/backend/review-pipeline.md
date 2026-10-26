@@ -509,7 +509,9 @@ CLI：`trans-novel review-apply <input> [--review-id ID] [--chapter N] [--all]`
   `reasons[]`（≤3 + `reason_total`；join 被選源 issues by `issue_key`，缺鍵安靜
   跳過）、`source_ids`（新→舊）。CLI 行 = head `來自 review-<id>`（type×N）+
   `原文 / 舊譯 / 新譯` 全文 + `理由：detail；建議：suggestion`；**全部經 Rich
-  `Text` 物件**（P2-9 防注入）。
+  `Text` 物件**（P2-9 防注入）。成功輸出**必**明示「已写回 chapters/（章列表）
+  共 N 段」——快照目錄行標注「回滚快照，非数据主源」，assemble 提示明示對象是
+  `output/` 產物（2026-10-26 實證：模糊文案曾令主上誤判 chapters 未寫回）。
 - **理由池 Gotcha**：`changes[].issue_keys` 引用**任意輪次**的 issue，result.json
   `issues[]` 只留尾輪存活項 → pool = result.json issues ∪
   `rounds/*/final_issues.json`（目錄名升序、缺檔/壞 JSON 靜默跳過、同鍵

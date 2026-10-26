@@ -1178,6 +1178,10 @@ class TestReviewApplyCli(unittest.TestCase):
                     result={
                         "status": "succeeded",
                         "source_review_id": "review-20261026-000002",
+                        "applied": [
+                            {"chapter": 0, "index": i, "review_result": "fixed", "issue_key_count": 1}
+                            for i in range(applied_n)
+                        ],
                         "summary": {
                             "applied": applied_n,
                             "skipped_idempotent": 0,
@@ -1208,7 +1212,7 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertTrue(captured["apply_all"])
         self.assertIsNone(captured["select"])
-        self.assertIn("套用 2 段", result.output)
+        self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
         self.assertIn("issues 3 项", result.output)
         self.assertIn("assemble", result.output)
 
@@ -1232,7 +1236,7 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertFalse(captured["apply_all"])
         self.assertEqual(captured["picked"], {1})
         self.assertEqual(captured["chosen"], {1})
-        self.assertIn("套用 1 段", result.output)
+        self.assertIn("已写回 chapters/（ch0）共 1 段", result.output)
         # R6：行顯示四要素（原文 / 舊譯 / 新譯 / 理由）一次看完
         self.assertIn("原文：源文甲", result.output)
         self.assertIn("舊譯：译文甲", result.output)
@@ -1264,7 +1268,7 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertIn("问题 4 项 · 建议 2 项", result.output)
         self.assertIn("排除 review-20261025-000001：正文自审校后已变更", result.output)
         self.assertIn("合并覆盖 1 行", result.output)
-        self.assertIn("套用 2 段", result.output)
+        self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
 
     def test_cli_review_menu_cancel_writes_nothing(self):
         """R4：來源菜單 `r` → 取消、零写入（未创建 apply 目录）。"""
@@ -1314,7 +1318,7 @@ class TestReviewApplyCli(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertEqual(captured["chosen"], set())
-        self.assertIn("套用 0 段", result.output)
+        self.assertIn("已写回 chapters/（无变更）共 0 段", result.output)
 
     def test_cli_review_id_skips_review_menu(self):
         """AC6：`--review-id` 直通單源（不進來源菜單，行選號照走）。"""
