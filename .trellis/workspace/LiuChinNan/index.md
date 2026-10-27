@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 85
-- **Last Active**: 2026-10-26
+- **Total Sessions**: 86
+- **Last Active**: 2026-10-27
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~61 | Active |
+| `journal-2.md` | ~176 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 86 | 2026-10-27 | zh_TW 標點契約：引號正典「」＋ prompt 分流 | `3db66b3` | `my-v0.5.1` |
 | 85 | 2026-10-26 | review-apply 閉環：影子建議落盤 + 來源可選/合併 + 行顯示四要素 | `e9aacff`, `cbc63be` | `my-v0.5.1` |
 | 84 | 2026-10-24 | strata provider migration + zh_TW smoke（含 reasoning/採樣契約釐清） | `ffa3afb` | `my-v0.5.1` |
 | 83 | 2026-10-24 | pipe_p1 重啟回放三項驗收 | - | `my-v0.5.1` |

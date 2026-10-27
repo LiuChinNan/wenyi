@@ -152,3 +152,25 @@
 - 真書 drill（零寫入）：`--chapters 5-2` → Exit 1 含原因；`--chapter 2 --chapters 1-3`
   → 互斥 Exit 1；`--review-id 155503 --salvage --chapters 2-5` + 全拒 → 11 筆
   （4 過期/7 冪等，皆為前次已套）→ 訊息「在第 2、3、4、5 章」、未建目錄。
+
+
+## Session 86: zh_TW 標點契約：引號正典「」＋ prompt 分流
+<!-- trellis-session: v=2 fp=16b6be9aac9cddf1 -->
+
+**Date**: 2026-10-27
+**Task**: zh_TW 標點契約：引號正典「」＋ prompt 分流
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+postprocess 引號正典改「」『』（移除「」→“” 映射，彎引號反向收斂、撇號保留、_CJK 補 」』）；prompts 新增 PUNCT_RULE_TW 並讓 render() 依 is_tw_target(tgt) 分流，PUNCT_RULE 還原為純簡體版；tests/test_newfeatures.py TW 斷言同步。spec 新增 prompts-conventions §25（七段式：正典引號、反向收斂、注入面 53 模板／6 產文佔位、診斷邊界、Wrong vs Correct）＋ §1 分流說明、regional-injection 權威順序、backend/index 索引。驗證：pytest 2208 passed/12 skipped、ruff clean、render 分流指紋實測通過。未結案：seg55 引號消失的階段根因未定位（state 只存最終 target，無逐階段快照；清單中 seg54/55 source 為敘述非對話），需重跑最小批次留證；歷史語料 “”→「」 重跑待批准。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3db66b3` | feat(punct): zh_TW 標點契約落地（引號正典「」＋ prompt 分流） |
+
+### Status
+
+[OK] **Completed**
