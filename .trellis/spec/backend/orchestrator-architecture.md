@@ -80,6 +80,21 @@ options = dict(t.get("options") or {})  # 淺拷貝，防調用方輸入被原�
 **規則**：config 讀取函數必須是**純函數**——不修改調用方傳入的 dict。
 任何 `t.get("options")` 都要 `dict(...)` 淺拷貝。
 
+### 常見錯誤：ad-hoc 腳本用 `Config()` 預設值（2026-10-27 實測）
+
+**症狀**：一次性驗證腳本（如 task research/`step4_run.py`）自建
+`Config(source_lang=..., target_lang=...)`，LLM 欄全部吃 pydantic 預設
+（provider=`deepseek`）→ 實跑時 `RuntimeError: 未设置环境变量
+DEEPSEEK_API_KEY`，與 repo `config.yaml` 的 strata 設定無關。
+
+**規則**：腳本要拿「現行專案設定＋僅覆寫个别欄位」，必須
+```python
+base = Config.load("config.yaml")          # provider/tiers/base_url 全從 repo 設定
+cfg = base.model_copy(update={"emotion_gain": profile, "target_lang": "zh_TW"})
+```
+（`model_copy` 淺拷貝即可：覆寫的是標量欄，不共享被改的 mutable。）
+直接 `Config(...)` 只在「刻意要全預設」的離線測試裡用。
+
 ---
 
 ## 4. SSOT 重複函數移除（P3-2 + Phase 2）

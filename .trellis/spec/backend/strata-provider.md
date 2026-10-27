@@ -67,6 +67,12 @@ llm:
 金鑰**只走 env**。`LLMConfig` 刻意不提供字面 `api_key` 欄位——那會讓把金鑰
 寫進 git-tracked `config.yaml` 變成技術上可行。
 
+> **Warning（2026-10-27 實測）**：本機 `STRATA_API_KEY` 只寫在 `~/.bash_profile`
+> （interactive bash 才 source）。非互動 shell（agent 工具 shell、`uv run` 直接跑）
+> **取不到**，腳本會死在 `validate_credentials` 的 `RuntimeError`。
+> 前置写法：`export $(grep -h "^export STRATA_API_KEY" ~/.bash_profile | head -1)`。
+> 倉庫無 `.env` 檔，勿假設 `.env`  fallback 存在。
+
 ### 3.2 reasoning：只有「開／關」有效
 
 必須 `reasoning_style: openai`。此風格送**請求頂層** `reasoning_effort`：
