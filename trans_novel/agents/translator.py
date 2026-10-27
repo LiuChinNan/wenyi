@@ -112,6 +112,7 @@ class Translator(Agent):
                 self.config.honorific_strategy,
                 tgt=self.tgt,
             ),
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
         )
         system = self._with_regional_system(system)
         # 前缀缓存：NLP 与内联标注规则恒在 system（规则内含「无标注则忽略」语义），

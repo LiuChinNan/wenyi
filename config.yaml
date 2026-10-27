@@ -1,6 +1,17 @@
 language:
   source: auto
   target: zh_TW
+  # 情緒增益檔位：譯文對原文形式手段（感嘆詞/省略/拖音/破折/句末助詞）承載的
+  # 心理狀態的顯化強度（emotion-gain-profiles 任務）。
+  #   faithful  預設：低承諾重建，原文形式未編碼的語彙補入仍算 added 可報
+  #   amplified 允許顯化（例：あっ→糟了、嗚呼……覚悟→「啊……完了……」），
+  #             原譯過淡以 missing/語用損失報告
+  #   loud      在 amplified 上再加強（跨句情緒標記強化、R-18 氛圍段增密）；
+  #             供速讀/高氛圍段
+  # 注意：本專案單一 config.yaml 全書共用——設 loud 即所有書 loud；
+  # 對不需放大的書請先回撥 faithful 再跑該書 review/translate。
+  # 2026-10-27 主上裁示：全裸が合法のセックス大国（R-18 氛圍書）＝loud。
+  emotion_gain: loud
 llm:
   provider: strata
   base_url: http://localhost:18001/v1
@@ -99,3 +110,6 @@ nlp:
 
 paths:
   state_dir: state
+regional:
+  enabled: true
+  db_path: state/regional_reference.db

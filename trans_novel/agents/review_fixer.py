@@ -234,6 +234,7 @@ class ReviewFixer(Agent):
                 self.config.honorific_strategy,
                 tgt=self.tgt,
             ),
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
         )
         user = prompts.render(
             "review_fixer_user",

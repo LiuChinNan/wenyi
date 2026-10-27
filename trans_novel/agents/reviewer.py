@@ -82,7 +82,12 @@ class Reviewer(Agent):
         的 prompt；若估算侧另写渲染，任何模板或注入改动都会让两者漂移——那正是本次
         事故的成因（估算低估 → 实送爆总帐）。因此 reviewer 的 prompt 组装只此一处。
         """
-        system = prompts.render("reviewer_system", src=self.src, tgt=self.tgt)
+        system = prompts.render(
+            "reviewer_system",
+            src=self.src,
+            tgt=self.tgt,
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
+        )
         user = prompts.render(
             "reviewer_user",
             src=self.src,

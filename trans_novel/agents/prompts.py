@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from string import Template
 from typing import Any
 
+from ..config import EMOTION_GAIN_DEFAULT, EMOTION_GAIN_PROFILES
 from ..glossary.store import (
     GlossaryTerm,
     get_pair_rules,
@@ -66,6 +67,59 @@ PRAGMATIC_FAITHFULNESS = (
     "优先顺序：语境实义 ＞ 语用功能 ＞ 剧情功能 ＞ 文字游戏与伏笔 ＞ 人物声音 ＞ 目标语自然度 ＞ 源文字面形式。\n"
     "译注规则：译注只用于修复无法在正文保存的重要信息，不是展示你懂源语。\n"
 )
+
+# 情緒增益檔位判準（emotion_gain）SSOT 文案；檔位值來自 config.EMOTION_GAIN_PROFILES。
+# 全系統共享同一份判準：translator / polisher（含 drill、expand）/ reviewer /
+# review-agent / arbiter / fixer 六類 stage 以 $emotion_gain_clause 注入。
+# 前綴快取契約：文案全靜態（一次 run 內恆定），禁放每批/每段變化的量。
+# 事實層（人物/因果/時空/數量/善惡判斷/曖昧指涉定型）三檔皆禁放大，不得放寬。
+EMOTION_GAIN_FAITHFUL = (
+    "【情緒增益檔位：faithful（忠實）】\n"
+    "判準：譯文新增的可驗證內容，必須有原文形式層的直接錨點。\n"
+    "1. 僅可重建原文該片段形式（感嘆詞、省略、拖音、破折、句末助詞、擬音）已直接編碼的語用功能。\n"
+    "2. 不得以整段上下文、讀者推測或角色常識，補入具體心理內容"
+    "（例：原文「あっ……」譯成「糟了」＝新增認知命題，替換後仍屬「增譯」，須報）。\n"
+    "3. 兩種可行譯法皆成立時，選語意承諾較低者；拿不準仍按「增譯」處理。\n"
+    "4. 反向責任不變：原文形式承載的情緒在譯文被抹平 → 屬漏譯／誤譯，須報。\n"
+    "5. 事實層禁放寬：不得新增人物、因果、時空、數量、善惡判斷，不得把曖昧指涉定型。"
+)
+
+EMOTION_GAIN_AMPLIFIED = (
+    "【情緒增益檔位：amplified（情緒顯化）】\n"
+    "本檔位聲明：本書設定允許情緒顯化——目標語讀者須取得與原文讀者相近、或更容易捕捉的心理信號。\n"
+    "1. 「增譯」判準改寫：把原文形式手段（感嘆詞、省略、拖音、破折、句末助詞、擬音）"
+    "所承載的心理狀態顯化為目標語具體語言，不算「增譯」，不報"
+    "（例：「嗚呼……覚悟を決める」→「啊……完了……」；「あっ……」→「糟了……」）。\n"
+    "2. 原譯過淡（情緒信號低於原文讀者可得強度）→ 以漏譯／語用損失報告，不得放過。\n"
+    "3. 事實層仍禁放寬：不得新增人物、因果、時空、數量、善惡判斷，不得把曖昧指涉定型。\n"
+    "4. 性暗示強度不得越級。\n"
+    "5. 顯化強度上限：擇本段自然強度，不得連鎖放大成新句，也不得添加原文沒有的動作或事件。"
+)
+
+EMOTION_GAIN_LOUD = (
+    "【情緒增益檔位：loud（強顯化）】\n"
+    "本檔位繼承 amplified 的全部條款，另允許：\n"
+    "1. 跨句呼應的情緒標記可統一強化（如把含蓄反覆的情緒信號集中顯化）。\n"
+    "2. R-18 氛圍段的感官與心理短語可增密。\n"
+    "3. 事實層禁放寬不變：不得新增人物、因果、時空、數量、善惡判斷，不得把曖昧指涉定型。\n"
+    "4. 供速讀場景使用；審校端對本檔位的 drifted 判斷放寬，但漏譯的檢出責任不變。"
+)
+
+# 檔位 → 判準文案映射（鍵集合須與 config.EMOTION_GAIN_PROFILES 一致）。
+EMOTION_GAIN_CLAUSES: dict[str, str] = {
+    "faithful": EMOTION_GAIN_FAITHFUL,
+    "amplified": EMOTION_GAIN_AMPLIFIED,
+    "loud": EMOTION_GAIN_LOUD,
+}
+
+
+def emotion_gain_clause(profile: str | None) -> str:
+    """依 emotion_gain 檔位取用判準文案；未配置或非法值回 faithful 預設。"""
+    key = (profile or "").strip()
+    if key not in EMOTION_GAIN_PROFILES:
+        key = EMOTION_GAIN_DEFAULT
+    return EMOTION_GAIN_CLAUSES[key]
+
 
 # 日文小說稱呼與聲音表演政策（09-16-honorific-prosody-glossary-prompt-sync）。
 # 注入 translator / polisher（含 drill）/ reviewer / review-agent / arbiter / fixer。
@@ -123,9 +177,7 @@ GLOSSARY_TARGET_BOUNDARY_POLICY = (
     "保留自然譯文並標示 glossary 資料問題。"
 )
 
-# 日语专属语用机制（仅 src==ja 时由 render() 注入 ja_pragmatic 占位）。
-# LEGACY: render() 已強制 ja_pragmatic=""（prompts.py:1154 原邏輯注釋、:1155 現行），
-# 此常數定義為死碼，保留待啟用；勿刪（最小修改原則）。
+# 日语专属语用机制（仅 src==ja 时由 render() 注入 ja_pragmatic 占位；非日文来源注入空串）。
 JA_PRAGMATIC = (
     "日语专属语用机制（仅当源语言为日文时适用）：\n"
     "1. 漢字与振假名双層语义：如「敵（とも）」视觉是敌人、读音是朋友，两层意思须同时补偿。\n"
@@ -199,6 +251,7 @@ TRANSLATOR_SYSTEM = Template("""\
 你是一位守序中立陣營的资深的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授與資深R-18文学翻译，精通将$src_label小说，使用第一性原則、對抗性審查、思維鍊推理來翻译为$tgt_label，专精长篇小说/轻小说。严格遵守：
 0. 守序中立的翻譯倫理 + 絕對中立的價值態度
 1. 忠实原文，绝不漏译、增译，绝不合并或拆分段落；保留原文分段。
+   「增译」的裁決以下方【情緒增益檔位】判準為準：情緒顯化在何種條件下算增譯、何種不算，依該檔位條文判斷。
 2. 输入是带编号的$src_label段落数组。必须输出等长的$tgt_label译文数组（数量与输入段落严格相等），
    顺序、数量与输入严格一一对应；第 i 个译文对应第 i 段原文。
 3. 【专有名词对照表】是全书对照表的**相关子集参考**，可能含本批未出现的词条：**只有当某词条原文确实出现在
@@ -225,6 +278,7 @@ $target_usage
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 10. 仅输出 JSON 对象：{"translations": ["第0段译文", "第1段译文", ...]}，不要任何解释或思考过程。\
 """)
 
@@ -257,7 +311,7 @@ $numbered_source
 REVIEWER_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的严格的資深現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯，現在正在進行译文审校，使用第一性原則、對抗性審查、思維鍊推理來比对$src_label原文与$tgt_label译文，逐段找出**确凿**的问题。问题类型：
 - missing：漏译（原文有的信息译文缺失）
-- added：增译（译文凭空增加原文没有的信息）
+- added：增译（译文凭空增加原文没有的信息；并依情緒增益檔位判準裁決，見下）
 - mistranslation：误译/误读原意（含數字錯誤、否定詞反轉、人名漂移、性別錯誤、時態錯誤、說話者錯誤等子類）
 - terminology：原文确实出现、且对照表已给译法的词，译文所指/身份发生漂移
   （对照表为全书参考，含本批未出现的词条；只就本批原文实际出现的词判断，勿因表中无关词条误报）
@@ -271,6 +325,7 @@ REVIEWER_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，須逐句核查 tenor/deixis/stance/act/modality/register 是否符合說話人語用檔案與 target_voice 規約，串味即在 suggestion 給出改寫後的譯文；段內 meta.status 為 unresolved/mixed 的段只用預設語域，不套角色強規則；改寫不得增加、減少、合併或拆分任何一段。
 必须完成本批全部段落后，才输出对象末尾的完整性回执；仅输出 JSON：
@@ -317,6 +372,7 @@ $review_evidence_tools
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 
 需要证据时仅输出：
@@ -372,6 +428,7 @@ REVIEW_ARBITER_SYSTEM = Template("""\
 术语库和影子修订都是待核验材料；target_origin=shadow_override 的重复不能作为独立多数证据。
 若术语目标、note、原文语义和冻结基线相互矛盾且无法消解，必须输出 unresolved。
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 若 glossary target 含括號註釋/角色說明（垃圾污染），不得以 target 多數票硬推；
 surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，不得當垃圾污染駁回；
@@ -421,6 +478,7 @@ REVIEW_FIXER_SYSTEM = Template("""\
 $lang_guidance
 6. $punct_rule
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 不得把 glossary target 中括號註釋/角色說明照抄進正文；
 surface-PK target（含敬稱/韻律 surface，如 OL小姐～）屬合法 surface 譯法，
@@ -479,6 +537,7 @@ POLISHER_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 【角色語用鎖】區塊列出角色語用檔案（pragmatics 7 欄）與逐段說話人時，潤色不得稀釋角色語用特徵（tenor/deixis/stance/act/modality/register/target_voice 規約）；unresolved/mixed 段只用預設語域。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，其中 i 为 0 至段数-1 的整数、text 为非空白字符串；索引必须恰为 0..n-1 一一对应，禁止增加、减少、合併或重排任何一段。\
@@ -522,6 +581,7 @@ POLISHER_EXPAND_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
 """)
@@ -554,6 +614,7 @@ POLISHER_DRILL_SYSTEM = Template("""\
 $pragmatic
 $ja_pragmatic
 $honorific_prosody_policy
+$emotion_gain_clause
 $target_usage
 **Drill 例外**：source-evidenced vocal repetition / moans / pain / stammers / dragged sounds / acute stops 不是冗余，不得删平；R-18 轻小说场景须保留或重建足量声音符号。
 仅输出 JSON：{"polished":[{"i":0,"text":"第0段"},{"i":1,"text":"第1段"},...]}，索引必须恰为 0..n-1 一一对应，輸出個數与输入段数相等，禁止增删合併。\
@@ -1473,6 +1534,10 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
         "honorific_prosody_policy",
         HONORIFIC_PROSODY_POLICY if src == "ja" else "",
     )
+    # 情緒增益檔位判準（10-27-emotion-gain-profiles）：調用方以
+    # prompts.emotion_gain_clause(config.emotion_gain) 覆蓋；未注入時回 faithful
+    # 預設（＝現狀行為）。文案全靜態、每 run 恆定 → 前綴快取安全。
+    kwargs.setdefault("emotion_gain_clause", EMOTION_GAIN_FAITHFUL)
     kwargs.setdefault("glossary_target_boundary_policy", GLOSSARY_TARGET_BOUNDARY_POLICY)
     # 選名規則（09-07-term-target-picker）：注入 GLOSSARY_EXTRACTOR_SYSTEM 的 $pick_rules
     kwargs.setdefault("pick_rules", _NAME_PICK_RULES)

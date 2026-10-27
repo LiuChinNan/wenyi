@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "檢查佔位注入位置、靜態性（快取契約）、無 per-batch 動態拼接"}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "檢查 reviewer/arbiter/fixer 行為面與 shadow 契約未被檔位改動破壞"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 驗收命令與命名"}

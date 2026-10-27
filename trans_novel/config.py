@@ -17,6 +17,13 @@ _DEFAULT_CONFIG_YAML = """\
 language:
   source: auto # auto 由模型识别来源语言；也可写死 ja / en / ko / ru / de 等语言代码
   target: zh # 译文语言
+  # 情緒增益檔位（翻譯強度；全系統共享，爭執以檔位消除）
+  # faithful：忠實（預設；現狀行為＋低承諾判準——只能重建原文形式層已直接編碼的語用功能）
+  # amplified：情緒顯化——允許把原文形式手段（感嘆詞/省略/拖音/破折/句末助詞）承載的
+  #            心理狀態顯化為目標語具體語言（如「あっ……」→「糟了……」）
+  # loud：在 amplified 之上再加強顯化（跨句情緒標記統一強化、R-18 氛圍段感官短語增密）
+  # 三檔皆禁事實層放大（新增人物/因果/時空/數量、曖昧指涉定型）。
+  emotion_gain: faithful
 
 # ── LLM ──────────────────────────────────────────────────────────────────
 llm:
@@ -350,6 +357,12 @@ class RegionalConfig(BaseModel):
     )
 
 
+# 情緒增益檔位（emotion_gain）合法值 SSOT（名稱單一來源）。
+# 判準文案在 ``agents/prompts.py``（EMOTION_GAIN_* 常數 + emotion_gain_clause()）。
+EMOTION_GAIN_PROFILES = ("faithful", "amplified", "loud")
+EMOTION_GAIN_DEFAULT = "faithful"
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -362,6 +375,9 @@ class Config(BaseModel):
     bible: BibleConfig = Field(default_factory=BibleConfig)
     regional: RegionalConfig = Field(default_factory=RegionalConfig)
     honorific_strategy: str = "keep_style"
+    # 情緒增益檔位：faithful（預設）| amplified | loud；非法值 fail-loud（from_dict 擋）。
+    emotion_gain: str = EMOTION_GAIN_DEFAULT
+
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
 
@@ -454,6 +470,14 @@ class Config(BaseModel):
         pipeline = PipelineConfig.model_validate(raw.get("pipeline", {}) or {})
         output = OutputConfig.model_validate(raw.get("output", {}) or {})
         punct = raw.get("punctuation", {}) or {}
+        emotion_gain = str(lang.get("emotion_gain", EMOTION_GAIN_DEFAULT) or "").strip()
+        if not emotion_gain:
+            emotion_gain = EMOTION_GAIN_DEFAULT
+        if emotion_gain not in EMOTION_GAIN_PROFILES:
+            raise ValueError(
+                f"language.emotion_gain={emotion_gain!r} 非法；"
+                f"可选值 {' / '.join(EMOTION_GAIN_PROFILES)}"
+            )
         return cls(
             source_lang=lang.get("source", "auto"),
             target_lang=lang.get("target", "zh"),
@@ -466,6 +490,7 @@ class Config(BaseModel):
             bible=BibleConfig.model_validate(raw.get("bible", {}) or {}),
             regional=RegionalConfig.model_validate(raw.get("regional", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
+            emotion_gain=emotion_gain,
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),
         )

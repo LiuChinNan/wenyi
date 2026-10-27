@@ -42,6 +42,7 @@ class Translator(Agent):
                 self.config.honorific_strategy,
                 tgt=self.tgt,
             ),
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
         )
         # REDESIGN（T09）：NLP 標注規則僅在有標注時動態附加，
         # None/空時 system prompt byte 相同（既有測試不破）。

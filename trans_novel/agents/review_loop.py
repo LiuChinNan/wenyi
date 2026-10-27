@@ -496,6 +496,7 @@ class ReviewAgentLoop:
             src=self.config.source_lang,
             tgt=self.config.target_lang,
             max_evidence_rounds=(self.config.pipeline.review_agent_max_evidence_rounds),
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
         )
         current_refs = {
             local_index: ref.ref
@@ -1037,6 +1038,7 @@ class ReviewConflictArbiter:
             src=self.config.source_lang,
             tgt=self.config.target_lang,
             max_evidence_rounds=(self.config.pipeline.review_agent_max_evidence_rounds),
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
         )
         user = prompts.render(
             "review_arbiter_user",

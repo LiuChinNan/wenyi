@@ -1,0 +1,326 @@
+{
+  "faithful": [
+    {
+      "run": 1,
+      "issues": [
+        {
+          "index": 0,
+          "type": "added"
+        },
+        {
+          "index": 1,
+          "type": "added"
+        },
+        {
+          "index": 2,
+          "type": "added"
+        },
+        {
+          "index": 4,
+          "type": "added"
+        },
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "mistranslation"
+        },
+        {
+          "index": 7,
+          "type": "mistranslation"
+        },
+        {
+          "index": 8,
+          "type": "added"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        },
+        {
+          "index": 12,
+          "type": "added"
+        },
+        {
+          "index": 13,
+          "type": "added"
+        },
+        {
+          "index": 14,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    },
+    {
+      "run": 2,
+      "issues": [
+        {
+          "index": 0,
+          "type": "added"
+        },
+        {
+          "index": 1,
+          "type": "added"
+        },
+        {
+          "index": 2,
+          "type": "added"
+        },
+        {
+          "index": 4,
+          "type": "added"
+        },
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "missing"
+        },
+        {
+          "index": 7,
+          "type": "missing"
+        },
+        {
+          "index": 8,
+          "type": "missing"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        },
+        {
+          "index": 12,
+          "type": "added"
+        },
+        {
+          "index": 13,
+          "type": "added"
+        },
+        {
+          "index": 14,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    },
+    {
+      "run": 3,
+      "issues": [
+        {
+          "index": 0,
+          "type": "added"
+        },
+        {
+          "index": 1,
+          "type": "added"
+        },
+        {
+          "index": 2,
+          "type": "added"
+        },
+        {
+          "index": 4,
+          "type": "added"
+        },
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "missing"
+        },
+        {
+          "index": 7,
+          "type": "added"
+        },
+        {
+          "index": 8,
+          "type": "missing"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        },
+        {
+          "index": 12,
+          "type": "added"
+        },
+        {
+          "index": 13,
+          "type": "added"
+        },
+        {
+          "index": 14,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    }
+  ],
+  "amplified": [
+    {
+      "run": 1,
+      "issues": [
+        {
+          "index": 1,
+          "type": "added"
+        },
+        {
+          "index": 2,
+          "type": "added"
+        },
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "missing"
+        },
+        {
+          "index": 7,
+          "type": "mistranslation"
+        },
+        {
+          "index": 7,
+          "type": "missing"
+        },
+        {
+          "index": 8,
+          "type": "missing"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    },
+    {
+      "run": 2,
+      "issues": [
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "mistranslation"
+        },
+        {
+          "index": 7,
+          "type": "missing"
+        },
+        {
+          "index": 8,
+          "type": "missing"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    },
+    {
+      "run": 3,
+      "issues": [
+        {
+          "index": 1,
+          "type": "added"
+        },
+        {
+          "index": 2,
+          "type": "added"
+        },
+        {
+          "index": 4,
+          "type": "added"
+        },
+        {
+          "index": 5,
+          "type": "added"
+        },
+        {
+          "index": 6,
+          "type": "mistranslation"
+        },
+        {
+          "index": 7,
+          "type": "missing"
+        },
+        {
+          "index": 8,
+          "type": "missing"
+        },
+        {
+          "index": 9,
+          "type": "added"
+        },
+        {
+          "index": 10,
+          "type": "added"
+        },
+        {
+          "index": 11,
+          "type": "added"
+        },
+        {
+          "index": 13,
+          "type": "added"
+        },
+        {
+          "index": 14,
+          "type": "added"
+        }
+      ],
+      "repaired": false
+    }
+  ]
+}

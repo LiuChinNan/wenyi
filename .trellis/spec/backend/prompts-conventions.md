@@ -1012,3 +1012,59 @@ user = f"{user}\n{render_terms(rows)}"
 # review/fixer/loop/arbiter 不接 regional；rows 只給 translator/title
 messages = reviewer.build_messages(sources, targets, glossary_terms=terms)
 ```
+
+---
+
+## 24. 情緒增益檔位 emotion_gain（2026-10-27，任務 10-27-emotion-gain-profiles）
+
+### 1. Scope / Trigger
+- 觸發：改動翻譯/審校判準、情緒顯化許可、或新增強度檔位時必讀本節。
+
+### 2. Signatures
+```python
+# trans_novel/config.py（檔位值 SSOT）
+EMOTION_GAIN_PROFILES = ("faithful", "amplified", "loud")
+EMOTION_GAIN_DEFAULT = "faithful"
+Config.emotion_gain: str = "faithful"     # from_dict 讀 language.emotion_gain；非法值 ValueError fail-loud
+# trans_novel/agents/prompts.py（文案 SSOT）
+EMOTION_GAIN_FAITHFUL / EMOTION_GAIN_AMPLIFIED / EMOTION_GAIN_LOUD   # 全繁中判準
+EMOTION_GAIN_CLAUSES: dict[str, str]      # 鍵集合＝config.EMOTION_GAIN_PROFILES（tests/test_config.py 守衛防漂移）
+emotion_gain_clause(profile) -> str       # unknown/空白 → faithful fallback；八呼叫端一律經此
+render(..., emotion_gain_clause=...)      # setdefault faithful；呼叫端以 config 值覆蓋
+```
+
+### 3. Contracts
+- **判準本質**：譯文新增可驗證內容必須有**原文形式層直接錨點**——不是字數/信息量。
+  三檔皆禁事實層放大（人物/因果/時空/數量）與曖昧指涉定型。
+- **三檔語義**：`faithful`＝低承諾重建（`あっ→糟了` 型顯化**仍屬 added 可報**）；
+  `amplified`＝允許並鼓勵把形式手段承載的心理狀態顯化為目標語具體語言
+  （`あっ→糟了`、`嗚呼……覚悟→「啊……完了……」` 不算 added），原譯過淡以
+  missing/語用損失報告；`loud`＝amplified 基礎上允許跨句情緒標記強化與
+  R-18 氛圍段增密。
+- **注入面**：8 個 system 模板（translator / polisher×3 / reviewer /
+  review_agent / review_arbiter / review_fixer），佔位 `$emotion_gain_clause`
+  固定緊接 `$honorific_prosody_policy` 之後；文案全靜態（快取契約）。
+- **不注入**：glossary refine（術語不承載情緒）。reviewer `added` 定義句與
+  translator 規則 1 均指向檔位判準（互參）。
+- **回退**：未配置/非法/空白 → faithful；helper 收口，呼叫端不得各自映射。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| `language.emotion_gain=faithful` 未配置/非法值 | faithful 預設（未配置）；非法值 ValueError |
+| 未知名經 `emotion_gain_clause()` | fallback faithful 文案 |
+| faithful 檔 `あっ→糟了` | added 可報（低承諾閘） |
+| amplified/loud 檔同案例 | 不算 added；`バ` 事實層新增仍報 |
+| 原文情緒形式被譯文抹平 | 兩檔皆數 missing/mistranslation |
+
+### 5. Good / Base / Bad Cases
+- Good：loud 書 ch5 seg40 `嗚呼……と覚悟を決める→「啊……完了……」` 重審不再報 added
+  （reviews/review-20261027-143028-855226 實證）。
+- Base：構造集兩檔差分驗證方向正確、D 組命題型增譯兩檔 3/3 攔
+  （task research/step4-report.md）。
+- Bad（禁止）：跳過 helper 在呼叫端硬寫檔位→文案映射；事實層因 amplified 豁免。
+
+### 6. Tests Required
+- `tests/test_config.py::test_emotion_gain_*`：非法值 ValueError、
+  三檔↔prompt clause 集合相等守衛。
+- prompt 模板無專門單測（ORCHESTRATION 約束）；render smoke 內嵌於任務 scratch。

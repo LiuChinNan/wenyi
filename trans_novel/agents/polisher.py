@@ -527,7 +527,12 @@ class Polisher(Agent):
         else:
             system_name = f"polisher_{mode}_system"
             user_name = f"polisher_{mode}_user"
-        system = prompts.render(system_name, src=self.src, tgt=self.tgt)
+        system = prompts.render(
+            system_name,
+            src=self.src,
+            tgt=self.tgt,
+            emotion_gain_clause=prompts.emotion_gain_clause(self.config.emotion_gain),
+        )
         system = self._with_regional_system(system)
         user = prompts.render(
             user_name,

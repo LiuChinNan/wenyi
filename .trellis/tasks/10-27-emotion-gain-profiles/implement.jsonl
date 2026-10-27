@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "render 占位注入契約、前綴快取約束、JSON 花括號陷阱、persona 就地替換——六模板插佔位的直接守衛規範"}
+{"file": ".trellis/spec/backend/review-pipeline.md", "reason": "reviewer/review-agent/arbiter/fixer 流程與 shadow/review-apply 契約；Step 5 seg40 回歸與 added 判準改動的行為邊界"}
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "polisher/dill/expand 模板與 PolishService 入口；emotion_gain 注入不得破壞 polish 索引契約"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest/命名與必要 pattern"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "薄協調器契約：config 淺拷貝與 render 呼叫端歸屬，避免往 orchestrator 塞邏輯"}

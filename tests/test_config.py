@@ -6,7 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from trans_novel.config import Config, NlpConfig
+from trans_novel.agents.prompts import EMOTION_GAIN_CLAUSES
+from trans_novel.config import EMOTION_GAIN_DEFAULT, EMOTION_GAIN_PROFILES, Config, NlpConfig
 
 
 class TestConfigFileCreation(unittest.TestCase):
@@ -52,6 +53,19 @@ class TestConfigFileCreation(unittest.TestCase):
             self.assertTrue(cfg.pipeline.review_fix_loop)
             self.assertEqual(cfg.pipeline.review_fix_max_rounds, 2)
             self.assertEqual(cfg.pipeline.review_clean_confirmations, 2)
+            self.assertEqual(cfg.emotion_gain, EMOTION_GAIN_DEFAULT)
+            self.assertIn("emotion_gain: faithful", generated)
+
+    def test_emotion_gain_profiles_are_validated_and_match_prompt_clauses(self):
+        """情緒增益設定拒絕非法值，且模板映射不與設定檔位漂移。"""
+        self.assertEqual(set(EMOTION_GAIN_CLAUSES), set(EMOTION_GAIN_PROFILES))
+        for profile in EMOTION_GAIN_PROFILES:
+            self.assertEqual(
+                Config.from_dict({"language": {"emotion_gain": profile}}).emotion_gain,
+                profile,
+            )
+        with self.assertRaises(ValueError):
+            Config.from_dict({"language": {"emotion_gain": "unknown"}})
 
     def test_load_never_overwrites_existing_config(self):
         with tempfile.TemporaryDirectory() as d:
