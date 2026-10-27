@@ -210,6 +210,7 @@ class AnnotationService:
             normalized = normalize_zh_segments(
                 targets,
                 [item.cont for item in logical_segments],
+                [item.source for item in logical_segments],
             )
             target_changed = normalized != targets
             for item, value in zip(logical_segments, normalized):

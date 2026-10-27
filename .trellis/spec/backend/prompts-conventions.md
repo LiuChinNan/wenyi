@@ -1088,7 +1088,10 @@ render(name, *, src="ja", tgt="zh", **kwargs) -> str
     # punct_rule ← PUNCT_RULE_TW if langprofile.is_tw_target(tgt) else PUNCT_RULE
 # trans_novel/postprocess/punct.py
 normalize_zh(text) -> str
-normalize_zh_segments(texts, continuations=None) -> list[str]   # 名稱保留，語義已改 zh_TW
+normalize_zh_segments(texts, continuations=None, sources=None) -> list[str]   # 名稱保留，語義已改 zh_TW
+count_missing_dialogue_quotes(texts, sources, continuations=None) -> int
+restore_missing_dialogue_quotes(target, source) -> tuple[str, bool]
+logical_group_spans(count, continuations) -> list[tuple[int, int]]
 ```
 
 ### 3. Contracts
@@ -1106,6 +1109,25 @@ normalize_zh_segments(texts, continuations=None) -> list[str]   # 名稱保留�
   其餘 48 個豁免（見 `10-27-zh-tw-punct-rules/research/punct-rule-coverage.md`）。新增產文模板時照此清單加佔位。
 - **下游引號計數同步**：`agents/review_fixer.py:73-79` `_dialogue_quote_pairs` 已同時計
   `"`、`“”`、`「」`——改引號字形時必須確認此處仍能數到，否則「Fixer 丟對話邊界」守衛會失效。
+- **確定性補引號（`10-28-seg55-quote-loss-rootcause`，2026-10-28）**：翻譯端會整段不回引號
+  （實證：漏失段 **295/312（94.5%）在 Translator 原始回應即無引號**，非下游洗掉，
+  見 `llm-io-forensics.md`）。因此 postprocess 允許**唯一一種增字**：
+  邏輯段源文為完整對話外殼 `「…」`、而譯文**完全不含** `「」『』“”‘’"'` 任一字形時，
+  補 `「`（組內首段）與 `」`（組內末段）。契約要點：
+  - **三條件全成立才補**；源文 `「…」他說…`（外殼後還有敘述）與行內詞語級
+    `…、「恋バナ」…` **一律不補**（實測行內型全書僅 1 段，不做語義級插入）。
+  - **只加首尾字元**，不刪、不截斷既有譯文（LLM 輸出保護原則）。
+  - **先補再規範化**：補引號發生在 `_normalize_with_quote_state` 之前，標點規則照常處理整段。
+  - **幂等**：補完後譯文已有引號 → 條件②失敗 → 再跑不變（21 章全量回放實測冪等）。
+  - **判「有無引號」必須測全集合** `_QUOTE_GLYPHS`；只測左引號會把 `」`-only／‘’ 誤判為漏失。
+  - **向後相容**：`normalize_zh_segments(..., sources=None)` 行為與舊版**逐字相同**；
+    呼叫端（`pipeline/translation.py:740-778`、`annotations.py:208-217`、`docx_styles.py:187-196`）
+    一律傳 `sources`。傳入的 `texts` 列表不得被就地修改。
+  - **偵測閘**：章末經 `runtime.log_event` 寫 per-book `events.jsonl` 事件
+    `punct_dialogue_quotes_restored {chapter, candidates, repaired}`；新書 `candidates`
+    非 0 即代表翻譯端不合規仍在發生（gate 語義，非錯誤）。
+  - 實測回放（唯讀）：本書 `candidates=242`、`repaired=242`、零引號邏輯段 `3549→3307`、
+    以「開頭邏輯段 `0→2939`（2697 為 “” 字形收斂 + 242 為補回）。
 - **診斷邊界（`10-27-zh-tw-punct-rules` 實證）**：`state/<book>/chapters/*.json` 只存最終
   `target`，**沒有** translate_raw / polish_raw / review_fix_raw / postprocess_before 欄位，
   所以「某段引號何時消失」無法事後歸因。要定位必須重跑最小批次並逐階段留證
@@ -1120,15 +1142,23 @@ normalize_zh_segments(texts, continuations=None) -> list[str]   # 名稱保留�
 | `render(tgt="zh")` | 含 `PUNCT_RULE`；不含 `PUNCT_RULE_TW` |
 | 引號未配對（`「未關`） | 原樣保留，不補不刪、不影響下一段 |
 | 既有語料重跑 postprocess | 歷史 `“”` 會被改寫為 「」——屬預期，重跑前須主上批准 |
+| 源文 `「…」` 外殼 + 譯文零引號 | 補 「」（`restore_missing_dialogue_quotes → (…, True)`） |
+| 譯文已有 `「」『』“”‘’"'` 任一 | 不補（原樣僅做字形/標點收斂） |
+| 源文非外殼（行內詞語級／外殼後有敘述） | 不補 |
+| `sources` 與 `texts` 長度不符 | `ValueError("texts 与 sources 数量必须一致")` |
+| `sources=None` | 與舊行為逐字相同（不補任何引號） |
 
 ### 5. Good / Base / Bad Cases
 - Good：`normalize_zh("「外『內』」") → 「外『內』」`（幂等、層級保留）。
 - Base：`normalize_zh('等等...走了--他笑了') → '等等……走了——他笑了'`。
-- Bad（禁止）：恢復「」→“” 映射；把 zh 版 `PUNCT_RULE` 注入 zh_TW；在 postprocess 增刪引號字元。
+- Bad（禁止）：恢復「」→“” 映射；把 zh 版 `PUNCT_RULE` 注入 zh_TW；在 postprocess 任意增刪引號字元（10-27 原文；2026-10-28 起唯一放行例外＝§3「確定性補引號」，除此之外仍禁）。
 
 ### 6. Tests Required
 - `tests/test_newfeatures.py::TestPunct`：正典引號恆等、彎引號收斂、撇號、cont 傳遞、
-  未配對不外溢、長度不符 ValueError。
+  未配對不外溢、長度不符 ValueError；**補引號（2026-10-28）**：外殼源文補回、
+  全集合任一字形存在即不補（`test_any_existing_quote_glyph_blocks_restoration`）、
+  行內詞語級不補、外殼後有敘述不補、cont 組首尾補、冪等、`sources=None` 與舊行為相同、
+  不入內修改 `texts`、`sources` 長度不符 ValueError、計數器不改动輸入。
 - prompt 文案無專門單測（ORCHESTRATION 約束）；分流以 `render()` 實測指紋驗收
   （tgt=zh_TW / zh 各一）。
 

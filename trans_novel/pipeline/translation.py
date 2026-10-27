@@ -46,7 +46,12 @@ from ..llm.budget import (
     estimate_prompt_tokens as estimate_prompt_tokens,  # noqa: F401 re-export（测试导入路径）
 )
 from ..llm.errors import EmptyContentError
-from ..postprocess.punct import normalize_zh_segments
+from ..postprocess.punct import (
+    count_missing_dialogue_quotes,
+    logical_group_spans,
+    normalize_zh_segments,
+    restore_missing_dialogue_quotes,
+)
 from ..regional.render import render_terms
 from .context import RollingContext
 from .docx_styles import DocxStyleService
@@ -734,10 +739,35 @@ class TranslationService:
         # 最后一个续段译完时用同一函数定稿；此处重复处理是幂等的。
         if self._runtime.punctuation_enabled():
             translated = [segment.target or "" for segment in text_segs]
+            sources = [segment.source for segment in text_segs]
+            continuations = [segment.cont for segment in text_segs]
+            # 偵測閘（R3）：candidates = 翻譯端零引號的對話段數（不合規訊號，
+            # 非錯誤）；repaired = 補引號動作在規範化後確實生效的段數。兩者
+            # 理論等值，不等即代表補引號契約被標點規則破壞。
+            candidates = count_missing_dialogue_quotes(translated, sources, continuations)
             normalized_targets = normalize_zh_segments(
                 translated,
-                [segment.cont for segment in text_segs],
+                continuations,
+                sources,
             )
+            if candidates:
+                repaired = sum(
+                    1
+                    for start, stop in logical_group_spans(len(text_segs), continuations)
+                    if restore_missing_dialogue_quotes(
+                        "".join(translated[start:stop]),
+                        "".join(sources[start:stop]),
+                    )[1]
+                    and "".join(normalized_targets[start:stop]).startswith("「")
+                    and "".join(normalized_targets[start:stop]).endswith("」")
+                )
+                self._runtime.log_event(
+                    store,
+                    "punct_dialogue_quotes_restored",
+                    chapter=ci,
+                    candidates=candidates,
+                    repaired=repaired,
+                )
             for segment, normalized in zip(text_segs, normalized_targets):
                 segment.target = normalized
             # 当前章译文已在逐批处理中加入滚动上下文；同步替换其保留在尾部的

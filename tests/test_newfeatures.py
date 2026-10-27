@@ -15,7 +15,12 @@ from trans_novel.agents.langprofile import honorific_rule, translate_guidance
 from trans_novel.config import Config
 from trans_novel.llm.providers.fake import FakeClient
 from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.postprocess.punct import normalize_zh, normalize_zh_segments
+from trans_novel.postprocess.punct import (
+    count_missing_dialogue_quotes,
+    normalize_zh,
+    normalize_zh_segments,
+    restore_missing_dialogue_quotes,
+)
 
 
 class TestModelLanguageDetection(unittest.TestCase):
@@ -138,6 +143,96 @@ class TestPunct(unittest.TestCase):
     def test_continuation_flags_must_align_with_texts(self):
         with self.assertRaisesRegex(ValueError, "数量必须一致"):
             normalize_zh_segments(["第一段"], [])
+
+    # ── 確定性補引號（10-28-seg55-quote-loss-rootcause）──────────────────
+    def test_full_shell_source_restores_missing_corner_quotes(self):
+        self.assertEqual(
+            normalize_zh_segments(["真的吗"], [False], ["「本当に？」"]),
+            ["「真的吗」"],
+        )
+        self.assertEqual(restore_missing_dialogue_quotes("真的吗", "「本当に？」"), ("「真的吗」", True))
+
+    def test_any_existing_quote_glyph_blocks_restoration(self):
+        # 全集合陷阱回歸點：只測左引號會把 」-only ／ ‘’ 誤判為漏失。
+        for target in [
+            "「真的吗」",
+            "“真的吗”",
+            "『真的吗』",
+            "真的吗”",
+            "真的吗’",
+            "真的吗』",
+            '真的吗"',
+            "真的'吗",
+        ]:
+            self.assertEqual(
+                normalize_zh_segments([target], [False], ["「本当に？」"]),
+                [normalize_zh(target)],
+                msg=target,
+            )
+
+    def test_inline_term_source_is_not_wrapped(self):
+        self.assertEqual(
+            normalize_zh_segments(
+                ["為了跟他們聊聊戀愛話題"],
+                [False],
+                ["幼なじみのよしみで、「恋バナ」をさせてもらうためだった。"],
+            ),
+            ["為了跟他們聊聊戀愛話題"],
+        )
+
+    def test_source_shell_followed_by_narration_is_not_wrapped(self):
+        self.assertEqual(
+            normalize_zh_segments(["真的吗。他说道"], [False], ["「本当に？」と言った。"]),
+            ["真的吗。他说道"],
+        )
+
+    def test_restoration_wraps_first_and_last_part_of_continuation(self):
+        self.assertEqual(
+            normalize_zh_segments(["真的", "吗"], [False, True], ["「本当に", "？」"]),
+            ["「真的", "吗」"],
+        )
+
+    def test_restoration_is_idempotent(self):
+        once = normalize_zh_segments(["真的吗"], [False], ["「本当に？」"])
+        self.assertEqual(normalize_zh_segments(once, [False], ["「本当に？」"]), once)
+
+    def test_restoration_keeps_inner_content_intact(self):
+        # LLM 輸出保護：只准首尾加字，不得刪除或截斷既有內容。
+        source = "「本当に？」"
+        target = "真的，我吗……天哪"
+        wrapped = normalize_zh_segments([target], [False], [source])[0]
+        self.assertTrue(wrapped.startswith("「") and wrapped.endswith("」"))
+        self.assertIn("真的，我吗……天哪", wrapped)
+
+    def test_sources_default_preserves_legacy_behavior(self):
+        texts = ['"第一段', '第二段"', '"下一句"']
+        conts = [False, True, False]
+        self.assertEqual(
+            normalize_zh_segments(texts, conts),
+            normalize_zh_segments(texts, conts, None),
+        )
+
+    def test_normalize_does_not_mutate_input_texts(self):
+        texts = ["真的吗"]
+        normalize_zh_segments(texts, [False], ["「本当に？」"])
+        self.assertEqual(texts, ["真的吗"])
+
+    def test_source_count_must_align_with_texts(self):
+        with self.assertRaisesRegex(ValueError, "数量必须一致"):
+            normalize_zh_segments(["第一段"], [False], [])
+        with self.assertRaisesRegex(ValueError, "数量必须一致"):
+            count_missing_dialogue_quotes(["第一段"], [])
+
+    def test_counter_detects_without_mutating(self):
+        texts = ["真的吗", "他继续说着", "下一句"]
+        sources = ["「本当に？」", "彼は語り続けた。", "「次の台詞」"]
+        snapshot = list(texts)
+        self.assertEqual(count_missing_dialogue_quotes(texts, sources), 2)
+        self.assertEqual(texts, snapshot)
+        self.assertEqual(
+            count_missing_dialogue_quotes(["真的", "吗"], ["「本当に", "？」"], [False, True]),
+            1,
+        )
 
     def test_non_chinese_target_does_not_enable_chinese_normalization(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§25 zh_TW 標點契約是本次補引號的上位契約（字形收斂與補引號的先後序、全集合陷阱）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "補引號只能增字不得刪/截 LLM 產出，需遵守輸出保護原則"}
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "正文 target 的合法寫入者清單與章末標點規範化時序，決定補引號插入點"}
+{"file": ".trellis/spec/backend/logging-guidelines.md", "reason": "修復計數要用既有 per-book events.jsonl 管道（runtime.log_event），不得另開日誌"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 與測試要求（不開 prompt 專用測試檔）"}

@@ -26,6 +26,74 @@ _CJK_RE = f"[{_CJK}]"
 # 半角标点 → 全角
 _HALF_TO_FULL = {",": "，", ".": "。", "!": "！", "?": "？", ":": "：", ";": "；"}
 
+# 判定「譯文有沒有引號」必須測全集合：只測左引號會把 `」`-only 與 ‘’/『』
+# 誤分成「零引號」（實測案例：10-28 法證第一輪因此誤判 10 段）。
+_QUOTE_GLYPHS = "「」『』“”‘’\"'"
+
+
+def _needs_dialogue_wrap(target: str, source: str) -> bool:
+    """判斷邏輯段是否需要補外層對話引號（三條件全成立才補）。
+
+    ① 源文是完整對話外殼 ``「…」``（行內詞語級「恋バナ」型、以及
+       ``「…」他說`` 型都不觸發，保守不漏補）；
+    ② 譯文完全沒有任何引號字形（見 ``_QUOTE_GLYPHS``）；
+    ③ 譯文非空。
+    """
+    source, target = source.strip(), target.strip()
+    if not target:
+        return False
+    if any(ch in target for ch in _QUOTE_GLYPHS):
+        return False
+    return source.startswith("「") and source.endswith("」")
+
+
+def restore_missing_dialogue_quotes(target: str, source: str) -> tuple[str, bool]:
+    """源文是整段對白、譯文卻零引號時補回 ``「…」。
+
+    只做首尾加字，不刪除也不截斷既有譯文內容（LLM 輸出保護原則）。
+    回傳 ``(新譯文, 是否有補)``。
+    """
+    if not _needs_dialogue_wrap(target, source):
+        return target, False
+    return f"「{target.strip()}」", True
+
+
+def logical_group_spans(count: int, continuations: list[bool]) -> list[tuple[int, int]]:
+    """按 ``cont`` 旗標把物理段歸成邏輯段，回每組的 ``[start, stop)`` 區間。"""
+    spans: list[tuple[int, int]] = []
+    for index in range(count):
+        if index == 0 or not continuations[index]:
+            spans.append((index, index + 1))
+        else:
+            spans[-1] = (spans[-1][0], index + 1)
+    return spans
+
+
+def count_missing_dialogue_quotes(
+    texts: list[str],
+    sources: list[str],
+    continuations: list[bool] | None = None,
+) -> int:
+    """純偵測：回傳「源文為對話外殼、譯文零引號」的邏輯段數，不做任何修改。
+
+    翻譯端不合規的計數閘（非 0 即代表漏失仍在發生），口徑與
+    ``normalize_zh_segments`` 的補引號動作一致。
+    """
+    if len(sources) != len(texts):
+        raise ValueError("texts 与 sources 数量必须一致")
+    if continuations is None:
+        continuations = [False] * len(texts)
+    if len(continuations) != len(texts):
+        raise ValueError("texts 与 continuations 数量必须一致")
+
+    count = 0
+    for start, stop in logical_group_spans(len(texts), continuations):
+        target = "".join(texts[start:stop])
+        source = "".join(sources[start:stop])
+        if _needs_dialogue_wrap(target, source):
+            count += 1
+    return count
+
 
 def _convert_quotes(
     text: str,
@@ -150,15 +218,31 @@ def normalize_zh(text: str) -> str:
 def normalize_zh_segments(
     texts: list[str],
     continuations: list[bool] | None = None,
+    sources: list[str] | None = None,
 ) -> list[str]:
     """按逻辑原段规范化标点，只在 cont=True 的切分续段间传递状态。
 
     普通段落即使缺失引号也不会改变下一段的开闭判断，避免错误级联污染后文。
+
+    ``sources``（選填、與 ``texts`` 等長）開啟「確定性補引號」：邏輯段源文為
+    完整對話外殼而譯文零引號時，先補 ``「``（組內首段）與 ``」``（組內末段）
+    再做標點規範化。不傳時行為與舊版完全相同；傳入列表不會被就地修改。
     """
     if continuations is None:
         continuations = [False] * len(texts)
     if len(continuations) != len(texts):
         raise ValueError("texts 与 continuations 数量必须一致")
+    if sources is not None:
+        if len(sources) != len(texts):
+            raise ValueError("texts 与 sources 数量必须一致")
+        texts = list(texts)
+        for start, stop in logical_group_spans(len(texts), continuations):
+            combined_target = "".join(texts[start:stop])
+            combined_source = "".join(sources[start:stop])
+            if not _needs_dialogue_wrap(combined_target, combined_source):
+                continue
+            texts[start] = "「" + texts[start].strip()
+            texts[stop - 1] = texts[stop - 1].strip() + "」"
 
     normalized: list[str] = []
     double_open = True
