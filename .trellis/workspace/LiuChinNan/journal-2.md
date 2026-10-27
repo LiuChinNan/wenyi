@@ -174,3 +174,25 @@ postprocess 引號正典改「」『』（移除「」→“” 映射，彎引�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 87: review-apply --chapters 章範圍套用
+<!-- trellis-session: v=2 fp=eb7bc2f934a48c8e -->
+
+**Date**: 2026-10-27
+**Task**: review-apply --chapters 章範圍套用
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+--chapter 不吃範圍，裁示新增 --chapters（不動 --chapter，translate/review 同名旗標維持單章）。parse_chapter_ranges("2-5,7")→frozenset（0 起、含頭含尾、容忍空白/尾逗號/重複；空串與 5-2/a-3/3-/-3/2.5 → ValueError 含原文）；run(chapters=) 與 chapter 互斥並正規化，_merge_results/_select_changes（含 salvage 展開）改章集合過濾；覆蓋檢查抽離 if not changes——請求源沒審過的章＝用法錯、零寫入、未覆蓋章一次全列；scope 落盤相容擴充 {chapter:int|null, chapters:[int]|null}（單章兩欄皆填，舊讀者不受影響）。測試 +13（語法/service/CLI），全量 2204 passed／2 個既有 smoke 環境失敗；ruff 綠、pinned format 只動新增 hunk。真書零寫入 drill：非法語法 Exit 1、互斥 Exit 1、--salvage --chapters 2-5 全拒 11 筆全為已套/過期、未建 apply 目錄。spec review-pipeline.md 同步 CLI 簽名/覆蓋規則/Error Matrix/Tests Required。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7009d25` | feat(review-apply): 新增 --chapters 章範圍（2-5,7） |
+
+### Status
+
+[OK] **Completed**
