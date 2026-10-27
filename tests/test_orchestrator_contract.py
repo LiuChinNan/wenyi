@@ -97,6 +97,7 @@ class TestOrchestratorContract(unittest.TestCase):
             book_synopsis="全书概览",
             only_chapter=1,
             progress=progress,
+            polish_force=False,
         )
         self.assertEqual(store.lock_events, ["lock:enter", "lock:exit"])
 

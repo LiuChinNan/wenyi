@@ -21,6 +21,7 @@ from trans_novel.llm.usage import UsageSample
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.preparation import PreparationService
 from trans_novel.pipeline.runstore import STATUS_DONE, STATUS_PENDING, RunStore
+from trans_novel.pipeline.translation import TranslationService
 from trans_novel.pipeline.understanding import UnderstandingService
 
 
@@ -317,6 +318,107 @@ class TestOrchestrator(unittest.TestCase):
             cfg2.pipeline.polish = True
             Orchestrator(cfg2, client=FakeClient(handler=handler)).run(txt)
             self.assertEqual(polisher, [], "已全潤色的書不得再送任何潤色請求")
+
+    def test_reset_polished_flags_only_touches_flag(self):
+        """清零只翻 polished：target/source/index/anchor 逐字不動，空 target 段不受影響。"""
+        chapter = Chapter(
+            index=3,
+            title="第三章",
+            segments=[
+                Segment(index=0, source="原文甲", target="译文甲", polished=True, anchor="a0"),
+                Segment(index=1, source="原文乙", target="译文乙", polished=None, anchor="a1"),
+                Segment(index=2, source="原文丙", target=None, polished=True, anchor="a2"),
+                Segment(index=3, source="原文丁", target="译文丁", polished=False, anchor="a3"),
+            ],
+        )
+
+        flipped = TranslationService.reset_polished_flags(chapter)
+
+        self.assertEqual(flipped, 2, "只有含 target 且尚未清零的段被翻旗")
+        self.assertEqual(
+            [s.polished for s in chapter.segments],
+            [False, False, True, False],
+            "空 target 段不受影響",
+        )
+        self.assertEqual([s.target for s in chapter.segments], ["译文甲", "译文乙", None, "译文丁"])
+        self.assertEqual(
+            [s.source for s in chapter.segments], ["原文甲", "原文乙", "原文丙", "原文丁"]
+        )
+        self.assertEqual([s.index for s in chapter.segments], [0, 1, 2, 3])
+        self.assertEqual([s.anchor for s in chapter.segments], ["a0", "a1", "a2", "a3"])
+
+    def test_polish_force_resets_and_repolishes_whole_book(self):
+        """--polish-force：全書旗標清零落盤 + 既有狀態重入把全段重潤回 True。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+            for ci in (0, 1):
+                self.assertTrue(
+                    all(s.polished for s in store.load_chapter(ci).text_segments),
+                    "第一輪應全章已潤色",
+                )
+            total_segments = sum(len(store.load_chapter(ci).text_segments) for ci in (0, 1))
+
+            client = FakeClient(handler=routing_handler)
+            cfg2 = _config(os.path.join(d, "state"))
+            cfg2.pipeline.polish = True
+            store2 = Orchestrator(cfg2, client=client).run(txt, polish_force=True)
+
+            polish_calls = [
+                c
+                for c in client.calls
+                if "潤色编辑" in c["messages"][0]["content"]
+                or "润色编辑" in c["messages"][0]["content"]
+            ]
+            self.assertTrue(polish_calls, "清零後必須真的重送潤色請求")
+            for ci in (0, 1):
+                self.assertTrue(
+                    all(s.polished for s in store2.load_chapter(ci).text_segments),
+                    "重潤成功後旗標回流 True",
+                )
+            with open(store2.event_log_path, encoding="utf-8") as f:
+                events = [json.loads(line) for line in f if line.strip()]
+            resets = [e for e in events if e["event"] == "polish_force_reset"]
+            self.assertEqual(len(resets), 1, "每次生效記且只記一條清零事件")
+            self.assertEqual(resets[0]["chapters"], 2)
+            self.assertEqual(resets[0]["segments"], total_segments, "全書段數清零")
+            self.assertIsNone(resets[0]["only_chapter"])
+
+    def test_polish_force_chapter_scope_clears_only_that_chapter(self):
+        """--chapter N --polish-force：只清該章旗標，別章不動（R3 範圍跟隨 run scope）。"""
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            cfg = _config(os.path.join(d, "state"))
+            cfg.pipeline.polish = True
+            store = Orchestrator(cfg, client=FakeClient(handler=routing_handler)).run(txt)
+            ch1_segments = len(store.load_chapter(1).text_segments)
+
+            cfg2 = _config(os.path.join(d, "state"))
+            cfg2.pipeline.polish = True
+            store2 = Orchestrator(cfg2, client=FakeClient(handler=routing_handler)).run(
+                txt, only_chapter=1, polish_force=True
+            )
+
+            with open(store2.event_log_path, encoding="utf-8") as f:
+                events = [json.loads(line) for line in f if line.strip()]
+            resets = [e for e in events if e["event"] == "polish_force_reset"]
+            self.assertEqual(len(resets), 1)
+            self.assertEqual(resets[0]["chapters"], 1, "只清一章")
+            self.assertEqual(resets[0]["only_chapter"], 1)
+            self.assertEqual(resets[0]["segments"], ch1_segments)
+            self.assertTrue(
+                all(s.polished for s in store2.load_chapter(1).text_segments),
+                "該章重潤後旗標回流 True",
+            )
+            self.assertTrue(
+                all(s.polished for s in store2.load_chapter(0).text_segments),
+                "別章旗標不動、仍為已潤色",
+            )
+
 
 class TestSegmentLevelResume(unittest.TestCase):
     def _tr_handler(self, tag):

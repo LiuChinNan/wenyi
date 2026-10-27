@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "檢查清零改寫未破壞快照/等長契約/重入語意"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "檢查 fail-fast 用法錯誤與事件日誌合規"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "reset 單測與 CLI 測試的隔離要求"}

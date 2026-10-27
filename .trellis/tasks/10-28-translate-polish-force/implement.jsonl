@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/polish-pipeline.md", "reason": "潤色管線契約（段級 polished 解耦、PolishRunStore 快照、repolish 重入）——清零必須遵守的落盤與快照語義"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "CLI 用法錯誤與事件日誌慣例（fail fast 訊息、log_event）"}

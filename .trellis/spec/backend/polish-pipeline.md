@@ -261,3 +261,18 @@ polisher.rewrite("polish", targets, glossary_terms=章級整池, ...)
 # 在真請求邊界（rewrite → _split_pieces_by_budget）折半並取命中子集
 pieces = polisher._split_pieces_by_budget(group, "polish", 章級候選池, style, chars, budget_tokens)
 ```
+
+## `translate --polish-force`：全書重潤落盤清零契約（2026-10-28 `10-28-translate-polish-force`）
+
+- **契約**：`--polish-force` 為一次性 run 行為，**不落 config 欄位**；傳導走
+  keyword-only 參數 `cli → orch.run/run_steps/run_all → TranslationService.run`
+  （無隱藏實例態）。清零點＝`translation.py` run 內、章迴圈與
+  `repolish_unpolished_chapters` 之前（全書/單章兩 scope 匯流處）；
+  `force_polish_reset` 逐章 load→`reset_polished_flags`→`save_chapter` 原子寫。
+- **只動旗標**：僅 `segment.polished=False`；空 target 段跳過；`target/source/
+  index/anchor/拓撲/meta/manifest 完成態/polishes 快照`一律不動——清零後
+  before 快照仍是回滾源。**禁止**任何模組在此路徑順帶重翻或改譯文。
+- **雙閘**：CLI 在 `config.pipeline.polish` 關閉時 fail fast；service 內再守一次
+  （防「清零後無人重潤→永久待潤」狀態退化）。SRT 路徑明確拒絕本旗標。
+- **冪等**：無變更時不寫盤、不記事件；`polish_force_reset` 事件僅在 flipped>0 時
+  記錄（chapters/segments/only_chapter）。二次不帶旗標重跑＝既有補跑語義。

@@ -137,6 +137,7 @@ class Orchestrator:
         *,
         only_chapter: int | None = None,
         progress: ProgressFn | None = None,
+        polish_force: bool = False,
     ) -> RunStore:
         """准备运行状态并在书级锁内翻译待处理章节。"""
         store = self._runtime.measure_stage_call(
@@ -150,6 +151,7 @@ class Orchestrator:
                 store,
                 only_chapter=only_chapter,
                 progress=progress,
+                polish_force=polish_force,
             )
             self._runtime.capture_metrics_state(store)
             return result
@@ -160,6 +162,7 @@ class Orchestrator:
         *,
         only_chapter: int | None,
         progress: ProgressFn | None,
+        polish_force: bool = False,
     ) -> RunStore:
         """恢复语言、校验章节编号、生成全书概览，再委托正文翻译。"""
         manifest = self._preparation.activate(store)
@@ -182,6 +185,7 @@ class Orchestrator:
             book_synopsis=book_synopsis,
             only_chapter=only_chapter,
             progress=progress,
+            polish_force=polish_force,
         )
 
     @_record_run_metrics("review", ["review"])
@@ -329,6 +333,7 @@ class Orchestrator:
         out_format: str = "epub",
         out_path: str | None = None,
         pdf_engine: str = "weasyprint",
+        polish_force: bool = False,
     ) -> dict[str, Any]:
         """按需执行步骤子集（可单选可全选）。steps ⊆ ALL_STEPS。"""
         steps = set(steps)
@@ -355,7 +360,7 @@ class Orchestrator:
             )
 
         if "translate" in steps:
-            store = self.run(input_path, progress=progress)
+            store = self.run(input_path, progress=progress, polish_force=polish_force)
         else:
             store = self._runtime.measure_stage_call(
                 "prepare",
@@ -483,6 +488,7 @@ class Orchestrator:
         out_path: str | None = None,
         do_qa: bool | None = None,
         pdf_engine: str = "weasyprint",
+        polish_force: bool = False,
     ) -> dict[str, Any]:
         """翻译 → 最终审校 → 一致性 QA → 报告 → 回填，返回结果汇总。"""
         steps = {"translate", "report", "assemble"}
@@ -497,6 +503,7 @@ class Orchestrator:
             out_format=out_format,
             out_path=out_path,
             pdf_engine=pdf_engine,
+            polish_force=polish_force,
         )
 
     @_record_run_metrics("understand", ["understand"])

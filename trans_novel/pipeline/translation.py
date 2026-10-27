@@ -246,6 +246,7 @@ class TranslationService:
         only_chapter: int | None = None,
         progress: ProgressFn | None = None,
         digest_fn: Callable[[Chapter], dict[int, str] | None] | None = None,
+        polish_force: bool = False,
     ) -> RunStore:
         """恢复语言和上下文，依次翻译章节并持续保存用量与进度。
 
@@ -272,6 +273,12 @@ class TranslationService:
             progress_chapters = [chapter["index"] for chapter in manifest.get("chapters", [])]
 
         total, done = self.progress_counts(store, progress_chapters, self.digest_fn)
+        # 全書重潤（--polish-force，PRD R2/R3）：潤色發生前把 run scope 內的
+        # 段級 polished 旗標清零並原子落盤，之後既有章末遍 / 狀態重入自然全選。
+        # 閘在有效 polish 上：CLI 已 fail fast，此處再守一次，避免 polish 關閉時
+        # 把已潤色旗標清掉卻沒有任何潤色遍接手（狀態退化為永久 False）。
+        if polish_force and self._runtime.config.pipeline.polish:
+            self.force_polish_reset(store, only_chapter)
         translation_history, source_corpus = self.load_translation_inputs(store)
         annotation_context_registry = store.load_annotation_contexts()
         # term-target picker（F1）：加載/補全書級 name_lookup_cache（JA 源語言），
@@ -332,6 +339,60 @@ class TranslationService:
             progress(total, total, "翻译完成")
         store.log_event("translate_run_finished", total_segments=total)
         return store
+
+    def force_polish_reset(self, store: RunStore, only_chapter: int | None = None) -> tuple[int, int]:
+        """把 run scope 內各章的段級 ``polished`` 清零並原子落盤（``--polish-force``）。
+
+        範圍跟隨 run scope：``only_chapter`` 非 None 只清該章，否則清 manifest
+        全部章。**只動旗標**——``target``/``source``/``index``/anchor/段拓撲/
+        chapter meta/manifest 完成態一律不動，``polishes/`` before 快照因此仍是
+        回滾源（PRD R2/R5）。零 LLM：清零後由章末潤色遍或狀態重入自然全選。
+
+        回傳 ``(章數, 段數)``；無任何變更時不寫盤、不記事件（冪等）。
+        """
+        if only_chapter is not None:
+            indices = [only_chapter]
+        else:
+            indices = [
+                item["index"]
+                for item in store.load_manifest().get("chapters", [])
+                if isinstance(item.get("index"), int)
+            ]
+        chapters = 0
+        segments = 0
+        for ci in indices:
+            chapter = store.load_chapter(ci)
+            flipped = self.reset_polished_flags(chapter)
+            if not flipped:
+                continue
+            store.save_chapter(chapter)
+            chapters += 1
+            segments += flipped
+        if segments:
+            store.log_event(
+                "polish_force_reset",
+                chapters=chapters,
+                segments=segments,
+                only_chapter=only_chapter,
+            )
+        return chapters, segments
+
+    @staticmethod
+    def reset_polished_flags(chapter: Chapter) -> int:
+        """把章內含 ``target`` 的段 ``polished`` 設 False，回傳翻旗段數。
+
+        只動旗標：譯文、原文、序號與段拓撲逐字不動。空 ``target`` 段本來就
+        沒有可重潤的正文，保持原狀（PRD A1）。
+        """
+        flipped = 0
+        for segment in chapter.text_segments:
+            if not (segment.target or "").strip():
+                continue
+            if segment.polished is False:
+                continue
+            segment.polished = False
+            flipped += 1
+        return flipped
 
     def repolish_unpolished_chapters(
         self,

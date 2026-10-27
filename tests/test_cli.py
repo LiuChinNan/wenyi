@@ -314,6 +314,96 @@ class TestCliConfig(unittest.TestCase):
         self.assertEqual(result.exit_code, 0, result.output)
         self.assertFalse(captured["polish"])
 
+    def test_translate_polish_force_requires_polish_enabled(self):
+        """--polish-force 在润色关闭时 fail fast（PRD R1），不静默清零旗标。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(app, ["translate", "input.txt", "--polish-force"])
+
+        self.assertNotEqual(result.exit_code, 0, result.output)
+        self.assertIn("--polish-force", result.output)
+
+    def test_translate_polish_force_flag_passthrough(self):
+        """--polish --polish-force 把旗標傳給 run_all（全書路徑）。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+            }
+        )
+        captured = {}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                captured["polish"] = config.pipeline.polish
+
+            def run_all(self, input_path, **kwargs):
+                captured["run_all"] = kwargs
+                return {
+                    "report": {
+                        "summary": {
+                            "chapters_done": 1,
+                            "chapters_total": 1,
+                            "terms": 0,
+                        }
+                    },
+                    "audit": [],
+                    "qa_issues": [],
+                    "output": "out.epub",
+                    "store": FakeStore(),
+                }
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app, ["translate", "input.txt", "--polish", "--polish-force"]
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["polish"])
+        self.assertTrue(captured["run_all"]["polish_force"])
+
+    def test_translate_polish_force_chapter_scope_passthrough(self):
+        """--chapter N --polish-force 走單章路徑，旗標傳給 orch.run。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake", "tiers": {"strong": {"model": "p"}}},
+                "pipeline": {"polish": True},
+            }
+        )
+        captured = {}
+
+        class FakeOrchestrator:
+            def __init__(self, config):
+                del config
+
+            def run(self, input_path, **kwargs):
+                captured["run"] = kwargs
+                return FakeStore()
+
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.pipeline.orchestrator.Orchestrator", FakeOrchestrator),
+            patch("trans_novel.cli.os.path.isfile", return_value=True),
+        ):
+            result = CliRunner().invoke(
+                app, ["translate", "input.txt", "--chapter", "1", "--polish-force"]
+            )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(captured["run"]["polish_force"])
+        self.assertEqual(captured["run"]["only_chapter"], 1)
+
     def test_prepare_stops_before_translation(self):
         cfg = Config.from_dict(
             {

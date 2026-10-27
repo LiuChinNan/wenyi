@@ -346,6 +346,7 @@ def _translate_impl(
     pdf_engine: str = "weasyprint",
     review: bool | None = None,
     polish: bool | None = None,
+    polish_force: bool = False,
     qa: bool | None = None,
     mono: bool | None = None,
     bilingual: bool | None = None,
@@ -360,6 +361,7 @@ def _translate_impl(
             pdf_engine=pdf_engine,
             review=review,
             polish=polish,
+            polish_force=polish_force,
             qa=qa,
             mono=mono,
             bilingual=bilingual,
@@ -378,6 +380,7 @@ def _translate_impl_or_raise(
     pdf_engine: str = "weasyprint",
     review: bool | None = None,
     polish: bool | None = None,
+    polish_force: bool = False,
     qa: bool | None = None,
     mono: bool | None = None,
     bilingual: bool | None = None,
@@ -393,6 +396,12 @@ def _translate_impl_or_raise(
         config.pipeline.review = review
     if polish is not None:
         config.pipeline.polish = polish
+    # --polish-force 只清段級旗標、不自行潤色：潤色關閉時它會把已潤色段永久
+    # 標成待潤而無人接手，故 fail fast（PRD R1）。
+    if polish_force and not config.pipeline.polish:
+        raise ValueError(
+            "--polish-force 需要润色开启：请加 --polish 或在配置中开启 pipeline.polish"
+        )
     if mono is not None:
         config.output.mono = mono
     if bilingual is not None:
@@ -426,6 +435,8 @@ def _translate_impl_or_raise(
             raise ValueError(
                 f"字幕翻译不支持 --format {fmt}：SRT 输出与原字幕同为 .srt，请去掉 --format"
             )
+        if polish_force:
+            raise ValueError("字幕翻译不支持 --polish-force：SRT 无章节目录与 polished 旗标")
         result = translate_srt(input_path, config, out=out)
         console.print(f"[green]字幕翻译完成：{result['translated']} 条字幕[/]")
         _print_usage(result.get("usage") or {})
@@ -445,7 +456,12 @@ def _translate_impl_or_raise(
 
         if chapter is not None:
             try:
-                store = orch.run(input_path, only_chapter=chapter, progress=cb)
+                store = orch.run(
+                    input_path,
+                    only_chapter=chapter,
+                    progress=cb,
+                    polish_force=polish_force,
+                )
             except ValueError as error:
                 console.print(f"[red]{error}[/]")
                 raise typer.Exit(2) from error
@@ -460,6 +476,7 @@ def _translate_impl_or_raise(
             out_path=out,
             do_qa=qa,
             pdf_engine=pdf_engine,
+            polish_force=polish_force,
         )
 
     s = result["report"]["summary"]
@@ -1222,6 +1239,11 @@ def translate(
         "--polish/--no-polish",
         help="覆盖 pipeline.polish，控制翻译批内是否内联润色（强档等长契约）",
     ),
+    polish_force: bool = typer.Option(
+        False,
+        "--polish-force",
+        help="润色前把 run scope 内的段级 polished 旗标清零（原子落盘），强制全书/该章重润；需润色开启",
+    ),
     qa: bool | None = typer.Option(
         None,
         "--qa/--no-qa",
@@ -1247,6 +1269,7 @@ def translate(
         pdf_engine=pdf_engine,
         review=review,
         polish=polish,
+        polish_force=polish_force,
         qa=qa,
         mono=mono,
         bilingual=bilingual,
