@@ -1177,3 +1177,14 @@ kwargs.setdefault(
     PUNCT_RULE_TW if langprofile.is_tw_target(tgt) else PUNCT_RULE,
 )
 ```
+
+## 26. Glossary 分級語義走 render_glossary 段標，不走散文複製（2026-10-28 `10-28-glossary-binding-tier`）
+
+- **契約**：hard/soft 約束的注入語義只由 `render_glossary` 依 `binding_of` 分的兩段區塊
+  標題承擔（`GLOSSARY_RIGID_HEADER`／`GLOSSARY_ANCHOR_HEADER`，無 `$` 佔位）。禁止在模板
+  散文新增第六份「哪些 type 該一致」的自然語言複製；既有五處軟性條款（描述性词条語義錨）
+  維護時只收不放。共用規則句提及 glossary 一致性時必須限定專名（先例：
+  `TARGET_ZH_TW_RULE` 第 2 句、`langprofile.py` zh 支線「同一人物所指全书一致」）。
+- **依據**：五處散文複製措辭漂移＋`:57` 全表硬鎖與軟性條款雙重綁定（P1/P2 實測）。
+- **邊界**：行格式、逐 source 去重、`note_max_len`（INPUT 側截斷例外）、空集「（暂无）」
+  不變；extractor note 規格已禁「全书/必须/统一/一致」式樣板句（約束由段標承載）。

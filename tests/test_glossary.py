@@ -16,12 +16,14 @@ from trans_novel.glossary.store import (
     LANGUAGE_PAIR_RULES,
     TERM_TYPE_PRIMARY_ORDER,
     TERM_TYPE_PRIMARY_SET,
+    TERM_TYPE_RIGID_SET,
     TYPE_APPELLATION_LEGACY,
     TYPE_PERSON,
     TYPE_TERM,
     GlossaryStore,
     GlossaryTerm,
     _contains_kana,
+    binding_of,
     source_matches_text,
     validate_target_for_pair,
 )
@@ -576,6 +578,52 @@ class TestGlossary(unittest.TestCase):
             replace_provisional=True,
         )
         self.assertEqual(self.store.get_term("ゼミ").type, "CONCEPT")
+
+    def test_binding_of_rigid_and_anchor_split(self):
+        # 10-28-glossary-binding-tier：專名硬錨 / 描述性語義錨，確定性純函數。
+        rigid_expected = {
+            "PERSON", "GPE", "ORG", "LOCATION", "FAC", "LOC",
+            "WORK_OF_ART", "EVENT", "NORP", "SETTING",
+        }
+        self.assertEqual(set(TERM_TYPE_RIGID_SET), rigid_expected)
+        # rigid 集合必為白名單子集（單一來源，禁止第二份清單）
+        self.assertTrue(TERM_TYPE_RIGID_SET <= TERM_TYPE_PRIMARY_SET)
+        for t in TERM_TYPE_PRIMARY_ORDER:
+            want = "rigid" if t in rigid_expected else "anchor"
+            self.assertEqual(binding_of(t), want, t)
+        # legacy 四型與白名單外／異常值 safe default 落 anchor
+        for t in ("称谓", "敬称", "口癖", "固定表达", "亂入的幻覺型", "", "person"):
+            self.assertEqual(binding_of(t), "anchor", t)
+
+    def test_render_glossary_binding_sections(self):
+        # 10-28-glossary-binding-tier A2：混合集兩段、rigid 在前；單類不出空段標題；空集不變。
+        rigid_h = prompts_mod.GLOSSARY_RIGID_HEADER
+        anchor_h = prompts_mod.GLOSSARY_ANCHOR_HEADER
+        mixed = prompts_mod.render_glossary([
+            GlossaryTerm(source="擬聲", target="咕嚕", type="TERM"),
+            GlossaryTerm(source="波多江", target="波多江", type="PERSON"),
+            GlossaryTerm(source="擬聲", target="咕嚕2", type="TERM"),  # 去重仍按首現
+        ])
+        self.assertIn(rigid_h, mixed)
+        self.assertIn(anchor_h, mixed)
+        self.assertLess(mixed.index(rigid_h), mixed.index(anchor_h))
+        self.assertLess(mixed.index("波多江 →"), mixed.index(anchor_h))
+        self.assertEqual(mixed.count("擬聲 →"), 1)
+        self.assertNotIn("咕嚕2", mixed)
+
+        only_rigid = prompts_mod.render_glossary(
+            [GlossaryTerm(source="波多江", target="波多江", type="PERSON")]
+        )
+        self.assertIn(rigid_h, only_rigid)
+        self.assertNotIn(anchor_h, only_rigid)
+
+        only_anchor = prompts_mod.render_glossary(
+            [GlossaryTerm(source="擬聲", target="咕嚕", type="TERM")]
+        )
+        self.assertIn(anchor_h, only_anchor)
+        self.assertNotIn(rigid_h, only_anchor)
+
+        self.assertEqual(prompts_mod.render_glossary([]), "（暂无）")
 
     def test_render_glossary_full_field_export(self):
         # 09-06-glossary-dump-trim 返工（0906-1114）：有值必 export，不分 type 门控。

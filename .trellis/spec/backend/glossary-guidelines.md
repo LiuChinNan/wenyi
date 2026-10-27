@@ -2451,3 +2451,19 @@ is_no_db = (row.get("no_db") == "1")  # 顯式 marker；舊 pack 缺欄 → norm
   research/alias-only-breakdown.md）；殘餘多字跨 term 別名（依彤/肉棒類）另案。
 - **驗收**：回放一章，dump 行 alias-only 佔比降且無既有條目重複提案率上升；升則 stop
   rule（縮為 extractor 單路徑或 revert）。
+
+## 21. 約束分級 `binding_of`：專名硬錨 / 描述性語義錨（2026-10-28，task `10-28-glossary-binding-tier`）
+
+- **契約**：type→約束等級的唯一映射為 `store.py:TERM_TYPE_RIGID_SET` + `binding_of()`
+  （緊鄰 `TERM_TYPE_PRIMARY_ORDER`；10 型 rigid：PERSON/GPE/ORG/LOCATION/FAC/LOC/
+  WORK_OF_ART/EVENT/NORP/SETTING，其餘＋legacy＋未知值一律 anchor）。binding **純派生、
+  不落 DB 欄**；prompt 或他模組禁止再寫第二份 rigid 清單（1.8.4.1 延伸）。
+- **依據**：主庫實測硬實體 type 僅 22.7%，描述性（含 subtype=onomatopoeia 21.1%）被
+  `TARGET_ZH_TW_RULE` 全表硬鎖；note「全書須保持一致」樣板 provenance=auto 為抽取端產出
+  （那些年庫 75.2%），非 review 寫入（review_workflow 零 note 寫入、rounds 檔內為注入回聲）。
+- **邊界**：PRODUCT/ITEM/TITLE 刻意不入 rigid（通名混入实证：`短裙|PRODUCT|全書須一致`；
+  TITLE 依 arbiter 先例准許稱謂隨場景）。存量 note 不清洗，仍照舊注入；ingestion 剝離閘
+  與 QA 軟條目豁免為後續任務。`GLOSSARY_MERGE_SYSTEM` 的「统一理由」是合併裁決理由
+  （關聯資訊），非本條禁令對象。
+- **驗收**：`test_binding_of_rigid_and_anchor_split`、`test_render_glossary_binding_sections`
+  綠；渲染混合集 rigid 段在前（見 prompts-conventions §26）。

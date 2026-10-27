@@ -22,6 +22,7 @@ from typing import Any
 from ..config import EMOTION_GAIN_DEFAULT, EMOTION_GAIN_PROFILES
 from ..glossary.store import (
     GlossaryTerm,
+    binding_of,
     get_pair_rules,
 )
 from . import langprofile
@@ -54,7 +55,8 @@ PUNCT_RULE_TW = (
 TARGET_ZH_TW_RULE = (
     "【目標語契約】目標語一律台灣繁體中文：只輸出繁體字與台灣用語；"
     "不得簡體中文、中國大陸用語或日中混寫。\n"
-    "專名與 glossary target 是語義/所指錨點；同一人物、術語全書一致，不得漂移。\n"
+    "專名（人名/地名/組織/設施/設定名）及其 glossary target 是語義/所指錨點，全書一致、不得漂移；"
+    "描述性詞條（姿態、動作、狀態、擬聲擬態等）的 target 是語義錨點，可依場景語境化。\n"
     "只表達原文支持的語義與語域；不為更像台灣腔而增譯、改寫或加入原文沒有的語氣。"
 )
 
@@ -1187,7 +1189,7 @@ $glossary_target_boundary_policy
 $term_types
 $pick_rules
 仅输出 JSON：
-{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体；aliases 僅收【本章原文】中字面出現過的原形寫法"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景或统一理由，但不得重复拼接。"}]}\
+{"terms":[{"source":"该词在【本章原文】中【字面出现】的单一原形 token；严禁展开简称/缩写（如 リモコン 不得写成 テレビリモコン）、严禁添加前缀或修饰语、严禁括号/斜杠拼接别称","reading":"读音(可空)","target":"本批译文中实际采用的$tgt_label译法","type":"从【術語 type 分類指南】选择最精确的主要語義類別","type_secondary":"受控子類型（如 sexual_act, academic_term, slang, clothing, speech_habit…；可空）","gender":"男/女/未知(仅人物)","aliases":["同一 source 的其它原文写法/简称/拼写变体；aliases 僅收【本章原文】中字面出現過的原形寫法"],"note":"該術語本身的語義解釋（它是什么、在本书中指涉什么概念/物件/设定）；禁止填写角色行为、剧情事件、章节叙事；可附归属、说话人、语气、使用场景，但不得重复拼接；note 内禁止填写「全书/必须/统一/一致」式译法约束句——约束等级由系统按词条类型注入，note 只写该词条本身的语义信息。"}]}\
 """)
 
 GLOSSARY_EXTRACTOR_USER = Template("""\
@@ -1578,6 +1580,12 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
 
 
 # ── 渲染辅助 ───────────────────────────────────────────────────────────────
+# 10-28-glossary-binding-tier：render_glossary 分段標題。約束等級語義只走段標，
+# 不在散文中另寫第二份分類（prompts-conventions §2：常量內不含 $ 佔位）。
+GLOSSARY_RIGID_HEADER = "【專名・譯法與所指必須一致】"
+GLOSSARY_ANCHOR_HEADER = "【描述性・target 為語義錨點，可依場景語境化，勿逐字照搬】"
+
+
 def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = None) -> str:
     """把术语对象渲染为适合注入模型提示词的逐行对照表。
 
@@ -1594,8 +1602,10 @@ def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = Non
     # R4（2026-10-22 llm-redundancy-fix）：逐 source 渲染去重——同一 source 多次
     # 出現（如 store 併入/ cemetery 聚簇後遺留）會成對照表重複列、無效吃 prompt
     # 字元。保留首現；首现行若带「状态:冲突」，去重不消除冲突语义（仍随行渲染）。
+    # 10-28-glossary-binding-tier：依 binding_of 分兩段（rigid 在前）；去重仍按首現。
     seen_sources: set[str] = set()
-    lines = []
+    rigid_lines: list[str] = []
+    anchor_lines: list[str] = []
     for t in terms:
         if t.source in seen_sources:
             continue
@@ -1618,8 +1628,19 @@ def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = Non
         inner_str = "；".join(inner)
         tag = f"({inner_str})"
         alias = f" [别名: {', '.join(t.aliases)}]" if t.aliases else ""
-        lines.append(f"- {t.source} → {t.target}{tag}{alias}")
-    return "\n".join(lines)
+        line = f"- {t.source} → {t.target}{tag}{alias}"
+        if binding_of(t.type) == "rigid":
+            rigid_lines.append(line)
+        else:
+            anchor_lines.append(line)
+    out: list[str] = []
+    if rigid_lines:
+        out.append(GLOSSARY_RIGID_HEADER)
+        out.extend(rigid_lines)
+    if anchor_lines:
+        out.append(GLOSSARY_ANCHOR_HEADER)
+        out.extend(anchor_lines)
+    return "\n".join(out)
 
 
 def render_annotation_contexts(contexts: list[list[dict[str, str]]]) -> str:

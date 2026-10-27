@@ -38,6 +38,24 @@ TERM_TYPE_PRIMARY_ORDER = (
 )
 TERM_TYPE_PRIMARY_SET: frozenset[str] = frozenset(TERM_TYPE_PRIMARY_ORDER)
 
+# 約束分級（10-28-glossary-binding-tier）：專名類 type 採硬錨（譯法與所指必須全書一致），
+# 其餘（描述性/擬聲擬態/狀態/動作/稱謂/外語/成語等）採語義錨（target 為語義錨點，可語境化）。
+# binding 純派生，不落 DB 欄；僅此一處定義分級集合，禁止在 prompt 或他模組再複製。
+# SETTING 入硬錨：設定名所指即世界觀本體，漂移 = 世界觀漂移。
+# PRODUCT/ITEM/TITLE 不入：PRODUCT 多為通名混入，TITLE 敬稱/稱謂准許隨場景。
+TERM_TYPE_RIGID_SET: frozenset[str] = frozenset({
+    "PERSON", "GPE", "ORG", "LOCATION", "FAC", "LOC",
+    "WORK_OF_ART", "EVENT", "NORP", "SETTING",
+})
+
+
+def binding_of(term_type: str) -> str:
+    """回傳 type 的約束等級：``"rigid"``（專名硬錨）或 ``"anchor"``（描述性語義錨）。
+
+    白名單外／legacy／未知值一律落 ``"anchor"``（寬鬆方向：不把描述詞誤鎖成硬約束）。
+    """
+    return "rigid" if term_type in TERM_TYPE_RIGID_SET else "anchor"
+
 # 泛型归一到此值（取代旧「术语」）；属新词表，白名单内。
 TYPE_TERM = "TERM"
 

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "檢查 binding SSOT 未產生第二份 type 清單；入庫契約未破壞"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "檢查新常量無 $ 佔位洩漏、模板改寫符合渲染契約"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "新增 binding_of 測試與既有 render 斷言更新的隔離要求"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "檢查渲染/截斷改動未因長度丟棄 LLM 輸出"}
