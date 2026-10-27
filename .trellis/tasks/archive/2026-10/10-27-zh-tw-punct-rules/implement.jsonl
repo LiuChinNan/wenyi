@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "後端分層與契約入口：postprocess/prompts 皆在 backend spec 管轄內"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt 模板注入契約（punct_rule 注入點、system 全靜態快取約束、render 分流）"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "zh_TW 區域注入權威順序：本地 PUNCT_RULE 優先於 vendor，衝突裁決規則"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "禁止因長度丟棄 LLM 輸出；zh_TW 標點改造不得引入截斷路徑"}
+{"file": ".trellis/spec/guides/index.md", "reason": "通用開發指南索引（測試與驗證慣例）"}

@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "檢查 render 分流與模板佔位覆蓋是否違反既有注入契約"}
+{"file": ".trellis/spec/backend/regional-injection.md", "reason": "檢查 zh_TW 本地契約未被 vendor 規則覆蓋"}
+{"file": ".trellis/spec/backend/index.md", "reason": "檢查分層邊界：postprocess 不得反向依賴 agents 之外各層"}
