@@ -196,3 +196,26 @@ postprocess 引號正典改「」『』（移除「」→“” 映射，彎引�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 88: emotion_gain 三檔落地驗證 + spec gotcha 增補
+<!-- trellis-session: v=2 fp=1545a9edcb618300 -->
+
+**Date**: 2026-10-27
+**Task**: emotion_gain 三檔落地驗證 + spec gotcha 增補
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+10-27-emotion-gain-profiles 收尾：config.yaml 设 language.emotion_gain: loud（全书共用，换书须回拨）并实测载入；Step 4 构造集双档×3 实测差分方向正确（A1/E1 faithful 3/3 added→amplified 0/3；D 组命题型增译两档 3/3 拦；faithful 14 issues×3 轮一致），报告在 task research/step4-report.md；Step 5 真书 ch5 seg40 loud 档重审不再报 added（review-20261027-143028-855226），正式译文本就保留「啊……完了……」无需 apply。主 commit 8a83f2a（22 档）+ 任务归档。向 PM 解释该 review 另 3 条 issue：seg20 少女→女孩年龄语感、seg55 起引号系统性漏失（~40 段，需专门根因排查任务，勿走 review-apply 单段修）、seg97 あげてあげない 语用反转。bd9ad79 spec 增补 3 条实证 gotcha：STRATA_API_KEY 只在 ~/.bash_profile 非互动 shell 须手动 export；ad-hoc 脚本禁 Config() 预设值须 Config.load+model_copy；index 补挂 §24。踩坑实录：Config() 预设 provider=deepseek 错杀验证脚本。未决：seg20/seg97 走 review-apply 选号；引号漏失根因排查开轻量任务。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8a83f2a` | feat(prompts): 情緒增益檔位 emotion_gain（config 三檔 + 八模板注入） |
+| `bd9ad79` | docs(spec): 增补 3 条 2026-10-27 实证 gotcha 至 backend spec |
+
+### Status
+
+[OK] **Completed**

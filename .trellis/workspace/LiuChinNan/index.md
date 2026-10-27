@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 87
+- **Total Sessions**: 88
 - **Last Active**: 2026-10-27
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~198 | Active |
+| `journal-2.md` | ~221 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 88 | 2026-10-27 | emotion_gain 三檔落地驗證 + spec gotcha 增補 | `8a83f2a`, `bd9ad79` | `my-v0.5.1` |
 | 87 | 2026-10-27 | review-apply --chapters 章範圍套用 | `7009d25` | `my-v0.5.1` |
 | 86 | 2026-10-27 | zh_TW 標點契約：引號正典「」＋ prompt 分流 | `3db66b3` | `my-v0.5.1` |
 | 85 | 2026-10-26 | review-apply 閉環：影子建議落盤 + 來源可選/合併 + 行顯示四要素 | `e9aacff`, `cbc63be` | `my-v0.5.1` |
