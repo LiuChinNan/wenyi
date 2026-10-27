@@ -219,3 +219,25 @@ postprocess 引號正典改「」『』（移除「」→“” 映射，彎引�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 89: seg55 引號漏失根因定案：Translator 端不合規 ＋ 確定性補引號落地
+<!-- trellis-session: v=2 fp=32ad35d87502a45d -->
+
+**Date**: 2026-10-28
+**Task**: seg55 引號漏失根因定案：Translator 端不合規 ＋ 確定性補引號落地
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+以免 LLM 法證把「seg55 起引號系統性漏失」從猜測變實證定案：merged/llm_pairs_*.jsonl 每行 request.stage 標階段，用 re.findall(r'\[(\d+)\] ([^\n]+)') 取批次源文與 json.loads(response)['translations'] 等長對位（本書 155 批全部等長、6335 條），實測正式語料源文含「 3015 段 → 譯文含「 0、含 “ 2761、零引號 254；漏失 312 段中 295（94.5%）Translator 原始回應即無引號，17 段 raw 有引號（13 為舊 postprocess 『』→‘’／」→” 字形轉換、4 屬後續重譯覆蓋標 [INFERRED]）；本書 Polisher 呼叫 0 次＋無 reviews/applies＋polished=True 0 段 → polisher 與 review-fix 未參與，推翻昨日 10-27-zh-tw-punct-rules/research/seg55-quote-loss.md「語料不足以定位階段」。兩個踩坑：判有無引號必測全集合「」『』“”‘’"'（只測左引號 A 桶 7→17 誤判）、日誌可能比 target 舊（raw 與 target 不同句＝另一輪）。主上裁 A+C：postprocess 確定性補引號（三條件：源文完整外殼「…」∧譯文零引號字形∧非空；只加首尾字元不刪不截；行內詞語級與「…」他說型不補；實測覆蓋 242/243、行內型全書僅 1 段故 YAGNI 不做語義級插入）＋ punct_dialogue_quotes_restored {chapter,candidates,repaired} 事件走既有 runtime.log_event；否決 B 重譯 254 段（燒 LLM、改措辭需重審、不保證不再漏）與只偵測不修。normalize_zh_segments 新增選填 sources（None 時逐字相容、不就地改輸入、cont 組首補「 末補」、長度不符 ValueError），三個呼叫點 translation.py:740-778/annotations.py:208-217/docx_styles.py:187-196 一律傳 sources；測試 +11 條入 tests/test_newfeatures.py::TestPunct（未開新檔）。驗證：pytest tests/ → 2219 passed 12 skipped 73 subtests（基線 2208）、ruff 全綠、唯讀語料回放 21 章 candidates=242 repaired=242、零引號邏輯段 3549→3307、以「開頭段 0→2939（2697 字形收斂＋242 補回）、全章冪等、sources=None 路徑 3549 未退化；state/ 零改動。spec：新檔 llm-io-forensics.md＋index 索引，prompts-conventions §25 補確定性補引號契約（含 10-27 原「禁 postprocess 增刪引號」的放行例外）。踩坑：trellis-implement 子代理仍 Free usage limit reached，故 orchestrator 直接實作。未決：語料 254 段落地需批准重跑（會連帶把全書 “” 收斂成 「」，改 3236 段）、242 段補引號人工抽樣僅看 6 段、93 個 active 任務清理暫緩。commit 9bb7dac（15 檔）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9bb7dac` | feat(punct): 確定性補引號＋翻譯端零引號偵測閘（seg55 根因落地） |
+
+### Status
+
+[OK] **Completed**
