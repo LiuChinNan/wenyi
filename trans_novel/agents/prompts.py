@@ -27,14 +27,27 @@ from ..glossary.store import (
 from . import langprofile
 
 # 译文标点统一规范（简体中文大陆通用），翻译/润色提示词共用。
+# 仅 tgt 非台灣繁體时使用；中台分派见 render() 的 punct_rule 注入。
 PUNCT_RULE = (
     "在不违反当前任务其它明确格式要求的前提下，保留输入文本中标点与符号的结构作用；"
-    "除句号、逗号等普通句读可按台灣繁體中文语序调整外，引号、括号、问号、叹号、冒号、分号、"
+    "除句号、逗号等普通句读可按中文语序调整外，引号、括号、问号、叹号、冒号、分号、"
     "破折号、省略号、间隔号、波浪号、斜杠、星号、音符及其他特殊符号均不得遗漏，"
     "并保持其位置、层级、数量、重复形式和配对关系。"
-    "标点务必转换为台灣繁體中文通用全形：句读用 ，。！？：；、，"
-    "引号用「」，引號中再度引號用『』，省略号用 ……，破折号用 ——；"
+    "标点务必转换为中文通用全角：句读用 ，。！？：；、，"
+    "引号用“”，引号中再度引号用‘’，省略号用 ……，破折号用 ——；"
     "不得使用半角标点，或英式直引号。"
+)
+
+# 台灣繁體（zh_TW）标点统一规范：正典引号为「」，不得轉彎引號/英式直引號。
+# render() 依 langprofile.is_tw_target(tgt) 分流注入；zh_TW 一律用此條。
+PUNCT_RULE_TW = (
+    "在不違反當前任務其它明確格式要求的前提下，保留輸入文本中標點與符號的結構作用；"
+    "除句號、逗號等普通句讀可按台灣繁體中文語序調整外，引號、括號、問號、嘆號、冒號、分號、"
+    "破折號、省略號、間隔號、波浪號、斜線、星號、音符及其他特殊符號均不得遺漏，"
+    "並保持其位置、層級、數量、重複形式和配對關係。"
+    "標點務必轉換為台灣繁體中文通用全形：句讀用 ，。！？：；、"
+    "引號用「」，引號中再度引號用『』，省略號用 ……，破折號用 ——；"
+    "不得使用半角標點、彎引號或英式直引號。"
 )
 
 # 共用台灣繁體 target 契約（只對 tgt=zh_TW 族注入；其它 target 空串）。
@@ -1507,7 +1520,10 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("tgt_label", langprofile.label(tgt))
     kwargs.setdefault("lang_guidance", langprofile.translate_guidance(src, tgt=tgt))
     kwargs.setdefault("term_guidance", langprofile.term_guidance(src))
-    kwargs.setdefault("punct_rule", PUNCT_RULE)
+    kwargs.setdefault(
+        "punct_rule",
+        PUNCT_RULE_TW if langprofile.is_tw_target(tgt) else PUNCT_RULE,
+    )
     kwargs.setdefault(
         "target_usage",
         TARGET_ZH_TW_RULE if langprofile.is_tw_target(tgt) else "",

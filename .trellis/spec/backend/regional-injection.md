@@ -31,7 +31,7 @@ Config.regional（預設 enabled=false）
 源語 guide 與 `TARGET_ZH_TW_RULE` 走 `prompts.py`/`langprofile.py` 的既有注入，
 不屬於 regional context；vendor 文件預設不進 prompt。
 
-權威順序：本地 `PUNCT_RULE`／`PRAGMATIC_FAITHFULNESS`／glossary 錨點／
+權威順序：本地 `PUNCT_RULE_TW`（zh_TW）／`PUNCT_RULE`（其它 target）／`PRAGMATIC_FAITHFULNESS`／glossary 錨點／
 角色語用鎖／風格指南 ＞ vendor 通用指導。vendor 文件只作 stage reference，
 不得整份塞進 `$lang_guidance`。
 
@@ -268,7 +268,7 @@ uv run trans-novel regional-build --db <temp>
 ### 7.1 把 vendor 全文當 guide
 
 **Wrong**：把所有 `.md` 塞進 `$lang_guidance`，讓 vendor 標點/歧義規則覆蓋
-本地 `PUNCT_RULE`／`PRAGMATIC_FAITHFULNESS`。
+本地 `PUNCT_RULE_TW`（或非 zh_TW target 的 `PUNCT_RULE`）／`PRAGMATIC_FAITHFULNESS`。
 
 **Correct**：短 guide 留在 `langprofile`；vendor 全文走 `stage_files`，
 shell 宣告本地契約優先。

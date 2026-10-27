@@ -17,7 +17,8 @@
     `ja`/`en` 在 `tgt=zh_TW` 時附「中文中介→台灣用語」pivot 規則。
   - `target_usage` ← `TARGET_ZH_TW_RULE` if target is zh_TW else `""`；只對 zh_TW
     注入 translator/reviewer/review-agent/arbiter/fixer/polisher×3/title system。
-  - `punct_rule` ← `PUNCT_RULE`
+  - `punct_rule` ← `PUNCT_RULE_TW` if target is zh_TW else `PUNCT_RULE`（2026-10-27 起分流；
+    見 §25。舊記載「一律 `PUNCT_RULE`」已過時）
   - `pragmatic` ← `PRAGMATIC_FAITHFULNESS`（语言无关，常驻）
   - `ja_pragmatic` ← `JA_PRAGMATIC if src == "ja" else ""`（`prompts.py:1434` 現行實作；
     舊註解「LEGACY 死位」已過時。只對日文來源注入，勿再寫成無條件空字串。）
@@ -1068,3 +1069,81 @@ render(..., emotion_gain_clause=...)      # setdefault faithful；呼叫端以 c
 - `tests/test_config.py::test_emotion_gain_*`：非法值 ValueError、
   三檔↔prompt clause 集合相等守衛。
 - prompt 模板無專門單測（ORCHESTRATION 約束）；render smoke 內嵌於任務 scratch。
+
+---
+
+## 25. zh_TW 標點契約：正典引號「」＋ prompt 分流（2026-10-27 `10-27-zh-tw-punct-rules`，主上定案）
+
+### 1. Scope / Trigger
+- 觸發：改動 `postprocess/punct.py`、`PUNCT_RULE*`、或任何「引號/標點」相關 prompt 文案與後處理時必讀。
+- 核心：本專案 target 只有 `zh_TW`（`config.py:352` 預設 `["zh_TW"]`；regional 只支援 `ja->zh_TW` / `zh->zh_TW`）。
+  **不得把大陸（zh）標點慣例套到 zh_TW 輸出。**
+
+### 2. Signatures
+```python
+# trans_novel/agents/prompts.py
+PUNCT_RULE     : str   # 簡體大陸版；僅 tgt 非 zh_TW（如 zh）時注入
+PUNCT_RULE_TW  : str   # 台灣繁體版；正典「」『』、句讀，。！？：；、省略號 ……、破折號 ——
+render(name, *, src="ja", tgt="zh", **kwargs) -> str
+    # punct_rule ← PUNCT_RULE_TW if langprofile.is_tw_target(tgt) else PUNCT_RULE
+# trans_novel/postprocess/punct.py
+normalize_zh(text) -> str
+normalize_zh_segments(texts, continuations=None) -> list[str]   # 名稱保留，語義已改 zh_TW
+```
+
+### 3. Contracts
+- **引號正典**：「」『』 原樣保留；**禁止**再轉成彎引號 “”‘’（舊 `_convert_quotes` 的
+  `maketrans({"「": "“", ...})` 已移除，勿復活）。
+- **反向收斂**：彎引號 “”→「」、‘’→『』；撇號例外——詞內/詞尾撇號（前一碼為 ASCII
+  字母數字）保留 `’`（`James' book → James’ book`）。
+- **直引號**：`"` 依出現次序交替配對為 「」；`'` 為 『』，詞內撇號不改狀態。
+- **不變項**：半角 `,.!?:;` 緊鄰 CJK → 全形（`9.11`、`Mr.王` 不誤傷）；`...`/`。。。`/`・・・`/`…`
+  → `……`；`--`/`—` → `——`；`cont` 續段狀態傳遞；普通段不污染下段。
+- **`_CJK` 字元集**：必須含 「」『』（否則 `」，` 不轉全形、`」 他` 不去空白）。
+- **幂等**：同一輸入重複 normalize 結果不變（「」→「」、"→「」後不再變）。
+- **注入面**：`render()` 是唯一注入點；53 個模板（`len(_DEFAULTS)` 實測）中 6 個產文 system 帶 `$punct_rule`
+  （translator / review_fixer / polisher / polisher_expand / polisher_drill / title_translator），
+  其餘 48 個豁免（見 `10-27-zh-tw-punct-rules/research/punct-rule-coverage.md`）。新增產文模板時照此清單加佔位。
+- **下游引號計數同步**：`agents/review_fixer.py:73-79` `_dialogue_quote_pairs` 已同時計
+  `"`、`“”`、`「」`——改引號字形時必須確認此處仍能數到，否則「Fixer 丟對話邊界」守衛會失效。
+- **診斷邊界（`10-27-zh-tw-punct-rules` 實證）**：`state/<book>/chapters/*.json` 只存最終
+  `target`，**沒有** translate_raw / polish_raw / review_fix_raw / postprocess_before 欄位，
+  所以「某段引號何時消失」無法事後歸因。要定位必須重跑最小批次並逐階段留證
+  （見該任務 `research/seg55-quote-loss.md`）。
+
+### 4. Validation & Error Matrix
+| 條件 | 行為 |
+|---|---|
+| `normalize_zh("「你好」")` | `「你好」`（不轉字形） |
+| `normalize_zh("“你好”")` | `「你好」` |
+| `render(tgt="zh_TW")` | 含 `PUNCT_RULE_TW` 全文；不含 `PUNCT_RULE` |
+| `render(tgt="zh")` | 含 `PUNCT_RULE`；不含 `PUNCT_RULE_TW` |
+| 引號未配對（`「未關`） | 原樣保留，不補不刪、不影響下一段 |
+| 既有語料重跑 postprocess | 歷史 `“”` 會被改寫為 「」——屬預期，重跑前須主上批准 |
+
+### 5. Good / Base / Bad Cases
+- Good：`normalize_zh("「外『內』」") → 「外『內』」`（幂等、層級保留）。
+- Base：`normalize_zh('等等...走了--他笑了') → '等等……走了——他笑了'`。
+- Bad（禁止）：恢復「」→“” 映射；把 zh 版 `PUNCT_RULE` 注入 zh_TW；在 postprocess 增刪引號字元。
+
+### 6. Tests Required
+- `tests/test_newfeatures.py::TestPunct`：正典引號恆等、彎引號收斂、撇號、cont 傳遞、
+  未配對不外溢、長度不符 ValueError。
+- prompt 文案無專門單測（ORCHESTRATION 約束）；分流以 `render()` 實測指紋驗收
+  （tgt=zh_TW / zh 各一）。
+
+### 7. Wrong vs Correct
+#### Wrong
+```python
+# 舊版：把 prompt 要求的正典引號洗成彎引號
+text = text.translate(str.maketrans({"「": "“", "」": "”", ...}))
+kwargs.setdefault("punct_rule", PUNCT_RULE)      # 不分 tgt
+```
+#### Correct
+```python
+text = text.translate(str.maketrans({"“": "「", "”": "」"}))   # 反向收斂
+kwargs.setdefault(
+    "punct_rule",
+    PUNCT_RULE_TW if langprofile.is_tw_target(tgt) else PUNCT_RULE,
+)
+```

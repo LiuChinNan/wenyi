@@ -95,9 +95,14 @@ class TestModelLanguageDetection(unittest.TestCase):
 
 
 class TestPunct(unittest.TestCase):
-    def test_japanese_quotes(self):
-        self.assertEqual(normalize_zh("「你好」"), "“你好”")
-        self.assertEqual(normalize_zh("『书名』"), "‘书名’")
+    def test_japanese_quotes_are_canonical_in_tw(self):
+        self.assertEqual(normalize_zh("「你好」"), "「你好」")
+        self.assertEqual(normalize_zh("『书名』"), "『书名』")
+        self.assertEqual(normalize_zh("「外『內』」"), "「外『內』」")
+
+    def test_curly_quotes_converge_to_tw_corner_quotes(self):
+        self.assertEqual(normalize_zh("“你好”"), "「你好」")
+        self.assertEqual(normalize_zh("‘书名’"), "『书名』")
 
     def test_halfwidth_to_full_in_cjk(self):
         self.assertEqual(normalize_zh("他说,真的吗?"), "他说，真的吗？")
@@ -118,7 +123,7 @@ class TestPunct(unittest.TestCase):
                 ['"第一段', '第二段"', '"下一句"'],
                 [False, True, False],
             ),
-            ["“第一段", "第二段”", "“下一句”"],
+            ["「第一段", "第二段」", "「下一句」"],
         )
 
     def test_unmatched_quote_does_not_leak_into_next_paragraph(self):
@@ -127,7 +132,7 @@ class TestPunct(unittest.TestCase):
                 ['"缺少右引号', '"新的完整对话"'],
                 [False, False],
             ),
-            ["“缺少右引号", "“新的完整对话”"],
+            ["「缺少右引号", "「新的完整对话」"],
         )
 
     def test_continuation_flags_must_align_with_texts(self):
