@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "測試同步與全量回歸要求"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "降級語義：Agent 失敗回退不中斷管線"}

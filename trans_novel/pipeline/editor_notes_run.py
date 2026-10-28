@@ -1,13 +1,16 @@
 """編者註記產生流程（editor notes run）：偵測 → 生成 → 三閘 → 寫 `Segment.meta`。
 
-單一 SSOT：`trans-novel editor-notes` 指令與 orchestrator 的 review 後 hook 都只呼叫
+單一 SSOT：`trans-novel editor-notes` 指令與 `run_steps` 的 `notes` step 都只呼叫
 :func:`run_editor_notes`，禁止兩套實現。
 
-契約（10-28-editor-notes-layer）：
+契約（10-28-editor-notes-layer；10-29 hardening 修訂）：
   * **不動正文**：本模組只寫 `meta["editor_notes"]`，`target`/`source`/`polished`
     一律不碰（譯文契約與潤色等長契約零接觸）。
-  * **幂等替換**：本輪啟用 kind 的既有註記整批換新，未啟用 kind 的既有註記原樣保留
-    （關掉 preset 不清除既有資料，渲染端負責過濾）。
+  * **不依賴 review**：註記只需要定稿譯文（translate＋polish）；`notes` step 在
+    review **之前**執行（2026-10-29 主上定案）。
+  * **幂等替換（(段, kind) 粒度）**：只有本輪**該段該 kind 生成成功**才換掉舊註記；
+    LLM 失敗／JSON 壞形一律保留既有註記（防已付費產物被一次 provider 故障清空）；
+    未啟用 kind 的既有註記原樣保留（關掉 preset 不清除既有資料，渲染端負責過濾）。
   * **零 LLM 短路**：`Config.enabled_editor_note_kinds()` 為空（總閘關閉或分閘全關）
     → 直接回 summary，不讀章、不呼叫模型。
   * **失敗不中斷管線**：LLM 失敗由 Agent 契約回退空結果並記事件；該章沒有新註記時
@@ -16,7 +19,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
 from typing import Any
 
 from ..agents.editor_notes import (
@@ -68,16 +73,18 @@ def _apply_notes(
     chapter: Chapter,
     generated: dict[int, list[EditorNote]],
     enabled_kinds: frozenset[str],
-    refreshed: set[int],
+    succeeded: dict[int, set[str]],
 ) -> tuple[int, int, bool]:
     """把本輪註記寫回章內各段 meta，回傳 ``(寫入數, 替換掉數, 是否有變更)``。
 
-    ``refreshed`` 是本輪**實際被偵測為候選**的段號集合，決定幂等替換的範圍：
+    ``succeeded`` 是本輪**該段該 kind 真的生成成功**的集合，決定幂等替換的範圍
+    （(段, kind) 粒度；見 10-29 hardening P0）：
 
-    * 候選段：``kind`` 在啟用集內的既有註記視為本輪舊產物 → 換新（計入替換數），
-      沒生成新註記就等於「模型判定不需要」，舊註記移除；
-    * 非候選段（含偵測失敗/未送出的段）：既有註記**原樣保留**——這是失敗不損資料的
-      關鍵，否則 provider 掛掉一次就會把整章既有註記清空。
+    * 生成成功且模型給註記 → 換成新註記（舊的計入替換數）；
+    * 生成成功但模型不給 → 視為「判定不需要」，舊註記移除；
+    * **生成失敗（LLM 失敗／JSON 壞形）或該段未被判為候選 → 舊註記原樣保留**，
+      否則 provider 掛掉一次就會把已付費的註記清空；
+    * 不在啟用集的 kind 註記一律保留（降級不刪）。
 
     清空後不留空 list（`pop` 掉鍵，狀態整潔）。
     """
@@ -87,12 +94,13 @@ def _apply_notes(
     for seg in chapter.segments:
         old_raw = seg.meta.get("editor_notes")
         old = old_raw if isinstance(old_raw, list) else []
+        ok_kinds = succeeded.get(seg.index, frozenset())
         kept: list[dict[str, Any]] = []
         for item in old:
             if not isinstance(item, dict):
                 continue
             kind = item.get("kind")
-            if seg.index in refreshed and isinstance(kind, str) and kind in enabled_kinds:
+            if isinstance(kind, str) and kind in ok_kinds:
                 replaced += 1
                 continue
             kept.append(item)
@@ -107,6 +115,56 @@ def _apply_notes(
         else:
             seg.meta.pop("editor_notes", None)
     return written, replaced, changed
+
+
+@dataclass(frozen=True)
+class ChapterNotes:
+    """一章的註記工作結果（worker 回傳值；``error`` 非空代表該章讀取失敗）。"""
+
+    chapter: int
+    segments: int = 0
+    candidates: int = 0
+    generated: dict[int, list[EditorNote]] = field(default_factory=dict)
+    succeeded: dict[int, set[str]] = field(default_factory=dict)
+    error: str | None = None
+
+
+def _collect_chapter(
+    agent: EditorNoteAgent,
+    targets: Sequence[Segment],
+    presets: Sequence[EditorNotePreset],
+    enabled_kinds: frozenset[str],
+    budget: int,
+) -> tuple[int, dict[int, list[EditorNote]], dict[int, set[str]]]:
+    """跑一批待註記段的偵測＋生成（**只讀段、只呼叫 LLM**，不寫 state）。
+
+    回傳 ``(候選段數, Segment.index → 註記, Segment.index → 生成成功的 kind 集合)``。
+    成功集合是 P0 修復的核心：只有「該段該 kind 這批真的生成成功」才允許替換舊註記，
+    LLM 失敗／JSON 壞形不得清空已付費產物。
+    """
+    generated: dict[int, list[EditorNote]] = {}
+    succeeded: dict[int, set[str]] = {}
+    candidates = 0
+    for batch in _pack_batches(targets, budget):
+        found = agent.detect(batch, enabled_kinds)
+        if not found:
+            continue
+        candidates += len(found)
+        for preset in presets:
+            picked = [
+                batch[pos] for pos, kinds in sorted(found.items()) if preset.kind in kinds
+            ]
+            if not picked:
+                continue
+            result = agent.generate_batch(picked, preset)
+            if not result.ok:
+                # 本批不可信：不動這些段的舊註記（唯一的資料保護點）。
+                continue
+            for seg in picked:
+                succeeded.setdefault(seg.index, set()).add(preset.kind)
+            for pos, notes in result.notes_by_position.items():
+                generated.setdefault(picked[pos].index, []).extend(notes)
+    return candidates, generated, succeeded
 
 
 def _chapter_indices(store: RunStore, chapters: int | Sequence[int] | None) -> list[int]:
@@ -126,6 +184,57 @@ def _chapter_indices(store: RunStore, chapters: int | Sequence[int] | None) -> l
 def _enabled_presets(enabled_kinds: frozenset[str]) -> list[EditorNotePreset]:
     """依 registry 順序取本輪啟用的 preset（preset:kind 1:1，順序穩定可重現）。"""
     return [preset for preset in EDITOR_NOTE_PRESETS.values() if preset.kind in enabled_kinds]
+
+
+def _iter_waves(indices: Sequence[int], size: int) -> Iterator[list[int]]:
+    """把章號按 wave 大小切片（size=1 即逐章）。"""
+    for start in range(0, len(indices), size):
+        yield list(indices[start : start + size])
+
+
+def _collect_for_chapter(
+    agent: EditorNoteAgent,
+    store: RunStore,
+    ci: int,
+    presets: Sequence[EditorNotePreset],
+    enabled_kinds: frozenset[str],
+    budget: int,
+) -> ChapterNotes:
+    """worker：讀一章（唯讀）＋跑偵測/生成，回傳工作結果；不寫 state、不發事件。
+
+    壞章/缺章以 ``error`` 回傳，由主線程統一記帳與發事件（事件序穩定）。
+    """
+    try:
+        chapter = store.load_chapter(ci)
+    except (OSError, ValueError) as error:
+        return ChapterNotes(ci, error=type(error).__name__)
+    targets = _note_segments(chapter)
+    candidates, generated, succeeded = _collect_chapter(
+        agent, targets, presets, enabled_kinds, budget
+    )
+    return ChapterNotes(
+        ci,
+        segments=len(targets),
+        candidates=candidates,
+        generated=generated,
+        succeeded=succeeded,
+        error=None,
+    )
+
+
+def _apply_chapter_work(
+    store: RunStore,
+    work: ChapterNotes,
+    enabled_kinds: frozenset[str],
+) -> tuple[int, int, bool]:
+    """主線程落盤：重讀章 → `_apply_notes` → 有變更才寫回（依章序呼叫）。"""
+    chapter = store.load_chapter(work.chapter)
+    written, replaced, changed = _apply_notes(
+        chapter, work.generated, enabled_kinds, work.succeeded
+    )
+    if changed:
+        store.save_chapter(chapter)
+    return written, replaced, changed
 
 
 def run_editor_notes(
@@ -167,60 +276,62 @@ def run_editor_notes(
         chapters=indices,
     )
     total = len(indices)
-    for done, ci in enumerate(indices, start=1):
-        if progress:
-            progress(done - 1, total, f"編者註記：第 {ci} 章")
-        try:
-            chapter = store.load_chapter(ci)
-        except (OSError, ValueError) as error:
-            # 缺章/壞章不該讓整個註記階段中止（多數章仍可用）。
-            summary["chapters_failed"] += 1
-            runtime.log_event(
-                store,
-                "editor_notes_chapter_skipped",
-                chapter=ci,
-                error=type(error).__name__,
-                detail=str(error)[:200],
-            )
-            continue
-
-        targets = _note_segments(chapter)
-        summary["segments_scanned"] += len(targets)
-        generated: dict[int, list[EditorNote]] = {}
-        refreshed: set[int] = set()
-        candidates = 0
-        for batch in _pack_batches(targets, budget):
-            found = agent.detect(batch, enabled_kinds)
-            if not found:
-                continue
-            candidates += len(found)
-            refreshed |= {batch[pos].index for pos in found}
-            for preset in presets:
-                picked = [
-                    batch[pos] for pos, kinds in sorted(found.items()) if preset.kind in kinds
+    concurrency = max(1, config.pipeline.editor_notes_concurrency)
+    done = 0
+    # wave 內 LLM 並行、主線程依章序落盤（比照 chapter-bible-reconcile §10）；
+    # concurrency=1 退化為逐章序列，產物與事件序與舊實作一致。
+    with ThreadPoolExecutor(max_workers=concurrency) as pool:
+        for wave in _iter_waves(indices, concurrency):
+            if concurrency == 1:
+                works = [
+                    _collect_for_chapter(
+                        agent, store, ci, presets, enabled_kinds, budget
+                    )
+                    for ci in wave
                 ]
-                if not picked:
+            else:
+                futures = [
+                    pool.submit(
+                        _collect_for_chapter,
+                        agent,
+                        store,
+                        ci,
+                        presets,
+                        enabled_kinds,
+                        budget,
+                    )
+                    for ci in wave
+                ]
+                works = [future.result() for future in futures]
+            for work in works:
+                if work.error:
+                    # 缺章/壞章不該讓整個註記階段中止（多數章仍可用）。
+                    summary["chapters_failed"] += 1
+                    runtime.log_event(
+                        store,
+                        "editor_notes_chapter_skipped",
+                        chapter=work.chapter,
+                        error=work.error,
+                    )
                     continue
-                produced = agent.generate_batch(picked, preset)
-                for pos, notes in produced.items():
-                    generated.setdefault(picked[pos].index, []).extend(notes)
-
-        written, replaced, changed = _apply_notes(chapter, generated, enabled_kinds, refreshed)
-        if changed:
-            store.save_chapter(chapter)
-        summary["candidates"] += candidates
-        summary["notes_written"] += written
-        summary["notes_replaced"] += replaced
-        summary["chapters"].append(
-            {
-                "chapter": ci,
-                "segments": len(targets),
-                "candidates": candidates,
-                "notes_written": written,
-                "notes_replaced": replaced,
-                "saved": changed,
-            }
-        )
+                summary["segments_scanned"] += work.segments
+                written, replaced, changed = _apply_chapter_work(store, work, enabled_kinds)
+                summary["candidates"] += work.candidates
+                summary["notes_written"] += written
+                summary["notes_replaced"] += replaced
+                summary["chapters"].append(
+                    {
+                        "chapter": work.chapter,
+                        "segments": work.segments,
+                        "candidates": work.candidates,
+                        "notes_written": written,
+                        "notes_replaced": replaced,
+                        "saved": changed,
+                    }
+                )
+                done += 1
+                if progress:
+                    progress(done, total, f"編者註記：第 {work.chapter} 章完成")
 
     if progress and total:
         progress(total, total, "編者註記完成")

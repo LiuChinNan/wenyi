@@ -154,7 +154,9 @@ class TestGenerate(unittest.TestCase):
             )
 
         agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
-        produced = agent.generate_batch(_segments(), LANG_PRESET)
+        batch = agent.generate_batch(_segments(), LANG_PRESET)
+        produced = batch.notes_by_position
+        self.assertTrue(batch.ok)
         self.assertEqual(sorted(produced), [0, 1])
         note = produced[0][0]
         self.assertEqual(note.kind, "lang_teaching")
@@ -178,7 +180,7 @@ class TestGenerate(unittest.TestCase):
             )
 
         agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
-        produced = agent.generate_batch(_segments(), LANG_PRESET)
+        produced = agent.generate_batch(_segments(), LANG_PRESET).notes_by_position
         self.assertEqual(sorted(produced), [1])
         self.assertEqual(produced[1][0].text, "合法")
 
@@ -201,7 +203,9 @@ class TestGenerate(unittest.TestCase):
             )
 
         agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
-        self.assertEqual(agent.generate_batch(_segments(), LANG_PRESET), {})
+        batch = agent.generate_batch(_segments(), LANG_PRESET)
+        self.assertEqual(batch.notes_by_position, {})
+        self.assertFalse(batch.ok)
 
     def test_invalid_response_returns_empty_with_event(self) -> None:
         """notes 非 list → 空結果 + `editor_notes_generate_invalid` 事件。"""
@@ -212,7 +216,9 @@ class TestGenerate(unittest.TestCase):
         client = FakeClient(handler=handler)
         events = _collect_events(client)
         agent = EditorNoteAgent(client, _make_config())
-        self.assertEqual(agent.generate_batch(_segments(), R18_PRESET), {})
+        batch = agent.generate_batch(_segments(), R18_PRESET)
+        self.assertEqual(batch.notes_by_position, {})
+        self.assertFalse(batch.ok)
         self.assertIn("editor_notes_generate_invalid", [e["event"] for e in events])
 
     def test_single_segment_helper(self) -> None:

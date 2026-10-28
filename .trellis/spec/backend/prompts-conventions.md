@@ -1240,8 +1240,11 @@ kwargs.setdefault(
   字面子串（防捏造）；控制字符（防注入）；kind/preset/`at`/欄位白名單（防越權）。
   越權欄位剝離該欄、不丟整條註記；`quote`/`text` **不設長度上限**
   （`llm-output-preservation.md`）。
-- **冪等契約**：只有本輪**真的被判為候選**的段才替换已啟用 kind 的舊註記；非候選段保留
-  原註記（防 provider 失敗清空存量）；不在啟用集的 kind 註記一律保留（降級不刪）。
+- **冪等／失敗保護契約（(段, kind) 粒度，2026-10-29 hardening P0）**：只有本輪**該段該
+  kind 生成成功**（`GenerationBatch.ok=True`）才替換舊註記；生成成功但模型回空 → 視為
+  「判定不需要」照舊移除；**生成失敗（LLM 例外／JSON 壞形／回應全被三閘擋掉）一律保留
+  既有註記**（實測過：舊實作會把候選段已付費註記清成 `None`）；非候選段與不在啟用集的
+  kind 註記同樣保留（降級不刪）。
 - **渲染契約**（`assemble/editor_notes_render.py`，postprocess 之後純函數）：渲染端必須
   復跑三閘並按當前啟用 kinds **再過濾一次**（關閉 preset 後 state 殘留不得洩漏）；
   啟用集為空 → 輸出與功能關閉前 byte-identical；epub 三條路徑（模板回填 / 章節重建 /
@@ -1250,8 +1253,17 @@ kwargs.setdefault(
   `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`
   （標籤取自 registry
   `marker_label`），bilingual 只掛譯文側。首版只渲染 epub/txt，markdown/pdf/docx 不渲染。
-- **掛點**：產生階段在 review 完成後（`orchestrator.run_review` 尾 + `_finish_steps_locked`），
-  獨立入口 `trans-novel editor-notes [--chapter N]`；兩入口共用
+- **掛點／步驟序（2026-10-29 主上定案：notes 不依賴 review）**：註記只需定稿譯文
+  （translate＋polish），故 `notes` 是 `ALL_STEPS` 一級 step，在 **review 之前**執行
+  （`_finish_steps_locked` 開頭）；`run_all` 依 `config.editor_notes` 決定是否加 step；
+  CLI `translate --notes/--no-notes` 覆寫總閘；`run_review` **不再**隱式跑註記（`review`
+  指令只審校）。獨立入口 `trans-novel editor-notes [--chapter N]` 保留。全部入口共用
   `pipeline/editor_notes_run.py::EditorNotesService`（單一 SSOT）。
+- **回報契約**：`run_steps`／`run_all`／`run_review`／`run_assemble` 的回傳 dict 一律帶
+  `editor_notes` 鍵（摘要或 `None`）；`translate` CLI 印「編者注记：N 条（K 章，替换 M 条）」。
+- **併發契約**：`pipeline.editor_notes_concurrency`（`ge=1, le=8`，預設 1）。wave 內
+  章級並行 LLM（worker 只 `load_chapter` 唯讀＋呼叫模型），**主線程依章序 `_apply_notes`
+  ＋`save_chapter`＋發事件**（比照 `chapter-bible-reconcile §10`）；`=1` 與序列實作
+  逐位元組相同（`tests/test_editor_notes_run.py::test_concurrency_matches_serial_state`）。
 - **驗收**：`tests/test_editor_notes_{validate,config,agent,run,render}.py`；prompt 無專門
   單元測試（調度硬約束）。

@@ -25,7 +25,9 @@ from trans_novel.pipeline.runstore import RunStore
 LANG_OK = "食べられる"
 
 
-def _make_config(*, master: bool = True, r18: bool = False) -> Config:
+def _make_config(
+    *, master: bool = True, r18: bool = False, concurrency: int = 1
+) -> Config:
     return Config.from_dict(
         {
             "language": {
@@ -37,6 +39,7 @@ def _make_config(*, master: bool = True, r18: bool = False) -> Config:
                     "preset_R18_female_master": r18,
                 },
             },
+            "pipeline": {"editor_notes_concurrency": concurrency},
             "llm": {
                 "provider": "fake",
                 "tiers": {
@@ -338,6 +341,46 @@ class TestRunEditorNotes(unittest.TestCase):
             ch.segments[1].meta["editor_notes"][0]["preset"], "preset_R18_coach_master"
         )
 
+    def test_generate_failure_keeps_existing_notes(self) -> None:
+        """P0：偵測成功但生成批失敗 → 候選段的既有註記不得被清掉。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "候選分類器" in system:
+                return json.dumps(
+                    {"candidates": [{"index": 1, "kinds": ["lang_teaching"]}]},
+                    ensure_ascii=False,
+                )
+            raise RuntimeError("provider down")
+
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_written"], 0)
+        self.assertEqual(summary["notes_replaced"], 0)
+        after = store.load_chapter(0)
+        self.assertEqual(
+            after.segments[1].meta["editor_notes"][0]["text"], "舊的教學註記（應被替換）"
+        )
+
+    def test_generate_empty_result_still_replaces(self) -> None:
+        """生成成功但模型回空 → 仍視為「判定不需要」，舊註記移除（語意不回歸）。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "候選分類器" in system:
+                return json.dumps(
+                    {"candidates": [{"index": 1, "kinds": ["lang_teaching"]}]},
+                    ensure_ascii=False,
+                )
+            return json.dumps({"notes": []}, ensure_ascii=False)
+
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_written"], 0)
+        self.assertEqual(summary["notes_replaced"], 1)
+        after = store.load_chapter(0)
+        self.assertNotIn("editor_notes", after.segments[1].meta)
+
     def test_llm_failure_keeps_state_and_continues(self) -> None:
         """LLM 全失敗 → 不寫入、不拋例外（管線續跑），既有註記原樣保留。"""
 
@@ -352,6 +395,37 @@ class TestRunEditorNotes(unittest.TestCase):
         self.assertEqual(
             after.segments[1].meta["editor_notes"][0]["text"], "舊的教學註記（應被替換）"
         )
+
+    def test_concurrency_matches_serial_state(self) -> None:
+        """concurrency=2 的章級 wave 必須與序列產生逐位元組相同的章節狀態。"""
+        snapshots: list[tuple[int, list[str]]] = []
+        for concurrency in (1, 2):
+            with tempfile.TemporaryDirectory() as directory:
+                chapters = [
+                    _chapter(
+                        i,
+                        [
+                            (f"彼女は「{LANG_OK}」と言った。", "她說「可以吃」。"),
+                            ("彼は黙った。", "他沉默了。"),
+                        ],
+                    )
+                    for i in range(4)
+                ]
+                store = _setup_store(directory, chapters)
+                config = _make_config(concurrency=concurrency)
+                handler = _handler(
+                    [{"index": 0, "kinds": ["lang_teaching"]}],
+                    [{"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "注"}],
+                )
+                summary = run_editor_notes(_runtime(config, handler), store)
+                bodies = []
+                for i in range(4):
+                    path = os.path.join(directory, "state", "chapters", f"ch{i}.json")
+                    with open(path, encoding="utf-8") as f:
+                        bodies.append(f.read())
+                snapshots.append((summary["notes_written"], bodies))
+        self.assertEqual(snapshots[0][0], 4)
+        self.assertEqual(snapshots[0], snapshots[1])
 
     def test_segment_without_target_is_skipped(self) -> None:
         """未翻譯段（無 target）不進掃描範圍。"""

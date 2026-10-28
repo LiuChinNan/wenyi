@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "薄協調器契約：<500 行、領域邏輯下推 service、禁止 orchestrator 直接依賴 agents/ThreadPool"}
+{"file": ".trellis/spec/backend/chapter-bible-reconcile.md", "reason": "§10 wave 並行契約：worker 只做 LLM、wave 末主線程落盤、concurrency=1 byte-identical"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 editor notes 契約（替換語義/渲染/閘）本次要同步更新"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "生成失敗不得丟既有資料（本任務 P0 即此原則的實例）"}

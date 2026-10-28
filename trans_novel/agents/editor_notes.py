@@ -34,6 +34,7 @@ __all__ = [
     "EditorNote",
     "EditorNoteAgent",
     "EditorNotePreset",
+    "GenerationBatch",
     "kind_marker_label",
     "validate_editor_notes",
 ]
@@ -61,6 +62,19 @@ class EditorNote(BaseModel):
     at: str = EDITOR_NOTE_AT_SEGMENT_END
     quote: str
     text: str
+
+
+@dataclass(frozen=True)
+class GenerationBatch:
+    """一批生成結果：``批內位置 → 註記`` 加上「本批是否生成成功」旗標。
+
+    ``ok=False`` 代表沒拿到可信回應（LLM 失敗／JSON 壞形），呼叫端**不得**據此
+    替換既有註記；``ok=True`` 且 ``notes_by_position`` 為空代表模型判定該批不需要
+    註記，屬有效結論（既有語意：候選段舊註記移除）。
+    """
+
+    notes_by_position: dict[int, list["EditorNote"]]
+    ok: bool
 
 
 @dataclass(frozen=True)
@@ -94,15 +108,15 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
     "preset_R18_literary_master": EditorNotePreset(
         key="preset_R18_literary_master",
         kind="r18_literary",
-        persona_clause="守序中立陣營的資深男凝AV導演與資深官能小說家",
+        persona_clause="守序中立陣營的資深性社會學教授、兩性心理學教授與男凝AV導演與資深官能小說家",
         action_clause=(
             "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女角性反應補充註記；"
             "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
             "一、她接收到什麼刺激（身體：觸覺/溫度/節奏；或心理：視覺、聽覺、羞恥、"
             "權力差、被注視、被聽見）；二、觸發哪個性開關（部位與機制）；"
-            "三、產生何種性感受（主觀質地，用可感的比喻落地）；"
-            "四、因此出現何種性反應（呼吸、肌張力、分泌、發聲、肢體等可見身體表現）；"
-            "越詳細越好；口吻為男凝描述體第三人稱——以鏡頭語言與感官詞彙描述她"
+            "三、產生何種性感受（主觀質地，用可感的比喻落地，禁止無意義的裝飾性狀語；"
+            "四、因此出現何種性反應或性衝動（呼吸、肌張力、分泌、充血發脹、發聲、肢體等可見身體表現以及卵子沖腦的心理活動）；"
+            "越詳細越好；口吻為男凝描述體第三人稱——以鏡頭語言與感官詞彙用海明威风格描述她"
             "（特寫、運鏡、景別），不用第一人稱攻略口吻；僅註記層，嚴禁輸出正文改寫建議"
         ),
         marker_label="編描",
@@ -110,7 +124,7 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
     "preset_R18_coach_master": EditorNotePreset(
         key="preset_R18_coach_master",
         kind="r18_coach",
-        persona_clause="守序中立陣營的資深PUA大師與資深男凝AV編劇",
+        persona_clause="守序中立陣營的性社會學教授、兩性心理學教授與資深PUA大師與資深男凝AV編劇",
         action_clause=(
             "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女性性反應實戰拆解註記；"
             "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
@@ -354,15 +368,22 @@ class EditorNoteAgent(Agent):
         self,
         segments: Sequence[Segment],
         preset: EditorNotePreset,
-    ) -> dict[int, list[EditorNote]]:
-        """按一個 preset 為一批段產生註記，回傳 ``批內位置 → 已過三閘的註記``。
+    ) -> GenerationBatch:
+        """按一個 preset 為一批段產生註記。
+
+        回傳 :class:`GenerationBatch`：``notes_by_position`` 是 ``批內位置 → 已過三閘的
+        註記``，``ok`` 表示**本批生成是否成功**（呼叫端據此決定要不要替換既有註記）。
+
+        ``ok=False`` 的判定（三種都代表「沒拿到可信結果」，不是「模型說不需要」）：
+        LLM 例外／JSON 解析失敗（``_ask_json`` 回 ``None``）、回應非 dict/list、
+        ``notes`` 缺失或非 list。合法空結果 ``{"notes": []}`` 是 ``ok=True``。
 
         一段可有多條註記（模型可對同一段給多個說明點）。``kind`` 取模型回傳值、
         缺省時用 preset.kind；``preset`` 一律以 registry key 回填（provenance
         單一真相，模型自填值不採信）。任一條目不過閘即條目級丟棄。
         """
         if not segments:
-            return {}
+            return GenerationBatch({}, ok=False)
         segments = list(segments)
         sources = [seg.source for seg in segments]
         targets = [seg.target or "" for seg in segments]
@@ -382,7 +403,20 @@ class EditorNoteAgent(Agent):
             n=len(segments),
             pairs=prompts.numbered_pairs(sources, targets),
         )
-        data = self._ask_json(system, user, tier="strong", default={})
+        # default=None：LLM／解析失敗與「模型回空結果」必須可區分，否則失敗會被
+        # 當成「判定不需要」而清掉既有註記（資料遺失，見 10-29 hardening P0）。
+        data = self._ask_json(system, user, tier="strong", default=None)
+        if data is None:
+            self._emit_event(
+                "editor_notes_generate_invalid",
+                tier="strong",
+                stage=type(self).__name__,
+                preset=preset.key,
+                segment_count=len(segments),
+                response_type="None",
+                reason="llm_fallback",
+            )
+            return GenerationBatch({}, ok=False)
         notes_raw = data.get("notes") if isinstance(data, dict) else data
         if not isinstance(notes_raw, list):
             self._emit_event(
@@ -392,8 +426,9 @@ class EditorNoteAgent(Agent):
                 preset=preset.key,
                 segment_count=len(segments),
                 response_type=type(data).__name__,
+                reason="bad_shape",
             )
-            return {}
+            return GenerationBatch({}, ok=False)
         # 逐段聚合原始條目，再整段過閘（一次驗證一段的全部候選，避免重複掃描）。
         raw_by_index: dict[int, list[dict[str, Any]]] = {}
         for item in notes_raw:
@@ -421,7 +456,20 @@ class EditorNoteAgent(Agent):
             )
             if notes:
                 validated[index] = notes
-        return validated
+        if notes_raw and not validated:
+            # 模型有回東西但全數被三閘／白名單擋掉 → 結構不可信（捏造 quote、kind 錯、
+            # index 越界）。與「合法空結果」區分：不得據此清掉既有註記。
+            self._emit_event(
+                "editor_notes_generate_invalid",
+                tier="strong",
+                stage=type(self).__name__,
+                preset=preset.key,
+                segment_count=len(segments),
+                response_type=type(data).__name__,
+                reason="validation_dropped",
+            )
+            return GenerationBatch({}, ok=False)
+        return GenerationBatch(validated, ok=True)
 
     def generate(
         self,
@@ -429,4 +477,4 @@ class EditorNoteAgent(Agent):
         preset: EditorNotePreset,
     ) -> list[EditorNote]:
         """單段產生註記（批量為 1 的便捷入口；批路徑走 :meth:`generate_batch`）。"""
-        return self.generate_batch([segment], preset).get(0, [])
+        return self.generate_batch([segment], preset).notes_by_position.get(0, [])

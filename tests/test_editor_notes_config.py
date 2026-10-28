@@ -99,5 +99,25 @@ class TestEditorNotesDefaultYaml(unittest.TestCase):
             self.assertEqual(cfg.enabled_editor_note_kinds(), frozenset())
 
 
+class TestEditorNotesConcurrency(unittest.TestCase):
+    def test_concurrency_bounds(self):
+        """並發數 1–8 合法；0 與 9 由 pydantic 邊界擋下（fail-loud）。"""
+        self.assertEqual(
+            Config.from_dict(
+                {"pipeline": {"editor_notes_concurrency": 1}}
+            ).pipeline.editor_notes_concurrency,
+            1,
+        )
+        self.assertEqual(
+            Config.from_dict(
+                {"pipeline": {"editor_notes_concurrency": 8}}
+            ).pipeline.editor_notes_concurrency,
+            8,
+        )
+        for bad in (0, 9):
+            with self.assertRaises(ValueError):
+                Config.from_dict({"pipeline": {"editor_notes_concurrency": bad}})
+
+
 if __name__ == "__main__":
     unittest.main()

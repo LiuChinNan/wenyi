@@ -345,6 +345,7 @@ def _translate_impl(
     out: str | None = None,
     pdf_engine: str = "weasyprint",
     review: bool | None = None,
+    notes: bool | None = None,
     polish: bool | None = None,
     polish_force: bool = False,
     qa: bool | None = None,
@@ -360,6 +361,7 @@ def _translate_impl(
             out=out,
             pdf_engine=pdf_engine,
             review=review,
+            notes=notes,
             polish=polish,
             polish_force=polish_force,
             qa=qa,
@@ -379,6 +381,7 @@ def _translate_impl_or_raise(
     out: str | None = None,
     pdf_engine: str = "weasyprint",
     review: bool | None = None,
+    notes: bool | None = None,
     polish: bool | None = None,
     polish_force: bool = False,
     qa: bool | None = None,
@@ -394,6 +397,8 @@ def _translate_impl_or_raise(
     config = _load_config()
     if review is not None:
         config.pipeline.review = review
+    if notes is not None:
+        config.editor_notes = notes
     if polish is not None:
         config.pipeline.polish = polish
     # --polish-force 只清段級旗標、不自行潤色：潤色關閉時它會把已潤色段永久
@@ -414,6 +419,8 @@ def _translate_impl_or_raise(
             ignored.append("--out")
         if review is not None:
             ignored.append("--review/--no-review")
+        if notes is not None:
+            ignored.append("--notes/--no-notes")
         if polish is not None:
             ignored.append("--polish/--no-polish")
         if qa is not None:
@@ -484,6 +491,13 @@ def _translate_impl_or_raise(
         f"[bold green]完成[/]：{s['chapters_done']}/{s['chapters_total']} 章，"
         f"术语 {s['terms']}，一致性问题 {len(result.get('qa_issues', []))} 项。"
     )
+    notes = result.get("editor_notes") or {}
+    if notes.get("enabled"):
+        console.print(
+            "编者注记："
+            f"{notes.get('notes_written', 0)} 条"
+            f"（{len(notes.get('chapters') or [])} 章，替换 {notes.get('notes_replaced', 0)} 条）"
+        )
     _print_usage({"usage": result["store"].load_usage() or {}})
     for path in result.get("outputs") or [result["output"]]:
         console.print(f"译文：[bold]{path}[/]")
@@ -1234,6 +1248,11 @@ def translate(
         "--review/--no-review",
         help="覆盖 pipeline.review，控制全书翻译后是否执行最终审校",
     ),
+    notes: bool | None = typer.Option(
+        None,
+        "--notes/--no-notes",
+        help="覆盖 language.editor_notes，控制是否产生编者注记（在审校之前执行）",
+    ),
     polish: bool | None = typer.Option(
         None,
         "--polish/--no-polish",
@@ -1268,6 +1287,7 @@ def translate(
         out=out,
         pdf_engine=pdf_engine,
         review=review,
+        notes=notes,
         polish=polish,
         polish_force=polish_force,
         qa=qa,

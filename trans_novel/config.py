@@ -108,6 +108,7 @@ pipeline:
   chapter_analysis_concurrency: 4 # 逐章分析（digest+scope）的 wave 并发数（wave 内并行 LLM，wave 末主线程归并，1=串行）
   annotation_alignment: true # 逐段定位 EPUB 注释链接；关闭时仅译文侧退化为段末标记
   review_concurrency: 4 # 最终审校连续分块的并发数（只读最终译文/术语快照，1=串行）
+  editor_notes_concurrency: 1 # 编者注记逐章 wave 并发数（wave 内并行 LLM，wave 末主线程按章序落盘，1=串行；预设 1 保证与串行逐字节相同）
   review_output_retries: 2 # 单段审校输出畸形时额外重试次数（初次+2=最多 3 次）
   review_agent_loop: true # 初审发现候选后，使用强档按需取证并复核
   review_agent_tier: strong # 取证复核与全书冲突仲裁使用的模型档位；ReviewFixer 自动降一档
@@ -239,6 +240,7 @@ class PipelineConfig(BaseModel):
     # 避免单次响应要求模型同时摆对多条标记而整体回退到段末；此为并发上限。
     annotation_alignment_concurrency: int = 4
     review_concurrency: int = 4  # 最终审校连续分块并发数（结果按原块序合并，1=串行）
+    editor_notes_concurrency: int = Field(default=1, ge=1, le=8)  # 编者注记逐章 wave 并发数（1=串行）
     review_output_retries: int = Field(
         default=2,
         ge=0,

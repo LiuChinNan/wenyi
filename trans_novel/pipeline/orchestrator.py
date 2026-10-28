@@ -45,7 +45,7 @@ class Orchestrator:
     """编排 façade：装配运行时与服务，只保留步骤路由和锁作用域控制。"""
 
     # 可选步骤 / 连续全流程
-    ALL_STEPS = ("translate", "review", "report", "assemble")
+    ALL_STEPS = ("translate", "notes", "review", "report", "assemble")
 
     def __init__(self, config: Config, client: LLMClient | None = None):
         """装配共享 runtime 与各领域服务，不做任何领域 I/O。"""
@@ -223,9 +223,6 @@ class Orchestrator:
                 self._review.run_backtranslate_sample(store, outcome.issues, backtranslate_sample)
             if consistency_qa:
                 self._review.run_consistency_qa(store)
-            # 編者註記層 hook（10-28-editor-notes-layer）：review 後產生平行註記層；
-            # 總閘關閉時零 LLM no-op。
-            self._editor_notes.run_if_enabled(store, progress=progress)
             self._runtime.capture_metrics_state(store)
         return {
             "store": store,
@@ -233,6 +230,9 @@ class Orchestrator:
             "review_changes": outcome.changes,
             "review_result": outcome.result,
             "review_dir": outcome.run_dir,
+            # 註記層與 review 解耦（10-29 主上定案）：review 指令不再順帶產生註記，
+            # 鍵保留為 None 以維持回傳形狀穩定。
+            "editor_notes": None,
         }
 
     @_record_run_metrics("editor_notes", ["editor_notes"], invocation_fields=("chapter",))
@@ -352,6 +352,7 @@ class Orchestrator:
             "review_changes": [],
             "review_result": None,
             "review_dir": None,
+            "editor_notes": None,
         }
 
     @_record_pipeline_metrics
@@ -380,6 +381,7 @@ class Orchestrator:
                 "review_changes": reviewed["review_changes"],
                 "review_result": reviewed["review_result"],
                 "review_dir": reviewed["review_dir"],
+                "editor_notes": reviewed["editor_notes"],
             }
         if steps == {"assemble"}:
             return self.run_assemble(
@@ -440,6 +442,11 @@ class Orchestrator:
         review_dir: str | None = None
         qa_issues: list[dict] = []
         report: dict[str, Any] | None = None
+        notes_summary: dict[str, Any] | None = None
+        # 編者註記層 step（10-29 hardening）：只依賴定稿譯文，故排在 review **之前**
+        # （2026-10-29 主上定案：notes 不需要等 review）。總閘關閉 → 零 LLM no-op。
+        if "notes" in steps:
+            notes_summary = self._editor_notes.run_if_enabled(store, progress=progress)
         with self._report.glossary_scope(store, "report" in steps or "qa" in steps) as glossary:
             try:
                 if "review" in steps:
@@ -479,11 +486,7 @@ class Orchestrator:
             finally:
                 self._runtime.flush_usage(store, scope="pipeline")
 
-        # 編者註記層 hook：review 完成後、assemble 前（config 總閘關閉 → 零 LLM no-op）。
-        # 只在本次 steps 有 review 或 assemble 時觸發，避免 report-only 之類呼叫多付成本。
-        if {"review", "assemble"} & steps:
-            self._editor_notes.run_if_enabled(store, progress=progress)
-
+        # 編者註記層在 review 之前就跑完（見上方 notes step），此處不再隱式觸發。
         outputs: list[str] = []
         if "assemble" in steps:
             outputs = self._assembly.assemble_live(
@@ -511,6 +514,7 @@ class Orchestrator:
             "review_changes": review_changes,
             "review_result": review_result,
             "review_dir": review_dir,
+            "editor_notes": notes_summary,
         }
         result["qa_issues"] = qa_issues
         return result
@@ -526,8 +530,11 @@ class Orchestrator:
         pdf_engine: str = "weasyprint",
         polish_force: bool = False,
     ) -> dict[str, Any]:
-        """翻译 → 最终审校 → 一致性 QA → 报告 → 回填，返回结果汇总。"""
+        """翻译 → 编者注记 → 最终审校 → 一致性 QA → 报告 → 回填，返回结果汇总。"""
         steps = {"translate", "report", "assemble"}
+        # 註記只依賴定稿譯文（translate＋polish），不依賴 review → 排在 review 之前執行。
+        if self.config.editor_notes:
+            steps.add("notes")
         if self.config.pipeline.review:
             steps.add("review")
         if do_qa if do_qa is not None else self.config.pipeline.consistency_qa:

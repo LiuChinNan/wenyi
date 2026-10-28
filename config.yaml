@@ -78,6 +78,7 @@ pipeline:
   chapter_analysis_concurrency: 2
   annotation_alignment: true
   review_concurrency: 2
+  editor_notes_concurrency: 2 # 編者註記章級併發：wave 內並行 LLM、主線程依章序落盤（1=串行，>1 產物與 1 相同）
   review_output_retries: 2
   review_agent_loop: true
   review_agent_tier: cheap

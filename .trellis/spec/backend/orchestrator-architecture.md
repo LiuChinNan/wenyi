@@ -11,6 +11,9 @@
 progress 轉發），不做領域邏輯。領域邏輯必須下推到對應 service。
 
 - `orchestrator.py` 目標 **<500 行**（現行 501 行）
+- **`notes` 是 `ALL_STEPS` 一級 step**（2026-10-29）：位於 translate 之後、review
+  之前；`run_all` 依 `config.editor_notes` 決定是否加入。註記只依賴定稿譯文，
+  **不得**再以「review 後 hook」的形式隱式觸發（會讓註記白等整輪審校）。
 - 任何新增領域邏輯 → 先問「這該歸哪個 service？」，不直接寫進 orchestrator
 - orchestrator 不直接依賴 `agents` / `ingest` / `glossary` / `assemble` / `ThreadPoolExecutor`
   （`tests/test_architecture_boundaries.py` 守門）
@@ -25,6 +28,7 @@ progress 轉發），不做領域邏輯。領域邏輯必須下推到對應 serv
 | `UnderstandingService` | `pipeline/understanding.py` | 角色分析、bible reconcile、R6 口癖/敬語判定（`is_speech_mark` 已合併至 `glossary/store.py` SSOT，understanding 只 import） |
 | `AnnotationService` | `pipeline/annotations.py` | 標註對齊、回寫 |
 | `AssemblyService` / `ReportService` | `pipeline/finalization.py` | 成稿匯出、報告 |
+| `EditorNotesService` | `pipeline/editor_notes_run.py` | 編者註記層（偵測/生成/三閘/落盤、章級 wave 併發） |
 | `PipelineRuntime` | `pipeline/runtime.py` | 跨切面（LLM client、metrics、punctuation_enabled） |
 
 ---

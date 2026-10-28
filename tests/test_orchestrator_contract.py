@@ -140,7 +140,8 @@ class TestOrchestratorContract(unittest.TestCase):
         )
         progress = Mock()
 
-        result = orch.run_review("novel.txt", progress=progress)
+        with unittest.mock.patch.object(orch._editor_notes, "run_if_enabled") as notes_spy:
+            result = orch.run_review("novel.txt", progress=progress)
 
         orch._preparation.locate_existing.assert_called_once_with("novel.txt", progress=progress)
         orch._review.session_terms.assert_called_once_with(store)
@@ -153,8 +154,11 @@ class TestOrchestratorContract(unittest.TestCase):
                 "review_changes": [],
                 "review_result": {"r": 1},
                 "review_dir": "reviews/1",
+                "editor_notes": None,
             },
         )
+        # 註記層與 review 解耦（10-29 主上定案）：review 不得順帶跑註記。
+        notes_spy.assert_not_called()
         self.assertEqual(store.lock_events, ["lock:enter", "lock:exit"])
         orch._report.build_and_save.assert_not_called()
         orch._assembly.assemble_live.assert_not_called()
@@ -284,9 +288,87 @@ class TestOrchestratorContract(unittest.TestCase):
                 "review_changes": [],
                 "review_result": None,
                 "review_dir": None,
+                "editor_notes": None,
                 "qa_issues": [],
             },
         )
+
+    def _notes_orchestrator(self, *, notes_enabled: bool) -> Orchestrator:
+        """spy 版 orchestrator，`editor_notes` 總閘可控。"""
+        cfg = Config.from_dict(
+            {
+                "llm": {"provider": "fake"},
+                "pipeline": {"review": True},
+                "language": {"editor_notes": notes_enabled},
+            }
+        )
+        orch = Orchestrator(cfg)
+        orch._preparation = MagicMock()
+        orch._translation = MagicMock()
+        orch._review = MagicMock()
+        orch._report = MagicMock()
+        orch._assembly = MagicMock()
+        orch._report.glossary_scope.side_effect = lambda store, needed: self._glossary_scope()
+        return orch
+
+    def test_notes_step_runs_before_review(self):
+        """notes 與 review 解耦：notes 在 review **之前**跑，且摘要進回傳值。"""
+        orch = self._notes_orchestrator(notes_enabled=True)
+        store = _RecordingStore()
+        calls: list[str] = []
+        orch._preparation.prepare.return_value = store
+        orch._preparation.activate.return_value = self._manifest()
+        orch._translation.run.return_value = store
+        orch._review.session_terms.return_value = []
+        orch._review.run_session.side_effect = lambda *a, **k: (
+            calls.append("review")
+            or Mock(issues=[], changes=[], result={"r": 1}, run_dir="r/1")
+        )
+        orch._report.build_and_save.return_value = {"report": True}
+        orch._assembly.assemble_live.return_value = ["out.epub"]
+        notes_summary = {"enabled": True, "kinds": ["lang_teaching"], "notes_written": 2}
+        orch._editor_notes.run_if_enabled = MagicMock(
+            side_effect=lambda *a, **k: calls.append("notes") or notes_summary
+        )
+
+        result = orch.run_steps(
+            "novel.txt", {"translate", "notes", "review", "report", "assemble"}
+        )
+
+        self.assertEqual(calls, ["notes", "review"])
+        self.assertIs(result["editor_notes"], notes_summary)
+
+    def test_notes_step_absent_does_not_run(self):
+        """steps 不含 notes（例如只跑 translate+assemble）→ 不觸發註記層。"""
+        orch = self._notes_orchestrator(notes_enabled=True)
+        store = _RecordingStore()
+        orch._preparation.prepare.return_value = store
+        orch._preparation.activate.return_value = self._manifest()
+        orch._translation.run.return_value = store
+        orch._assembly.assemble_live.return_value = ["out.epub"]
+        orch._editor_notes.run_if_enabled = MagicMock()
+
+        result = orch.run_steps("novel.txt", {"translate", "assemble"})
+
+        orch._editor_notes.run_if_enabled.assert_not_called()
+        self.assertIsNone(result["editor_notes"])
+
+    def test_run_all_adds_notes_step_when_gate_open(self):
+        """run_all：總閘開啟才加 notes step（且不依賴 review 開關）。"""
+        orch = self._notes_orchestrator(notes_enabled=True)
+        with unittest.mock.patch.object(orch, "run_steps", return_value={}) as spy:
+            orch.run_all("novel.txt")
+
+        steps = spy.call_args.args[1]
+        self.assertIn("notes", steps)
+        self.assertIn("translate", steps)
+
+    def test_run_all_skips_notes_step_when_gate_closed(self):
+        orch = self._notes_orchestrator(notes_enabled=False)
+        with unittest.mock.patch.object(orch, "run_steps", return_value={}) as spy:
+            orch.run_all("novel.txt")
+
+        self.assertNotIn("notes", spy.call_args.args[1])
 
     def test_full_pipeline_with_review_includes_review_between_translate_and_report(self):
         """含 translate 的组合先完成翻译，再重新进入锁内执行 Review、Report 和实时 Assemble。"""
