@@ -295,3 +295,30 @@ r18 編者註從學術教授人設改男凝創作雙 preset（主上原話「不
 ### Status
 
 [OK] **Completed**
+
+
+## Session 92: editor notes 硬化：P0 資料遺失實測修正＋章級併發＋notes 升一級 step（前置於 review）
+<!-- trellis-session: v=2 fp=cdab51c1cab2d181 -->
+
+**Date**: 2026-10-29
+**Task**: editor notes 硬化：P0 資料遺失實測修正＋章級併發＋notes 升一級 step（前置於 review）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+以 code-review 兩軸＋geju/goudi 審查 editor-notes 層（固定點 9be4c06~1，spec＝兩份 prd），查出四缺口並全修。P0（唯一不可逆）：舊 `_apply_notes` 以「本輪候選段」為替換範圍，而 `_ask_json` 失敗回 `{}` 與「模型判定不需要」同形 → provider 一次失敗就刪掉候選段已付費註記。不是推論：probe 實測 detect 成功＋generate 拋錯 → notes_replaced=1、seg1 notes=None；修後 replaced=0、舊註記完整。修法：`generate_batch` 回 `GenerationBatch(notes_by_position, ok)`，`_ask_json(default=None)` 區分失败/空結果，回應非 list／notes 非 list／回應全被三閘擋掉一律 ok=False；`_apply_notes` 替換條件改 (段,kind) 成功集合 `succeeded: dict[int,set[str]]`——失敗批保留、成功回空仍移除（既有語意不回歸）。P1：`run_steps`/`run_all`/`run_review`/`run_assemble` 回傳統一帶 `editor_notes` 摘要（關閉 None），translate 印「編者注记 N 条」，解決使用者跑完 pipe_p2 看不到狀態（2026-10-28 困惑根因）。P2：新 `pipeline.editor_notes_concurrency`（1–8 預設 1，live config 2）；wave 內 worker 只唯讀 load+LLM、主線程依章序 _apply_notes+save+事件（比照 chapter-bible-reconcile §10）；測試鎖 =1 與 =2 章節 JSON 逐位元組相同。P3：主上中途修正「editor-notes 不需要在 review 後才能跑」→ notes 進 ALL_STEPS 且位置移到 review **之前**（只依賴 translate+polish），`run_all` 依 config.editor_notes 加 step，`run_review` 移除隱式 hook（review 指令不再順帶跑），`translate --notes/--no-notes` 覆寫、--chapter 併用報錯（CLI 實測）。踩坑：`config.language.editor_notes` 不存在——Config 是扁平模型（editor_notes 直掛 Config），contract 測試立刻炸 AttributeError；`_orchestrator` spy 未 mock `_editor_notes` 導致 `assert_not_called` 落在真函式（改 patch.object）。測試 +8 案、修正 2 條既有 contract 斷言。全量 2321 passed/12 skipped（先前排除的 test_docx/test_cli/test_glimmer 因上一輪 config 修復已轉綠，本次一併跑）、ruff 綠。spec：§28 冪等→(段,kind)、掛點/回報/併發三段、orchestrator-architecture 領域表＋ALL_STEPS 條。commit 07dacc4（19 檔；cli.py 8 hunks、config.yaml 僅 concurrency 行，review-apply 全排除）。未做：實書重跑驗證新 kind（~50k tok，等主上指示）；審查殘留清理清單（orchestrator 588>500、editor_notes_run 命名、_pack_batches 三處重複、EditorNote.at 無消費者、繁簡 docstring 混用）未動，屬另案。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `07dacc4` | fix(notes): 生成失敗不再清空既有註記＋章級併發＋notes 升一級 step（不依賴 review） |
+
+### Status
+
+[OK] **Completed**
