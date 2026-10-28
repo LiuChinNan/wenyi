@@ -74,9 +74,12 @@ class EditorNotePreset:
     marker_label: str
 
 
-# 首發兩個 preset：語文教學註記 + R-18 女性反應補充。
+# 首發 preset：語文教學註記 + 三個 R-18 視角 preset（男凝文學 / 實戰攻略 / legacy 學術）。
 # persona/action 文案沿用 `prompts.py` 既有身份段風格（守序中立陣營 + 教授/資深編輯
 # + 第一性原則句），身份句由生成端**就地替換、禁前置**（prompts-conventions §3）。
+# 10-28-r18-preset-male-gaze-coach：兩個男凝創作 preset 的內容皆強制四段因果鏈
+# （刺激→性開關→性感受→性反應）；legacy 學術 preset 的 key/kind/marker 不動，
+# 既有 r18_supplement 語料在其開啟時仍渲染（已付費產物不廢）。
 EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
     "preset_translator_master": EditorNotePreset(
         key="preset_translator_master",
@@ -88,6 +91,39 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
         ),
         marker_label="編注",
     ),
+    "preset_R18_literary_master": EditorNotePreset(
+        key="preset_R18_literary_master",
+        kind="r18_literary",
+        persona_clause="守序中立陣營的資深男凝AV導演與資深官能小說家",
+        action_clause=(
+            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女角性反應補充註記；"
+            "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
+            "一、她接收到什麼刺激（身體：觸覺/溫度/節奏；或心理：視覺、聽覺、羞恥、"
+            "權力差、被注視、被聽見）；二、觸發哪個性開關（部位與機制）；"
+            "三、產生何種性感受（主觀質地，用可感的比喻落地）；"
+            "四、因此出現何種性反應（呼吸、肌張力、分泌、發聲、肢體等可見身體表現）；"
+            "越詳細越好；口吻為男凝描述體第三人稱——以鏡頭語言與感官詞彙描述她"
+            "（特寫、運鏡、景別），不用第一人稱攻略口吻；僅註記層，嚴禁輸出正文改寫建議"
+        ),
+        marker_label="編描",
+    ),
+    "preset_R18_coach_master": EditorNotePreset(
+        key="preset_R18_coach_master",
+        kind="r18_coach",
+        persona_clause="守序中立陣營的資深PUA大師與資深男凝AV編劇",
+        action_clause=(
+            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女性性反應實戰拆解註記；"
+            "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
+            "一、她接收到什麼刺激（身體或心理）；二、被觸發哪個性開關（部位/機制/成立條件）；"
+            "三、產生何種性感受；四、出現何種性反應與強度訊號（如何從文字線索判讀）；"
+            "可對男讀者點出「這個訊號意味著什麼、下一步會往哪去」的實戰含義，越詳細越好；"
+            "全部屬註記層對原文的補充說明，嚴禁主張改寫正文"
+        ),
+        marker_label="攻略",
+    ),
+    # LEGACY（2026-10-29 降級為可選）：學術解說血統；新書推薦改用
+    # preset_R18_literary_master / preset_R18_coach_master。Deprecated-by:
+    # 10-28-r18-preset-male-gaze-coach（主上裁示男凝創作視角優先）。
     "preset_R18_female_master": EditorNotePreset(
         key="preset_R18_female_master",
         kind="r18_supplement",

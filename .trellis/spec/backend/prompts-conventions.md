@@ -1204,7 +1204,7 @@ kwargs.setdefault(
 - **驗收**：`tests/test_glossary.py` 的渲染端三案（存量樣本無樣板句、純語義 note 逐字
   不變、`note_max_len` 交互）。
 
-## 28. 編者註記層 editor notes：preset registry 與平行註記契約（2026-10-28 `10-28-editor-notes-layer`）
+## 28. 編者註記層 editor notes：preset registry 與平行註記契約（2026-10-28 `10-28-editor-notes-layer`；2026-10-29 `10-28-r18-preset-male-gaze-coach` 四 preset）
 
 - **定位**：編者註是**譯文之外的平行層**（`Segment.meta["editor_notes"]`），不是譯文的一部分。
   `target`、polish 等長契約、review 判準、postprocess 標點規範化、A2 annotation 子系統
@@ -1213,6 +1213,12 @@ kwargs.setdefault(
   frozen dataclass：key/kind/persona_clause/action_clause/marker_label）。preset:kind 必須
   1:1（import 時 `_build_kinds_by_key` 對重複 kind、registry key 與 `preset.key` 不一致
   fail-loud）。擴展 = registry 加一條 + config 加一行，pipeline/渲染零改動。
+  現行四條（2026-10-29 `10-28-r18-preset-male-gaze-coach`）：
+  `preset_translator_master`→`lang_teaching`（編注）、
+  `preset_R18_literary_master`→`r18_literary`（**編描**，男凝 AV 導演×官能小說家）、
+  `preset_R18_coach_master`→`r18_coach`（**攻略**，PUA 大師×男凝 AV 編劇）、
+  `preset_R18_female_master`→`r18_supplement`（編補，學術教授人設，**LEGACY 降級為可選**：
+  key/kind/marker 不動，既有已付費語料開閘即渲染；新書推薦改用兩男凝 preset）。
 - **config 契約**：`language.editor_notes`（yes/no 總閘）+ `language.editor_presets`
   （preset key → bool 分閘，**未列出預設 off**）；未註冊 key／非 bool → ValueError
   fail-loud（防拼錯靜默失效，比照 emotion_gain 模式）。全鏈唯一取用點
@@ -1222,8 +1228,14 @@ kwargs.setdefault(
   `editor_note_detect_system/user`（cheap tier，候選判準 + `$editor_note_kinds_allowed`）、
   生成批 `editor_note_generate_system/user`（strong tier，身份句
   `$editor_note_persona_clause`＋`$editor_note_action_clause` 就地替換禁前置；persona 只
-  影響判準，註記正文一律編輯聲音客觀第三人稱）。兩個 prompt 的 index 皆為**批內 0-based**，
-  caller 負責映回 `Segment.index`。persona 文案在 registry、不在 prompts.py 硬編碼。
+  影響判準與口吻：`lang_teaching`/legacy 學術走**編輯聲音客觀第三人稱**；兩男凝 r18 preset
+  的 action_clause 內嵌**強制四段因果鏈**——刺激（身體／心理）→性開關（部位／機制）→
+  性感受（主觀質地）→性反應（可見身體表現），逐項寫足、越詳細越好；literary 口吻＝
+  **男凝描述體第三人稱**（鏡頭語言／感官詞彙，禁第一人稱攻略），coach 可對男讀者點出
+  訊號判讀與實戰含義；**兩者皆嚴禁主張改寫正文**）。兩個 prompt 的 index 皆為**批內
+  0-based**，caller 負責映回 `Segment.index`。persona 文案在 registry、不在 prompts.py
+  硬編碼。偵測判準含四個型別（lang_teaching + 三 r18 kind，r18 同共享「明確性描寫場景、
+  暗示調情衣著不算」場景閘與寧缺毋濫）。
 - **三閘校驗**（`validate_editor_notes`，比照 analyzer 先例）：quote 必須是該段 source 的
   字面子串（防捏造）；控制字符（防注入）；kind/preset/`at`/欄位白名單（防越權）。
   越權欄位剝離該欄、不丟整條註記；`quote`/`text` **不設長度上限**
@@ -1235,7 +1247,8 @@ kwargs.setdefault(
   啟用集為空 → 輸出與功能關閉前 byte-identical；epub 三條路徑（模板回填 / 章節重建 /
   html 模板）共用 `epub_note_plan`/`chapter_note_blocks`，按物理 XHTML 編號
   （`epub:type="noteref"` + 章末 `aside epub:type="footnote"`，含
-  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編補：…〕`（標籤取自 registry
+  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`
+  （標籤取自 registry
   `marker_label`），bilingual 只掛譯文側。首版只渲染 epub/txt，markdown/pdf/docx 不渲染。
 - **掛點**：產生階段在 review 完成後（`orchestrator.run_review` 尾 + `_finish_steps_locked`），
   獨立入口 `trans-novel editor-notes [--chapter N]`；兩入口共用

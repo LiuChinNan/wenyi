@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/archive/2026-10/10-28-editor-notes-layer/prd.md", "reason": "parent 契約來源：preset registry/三閘/冪等/渲染契約（本任務只加 kind/preset，不破壞）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 編者註記層契約全文＋本次要同步更新的 §28 文案引用"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "新 preset text「越詳細越好」仍禁長度上限"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "偵測/生成批 json_mode 契約（kinds 代號逐字規則）"}

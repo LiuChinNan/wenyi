@@ -261,6 +261,83 @@ class TestRunEditorNotes(unittest.TestCase):
         self.assertEqual(notes[0]["kind"], "r18_supplement")
         self.assertEqual(notes[0]["preset"], "preset_R18_female_master")
 
+    def test_male_gaze_presets_produce_their_own_kinds(self) -> None:
+        """两个男凝 preset 全开：literary/coach 各按候选段写入自己的 kind。"""
+        config = Config.from_dict(
+            {
+                "language": {
+                    "source": "ja",
+                    "target": "zh_TW",
+                    "editor_notes": True,
+                    "editor_presets": {
+                        "preset_translator_master": False,
+                        "preset_R18_literary_master": True,
+                        "preset_R18_coach_master": True,
+                    },
+                },
+                "llm": {
+                    "provider": "fake",
+                    "tiers": {
+                        "strong": {"model": "p"},
+                        "cheap": {"model": "f"},
+                        "fast": {"model": "x"},
+                    },
+                },
+            }
+        )
+        store = _setup_store(
+            self.root,
+            [
+                _chapter(
+                    0,
+                    [
+                        ("彼女は肩を强張らせた。", "她僵硬了肩膀。"),
+                        ("指先が俺の胸を搔いた。", "指尖搔过我的胸口。"),
+                    ],
+                )
+            ],
+        )
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "候選分類器" in system:
+                return json.dumps(
+                    {
+                        "candidates": [
+                            {"index": 0, "kinds": ["r18_literary"]},
+                            {"index": 1, "kinds": ["r18_coach"]},
+                        ]
+                    },
+                    ensure_ascii=False,
+                )
+            kind = "r18_literary" if "AV導演" in system else "r18_coach"
+            quote = "肩を" if kind == "r18_literary" else "指先"
+            return json.dumps(
+                {
+                    "notes": [
+                        {
+                            "index": 0,
+                            "kind": kind,
+                            "quote": quote,
+                            "text": f"{kind} 因果链注记。",
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        summary = run_editor_notes(_runtime(config, handler), store)
+        self.assertEqual(summary["notes_written"], 2)
+        ch = store.load_chapter(0)
+        self.assertEqual(ch.segments[0].meta["editor_notes"][0]["kind"], "r18_literary")
+        self.assertEqual(
+            ch.segments[0].meta["editor_notes"][0]["preset"], "preset_R18_literary_master"
+        )
+        self.assertEqual(ch.segments[1].meta["editor_notes"][0]["kind"], "r18_coach")
+        self.assertEqual(
+            ch.segments[1].meta["editor_notes"][0]["preset"], "preset_R18_coach_master"
+        )
+
     def test_llm_failure_keeps_state_and_continues(self) -> None:
         """LLM 全失敗 → 不寫入、不拋例外（管線續跑），既有註記原樣保留。"""
 

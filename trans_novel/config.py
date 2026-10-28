@@ -32,13 +32,15 @@ language:
   # ── 編者註記層 editor notes（平行註記層；永不改動正文）────────────────────
   # 總閘：no 時 `editor-notes` 指令與主流程 hook 皆 no-op，渲染全跳過。
   # 註記存於 Segment.meta["editor_notes"]，由 assemble 依輸出格式渲染
-  # （epub 章末腳注 / txt 段尾〔編注〕〔編補〕）。
+  # （epub 章末腳注 / txt 段尾〔編注〕〔編描〕〔攻略〕〔編補〕）。
   editor_notes: no
   # 分閘：preset key → yes/no（未列出即 off）。preset 全集 SSOT 在 code
   # （trans_novel/agents/editor_notes.py 的 EDITOR_NOTE_PRESETS）；未知 key fail-loud。
   editor_presets:
     preset_translator_master: no # 語文教學註記（kind=lang_teaching，標籤「編注」）
-    preset_R18_female_master: no # R-18 女性反應補充（kind=r18_supplement，標籤「編補」）
+    preset_R18_literary_master: no # R-18 男凝文學（kind=r18_literary，標籤「編描」；刺激→開關→感受→反應鏈）
+    preset_R18_coach_master: no # R-18 實戰攻略（kind=r18_coach，標籤「攻略」；同因果鏈＋男讀者訊號判讀）
+    preset_R18_female_master: no # R-18 學術補充 legacy（kind=r18_supplement，標籤「編補」；新書改用上面兩條）
 
 # ── LLM ──────────────────────────────────────────────────────────────────
 llm:

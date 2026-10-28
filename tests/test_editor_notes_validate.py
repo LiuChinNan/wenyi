@@ -32,32 +32,55 @@ def _note(**overrides) -> dict:
 
 
 class TestRegistry(unittest.TestCase):
-    def test_two_presets_are_1to1_with_kinds(self):
+    def test_four_presets_are_1to1_with_kinds(self):
         self.assertEqual(
             set(EDITOR_NOTE_PRESETS),
-            {"preset_translator_master", "preset_R18_female_master"},
+            {
+                "preset_translator_master",
+                "preset_R18_literary_master",
+                "preset_R18_coach_master",
+                "preset_R18_female_master",
+            },
         )
         self.assertEqual(
             EDITOR_NOTE_KINDS_BY_KEY,
             {
                 "preset_translator_master": "lang_teaching",
+                "preset_R18_literary_master": "r18_literary",
+                "preset_R18_coach_master": "r18_coach",
                 "preset_R18_female_master": "r18_supplement",
             },
         )
-        self.assertEqual(EDITOR_NOTE_KINDS, frozenset({"lang_teaching", "r18_supplement"}))
+        self.assertEqual(
+            EDITOR_NOTE_KINDS,
+            frozenset({"lang_teaching", "r18_literary", "r18_coach", "r18_supplement"}),
+        )
 
     def test_preset_clauses_and_markers(self):
         translator = EDITOR_NOTE_PRESETS["preset_translator_master"]
-        r18 = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
-        self.assertIsInstance(translator, EditorNotePreset)
-        self.assertTrue(translator.persona_clause.startswith("守序中立陣營"))
+        literary = EDITOR_NOTE_PRESETS["preset_R18_literary_master"]
+        coach = EDITOR_NOTE_PRESETS["preset_R18_coach_master"]
+        legacy = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
+        for preset in (translator, literary, coach, legacy):
+            self.assertIsInstance(preset, EditorNotePreset)
+            self.assertTrue(preset.persona_clause.startswith("守序中立陣營"))
+            self.assertIn("第一性原則", preset.action_clause)
         self.assertIn("$src_label", translator.persona_clause)
-        self.assertIn("第一性原則", translator.action_clause)
         self.assertEqual(translator.marker_label, "編注")
-        self.assertEqual(r18.marker_label, "編補")
-        self.assertIn("R-18", r18.persona_clause)
-        self.assertIn("僅註記層", r18.action_clause)
+        self.assertEqual(literary.marker_label, "編描")
+        self.assertEqual(coach.marker_label, "攻略")
+        self.assertEqual(legacy.marker_label, "編補")
+        self.assertIn("R-18", legacy.persona_clause)
+        self.assertIn("僅註記層", legacy.action_clause)
+        # 男凝創作 preset：四段因果鏈術語必須逐項在場（stimulus→switch→feeling→response）
+        for preset in (literary, coach):
+            for term in ("刺激", "性開關", "性感受", "性反應", "越詳細越好", "嚴禁"):
+                self.assertIn(term, preset.action_clause)
+        self.assertIn("男凝描述體", literary.action_clause)
+        self.assertIn("男讀者", coach.action_clause)
         self.assertEqual(kind_marker_label("lang_teaching"), "編注")
+        self.assertEqual(kind_marker_label("r18_literary"), "編描")
+        self.assertEqual(kind_marker_label("r18_coach"), "攻略")
         self.assertEqual(kind_marker_label("r18_supplement"), "編補")
         self.assertEqual(kind_marker_label("unknown"), "")
 
