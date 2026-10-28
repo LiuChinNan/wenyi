@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 90
+- **Total Sessions**: 91
 - **Last Active**: 2026-10-28
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~270 | Active |
+| `journal-2.md` | ~297 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 91 | 2026-10-28 | r18 preset 男凝化：文學(編描)＋攻略(攻略)雙 preset 與四段因果鏈契約 | `6927186` | `my-v0.5.1` |
 | 90 | 2026-10-28 | editor notes 編者註記層：preset 驅動平行註記層落地（語文教學＋R18 補充） | `9be4c06` | `my-v0.5.1` |
 | 89 | 2026-10-28 | seg55 引號漏失根因定案：Translator 端不合規 ＋ 確定性補引號落地 | `9bb7dac` | `my-v0.5.1` |
 | 88 | 2026-10-27 | emotion_gain 三檔落地驗證 + spec gotcha 增補 | `8a83f2a`, `bd9ad79` | `my-v0.5.1` |

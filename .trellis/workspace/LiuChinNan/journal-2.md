@@ -268,3 +268,30 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 91: r18 preset 男凝化：文學(編描)＋攻略(攻略)雙 preset 與四段因果鏈契約
+<!-- trellis-session: v=2 fp=e456b1ba7be5b302 -->
+
+**Date**: 2026-10-28
+**Task**: r18 preset 男凝化：文學(編描)＋攻略(攻略)雙 preset 與四段因果鏈契約
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+r18 編者註從學術教授人設改男凝創作雙 preset（主上原話「不要新教授，要 AV導演/編劇/PUA/官能作家，寫刺激→性開關→性感受→性反應，越詳細越好」）：registry 新增 preset_R18_literary_master（kind r18_literary／「編描」，男凝AV導演×官能小說家，action 內嵌四段因果鏈＋男凝描述體第三人稱＝鏡頭語言感官詞彙禁第一人稱攻略）＋ preset_R18_coach_master（kind r18_coach／「攻略」，PUA大師×AV編劇，可對男讀者點訊號判讀實戰含義）；兩者皆嚴禁主張改寫正文。對抗性審查三點（偽科學斷言三閘不防 text 真實性、PUA 滑實戰教学口吻、與編輯客觀腔張力）經問答裁決：拆兩 preset、男凝描述體、建輕量任務。關鍵裁決偏離 prd 初稿：舊 preset_R18_female_master 不翻 kind/marker，原樣降級 LEGACY 可選——已付費 ch6 學術編補開閘即續渲染、測試零翻修（prd 記 DEPRECATED-by）。改動面驗證「擴展=registry 加一條+config 加一行」契約成立：config 分閘校驗/三閘/冪等/渲染/pipeline 全部零邏輯改，detect 判準 2→4 型別（三 r18 共享明確性描寫場景閘＋寧缺毋濫）。踩坑：新 run 端到端測試 fake handler 把生成批 index 回成全局段 index（1）——生成批 index 是批內 0-based（每 preset 批只含該 kind 段），回 1 越界被丟；改回 0 即綠。ch6 dry-run 副作用先報主上：lang_teaching 會被快取命中替換（byte-identical 零成本）、5 條 legacy 編補因 kind off 保留與新編描/攻略並存（四標記混渲）。測試：registry 斷言四 preset＋因果鏈術語逐項在場＋四 marker 標籤；run 加雙 preset 端到端案例；無 prompt 專門測試檔（調度硬約束）。驗收 editor-notes 64 passed、全量 2174 passed/12 skipped、ruff 綠。spec §28 標題/preset 條/prompt 條/渲染 markers 四處同步＋index 掛行。commit 6927186（12 檔 242 行；config.yaml add -p 只取 editor_presets hunk，fix_max_rounds:4 他人實驗留工作樹）。未跑：實書男風註記 dry-run（~50k tok，主上裁示後另跑）；全書 21 章仍未跑。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6927186` | feat(notes): r18 編者註改男凝創作雙 preset（刺激→性開關→性感受→性反應鏈） |
+
+### Status
+
+[OK] **Completed**
