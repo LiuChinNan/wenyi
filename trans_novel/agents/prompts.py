@@ -24,6 +24,7 @@ from ..glossary.store import (
     GlossaryTerm,
     binding_of,
     get_pair_rules,
+    strip_note_boilerplate,
 )
 from . import langprofile
 
@@ -1619,10 +1620,13 @@ def render_glossary(terms: list[GlossaryTerm], *, note_max_len: int | None = Non
         if t.type_secondary:
             inner.append(f"子类型:{t.type_secondary}")
         if t.note:
-            note = t.note
-            if note_max_len is not None and len(note) > note_max_len:
-                note = note[:note_max_len] + "…"
-            inner.append(f"备注:{note}")
+            # 10-28-legacy-note-render-mask：存量 DB 的樣板 note 在渲染端遮蔽
+            # （不清洗 DB）；先剝離、後截斷——note_max_len 的 INPUT 側截斷語義不變。
+            note = strip_note_boilerplate(t.note)
+            if note:
+                if note_max_len is not None and len(note) > note_max_len:
+                    note = note[:note_max_len] + "…"
+                inner.append(f"备注:{note}")
         if t.status == "conflict":
             inner.append("状态:冲突")
         inner_str = "；".join(inner)

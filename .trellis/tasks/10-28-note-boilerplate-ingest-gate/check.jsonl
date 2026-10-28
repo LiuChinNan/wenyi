@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "檢查寫入路徑覆蓋是否完整（extractor/refiner/analyzer 直寫/manual 四路）與 SSOT 未重複"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "檢查剝離範圍未越界到 note 以外欄位、未演變成通用截斷"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "strip 單測與寫入端測試的 DB 隔離要求（不得污染 state/ 或共用 fixture）"}

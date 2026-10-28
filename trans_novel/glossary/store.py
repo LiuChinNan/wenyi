@@ -56,6 +56,139 @@ def binding_of(term_type: str) -> str:
     """
     return "rigid" if term_type in TERM_TYPE_RIGID_SET else "anchor"
 
+
+# ── note 樣板剝離（10-28-note-boilerplate-ingest-gate）─────────────────────────
+# note 欄位的「譯法一致性約束」（全書統一/須一致…）與「批內 provenance 噪聲」
+# （本批出現/譯為…）對下游 prompt 毫無資訊價值，卻每輪被注入。此處是全倉唯一
+# 一份 pattern（prompts.render_glossary 只呼叫函數，不持有常數）。
+# 硬排除（違反即缺陷）：含 `原語:` 的句子——validate_term_claim 的 FOREIGN_LANG
+# 閘依賴它；含 `理由` 的句子——merge 的合併裁決理由屬關聯資訊，非約束樣板。
+# 樣本核對見 .trellis/tasks/10-28-note-boilerplate-ingest-gate/research/pattern-samples.md
+_NOTE_SENTENCE_DELIMITERS = "。！？；\n."
+# 子句切分（2026-10-28 修訂：句級 → 子句級，全庫量測依據見 PRD 修訂記錄）：
+# 句內「語義子句，約束子句」混合時，句級會連語義一起丟（主庫 6.3%／那些年 17.0%
+# 整條 note 被剝成空）；子句級只丟命中子句（1.2%／0.0%）。
+# 括註內的切分符一律不切（`（含日文假名，違反純中文規則）`、`（「小淫賊，週末…？」）`
+# 類）——否則會把成對括號切斷，留下 `違反純中文規則）與…` 這種殘句
+# （全庫實測 7 條：主庫 3、那些年 4；括註感知後 0 條）。
+_NOTE_CLAUSE_DELIMITERS = "，,"
+_NOTE_PAREN_OPEN = "（("
+_NOTE_PAREN_CLOSE = "）)"
+# 剝離後尾端懸掛的分隔符（刪掉尾句/尾子句留下的 `；`）：僅在確實有移除時清除。
+_NOTE_TRAILING_DELIMITERS = "；;，,、"
+_NOTE_HARD_EXCLUDE = ("原語:", "理由")
+# P1 一致性約束句：全書/通篇/全文/整本 + 一致/統一
+_NOTE_CONSISTENCY_SCOPE = re.compile(r"全書|全书|通篇|全文|整本")
+_NOTE_CONSISTENCY_WORD = re.compile(r"一致|統一|统一")
+# P1 一致性約束句：統一/一致 + 為/为/成/用/作 + 譯法/譯名/用語/拼寫/寫法/譯文
+# `作` 與 `譯文` 皆為實證補入（2/40）：`譯文統一作「靜音」`／`譯文統一作「色色」`
+# 曾漏剝離，缺的是動詞 `作` **且** 名詞集缺 `譯文`（該兩句無 譯名/譯法/用語/寫法）。
+# 見 research/pattern-samples.md #13 #18。
+_NOTE_CONSISTENCY_VERB = re.compile(r"為|为|成|用|作")
+_NOTE_CONSISTENCY_TERM = re.compile(
+    r"譯法|译法|譯名|译名|用語|用语|拼寫|拼写|寫法|写法|譯文|译文"
+)
+# P1 一致性約束句：必須/需/須/應/務必 + 一致/統一
+# `須` 為全庫量測補入（`若後續章節再出現須統一` 類，PRD 修訂記錄）。
+_NOTE_CONSISTENCY_MODAL = re.compile(r"必須|必须|需|須|须|應|应|務必")
+# P1d 對照表 provenance 確認句：對照表 + 一致/統一
+# （`與既有對照表「X」一致`／`確認譯名「X」與既有對照表一致`；PRD 修訂記錄）
+_NOTE_CONSISTENCY_REFERENCE = re.compile(r"對照表|对照表")
+# P2 批內 provenance 噪聲：本批/本章/本輪/本次 + 確認/出現/譯為/譯作/統一/用「
+_NOTE_PROVENANCE_SCOPE = re.compile(r"本批|本章|本輪|本轮|本次")
+_NOTE_PROVENANCE_TOKEN = re.compile(r"確認|确认|出現|出现|譯為|译为|譯作|译作|統一|统一|用「")
+
+
+def _is_note_boilerplate(clause: str) -> bool:
+    """判斷單一子句是否為可剝離的樣板（一致性約束 / 批內 provenance）。"""
+    if any(marker in clause for marker in _NOTE_HARD_EXCLUDE):
+        return False
+    has_consistency_word = _NOTE_CONSISTENCY_WORD.search(clause) is not None
+    if has_consistency_word and (
+        _NOTE_CONSISTENCY_SCOPE.search(clause)
+        or (
+            _NOTE_CONSISTENCY_VERB.search(clause)
+            and _NOTE_CONSISTENCY_TERM.search(clause)
+        )
+        or _NOTE_CONSISTENCY_MODAL.search(clause)
+        or _NOTE_CONSISTENCY_REFERENCE.search(clause)  # P1d
+    ):
+        return True
+    return bool(
+        _NOTE_PROVENANCE_SCOPE.search(clause) and _NOTE_PROVENANCE_TOKEN.search(clause)
+    )
+
+
+def _split_keeping(text: str, delimiters: str) -> list[str]:
+    """以 ``delimiters`` 任一字符切段（段含分隔符）；**括註內的切分符不切**。
+
+    括註（`（）`/`()`）是語義註記，其內的逗號/句號不構成子句或句界；不感知括註會
+    把成對括號切斷（實測 7 條殘句）。
+    """
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    for index, char in enumerate(text):
+        if char in _NOTE_PAREN_OPEN:
+            depth += 1
+        elif char in _NOTE_PAREN_CLOSE:
+            depth = max(depth - 1, 0)
+        elif char in delimiters and depth == 0:
+            parts.append(text[start : index + 1])
+            start = index + 1
+    tail = text[start:]
+    if tail:
+        parts.append(tail)
+    return parts
+
+
+def _strip_clauses(sentence: str) -> tuple[str, bool]:
+    """逐子句剝離；回傳 (保留後句子, 是否移除過子句)。
+
+    無任何子句命中時**原樣回傳整句**（保住「無樣板逐字不動」）；一句內全部子句
+    命中時回空字串（呼叫端據此視為整句移除）。
+    """
+    clauses = _split_keeping(sentence, _NOTE_CLAUSE_DELIMITERS)
+    kept = [clause for clause in clauses if not _is_note_boilerplate(clause)]
+    if len(kept) == len(clauses):
+        return sentence, False
+    return "".join(kept), True
+
+
+def strip_note_boilerplate(note: str) -> str:
+    """剝離 note 中「譯法一致性約束」與「批內 provenance 噪聲」樣板子句。
+
+    **子句級**處理（2026-10-28 修訂）：先以 ``。！？；\\n`` 與 ASCII ``.`` 切句，
+    再以 ``，``／``,`` 切子句；**只移除命中的子句**，其餘子句逐字保留（含標點）；
+    一句內全部子句命中才丟整句。最後 ``strip()``。全部命中回空字串（合法，不拋錯）。
+    冪等：``strip(strip(x)) == strip(x)``。純函數、零 I/O。
+
+    為何不用句級：句內「語義子句，約束子句」混合時，句級會連語義一起丟——全庫量測
+    主庫 6.3%／那些年 17.0% 的 note 被整條剝成空（實例：`泉鏡花`、`げっ`、
+    `コメンテーター`），子句級降至 1.2%／0.0%。見 PRD 修訂記錄。
+
+    含 ``原語:`` 或 ``理由`` 的子句一律不剝離（前者為 FOREIGN_LANG 硬閘依賴，
+    後者為 merge 的裁決理由）。空白 note 原樣返回；無子句被移除時逐字不動。
+
+    僅在**確實移除過子句**時，才對結果 ``rstrip("；;，,、")``——否則刪掉尾句後
+    會留下懸掛的 `；`（如 `原語: 英語 prank；`）。無移除時不碰尾端標點，保住
+    「無樣板原樣返回」與冪等語義。
+
+    本函數是全倉唯一允許丟棄 LLM 輸出的內容閘（LLM 輸出保護原則的 glossary
+    例外），且**僅限 note 欄位**：source/target/aliases/extra/reading 一律不動。
+    """
+    if not note.strip():
+        return note
+    kept: list[str] = []
+    removed = False
+    for sentence in _split_keeping(note, _NOTE_SENTENCE_DELIMITERS):
+        sentence_kept, sentence_removed = _strip_clauses(sentence)
+        removed = removed or sentence_removed
+        kept.append(sentence_kept)
+    stripped = "".join(kept).strip()
+    return stripped.rstrip(_NOTE_TRAILING_DELIMITERS).strip() if removed else stripped
+
+
 # 泛型归一到此值（取代旧「术语」）；属新词表，白名单内。
 TYPE_TERM = "TERM"
 
@@ -746,7 +879,15 @@ class GlossaryStore:
                 continue
             seen.add(a)
             cleaned.append(a)
-        return replace(term, aliases=cleaned)
+        # note 樣板剝離（10-28-note-boilerplate-ingest-gate）：覆蓋 extractor / refiner
+        # 兩條路徑；只動 note，其餘欄位原樣（LLM 輸出保護原則的 glossary 例外）。
+        # manual（人工顯式意圖）豁免（PRD R3.3）：呼叫鏈 review_loop.py:127 →
+        # upsert_term(manual=True)、cli.py:3371、nlp/fix_io.py:244 皆走此路徑，
+        # 若在此剝離，下層的 manual=True 豁免即形同失效。豁免安全，因為
+        # render_glossary 的渲染端遮蔽（10-28-legacy-note-render-mask）是人工路徑的
+        # backstop——manual 條目就算存了樣板，進 prompt 前仍會被遮蔽。
+        note = strip_note_boilerplate(term.note) if origin != "manual" else term.note
+        return replace(term, aliases=cleaned, note=note)
 
     def validate_term_claim(
         self,
@@ -860,6 +1001,10 @@ class GlossaryStore:
         # validate_term_claim，故在此兜底，三处写入路径共用同一规则（P1-4a）。
         if _normalize_term_type(term.type) != term.type:
             term = replace(term, type=_normalize_term_type(term.type))
+        # note 樣板剝離（10-28-note-boilerplate-ingest-gate）：analyzer 直寫路徑繞過
+        # validate_term_claim，故在此兜底；manual=True 為人工顯式意圖，完全豁免。
+        if not manual:
+            term = replace(term, note=strip_note_boilerplate(term.note))
         try:
             # 锁在读取 existing 之前取得，保证两个连接不会同时基于旧快照决策。
             self.conn.execute("BEGIN IMMEDIATE")

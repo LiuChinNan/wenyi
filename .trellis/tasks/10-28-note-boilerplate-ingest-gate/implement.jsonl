@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "術語庫寫入契約：type 白名單 SSOT、validate_term_input/upsert_term 兩條寫入路徑、FOREIGN_LANG 原語閘、§21 約束分級（strip 函數必須與 binding_of 同址）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "LLM 輸出保護原則：glossary/store.py 是唯一許可丟棄例外，本 child 必須守住『僅 note 欄位、不得擴大』的邊界"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "既有 ValueError 錯誤碼慣例（strip 不得新增錯誤碼，全命中回空字串）"}

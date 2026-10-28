@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§26 glossary 分級語義走 render_glossary 段標；本 child 只動 note 內容，段標/行格式/去重契約不得變"}
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§21 約束分級與 note 語義邊界；確認遮蔽不改變 binding 分段結果"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "note_max_len 屬 INPUT 側截斷許可例外；先剝離後截斷的順序不得改變例外範圍"}

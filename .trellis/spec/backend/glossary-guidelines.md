@@ -2467,3 +2467,32 @@ is_no_db = (row.get("no_db") == "1")  # 顯式 marker；舊 pack 缺欄 → norm
   （關聯資訊），非本條禁令對象。
 - **驗收**：`test_binding_of_rigid_and_anchor_split`、`test_render_glossary_binding_sections`
   綠；渲染混合集 rigid 段在前（見 prompts-conventions §26）。
+
+## 22. note 樣板剝離閘：`strip_note_boilerplate`（2026-10-28，task `10-28-note-boilerplate-ingest-gate`）
+
+- **契約**：note 欄位的「譯法一致性約束」（全書統一／須一致／與對照表一致…）與
+  「批內 provenance 噪聲」（本批確認／本章出現／譯為…）由 `store.py:strip_note_boilerplate`
+  剝離。**全倉唯一 pattern SSOT**（`_NOTE_*` 常數群同址、模組層預編譯）；任何模組
+  不得持有第二份樣板清單（prompts 只呼叫函數）。
+- **演算法＝子句級**（2026-10-28 修訂）：切句（`。！？；\n.`）→ 切子句（`，,`，**括註
+  深度感知**：`（）`/`()` 內的切分符不切）→ 只丟命中子句 → 一句全命中才丟整句 →
+  有移除時 `rstrip("；;，,、")`。冪等、純函數、全命中回空字串。
+- **硬排除**：含 `原語:` 的子句不剝離（`validate_term_claim` 的 FOREIGN_LANG 閘依賴
+  它）；含 `理由` 的子句不剝離（`merge.py` 的合併裁決理由屬關聯資訊）。
+- **套用點**：`validate_term_input`（`origin != "manual"`）＋ `upsert_term`
+  （`manual=False`）。`manual=True`／`origin="manual"` **完全豁免**——人工顯式意圖
+  不改寫；豁免安全的前提是渲染端遮蔽（§26 prompts-conventions）為 backstop。
+  合併路徑 `retire_term`/`absorb` 的 `note_append` 不經此閘。
+- **依據（全庫實測，唯讀 SELECT）**：句級會把整條 note 清空——主庫 69/1088（6.3%）、
+  那些年 689/4058（17.0%），實例 `泉鏡花`（「日本作家（1873-1903）」）、`コメンテーター`
+  （純語義句被 P2 誤殺）。子句級降至 13（1.2%）／0（0.0%）；殘留「一致/統一」由
+  2.2%／8.9% 降至 0.0%／0.3%（擴充 `須` 與 P1d 對照表規則後）。
+- **邊界**：**僅 note 欄位**（source/target/aliases/extra/reading 不動）；本函數是全倉
+  唯一允許丟棄 LLM 輸出的內容閘（llm-output-preservation 的 glossary 許可例外），
+  不得擴大成通用截斷。不清洗 DB、不新增事件通道。
+- **已知殘留（不阻斷，勿再擴 pattern 硬清零）**：① `げっ`/`ぐぇっ` 類——括註內
+  `本章出現 N 次` 觸發 P2，語義子句隨之消失（2 條）；② `タンマ` 類——`！` 在 `「」` 內
+  被當句界，P2 跨句漏命中；③ `同批` 不在 P2 scope（`本批` 才是）；④ `存在衝突`
+  刻意不剝離（是資訊，不是樣板）。
+- **驗收**：`tests/test_glossary.py::TestNoteBoilerplateStrip`（真實樣本回歸：七條
+  句級誤殺案例、`須`/對照表、括註感知、冪等 7 樣本、語義反例 `纯欲`「矛盾統一」）。

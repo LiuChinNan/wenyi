@@ -25,6 +25,7 @@ from trans_novel.glossary.store import (
     _contains_kana,
     binding_of,
     source_matches_text,
+    strip_note_boilerplate,
     validate_target_for_pair,
 )
 
@@ -687,16 +688,20 @@ class TestGlossary(unittest.TestCase):
 
     def test_render_glossary_note_truncation(self):
         # R1：dump 行 note 超過 24 字截斷補『…』（INPUT 側，extractor 端 note_max_len=24）。
-        long_note = "本批出現於「處子陰核」「幽谷深處的陰核」，全書須與「陰蒂」保持一致"  # 33 字 > 24
+        # 10-28-legacy-note-render-mask：先剝離樣板句、後截斷——樣板句不再吃掉 24 字額度。
+        semantic = "處子陰核的別稱，指陰蒂，出現於性描寫段落，譯名沿用既有對照表。"  # 31 字 > 24
+        boilerplate = "本批譯文用「陰核」，全書須與「陰蒂」保持一致。"
+        long_note = boilerplate + semantic  # 樣板在前：未剝離時 24 字額度全被樣板吃掉
         short_note = "簡短"  # 2 字 ≤ 24
 
-        # 1) note_max_len=24：長 note 截斷補『…』
+        # 1) note_max_len=24：剝離樣板後，長 note 截斷補『…』
         out = prompts_mod.render_glossary(
             [GlossaryTerm(source="陰核", target="陰核", type="TERM", note=long_note)],
             note_max_len=24,
         )
-        self.assertIn(f"备注:{long_note[:24]}…", out)
-        self.assertNotIn(f"备注:{long_note})", out)
+        self.assertIn(f"备注:{semantic[:24]}…", out)
+        self.assertNotIn("全書", out)  # 樣板句已遮蔽
+        self.assertNotIn(f"备注:{long_note[:24]}…", out)  # 未剝離版本不同（更貼近語義）
 
         # 2) 短 note 不截斷
         out2 = prompts_mod.render_glossary(
@@ -706,12 +711,13 @@ class TestGlossary(unittest.TestCase):
         self.assertIn(f"备注:{short_note})", out2)
         self.assertNotIn("…", out2)
 
-        # 3) note_max_len=None（默認）：後向相容，note 全文保留
+        # 3) note_max_len=None（默認）：後向相容，剝離後全文保留
         out3 = prompts_mod.render_glossary(
             [GlossaryTerm(source="陰核", target="陰核", type="TERM", note=long_note)],
         )
-        self.assertIn(f"备注:{long_note})", out3)
+        self.assertIn(f"备注:{semantic})", out3)
         self.assertNotIn("…", out3)
+        self.assertNotIn("全書", out3)
 
     def test_extra_column_migration_and_roundtrip(self):
         """旧 glossary.db（无 extra 列）开库后自动长栏 + extra 读写 round-trip。"""
@@ -982,6 +988,310 @@ class TestGlossary(unittest.TestCase):
                 self.assertNotIn("莉々子", out, name)
             else:
                 self.assertIn("莉々子", out, name)  # dirty→拒收 例
+
+
+class TestNoteBoilerplateStrip(unittest.TestCase):
+    """note 樣板剝離閘（10-28-note-boilerplate-ingest-gate / -legacy-note-render-mask）。
+
+    樣本核對見 `.trellis/tasks/10-28-note-boilerplate-ingest-gate/research/pattern-samples.md`。
+    契約：句級剝離（`。！？；\\n` 與 ASCII `.`），只移除命中的句子，其餘逐字保留；
+    硬排除含 `原語:`（FOREIGN_LANG 閘依賴）與含 `理由`（merge 裁決理由）的句子。
+    """
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.store = GlossaryStore(os.path.join(self.tmp.name, "g.db"))
+
+    def tearDown(self):
+        self.store.close()
+        self.tmp.cleanup()
+
+    # ── A1：純函數確定性 ────────────────────────────────────────────────
+    def test_strip_all_boilerplate_returns_empty(self):
+        """全樣板（每個子句皆命中）→ 空字串（合法，不拋錯）。"""
+        self.assertEqual(
+            strip_note_boilerplate("本批譯文出現「插入」與「挺入」兩種譯法，需全書統一。"), ""
+        )
+        self.assertEqual(strip_note_boilerplate("若後續章節再出現須統一譯名"), "")
+
+    def test_strip_modal_xu_and_reference_table(self):
+        """`須` 型約束（P1c）與 P1d 對照表確認句——PRD 修訂記錄的全庫量測擴充。"""
+        self.assertEqual(strip_note_boilerplate("與既有對照表「愛液」一致"), "")
+        self.assertEqual(
+            strip_note_boilerplate("性興奮時分泌的液體；與既有對照表「愛液」一致"),
+            "性興奮時分泌的液體",
+        )
+        # 無一致性詞的 `須` / `對照表` 句不命中（非獨立觸發詞）
+        for keep in ("若後續章節再出現須標注讀音", "既有對照表列有該詞條"):
+            self.assertEqual(strip_note_boilerplate(keep), keep)
+
+    def test_strip_real_samples_clause_level_keeps_semantics(self):
+        """全庫量測的句級誤殺實例：子句級下語義子句保留、約束子句消失（實 DB 原文）。"""
+        cases = {
+            "泉鏡花": (
+                "日本作家（1873-1903），本批中作為羽根田老師研究資料的檢索關鍵詞出現；"
+                "全書若再出現須統一譯名。",
+                "日本作家（1873-1903）",
+            ),
+            "お前ら": ("与野對群體的口語呼稱，本批譯文譯為「你們」。", "与野對群體的口語呼稱"),
+            "ごぼり": ("液體溢出聲，譯文統一為「咕嘟一聲」", "液體溢出聲"),
+            "アンアン": ("莉々子的悶哼聲，本批譯文統一為「嗯嗯」。", "莉々子的悶哼聲"),
+            "コメンテーター": (
+                "電視節目嘉賓評論員，本章中在電視段落中出現，以曖昧笑意發表評論。",
+                "電視節目嘉賓評論員，以曖昧笑意發表評論。",
+            ),
+            "大福": (
+                "日式甜餅，本批譯文以「大福餅」與「大福」兩種寫法交替出現，需全書統一",
+                "日式甜餅",
+            ),
+        }
+        for source, (before, expected) in cases.items():
+            self.assertEqual(strip_note_boilerplate(before), expected, source)
+
+    def test_strip_known_residual_geddu_whole_clause_p2(self):
+        """`げっ`：唯一子句的語義描述內含括註「（本章出現 3 次）」→ P2 命中，子句級
+        仍整條剝空（全庫 13 條剝空之一，非本 child 回歸）。
+
+        已在 `research/pattern-samples.md` 收斂紀錄（四）列為「待裁決殘留」；此處鎖住
+        現行行為，避免日後無聲漂移。修法（未採用）：樣板判定忽略括註內容。
+        """
+        note = "與野看到男性勃起時的固定驚呼（本章出現 3 次）；本批譯文用「噫」"
+        self.assertEqual(strip_note_boilerplate(note), "")
+
+    def test_strip_clause_split_respects_parentheticals(self):
+        """括註內的切分符不切：否則成對括號被切斷（全庫實測 7 條殘句，如 `莉々子`）。"""
+        cases = {
+            "莉々子": (
+                "本批譯文同時出現「莉々子」（含日文假名，違反純中文規則）與「莉莉子」"
+                "兩種寫法，與既有對照表目標「莉莉子」存在衝突；應統一為「莉莉子」",
+                "與既有對照表目標「莉莉子」存在衝突",
+            ),
+            "小淫贼": (
+                "小傑的綽號，語氣帶調侃、嬌嗔與親密感；本批多次出現"
+                "（「小淫賊，週末梓柔的生日宴你也去？」），確認譯名「小淫賊」與既有對照表一致。",
+                "小傑的綽號，語氣帶調侃、嬌嗔與親密感",
+            ),
+        }
+        for source, (before, expected) in cases.items():
+            out = strip_note_boilerplate(before)
+            self.assertEqual(out, expected, source)
+            # 括號配對不得被切壞（殘句會渲染成 `違反純中文規則）與…`）
+            self.assertEqual(out.count("（"), out.count("）"), source)
+            self.assertEqual(out.count("("), out.count(")"), source)
+
+    def test_strip_keeps_semantic_unification(self):
+        """反例：`矛盾統一`／無 `為|成|用|作` 的譯法句屬語義，逐字保留。"""
+        self.assertEqual(
+            strip_note_boilerplate(
+                "本書核心主題概念：純慾＝純潔外表與慾望內心的矛盾統一；"
+                "本批出現於「所謂純慾裡的慾」，全書須統一用「純慾」。"
+            ),
+            "本書核心主題概念：純慾＝純潔外表與慾望內心的矛盾統一",
+        )
+        # `今じゃない`：句級會整條剝空；子句級保留兩個語義子句（殘留 `統一譯為` 為
+        # 已知 under-strip，屬全庫殘留 5 條之一，不得為清零再擴 pattern）
+        self.assertEqual(
+            strip_note_boilerplate(
+                "敘事者反覆使用的固定短語，作為全書主題性口頭禪，統一譯為「現在不是時候」"
+            ),
+            "敘事者反覆使用的固定短語，作為全書主題性口頭禪，統一譯為「現在不是時候」",
+        )
+
+    def test_strip_mixed_sentences_keeps_semantic_part(self):
+        """樣板＋語義混合 → 只留語義子句（逐字保留含標點；尾子句被刪時清懸掛分隔符）。"""
+        self.assertEqual(
+            strip_note_boilerplate("性興奮時分泌的液體。本批譯文用「愛液」。"),
+            "性興奮時分泌的液體。",
+        )
+        self.assertEqual(
+            strip_note_boilerplate(
+                "慣用語，意為「得意忘形、驕張」；"
+                "本批譯文功能譯作「別以為你贏了」，全書需統一此功能譯法。"
+            ),
+            "慣用語，意為「得意忘形、驕張」",
+        )
+
+    def test_strip_unified_as_form(self):
+        """`譯文統一作「X」`（`作` 型動詞）與 `統一為` 同屬一致性約束 → 剝離（2/40 實證）。"""
+        self.assertEqual(
+            strip_note_boilerplate("角色名；譯文統一作「靜音」"), "角色名"
+        )
+        self.assertEqual(
+            strip_note_boilerplate("口語形容詞「色色的」。譯文統一作「色色」。 web_retire"),
+            "口語形容詞「色色的」。 web_retire",
+        )
+        # 無 一致/統一 的 `作` 句不命中（`作` 不是獨立觸發詞）
+        keep = "OL 對波多江的敬稱；譯文主要作「你」"
+        self.assertEqual(strip_note_boilerplate(keep), keep)
+
+    def test_strip_no_trailing_dangling_delimiter(self):
+        """移除尾句後不留懸掛的 `；`；無移除時尾端標點逐字不動。"""
+        self.assertEqual(
+            strip_note_boilerplate(
+                "原語: 英語 sensitive；本批譯文將「センシティブな発言」譯為「敏感的話」，需全書統一"
+            ),
+            "原語: 英語 sensitive",
+        )
+        self.assertEqual(
+            strip_note_boilerplate(
+                "以手掌愛撫男性生殖器的性行為；與別名「手マン」為同義詞，譯名須保持一致。"
+            ),
+            "以手掌愛撫男性生殖器的性行為；與別名「手マン」為同義詞",
+        )
+        # 無樣板：結尾標點（含 `；`）逐字不動
+        for note in ("句尾有標點的語義句。", "甲；乙", "詞尾；"):
+            self.assertEqual(strip_note_boilerplate(note), note)
+
+    def test_strip_keeps_pure_semantic_note_verbatim(self):
+        """無樣板 → 逐字不動（回歸防誤刪）。"""
+        for note in (
+            "原語: 英語 penis。總理大臣在全裸記者會中提及，指男性生殖器官。",
+            "擬聲詞，描寫舌頭舔舐的聲響；本章中「ぺろ、ぺろ」用於口交段落，表示舌頭在生殖器上滑動。",
+            "日語成語，意為「天送來的機會／福氣」；譯文以「老天賞飯吃」對應，屬文化承載型成語",
+            "原語: 英語 guts；指膽量、勇氣；譯文譯為「膽子」",
+        ):
+            self.assertEqual(strip_note_boilerplate(note), note)
+
+    def test_strip_empty_and_blank_note_unchanged(self):
+        self.assertEqual(strip_note_boilerplate(""), "")
+        self.assertEqual(strip_note_boilerplate("   "), "   ")
+
+    def test_strip_idempotent(self):
+        for note in (
+            "口語「色色」；本批譯文同時出現「色色」與「會玩」兩種譯法，"
+            "與既有對照表「色色」一致，但同批內有「會玩」的衝突譯法",
+            "原語: 英語 campus；本批譯文將「キャンパス内にある食堂」譯為「大學校園裡的食堂」，需全書統一",
+            "性興奮時分泌的液體。本批譯文用「愛液」。",
+            # 子句級新增樣本（真實 DB 原文）
+            "日本作家（1873-1903），本批中作為羽根田老師研究資料的檢索關鍵詞出現；"
+            "全書若再出現須統一譯名。",
+            "電視節目嘉賓評論員，本章中在電視段落中出現，以曖昧笑意發表評論。",
+            "日式甜餅，本批譯文以「大福餅」與「大福」兩種寫法交替出現，需全書統一",
+            "本書核心主題概念：純慾＝純潔外表與慾望內心的矛盾統一；"
+            "本批出現於「所謂純慾裡的慾」，全書須統一用「純慾」。",
+        ):
+            once = strip_note_boilerplate(note)
+            self.assertEqual(strip_note_boilerplate(once), once)
+
+    def test_strip_protects_orig_spelling_and_merge_reason(self):
+        """含「原語:」句不刪（FOREIGN_LANG 閘依賴）；含「理由」句不刪（merge 裁決理由）。"""
+        self.assertEqual(
+            strip_note_boilerplate(
+                "原語: 英語 campus；本批譯文將「キャンパス内にある食堂」譯為「大學校園裡的食堂」，需全書統一"
+            ),
+            "原語: 英語 campus",
+        )
+        reason = "合併理由：統一理由：同指波多江，全書須一致"
+        # 子句級：含「理由」的子句硬排除（保留），同句尾端約束子句照常剝離
+        self.assertEqual(
+            strip_note_boilerplate(reason), "合併理由：統一理由：同指波多江"
+        )
+        self.assertEqual(
+            strip_note_boilerplate("合併理由：統一理由：同指波多江"),
+            "合併理由：統一理由：同指波多江",
+        )
+
+    # ── A2：寫入端（extractor / analyzer 直寫 / manual 豁免）─────────────
+    def test_extractor_write_strips_boilerplate(self):
+        """extractor 路徑（validate_term_claim）寫入含樣板 note → DB 讀回無樣板、語義仍在。"""
+        term = GlossaryTerm(
+            source="愛液",
+            target="愛液",
+            type="BODY_PART",
+            note="性興奮時分泌的液體。本批譯文用「愛液」。",
+        )
+        validated = self.store.validate_term_claim(
+            term, writer="extractor", expected_source="愛液", source_evidence="愛液が溢れる。"
+        )
+        self.assertEqual(validated.note, "性興奮時分泌的液體。")
+        self.assertEqual(self.store.upsert_term(validated, chapter=1), "inserted")
+        stored = self.store.get_term("愛液")
+        assert stored is not None
+        self.assertEqual(stored.note, "性興奮時分泌的液體。")
+
+    def test_analyzer_direct_upsert_strips_boilerplate(self):
+        """analyzer 直寫路徑（繞過 validate_term_claim）→ upsert_term(manual=False) 兜底。"""
+        self.store.upsert_term(
+            GlossaryTerm(
+                source="波多江",
+                target="波多江",
+                type=TYPE_PERSON,
+                note="角色名；本批譯文用「波多江」，全書須一致。",
+            )
+        )
+        stored = self.store.get_term("波多江")
+        assert stored is not None
+        self.assertEqual(stored.note, "角色名")
+
+    def test_manual_origin_and_manual_write_keep_note_verbatim(self):
+        """manual 路徑全程豁免：validate_term_input(origin="manual") 與 upsert_term(manual=True)。
+
+        呼叫鏈實證：review_loop.py:127 → upsert_term(manual=True)、cli.py:3371、
+        nlp/fix_io.py:244；若 validate_term_input 在 manual 就剝離，下層豁免形同失效。
+        渲染端（render_glossary）是人工路徑的 backstop。
+        """
+        note = "角色名；本批譯文用「波多江」，全書須一致。"
+        term = GlossaryTerm(source="波多江", target="波多江", type=TYPE_PERSON, note=note)
+        self.assertEqual(self.store.validate_term_input(term, origin="manual").note, note)
+        self.assertEqual(
+            self.store.validate_term_claim(term, writer="manual").note, note
+        )
+        self.store.upsert_term(term, manual=True)
+        stored = self.store.get_term("波多江")
+        assert stored is not None
+        self.assertEqual(stored.note, note)
+        # 同一 note 走 extractor 路徑 → 剝離（豁免僅限 manual）
+        self.assertEqual(
+            self.store.validate_term_input(
+                term, source_text="波多江が来た。", origin="extractor"
+            ).note,
+            "角色名",
+        )
+
+    def test_manual_write_keeps_note_verbatim(self):
+        """manual=True（人工顯式覆寫）完全豁免：note 逐字保留。"""
+        note = "性興奮時分泌的液體。本批譯文用「愛液」。"
+        self.store.upsert_term(
+            GlossaryTerm(source="愛液", target="愛液", type="BODY_PART", note=note),
+            manual=True,
+        )
+        stored = self.store.get_term("愛液")
+        assert stored is not None
+        self.assertEqual(stored.note, note)
+
+    # ── 渲染端遮蔽（10-28-legacy-note-render-mask A1/A2）────────────────
+    def test_render_masks_boilerplate_note(self):
+        out = prompts_mod.render_glossary([
+            GlossaryTerm(
+                source="イッた",
+                target="去了",
+                type="TERM",
+                note="高潮/性高潮的委婉說法；譯文統一用「去了」，全書須保持一致",
+            ),
+        ])
+        self.assertIn("备注:高潮/性高潮的委婉說法)", out)
+        self.assertNotIn("全書", out)
+        self.assertNotIn("統一", out)
+
+    def test_render_pure_semantic_note_verbatim(self):
+        note = "原語: 英語 penis。總理大臣在全裸記者會中提及，指男性生殖器官。"
+        out = prompts_mod.render_glossary([
+            GlossaryTerm(source="ペニス", target="陰莖", type="FOREIGN_LANG", note=note),
+        ])
+        self.assertIn(f"备注:{note}", out)
+
+    def test_render_pure_boilerplate_note_omitted(self):
+        """樣板句全命中 → note 不渲染 `备注:` 段（不留下空的「备注:」）。"""
+        out = prompts_mod.render_glossary([
+            GlossaryTerm(
+                source="挿入",
+                target="插入",
+                type="ACTION",
+                note="本批譯文出現「插入」與「挺入」兩種譯法，需全書統一。",
+            ),
+        ])
+        self.assertNotIn("备注", out)
+        self.assertIn("插入(ACTION)", out)
 
 
 class _StyleBriefStub:

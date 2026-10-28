@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "§21 binding_of 是豁免判準的 SSOT；量測與過濾都必須用它，不得另寫 type 清單"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§22 共享請求預算與一致性分塊契約：改動注入池會影響 _split_chunks 的分塊結果，需守預算語義"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "QA 失敗收斂契約（chunk 級失敗記事件、整體 raise）不得因豁免改動而變"}

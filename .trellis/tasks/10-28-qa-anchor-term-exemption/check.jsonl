@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/glossary-guidelines.md", "reason": "檢查豁免實作確實走 binding_of，未出現第二份 rigid 清單"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "檢查注入池變更後的分塊/預算語義未被破壞，且未以自然語言複製豁免規則"}
+{"file": ".trellis/spec/guides/test-isolation.md", "reason": "量測與快取測試不得寫入 state/ 或依賴真 LLM"}

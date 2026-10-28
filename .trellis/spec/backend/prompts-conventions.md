@@ -1188,3 +1188,18 @@ kwargs.setdefault(
 - **依據**：五處散文複製措辭漂移＋`:57` 全表硬鎖與軟性條款雙重綁定（P1/P2 實測）。
 - **邊界**：行格式、逐 source 去重、`note_max_len`（INPUT 側截斷例外）、空集「（暂无）」
   不變；extractor note 規格已禁「全书/必须/统一/一致」式樣板句（約束由段標承載）。
+
+## 27. render_glossary 的 note 遮蔽：先剝離後截斷（2026-10-28 `10-28-legacy-note-render-mask`）
+
+- **契約**：`render_glossary` 渲染 `备注:` 前先套 `store.strip_note_boilerplate(t.note)`，
+  **再**套 `note_max_len` 截斷；剝離後為空則整個 `备注:` 欄省略。`prompts.py` 只呼叫
+  函數，**不得持有樣板 pattern**（SSOT 在 `glossary/store.py`）。
+- **依據**：`render_glossary` 是全部 glossary 注入的唯一渲染器（9 個消費端：
+  `pipeline/translation.py`、`assemble/translator.py`、`agents/{review_fixer,consistency×2,
+  polisher,reviewer,translator}.py`、`glossary/extractor.py`），改一處即覆蓋存量樣板
+  （主庫 13.5%、那些年 75.6% 的 note 含「全書/統一/一致」）。
+- **邊界**：**DB 零改動**——`glossary dump`／CSV export／人工檢視仍見原 note；本條只治
+  prompt 面。段標（rigid/anchor）、逐 source 去重、單行格式、空集 `（暂无）` 一律不動；
+  `note_max_len` 的 INPUT 側截斷例外範圍不變（先剝離使 24 字上限保留更多語義）。
+- **驗收**：`tests/test_glossary.py` 的渲染端三案（存量樣本無樣板句、純語義 note 逐字
+  不變、`note_max_len` 交互）。
