@@ -241,3 +241,30 @@ postprocess 引號正典改「」『』（移除「」→“” 映射，彎引�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 90: editor notes 編者註記層：preset 驅動平行註記層落地（語文教學＋R18 補充）
+<!-- trellis-session: v=2 fp=4ea424c467fb0ea8 -->
+
+**Date**: 2026-10-28
+**Task**: editor notes 編者註記層：preset 驅動平行註記層落地（語文教學＋R18 補充）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+以 preset 驅動的平行編者註記層落地：註記存 `Segment.meta["editor_notes"]`（meta 既有欄位零遷移），譯文 `target`/polish 等長/review 判準/postprocess/A2 annotation 子系統全部不動，R18 補充永不進正文。二輪規劃定案（用戶否掉我原 off/lean/full 三檔設計——preset 才是正確 SSOT 單元）：`language.editor_notes` 總閘＋`editor_presets` 分閘（未列預設 off、未註冊 key ValueError fail-loud 防拼錯靜默失效）；code registry `EDITOR_NOTE_PRESETS`（EditorNotePreset=key/kind/persona_clause/action_clause/marker_label，preset:kind 1:1 import fail-loud）；首發 `preset_translator_master`→lang_teaching（翻譯教授×日本語教育專家→〔編注〕）、`preset_R18_female_master`→r18_supplement（性社會學×兩性心理學×R-18女性情色編輯，沿用 prompts.py:696 先例血統→〔編補〕）。產生＝候選點觸發兩階段（cheap 偵測批→strong 生成批按 kind，批內 0-based index）；三閘校驗比照 analyzer（quote source 字面命中/控制字符/白名單；越權欄剝離不丟條＝LLM 輸出保護契約，lane 偏差裁決）；冪等＝只替換本輪候選段的啟用 kind 舊註記（provider 失敗不清存量）、非啟用 kind 保留、渲染端復閘＋按啟用 kinds 再過濾（關閉 preset 殘留不洩漏）、啟用集空 byte-identical。掛點 review 後（run_review 尾＋_finish_steps_locked）＋獨立 `editor-notes --chapter N` 指令共用 EditorNotesService SSOT。渲染三路徑（模板回填/章節重建/html 模板）共用 epub_note_plan/chapter_note_blocks：真腳注 noteref＋章末 aside＋xmlns:epub 條件宣告；txt 段尾〔編注/編補〕bilingual 只掛譯文側；首版只渲染 epub/txt。踩坑：trellis-implement 子代理全程 Free usage limit（~11h），Lane 3 掛一半改 orchestrator 接手補測試；dry-run 被既有髒 config 擋——`review_clean_confirmations: 4` 违反 committed le=2（任何 CLI 都掛、test_cli 紅根因），回 2（le=2 下 4 意圖從未生效），同檔 fix_max_rounds:4 合法保留他人實驗。實證 ch6（294 段）：5 候選段 7 條註記（51.6k tok/14 呼叫，候選觸發生效全書估 ~350k tok）；教學條含「〜したんだが？」語用對比、R18 條含おま×こ censorship 替字/擬音修辭/膣壁褶襞生理說明；渲染 mono 7=bi 7 處（原文側零掛註）、epub noteref 7＋aside 7 真腳注非降級；重跑冪等＝寫7/替7、byte-identical、LLM 快取命中零新呼叫 0:00:00。全量 pytest 2173 passed（排除 worktree 已知髒 test_docx/test_cli/test_glimmer）。spec：prompts-conventions §28＋index 掛行。限制：orchestrator 588 行超 <500 目標（只佈線）；html/pdf/docx 渲染、yaml 內聯自創 persona 後續任務。commit 9be4c06（28 檔 2832 行）；cli.py 用 add -p 與 review-apply hunk 分離、config.yaml 只入總閘區塊（fix_max_rounds hunk 留工作樹）；git_commit_msg 保留 review-apply 草稿待另批。未決：全書 21 章產生須批准（估 ~350k tok）；代碼 review 因 sub-agent 用量上限改以逐 lane 對抗性審查＋全量回歸取代。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9be4c06` | feat(notes): 編者註記層 editor notes（preset 驅動平行註記層，語文教學＋R18 補充） |
+
+### Status
+
+[OK] **Completed**
