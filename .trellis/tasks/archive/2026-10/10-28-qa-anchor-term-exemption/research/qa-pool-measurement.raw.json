@@ -1,0 +1,690 @@
+{
+  "runs": [
+    {
+      "qa_id": "qa-20261025-210956-344718",
+      "result_path": "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1026_0028/qa/qa-20261025-210956-344718/result.json",
+      "duplicate_paths": [
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1026_0028/qa/qa-20261025-210956-344718/result.json",
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1028/qa/qa-20261025-210956-344718/result.json",
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/qa/qa-20261025-210956-344718/result.json"
+      ],
+      "run_dir_used": "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1026_0028",
+      "run_dirs_matching_digests": [
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1026_0028"
+      ],
+      "stored_system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+      "recomputed_system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+      "pool_all_terms": {
+        "total": 399,
+        "rigid": 80,
+        "anchor": 319,
+        "rigid_pct": 20.1,
+        "anchor_pct": 79.9
+      },
+      "pool_terms_active": {
+        "total": 399,
+        "rigid": 80,
+        "anchor": 319,
+        "rigid_pct": 20.1,
+        "anchor_pct": 79.9
+      },
+      "pool_all_terms_type_histogram": {
+        "TERM": 189,
+        "IDIOM": 31,
+        "PERSON": 29,
+        "ACTION": 24,
+        "FOREIGN_LANG": 23,
+        "BODY_PART": 23,
+        "WORK_OF_ART": 17,
+        "CONCEPT": 14,
+        "SETTING": 10,
+        "STATE": 10,
+        "GPE": 7,
+        "FAC": 6,
+        "LOC": 5,
+        "ORG": 4,
+        "PRODUCT": 3,
+        "ITEM": 1,
+        "LANGUAGE": 1,
+        "LOCATION": 1,
+        "NORP": 1
+      },
+      "injected": {
+        "chapter_blocks": 39,
+        "ledger": 100000,
+        "system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+        "path": "chunked",
+        "chunks": [
+          {
+            "chapters": [
+              "全裸が合法のセックス大国に来たのに、日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話",
+              "１日目",
+              "第１話　ヒワイセッツ興国",
+              "第２話　インドア系むちむちマシュマロおっぱい",
+              "第３話　セックス交渉成立",
+              "第４話　全裸で散策",
+              "第５話　公園で触りっこ",
+              "第６話　魔法遣い卒業",
+              "第７話　初エッチは終わらない",
+              "２日目",
+              "第８話　全裸で初デート",
+              "第９話　全裸で朝ごはん",
+              "第10話　オタ入ってる？",
+              "第11話　幸福をもたらす像（前）",
+              "第12話　幸福をもたらす像（後）",
+              "第13話　ココナッツジュース（前）",
+              "第14話　ココナッツジュース（後）",
+              "第15話　ヒワイセッツ臨海展望台",
+              "３日目",
+              "第16話　全裸でシャトルバス",
+              "第17話　シックスナイン・パーク",
+              "第18話　シックスナインポーズ",
+              "第19話　異国での交流",
+              "第20話　ゆこう会",
+              "第21話　全裸で観覧車",
+              "４〜６日目",
+              "第22話　ヒワイセッツの毎日",
+              "第23話　当たり前ではない日々",
+              "７日目",
+              "第24話　お部屋で過ごす日",
+              "第25話　ふつうの恋物語",
+              "第26話　脱がして、脱いで",
+              "第27話　ホテルでエッチ",
+              "第28話　お風呂あがりにエッチ",
+              "第29話　全裸でエレベーター",
+              "第30話　全裸でヒワイセッツ興国",
+              "最終日",
+              "第31話　さよなら、ヒワイセッツ興国",
+              "第32話　帰国、そして、"
+            ],
+            "subset": {
+              "total": 5,
+              "rigid": 4,
+              "anchor": 1,
+              "rigid_pct": 80.0,
+              "anchor_pct": 20.0
+            }
+          }
+        ],
+        "budget_tokens": 95904,
+        "injected_union": {
+          "total": 5,
+          "rigid": 4,
+          "anchor": 1,
+          "rigid_pct": 80.0,
+          "anchor_pct": 20.0
+        },
+        "injected_type_histogram": {
+          "PERSON": 4,
+          "IDIOM": 1
+        }
+      },
+      "tokens": {
+        "all_terms_single_request": {
+          "current": 29579,
+          "rigid_only": 9020,
+          "saved": 20559,
+          "saved_pct": 69.5,
+          "chars_current": 36620,
+          "chars_rigid": 7837
+        },
+        "terms_active_single_request": {
+          "current": 29579,
+          "rigid_only": 9020,
+          "saved": 20559,
+          "saved_pct": 69.5
+        },
+        "injected_chunked": {
+          "same_chunk_boundaries": {
+            "current": 3932,
+            "rigid_only": 3803,
+            "saved": 129,
+            "saved_pct": 3.3,
+            "chunks_current": 1,
+            "chunks_rigid": 1,
+            "per_chunk_current": [
+              3932
+            ],
+            "per_chunk_rigid": [
+              3803
+            ]
+          },
+          "rechunked": {
+            "current": 3932,
+            "rigid_only": 3803,
+            "saved": 129,
+            "saved_pct": 3.3,
+            "chunks_current": 1,
+            "chunks_rigid": 1,
+            "per_chunk_current": [
+              3932
+            ],
+            "per_chunk_rigid": [
+              3803
+            ]
+          }
+        }
+      },
+      "issues": [
+        {
+          "index": 0,
+          "type": "terminology",
+          "where": "第15話標題 vs 第15話正文及第1、8、17、21、22、29、30、31話",
+          "detail_head": "「ヒワイセッツ」在第15話標題譯為「希瓦伊塞茲臨海展望台」，但同章正文及全書其他章節均譯為「非裸塞茲興國」，同一專有名詞出現兩種譯法。",
+          "quoted": [
+            "ヒワイセッツ",
+            "希瓦伊塞茲臨海展望台",
+            "非裸塞茲興國"
+          ],
+          "exact": [
+            {
+              "source": "ヒワイセッツ",
+              "type": "GPE",
+              "binding": "rigid"
+            }
+          ],
+          "substring": [],
+          "alias_only": [],
+          "category": "rigid_hit",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 1,
+          "type": "terminology",
+          "where": "第13話標題 vs 第14話標題",
+          "detail_head": "「ココナッツジュース」第13話譯為「椰子汁」，第14話譯為「椰汁」，同一詞前後不統一。",
+          "quoted": [
+            "ココナッツジュース",
+            "椰子汁",
+            "椰汁"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 2,
+          "type": "terminology",
+          "where": "第11～14話標題",
+          "detail_head": "「前／後」分話標記不一致：第11話用「（前）」、第12話用「（下）」、第13話用「（上）」、第14話用「（下）」。日文原文為「前／後」，應統一為「（前）／（後）」。",
+          "quoted": [
+            "前／後",
+            "（前）",
+            "（下）",
+            "（上）",
+            "（下）",
+            "前／後",
+            "（前）／（後）"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 3,
+          "type": "terminology",
+          "where": "第2話、第3話",
+          "detail_head": "「豊葦」在譯文中一律保留日文漢字「豊葦」（第2話「人家姓豊葦」、第3話「豊葦小姐」），但專有名詞對照表規定目標譯名為繁體中文「豐葦」，且對照表已標注狀態為衝突。",
+          "quoted": [
+            "豊葦",
+            "豊葦",
+            "人家姓豊葦",
+            "豊葦小姐",
+            "豐葦"
+          ],
+          "exact": [
+            {
+              "source": "豊葦",
+              "type": "PERSON",
+              "binding": "rigid"
+            }
+          ],
+          "substring": [],
+          "alias_only": [
+            {
+              "source": "菜実ちゃん",
+              "type": "PERSON",
+              "binding": "rigid"
+            }
+          ],
+          "category": "rigid_hit",
+          "is_punctuation": false,
+          "note": "對照表規定 vs 譯文"
+        },
+        {
+          "index": 4,
+          "type": "terminology",
+          "where": "第12話",
+          "detail_head": "「Nice boat.」對照表規定譯為「好船。」，但第12話正文直接保留英文原文「Nice boat.」未譯。",
+          "quoted": [
+            "Nice boat.",
+            "好船。",
+            "Nice boat."
+          ],
+          "exact": [
+            {
+              "source": "Nice boat.",
+              "type": "IDIOM",
+              "binding": "anchor"
+            }
+          ],
+          "substring": [],
+          "alias_only": [],
+          "category": "anchor_hit",
+          "is_punctuation": false,
+          "note": "對照表規定 vs 譯文"
+        },
+        {
+          "index": 5,
+          "type": "terminology",
+          "where": "第6話標題",
+          "detail_head": "第6話標題用「第六章」，全書其餘章節均用「第X話」，「章」與「話」混用。",
+          "quoted": [
+            "第六章",
+            "第X話",
+            "章",
+            "話"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 6,
+          "type": "punctuation",
+          "where": "第1、13、15、26、27、28話",
+          "detail_head": "列舉標點不統一：多數章節用中文頓號「、」（如「收藏、評分」），但第1、13、15、26、27話使用日文中黑點「・」（如「收藏・評分」），第28話使用全形加號「＋」（如「收藏＋評分」",
+          "quoted": [
+            "、",
+            "收藏、評分",
+            "・",
+            "收藏・評分",
+            "＋",
+            "收藏＋評分",
+            "、"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        },
+        {
+          "index": 7,
+          "type": "punctuation",
+          "where": "第14話",
+          "detail_head": "第14話出現「…………．」，省略號後接日文全形句號「．」，不符合繁體中文標點規範（應為「……」或「……。」）。",
+          "quoted": [
+            "…………．",
+            "．",
+            "……",
+            "……。"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        }
+      ]
+    },
+    {
+      "qa_id": "qa-20261028-062905-095998",
+      "result_path": "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/qa/qa-20261028-062905-095998/result.json",
+      "duplicate_paths": [
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/qa/qa-20261028-062905-095998/result.json"
+      ],
+      "run_dir_used": "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話",
+      "run_dirs_matching_digests": [
+        "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話"
+      ],
+      "stored_system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+      "recomputed_system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+      "pool_all_terms": {
+        "total": 399,
+        "rigid": 80,
+        "anchor": 319,
+        "rigid_pct": 20.1,
+        "anchor_pct": 79.9
+      },
+      "pool_terms_active": {
+        "total": 399,
+        "rigid": 80,
+        "anchor": 319,
+        "rigid_pct": 20.1,
+        "anchor_pct": 79.9
+      },
+      "pool_all_terms_type_histogram": {
+        "TERM": 189,
+        "IDIOM": 31,
+        "PERSON": 29,
+        "ACTION": 24,
+        "FOREIGN_LANG": 23,
+        "BODY_PART": 23,
+        "WORK_OF_ART": 17,
+        "CONCEPT": 14,
+        "SETTING": 10,
+        "STATE": 10,
+        "GPE": 7,
+        "FAC": 6,
+        "LOC": 5,
+        "ORG": 4,
+        "PRODUCT": 3,
+        "ITEM": 1,
+        "LANGUAGE": 1,
+        "LOCATION": 1,
+        "NORP": 1
+      },
+      "injected": {
+        "chapter_blocks": 39,
+        "ledger": 100000,
+        "system_digest": "0505bc38d6974b9350dcb9ee967937327969f029b05699a37d55342cf6c362ad",
+        "path": "chunked",
+        "chunks": [
+          {
+            "chapters": [
+              "全裸が合法のセックス大国に来たのに、日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話",
+              "１日目",
+              "第１話　ヒワイセッツ興国",
+              "第２話　インドア系むちむちマシュマロおっぱい",
+              "第３話　セックス交渉成立",
+              "第４話　全裸で散策",
+              "第５話　公園で触りっこ",
+              "第６話　魔法遣い卒業",
+              "第７話　初エッチは終わらない",
+              "２日目",
+              "第８話　全裸で初デート",
+              "第９話　全裸で朝ごはん",
+              "第10話　オタ入ってる？",
+              "第11話　幸福をもたらす像（前）",
+              "第12話　幸福をもたらす像（後）",
+              "第13話　ココナッツジュース（前）",
+              "第14話　ココナッツジュース（後）",
+              "第15話　ヒワイセッツ臨海展望台",
+              "３日目",
+              "第16話　全裸でシャトルバス",
+              "第17話　シックスナイン・パーク",
+              "第18話　シックスナインポーズ",
+              "第19話　異国での交流",
+              "第20話　ゆこう会",
+              "第21話　全裸で観覧車",
+              "４〜６日目",
+              "第22話　ヒワイセッツの毎日",
+              "第23話　当たり前ではない日々",
+              "７日目",
+              "第24話　お部屋で過ごす日",
+              "第25話　ふつうの恋物語",
+              "第26話　脱がして、脱いで",
+              "第27話　ホテルでエッチ",
+              "第28話　お風呂あがりにエッチ",
+              "第29話　全裸でエレベーター",
+              "第30話　全裸でヒワイセッツ興国",
+              "最終日",
+              "第31話　さよなら、ヒワイセッツ興国",
+              "第32話　帰国、そして、"
+            ],
+            "subset": {
+              "total": 4,
+              "rigid": 4,
+              "anchor": 0,
+              "rigid_pct": 100.0,
+              "anchor_pct": 0.0
+            }
+          }
+        ],
+        "budget_tokens": 95904,
+        "injected_union": {
+          "total": 4,
+          "rigid": 4,
+          "anchor": 0,
+          "rigid_pct": 100.0,
+          "anchor_pct": 0.0
+        },
+        "injected_type_histogram": {
+          "PERSON": 4
+        }
+      },
+      "tokens": {
+        "all_terms_single_request": {
+          "current": 29611,
+          "rigid_only": 9052,
+          "saved": 20559,
+          "saved_pct": 69.4,
+          "chars_current": 36620,
+          "chars_rigid": 7837
+        },
+        "terms_active_single_request": {
+          "current": 29611,
+          "rigid_only": 9052,
+          "saved": 20559,
+          "saved_pct": 69.4
+        },
+        "injected_chunked": {
+          "same_chunk_boundaries": {
+            "current": 3835,
+            "rigid_only": 3835,
+            "saved": 0,
+            "saved_pct": 0.0,
+            "chunks_current": 1,
+            "chunks_rigid": 1,
+            "per_chunk_current": [
+              3835
+            ],
+            "per_chunk_rigid": [
+              3835
+            ]
+          },
+          "rechunked": {
+            "current": 3835,
+            "rigid_only": 3835,
+            "saved": 0,
+            "saved_pct": 0.0,
+            "chunks_current": 1,
+            "chunks_rigid": 1,
+            "per_chunk_current": [
+              3835
+            ],
+            "per_chunk_rigid": [
+              3835
+            ]
+          }
+        }
+      },
+      "issues": [
+        {
+          "index": 0,
+          "type": "terminology",
+          "where": "第2話、第3話",
+          "detail_head": "專名對照表規定「豊葦→豐葦」（使用繁體字「豐」），但各章譯文一律使用日本漢字「豊葦」（如第2話「人家姓豊葦」、第3話「豊葦小姐」），未遵循對照表指定的繁體字形。",
+          "quoted": [
+            "豊葦→豐葦",
+            "豐",
+            "豊葦",
+            "人家姓豊葦",
+            "豊葦小姐"
+          ],
+          "exact": [
+            {
+              "source": "豊葦",
+              "type": "PERSON",
+              "binding": "rigid"
+            }
+          ],
+          "substring": [],
+          "alias_only": [
+            {
+              "source": "菜実ちゃん",
+              "type": "PERSON",
+              "binding": "rigid"
+            }
+          ],
+          "category": "rigid_hit",
+          "is_punctuation": false,
+          "note": "對照表規定 vs 譯文"
+        },
+        {
+          "index": 1,
+          "type": "terminology",
+          "where": "第15話標題 vs 第15話正文及全書",
+          "detail_head": "ヒワイセッツ國名在第15話標題譯為「希瓦伊塞茲臨海展望台」，但同話正文及全書其他章節（第1、8、15正文、17、21、22、30、31話）均譯為「非裸塞茲興國」，同一專名出現兩種譯",
+          "quoted": [
+            "希瓦伊塞茲臨海展望台",
+            "非裸塞茲興國"
+          ],
+          "exact": [],
+          "substring": [
+            {
+              "source": "ヒワイセッツ",
+              "type": "GPE",
+              "binding": "rigid"
+            }
+          ],
+          "alias_only": [],
+          "category": "rigid_hit",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 2,
+          "type": "terminology",
+          "where": "第13話、第14話標題",
+          "detail_head": "第13話標題譯為「椰子汁（上）」，第14話標題譯為「椰汁（下）」，原文均為「ココナッツジュース」，前後章應統一為「椰子汁」。",
+          "quoted": [
+            "椰子汁（上）",
+            "椰汁（下）",
+            "ココナッツジュース",
+            "椰子汁"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": false,
+          "note": ""
+        },
+        {
+          "index": 3,
+          "type": "punctuation",
+          "where": "第1～32話標題",
+          "detail_head": "章節編號格式嚴重不統一：第1話用全形阿拉伯數字（第１話）、第2話用中文數字（第二話）、第3話用半形阿拉伯數字（第3話）、第4話用全形（第４話）、第6話用中文數字且將「話」改為「章」",
+          "quoted": [
+            "話",
+            "章"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        },
+        {
+          "index": 4,
+          "type": "punctuation",
+          "where": "第6話標題",
+          "detail_head": "第6話標題使用「第六章」，其餘所有章节均使用「第X話」，量詞不一致。",
+          "quoted": [
+            "第六章",
+            "第X話"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        },
+        {
+          "index": 5,
+          "type": "punctuation",
+          "where": "第11～14話標題",
+          "detail_head": "配對章節的前後標示不統一：第11話用「（前）」、第12話用「（下）」，形成「前/下」錯配；第13話用「（上）」、第14話用「（下）」，形成「上/下」配對。原文兩組均為「（前）（後）",
+          "quoted": [
+            "（前）",
+            "（下）",
+            "前/下",
+            "（上）",
+            "（下）",
+            "上/下",
+            "（前）（後）"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        },
+        {
+          "index": 6,
+          "type": "punctuation",
+          "where": "各話尾註",
+          "detail_head": "作者尾註中「收藏」「評分」之間的連接符號極不統一，出現五種寫法：「收藏・評分」（第1、4、8、13、15、26、27話）、「收藏、評分」（第2、7、9、11、12、16～25、29",
+          "quoted": [
+            "收藏",
+            "評分",
+            "收藏・評分",
+            "收藏、評分",
+            "收藏和評分",
+            "收藏與評分",
+            "收藏＋評分",
+            "、"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [],
+          "category": "non_glossary",
+          "is_punctuation": true,
+          "note": ""
+        },
+        {
+          "index": 7,
+          "type": "pronoun",
+          "where": "全書（對照表已標記冲突）",
+          "detail_head": "專名對照表明確標註菜実第一人稱語氣標記為「人家」且狀態為「冲突」，表示全書一致性尚未確認。目前摘要中僅第2話與第17話可見「人家」用法，其餘章節因摘要節選無法驗證是否全程遵守，需逐",
+          "quoted": [
+            "人家",
+            "冲突",
+            "人家",
+            "我",
+            "人家"
+          ],
+          "exact": [],
+          "substring": [],
+          "alias_only": [
+            {
+              "source": "菜実ちゃん",
+              "type": "PERSON",
+              "binding": "rigid"
+            }
+          ],
+          "category": "non_glossary",
+          "is_punctuation": false,
+          "note": ""
+        }
+      ]
+    }
+  ],
+  "duplicates": {
+    "qa-20261025-210956-344718": [
+      "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1026_0028/qa/qa-20261025-210956-344718/result.json",
+      "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話.bak_apply_1028/qa/qa-20261025-210956-344718/result.json",
+      "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/qa/qa-20261025-210956-344718/result.json"
+    ],
+    "qa-20261028-062905-095998": [
+      "state/全裸が合法のセックス大国に来たのに_日本人のオタ入ってるむちむち眼鏡の女の子とだけセックスしまくる話/qa/qa-20261028-062905-095998/result.json"
+    ]
+  }
+}

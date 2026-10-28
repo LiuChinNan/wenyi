@@ -13,14 +13,16 @@ Parent：`.trellis/tasks/10-28-glossary-batch2`
 | 「ヒワイセッツ」兩種譯法 | 在庫 | GPE（rigid） | 否 |
 | 「豊葦」未照對照表譯「豐葦」 | 在庫 | PERSON（rigid） | 否 |
 | 「ココナッツジュース」椰子汁／椰汁 | **不在庫** | — | 否（來自章摘要比對，非 term 池） |
-| 「Nice boat.」未譯 | **不在庫** | — | 否（同上） |
+| 「Nice boat.」未譯 | **在庫**（`source="Nice boat."`，`target=好船。`，`provenance=auto`） | IDIOM（anchor，`status=conflict`） | **是**（唯一可觀測代價） |
 | 「前／後」分話標記不一致 | **不在庫** | — | 否（結構問題） |
 | 「第六章」vs「第X話」 | **不在庫** | — | 否（結構問題） |
 | punctuation ×2 | — | — | 否（與 glossary 無關） |
 
-該書 DB 池：399 條，rigid 80（20.1%）／anchor 319（79.9%）。**6 條 terminology issue 中，錨定於 anchor 條目的為 0 條。**
+該書 DB 池：399 條，rigid 80（20.1%）／anchor 319（79.9%）。**6 條 terminology issue 中，錨定於 anchor 條目的為 1 條**（`Nice boat.`）。
 
-→ 「軟條目造成假陽性」在此樣本上**不成立**。因此本 child 的問題重新定義為：**注入池 token 成本**與**規則可追溯性**，而非假陽性抑制。
+→ 「軟條目造成假陽性」在此樣本上**仍不成立**（那 1 條 anchor 命中是真實 issue，不是假陽性）。本 child 的問題因此重新定義為：**注入池 token 成本**與**規則可追溯性**，而非假陽性抑制。
+
+> **更正記錄（2026-10-28，量測 lane 抓錯，主 orchestrator 複核確認）**：本節初版把 `Nice boat.` 標為「不在庫、anchor 命中 0/6」。錯誤來源是主 orchestrator 用 `source='Nice boat'`（無句點）精確查詢，回 0 就下結論；實際 `source` 含句點。已改正為 1/6。教訓：**「查無」不等於「不在庫」，字串查詢必須用前綴／LIKE 再確認一次。**
 
 另註：QA issues 目前只落 `qa/qa-*/result.json` 與報告的 `consistency_issues`（`orchestrator.py:445`），**不自動改稿**，故假陽性的代價是報告噪音與 token，而非譯文污染。
 
@@ -61,7 +63,25 @@ Parent：`.trellis/tasks/10-28-glossary-batch2`
 
 ## 決策記錄
 
-_（D1 完成後填寫：日期、數據摘要、go/kill、裁決人）_
+**2026-10-28｜裁決：KILL（不做程式碼變更）｜裁決人：主 orchestrator，依預先登記判準**
+
+量測報告：`research/qa-pool-measurement.md`（腳本 `research/measure_pool.py`，主 orchestrator 已獨立重跑複核）。
+
+| 指標（實際注入池＝生產真實口徑） | qa-20261025 | qa-20261028 | 門檻 |
+|---|---|---|---|
+| 注入池總數 | 5（rigid 4／anchor 1） | 4（rigid 4／anchor 0） | — |
+| anchor 佔注入池 | 20.0% | 0.0% | < 50% → kill |
+| token 節省 | 3.3% | 0.0% | < 10% → kill |
+
+**兩個 kill 條件同時成立且不擦邊。** 關鍵事實：`terms_in` 的匹配面是 39 章 × 平均 96.9 字的章摘要（合計 3779 字），399 條池只注入 4～5 條——「整池 399 條丟給 LLM」在分塊路徑下不存在，所以省不到 token。
+
+**反面證據（為何不翻案）**：唯一被觀測到的 anchor 命中（`Nice boat.`／IDIOM／`status=conflict`）是**真實 issue**，不是假陽性。豁免 anchor 會讓這類「對照表已標衝突卻沒照譯」的漏譯失去偵測。省 3.3% token 換掉一個真實檢查能力，不划算。
+
+**保留的翻案口徑（未實作，寫在這裡以免日後重複量測）**：
+
+1. **legacy 路徑**（`llm.max_tokens=None`，`consistency.py:239` 的 `terms_active()` 整池注入）：整池 399 條、anchor 79.9%、估算節省 69.5%，兩個門檻都會過。但 repo 根 `config.yaml:28` 已設 100000，兩份觀測 run 都走分塊；`trans_novel/config.yaml` 模板無 `max_tokens`（默認 None）。**若日後預設改成無 ledger，此 child 值得重開。**
+2. **窄規則**：只豁免 `binding=anchor` 且 `status != "conflict"` 的條目——可保住 `Nice boat.` 這類真實偵測。但依據只有 n=1，樣本不足以支撐規則設計。
+3. **樣本不足**：n=2、同一本書、只取每章首 3 段＋尾 2 段。其他書無 qa 記錄，量了是空想。
 
 ## 不做
 

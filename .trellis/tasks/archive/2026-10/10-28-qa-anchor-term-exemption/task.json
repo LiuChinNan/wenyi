@@ -3,7 +3,7 @@
   "name": "qa-anchor-term-exemption",
   "title": "QA 一致性掃描軟條目豁免（量測先行）",
   "description": "先量測 consistency 注入池 rigid/anchor 比例與既有 qa result 的 issue 分佈，再決定是否按 binding_of 收斂；預設可能為 kill。",
-  "status": "planning",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,8 +11,8 @@
   "creator": "LiuChinNan",
   "assignee": "LiuChinNan",
   "createdAt": "2026-10-28",
-  "completedAt": null,
-  "branch": null,
+  "completedAt": "2026-10-28",
+  "branch": "my-v0.5.1",
   "base_branch": "main",
   "worktree_path": null,
   "commit": null,
@@ -22,5 +22,8 @@
   "parent": "10-28-glossary-batch2",
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "decision": "kill",
+    "decision_reason": "anchor占注入池0-20%<50%;token節省0-3.3%<10%;唯一anchor命中是真實issue(Nice boat./conflict)"
+  }
 }
