@@ -12,6 +12,12 @@ language:
   # 對不需放大的書請先回撥 faithful 再跑該書 review/translate。
   # 2026-10-27 主上裁示：全裸が合法のセックス大国（R-18 氛圍書）＝loud。
   emotion_gain: loud
+  # 編者註記層（10-28-editor-notes-layer）：譯文之外的平行註記，epub 腳注/txt 行內。
+  # 2026-10-28 dry-run：單章驗證 editor-notes。
+  editor_notes: yes
+  editor_presets:
+    preset_translator_master: yes
+    preset_R18_female_master: yes
 llm:
   provider: strata
   base_url: http://localhost:18001/v1

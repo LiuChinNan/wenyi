@@ -1,0 +1,294 @@
+"""編者註記產生流程（pipeline/editor_notes_run.py）測試：fake provider + 真實 RunStore。
+
+守恆點（PRD 驗收 1/2/3/6）：
+- 總閘關閉 → 零 LLM 呼叫、章節檔 byte-identical；
+- 命中段寫入 `meta.editor_notes`，`target` 不變；
+- 同 kind 舊註記幂等替換（不累積）、未啟用 kind 的既有註記原樣保留；
+- `chapters=` 限章時只動指定章。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import unittest
+from typing import Any
+
+from trans_novel.config import Config
+from trans_novel.ingest.models import Chapter, Document, Segment
+from trans_novel.llm.providers.fake import FakeClient
+from trans_novel.pipeline.editor_notes_run import run_editor_notes
+from trans_novel.pipeline.orchestrator import Orchestrator
+from trans_novel.pipeline.runstore import RunStore
+
+LANG_OK = "食べられる"
+
+
+def _make_config(*, master: bool = True, r18: bool = False) -> Config:
+    return Config.from_dict(
+        {
+            "language": {
+                "source": "ja",
+                "target": "zh_TW",
+                "editor_notes": master,
+                "editor_presets": {
+                    "preset_translator_master": True,
+                    "preset_R18_female_master": r18,
+                },
+            },
+            "llm": {
+                "provider": "fake",
+                "tiers": {
+                    "strong": {"model": "p"},
+                    "cheap": {"model": "f"},
+                    "fast": {"model": "x"},
+                },
+            },
+        }
+    )
+
+
+def _chapter(index: int, sources_and_targets: list[tuple[str, str]], extra_meta=None) -> Chapter:
+    """構建一章：text 段（含定稿譯文）＋ 可選既有 meta。"""
+    segments = []
+    for i, (source, target) in enumerate(sources_and_targets):
+        meta = dict((extra_meta or {}).get(i, {}))
+        segments.append(Segment(index=i, source=source, target=target, kind="text", meta=meta))
+    return Chapter(index=index, title=f"第{index}章", segments=segments)
+
+
+def _setup_store(root: str, chapters: list[Chapter]) -> RunStore:
+    """用 stage_document 建立帶 manifest 的狀態目錄。"""
+    store = RunStore(os.path.join(root, "state"))
+    doc = Document(
+        title="註記測試",
+        source_lang="ja",
+        target_lang="zh_TW",
+        fmt="txt",
+        chapters=chapters,
+    )
+    store.save_manifest(store.stage_document(doc))
+    return store
+
+
+def _handler(candidates: list[dict[str, Any]], notes: list[dict[str, Any]]):
+    """偵測批與生成批各回固定 JSON（依 system 身份句路由）。"""
+
+    def handler(messages, tier, json_mode):
+        system = messages[0]["content"]
+        if "候選分類器" in system:
+            return json.dumps({"candidates": candidates}, ensure_ascii=False)
+        return json.dumps({"notes": notes}, ensure_ascii=False)
+
+    return handler
+
+
+def _runtime(config: Config, handler) -> Any:
+    """走 Orchestrator 裝配，取共享 runtime（Agent 單一來源）。"""
+    orch = Orchestrator(config, client=FakeClient(handler=handler))
+    return orch._runtime
+
+
+class TestRunEditorNotes(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.root = self._tmp.name
+
+    def _main_chapter(self) -> Chapter:
+        """3 段：0 新註記、1 同 kind 舊註記（應替換）、2 未啟用 kind 舊註記（應保留）。"""
+        return _chapter(
+            0,
+            [
+                (f"彼女は「{LANG_OK}」と言った。", "她說「可以吃」。"),
+                (f"そして「{LANG_OK}」と笑った。", "然後笑著說「會被吃掉」。"),
+                ("彼は黙った。", "他沉默了。"),
+            ],
+            extra_meta={
+                1: {
+                    "editor_notes": [
+                        {
+                            "kind": "lang_teaching",
+                            "preset": "preset_translator_master",
+                            "at": "segment_end",
+                            "quote": LANG_OK,
+                            "text": "舊的教學註記（應被替換）",
+                        }
+                    ]
+                },
+                2: {
+                    "editor_notes": [
+                        {
+                            "kind": "r18_supplement",
+                            "preset": "preset_R18_female_master",
+                            "at": "segment_end",
+                            "quote": "彼は",
+                            "text": "未啟用 kind 的舊註記（應保留）",
+                        }
+                    ]
+                },
+            },
+        )
+
+    def _notes(self) -> list[dict[str, Any]]:
+        return [
+            {"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "可能形兼被動的雙關。"},
+            {"index": 1, "kind": "lang_teaching", "quote": LANG_OK, "text": "此處的笑是掩飾。"},
+        ]
+
+    def test_master_switch_off_is_noop_without_llm_calls(self) -> None:
+        """總閘關閉 → summary.enabled=False、零 LLM 呼叫、章節檔不動。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+        before = open(store.chapter_path(0), "rb").read()
+        client = FakeClient(handler=_handler([], []))
+        orch = Orchestrator(_make_config(master=False), client=client)
+        summary = run_editor_notes(orch._runtime, store)
+        self.assertFalse(summary["enabled"])
+        self.assertEqual(client.calls, [])
+        self.assertEqual(open(store.chapter_path(0), "rb").read(), before)
+
+    def test_notes_written_and_target_unchanged(self) -> None:
+        """命中段寫入 meta；同 kind 舊註記替換、未啟用 kind 保留；target 不變。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+        before = store.load_chapter(0)
+        runtime = _runtime(
+            _make_config(),
+            _handler(
+                [
+                    {"index": 0, "kinds": ["lang_teaching"]},
+                    {"index": 1, "kinds": ["lang_teaching"]},
+                ],
+                self._notes(),
+            ),
+        )
+        summary = run_editor_notes(runtime, store)
+        self.assertTrue(summary["enabled"])
+        self.assertEqual(summary["kinds"], ["lang_teaching"])
+        self.assertEqual(summary["segments_scanned"], 3)
+        self.assertEqual(summary["candidates"], 2)
+        self.assertEqual(summary["notes_written"], 2)
+        self.assertEqual(summary["notes_replaced"], 1)  # seg1 的舊同 kind 註記被換掉
+
+        after = store.load_chapter(0)
+        # target 全文不變（譯文契約零接觸）
+        self.assertEqual(
+            [seg.target for seg in after.segments],
+            [seg.target for seg in before.segments],
+        )
+        # 新註記
+        notes0 = after.segments[0].meta["editor_notes"]
+        self.assertEqual(len(notes0), 1)
+        self.assertEqual(notes0[0]["kind"], "lang_teaching")
+        self.assertEqual(notes0[0]["preset"], "preset_translator_master")
+        # 同 kind → 幂等替換（不累積）
+        notes1 = after.segments[1].meta["editor_notes"]
+        self.assertEqual(len(notes1), 1)
+        self.assertEqual(notes1[0]["text"], "此處的笑是掩飾。")
+        # 未啟用 kind → 原樣保留
+        notes2 = after.segments[2].meta["editor_notes"]
+        self.assertEqual(len(notes2), 1)
+        self.assertEqual(notes2[0]["kind"], "r18_supplement")
+
+    def test_rerun_is_idempotent(self) -> None:
+        """重跑不累積：同一段同 kind 註記數量維持 1。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+        handler = _handler(
+            [{"index": 0, "kinds": ["lang_teaching"]}, {"index": 1, "kinds": ["lang_teaching"]}],
+            self._notes(),
+        )
+        runtime = _runtime(_make_config(), handler)
+        run_editor_notes(runtime, store)
+        second = run_editor_notes(runtime, store)
+        self.assertEqual(second["notes_replaced"], 2)  # 兩條既有同 kind 註記各被換掉一次
+        after = store.load_chapter(0)
+        self.assertEqual(len(after.segments[0].meta["editor_notes"]), 1)
+        self.assertEqual(len(after.segments[1].meta["editor_notes"]), 1)
+        self.assertEqual(len(after.segments[2].meta["editor_notes"]), 1)
+
+    def test_chapter_scope_limits_to_given_chapter(self) -> None:
+        """`chapters=` 限章：只處理指定章，其他章節檔不動。"""
+        ch0 = self._main_chapter()
+        ch1 = _chapter(1, [(f"彼女は「{LANG_OK}」と言った。", "她說「可以吃」。")])
+        store = _setup_store(self.root, [ch0, ch1])
+        before0 = open(store.chapter_path(0), "rb").read()
+        runtime = _runtime(
+            _make_config(),
+            _handler(
+                [{"index": 0, "kinds": ["lang_teaching"]}],
+                [{"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "限章註記。"}],
+            ),
+        )
+        summary = run_editor_notes(runtime, store, chapters=1)
+        self.assertEqual([row["chapter"] for row in summary["chapters"]], [1])
+        self.assertEqual(open(store.chapter_path(0), "rb").read(), before0)
+        self.assertEqual(
+            store.load_chapter(1).segments[0].meta["editor_notes"][0]["text"],
+            "限章註記。",
+        )
+
+    def test_r18_preset_enabled_gets_its_own_kind(self) -> None:
+        """兩個 preset 全開時，r18 候選段產生 r18_supplement 註記。"""
+        store = _setup_store(
+            self.root,
+            [_chapter(0, [("彼は彼女を抱いた。", "他抱住了她。")])],
+        )
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "候選分類器" in system:
+                return json.dumps(
+                    {"candidates": [{"index": 0, "kinds": ["r18_supplement"]}]},
+                    ensure_ascii=False,
+                )
+            return json.dumps(
+                {
+                    "notes": [
+                        {
+                            "index": 0,
+                            "kind": "r18_supplement",
+                            "quote": "抱いた",
+                            "text": "此處女性角色的反應以身體緊繃為主。",
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        summary = run_editor_notes(_runtime(_make_config(r18=True), handler), store)
+        self.assertEqual(summary["notes_written"], 1)
+        notes = store.load_chapter(0).segments[0].meta["editor_notes"]
+        self.assertEqual(notes[0]["kind"], "r18_supplement")
+        self.assertEqual(notes[0]["preset"], "preset_R18_female_master")
+
+    def test_llm_failure_keeps_state_and_continues(self) -> None:
+        """LLM 全失敗 → 不寫入、不拋例外（管線續跑），既有註記原樣保留。"""
+
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("provider down")
+
+        store = _setup_store(self.root, [self._main_chapter()])
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_written"], 0)
+        after = store.load_chapter(0)
+        self.assertEqual(len(after.segments[1].meta["editor_notes"]), 1)
+        self.assertEqual(
+            after.segments[1].meta["editor_notes"][0]["text"], "舊的教學註記（應被替換）"
+        )
+
+    def test_segment_without_target_is_skipped(self) -> None:
+        """未翻譯段（無 target）不進掃描範圍。"""
+        store = _setup_store(
+            self.root,
+            [_chapter(0, [(f"「{LANG_OK}」", "她說「可以吃」。")])],
+        )
+        chapter = store.load_chapter(0)
+        chapter.segments[0].target = None
+        store.save_chapter(chapter)
+        runtime = _runtime(_make_config(), _handler([], []))
+        summary = run_editor_notes(runtime, store)
+        self.assertEqual(summary["segments_scanned"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

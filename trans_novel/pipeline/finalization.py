@@ -92,6 +92,7 @@ class AssemblyService:
             do_mono = True
 
         outputs: list[str] = []
+        note_kinds = self._runtime.config.enabled_editor_note_kinds()
         if do_mono:
             outputs.append(
                 self._runtime.measure_stage_call(
@@ -104,6 +105,7 @@ class AssemblyService:
                     bilingual=False,
                     about_page=out_cfg.about_page,
                     pdf_engine=pdf_engine,
+                    editor_note_kinds=note_kinds,
                 )
             )
         if do_bilingual:
@@ -121,6 +123,7 @@ class AssemblyService:
                     preserve_source_style=out_cfg.bilingual_preserve_source_style,
                     about_page=out_cfg.about_page,
                     pdf_engine=pdf_engine,
+                    editor_note_kinds=note_kinds,
                 )
             )
         return outputs

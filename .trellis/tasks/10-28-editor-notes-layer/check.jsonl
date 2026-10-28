@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "檢查時對照 backend 分層契約與 spec 掛行完整性"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "審查是否新增了 LLM 輸出長度上限（禁止，glossary 除外）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "審查 prompt 注入是否符合占位/safe_substitute/花括號 gotcha；確認未為 prompt 新增專門單元測試"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "審查 stage 掛點、計時、事件與失敗續跑是否符合慣例"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "全量回歸與驗收標準對照"}

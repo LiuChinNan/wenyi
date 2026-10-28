@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 from ..pipeline.runstore import RunStore
 from .about import append_about_page
 from .docx_writer import _assemble_docx
@@ -63,6 +65,7 @@ def assemble(
     preserve_source_style: bool = False,
     about_page: bool = True,
     pdf_engine: str = "weasyprint",
+    editor_note_kinds: Iterable[str] | None = None,
 ) -> str:
     """生成译文文件（默认 EPUB）。
 
@@ -77,16 +80,28 @@ def assemble(
     bilingual=True 时额外输出原文，order 控制译文/原文先后。
     preserve_source_style=True 时原文继承原书正文样式，不注入淡化 CSS。
     about_page=True 时在书末附加"关于此翻译"说明页。
+
+    ``editor_note_kinds`` 是启用中的编者注记 kind 集合，由调用方从
+    `Config.enabled_editor_note_kinds()` 注入；None/空集 = 注记层关闭，输出与
+    未实现注记层前逐位元组相同。本轮只有 txt 与 epub 渲染注记（html /
+    markdown / pdf / docx 留待后续任务）。
     """
     if out_format not in _OUT_EXT:
         supported = " / ".join(_OUT_EXT)
         raise ValueError(f"不支持的输出格式：{out_format}（支持 {supported}）")
+    note_kinds = frozenset(editor_note_kinds or ())
 
     m = store.load_manifest()
     if out_format == "txt":
         out_path = out_path or _default_out(source_path, "txt", "", bilingual=bilingual)
         _ensure_parent_dir(out_path)
-        return _assemble_text(store, out_path, bilingual=bilingual, order=order)
+        return _assemble_text(
+            store,
+            out_path,
+            bilingual=bilingual,
+            order=order,
+            editor_note_kinds=note_kinds,
+        )
     if out_format == "html":
         out_path = out_path or _default_out(source_path, "html", "", bilingual=bilingual)
         _ensure_parent_dir(out_path)
@@ -128,6 +143,7 @@ def assemble(
             bilingual=bilingual,
             order=order,
             preserve_source_style=preserve_source_style,
+            editor_note_kinds=note_kinds,
         )
     elif m["fmt"] in {"html", "pdf"}:
         result = _build_epub_from_html_templates(
@@ -137,6 +153,7 @@ def assemble(
             bilingual=bilingual,
             order=order,
             preserve_source_style=preserve_source_style,
+            editor_note_kinds=note_kinds,
         )
     else:
         # FB2 / text → 从章节数据生成规范 EPUB
@@ -147,6 +164,7 @@ def assemble(
             bilingual=bilingual,
             order=order,
             preserve_source_style=preserve_source_style,
+            editor_note_kinds=note_kinds,
         )
     if about_page:
         append_about_page(result, _epub_lang(m.get("target_lang", "zh")))

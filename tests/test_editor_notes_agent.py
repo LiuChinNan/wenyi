@@ -1,0 +1,238 @@
+"""編者註記 Agent（偵測批 / 生成批）測試：fake provider + 三閘落點。
+
+守恆點：
+- 偵測只接受白名單 kind、越界/非整數 index 丟棄（結構性反捏造）；
+- 生成逐段過三閘：quote 非源文子串 → 丟；缺 index → 丟；preset 一律回填 registry key；
+- 失敗/畸形 JSON → 空結果 + 事件（Agent 契約，不 raise、不中斷管線）。
+"""
+
+from __future__ import annotations
+
+import json
+import unittest
+from typing import Any
+
+from trans_novel.agents.editor_notes import (
+    EDITOR_NOTE_PRESETS,
+    EditorNoteAgent,
+)
+from trans_novel.config import Config
+from trans_novel.ingest.models import Segment
+from trans_novel.llm.providers.fake import FakeClient
+
+LANG_PRESET = EDITOR_NOTE_PRESETS["preset_translator_master"]
+R18_PRESET = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
+
+
+def _make_config() -> Config:
+    return Config.from_dict(
+        {
+            "language": {"source": "ja", "target": "zh_TW"},
+            "llm": {
+                "provider": "fake",
+                "tiers": {
+                    "strong": {"model": "p"},
+                    "cheap": {"model": "f"},
+                    "fast": {"model": "x"},
+                },
+            },
+        }
+    )
+
+
+def _segments() -> list[Segment]:
+    return [
+        Segment(index=0, source="彼女は「食べられる」と言った。", target="她說「可以吃」。"),
+        Segment(
+            index=1, source="そして「食べられる」と笑った。", target="然後笑著說「會被吃掉」。"
+        ),
+    ]
+
+
+def _collect_events(client: FakeClient) -> list[dict[str, Any]]:
+    """綁定事件收集器（sink 形狀：``sink(event, **data)``）。"""
+    events: list[dict[str, Any]] = []
+
+    def sink(event: str, **data: Any) -> None:
+        events.append({"event": event, **data})
+
+    client.set_event_sink(sink)
+    return events
+
+
+class TestDetect(unittest.TestCase):
+    def test_candidate_mapping_filters_unknown_kinds_and_out_of_range(self) -> None:
+        """候選映射：白名單外的 kind 與越界/非整數 index 一律丟棄。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "candidates": [
+                        {"index": 0, "kinds": ["lang_teaching", "bogus_kind"]},
+                        {"index": 1, "kinds": ["r18_supplement"]},
+                        {"index": 99, "kinds": ["lang_teaching"]},
+                        {"index": "1", "kinds": ["lang_teaching"]},
+                        {"index": True, "kinds": ["lang_teaching"]},
+                        "not-a-dict",
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        found = agent.detect(_segments(), ["lang_teaching", "r18_supplement"])
+        self.assertEqual(found, {0: ["lang_teaching"], 1: ["r18_supplement"]})
+
+    def test_disabled_kind_not_reported(self) -> None:
+        """未啟用的 kind 即使模型回傳也不得進候選（config 分閘即白名單）。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {"candidates": [{"index": 0, "kinds": ["r18_supplement"]}]},
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        self.assertEqual(agent.detect(_segments(), ["lang_teaching"]), {})
+
+    def test_invalid_response_returns_empty_with_event(self) -> None:
+        """畸形回應（非物件/缺 candidates）→ 空 dict + `editor_notes_detect_invalid` 事件。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(["nope"], ensure_ascii=False)
+
+        client = FakeClient(handler=handler)
+        events = _collect_events(client)
+        agent = EditorNoteAgent(client, _make_config())
+        self.assertEqual(agent.detect(_segments(), ["lang_teaching"]), {})
+        self.assertIn("editor_notes_detect_invalid", [e["event"] for e in events])
+
+    def test_llm_exception_falls_back_and_logs(self) -> None:
+        """LLM 例外 → Agent 回退（空 dict）並記 `llm_ask_fallback`。"""
+
+        def handler(messages, tier, json_mode):
+            raise RuntimeError("boom")
+
+        client = FakeClient(handler=handler)
+        events = _collect_events(client)
+        agent = EditorNoteAgent(client, _make_config())
+        self.assertEqual(agent.detect(_segments(), ["lang_teaching"]), {})
+        self.assertIn("llm_ask_fallback", [e["event"] for e in events])
+
+    def test_no_segments_or_no_kinds_makes_no_call(self) -> None:
+        """零段或零啟用 kind → 零 LLM 呼叫。"""
+        client = FakeClient()
+        agent = EditorNoteAgent(client, _make_config())
+        self.assertEqual(agent.detect([], ["lang_teaching"]), {})
+        self.assertEqual(agent.detect(_segments(), []), {})
+        self.assertEqual(client.calls, [])
+
+
+class TestGenerate(unittest.TestCase):
+    def test_valid_notes_pass_three_gates(self) -> None:
+        """合法註記：過三閘、preset 回填 registry key、at 預設段尾。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {
+                            "index": 0,
+                            "kind": "lang_teaching",
+                            "quote": "食べられる",
+                            "text": "「食べられる」是「食べる」的可能形，此處兼指「被吃」。",
+                        },
+                        {
+                            "index": 1,
+                            "kind": "lang_teaching",
+                            "quote": "笑った",
+                            "text": "此處的笑是掩飾，不是真心。",
+                        },
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        produced = agent.generate_batch(_segments(), LANG_PRESET)
+        self.assertEqual(sorted(produced), [0, 1])
+        note = produced[0][0]
+        self.assertEqual(note.kind, "lang_teaching")
+        self.assertEqual(note.preset, LANG_PRESET.key)
+        self.assertEqual(note.at, "segment_end")
+        self.assertEqual(note.quote, "食べられる")
+
+    def test_fabricated_quote_and_bad_index_dropped(self) -> None:
+        """quote 非源文子串（捏造）與越界 index → 條目級丟棄，其餘照常。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {"index": 0, "kind": "lang_teaching", "quote": "捏造原文", "text": "X"},
+                        {"index": 7, "kind": "lang_teaching", "quote": "笑った", "text": "越界"},
+                        {"index": 1, "kind": "lang_teaching", "quote": "笑った", "text": "合法"},
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        produced = agent.generate_batch(_segments(), LANG_PRESET)
+        self.assertEqual(sorted(produced), [1])
+        self.assertEqual(produced[1][0].text, "合法")
+
+    def test_kind_mismatch_dropped(self) -> None:
+        """模型把 kind 寫成別的類型 → preset:kind 1:1 不符，整條丟棄。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {
+                            "index": 0,
+                            "kind": "r18_supplement",
+                            "quote": "食べられる",
+                            "text": "類型錯",
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        self.assertEqual(agent.generate_batch(_segments(), LANG_PRESET), {})
+
+    def test_invalid_response_returns_empty_with_event(self) -> None:
+        """notes 非 list → 空結果 + `editor_notes_generate_invalid` 事件。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps({"notes": "oops"}, ensure_ascii=False)
+
+        client = FakeClient(handler=handler)
+        events = _collect_events(client)
+        agent = EditorNoteAgent(client, _make_config())
+        self.assertEqual(agent.generate_batch(_segments(), R18_PRESET), {})
+        self.assertIn("editor_notes_generate_invalid", [e["event"] for e in events])
+
+    def test_single_segment_helper(self) -> None:
+        """`generate(segment, preset)` 是批量為 1 的便捷入口。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {"index": 0, "kind": "lang_teaching", "quote": "食べられる", "text": "說明"}
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        notes = agent.generate(_segments()[0], LANG_PRESET)
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0].text, "說明")
+
+
+if __name__ == "__main__":
+    unittest.main()

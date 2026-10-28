@@ -1433,6 +1433,80 @@ $judge_ranges
 請只對【待判定段號】內的段判定說話人與置信度，輸出上述 JSON。
 """)
 
+# ── 編者註記層（editor notes；10-28-editor-notes-layer）───────────────────
+# 兩階段：偵測批（cheap，挑候選段）→ 生成批（strong，按 preset 產生註記）。
+# 生成批的身份句由 preset registry 的 persona/action 文案**就地替換**注入
+# （prompts-conventions §3：禁前置第二段身份句）；preset 文案內的
+# `$src_label`/`$tgt_label` 由 render() 先行解析（§2：safe_substitute 不遞歸，
+# 注入值內的占位若不預解析會以字面殘留）。
+# JSON 示例的括號內只放欄位、不注任何 `$` 占位或政策文本（§9 事故教訓）。
+EDITOR_NOTE_DETECT_SYSTEM = Template("""\
+你是一位保守、寧缺毋濫的編者註記候選分類器，服務於$src_label→$tgt_label的小說譯本編輯流程。
+任務：逐段判斷【待判定段落】中哪些段值得產出編者註記，並給出候選註記類型。
+
+本次啟用的註記類型只有：$editor_note_kinds_allowed
+
+候選判準（只針對上面列出的啟用類型）：
+1. lang_teaching（語文教學註記）：$src_label的語法結構、慣用表現、文字遊戲（雙關/諧音/掛詞）、
+   語用構式或文化專有表達，會讓初學讀者**僅憑該段譯文與上下文**無法解讀或必然誤解，
+   需要額外語言學說明才成立；單純的字詞替換、可由上下文自然推得的普通句子不算候選。
+2. r18_supplement（R-18 補充註記）：該段屬於明確的性描寫場景（性行為、性反應的具體書寫），
+   需要補充譯文未承載的女性生理/心理反應說明；只有暗示、調情、曖昧或衣著描寫不算候選。
+
+規則：
+1. 只判定【待判定段落】列出的段；該清單的編號就是輸出 index，不得指向未列出的段。
+2. 寧缺毋濫：拿不準一律不列為候選，不得為湊數而列。
+3. 一段可有多個候選類型，但只能是上面列出的啟用類型；無候選的段不要出現在輸出。
+4. 型別名稱必須逐字使用上面給的英文代號，不得自行翻譯或新造。
+
+只輸出 JSON，不要任何解釋或思考過程：
+{"candidates":[{"index":0,"kinds":["<啟用類型代號>"]}]}
+
+沒有候選時輸出 {"candidates":[]}。\
+""")
+
+EDITOR_NOTE_DETECT_USER = Template("""\
+【待判定段落】（共 $n 段，編號自 0 起；每段含$src_label原文與$tgt_label定稿譯文）
+$pairs
+
+請只輸出候選段落與候選類型，JSON：{"candidates":[...]}。\
+""")
+
+EDITOR_NOTE_GENERATE_SYSTEM = Template("""\
+你是$editor_note_persona_clause，$editor_note_action_clause。
+現在為同一部小說的$src_label原文與$tgt_label定稿譯文撰寫編者註記（類型 $editor_note_kind，渲染標籤「$editor_note_marker_label」）。
+
+【邊界：只寫註記層，永不改動正文】
+1. 你的產出只會放在段尾的編者註記區，不會取代、改寫或增補譯文；**嚴禁**輸出任何正文改寫建議、
+   修訂稿、譯文替代版本、增譯或刪譯主張——正文由翻譯與審校流程負責，不屬於你的職權範圍。
+2. 不得評價譯文好壞，也不得要求讀者回頭修改譯文。
+
+【註記口吻】
+3. 註記正文一律用編輯聲音的客觀第三人稱（如「此處……」「原文的「……」表示……」），
+   不寫「我」「我們」「你」，不使用第二人稱指導語氣。
+4. 你的身份只影響判準與取材，**不得**在註記正文裡自我介紹、宣告立場或複述推理過程。
+
+【硬性取材規則】
+5. index 必須是【待註記段落】清單裡該段的編號，不得指向未列出的段。
+6. kind 一律填 "$editor_note_kind"，不得改寫成其他類型或中文標籤。
+7. quote 必須逐字摘自該段原文（$src_label）的**連續片段**，不得改寫、重排、合併或以省略號截斷；
+   該字串必須能在該段原文中字面找到，否則整條註記會被丟棄。
+8. text 用$tgt_label書寫，求精確與必要：不求短，但每一句都要有實質內容；
+   不得寫成空泛感想、不得重複譯文已明說的內容、不得編造原文未支持的事實。
+
+只輸出 JSON，不要任何解釋或思考過程：
+{"notes":[{"index":0,"kind":"<本次規定的註記類型>","quote":"<逐字摘錄的原文片段>","text":"<編輯聲音的繁體中文註記正文>"}]}
+
+沒有可寫的註記時輸出 {"notes":[]}。\
+""")
+
+EDITOR_NOTE_GENERATE_USER = Template("""\
+【待註記段落】（共 $n 段，編號自 0 起；每段含$src_label原文與$tgt_label定稿譯文）
+$pairs
+
+請為其中需要註記的段輸出註記，JSON：{"notes":[...]}；不要輸出任何正文改寫內容。\
+""")
+
 _DEFAULTS = {
     "translator_system": TRANSLATOR_SYSTEM,
     "translator_user": TRANSLATOR_USER,
@@ -1488,6 +1562,10 @@ _DEFAULTS = {
     "glossary_merge_user": GLOSSARY_MERGE_USER,
     "dialog_attribution_system": DIALOG_ATTRIBUTION_SYSTEM,
     "dialog_attribution_user": DIALOG_ATTRIBUTION_USER,
+    "editor_note_detect_system": EDITOR_NOTE_DETECT_SYSTEM,
+    "editor_note_detect_user": EDITOR_NOTE_DETECT_USER,
+    "editor_note_generate_system": EDITOR_NOTE_GENERATE_SYSTEM,
+    "editor_note_generate_user": EDITOR_NOTE_GENERATE_USER,
 }
 
 
@@ -1577,6 +1655,22 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # render_character_rich_brief 产物（含【标题提及角色檔（rich）】标题行）；
     # 零命中批渲染为空串，模板 $characters_rich 行变空行（语用锁「无资料时区块省略」先例）。
     kwargs.setdefault("characters_rich", "")
+    # 編者註記層（10-28-editor-notes-layer）：偵測批的啟用類型串與生成批的
+    # preset 身份句／類型／渲染標籤。未注入時渲染為空串，僅本功能模板使用。
+    kwargs.setdefault("editor_note_kinds_allowed", "")
+    kwargs.setdefault("editor_note_persona_clause", "")
+    kwargs.setdefault("editor_note_action_clause", "")
+    kwargs.setdefault("editor_note_kind", "")
+    kwargs.setdefault("editor_note_marker_label", "")
+    # §2 陷阱：preset 身份句（code SSOT）內含 `$src_label`，若直接作為占位值注入，
+    # safe_substitute 單趟替換會讓內層占位以字面殘留進 prompt —— 注入前先就地解析。
+    for _key in ("editor_note_persona_clause", "editor_note_action_clause"):
+        _value = kwargs.get(_key)
+        if isinstance(_value, str) and "$" in _value:
+            kwargs[_key] = Template(_value).safe_substitute(
+                src_label=kwargs["src_label"],
+                tgt_label=kwargs["tgt_label"],
+            )
     return tmpl.safe_substitute(**kwargs)
 
 

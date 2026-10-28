@@ -15,6 +15,7 @@ from bs4.element import Comment, ProcessingInstruction, Tag
 
 from ..ingest.epub_toc import resolve_epub_href
 from ..ingest.models import KIND_HEADING, Chapter, Segment
+from .editor_notes_render import EPUB_NOTE_NAMESPACE, EpubNotePlan
 from .writer_common import _bilingual_source, _ordered_pair, _seg_text
 
 # 双语原文样式 ID，用于在 <head> 中注入或检测已有样式
@@ -58,6 +59,7 @@ def _render_paragraph_html(
     order: str,
     preserve_source_style: bool = True,
     heading_level: int | None = None,
+    note_markup: str = "",
 ) -> list[str]:
     """渲染单个段落为 HTML 片段列表。
 
@@ -65,12 +67,14 @@ def _render_paragraph_html(
     - heading_level 为 None 时 heading 用 h1；传入正整数则用 h{level}。
     - preserve_source_style=True 时原文块用纯 tn-source 类；
     - preserve_source_style=False 时追加 ibooks-dark-theme-use-custom-text-color。
+    - note_markup 是编者注记的段尾脚注标记串（已是 HTML，不转义）；空串时输出
+      与关闭注记层前逐位元组相同。
     """
     if kind == KIND_HEADING:
         level = heading_level if heading_level is not None else 1
-        target_html = f"<h{level}>{escape(target)}</h{level}>"
+        target_html = f"<h{level}>{escape(target)}{note_markup}</h{level}>"
     else:
-        target_html = f"<p>{escape(target)}</p>"
+        target_html = f"<p>{escape(target)}{note_markup}</p>"
     src = _bilingual_source(source, target) if (bilingual and kind != KIND_HEADING) else ""
     if not src:
         return [target_html]
@@ -594,6 +598,7 @@ def _render_segments_html(
     resource_href: str = "",
     source_ids_by_anchor: dict[str, str] | None = None,
     source_link_targets: dict[tuple[str, str], str] | None = None,
+    note_plan: EpubNotePlan | None = None,
 ) -> str:
     """把同一物理 HTML 资源内的译文按锚点一次性回填。
 
@@ -603,6 +608,10 @@ def _render_segments_html(
 
     ``preserve_source_style`` 开启时复用原块的 class/style 并不注入
     淡化样式；``tn-source`` 仅作为结构标记保留。
+
+    ``note_plan`` 是编者注记的 EPUB 脚注计划（见 `editor_notes_render`）：
+    按锚点把段尾 ``<sup>`` 标记追加进对应块，并把 ``<aside>`` 脚注区追加到
+    ``body`` 末尾；为 None 时不产生任何改动（普通 HTML 导出路径不受影响）。
     """
     soup = BeautifulSoup(template, "html.parser")
     by_anchor, src_by_anchor, kind_by_anchor, stored_meta_by_anchor = _segment_render_maps(segments)
@@ -659,6 +668,8 @@ def _render_segments_html(
         if text != src_by_anchor.get(anchor, ""):
             _replace_block_content(soup, el, text, render_meta)
         del el["data-tn-id"]
+        if note_plan is not None:
+            _append_note_markup(el, note_plan.markup_by_anchor.get(anchor, ""))
         if not src:
             continue
         # p 的原文可作为相邻段落插入；li/blockquote 则必须留在原容器内，
@@ -704,7 +715,33 @@ def _render_segments_html(
         node.attrs.pop(_ANNOTATION_ID_ATTR, None)
     for node in soup.find_all(True, attrs={_INLINE_ID_ATTR: True}):
         node.attrs.pop(_INLINE_ID_ATTR, None)
+    if note_plan is not None:
+        _append_note_asides(soup, note_plan.asides_html)
     return str(soup)
+
+
+def _append_note_markup(el: Tag, markup: str) -> None:
+    """把编者注记的段尾脚注标记追加进译文的块元素（markup 为空时不动作）。"""
+    if not markup:
+        return
+    fragment = BeautifulSoup(markup, "html.parser")
+    for child in list(fragment.contents):
+        el.append(child.extract())
+
+
+def _append_note_asides(soup: BeautifulSoup, asides_html: str) -> None:
+    """把章末/资源末的编者注记脚注区追加到 body，并补 epub 命名空间声明。"""
+    if not asides_html:
+        return
+    body = soup.find("body")
+    if not isinstance(body, Tag):
+        return
+    fragment = BeautifulSoup(asides_html, "html.parser")
+    for child in list(fragment.contents):
+        body.append(child.extract())
+    html = soup.find("html")
+    if isinstance(html, Tag) and not html.get("xmlns:epub"):
+        html["xmlns:epub"] = EPUB_NOTE_NAMESPACE
 
 
 def _render_chapter_html(
@@ -714,11 +751,13 @@ def _render_chapter_html(
     order: str = "target_first",
     preserve_source_style: bool = False,
     source_lang: str = "",
+    note_plan: EpubNotePlan | None = None,
 ) -> str:
     """回填一个旧式“每章一个模板”的 HTML/EPUB 章节。
 
     该包装仍供普通 HTML 输出和 0.3.x 以前的 EPUB 状态使用；新 EPUB 状态
-    由 :func:`_render_segments_html` 按物理资源聚合回填。
+    由 :func:`_render_segments_html` 按物理资源聚合回填。``note_plan`` 只由
+    EPUB 模板路径传入，普通 HTML 导出保持 None → 输出不变。
     """
     return _render_segments_html(
         chapter.template or "",
@@ -728,4 +767,5 @@ def _render_chapter_html(
         preserve_source_style=preserve_source_style,
         source_lang=source_lang,
         resource_href=chapter.href or "",
+        note_plan=note_plan,
     )

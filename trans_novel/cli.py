@@ -1330,6 +1330,81 @@ def understand(
     _understand_impl(input, chapters, extract, dialog, reduce)
 
 
+def _editor_notes_impl(input_path: str, chapter: int | None = None) -> None:
+    """执行 editor-notes 命令：调 Orchestrator.run_editor_notes 并打印逐章摘要。"""
+    from .pipeline.orchestrator import Orchestrator
+
+    try:
+        _require_input_file(input_path)
+        config = _load_config()
+        orch = Orchestrator(config)
+        with Progress(
+            SpinnerColumn(),
+            TextColumn("[progress.description]{task.description}"),
+            BarColumn(),
+            MofNCompleteColumn(),
+            TimeElapsedColumn(),
+            console=console,
+        ) as prog:
+            task = prog.add_task("產生編者註記…", total=None)
+
+            def cb(done: int, total: int, label: str) -> None:
+                """把逐章進度同步到同一個 Rich 任務。"""
+                nonlocal task
+                if total > 0:
+                    prog.update(task, completed=done, total=total, description=label)
+                    return
+                prog.remove_task(task)
+                task = prog.add_task(label, total=None)
+
+            result = orch.run_editor_notes(input_path, chapter=chapter, progress=cb)
+    except (IngestError, ImportError, OSError, ValueError) as error:
+        console.print(f"[red]错误：{error}[/]")
+        raise typer.Exit(1) from None
+
+    store = result["store"]
+    summary = result.get("summary") or {}
+    if not summary.get("enabled"):
+        console.print(
+            "[yellow]編者註記層未啟用[/]（language.editor_notes 為 no 或 preset 全關），"
+            "未呼叫任何模型。"
+        )
+        console.print(f"状态目录：[bold]{store.run_dir}[/]")
+        return
+
+    kinds = "、".join(summary.get("kinds") or [])
+    chapter_rows = summary.get("chapters") or []
+    table = Table(title=f"編者註記（{kinds}）", show_lines=False)
+    table.add_column("章", justify="right")
+    table.add_column("掃描段", justify="right")
+    table.add_column("候選段", justify="right")
+    table.add_column("寫入", justify="right")
+    table.add_column("替換", justify="right")
+    for row in chapter_rows:
+        table.add_row(
+            str(row.get("chapter", "")),
+            str(row.get("segments", 0)),
+            str(row.get("candidates", 0)),
+            str(row.get("notes_written", 0)),
+            str(row.get("notes_replaced", 0)),
+        )
+    if chapter_rows:
+        console.print(table)
+    console.print(
+        f"[bold green]編者註記完成[/]：{len(chapter_rows)} 章，"
+        f"掃描 {summary.get('segments_scanned', 0)} 段，"
+        f"寫入 {summary.get('notes_written', 0)} 條，"
+        f"替換 {summary.get('notes_replaced', 0)} 條"
+        + (
+            f"，跳過 {summary['chapters_failed']} 章（讀取失敗）"
+            if summary.get("chapters_failed")
+            else ""
+        )
+    )
+    console.print(f"状态目录：[bold]{store.run_dir}[/]")
+    _print_usage({"usage": store.load_usage() or {}})
+
+
 def _understand_impl(
     input_path: str,
     chapters: str | None,
@@ -1410,6 +1485,28 @@ def _understand_impl(
     if parts:
         console.print("步骤状态：" + "，".join(parts))
     _print_usage({"usage": store.load_usage() or {}})
+
+
+@app.command("editor-notes", rich_help_panel="主要流程")
+def editor_notes_command(
+    input: str = typer.Argument(
+        ...,
+        help="已翻译完成的书籍（与 translate / prepare 相同的源文件）",
+    ),
+    chapter: int | None = typer.Option(
+        None,
+        "--chapter",
+        min=0,
+        help="只处理指定章节（从 0 起）；不填则全书逐章处理",
+    ),
+) -> None:
+    """產生編者註記層（editor notes）：平行於譯文的段尾註記，不改動正文。
+
+    需在 config 開 `language.editor_notes: yes` 並啟用至少一個
+    `language.editor_presets.<preset>: yes`；總閘關閉時本命令不呼叫任何模型
+    （直接回報未啟用）。重跑幂等：已啟用 kind 的舊註記換新、其他 kind 保留。
+    """
+    _editor_notes_impl(input, chapter)
 
 
 @app.command(rich_help_panel="状态与输出")
@@ -3607,6 +3704,7 @@ def assemble(
     if not do_mono and not do_bilingual:
         do_mono = True  # 兜底：至少产一个单语产物
     paths: list[str] = []
+    note_kinds = config.enabled_editor_note_kinds()
     if do_mono:
         paths.append(
             do_assemble(
@@ -3617,6 +3715,7 @@ def assemble(
                 bilingual=False,
                 about_page=config.output.about_page,
                 pdf_engine=pdf_engine,
+                editor_note_kinds=note_kinds,
             )
         )
     if do_bilingual:
@@ -3632,6 +3731,7 @@ def assemble(
                 preserve_source_style=(config.output.bilingual_preserve_source_style),
                 about_page=config.output.about_page,
                 pdf_engine=pdf_engine,
+                editor_note_kinds=note_kinds,
             )
         )
     for path in paths:

@@ -1203,3 +1203,42 @@ kwargs.setdefault(
   `note_max_len` 的 INPUT 側截斷例外範圍不變（先剝離使 24 字上限保留更多語義）。
 - **驗收**：`tests/test_glossary.py` 的渲染端三案（存量樣本無樣板句、純語義 note 逐字
   不變、`note_max_len` 交互）。
+
+## 28. 編者註記層 editor notes：preset registry 與平行註記契約（2026-10-28 `10-28-editor-notes-layer`）
+
+- **定位**：編者註是**譯文之外的平行層**（`Segment.meta["editor_notes"]`），不是譯文的一部分。
+  `target`、polish 等長契約、review 判準、postprocess 標點規範化、A2 annotation 子系統
+  （`pipeline/annotations.py`，語義不同勿混用命名空間）全部不動；R-18 補充永不進正文。
+- **preset SSOT 在 code**：`agents/editor_notes.py::EDITOR_NOTE_PRESETS`（`EditorNotePreset`
+  frozen dataclass：key/kind/persona_clause/action_clause/marker_label）。preset:kind 必須
+  1:1（import 時 `_build_kinds_by_key` 對重複 kind、registry key 與 `preset.key` 不一致
+  fail-loud）。擴展 = registry 加一條 + config 加一行，pipeline/渲染零改動。
+- **config 契約**：`language.editor_notes`（yes/no 總閘）+ `language.editor_presets`
+  （preset key → bool 分閘，**未列出預設 off**）；未註冊 key／非 bool → ValueError
+  fail-loud（防拼錯靜默失效，比照 emotion_gain 模式）。全鏈唯一取用點
+  `Config.enabled_editor_note_kinds()`（總閘 off → 空集）。注意 `config → agents.editor_notes
+  → agents.prompts → config` 模組層循環，config 端用函式內 lazy import。
+- **prompt 契約**：兩模板靜態注入（`prompts.py:1443-1520`）——偵測批
+  `editor_note_detect_system/user`（cheap tier，候選判準 + `$editor_note_kinds_allowed`）、
+  生成批 `editor_note_generate_system/user`（strong tier，身份句
+  `$editor_note_persona_clause`＋`$editor_note_action_clause` 就地替換禁前置；persona 只
+  影響判準，註記正文一律編輯聲音客觀第三人稱）。兩個 prompt 的 index 皆為**批內 0-based**，
+  caller 負責映回 `Segment.index`。persona 文案在 registry、不在 prompts.py 硬編碼。
+- **三閘校驗**（`validate_editor_notes`，比照 analyzer 先例）：quote 必須是該段 source 的
+  字面子串（防捏造）；控制字符（防注入）；kind/preset/`at`/欄位白名單（防越權）。
+  越權欄位剝離該欄、不丟整條註記；`quote`/`text` **不設長度上限**
+  （`llm-output-preservation.md`）。
+- **冪等契約**：只有本輪**真的被判為候選**的段才替换已啟用 kind 的舊註記；非候選段保留
+  原註記（防 provider 失敗清空存量）；不在啟用集的 kind 註記一律保留（降級不刪）。
+- **渲染契約**（`assemble/editor_notes_render.py`，postprocess 之後純函數）：渲染端必須
+  復跑三閘並按當前啟用 kinds **再過濾一次**（關閉 preset 後 state 殘留不得洩漏）；
+  啟用集為空 → 輸出與功能關閉前 byte-identical；epub 三條路徑（模板回填 / 章節重建 /
+  html 模板）共用 `epub_note_plan`/`chapter_note_blocks`，按物理 XHTML 編號
+  （`epub:type="noteref"` + 章末 `aside epub:type="footnote"`，含
+  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編補：…〕`（標籤取自 registry
+  `marker_label`），bilingual 只掛譯文側。首版只渲染 epub/txt，markdown/pdf/docx 不渲染。
+- **掛點**：產生階段在 review 完成後（`orchestrator.run_review` 尾 + `_finish_steps_locked`），
+  獨立入口 `trans-novel editor-notes [--chapter N]`；兩入口共用
+  `pipeline/editor_notes_run.py::EditorNotesService`（單一 SSOT）。
+- **驗收**：`tests/test_editor_notes_{validate,config,agent,run,render}.py`；prompt 無專門
+  單元測試（調度硬約束）。

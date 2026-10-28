@@ -1,0 +1,223 @@
+"""編者註記層三閘校驗測試（確定性邏輯，無 LLM）。"""
+
+from __future__ import annotations
+
+import unittest
+
+from trans_novel.agents.editor_notes import (
+    EDITOR_NOTE_KINDS,
+    EDITOR_NOTE_KINDS_BY_KEY,
+    EDITOR_NOTE_PRESETS,
+    EditorNote,
+    EditorNotePreset,
+    kind_marker_label,
+    validate_editor_notes,
+)
+
+SOURCE = "彼女は「食べられる」と言った。\nそして俺は笑った。"
+ENABLED = frozenset({"lang_teaching", "r18_supplement"})
+
+
+def _note(**overrides) -> dict:
+    """构造一条合法註記（预设值可被 overrides 覆盖）。"""
+    base = {
+        "kind": "lang_teaching",
+        "preset": "preset_translator_master",
+        "at": "segment_end",
+        "quote": "食べられる",
+        "text": "「食べられる」是「食べる」的可能形，此处双关「被吃」。",
+    }
+    base.update(overrides)
+    return base
+
+
+class TestRegistry(unittest.TestCase):
+    def test_two_presets_are_1to1_with_kinds(self):
+        self.assertEqual(
+            set(EDITOR_NOTE_PRESETS),
+            {"preset_translator_master", "preset_R18_female_master"},
+        )
+        self.assertEqual(
+            EDITOR_NOTE_KINDS_BY_KEY,
+            {
+                "preset_translator_master": "lang_teaching",
+                "preset_R18_female_master": "r18_supplement",
+            },
+        )
+        self.assertEqual(EDITOR_NOTE_KINDS, frozenset({"lang_teaching", "r18_supplement"}))
+
+    def test_preset_clauses_and_markers(self):
+        translator = EDITOR_NOTE_PRESETS["preset_translator_master"]
+        r18 = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
+        self.assertIsInstance(translator, EditorNotePreset)
+        self.assertTrue(translator.persona_clause.startswith("守序中立陣營"))
+        self.assertIn("$src_label", translator.persona_clause)
+        self.assertIn("第一性原則", translator.action_clause)
+        self.assertEqual(translator.marker_label, "編注")
+        self.assertEqual(r18.marker_label, "編補")
+        self.assertIn("R-18", r18.persona_clause)
+        self.assertIn("僅註記層", r18.action_clause)
+        self.assertEqual(kind_marker_label("lang_teaching"), "編注")
+        self.assertEqual(kind_marker_label("r18_supplement"), "編補")
+        self.assertEqual(kind_marker_label("unknown"), "")
+
+    def test_kind_must_be_unique_at_import(self):
+        from trans_novel.agents import editor_notes as module
+
+        duplicated = dict(EDITOR_NOTE_PRESETS)
+        duplicated["preset_dup"] = EditorNotePreset(
+            key="preset_dup",
+            kind="lang_teaching",  # 与 preset_translator_master 撞 kind
+            persona_clause="x",
+            action_clause="y",
+            marker_label="編注",
+        )
+        with self.assertRaises(ValueError):
+            module._build_kinds_by_key(duplicated)
+
+    def test_registry_key_must_match_preset_key(self):
+        from trans_novel.agents import editor_notes as module
+
+        mismatched = {
+            "preset_a": EditorNotePreset(
+                key="preset_b",
+                kind="lang_teaching",
+                persona_clause="x",
+                action_clause="y",
+                marker_label="編注",
+            )
+        }
+        with self.assertRaises(ValueError):
+            module._build_kinds_by_key(mismatched)
+
+
+class TestValidateEditorNotes(unittest.TestCase):
+    def test_hit_is_kept(self):
+        notes = validate_editor_notes([_note()], SOURCE, ENABLED)
+
+        self.assertEqual(len(notes), 1)
+        note = notes[0]
+        self.assertIsInstance(note, EditorNote)
+        self.assertEqual(note.kind, "lang_teaching")
+        self.assertEqual(note.preset, "preset_translator_master")
+        self.assertEqual(note.at, "segment_end")
+        self.assertEqual(note.quote, "食べられる")
+        self.assertTrue(note.text)
+
+    def test_fabricated_quote_is_dropped(self):
+        """闸 1：quote 不在源文（捏造引例）→ 丢弃。"""
+        notes = validate_editor_notes([_note(quote="絶対に存在しない文字列")], SOURCE, ENABLED)
+
+        self.assertEqual(notes, [])
+
+    def test_quote_substring_of_longer_token_is_kept(self):
+        notes = validate_editor_notes([_note(quote="食べ")], SOURCE, ENABLED)
+
+        self.assertEqual(len(notes), 1)
+
+    def test_control_chars_are_dropped(self):
+        """闸 2：控制字符（防不可见注入）→ 丢弃。"""
+        bad_quote = validate_editor_notes([_note(quote="食\x00べられる")], SOURCE, ENABLED)
+        bad_text = validate_editor_notes([_note(text="註記\x07正文")], SOURCE, ENABLED)
+
+        self.assertEqual(bad_quote, [])
+        self.assertEqual(bad_text, [])
+
+    def test_unknown_kind_is_dropped(self):
+        notes = validate_editor_notes(
+            [_note(kind="fan_service")], SOURCE, frozenset({"lang_teaching", "fan_service"})
+        )
+
+        self.assertEqual(notes, [])
+
+    def test_unknown_preset_is_dropped(self):
+        notes = validate_editor_notes([_note(preset="preset_not_registered")], SOURCE, ENABLED)
+
+        self.assertEqual(notes, [])
+
+    def test_preset_kind_mismatch_is_dropped(self):
+        """preset:kind 1:1——kind 与 preset 声明的 kind 不符即丢。"""
+        notes = validate_editor_notes(
+            [_note(kind="r18_supplement", preset="preset_translator_master")], SOURCE, ENABLED
+        )
+
+        self.assertEqual(notes, [])
+
+    def test_extra_fields_are_stripped_not_persisted(self):
+        """闸 3：越权欄位剥離，註記本体保留（不因越权欄位丢 LLM 产出）。"""
+        notes = validate_editor_notes([_note(rewritten_target="正文改写建议")], SOURCE, ENABLED)
+
+        self.assertEqual(len(notes), 1)
+        self.assertNotIn("rewritten_target", notes[0].model_dump())
+
+    def test_disabled_kind_is_filtered(self):
+        """只启 lang_teaching：r18_supplement 条目不产出。"""
+        raw = [
+            _note(),
+            _note(preset="preset_R18_female_master", kind="r18_supplement"),
+        ]
+        notes = validate_editor_notes(raw, SOURCE, frozenset({"lang_teaching"}))
+
+        self.assertEqual([note.kind for note in notes], ["lang_teaching"])
+
+    def test_enabled_kinds_none_means_all_registered(self):
+        raw = [
+            _note(),
+            _note(
+                preset="preset_R18_female_master",
+                kind="r18_supplement",
+                text="補充：此處女性角色呼吸急促屬生理反應描述。",
+            ),
+        ]
+        notes = validate_editor_notes(raw, SOURCE)
+
+        self.assertEqual([note.kind for note in notes], ["lang_teaching", "r18_supplement"])
+
+    def test_empty_and_non_list_input(self):
+        self.assertEqual(validate_editor_notes([], SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes(None, SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes("oops", SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes([None, 1, "x"], SOURCE, ENABLED), [])
+
+    def test_missing_required_fields_are_dropped(self):
+        no_quote = _note()
+        no_quote.pop("quote")
+        no_text = _note()
+        no_text.pop("text")
+        non_string_text = _note(text=None)
+
+        self.assertEqual(validate_editor_notes([no_quote], SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes([no_text], SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes([non_string_text], SOURCE, ENABLED), [])
+
+    def test_empty_text_or_quote_is_dropped(self):
+        self.assertEqual(validate_editor_notes([_note(text="   ")], SOURCE, ENABLED), [])
+        self.assertEqual(validate_editor_notes([_note(quote="  ")], SOURCE, ENABLED), [])
+
+    def test_at_defaults_to_segment_end_and_unknown_at_is_dropped(self):
+        no_at = _note()
+        no_at.pop("at")
+
+        self.assertEqual(validate_editor_notes([no_at], SOURCE, ENABLED)[0].at, "segment_end")
+        self.assertEqual(validate_editor_notes([_note(at="paragraph_start")], SOURCE, ENABLED), [])
+
+    def test_no_length_cap_on_quote_or_text(self):
+        """LLM 输出保护：描述性欄位不设长度上限。"""
+        long_text = "長" * 5000
+        notes = validate_editor_notes([_note(text=long_text)], SOURCE, ENABLED)
+
+        self.assertEqual(len(notes), 1)
+        self.assertEqual(notes[0].text, long_text)
+
+    def test_source_not_str_yields_empty(self):
+        self.assertEqual(validate_editor_notes([_note()], None, ENABLED), [])
+
+    def test_multiple_notes_all_validated(self):
+        raw = [_note(), _note(quote="捏造"), _note(quote="笑った")]
+        notes = validate_editor_notes(raw, SOURCE, ENABLED)
+
+        self.assertEqual([note.quote for note in notes], ["食べられる", "笑った"])
+
+
+if __name__ == "__main__":
+    unittest.main()

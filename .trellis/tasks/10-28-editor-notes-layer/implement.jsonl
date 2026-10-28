@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/index.md", "reason": "backend spec 總索引：分層契約與各 spec 掛行慣例"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "prompt render() 占位注入、safe_substitute 不遞歸、JSON 花括號禁注、§24 emotion_gain 檔位先例（editor_notes 模式判準照抄此模式）"}
+{"file": ".trellis/spec/backend/orchestrator-architecture.md", "reason": "新 pipeline stage 掛點（run_review 後）與 measure_stage_call/事件慣例"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "EditorNote.text 禁設長度上限；glossary 例外範圍界定"}
+{"file": ".trellis/spec/backend/structured-output.md", "reason": "_ask_json json_mode 契約與失敗回退模式"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "agent 失敗回退預設值、單章失敗不中斷管線的錯誤處理慣例"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "確定性邏輯測試要求；三閘校驗比照 analyzer 先例"}

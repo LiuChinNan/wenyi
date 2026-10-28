@@ -10,6 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from .regional.manifest import DEFAULT_STAGE_FILES
 
+# 注意：preset 全集 SSOT 在 `agents/editor_notes.py`，但**不得**在模块層 import
+# ——agent 模組會 import `agents.prompts`，而 prompts 又 import 本模組的
+# EMOTION_GAIN_*，模組層互指會形成 circular import。因此改在用到它的兩個
+# 函式內延遲 import（`_parse_editor_notes` / `enabled_editor_note_kinds`）。
+
 _DEFAULT_CONFIG_YAML = """\
 # trans-novel 配置（多语言小说 → 中文）
 # 修改后无需改代码；模型提供商、流水线和输出开关都在这里。
@@ -24,6 +29,16 @@ language:
   # loud：在 amplified 之上再加強顯化（跨句情緒標記統一強化、R-18 氛圍段感官短語增密）
   # 三檔皆禁事實層放大（新增人物/因果/時空/數量、曖昧指涉定型）。
   emotion_gain: faithful
+  # ── 編者註記層 editor notes（平行註記層；永不改動正文）────────────────────
+  # 總閘：no 時 `editor-notes` 指令與主流程 hook 皆 no-op，渲染全跳過。
+  # 註記存於 Segment.meta["editor_notes"]，由 assemble 依輸出格式渲染
+  # （epub 章末腳注 / txt 段尾〔編注〕〔編補〕）。
+  editor_notes: no
+  # 分閘：preset key → yes/no（未列出即 off）。preset 全集 SSOT 在 code
+  # （trans_novel/agents/editor_notes.py 的 EDITOR_NOTE_PRESETS）；未知 key fail-loud。
+  editor_presets:
+    preset_translator_master: no # 語文教學註記（kind=lang_teaching，標籤「編注」）
+    preset_R18_female_master: no # R-18 女性反應補充（kind=r18_supplement，標籤「編補」）
 
 # ── LLM ──────────────────────────────────────────────────────────────────
 llm:
@@ -363,6 +378,36 @@ EMOTION_GAIN_PROFILES = ("faithful", "amplified", "loud")
 EMOTION_GAIN_DEFAULT = "faithful"
 
 
+def _parse_editor_notes(lang: dict[str, Any]) -> tuple[bool, dict[str, bool]]:
+    """解析並校驗 `language.editor_notes` / `language.editor_presets`。
+
+    preset 全集（persona/kind/渲染標籤）是 `agents/editor_notes.py` 的 code SSOT；
+    config 只選 on/off。未註冊 preset key 或非布林值一律 ValueError fail-loud
+    （防拼錯靜默失效），模式同 `emotion_gain` 檔位校驗。
+    """
+    master = lang.get("editor_notes", False)
+    if not isinstance(master, bool):
+        raise ValueError(f"language.editor_notes={master!r} 非法；可选值 yes / no")
+    raw_presets = lang.get("editor_presets")
+    if raw_presets is None:
+        raw_presets = {}
+    if not isinstance(raw_presets, dict):
+        raise ValueError("language.editor_presets 必须为 preset key → yes/no 的映射")
+    # 延遲 import：打破 config ↔ agents.editor_notes ↔ agents.prompts 的模組層循環。
+    from .agents.editor_notes import EDITOR_NOTE_PRESETS
+
+    presets: dict[str, bool] = {}
+    valid_keys = " / ".join(sorted(EDITOR_NOTE_PRESETS))
+    for key, value in raw_presets.items():
+        name = str(key).strip()
+        if name not in EDITOR_NOTE_PRESETS:
+            raise ValueError(f"language.editor_presets.{name} 未注册；可选 preset {valid_keys}")
+        if not isinstance(value, bool):
+            raise ValueError(f"language.editor_presets.{name}={value!r} 非法；可选值 yes / no")
+        presets[name] = value
+    return master, presets
+
+
 class Config(BaseModel):
     source_lang: str = "auto"  # auto | ja | en | …（auto 时由模型检测）
     target_lang: str = "zh"
@@ -377,6 +422,11 @@ class Config(BaseModel):
     honorific_strategy: str = "keep_style"
     # 情緒增益檔位：faithful（預設）| amplified | loud；非法值 fail-loud（from_dict 擋）。
     emotion_gain: str = EMOTION_GAIN_DEFAULT
+    # 編者註記層總閘（預設關閉；關閉時 hook/指令 no-op、渲染全跳過）。
+    editor_notes: bool = False
+    # preset 分閘：preset key → 是否啟用；未列出即 off。鍵集 SSOT 在
+    # `agents/editor_notes.py`（EDITOR_NOTE_PRESETS），from_dict 對未知 key fail-loud。
+    editor_presets: dict[str, bool] = Field(default_factory=dict)
 
     punctuation_normalize: bool = True  # 译文标点规范化为简体中文通用
     state_dir: str = "state"
@@ -478,6 +528,7 @@ class Config(BaseModel):
                 f"language.emotion_gain={emotion_gain!r} 非法；"
                 f"可选值 {' / '.join(EMOTION_GAIN_PROFILES)}"
             )
+        editor_notes, editor_presets = _parse_editor_notes(lang)
         return cls(
             source_lang=lang.get("source", "auto"),
             target_lang=lang.get("target", "zh"),
@@ -491,6 +542,25 @@ class Config(BaseModel):
             regional=RegionalConfig.model_validate(raw.get("regional", {}) or {}),
             honorific_strategy=raw.get("honorific", {}).get("strategy", "keep_style"),
             emotion_gain=emotion_gain,
+            editor_notes=editor_notes,
+            editor_presets=editor_presets,
             punctuation_normalize=bool(punct.get("normalize", True)),
             state_dir=raw.get("paths", {}).get("state_dir", "state"),
+        )
+
+    def enabled_editor_note_kinds(self) -> frozenset[str]:
+        """回傳本輪啟用的編者註記 kind 集合。
+
+        總閘 `editor_notes` 關閉 → 空集（產生端與渲染端全跳過）；否則取分閘設為
+        ``True`` 的 preset 之 kind 聯集。全鏈唯一取用點（禁止各處自行拼集合）。
+        """
+        if not self.editor_notes:
+            return frozenset()
+        # 延遲 import（同 `_parse_editor_notes`）：避免模組層循環依賴。
+        from .agents.editor_notes import EDITOR_NOTE_PRESETS
+
+        return frozenset(
+            EDITOR_NOTE_PRESETS[key].kind
+            for key, enabled in self.editor_presets.items()
+            if enabled and key in EDITOR_NOTE_PRESETS
         )

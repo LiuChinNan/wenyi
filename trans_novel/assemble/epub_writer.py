@@ -19,6 +19,12 @@ from ..ingest.epub_toc import nav_root_list, nav_toc_scopes
 from ..ingest.fb2_reader import read_fb2_binaries
 from ..ingest.models import Chapter, Segment
 from ..pipeline.runstore import RunStore
+from .editor_notes_render import (
+    EPUB_NOTE_NAMESPACE,
+    EpubNotePlan,
+    chapter_note_blocks,
+    epub_note_plan,
+)
 from .html_renderer import (
     _BILINGUAL_CSS,
     _BILINGUAL_STYLE_ID,
@@ -366,6 +372,7 @@ def _render_epub_resources(
     order: str,
     preserve_source_style: bool,
     source_lang: str,
+    editor_note_kinds: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     """从原 EPUB 重建稳定模板，并将每个物理 XHTML 仅渲染一次。
 
@@ -471,11 +478,21 @@ def _render_epub_resources(
                     source_link_targets[(href, fragment)] = source_id
 
     rendered: dict[str, str] = {}
-    for _resource_index, href in resources:
+    for resource_index, href in resources:
         resource = prepared.get(href)
         if resource is None:
             continue
         segments, template, fresh_meta_by_anchor = resource
+        # 编者注记脚注：按物理资源为单位编号（同一 XHTML 内 id 唯一即可），
+        # 脚注区追加到该资源 body 末尾——阅读器一次只显示一个 XHTML，语义等同章末。
+        note_plan: EpubNotePlan | None = None
+        if editor_note_kinds:
+            candidate = epub_note_plan(
+                segments,
+                editor_note_kinds,
+                prefix=f"r{resource_index}-",
+            )
+            note_plan = candidate if not candidate.is_empty() else None
         rendered[href] = _render_segments_html(
             template,
             segments,
@@ -487,6 +504,7 @@ def _render_epub_resources(
             resource_href=href,
             source_ids_by_anchor=source_ids_by_resource.get(href),
             source_link_targets=source_link_targets,
+            note_plan=note_plan,
         )
     return rendered
 
@@ -500,8 +518,13 @@ def _assemble_epub(
     bilingual: bool = False,
     order: str = "target_first",
     preserve_source_style: bool = False,
+    editor_note_kinds: frozenset[str] = frozenset(),
 ) -> str:
-    """复制原 EPUB，并按物理资源替换正文、精确回填目录及目标语言元数据。"""
+    """复制原 EPUB，并按物理资源替换正文、精确回填目录及目标语言元数据。
+
+    ``editor_note_kinds`` 为空集时不产生任何注记标记/脚注区（输出与关闭注记层前
+    逐位元组相同）。
+    """
     m = store.load_manifest()
     target_lang_code = _manifest_target_lang(m)
     target_lang = _epub_lang(target_lang_code)
@@ -550,6 +573,7 @@ def _assemble_epub(
             order=order,
             preserve_source_style=preserve_source_style,
             source_lang=source_lang,
+            editor_note_kinds=editor_note_kinds,
         )
 
         infos = zin.infolist()
@@ -641,8 +665,13 @@ def _build_epub_from_chapters(
     bilingual: bool = False,
     order: str = "target_first",
     preserve_source_style: bool = False,
+    editor_note_kinds: frozenset[str] = frozenset(),
 ) -> str:
-    """从章节数据生成规范 EPUB3，供无原始 EPUB 模板的输入格式使用。"""
+    """从章节数据生成规范 EPUB3，供无原始 EPUB 模板的输入格式使用。
+
+    ``editor_note_kinds`` 非空时按段落追加编者注记的段尾脚注标记，并在章末追加
+    ``<aside>`` 脚注区；为空集时输出与关闭注记层前逐位元组相同。
+    """
     from ebooklib import epub
 
     m = store.load_manifest()
@@ -711,6 +740,14 @@ def _build_epub_from_chapters(
                     images_by_position.setdefault(position, []).append(href)
 
         paragraphs = _merged_paragraphs(ch)
+        note_refs: list[str] = []
+        note_asides = ""
+        if editor_note_kinds:
+            note_refs, note_asides = chapter_note_blocks(
+                ch,
+                editor_note_kinds,
+                prefix=f"ch{c['index']}-",
+            )
         for position, (kind, target, source) in enumerate(paragraphs):
             body_parts.extend(
                 f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
@@ -724,17 +761,21 @@ def _build_epub_from_chapters(
                     bilingual=bilingual,
                     order=order,
                     preserve_source_style=preserve_source_style,
+                    note_markup=note_refs[position] if position < len(note_refs) else "",
                 )
             )
         body_parts.extend(
             f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
             for href in images_by_position.get(len(paragraphs), [])
         )
+        if note_asides:
+            body_parts.append(note_asides)
         fname = f"ch{c['index']}.xhtml"
         chapter_filenames.add(fname)
         item = epub.EpubHtml(title=ch_title, file_name=fname, lang=lang)
+        epub_ns = f' xmlns:epub="{EPUB_NOTE_NAMESPACE}"' if note_refs else ""
         item.content = (
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}">'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}"{epub_ns}>'
             f"<head><title>{escape(ch_title)}</title></head>"
             f"<body>{''.join(body_parts)}</body></html>"
         )
@@ -760,8 +801,13 @@ def _build_epub_from_html_templates(
     bilingual: bool = False,
     order: str = "target_first",
     preserve_source_style: bool = False,
+    editor_note_kinds: frozenset[str] = frozenset(),
 ) -> str:
-    """Build EPUB from rendered HTML templates and package their media resources."""
+    """Build EPUB from rendered HTML templates and package their media resources.
+
+    ``editor_note_kinds`` 非空时按 Segment 锚点追加编者注记的段尾脚注标记，并在
+    章末追加 ``<aside>`` 脚注区；为空集时输出与关闭注记层前逐位元组相同。
+    """
     from ebooklib import epub
 
     manifest = store.load_manifest()
@@ -791,11 +837,20 @@ def _build_epub_from_html_templates(
     for chapter_meta in manifest["chapters"]:
         chapter = store.load_chapter(chapter_meta["index"])
         chapter_title = _ch_title(chapter_meta) or chapter.title
+        note_plan: EpubNotePlan | None = None
+        if editor_note_kinds:
+            candidate = epub_note_plan(
+                chapter.segments,
+                editor_note_kinds,
+                prefix=f"ch{chapter.index}-",
+            )
+            note_plan = candidate if not candidate.is_empty() else None
         rendered = _render_chapter_html(
             chapter,
             bilingual=bilingual,
             order=order,
             preserve_source_style=preserve_source_style,
+            note_plan=note_plan,
         )
         rendered, assets = _package_html_resources(
             rendered,
@@ -805,8 +860,9 @@ def _build_epub_from_html_templates(
         packaged_assets.update(assets)
         filename = f"ch{chapter.index}.xhtml"
         item = epub.EpubHtml(title=chapter_title, file_name=filename, lang=lang)
+        epub_ns = f' xmlns:epub="{EPUB_NOTE_NAMESPACE}"' if note_plan is not None else ""
         item.content = (
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}">'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}"{epub_ns}>'
             f"<head><title>{escape(chapter_title)}</title>{head_html}</head>"
             f"<body>{rendered}</body></html>"
         )

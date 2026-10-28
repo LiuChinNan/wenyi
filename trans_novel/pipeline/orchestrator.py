@@ -30,6 +30,7 @@ from trans_novel.llm.factory import build_client
 
 from ..config import Config
 from .annotations import AnnotationService
+from .editor_notes_run import EditorNotesService
 from .finalization import AssemblyService, ReportService
 from .preparation import PreparationService
 from .review_workflow import ReviewService
@@ -61,6 +62,7 @@ class Orchestrator:
         self._review = ReviewService(self._runtime)
         self._report = ReportService(self._runtime)
         self._assembly = AssemblyService(self._runtime)
+        self._editor_notes = EditorNotesService(self._runtime)
         # 全书理解（逐章证据 + 圣经归并）默认走 UnderstandingService（B3 迁移），
         # 由 PreparationService 自行装配；此处不再注入 legacy lambda。
         # Agent 统一由 PipelineRuntime 持有（单一来源），Orchestrator 不再自建。
@@ -221,6 +223,9 @@ class Orchestrator:
                 self._review.run_backtranslate_sample(store, outcome.issues, backtranslate_sample)
             if consistency_qa:
                 self._review.run_consistency_qa(store)
+            # 編者註記層 hook（10-28-editor-notes-layer）：review 後產生平行註記層；
+            # 總閘關閉時零 LLM no-op。
+            self._editor_notes.run_if_enabled(store, progress=progress)
             self._runtime.capture_metrics_state(store)
         return {
             "store": store,
@@ -229,6 +234,32 @@ class Orchestrator:
             "review_result": outcome.result,
             "review_dir": outcome.run_dir,
         }
+
+    @_record_run_metrics("editor_notes", ["editor_notes"], invocation_fields=("chapter",))
+    def run_editor_notes(
+        self,
+        input_path: str,
+        *,
+        chapter: int | None = None,
+        progress: ProgressFn | None = None,
+    ) -> dict[str, Any]:
+        """獨立 `editor-notes` 命令入口：只產生/重跑編者註記層，不動正文。
+
+        與主流程 hook 共用 `EditorNotesService`（單一 SSOT）。`chapter` 非 None
+        時只處理該章（單章迭代）；總閘關閉時回 `summary.enabled=False`。
+        """
+        store = self._runtime.measure_stage_call(
+            "prepare",
+            self._preparation.locate_existing,
+            input_path,
+            progress=progress,
+        )
+        with store.lock():
+            self._preparation.activate(store)
+            summary = self._editor_notes.run(store, chapters=chapter, progress=progress)
+            self._runtime.flush_usage(store, scope="editor_notes")
+            self._runtime.capture_metrics_state(store)
+        return {"store": store, "summary": summary}
 
     def _run_existing_steps(
         self,
@@ -447,6 +478,11 @@ class Orchestrator:
                         report["consistency_issues"] = qa_issues
             finally:
                 self._runtime.flush_usage(store, scope="pipeline")
+
+        # 編者註記層 hook：review 完成後、assemble 前（config 總閘關閉 → 零 LLM no-op）。
+        # 只在本次 steps 有 review 或 assemble 時觸發，避免 report-only 之類呼叫多付成本。
+        if {"review", "assemble"} & steps:
+            self._editor_notes.run_if_enabled(store, progress=progress)
 
         outputs: list[str] = []
         if "assemble" in steps:

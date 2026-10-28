@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import re
 
-from ..ingest.models import Chapter
+from ..ingest.models import Chapter, Segment
 
 _ILLEGAL_FN = re.compile(r'[\\/:*?"<>|\r\n\t]+')
 
@@ -92,22 +92,29 @@ def _epub_lang(lang: str | None) -> str:
     return lang or "zh-Hans"
 
 
-def _merged_paragraphs(chapter: Chapter) -> list[tuple[str, str, str]]:
-    """把章内 Segment 合并为段落，cont 续段并回上一段。返回 [(kind, target, source), ...]。"""
-    paras: list[list[str]] = []  # 每段累积的译文片段
-    srcs: list[list[str]] = []  # 每段累积的原文片段
-    kinds: list[str] = []
+def _paragraph_segment_groups(chapter: Chapter) -> list[list[Segment]]:
+    """按段落把章内 Segment 分组，cont 续段并回上一段（段落切分逻辑的 SSOT）。
+
+    供 ``_merged_paragraphs``（文本/HTML 渲染）与编者注记渲染共用，避免两处各自
+    实现同一套段落切分而产生漂移。空 source 的段整段跳过（与历史行为一致）。
+    """
+    groups: list[list[Segment]] = []
     for s in chapter.segments:
         if not s.source.strip():
             continue
-        if s.cont and paras:
-            paras[-1].append(_seg_text(s))
-            srcs[-1].append(s.source)
+        if s.cont and groups:
+            groups[-1].append(s)
         else:
-            paras.append([_seg_text(s)])
-            srcs.append([s.source])
-            kinds.append(s.kind)
-    return [(k, "".join(p), "".join(sr)) for k, p, sr in zip(kinds, paras, srcs)]
+            groups.append([s])
+    return groups
+
+
+def _merged_paragraphs(chapter: Chapter) -> list[tuple[str, str, str]]:
+    """把章内 Segment 合并为段落，cont 续段并回上一段。返回 [(kind, target, source), ...]。"""
+    return [
+        (group[0].kind, "".join(_seg_text(s) for s in group), "".join(s.source for s in group))
+        for group in _paragraph_segment_groups(chapter)
+    ]
 
 
 def _bilingual_source(source: str, target: str) -> str:

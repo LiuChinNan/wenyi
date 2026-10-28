@@ -23,6 +23,7 @@ from typing import Any
 from ..agents.analyzer import Analyzer
 from ..agents.annotation_aligner import AnnotationAligner
 from ..agents.dialog_attribution import DialogAttributor
+from ..agents.editor_notes import EditorNoteAgent
 from ..agents.polisher import Polisher
 from ..agents.reviewer import BackTranslator, Reviewer
 from ..agents.synopsis import Synopsizer
@@ -139,6 +140,9 @@ class PipelineRuntime:
         self.annotation_aligner = AnnotationAligner(self.client, config)
         self.backtrans = BackTranslator(self.client, config)
         self.dialog_attributor = DialogAttributor(self.client, config)
+        # 編者註記層（10-28-editor-notes-layer）：偵測 cheap / 生成 strong；
+        # 總閘關閉時 pipeline 不會呼叫它（零 LLM），此處僅建立實例。
+        self.editor_note_agent = EditorNoteAgent(self.client, config)
         self.regional = RegionalContext.from_config(config)
         self._attach_regional()
         self._active_run_metrics: RunMetricsRecorder | None = None
@@ -354,6 +358,7 @@ class PipelineRuntime:
             self.extractor,
             self.annotation_aligner,
             self.dialog_attributor,
+            self.editor_note_agent,
         ):
             ag.src = resolved
             ag.tgt = self.config.target_lang
