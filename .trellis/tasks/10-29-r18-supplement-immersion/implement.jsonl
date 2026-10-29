@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 三 preset 角色分工契約（literary/coach/female 互斥判準）與 --clear 回爐閘：本任務重寫 female preset 的 action_clause，需在同一契約下更新條目"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "400 字上限是 INPUT/prompt 側約束（生成端自我約束），非准出閘丟棄——validate 端不得因此加長度丟棄邏輯"}
+{"file": ".trellis/tasks/archive/2026-10/10-29-r18-note-roles-split/prd.md", "reason": "前任務定案的三 preset 角色分工與「detect 只守素材閘、深度由 generate 守」教訓——三態加料契約放 generate 端放之位置依據"}

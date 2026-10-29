@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28 契約未被破壞：三閘/(段,kind) 冪等/降級不刪/--clear 語義不動；quote 源文逐字（純化與三閘契約）不受第一人稱改寫影響"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增任何因長度丟棄 LLM 輸出的准出邏輯"}

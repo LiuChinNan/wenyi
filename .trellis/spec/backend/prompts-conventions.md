@@ -1204,7 +1204,7 @@ kwargs.setdefault(
 - **驗收**：`tests/test_glossary.py` 的渲染端三案（存量樣本無樣板句、純語義 note 逐字
   不變、`note_max_len` 交互）。
 
-## 28. 編者註記層 editor notes：preset registry 與平行註記契約（2026-10-28 `10-28-editor-notes-layer`；2026-10-29 `10-28-r18-preset-male-gaze-coach` 四 preset）
+## 28. 編者註記層 editor notes：preset registry 與平行註記契約（2026-10-28 `10-28-editor-notes-layer`；2026-10-29 `10-28-r18-preset-male-gaze-coach` 四 preset；2026-10-29 `10-29-r18-supplement-immersion` 五 preset・正交化・detect strong）
 
 - **定位**：編者註是**譯文之外的平行層**（`Segment.meta["editor_notes"]`），不是譯文的一部分。
   `target`、polish 等長契約、review 判準、postprocess 標點規範化、A2 annotation 子系統
@@ -1213,27 +1213,37 @@ kwargs.setdefault(
   frozen dataclass：key/kind/persona_clause/action_clause/marker_label）。preset:kind 必須
   1:1（import 時 `_build_kinds_by_key` 對重複 kind、registry key 與 `preset.key` 不一致
   fail-loud）。擴展 = registry 加一條 + config 加一行，pipeline/渲染零改動。
-  現行四條（2026-10-29 `10-28-r18-preset-male-gaze-coach`）：
+  現行五條（`10-28-r18-preset-male-gaze-coach` 立四條；`10-29-r18-supplement-immersion`
+  增 director、編補重寫。male-gaze-coach 輪曾把編補降級 LEGACY，immersion 輪重設主線）：
   `preset_translator_master`→`lang_teaching`（編注）、
   `preset_R18_literary_master`→`r18_literary`（**編描**，男凝 AV 導演×官能小說家）、
   `preset_R18_coach_master`→`r18_coach`（**攻略**，PUA 大師×男凝 AV 編劇）、
-  `preset_R18_female_master`→`r18_supplement`（編補，學術教授人設，**LEGACY 降級為可選**：
-  key/kind/marker 不動，既有已付費語料開閘即渲染；新書推薦改用兩男凝 preset）。
-- **三職能互斥（2026-10-29 `10-29-r18-note-roles-split`）**：preset = 職能，不是口氣。
+  `preset_R18_female_master`→`r18_supplement`（**編補**，key/kind/marker 不動，
+  action_clause 已重寫為**女角第一人稱意識流**——見下表）、
+  `preset_R18_director_master`→`r18_director_supplement`（**編導**，AV 編導×女性情慾
+  觀察者，第三人稱手法×機制×下一拍，10-29 immersion 新增）。
+- **職能正交（2026-10-29 `10-29-r18-note-roles-split` 立分工；同日 `10-29-r18-supplement-
+  immersion` 主上裁決改「正交方向」）**：preset = 職能，不是口氣；每條是獨立鏡頭，同段可多條
+  並存、互不否決——品質靠各條自己的證據門檻與禁限守，不靠跨條劃界。
   | preset | kind／標籤 | 只寫什麼 | 硬禁 |
   |---|---|---|---|
   | `preset_R18_literary_master` | `r18_literary`／編描 | 譯文因忠於原文而丟失的**語文層**：原文怎麼玩、裝置類型（雙關/掛詞/歧義/俗諺/慣用/擬音雙義/審查替字/語域落差）、譯文取哪支、被丟那支的場景效果 | 生理機制、解剖名詞、神經傳導、激素 |
   | `preset_R18_coach_master` | `r18_coach`／攻略 | **可操作**拆解：這一步做什麼（節奏/角度/體位/語言引導）、訊號判讀、下一步選項與風險、常見錯誤；第二人稱對男讀者 | 解剖學、神經叢、交感/副交感、不應期 |
-  | `preset_R18_female_master` | `r18_supplement`／編補 | **女角主觀**：五感→刺激源→性開關→身體與心理回應，並須寫出**反差弧**（她原本的教養/矜持→第一道裂縫→越線拉鋸與自我合理化→痴女化的落點，要階段差不要結論）；**肉體／心理／言語三軸都要寫**；痴女風格長在角色基線上（說話習慣/稱呼/價值觀的崩壞，不是換角色）；依女性性心理學與女性性生理書寫；**全火力**（器官/體液/淫語直寫，僅限註記層）；允許擬 1–2 句她的台詞（須合角色說話習慣與進度）；**進度貼合原文**（未到寫「很想要但停住」、不超前不回頭）；四段因果鏈**只屬於此條** | 操作教學、譯文考據 |
-  偵測判準同步互斥化（`EDITOR_NOTE_DETECT_SYSTEM`）：每個 kind 需先有**自己的證據**才列候選
-  （語文裝置／可操作點／女角體感線索），不得因「本段是性描寫」全列。共用同一條因果鏈或
-  共用「明確性描寫」單一閘＝實測 96 段有 62 段重複的根因。
+  | `preset_R18_female_master` | `r18_supplement`／編補 | **女角第一人稱意識流**（immersion 重寫）：通篇「我」直接落筆、零編輯旁白（禁「此處是/需補寫/本註」定位句）、禁【】小標與編號，體感・念頭・想說的話交織成一段流；**機制無痕**——正確性以女性性心理學與女性性生理為基準，禁生理學/心理學名詞入文（交感神經/充血/不應期/閾值/黏膜/皮質/盆底肌/蒙太奇），只準體感語言＋至多一個半吊子詞自我吐槽；**三態加料契約**：未插入＝肉體＋心理＋言語三軸演「很想要」且身體不自己動手／中途態（剛破處）＝只自身小動作不加索求台詞／已插入＝加話加動作（摳乳頭/掰穴/挺腰送穴）加好加滿、動作尺度≤原文當前進度；三態共通硬界＝不新增事件、不改變互動結果；反差弧三軸長在角色基線上；擬台詞可用淫語；單條 ≤1200 字（第四輪 400→800、第六輪 →1200：實測 1133 字高品質條目不可因長度丟棄）；**意淫是超前進度的合法管道**（三輪增補）——①開關自開（光念頭就濕燙顫、不算新增事件）②超前伏筆（想象後來真的會發生的場面，以梗概＋原文走向為限）③想象比現實強勢（慕強想被強迫＝暗自渴望非他真做了）④**力度兩段曲線**（第四輪，女網友自述實據）：春夢可全程被壓姦，現實**溫柔啟動**→**開關開了要被壓著強制到高潮**，順序不可逆、換檔寫進她的反應；三態上限只管現實動作與台詞、不管想象強度；**全文目標語言**（第四輪，實測舊版整條寫成日文、假名 242/281）——念頭與台詞禁假名/日文詞，呻吟語聲轉中文擬聲（イく→要去了），名字隨譯文，專有名詞引用照譯文用字／無則中文譯名（實測殘留「マルシェ」類）；**場面事實原文優先**（實測「裙子往上推」vs 原文已全裸＝常識道具捏造）| 編輯旁白、機制講課腔、第三人稱、主張改寫正文、把想象寫成他真的做了 |
+  | `preset_R18_director_master` | `r18_director_supplement`／編導 | **第三人稱編導拆解**（10-29 新增，承接自編補拆出的機制分析——實證舊編補寫成交感神經生理課）：依序寫足這一拍的幹活（姿勢/角度/深淺/節奏/手腰協同/語言引導）→她的身體逐拍應答（濕/緊/收縮/顫抖/拱腰/呻吟音質強度階梯讀成儀表板）→手法與身體對位（哪個動作为何有效，用體感與動作語言寫、不寫名稱）→下一拍指令；機制無痕同上；只拆已發生的幹活、不預測之後行為；**下一拍指令照力度兩段曲線給**（開關前慢與重、開了釘住壓深，順序不可倒）；**本體全用目標語言**（擬音轉寫為中文、正文不寫假名）、場面事實不臆造衣服道具；單條 ≤400 字 | 她的第一人稱自述（那是編補職責）、術語講課腔、主張改寫正文 |
+  偵測判準（`EDITOR_NOTE_DETECT_SYSTEM` 判準 1–5＋規則 3）逐 kind **獨立判定**、不受其他
+  kind 是否成立影響——各自過閘就全部列出（一性描寫段同時出兩三條不同種類註記是預期行為，
+  不是瀆職）；沒有自己證據的 kind 不得湊數。實測 96 段有 62 段重複的根因靠各條只寫自己
+  那一眼治，不靠跨條踢出場。
 - **進度感知注入（同任務第二輪，2026-10-29 主上定案）**：editor-notes 偵測/生成 prompt
   注入【本章梗概】（`chapter.meta["source_digest"]`）＋【本章角色】（章級角色索引 →
   `analyzer.style_brief(include_note=False)`，與 translation 同機制）＋生成端【章內上下文】
   （章原文節錄 ≤12000 字）。三來源皆可缺席（舊書渲染為空）。配端改動：
   ① 統掃 digest prompt（`_UNIFIED_DIGEST_FIELD`）強制記 per-pair 關係/性進度（條件句：
-  含親密描寫的書才記），截斷語義 200→300 字；
+  含親密描寫的書才記），截斷語義 200→300 字；**10-29 immersion 第五輪**：同條件句
+  另強制**逐角色衣著與隨身道具狀態**（章末＋關鍵轉折點、穿著/脫除/凌亂照原文明寫、
+  重要持有物出現消失；實測動機＝舊註記給全裸角色捏造「裙子往上推」），截斷 300→400 字
+  （analyzer `[:400]` 同步）；
   ② `GENERATE_SYSTEM` 規則 3（編輯第三人稱）與規則 7（禁編造）加 **kind 例外**：
   行動契約要求的第二人稱實戰指令／女角沉浸＋擬台詞照辦，角色基線內的推演不算編造，
   但不得寫還沒發生的行為。
@@ -1255,16 +1265,20 @@ kwargs.setdefault(
   `Config.enabled_editor_note_kinds()`（總閘 off → 空集）。注意 `config → agents.editor_notes
   → agents.prompts → config` 模組層循環，config 端用函式內 lazy import。
 - **prompt 契約**：兩模板靜態注入（`prompts.py:1443-1520`）——偵測批
-  `editor_note_detect_system/user`（cheap tier，候選判準 + `$editor_note_kinds_allowed`）、
+  `editor_note_detect_system/user`（**strong tier**，2026-10-29 `10-29-r18-supplement-
+  immersion` 主上裁決 cheap→strong：五 kind 證據＋進度嗅探是判斷活，實測 cheap 漏提
+  ch12 segs 15/21/74；候選判準 + `$editor_note_kinds_allowed`）、
   生成批 `editor_note_generate_system/user`（strong tier，身份句
   `$editor_note_persona_clause`＋`$editor_note_action_clause` 就地替換禁前置；persona 只
   影響判準與口吻：`lang_teaching`/legacy 學術走**編輯聲音客觀第三人稱**；兩男凝 r18 preset
   的 action_clause 內嵌**強制四段因果鏈**——刺激（身體／心理）→性開關（部位／機制）→
-  性感受（主觀質地）→性反應（可見身體表現），逐項寫足、越詳細越好；literary 口吻＝
+  性感受（主觀質地）→性反應（可見身體表現），逐項寫足、越詳細越好
+  （LEGACY：`10-29-r18-note-roles-split` 已把因果鏈剝離編描/攻略、限編補獨有；
+  `10-29-r18-supplement-immersion` 再把編補化進意識流（上限經 400→800→1200 兩輪放寬）；literary 口吻＝
   **男凝描述體第三人稱**（鏡頭語言／感官詞彙，禁第一人稱攻略），coach 可對男讀者點出
   訊號判讀與實戰含義；**兩者皆嚴禁主張改寫正文**）。兩個 prompt 的 index 皆為**批內
   0-based**，caller 負責映回 `Segment.index`。persona 文案在 registry、不在 prompts.py
-  硬編碼。偵測判準含四個型別（lang_teaching + 三 r18 kind，r18 同共享「明確性描寫場景、
+  硬編碼。偵測判準含五個型別（lang_teaching + 四 r18 kind，r18 同共享「明確性描寫場景、
   暗示調情衣著不算」場景閘與寧缺毋濫）。
 - **三閘校驗**（`validate_editor_notes`，比照 analyzer 先例）：quote 必須是該段 source 的
   字面子串（防捏造）；控制字符（防注入）；kind/preset/`at`/欄位白名單（防越權）。
@@ -1280,7 +1294,7 @@ kwargs.setdefault(
   啟用集為空 → 輸出與功能關閉前 byte-identical；epub 三條路徑（模板回填 / 章節重建 /
   html 模板）共用 `epub_note_plan`/`chapter_note_blocks`，按物理 XHTML 編號
   （`epub:type="noteref"` + 章末 `aside epub:type="footnote"`，含
-  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`
+  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`/`〔編導：…〕`
   （標籤取自 registry
   `marker_label`），bilingual 只掛譯文側。首版只渲染 epub/txt，markdown/pdf/docx 不渲染。
 - **掛點／步驟序（2026-10-29 主上定案：notes 不依賴 review）**：註記只需定稿譯文

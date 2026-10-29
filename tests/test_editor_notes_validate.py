@@ -32,7 +32,7 @@ def _note(**overrides) -> dict:
 
 
 class TestRegistry(unittest.TestCase):
-    def test_four_presets_are_1to1_with_kinds(self):
+    def test_five_presets_are_1to1_with_kinds(self):
         self.assertEqual(
             set(EDITOR_NOTE_PRESETS),
             {
@@ -40,6 +40,7 @@ class TestRegistry(unittest.TestCase):
                 "preset_R18_literary_master",
                 "preset_R18_coach_master",
                 "preset_R18_female_master",
+                "preset_R18_director_master",
             },
         )
         self.assertEqual(
@@ -49,11 +50,20 @@ class TestRegistry(unittest.TestCase):
                 "preset_R18_literary_master": "r18_literary",
                 "preset_R18_coach_master": "r18_coach",
                 "preset_R18_female_master": "r18_supplement",
+                "preset_R18_director_master": "r18_director_supplement",
             },
         )
         self.assertEqual(
             EDITOR_NOTE_KINDS,
-            frozenset({"lang_teaching", "r18_literary", "r18_coach", "r18_supplement"}),
+            frozenset(
+                {
+                    "lang_teaching",
+                    "r18_literary",
+                    "r18_coach",
+                    "r18_supplement",
+                    "r18_director_supplement",
+                }
+            ),
         )
 
     def test_preset_clauses_and_markers(self):
@@ -61,7 +71,8 @@ class TestRegistry(unittest.TestCase):
         literary = EDITOR_NOTE_PRESETS["preset_R18_literary_master"]
         coach = EDITOR_NOTE_PRESETS["preset_R18_coach_master"]
         female = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
-        for preset in (translator, literary, coach, female):
+        director = EDITOR_NOTE_PRESETS["preset_R18_director_master"]
+        for preset in (translator, literary, coach, female, director):
             self.assertIsInstance(preset, EditorNotePreset)
             self.assertTrue(preset.persona_clause.startswith("守序中立陣營"))
             self.assertIn("第一性原則", preset.action_clause)
@@ -70,29 +81,46 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(literary.marker_label, "編描")
         self.assertEqual(coach.marker_label, "攻略")
         self.assertEqual(female.marker_label, "編補")
-        # 職能互斥（2026-10-29 r18-note-roles-split）：文義／操作／女角主觀各寫各的，
-        # 共用同一條因果鏈是本輪修掉的病灶。
+        # 職能正交（2026-10-29 r18-note-roles-split 立分工；同任務 immersion 輪
+        # 主上裁決改「正交方向」：各寫各的鏡頭、同段可多條並存互不否決，
+        # 品質靠各條自己的禁限）；共用同一條因果鏈是病灶。
         for term in ("雙關", "歧義", "俗諺", "語域", "嚴禁"):
             self.assertIn(term, literary.action_clause)
         self.assertNotIn("性開關", literary.action_clause)
         for term in ("下一步", "訊號", "節奏", "體位", "男讀者", "嚴禁"):
             self.assertIn(term, coach.action_clause)
         self.assertNotIn("性開關", coach.action_clause)
-        for term in ("五感", "刺激源", "性開關", "回應", "嚴禁"):
+        # 沉浸化重寫（2026-10-29 r18-supplement-immersion）：四段因果鏈讓位給
+        # 第一人稱意識流；機制名詞禁入文、三態加料、單條四百字。
+        for term in ("第一", "意識流", "嚴禁", "一千二百字", "三態", "體感語言",
+                     "照譯文逐字搬",
+                     "目標語言", "イく→「要去了」", "裙子往上推", "常識預設道具",
+                     "五感線索優先於一切設定", "拽回社死邊緣", "同場景同時空的坐標"):
             self.assertIn(term, female.action_clause)
+        # 意淫增補（2026-10-29 immersion 第二輪，主上定案）：開關自開／超前伏筆／
+        # 慕強想被強迫——想象可超三態上限，現實動作與話仍受三態管。
+        for term in ("意淫", "開關自開", "超前伏筆", "慕強", "想被他強迫", "不是他真的這樣做了"):
+            self.assertIn(term, female.action_clause)
+        # 正交新增：編導條承接第三人稱機制拆解（從編補拆出）。
+        self.assertEqual(director.marker_label, "編導")
+        for term in ("第三人稱", "逐拍", "下一拍", "不應期", "四百字", "嚴禁",
+                     "本體全用目標語言", "衣服道具不臆造"):
+            self.assertIn(term, director.action_clause)
         # 反差弧（淑女→痴女）：階段差與轉折機制是本條核心，不可只寫結論。
         for term in ("反差", "痴女", "第一道裂縫", "自我合理化", "階段差"):
             self.assertIn(term, female.action_clause)
         # 第二輪（2026-10-29 主上 6 點需求）：反差三軸／角色基線／進度貼合／
         # 全火力／擬台詞／女性性心理學。
+        # （immersion 輪：「擬台詞」升級為自述直接帶出台詞，斷言同步改）
         for term in (
-            "肉體", "心理", "言語", "角色基線", "擬", "進度", "火力全開", "女性性心理學",
+            "肉體", "心理", "言語", "角色基線", "說出口", "進度", "火力全開", "女性性心理學",
         ):
             self.assertIn(term, female.action_clause)
         self.assertEqual(kind_marker_label("lang_teaching"), "編注")
         self.assertEqual(kind_marker_label("r18_literary"), "編描")
         self.assertEqual(kind_marker_label("r18_coach"), "攻略")
         self.assertEqual(kind_marker_label("r18_supplement"), "編補")
+        self.assertEqual(kind_marker_label("r18_director_supplement"), "編導")
         self.assertEqual(kind_marker_label("unknown"), "")
 
     def test_kind_must_be_unique_at_import(self):

@@ -93,6 +93,7 @@ class TestEditorNotesDefaultYaml(unittest.TestCase):
             self.assertIn("editor_presets:\n", generated)
             self.assertIn("    preset_translator_master: no", generated)
             self.assertIn("    preset_R18_female_master: no", generated)
+            self.assertIn("    preset_R18_director_master: no", generated)
 
             cfg = Config.load(str(path))
             self.assertFalse(cfg.editor_notes)

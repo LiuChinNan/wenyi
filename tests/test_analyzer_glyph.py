@@ -1,7 +1,7 @@
 """Analyzer 輸出的字形純化（10-29-llm-zh-glyph-purity）。
 
 守恆點：
-- 章梗概 digest 寫回前純化（實測污染 21%）；截斷語義不變（≤300）；
+- 章梗概 digest 寫回前純化（實測污染 21%）；截斷語義不變（≤400）；
 - 書級 analyze() 的中文欄位值純化，**源語字面鍵（source/reading）逐字不動**；
 - 逐章證據 scope 在准入閘之後純化描述性值（reconcile 比對走 _norm_name 不破壞）；
 - purify_target_values 只轉字形：不改結構、不丟條目、非字串原樣返回。

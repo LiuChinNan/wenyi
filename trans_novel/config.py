@@ -40,7 +40,8 @@ language:
     preset_translator_master: no # 語文教學註記（kind=lang_teaching，標籤「編注」）
     preset_R18_literary_master: no # R-18 男凝文學（kind=r18_literary，標籤「編描」；刺激→開關→感受→反應鏈）
     preset_R18_coach_master: no # R-18 實戰攻略（kind=r18_coach，標籤「攻略」；同因果鏈＋男讀者訊號判讀）
-    preset_R18_female_master: no # R-18 學術補充 legacy（kind=r18_supplement，標籤「編補」；新書改用上面兩條）
+    preset_R18_female_master: no # R-18 女角第一人稱意識流（kind=r18_supplement，標籤「編補」；「我」自述＋三態加料）
+    preset_R18_director_master: no # R-18 編導拆解（kind=r18_director_supplement，標籤「編導」；第三人稱手法機制與下一拍）
 
 # ── LLM ──────────────────────────────────────────────────────────────────
 llm:
