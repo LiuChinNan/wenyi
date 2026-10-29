@@ -242,6 +242,8 @@ class Orchestrator:
         *,
         chapter: int | None = None,
         progress: ProgressFn | None = None,
+        clear: bool = False,
+        assume_yes: bool = False,
     ) -> dict[str, Any]:
         """獨立 `editor-notes` 命令入口：只產生/重跑編者註記層，不動正文。
 
@@ -256,7 +258,10 @@ class Orchestrator:
         )
         with store.lock():
             self._preparation.activate(store)
-            summary = self._editor_notes.run(store, chapters=chapter, progress=progress)
+            summary = self._editor_notes.run(
+                store, chapters=chapter, progress=progress,
+                clear=clear, assume_yes=assume_yes,
+            )
             self._runtime.flush_usage(store, scope="editor_notes")
             self._runtime.capture_metrics_state(store)
         return {"store": store, "summary": summary}

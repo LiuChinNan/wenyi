@@ -341,6 +341,73 @@ class TestRunEditorNotes(unittest.TestCase):
             ch.segments[1].meta["editor_notes"][0]["preset"], "preset_R18_coach_master"
         )
 
+    def test_clear_preview_counts_and_changes_nothing(self) -> None:
+        """--clear 未帶 --yes：只報數量，0 次 LLM 呼叫、狀態逐字不動。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+
+        def handler(messages, tier, json_mode):
+            raise AssertionError("預覽閘不得呼叫任何模型")
+
+        summary = run_editor_notes(
+            _runtime(_make_config(), handler), store, clear=True, assume_yes=False
+        )
+        self.assertIs(summary.get("ran"), False)
+        preview = summary["clear_preview"]
+        # 只計啟用 kind（lang_teaching 1 條）；r18_supplement 非啟用 → 保留列。
+        self.assertEqual(preview["total"], 1)
+        self.assertEqual(preview["by_kind"], {"lang_teaching": 1})
+        self.assertEqual(preview["preserved"], 1)
+        after = store.load_chapter(0)
+        self.assertEqual(
+            after.segments[1].meta["editor_notes"][0]["text"], "舊的教學註記（應被替換）"
+        )
+        self.assertEqual(
+            after.segments[2].meta["editor_notes"][0]["text"], "未啟用 kind 的舊註記（應保留）"
+        )
+
+    def test_clear_yes_wipes_enabled_notes_without_candidates(self) -> None:
+        """--clear --yes：偵測不提任何候選也要清空啟用 kind 舊註記（revisit 缺口修復）。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "候選分類器" in system:
+                return json.dumps({"candidates": []}, ensure_ascii=False)
+            raise AssertionError("無候選時不應進入生成批")
+
+        summary = run_editor_notes(
+            _runtime(_make_config(), handler), store, clear=True, assume_yes=True
+        )
+        self.assertEqual(summary["notes_cleared"], 1)
+        self.assertEqual(summary["notes_written"], 0)
+        after = store.load_chapter(0)
+        self.assertNotIn("editor_notes", after.segments[1].meta)
+        self.assertEqual(
+            after.segments[2].meta["editor_notes"][0]["text"], "未啟用 kind 的舊註記（應保留）"
+        )
+        events = [
+            json.loads(line)
+            for line in open(os.path.join(store.run_dir, "events.jsonl"), encoding="utf-8")
+            if line.strip()
+        ]
+        cleared = [e for e in events if e.get("event") == "editor_notes_cleared"]
+        self.assertEqual(len(cleared), 1)
+        self.assertEqual(cleared[0]["total"], 1)
+        self.assertEqual(cleared[0]["by_kind"], {"lang_teaching": 1})
+
+    def test_default_run_reports_zero_cleared(self) -> None:
+        """非 clear 路徑行為不變：摘要 notes_cleared=0，舊註記走原幂等替換。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+        handler = _handler(
+            [{"index": 1, "kinds": ["lang_teaching"]}],
+            [{"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "新註記"}],
+        )
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_cleared"], 0)
+        self.assertEqual(summary["notes_replaced"], 1)
+        self.assertNotIn("clear_preview", summary)
+        self.assertNotIn("ran", summary)
+
     def test_generate_failure_keeps_existing_notes(self) -> None:
         """P0：偵測成功但生成批失敗 → 候選段的既有註記不得被清掉。"""
         store = _setup_store(self.root, [self._main_chapter()])

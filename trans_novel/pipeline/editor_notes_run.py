@@ -71,6 +71,58 @@ def _pack_batches(segments: Sequence[Segment], budget: int) -> list[list[Segment
     return batches
 
 
+def count_chapter_notes(
+    chapter: Chapter,
+    only_kinds: frozenset[str] | None = None,
+) -> dict[str, int]:
+    """統計一章既有編者註記（逐 kind；非 dict 條目計為 ``<invalid>``）。
+
+    ``only_kinds`` 非 None 時只計該集內的 kind（預覽閘要報「將清除」的精確數，
+    與 :func:`clear_chapter_notes` 的範圍一致）。
+    """
+    counts: dict[str, int] = {}
+    for seg in chapter.segments:
+        raw = seg.meta.get("editor_notes")
+        if not isinstance(raw, list):
+            continue
+        for item in raw:
+            kind = item.get("kind") if isinstance(item, dict) else None
+            if isinstance(kind, str) and (only_kinds is None or kind in only_kinds):
+                counts[kind] = counts.get(kind, 0) + 1
+            elif not isinstance(kind, str) and only_kinds is None:
+                # 無效條目：clear 不刪（保留），故 only_kinds 過濾時不計入「將清除」數。
+                counts["<invalid>"] = counts.get("<invalid>", 0) + 1
+    return counts
+
+
+def clear_chapter_notes(
+    chapter: Chapter,
+    enabled_kinds: frozenset[str],
+) -> dict[str, int]:
+    """就地移除一章中**啟用 kind** 的既有註記，回傳逐 kind 清除數（不落盤）。
+
+    `--clear`（10-29-editor-notes-clear）語義：非啟用 kind 的註記一律保留
+    （對齊 `_apply_notes` 的「降級不刪」）。清空後不留空 list（`pop` 掉鍵）。
+    """
+    cleared: dict[str, int] = {}
+    for seg in chapter.segments:
+        raw = seg.meta.get("editor_notes")
+        if not isinstance(raw, list):
+            continue
+        kept: list[Any] = []
+        for item in raw:
+            kind = item.get("kind") if isinstance(item, dict) else None
+            if isinstance(kind, str) and kind in enabled_kinds:
+                cleared[kind] = cleared.get(kind, 0) + 1
+                continue
+            kept.append(item)
+        if kept:
+            seg.meta["editor_notes"] = kept
+        else:
+            seg.meta.pop("editor_notes", None)
+    return cleared
+
+
 def _apply_notes(
     chapter: Chapter,
     generated: dict[int, list[EditorNote]],
@@ -277,12 +329,22 @@ def run_editor_notes(
     *,
     chapters: int | Sequence[int] | None = None,
     progress: ProgressFn | None = None,
+    clear: bool = False,
+    assume_yes: bool = False,
 ) -> dict[str, Any]:
     """為指定章（預設全書）產生編者註記並落盤，回傳逐章與總計摘要。
 
     流程（逐章）：偵測批（cheap）挑候選段 → 依 kind 分組送生成批（strong）→
     三閘校驗 → 寫回 ``Segment.meta["editor_notes"]`` → 章末 ``store.save_chapter``。
     總閘關閉時回 ``{"enabled": False, ...}`` 且零 LLM 呼叫。
+
+    ``clear``（10-29-editor-notes-clear）：跑前先移除範圍內**啟用 kind** 的既有註記
+    （偵測決定論性下，舊註記唯一的 revisit 路徑）。``clear=True`` 且未帶
+    ``assume_yes`` 時為**預覽**：只統計將清除的註記數（含 legacy 付費註記，同 kind
+    無法機械辨識），零 LLM、零狀態變更，摘要帶 ``clear_preview`` 且 ``ran=False``。
+    ``clear=True`` 且 ``assume_yes=True``：逐章清除（主線程、``editor_notes_cleared``
+    事件帶計數）後照常生成。**先清後跑＝明示資料損失**：清除後生成失敗不自動回復
+    （P0 只保護非 clear 路徑）。
     """
     config = runtime.config
     enabled_kinds = config.enabled_editor_note_kinds()
@@ -303,6 +365,55 @@ def run_editor_notes(
     presets = _enabled_presets(enabled_kinds)
     agent: EditorNoteAgent = runtime.editor_note_agent
     budget = config.segment.max_chars_per_batch
+    summary["notes_cleared"] = 0
+    if clear:
+        by_kind: dict[str, int] = {}
+        cleared_total = 0
+        preserved_total = 0
+        unreadable = 0
+        for ci in indices:
+            try:
+                chapter = store.load_chapter(ci)
+            except (OSError, ValueError):
+                unreadable += 1
+                continue
+            if assume_yes:
+                counts = clear_chapter_notes(chapter, enabled_kinds)
+                if counts:
+                    store.save_chapter(chapter)
+            else:
+                counts = count_chapter_notes(chapter, only_kinds=enabled_kinds)
+                all_counts = count_chapter_notes(chapter)
+                preserved_total += sum(all_counts.values()) - sum(counts.values())
+            for kind, count in counts.items():
+                by_kind[kind] = by_kind.get(kind, 0) + count
+                cleared_total += count
+        if not assume_yes:
+            # 預覽閘（數量提示）：零 LLM、零狀態變更，提示補 --yes。
+            runtime.log_event(
+                store,
+                "editor_notes_clear_preview",
+                chapter_count=len(indices),
+                total=cleared_total,
+                by_kind=by_kind,
+            )
+            summary["clear_preview"] = {
+                "total": cleared_total,
+                "by_kind": by_kind,
+                "chapters": len(indices),
+                "preserved": preserved_total,
+            }
+            summary["ran"] = False
+            return summary
+        summary["notes_cleared"] = cleared_total
+        runtime.log_event(
+            store,
+            "editor_notes_cleared",
+            chapter_count=len(indices),
+            total=cleared_total,
+            by_kind=by_kind,
+            chapters_unreadable=unreadable,
+        )
     runtime.log_event(
         store,
         "editor_notes_started",
@@ -400,13 +511,21 @@ class EditorNotesService:
         *,
         chapters: int | Sequence[int] | None = None,
         progress: ProgressFn | None = None,
+        clear: bool = False,
+        assume_yes: bool = False,
     ) -> dict[str, Any]:
-        """跑編者註記遍並回摘要；總閘關閉時回 ``enabled=False`` 且零 LLM。"""
+        """跑編者註記遍並回摘要；總閘關閉時回 ``enabled=False`` 且零 LLM。
+
+        ``clear`` / ``assume_yes`` 僅 `editor-notes` 指令使用（主流程 hook 預設
+        False，行為不變）；語義見 :func:`run_editor_notes`。
+        """
         return run_editor_notes(
             self._runtime,
             store,
             chapters=chapters,
             progress=progress,
+            clear=clear,
+            assume_yes=assume_yes,
         )
 
     def run_if_enabled(

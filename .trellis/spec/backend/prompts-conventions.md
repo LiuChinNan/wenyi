@@ -1237,6 +1237,18 @@ kwargs.setdefault(
   ② `GENERATE_SYSTEM` 規則 3（編輯第三人稱）與規則 7（禁編造）加 **kind 例外**：
   行動契約要求的第二人稱實戰指令／女角沉浸＋擬台詞照辦，角色基線內的推演不算編造，
   但不得寫還沒發生的行為。
+- **`--clear` 回爐閘（2026-10-29 `10-29-editor-notes-clear`）**：偵測端決定論性造成
+  缺口——既有註記段一旦偵測不再提出，無任何 revisit 路徑（實證：ch12 三連 run，
+  segs 15/21/74 穩定不提出 → 4 條契約違反舊生理註記永久殘留；「全書重跑自然覆蓋」
+  被證偽＝同 prompt 同結果）。`editor-notes --clear` 先清範圍內**啟用 kind** 的既有
+  註記再整輪重生成（非啟用 kind 保留，對齊 `_apply_notes`「降級不刪」）；
+  **先清後跑＝明示資料損失**，清除後生成失敗不自動回復（P0 只保護非 clear 路徑）。
+  未帶 `--yes` 為預覽閘：只報將清除數量（`count_chapter_notes(ch, only_kinds=enabled)`
+  與 clear 範圍一致；另列 `preserved`）＋ 0 次模型呼叫 ＋ 狀態逐字不動，確認後補
+  `--yes` 才執行（同 kind 無法機械辨識的 legacy 付費註記靠此閘保護）。
+  清除逐章主線程、`editor_notes_cleared` 事件帶逐 kind 計數；摘要新增 `notes_cleared`，
+  預覽路徑另有 `clear_preview` 且 `ran=False`。主流程 hook 預設 `clear=False`，
+  非 clear 路徑行為與事件序逐字不變。
 - **config 契約**：`language.editor_notes`（yes/no 總閘）+ `language.editor_presets`
   （preset key → bool 分閘，**未列出預設 off**）；未註冊 key／非 bool → ValueError
   fail-loud（防拼錯靜默失效，比照 emotion_gain 模式）。全鏈唯一取用點

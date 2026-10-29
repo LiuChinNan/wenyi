@@ -1350,7 +1350,12 @@ def understand(
     _understand_impl(input, chapters, extract, dialog, reduce)
 
 
-def _editor_notes_impl(input_path: str, chapter: int | None = None) -> None:
+def _editor_notes_impl(
+    input_path: str,
+    chapter: int | None = None,
+    clear: bool = False,
+    assume_yes: bool = False,
+) -> None:
     """执行 editor-notes 命令：调 Orchestrator.run_editor_notes 并打印逐章摘要。"""
     from .pipeline.orchestrator import Orchestrator
 
@@ -1377,13 +1382,35 @@ def _editor_notes_impl(input_path: str, chapter: int | None = None) -> None:
                 prog.remove_task(task)
                 task = prog.add_task(label, total=None)
 
-            result = orch.run_editor_notes(input_path, chapter=chapter, progress=cb)
+            result = orch.run_editor_notes(
+                input_path, chapter=chapter, progress=cb,
+                clear=clear, assume_yes=assume_yes,
+            )
     except (IngestError, ImportError, OSError, ValueError) as error:
         console.print(f"[red]错误：{error}[/]")
         raise typer.Exit(1) from None
 
     store = result["store"]
     summary = result.get("summary") or {}
+    preview = summary.get("clear_preview")
+    if preview is not None:
+        # --clear 預覽閘：未帶 --yes，不呼叫任何模型、不改狀態。
+        by_kind = preview.get("by_kind") or {}
+        rows = "\n".join(f"    {kind}: {n}" for kind, n in sorted(by_kind.items()))
+        console.print(
+            f"[bold]--clear 預覽[/]（章數 {preview.get('chapters', 0)}，"
+            f"將清除 [red]{preview.get('total', 0)}[/] 條既有編者註記）：\n{rows or '    （無）'}"
+        )
+        preserved = preview.get("preserved", 0)
+        if preserved:
+            console.print(f"    另有 {preserved} 條非啟用 kind／無效條目**不會**被清除（保留）。")
+        console.print(
+            "[yellow]未執行任何清除與生成（0 次模型呼叫）。[/]"
+            "確認要整個回爐（含同 kind 無法辨識的 legacy 付費註記、"
+            "重跑成本≈首次全書註記）後，補 [bold]--yes[/] 重跑本命令。"
+        )
+        console.print(f"状态目录：[bold]{store.run_dir}[/]")
+        return
     if not summary.get("enabled"):
         console.print(
             "[yellow]編者註記層未啟用[/]（language.editor_notes 為 no 或 preset 全關），"
@@ -1519,14 +1546,29 @@ def editor_notes_command(
         min=0,
         help="只处理指定章节（从 0 起）；不填则全书逐章处理",
     ),
+    clear: bool = typer.Option(
+        False,
+        "--clear",
+        help="先清除范围内既有编者注记再整轮重生成（旧注记不会被探测 revisited 时的唯一出路）",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        help="与 --clear 合用：跳过数量提示确认闸，直接执行清除+重跑",
+    ),
 ) -> None:
     """產生編者註記層（editor notes）：平行於譯文的段尾註記，不改動正文。
 
     需在 config 開 `language.editor_notes: yes` 並啟用至少一個
     `language.editor_presets.<preset>: yes`；總閘關閉時本命令不呼叫任何模型
     （直接回報未啟用）。重跑幂等：已啟用 kind 的舊註記換新、其他 kind 保留。
+
+    `--clear`：先清除範圍內**啟用 kind** 的既有註記再重生成（偵測決定論性下，
+    舊註記唯一的 revisit 路徑）。**先清後跑＝明示資料損失**：清除後生成失敗不
+    自動回復。未帶 `--yes` 時為預覽：只列印將清除的數量（含同 kind 無法辨識的
+    legacy 付費註記）並以 0 次模型呼叫退出；確認後補 `--yes` 才真的執行。
     """
-    _editor_notes_impl(input, chapter)
+    _editor_notes_impl(input, chapter, clear, yes)
 
 
 @app.command(rich_help_panel="状态与输出")
@@ -1722,6 +1764,11 @@ def review(
     console.print(f"审校目录：{outcome.run_dir}")
 
 
+#: 終端列舉「來源 Review 未解問題」的行數上限（完整清單在
+#: ``applies/<id>/result.json`` 的 ``summary.unresolved_issues``）。
+MAX_UNRESOLVED_DISPLAY = 10
+
+
 @app.command(rich_help_panel="质量检查")
 def review_apply(
     input: str = typer.Argument(..., help="全书正文已经翻译完成的源文件"),
@@ -1773,6 +1820,9 @@ def review_apply(
     chunks/rounds 里留有带完整改写文本的 issues——显式加此旗标即把它们升格成
     可套用建议（`applied[].review_result == "salvaged"`）。交互菜单本就会列出
     这些来源（选号即同意）。
+
+    套用後終端列出的「未解問題」是來源 Review 最終輪沒拿到改寫的項（fixer 未產出
+    ``suggested_target``）：本命令無從下手，要修得重跑 ``review``。
     """
     from .llm.factory import build_client
     from .nlp.grep import parse_selection
@@ -1927,18 +1977,41 @@ def review_apply(
     salvaged = int(applied_summary.get("salvaged_count") or 0)
     salvage_note = f"，含抢救建议 {salvaged} 条（未经 fix 阶段）" if salvaged else ""
     salvage_skipped = int(applied_summary.get("salvage_skipped") or 0)
+    unresolved_rows = [
+        row for row in (applied_summary.get("unresolved_issues") or []) if isinstance(row, dict)
+    ]
+    unresolved_total = int(applied_summary.get("unresolved_issue_count") or 0)
     console.print(
         f"[bold green]审校建议套用完成[/]：已写回 chapters/（{chapter_note}）"
         f"共 {applied_summary['applied']} 段，幂等跳过 {applied_summary['skipped_idempotent']} 段"
         f"{stale_note}{salvage_note} · "
-        f"来源 review {'、'.join(str(item) for item in sources)}{merge_note} · "
-        f"未触及未解 issues {applied_summary['unresolved_issue_count']} 项仍需 review"
+        f"来源 review {'、'.join(str(item) for item in sources)}{merge_note}"
     )
     console.print(f"套用目录：{outcome.run_dir}（回滚快照，非数据主源）")
     if salvage_skipped:
         console.print(
             f"[yellow]另跳过 {salvage_skipped} 个可抢救来源（中断记录；加 --salvage 纳入）[/]"
         )
+    if unresolved_total:
+        # 这批 issue 在來源 Review 就没拿到改写（fixer 未產出 suggested_target），
+        # 不是套用跳過：套用純落盤、零 LLM，無從下手，故與「過期跳過」分開措辭。
+        console.print(
+            f"[yellow]另有 {unresolved_total} 项问题在来源 Review 就没拿到改写"
+            "（不是本次套用跳过）：重跑 review 才会修[/]"
+        )
+        for row in unresolved_rows[:MAX_UNRESOLVED_DISPLAY]:
+            chapter, seg = row.get("chapter"), row.get("segment_index")
+            where = f"ch{chapter} seg{seg} " if chapter is not None and seg is not None else ""
+            label = f"{where}[{row.get('type') or 'issue'}] "
+            console.print(_line(label, str(row.get("detail") or ""), style="yellow"))
+            suggestion = str(row.get("suggestion") or "")
+            if suggestion:
+                console.print(_line("      建議：", suggestion, style="dim"))
+        if len(unresolved_rows) > MAX_UNRESOLVED_DISPLAY:
+            extra = len(unresolved_rows) - MAX_UNRESOLVED_DISPLAY
+            console.print(
+                Text(f"      …另有 {extra} 项，完整清单见 applies/ 的 result.json", style="dim")
+            )
     console.print(
         "output/ 导出物（epub/txt…）仍是上次文本：重跑 assemble 重建后才会带上"
         "本次修改——不影响已写回的 chapters/。"
