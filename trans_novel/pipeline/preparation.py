@@ -17,6 +17,11 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import TYPE_CHECKING, Any
 
+from ..agents.character_norm import (
+    build_canonical_index,
+    chapter_presence,
+    normalize_state_keys,
+)
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import peek_epub_title
 from ..ingest.models import Chapter
@@ -399,7 +404,24 @@ class PreparationService:
                     ci = futs[fut]
                     digest, state = fut.result()  # 失败时 _ask_json 已回退空 dict
                     loaded[ci].meta["source_digest"] = digest
-                    loaded[ci].meta["source_state"] = state
+                    if state:
+                        # state key 正規化（10-29 state-key-canonicalization）：analysis
+                        # 可能尚未齊 → 索引為空時原樣保留（安全回退）。
+                        _idx = build_canonical_index(store.load_analysis() or {})
+                        _pres = chapter_presence(
+                            [{"meta": ch.meta} for ch in loaded.values()], _idx
+                        )
+                        state, _stats = normalize_state_keys(state, _idx, _pres)
+                        loaded[ci].meta["source_state"] = state
+                        store.log_event(
+                            "source_state_keys_normalized",
+                            chapter=ci,
+                            kept=_stats["kept"],
+                            renamed=_stats["renamed"],
+                            dropped_bystander=_stats["dropped_bystander"],
+                            dropped_unknown=_stats["dropped_unknown"],
+                            dropped_names=_stats["dropped_names"],
+                        )
                     store.save_chapter(loaded[ci])
                     store.log_event(
                         "book_understanding_chapter_digest_saved",

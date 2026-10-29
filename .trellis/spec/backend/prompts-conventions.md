@@ -1250,7 +1250,11 @@ kwargs.setdefault(
   **每角色各自** ≤`DIGEST_STATE_MAX_CHARS`(400)，**整章不設總量上限**），
   「只寫原文明寫的狀態、沒寫寫『未述』」；主產出（統掃）與備援（`CHAPTER_DIGEST_SYSTEM`）
   **同吃一份 `_DIGEST_PLOT_SPEC`/`_DIGEST_STATE_SPEC`**（實證漂移：衣著欄曾只進主產出）；
-  落盤 `meta["source_digest"]`＋`meta["source_state"]`，來源可觀測
+  落盤 `meta["source_digest"]`＋`meta["source_state"]`；**state key 正規化**
+  （`10-29-state-key-canonicalization`：canonical 索引取 `analysis.characters`、
+  別名/日本新字收斂（実→實、去假名取 CJK 本體）、**≥3 章**才算主要角色、
+  描述型 key（主角/金髮女子/黒縁眼鏡）丟棄、索引為空時原樣保留；事件
+  `source_state_keys_normalized` 記 kept/renamed/dropped），來源可觀測
   `meta["source_digest_source"]`（`analyzer`/`fallback`）；備援走 `_ask_json` 並過字形純化
   （實測曾漏→輸出「列举」）；`runstore.source_chapter_digest` 更名 `source_content_hash`
   （同名異義：內容雜湊 vs LLM 散文）；

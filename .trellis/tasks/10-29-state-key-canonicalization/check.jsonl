@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28 digest/state 契約未被破壞（per-character、400、未述、fallback 標記）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增無聲丟棄：dropped 必有事件計數與名單"}

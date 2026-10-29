@@ -28,6 +28,11 @@ from typing import TYPE_CHECKING, Any
 
 from ..agents.analyzer import _STYLE_KEYS, _is_unknown_value, _source_matches
 from ..agents.char_index import select_chapter_characters
+from ..agents.character_norm import (
+    build_canonical_index,
+    chapter_presence,
+    normalize_state_keys,
+)
 from ..glossary.store import (
     GlossaryStore,
     GlossaryTerm,
@@ -636,13 +641,31 @@ class UnderstandingService:
             # wave 末（主线程）：落盘 + 暂存。按章序遍历（与线程完成顺序无关，
             # 产物/事件序确定）。
             saved_scopes: list[tuple[int, dict]] = []
+            # state key 正規化（10-29 state-key-canonicalization）：canonical 索引來自
+            # analysis.characters，presence 來自全部章節的 chapter_analysis（≥2 章才收）。
+            _canon_index = build_canonical_index(store.load_analysis() or {})
+            _presence = chapter_presence(
+                [{"meta": ch.meta} for ch in loaded.values()], _canon_index
+            )
             for ci, _, _, digest_only in wave:
                 digest, state, scope, digest_source = results[ci]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest
                     loaded[ci].meta["source_digest_source"] = digest_source
                 if state:
-                    loaded[ci].meta["source_state"] = state
+                    norm_state, norm_stats = normalize_state_keys(
+                        state, _canon_index, _presence
+                    )
+                    loaded[ci].meta["source_state"] = norm_state
+                    store.log_event(
+                        "source_state_keys_normalized",
+                        chapter=ci,
+                        kept=norm_stats["kept"],
+                        renamed=norm_stats["renamed"],
+                        dropped_bystander=norm_stats["dropped_bystander"],
+                        dropped_unknown=norm_stats["dropped_unknown"],
+                        dropped_names=norm_stats["dropped_names"],
+                    )
                 # F2：digest-only 章只回填 digest，不覆写既有 chapter_analysis（保持
                 # 「证据不变重跑 → 零 LLM、analysis.json 逐位元不变」幂等契约）。
                 if not digest_only:

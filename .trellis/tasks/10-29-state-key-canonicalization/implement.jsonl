@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 digest 條（source_digest/source_state 契約、per-character 400、未述規則）：本任務在其上追加 key 正規化，不得改動既有契約語義"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "正規化只改 key（角色名）不改 value；不得因長度或未知 key 丟棄 LLM 產出的狀態內容——丟 key 僅限「非主要角色」，需事件可觀測"}
+{"file": ".trellis/spec/backend/index.md", "reason": "完成後登記 §28 的 key 正規化修訂"}
