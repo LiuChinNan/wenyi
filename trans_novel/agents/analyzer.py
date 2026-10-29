@@ -237,6 +237,32 @@ def purify_target_values(value: Any, *, target: str) -> Any:
     return value
 
 
+def _norm_state(raw: Any) -> dict[str, str]:
+    """把 LLM 的 ``state`` 正規化為「角色 → 狀態」字典，逐項截斷。
+
+    契約（10-29 chapter-digest-contract-razor，主上裁決）：**每個主要角色各自**
+    ≤ ``DIGEST_STATE_MAX_CHARS`` 字，總量不設上限（不是整章 400）。模型若回字串
+    （單一角色／不合形狀），收成 ``{"": ...}`` 交由下游渲染；非 dict/list 一律空。
+    """
+    cap = prompts.DIGEST_STATE_MAX_CHARS
+    out: dict[str, str] = {}
+    if isinstance(raw, dict):
+        for name, value in raw.items():
+            if not isinstance(name, str) or not isinstance(value, str):
+                continue
+            if value.strip():
+                out[name.strip()] = value.strip()[:cap]
+    elif isinstance(raw, list):
+        for item in raw:
+            if isinstance(item, dict):
+                name = item.get("character") or item.get("name") or ""
+                value = item.get("state") or item.get("text") or ""
+                if isinstance(name, str) and isinstance(value, str) and value.strip():
+                    out[name.strip()] = value.strip()[:cap]
+    elif isinstance(raw, str) and raw.strip():
+        out[""] = raw.strip()[:cap]
+    return out
+
 def _norm_name(name: str) -> str:
     """名稱正規化（NFKC + 簡繁統一 + 空白壓縮），供字形變體比對。"""
     from zhconv import convert as _zh_convert
@@ -1512,14 +1538,18 @@ class Analyzer(Agent):
             return {"digest": "", "scope": {}}
         # 統掃：先取 digest（[:400]，10-29 增衣著道具狀態後放寬）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[:400]
+        digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
+        # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
+        _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
+        state = _norm_state(_raw_state)
         # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
         # （1:1 映射不改長度），冪等。
         digest = purify_zh_glyphs(digest, target=self.tgt)
+        state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
-        return {"digest": digest, "scope": scope}
+        return {"digest": digest, "state": state, "scope": scope}
 
     def analyze_chapter_once(
         self,
@@ -1607,10 +1637,14 @@ class Analyzer(Agent):
             }
         # 統掃：先取 digest（[:400]，10-29 增衣著道具狀態後放寬）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[:400]
+        digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
+        # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
+        _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
+        state = _norm_state(_raw_state)
         # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
         # （1:1 映射不改長度），冪等。
         digest = purify_zh_glyphs(digest, target=self.tgt)
+        state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
@@ -1632,6 +1666,7 @@ class Analyzer(Agent):
             failure_kind = "all_claims_rejected"
         return {
             "digest": digest,
+            "state": state,
             "scope": scope,
             "failure_kind": failure_kind,
             "physical_request_count": 1,

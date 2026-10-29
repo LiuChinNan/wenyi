@@ -397,7 +397,9 @@ class PreparationService:
                 }
                 for n_done, fut in enumerate(as_completed(futs), 1):
                     ci = futs[fut]
-                    loaded[ci].meta["source_digest"] = fut.result()  # 失败时 _ask_text 已回退 ""
+                    digest, state = fut.result()  # 失败时 _ask_json 已回退空 dict
+                    loaded[ci].meta["source_digest"] = digest
+                    loaded[ci].meta["source_state"] = state
                     store.save_chapter(loaded[ci])
                     store.log_event(
                         "book_understanding_chapter_digest_saved",

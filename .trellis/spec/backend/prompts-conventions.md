@@ -1244,6 +1244,16 @@ kwargs.setdefault(
   另強制**逐角色衣著與隨身道具狀態**（章末＋關鍵轉折點、穿著/脫除/凌亂照原文明寫、
   重要持有物出現消失；實測動機＝舊註記給全裸角色捏造「裙子往上推」），截斷 300→400 字
   （analyzer `[:400]` 同步）；
+  **10-29 `10-29-chapter-digest-contract-razor`（razor 重構）**：digest 拆**兩欄各自 400 字**
+  預算——`digest`（情節梗概，`DIGEST_MAX_CHARS`）＋`state`（章節狀態：關係/性進度＋
+  **主要角色**衣著/道具，路人與一次性登場者不記；`state` 為「角色 → 狀態」物件，
+  **每角色各自** ≤`DIGEST_STATE_MAX_CHARS`(400)，**整章不設總量上限**），
+  「只寫原文明寫的狀態、沒寫寫『未述』」；主產出（統掃）與備援（`CHAPTER_DIGEST_SYSTEM`）
+  **同吃一份 `_DIGEST_PLOT_SPEC`/`_DIGEST_STATE_SPEC`**（實證漂移：衣著欄曾只進主產出）；
+  落盤 `meta["source_digest"]`＋`meta["source_state"]`，來源可觀測
+  `meta["source_digest_source"]`（`analyzer`/`fallback`）；備援走 `_ask_json` 並過字形純化
+  （實測曾漏→輸出「列举」）；`runstore.source_chapter_digest` 更名 `source_content_hash`
+  （同名異義：內容雜湊 vs LLM 散文）；
   ② `GENERATE_SYSTEM` 規則 3（編輯第三人稱）與規則 7（禁編造）加 **kind 例外**：
   行動契約要求的第二人稱實戰指令／女角沉浸＋擬台詞照辦，角色基線內的推演不算編造，
   但不得寫還沒發生的行為。

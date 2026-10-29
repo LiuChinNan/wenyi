@@ -129,7 +129,10 @@ class TestAnalyzer(unittest.TestCase):
         # 非 dict 响应 → 回退 {}
         client = FakeClient(handler=lambda m, t, j: "[1,2,3]")
         a = Analyzer(client, _cfg())
-        self.assertEqual(a.analyze_chapter("……本章源文……", ""), {"digest": "", "scope": {}})
+        self.assertEqual(
+            a.analyze_chapter("……本章源文……", ""),
+            {"digest": "", "state": {}, "scope": {}},
+        )
 
         # 空源文 → 直接回退（不调用 LLM）
         client2 = FakeClient(handler=lambda m, t, j: json.dumps({"characters": []}))

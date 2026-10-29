@@ -31,7 +31,7 @@ from trans_novel.nlp.runner import (
 from trans_novel.pipeline.orchestrator import Orchestrator
 from trans_novel.pipeline.runstore import (
     RunStore,
-    source_chapter_digest,
+    source_content_hash,
 )
 
 
@@ -245,7 +245,7 @@ class TestPrepareNlp(unittest.TestCase):
                 for index, chapter in enumerate(chapters):
                     if progress:
                         progress(index, total, f"NLP 標註：{chapter.title}…")
-                    digest = source_chapter_digest(chapter)
+                    digest = source_content_hash(chapter)
                     if store.nlp_chapter_is_valid(
                         chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter
                     ):
@@ -314,7 +314,7 @@ class TestPrepareNlp(unittest.TestCase):
                 for index, chapter in enumerate(chapters):
                     if progress:
                         progress(index, total, f"NLP 標註：{chapter.title}…")
-                    digest = source_chapter_digest(chapter)
+                    digest = source_content_hash(chapter)
                     if store.nlp_chapter_is_valid(
                         chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter
                     ):
@@ -381,7 +381,7 @@ class TestPrepareNlp(unittest.TestCase):
                 for index, chapter in enumerate(chapters):
                     if progress:
                         progress(index, total, f"NLP 標註：{chapter.title}…")
-                    digest = source_chapter_digest(chapter)
+                    digest = source_content_hash(chapter)
                     if store.nlp_chapter_is_valid(
                         chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter
                     ):
@@ -447,7 +447,7 @@ class TestPrepareNlp(unittest.TestCase):
                 for index, chapter in enumerate(chapters):
                     if progress:
                         progress(index, total, f"NLP 標註：{chapter.title}…")
-                    digest = source_chapter_digest(chapter)
+                    digest = source_content_hash(chapter)
                     if store.nlp_chapter_is_valid(
                         chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter
                     ):
@@ -1030,7 +1030,7 @@ class TestSentenceProjection(unittest.TestCase):
                     {
                         "chapter": 0,
                         "analyzer_id": runner.analyzer_id,
-                        "source_digest": source_chapter_digest(chapter),
+                        "source_digest": source_content_hash(chapter),
                         "segments": [{"index": 0, "tok": ["OLD"], "pos": ["N"], "ner": []}],
                     },
                 )
@@ -1055,7 +1055,7 @@ class TestSentenceProjection(unittest.TestCase):
                     {
                         "chapter": 0,
                         "analyzer_id": runner.analyzer_id,
-                        "source_digest": source_chapter_digest(chapter),
+                        "source_digest": source_content_hash(chapter),
                         "segments": [
                             {
                                 "index": 0,
@@ -1122,8 +1122,8 @@ class TestSidecarContractT05(unittest.TestCase):
         self.assertNotIn("schema_version", data)
         self.assertNotIn("source_lang", data)
         self.assertEqual(data["analyzer_id"], self.JA_MTL)
-        # digest 語意不變（source_chapter_digest 仍依 text_segments 過濾後序）
-        self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
+        # digest 語意不變（source_content_hash 仍依 text_segments 過濾後序）
+        self.assertEqual(data["source_digest"], source_content_hash(doc.chapters[0]))
 
     def test_sidecar_segments_isomorphic_with_chapter(self):
         """T05 index 同構：sidecar segments 與 chapter.segments 同長同序同 index。"""

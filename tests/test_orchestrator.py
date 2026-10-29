@@ -675,7 +675,7 @@ class TestBookUnderstanding(unittest.TestCase):
             prepass = [
                 c
                 for c in c2.calls
-                if "梗概员" in c["messages"][0]["content"]
+                if "梗概員" in c["messages"][0]["content"]
                 or "概览员" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(prepass), 0)
@@ -696,7 +696,7 @@ class TestBookUnderstanding(unittest.TestCase):
             prepass = [
                 c
                 for c in client.calls
-                if "梗概员" in c["messages"][0]["content"]
+                if "梗概員" in c["messages"][0]["content"]
                 or "概览员" in c["messages"][0]["content"]
             ]
             self.assertEqual(len(prepass), 0)
@@ -2536,7 +2536,7 @@ class TestTierRouting(unittest.TestCase):
             orch.run_review(txt)
 
             expect = {
-                "章节梗概员": "fast",
+                "章節梗概員": "fast",
                 "全书概览员": "fast",
                 "术语与称呼抽取器": "cheap",
                 "回译译者": "fast",
@@ -2551,8 +2551,13 @@ class TestTierRouting(unittest.TestCase):
                     if marker in system:
                         self.assertEqual(c["tier"], tier, f"{marker} 应走 {tier} 档")
                         seen.add(marker)
-                        if marker == "章节梗概员":
-                            self.assertEqual(c["max_tokens"], 600)
+                        if marker == "章節梗概員":
+                            # 上限吃單一 digest 契約常數（10-29 chapter-digest-contract-razor）
+                            from trans_novel.agents import prompts as _p
+
+                            self.assertEqual(
+                                c["max_tokens"], max(600, _p.DIGEST_MAX_CHARS * 2)
+                            )
                         if marker == "全书概览员":
                             self.assertEqual(c["max_tokens"], 1200)
             self.assertEqual(seen, set(expect), "各类调用都应出现")
@@ -2617,7 +2622,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
     def _build(self, d, *, csv_rows=None, ner_scope="all"):
         from trans_novel.ingest.models import Chapter
         from trans_novel.nlp.runner import analyzer_id_for
-        from trans_novel.pipeline.runstore import RunStore, source_chapter_digest
+        from trans_novel.pipeline.runstore import RunStore, source_content_hash
 
         cfg = _config(os.path.join(d, "state"))
         cfg.pipeline.ner_scope = ner_scope
@@ -2632,7 +2637,7 @@ class TestLoadLexicalEvidenceCsv(unittest.TestCase):
             ],
         )
         store.save_chapter(chapter)
-        source_digest = source_chapter_digest(chapter)
+        source_digest = source_content_hash(chapter)
         aid = analyzer_id_for(cfg.source_lang, cfg.nlp, dict_identity="")
         sidecar = {
             "source_digest": source_digest,

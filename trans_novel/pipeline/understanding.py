@@ -492,11 +492,15 @@ class UnderstandingService:
             # analyzer 請求（取代舊 digest(fast) + analyze(cheap) 並行支）。
             # options 路径用 analyze_chapter_once（状态机 + 有界恢复）；
             # translate/prepare 路径用 analyze_chapter（byte-identical）。
-            results: dict[int, tuple[str, dict]] = {}
+            results: dict[int, tuple[str, str, dict, str]] = {}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
                 for ci, src, raw_src, digest_only in wave:
                     def _run(ci=ci, src=src, raw_src=raw_src, digest_only=digest_only):
+                        # digest 來源可觀測（10-29 chapter-digest-contract-razor）：
+                        # 統掃＝"analyzer"；統掃回空走備援＝"fallback"（備援契約已同源）。
+                        digest_source = "analyzer"
+                        state = ""
                         if digest_only:
                             # 分析已完成，只補 digest：走統掃（analyzer 產 digest+scope），
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）。
@@ -511,8 +515,10 @@ class UnderstandingService:
                                 )
                                 scope = outcome["scope"]
                                 digest = outcome.get("digest", "")
+                                state = outcome.get("state", "")
                                 if not digest:
-                                    digest = self._runtime.synopsizer.digest_chapter(src)
+                                    digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                    digest_source = "fallback" if digest else ""
                             else:
                                 result = self._runtime.analyzer.analyze_chapter(
                                     src, book_brief, known_context=known_context,
@@ -520,9 +526,11 @@ class UnderstandingService:
                                 )
                                 scope = result["scope"]
                                 digest = result["digest"]
+                                state = result.get("state", "")
                                 if not digest:
-                                    digest = self._runtime.synopsizer.digest_chapter(src)
-                            return digest, scope
+                                    digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                    digest_source = "fallback" if digest else ""
+                            return digest, state, scope, digest_source
                         if options is not None:
                             # 統掃路徑：analyze_chapter_once 一次呼叫產 digest + scope
                             # （取代舊 digest_chapter 並行支）。
@@ -536,6 +544,7 @@ class UnderstandingService:
                             )
                             status = _classify_chapter_analysis(outcome)
                             digest = outcome.get("digest", "")
+                            state = outcome.get("state", "")
                             # 有界恢复：suspect_empty → 换设定重投 1 次（4000 窗口）
                             if status == "suspect_empty":
                                 # 換設定重投：縮短輸入 8000→4000（design §2.3「縮短輸入
@@ -583,7 +592,8 @@ class UnderstandingService:
                                 attempts = 1
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                digest_source = "fallback" if digest else ""
                             # 写状态机 + 单一 action fingerprint（MD5）
                             loaded[ci].meta["chapter_analysis_status"] = status
                             # 指纹记实际用的窗口（retry 用 4000 时记 4000，ora-3 缺口 #2）
@@ -603,9 +613,11 @@ class UnderstandingService:
                             )
                             scope = result["scope"]
                             digest = result["digest"]
+                            state = result.get("state", "")
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                digest_source = "fallback" if digest else ""
                             # 落盘 action_fingerprint（MD5，ora-3 缺口 #1：prepare/translate
                             # 路径也做指纹比對，續跑 0 請求）。窗口 8000（此路徑無 retry）。
                             # 指纹 messages 使用实际渲染的 prompt（含新 _UNIFIED_DIGEST_FIELD 模板），
@@ -615,7 +627,7 @@ class UnderstandingService:
                                 _fingerprint_messages(self._runtime.analyzer, src, 8000),
                                 _analyzer_profile(self._runtime),
                             )
-                        return digest, scope
+                        return digest, state, scope, digest_source
 
                     futs[ex.submit(_run)] = ci
                 for fut in as_completed(futs):
@@ -625,9 +637,12 @@ class UnderstandingService:
             # 产物/事件序确定）。
             saved_scopes: list[tuple[int, dict]] = []
             for ci, _, _, digest_only in wave:
-                digest, scope = results[ci]
+                digest, state, scope, digest_source = results[ci]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest
+                    loaded[ci].meta["source_digest_source"] = digest_source
+                if state:
+                    loaded[ci].meta["source_state"] = state
                 # F2：digest-only 章只回填 digest，不覆写既有 chapter_analysis（保持
                 # 「证据不变重跑 → 零 LLM、analysis.json 逐位元不变」幂等契约）。
                 if not digest_only:

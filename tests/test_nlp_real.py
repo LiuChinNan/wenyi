@@ -124,7 +124,7 @@ class TestRealHanLPRunner(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             from trans_novel.pipeline.runstore import (
                 RunStore,
-                source_chapter_digest,
+                source_content_hash,
             )
 
             store = RunStore(os.path.join(d, "state", "book"))
@@ -141,7 +141,7 @@ class TestRealHanLPRunner(unittest.TestCase):
             self.assertNotIn("schema_version", data)
             self.assertNotIn("source_lang", data)
             self.assertEqual(data["analyzer_id"], runner.analyzer_id)
-            self.assertEqual(data["source_digest"], source_chapter_digest(doc.chapters[0]))
+            self.assertEqual(data["source_digest"], source_content_hash(doc.chapters[0]))
             # 冪等：重跑 run_document 不重新解析
             stats2 = runner.run_document(doc.chapters, store)
             self.assertEqual(stats2["segments"], 0)

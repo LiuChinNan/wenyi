@@ -26,7 +26,7 @@ from trans_novel.nlp import ledger
 from trans_novel.nlp.digest import RENDER_VERSION, nlp_digest_for, nlp_digest_for_v2
 from trans_novel.nlp.runner import HanLPRunner, analyzer_id_for
 from trans_novel.pipeline.orchestrator import Orchestrator
-from trans_novel.pipeline.runstore import STATUS_PENDING, RunStore, source_chapter_digest
+from trans_novel.pipeline.runstore import STATUS_PENDING, RunStore, source_content_hash
 
 
 def _cfg(state_dir: str, n: int = 2) -> Config:
@@ -104,7 +104,7 @@ def _write_sidecar(
         {
             "chapter": chapter.index,
             "analyzer_id": aid,
-            "source_digest": source_chapter_digest(chapter),
+            "source_digest": source_content_hash(chapter),
             "segments": segments,
             "lexical_evidence": {"nouns": [], "entities": []},
         },

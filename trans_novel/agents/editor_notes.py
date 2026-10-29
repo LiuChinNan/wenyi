@@ -90,6 +90,7 @@ class EditorNoteContext:
     """
 
     digest: str = ""
+    state: str = ""
     char_brief: str = ""
     chapter_source: str = ""
 
@@ -457,6 +458,7 @@ class EditorNoteAgent(Agent):
             n=len(segments),
             pairs=prompts.numbered_pairs(sources, targets),
             editor_note_digest=ctx.digest,
+            editor_note_state=ctx.state,
             editor_note_char_brief=ctx.char_brief,
         )
         data = self._ask_json(system, user, tier="strong", default={})
@@ -530,6 +532,7 @@ class EditorNoteAgent(Agent):
             editor_note_kind=preset.kind,
             editor_note_marker_label=preset.marker_label,
             editor_note_digest=ctx.digest,
+            editor_note_state=ctx.state,
             editor_note_char_brief=ctx.char_brief,
         )
         user = prompts.render(

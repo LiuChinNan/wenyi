@@ -786,22 +786,43 @@ _ANALYZER_FILL_RULE = (
     + _ANALYZER_BILINGUAL_POLICY
 )
 
+# 章節梗概 digest 的單一契約（2026-10-29 `10-29-chapter-digest-contract-razor`）：
+# 長度上限與內容規格**只此一份**——主產出（統掃 `_UNIFIED_DIGEST_FIELD`）與備援
+# （`CHAPTER_DIGEST_SYSTEM`）同源。實證漂移：衣著/道具欄曾只進主產出，備援觸發時
+# 下游（editor-notes 進度判斷）直接失去該欄。
+DIGEST_MAX_CHARS = 400        # 情節梗概（plot summary）上限
+DIGEST_STATE_MAX_CHARS = 400  # **每個主要角色**的 state 上限（逐項預算，非整章總量）
+DIGEST_SOURCE_WINDOW = 8000   # 備援取源／指紋窗（值不動，只去魔數）
+NOTE_CONTEXT_WINDOW = 12000   # editor-notes 章內上下文窗（值不動，只去魔數）
+
+_DIGEST_PLOT_SPEC = (
+    "交代本章關鍵情節推進、登場人物及其處境、重要信息或轉折，去除細枝末節，"
+    "須具 high entropy、有鑑別度、能分辦本章與本書其他章節；"
+    "以散文段落書寫，不用標題、清單、粗體或項目符號。"
+)
+_DIGEST_STATE_SPEC = (
+    "以**主要角色為單位**輸出（主角與要角；路人、一次性登場者不記），每個角色獨立一段、"
+    f"各自不超過 {DIGEST_STATE_MAX_CHARS} 字：關係與性行為進度（與誰、已做到哪一步、"
+    "尚未做什麼、接受程度）＋該角色的衣著與隨身道具狀態（穿著、脫除、凌亂以原文明寫為準，"
+    "重要持有物出現與消失也要記）。**只寫原文明寫的狀態**：原文沒寫的（例如是否重新穿戴）"
+    "一律寫「未述」，不得自行推斷補齊。無親密或性描寫的章節只寫衣著/道具；"
+    "該角色兩者皆無則寫「無」。"
+)
+
 # 統掃 digest 欄位（與 _ANALYZER_BILINGUAL_POLICY 同模式：串接進模板本體，
 # $src_label/$tgt_label 經 render() 解析；禁止 render 後追加含 $ 佔位的常量）。
 # 不加第二個 JSON 範例（守衛 test_analyzer_json_examples_are_valid_json，prompts-conventions §9）。
 _UNIFIED_DIGEST_FIELD = (
-    "\n【額外產出：章節梗概 digest】\n"
-    "輸出 JSON 頂層首欄新增 \"digest\"：$tgt_label 梗概，不超過 400 字，"
-    "交代本章關鍵情節推進、登場人物及其處境、重要信息或轉折，去除細枝末節，"
-    "須具 high entropy、有鑑別度、能分辦本章與本書其他章節；"
-    "若本章含親密或性描寫，**必須**記錄每對角色當前的關係進度與性行為進度"
-    "（已做到哪一步、尚未做什麼、她此刻的接受程度），供後續章節級流程判斷進度；"
-    "**同時逐角色記錄本章結束時與關鍵轉折點的衣著與隨身道具狀態**——穿著、脫除、"
-    "凌亂的程度以原文明寫為準（如「衣服已全部脫除」「裙子仍穿好」），重要持有物的"
-    "出現與消失也要記；此項供後續章級流程校驗場面事實，防止「已全裸卻寫裙子往上推」"
-    "這類道具矛盾被捏造進補充或譯文；"
-    "無此類內容的書略過以上兩項。"
-    "以流利 $tgt_label 散文書寫，純正文，不含解釋或標籤。"
+    "\n【額外產出：章節梗概 digest ＋ 章節狀態 state】\n"
+    "輸出 JSON 頂層新增兩個鍵（**各自獨立預算，互不吃篇幅**）：\n"
+    f'  "digest"：$tgt_label 情節梗概，不超過 {DIGEST_MAX_CHARS} 字——'
+    + _DIGEST_PLOT_SPEC
+    + "\n"
+    f'  "state"：物件，形如 {{"角色名": "$tgt_label 該角色狀態"}}，每項各自不超過 '
+    f'{DIGEST_STATE_MAX_CHARS} 字——'
+    + _DIGEST_STATE_SPEC
+    + "\n"
+    "兩者都以流利 $tgt_label 書寫，純正文，不含解釋或標籤。"
 )
 
 # 书级 ANALYZER（strong tier）——抽样热身，产出全書风格基准 + 角色/术语草稿。
@@ -1351,17 +1372,25 @@ CONSISTENCY_SYSTEM = Template("""\
 """)
 
 
-CHAPTER_DIGEST_SYSTEM = Template("""\
-你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说章节梗概员。用第一性原則、對抗性審查、思維鍊推理來阅读给定的$src_label单章原文，用$tgt_label写出该章梗概（不超过 200 字）：
-交代本章关键情节推进、登场人物及其处境、重要信息或转折，去除细枝末节，須具high entropy 的、有鑑別度的，能分辦本章與本書其他章節的精準訊息。只输出梗概正文，不要解释。\
-""")
+CHAPTER_DIGEST_SYSTEM = Template(
+    "你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label"
+    "語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與"
+    "精通$tgt_label文學語感的教授、資深R-18文學編輯與小說章節梗概員。用第一性原則、"
+    "對抗性審查、思維鍊推理來閱讀給定的$src_label單章原文，用$tgt_label輸出兩個欄位：\n"
+    f'"digest"：情節梗概，不超過 {DIGEST_MAX_CHARS} 字——'
+    + _DIGEST_PLOT_SPEC
+    + "\n"
+    f'"state"：物件，形如 {{"角色名": "該角色狀態"}}，每項各自不超過 {DIGEST_STATE_MAX_CHARS} 字——'
+    + _DIGEST_STATE_SPEC
+    + "\n只輸出 JSON：{\"digest\": \"…\", \"state\": {\"角色名\": \"…\"}}，不要任何解釋。"
+)
 
-CHAPTER_DIGEST_USER = Template("""\
-【章节原文（$src_label）】
-$source
-
-请输出该章$tgt_label梗概（不超过 200 字）。\
-""")
+CHAPTER_DIGEST_USER = Template(
+    "【章節原文（$src_label）】\n"
+    "$source\n"
+    f"\n請輸出 JSON：{{\"digest\": \"…\", \"state\": {{\"角色名\": \"…\"}}}}"
+    f"（digest ≤{DIGEST_MAX_CHARS} 字、state ≤{DIGEST_STATE_MAX_CHARS} 字）。"
+)
 
 BOOK_SYNOPSIS_SYSTEM = Template("""\
 你是精通$src_label與$tgt_label的守序中立陣營的現代$src_label語用學、現代$tgt_label語用學、認知語言學、詞彙語義學、「$src_label vs $tgt_label對比語言學」、翻譯學與精通$tgt_label文學語感的教授、資深R-18文學編輯與小说全书概览员。依据【前期分析】与【各章梗概】，用第一性原則、對抗性審查、思維鍊推理來用$tgt_label写出一份"全书概览"（不超过 500 字），
@@ -1533,6 +1562,9 @@ EDITOR_NOTE_GENERATE_SYSTEM = Template("""\
 
 【本章梗概】（供進度判斷；舊書可能沒有）
 $editor_note_digest
+
+【本章狀態】（關係／性進度、衣著與道具狀態；舊書可能沒有）
+$editor_note_state
 
 【本章角色】（角色基線；舊書可能沒有）
 $editor_note_char_brief
@@ -1711,6 +1743,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 進度感知注入位（10-29 r18-note-roles-split 第二輪）：章梗概／角色基線／章內
     # 上下文。未注入時渲染為空串（「舊書可能沒有」先例：無資料區塊語義可讀為空）。
     kwargs.setdefault("editor_note_digest", "")
+    kwargs.setdefault("editor_note_state", "")
     kwargs.setdefault("editor_note_char_brief", "")
     kwargs.setdefault("editor_note_chapter_context", "")
     # §2 陷阱：preset 身份句（code SSOT）內含 `$src_label`，若直接作為占位值注入，

@@ -157,7 +157,7 @@ class TestDigestOnlyBackfill(unittest.TestCase):
             svc = UnderstandingService(orch._runtime)
             svc.build(store)
 
-            digest_calls = [c for c in client.calls if "章节梗概员" in c["messages"][0]["content"]]
+            digest_calls = [c for c in client.calls if "章節梗概員" in c["messages"][0]["content"]]
             analyze_calls = [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]]
             self.assertEqual(len(analyze_calls), 1)  # 統掃 1 次（取代舊 digest_chapter 並行支）
             self.assertEqual(len(digest_calls), 1)  # 統掃 digest 空 → 回退 digest_chapter 1 次
@@ -175,7 +175,7 @@ class TestDigestOnlyBackfill(unittest.TestCase):
             svc = UnderstandingService(orch._runtime)
             svc.build(store)
 
-            digest_calls = [c for c in client.calls if "章节梗概员" in c["messages"][0]["content"]]
+            digest_calls = [c for c in client.calls if "章節梗概員" in c["messages"][0]["content"]]
             analyze_calls = [c for c in client.calls if "逐章分析师" in c["messages"][0]["content"]]
             self.assertEqual(len(digest_calls), 0)
             self.assertEqual(len(analyze_calls), 0)
@@ -251,3 +251,94 @@ class TestPrepareReportDenominator(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestChapterDigestSingleContract(unittest.TestCase):
+    """10-29 chapter-digest-contract-razor：章節摘要 prompt 單一契約。
+
+    razor 判定落地：主產出（統掃 `_UNIFIED_DIGEST_FIELD`）與備援
+    （`CHAPTER_DIGEST_SYSTEM`）同源；長度上限吃 `DIGEST_MAX_CHARS`；
+    digest 來源可觀測（`meta["source_digest_source"]`）。
+    """
+
+    def test_backup_prompt_shares_single_contract(self):
+        """備援 prompt 吃同一份 digest 規格：進度＋衣著/道具＋同一長度上限。"""
+        from trans_novel.agents import prompts
+
+        system = prompts.render("chapter_digest_system", src="ja", tgt="繁體中文")
+        user = prompts.render("chapter_digest_user", src="ja", tgt="繁體中文", source="x")
+        for term in ("關係與性行為進度", "衣著", "隨身道具", "主要角色", "未述",
+                     f"{prompts.DIGEST_MAX_CHARS} 字"):
+            self.assertIn(term, system)
+        # 舊的第二份契約（≤200 字）不得殘留
+        self.assertNotIn("200 字", system)
+        self.assertNotIn("200 字", user)
+        # 主產出同樣吃常數（單一 SSOT）
+        self.assertIn(f"{prompts.DIGEST_MAX_CHARS} 字", prompts._UNIFIED_DIGEST_FIELD)
+        self.assertNotIn("首欄", prompts._UNIFIED_DIGEST_FIELD)
+
+    def test_digest_chapter_truncates_to_contract_constant(self):
+        """`digest_chapter` 輸出截斷吃 `DIGEST_MAX_CHARS`（改常數即改行為）。"""
+        from trans_novel.agents import prompts
+        from trans_novel.agents.synopsis import Synopsizer
+
+        cfg = Config.from_dict({"language": {"source": "ja", "target": "zh"}})
+        client = FakeClient(
+            handler=lambda messages, tier, json_mode: (
+                '{"digest": "' + "梗" * 100 + '", "state": {"甲": "' + "態" * 100
+                + '", "乙": "' + "樣" * 100 + '"}}'
+            )
+        )
+        with patch.object(prompts, "DIGEST_MAX_CHARS", 12), patch.object(
+            prompts, "DIGEST_STATE_MAX_CHARS", 7
+        ):
+            digest, state = Synopsizer(client, cfg).digest_chapter("源文" * 50)
+        self.assertEqual(len(digest), 12)
+        # state 為「角色 → 狀態」，**每角色各自**吃上限（總量不設上限＝非整章 400）
+        self.assertEqual(len(state), 2)
+        self.assertTrue(all(len(v) == 7 for v in state.values()))
+        # 輸入窗吃 DIGEST_SOURCE_WINDOW（值不變，只去魔數）
+        self.assertEqual(prompts.DIGEST_SOURCE_WINDOW, 8000)
+        self.assertEqual(prompts.NOTE_CONTEXT_WINDOW, 12000)
+
+    def test_fallback_marks_digest_source(self):
+        """統掃回空走備援 → meta 標 `fallback`；統掃有 digest → 標 `analyzer`。"""
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store, _client = TestDigestOnlyBackfill()._seed_store(d, with_digest=False)
+            orch = Orchestrator(cfg, client=FakeClient(handler=routing_handler))
+            UnderstandingService(orch._runtime).build(store)
+            self.assertEqual(
+                store.load_chapter(0).meta.get("source_digest_source"), "fallback"
+            )
+
+        def handler(messages, tier, json_mode):
+            system = messages[0]["content"]
+            if "逐章分析师" in system:
+                return (
+                    '{"digest": "統掃梗概", "characters": [], "terms": [], '
+                    '"style_note": ""}'
+                )
+            return routing_handler(messages, tier, json_mode)
+
+        with tempfile.TemporaryDirectory() as d:
+            cfg, store, _client = TestDigestOnlyBackfill()._seed_store(d, with_digest=False)
+            orch = Orchestrator(cfg, client=FakeClient(handler=handler))
+            UnderstandingService(orch._runtime).build(store)
+            ch = store.load_chapter(0)
+            self.assertEqual(ch.meta.get("source_digest"), "統掃梗概")
+            self.assertEqual(ch.meta.get("source_digest_source"), "analyzer")
+
+    def test_digest_chapter_purifies_glyphs(self):
+        """備援 digest 過字形純化（主路徑 analyzer 已過，備援曾漏）。"""
+        from trans_novel.agents.synopsis import Synopsizer
+
+        cfg = Config.from_dict({"language": {"source": "ja", "target": "zh-tw"}})
+        client = FakeClient(
+            handler=lambda messages, tier, json_mode: (
+                '{"digest": "列举这个证据", "state": {"甲": "举证"}}'
+            )
+        )
+        digest, state = Synopsizer(client, cfg).digest_chapter("源文" * 50)
+        self.assertIn("列舉", digest)
+        self.assertNotIn("列举", digest)
+        self.assertIn("舉證", state["甲"])

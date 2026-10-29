@@ -18,7 +18,7 @@ from typing import Any
 
 from ..config import NlpConfig
 from ..ingest.models import Chapter
-from ..pipeline.runstore import source_chapter_digest
+from ..pipeline.runstore import source_content_hash
 from .errors import UnsupportedLanguageError
 from .ledger import ner_blacklist_identity_suffix
 
@@ -707,7 +707,7 @@ class HanLPRunner:
             label = f"NLP 標註：{chapter.title or f'第 {chapter.index + 1} 章'}…"
             if progress:
                 progress(index, total, label)
-            digest = source_chapter_digest(chapter)
+            digest = source_content_hash(chapter)
             # 冪等：已存在且校驗通過的章節跳過
             if store.nlp_chapter_is_valid(
                 chapter.index, analyzer_id=self.analyzer_id, chapter_obj=chapter

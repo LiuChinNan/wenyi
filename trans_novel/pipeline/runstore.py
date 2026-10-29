@@ -681,7 +681,7 @@ class RunStore:
                     chapter_obj = self.load_chapter(ci)
                 except (OSError, KeyError, TypeError, ValueError):
                     return False
-            source_digest = source_chapter_digest(chapter_obj)
+            source_digest = source_content_hash(chapter_obj)
         if data.get("source_digest") != source_digest:
             return False
         if analyzer_id is None or data.get("analyzer_id") != analyzer_id:
@@ -854,7 +854,7 @@ def review_content_digest(chapters: Iterable[Chapter]) -> str:
     return hashlib.md5(encoded).hexdigest()
 
 
-def source_chapter_digest(chapter: Chapter) -> str:
+def source_content_hash(chapter: Chapter) -> str:
     """計算單章**源文**的 MD5 摘要（NLP sidecar 校驗用）。
 
     payload 固定為 (chapter.index / text_index / segment.index / segment.source)，

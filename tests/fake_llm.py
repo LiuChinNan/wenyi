@@ -32,8 +32,9 @@ def routing_handler(messages, tier, json_mode):
             ensure_ascii=False,
         )
 
-    if "逐角色" in system:
+    if "逐角色高熵归并" in system:
         # 逐角色高熵归并（strong）：返回含 rich 欄位的单角色 entry。
+        # 标记须用 merge prompt 的专有短语：digest 契约里的「逐角色的衣著…」會誤命中「逐角色」。
         # source 由 merge_character_bible 身份绑定覆盖，rich 欄位用于验证归并结果。
         return json.dumps(
             {
@@ -169,8 +170,13 @@ def routing_handler(messages, tier, json_mode):
     if "保真度" in system:
         return json.dumps({"issues": []}, ensure_ascii=False)
 
-    if "章节梗概员" in system:
-        return "本章梗概：人物登场，情节推进。"
+    if "章節梗概員" in system:
+        # 10-29 chapter-digest-contract-razor：備援同吃單一 digest 契約（JSON 兩欄）
+        return json.dumps(
+            {"digest": "本章梗概：人物登场，情节推进。",
+             "state": {"綾小路": "关系推进；衣著未述。"}},
+            ensure_ascii=False,
+        )
 
     if "全书概览员" in system:
         return "全书概览：主线与人物关系，整体基调。"

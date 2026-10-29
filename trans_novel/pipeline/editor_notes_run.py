@@ -253,7 +253,8 @@ def _chapter_context(
     """組建一章的進度感知上下文（唯讀，worker 內呼叫；10-29 r18-note-roles-split）。
 
     三個來源都可缺席（舊書／無角色索引的書渲染為空）：
-    * digest：``meta["source_digest"]``（analyzer 統掃產出，新版含 per-pair 攻略進度）；
+    * digest：``meta["source_digest"]``（情節梗概，analyzer 統掃產出）；
+    * state：``meta["source_state"]``（章節狀態：關係/性進度＋衣著道具，獨立預算）；
     * char_brief：章級角色索引 → ``analyzer.style_brief(include_note=False)``
       （與 ``translation.py`` 的章級 style 同機制）；角色挑選的 log_event 用 no-op——
       事件只由主線程發（=1 byte-identical 契約）；
@@ -261,6 +262,12 @@ def _chapter_context(
       供生成端判斷「偷看原文進度」與「剛剛好」落點）。
     """
     digest = str(chapter.meta.get("source_digest") or "")
+    raw_state = chapter.meta.get("source_state")
+    # state＝「角色 → 狀態」字典（每角色各自 ≤400 字）；渲染成逐角色行。
+    state = "\n".join(
+        f"{name}：{value}" if name else value
+        for name, value in (raw_state or {}).items()
+    ) if isinstance(raw_state, dict) else str(raw_state or "")
     analysis = store.load_analysis() or {}
     characters = analysis.get("characters") if isinstance(analysis, dict) else None
     ch_index, _ = select_chapter_characters(
@@ -273,7 +280,9 @@ def _chapter_context(
             include_note=False,
         )
     chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[:12000]
-    return EditorNoteContext(digest=digest, char_brief=char_brief, chapter_source=chapter_source)
+    return EditorNoteContext(
+        digest=digest, state=state, char_brief=char_brief, chapter_source=chapter_source
+    )
 
 
 def _collect_for_chapter(

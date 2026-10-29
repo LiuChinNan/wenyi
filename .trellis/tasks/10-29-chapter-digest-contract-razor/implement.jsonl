@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§2 safe_substitute 不遞歸（f-string 只求值 {}、$tgt_label 須原樣保留）、§9 JSON 示例花括號禁占位、§28 進度感知注入段（統掃 digest 契約、截斷語義、editor-notes 注入鏈）：本任務把 digest 契約抽成單一片段，必須守這些既有約定"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "digest 是描述性欄位，長度上限屬 INPUT 側約束；截斷語義與「不得因長度丟棄 LLM 輸出」的邊界必須一致（本任務只改上限常數來源，不得新增准出丟棄邏輯）"}
+{"file": ".trellis/spec/backend/index.md", "reason": "spec 掛行位置：完成後需在此登記 §28 的單一 digest 契約修訂"}

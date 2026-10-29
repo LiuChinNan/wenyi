@@ -300,8 +300,12 @@ def _empty_analysis_handler(messages, tier, json_mode):
     system = messages[0]["content"]
     if "语言识别器" in system:
         return json.dumps({"language": "ja"}, ensure_ascii=False)
-    if "章节梗概员" in system:
-        return "本章梗概：人物登场，情节推进。"
+    if "章節梗概員" in system:
+        return json.dumps(
+            {"digest": "本章梗概：人物登场，情节推进。",
+             "state": {"綾小路": "关系推进。"}},
+            ensure_ascii=False,
+        )
     if "逐章分析师" in system:
         return json.dumps(
             {
@@ -325,8 +329,12 @@ def _valid_analysis_handler(messages, tier, json_mode):
     system = messages[0]["content"]
     if "语言识别器" in system:
         return json.dumps({"language": "ja"}, ensure_ascii=False)
-    if "章节梗概员" in system:
-        return "本章梗概：人物登场，情节推进。"
+    if "章節梗概員" in system:
+        return json.dumps(
+            {"digest": "本章梗概：人物登场，情节推进。",
+             "state": {"綾小路": "关系推进。"}},
+            ensure_ascii=False,
+        )
     if "逐章分析师" in system:
         return json.dumps(
             {

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28 契約未被破壞：digest 欄位語義、注入點、截斷語義、editor-notes 消費端行為不變；新增 fallback 標記與雜湊改名須記錄"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增任何因長度丟棄 LLM 輸出的准出邏輯（digest 截斷仍屬既有 INPUT/存檔語義）"}
