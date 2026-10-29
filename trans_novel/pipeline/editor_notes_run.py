@@ -24,11 +24,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..agents.char_index import select_chapter_characters
 from ..agents.editor_notes import (
     EDITOR_NOTE_PRESETS,
     MAX_SEGS_PER_BATCH,
     EditorNote,
     EditorNoteAgent,
+    EditorNoteContext,
     EditorNotePreset,
 )
 from ..ingest.models import Chapter, Segment
@@ -135,6 +137,7 @@ def _collect_chapter(
     presets: Sequence[EditorNotePreset],
     enabled_kinds: frozenset[str],
     budget: int,
+    context: EditorNoteContext | None = None,
 ) -> tuple[int, dict[int, list[EditorNote]], dict[int, set[str]]]:
     """跑一批待註記段的偵測＋生成（**只讀段、只呼叫 LLM**，不寫 state）。
 
@@ -146,7 +149,7 @@ def _collect_chapter(
     succeeded: dict[int, set[str]] = {}
     candidates = 0
     for batch in _pack_batches(targets, budget):
-        found = agent.detect(batch, enabled_kinds)
+        found = agent.detect(batch, enabled_kinds, context=context)
         if not found:
             continue
         candidates += len(found)
@@ -156,7 +159,7 @@ def _collect_chapter(
             ]
             if not picked:
                 continue
-            result = agent.generate_batch(picked, preset)
+            result = agent.generate_batch(picked, preset, context=context)
             if not result.ok:
                 # 本批不可信：不動這些段的舊註記（唯一的資料保護點）。
                 continue
@@ -192,7 +195,37 @@ def _iter_waves(indices: Sequence[int], size: int) -> Iterator[list[int]]:
         yield list(indices[start : start + size])
 
 
+def _chapter_context(
+    runtime: PipelineRuntime, store: RunStore, ci: int, chapter: Chapter
+) -> EditorNoteContext:
+    """組建一章的進度感知上下文（唯讀，worker 內呼叫；10-29 r18-note-roles-split）。
+
+    三個來源都可缺席（舊書／無角色索引的書渲染為空）：
+    * digest：``meta["source_digest"]``（analyzer 統掃產出，新版含 per-pair 攻略進度）；
+    * char_brief：章級角色索引 → ``analyzer.style_brief(include_note=False)``
+      （與 ``translation.py`` 的章級 style 同機制）；角色挑選的 log_event 用 no-op——
+      事件只由主線程發（=1 byte-identical 契約）；
+    * chapter_source：章內上下文＝本章 text 段原文節錄（≤12000 字防禦性上限，
+      供生成端判斷「偷看原文進度」與「剛剛好」落點）。
+    """
+    digest = str(chapter.meta.get("source_digest") or "")
+    analysis = store.load_analysis() or {}
+    characters = analysis.get("characters") if isinstance(analysis, dict) else None
+    ch_index, _ = select_chapter_characters(
+        lambda *args, **kwargs: None, ci, characters, chapter.text_segments
+    )
+    char_brief = ""
+    if ch_index:
+        char_brief = runtime.analyzer.style_brief(
+            {**analysis, "characters": ch_index},
+            include_note=False,
+        )
+    chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[:12000]
+    return EditorNoteContext(digest=digest, char_brief=char_brief, chapter_source=chapter_source)
+
+
 def _collect_for_chapter(
+    runtime: PipelineRuntime,
     agent: EditorNoteAgent,
     store: RunStore,
     ci: int,
@@ -209,8 +242,9 @@ def _collect_for_chapter(
     except (OSError, ValueError) as error:
         return ChapterNotes(ci, error=type(error).__name__)
     targets = _note_segments(chapter)
+    context = _chapter_context(runtime, store, ci, chapter)
     candidates, generated, succeeded = _collect_chapter(
-        agent, targets, presets, enabled_kinds, budget
+        agent, targets, presets, enabled_kinds, budget, context=context
     )
     return ChapterNotes(
         ci,
@@ -285,7 +319,7 @@ def run_editor_notes(
             if concurrency == 1:
                 works = [
                     _collect_for_chapter(
-                        agent, store, ci, presets, enabled_kinds, budget
+                        runtime, agent, store, ci, presets, enabled_kinds, budget
                     )
                     for ci in wave
                 ]
@@ -293,6 +327,7 @@ def run_editor_notes(
                 futures = [
                     pool.submit(
                         _collect_for_chapter,
+                        runtime,
                         agent,
                         store,
                         ci,

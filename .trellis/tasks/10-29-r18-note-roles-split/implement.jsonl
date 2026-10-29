@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 編者註記層契約：preset registry、偵測判準、渲染與替換語義（本次要同步三職能表）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "註記 text 無長度上限；失敗不清存量"}

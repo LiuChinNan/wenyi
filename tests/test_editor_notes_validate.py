@@ -60,8 +60,8 @@ class TestRegistry(unittest.TestCase):
         translator = EDITOR_NOTE_PRESETS["preset_translator_master"]
         literary = EDITOR_NOTE_PRESETS["preset_R18_literary_master"]
         coach = EDITOR_NOTE_PRESETS["preset_R18_coach_master"]
-        legacy = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
-        for preset in (translator, literary, coach, legacy):
+        female = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
+        for preset in (translator, literary, coach, female):
             self.assertIsInstance(preset, EditorNotePreset)
             self.assertTrue(preset.persona_clause.startswith("守序中立陣營"))
             self.assertIn("第一性原則", preset.action_clause)
@@ -69,15 +69,26 @@ class TestRegistry(unittest.TestCase):
         self.assertEqual(translator.marker_label, "編注")
         self.assertEqual(literary.marker_label, "編描")
         self.assertEqual(coach.marker_label, "攻略")
-        self.assertEqual(legacy.marker_label, "編補")
-        self.assertIn("R-18", legacy.persona_clause)
-        self.assertIn("僅註記層", legacy.action_clause)
-        # 男凝創作 preset：四段因果鏈術語必須逐項在場（stimulus→switch→feeling→response）
-        for preset in (literary, coach):
-            for term in ("刺激", "性開關", "性感受", "性反應", "越詳細越好", "嚴禁"):
-                self.assertIn(term, preset.action_clause)
-        self.assertIn("男凝描述體", literary.action_clause)
-        self.assertIn("男讀者", coach.action_clause)
+        self.assertEqual(female.marker_label, "編補")
+        # 職能互斥（2026-10-29 r18-note-roles-split）：文義／操作／女角主觀各寫各的，
+        # 共用同一條因果鏈是本輪修掉的病灶。
+        for term in ("雙關", "歧義", "俗諺", "語域", "嚴禁"):
+            self.assertIn(term, literary.action_clause)
+        self.assertNotIn("性開關", literary.action_clause)
+        for term in ("下一步", "訊號", "節奏", "體位", "男讀者", "嚴禁"):
+            self.assertIn(term, coach.action_clause)
+        self.assertNotIn("性開關", coach.action_clause)
+        for term in ("五感", "刺激源", "性開關", "回應", "嚴禁"):
+            self.assertIn(term, female.action_clause)
+        # 反差弧（淑女→痴女）：階段差與轉折機制是本條核心，不可只寫結論。
+        for term in ("反差", "痴女", "第一道裂縫", "自我合理化", "階段差"):
+            self.assertIn(term, female.action_clause)
+        # 第二輪（2026-10-29 主上 6 點需求）：反差三軸／角色基線／進度貼合／
+        # 全火力／擬台詞／女性性心理學。
+        for term in (
+            "肉體", "心理", "言語", "角色基線", "擬", "進度", "火力全開", "女性性心理學",
+        ):
+            self.assertIn(term, female.action_clause)
         self.assertEqual(kind_marker_label("lang_teaching"), "編注")
         self.assertEqual(kind_marker_label("r18_literary"), "編描")
         self.assertEqual(kind_marker_label("r18_coach"), "攻略")

@@ -15,6 +15,7 @@ from typing import Any
 from trans_novel.agents.editor_notes import (
     EDITOR_NOTE_PRESETS,
     EditorNoteAgent,
+    EditorNoteContext,
 )
 from trans_novel.config import Config
 from trans_novel.ingest.models import Segment
@@ -238,6 +239,60 @@ class TestGenerate(unittest.TestCase):
         notes = agent.generate(_segments()[0], LANG_PRESET)
         self.assertEqual(len(notes), 1)
         self.assertEqual(notes[0].text, "說明")
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TestContextInjection(unittest.TestCase):
+    """進度感知上下文注入（10-29 r18-note-roles-split 第二輪）。
+
+    偵測：梗概＋角色基線入 user prompt；生成：梗概＋角色基線入 system、
+    章內上下文入 user prompt。None 時區塊渲染為空（舊書相容）。
+    """
+
+    def _capture(self) -> tuple[list[tuple[str, str, str]], Any]:
+        calls: list[tuple[str, str, str]] = []
+
+        def handler(messages, tier, json_mode):
+            calls.append((tier, messages[0]["content"], messages[1]["content"]))
+            if json_mode:
+                return "{}"
+
+        return calls, handler
+
+    def test_detect_injects_digest_and_char_brief(self):
+        calls, handler = self._capture()
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        context = EditorNoteContext(digest="標記-梗概X", char_brief="標記-角色Y")
+        agent.detect(_segments(), ["lang_teaching"], context=context)
+        combined = "\n".join(system + user for _, system, user in calls)
+        self.assertIn("標記-梗概X", combined)
+        self.assertIn("標記-角色Y", combined)
+
+    def test_generate_injects_context_into_system_and_user(self):
+        calls, handler = self._capture()
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        context = EditorNoteContext(
+            digest="標記-梗概X", char_brief="標記-角色Y", chapter_source="標記-章內Z"
+        )
+        agent.generate_batch(_segments(), R18_PRESET, context=context)
+        self.assertEqual(calls[0][0], "strong")
+        _, system, user = calls[0]
+        self.assertIn("標記-梗概X", system)
+        self.assertIn("標記-角色Y", system)
+        self.assertNotIn("標記-章內Z", system)
+        self.assertIn("標記-章內Z", user)
+
+    def test_none_context_renders_empty_blocks(self):
+        calls, handler = self._capture()
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        agent.generate_batch(_segments(), LANG_PRESET)
+        combined = calls[0][1] + calls[0][2]
+        self.assertNotIn("editor_note_digest", combined)
+        self.assertNotIn("editor_note_char_brief", combined)
+        self.assertNotIn("editor_note_chapter_context", combined)
 
 
 if __name__ == "__main__":

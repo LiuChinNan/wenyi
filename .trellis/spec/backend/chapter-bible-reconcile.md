@@ -504,7 +504,8 @@ if ca_complete:  # digest 空 → 只補 digest
 ### 13.2 Signatures
 - `prompts.py::_UNIFIED_DIGEST_FIELD`：串接進 `ANALYZER_CHAPTER_SYSTEM` 本體
   （`$target_rules` 之後）；輸出 JSON 頂層首欄新增 `"digest"`（`$tgt_label`
-  梗概，≤200 字，high-entropy 鑑別度）。`ANALYZER_CHAPTER_USER` 不動。
+  梗概，≤300 字，high-entropy 鑑別度；2026-10-29 r18-note-roles-split 第二輪追加：含親密
+描寫的書須記 per-pair 關係/性進度，截斷語義 200→300）。`ANALYZER_CHAPTER_USER` 不動。
 - `Analyzer.analyze_chapter[_once]` 回傳 `{"digest": str, "scope": dict}`
   sibling 鍵；`normalize_chapter_evidence` whitelist 不動（digest 先取後進閘）。
 - `_map_chapter_evidence._run`：wave 內統掃 1 請；`source_digest` 由統掃 digest
@@ -527,7 +528,7 @@ if ca_complete:  # digest 空 → 只補 digest
 | `test_analyzer_json_examples_are_valid_json` | 必過（§13 禁第二 JSON 範例即為此守衛） |
 
 ### 13.5 Good / Base / Bad Cases
-- Good：統掃 1 請回 `{digest, characters, terms, 6鍵}`，digest≤200 字中文。
+- Good：統掃 1 請回 `{digest, characters, terms, 6鍵}`，digest≤300 字中文（歷史驗證時為 200）。
 - Base：digest 空 → 回退舊 digest 支，`chapter_analysis` 照常落盤。
 - Bad：把 dialog speaker 併入統掃 JSON（白名單自引用 + 輸出爆炸，D5 已拒）。
 

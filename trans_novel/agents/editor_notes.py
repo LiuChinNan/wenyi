@@ -33,6 +33,7 @@ __all__ = [
     "MAX_SEGS_PER_BATCH",
     "EditorNote",
     "EditorNoteAgent",
+    "EditorNoteContext",
     "EditorNotePreset",
     "GenerationBatch",
     "kind_marker_label",
@@ -78,6 +79,21 @@ class GenerationBatch:
 
 
 @dataclass(frozen=True)
+class EditorNoteContext:
+    """一章的進度感知上下文（10-29 r18-note-roles-split 第二輪）。
+
+    由呼叫端（`editor_notes_run._collect_for_chapter`）唯讀組建：章梗概
+    （`meta["source_digest"]`）、角色基線（章級角色索引 → `style_brief`）、
+    章內上下文（章原文節錄，供生成端判斷攻略進度與「剛剛好」落點）。
+    三欄皆可空（舊書沒有 digest／角色索引時渲染為空，模板語義「舊書可能沒有」）。
+    """
+
+    digest: str = ""
+    char_brief: str = ""
+    chapter_source: str = ""
+
+
+@dataclass(frozen=True)
 class EditorNotePreset:
     """一個註記 preset 的完整定義（persona + kind + 渲染行為）。"""
 
@@ -88,12 +104,18 @@ class EditorNotePreset:
     marker_label: str
 
 
-# 首發 preset：語文教學註記 + 三個 R-18 視角 preset（男凝文學 / 實戰攻略 / legacy 學術）。
-# persona/action 文案沿用 `prompts.py` 既有身份段風格（守序中立陣營 + 教授/資深編輯
-# + 第一性原則句），身份句由生成端**就地替換、禁前置**（prompts-conventions §3）。
-# 10-28-r18-preset-male-gaze-coach：兩個男凝創作 preset 的內容皆強制四段因果鏈
-# （刺激→性開關→性感受→性反應）；legacy 學術 preset 的 key/kind/marker 不動，
-# 既有 r18_supplement 語料在其開啟時仍渲染（已付費產物不廢）。
+# preset = 一個職能，不是一個口氣（2026-10-29 `10-29-r18-note-roles-split`）。
+# 三個 R-18 preset 互斥分工，共用同一條因果鏈是本輪修掉的病灶（實測 96 段有 62 段
+# 同時被 literary+coach 各寫一條生理機制）：
+#   * literary（編描）：只做**文義**——譯文因忠於原文而丟失的語文裝置（雙關/歧義/俗諺/
+#     審查替字/語域…）；禁生理機制。
+#   * coach（攻略）：只做**操作**——節奏/角度/體位/語言引導/訊號→下一步/常見錯誤；
+#     禁解剖學。
+#   * female（編補，LEGACY key/kind 不動）：只做**女角主觀**——五感→刺激源→性開關→
+#     身體與心理回應；反差弧（淑女→痴女）走 肉體／心理／言語 三軸、長在角色基線上、
+#     進度貼合原文（【本章梗概】＋【章內上下文】注入）；四段因果鏈只屬於這條。
+# persona/action 文案沿用 `prompts.py` 既有身份段風格（守序中立陣營 + 資深專家 +
+# 第一性原則句），身份句由生成端**就地替換、禁前置**（prompts-conventions §3）。
 EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
     "preset_translator_master": EditorNotePreset(
         key="preset_translator_master",
@@ -108,43 +130,65 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
     "preset_R18_literary_master": EditorNotePreset(
         key="preset_R18_literary_master",
         kind="r18_literary",
-        persona_clause="守序中立陣營的資深性社會學教授、兩性心理學教授與男凝AV導演與資深官能小說家",
+        persona_clause="守序中立陣營的資深$src_label文學翻譯與官能小說編輯",
         action_clause=(
-            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女角性反應補充註記；"
-            "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
-            "一、她接收到什麼刺激（身體：觸覺/溫度/節奏；或心理：視覺、聽覺、羞恥、"
-            "權力差、被注視、被聽見）；二、觸發哪個性開關（部位與機制）；"
-            "三、產生何種性感受（主觀質地，用可感的比喻落地，禁止無意義的裝飾性狀語；"
-            "四、因此出現何種性反應或性衝動（呼吸、肌張力、分泌、充血發脹、發聲、肢體等可見身體表現以及卵子沖腦的心理活動）；"
-            "越詳細越好；口吻為男凝描述體第三人稱——以鏡頭語言與感官詞彙用海明威风格描述她"
-            "（特寫、運鏡、景別），不用第一人稱攻略口吻；僅註記層，嚴禁輸出正文改寫建議"
+            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫文義補充註記："
+            "只寫**譯文因必須忠於原文而丟失的語文層**，逐條交代——"
+            "一、原文這段語言怎麼玩（引用原文片段）；二、裝置類型（雙關、掛詞、歧義、"
+            "俗諺、慣用表現、擬音擬態的雙義、出版審查替字、語域落差：敬語・方言・人稱・"
+            "年齡層）；三、譯文只能取哪一支；四、被丟掉的那一支在本場景造成的效果"
+            "（笑點、羞恥、權力關係、曖昧、情報落差）。越詳細越好，但"
+            "**不得描述生理機制**——器官反應、神經傳導、激素、解剖名詞、性反應流程一律不寫"
+            "（那是另一條 preset 的職責）。僅註記層，嚴禁輸出正文改寫建議"
         ),
         marker_label="編描",
     ),
     "preset_R18_coach_master": EditorNotePreset(
         key="preset_R18_coach_master",
         kind="r18_coach",
-        persona_clause="守序中立陣營的性社會學教授、兩性心理學教授與資深PUA大師與資深男凝AV編劇",
+        persona_clause="守序中立陣營的實戰派PUA教練與資深男凝AV導演",
         action_clause=(
-            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女性性反應實戰拆解註記；"
-            "每條依固定因果鏈逐項寫足、不得跳步或籠統帶過——"
-            "一、她接收到什麼刺激（身體或心理）；二、被觸發哪個性開關（部位/機制/成立條件）；"
-            "三、產生何種性感受；四、出現何種性反應與強度訊號（如何從文字線索判讀）；"
-            "可對男讀者點出「這個訊號意味著什麼、下一步會往哪去」的實戰含義，越詳細越好；"
-            "全部屬註記層對原文的補充說明，嚴禁主張改寫正文"
+            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫實戰拆解註記："
+            "把該段當一鏡、一步，只寫可操作的東西——一、這一步在做什麼（節奏、角度、體位、"
+            "手的位置、語言引導句）；二、她給的訊號怎麼判讀（原文哪些字是身體先誠實的證據）；"
+            "三、下一步的選項與各自的風險；四、常見錯誤（此刻最容易做壞的一件事）。"
+            "以第二人稱對男讀者下指令、越詳細越好，但**不得寫解剖學**——器官學名、神經叢、"
+            "交感／副交感、激素、不應期一律不寫（那是另一條 preset 的職責）。"
+            "僅註記層，嚴禁主張改寫正文"
         ),
         marker_label="攻略",
     ),
-    # LEGACY（2026-10-29 降級為可選）：學術解說血統；新書推薦改用
-    # preset_R18_literary_master / preset_R18_coach_master。Deprecated-by:
-    # 10-28-r18-preset-male-gaze-coach（主上裁示男凝創作視角優先）。
+    # LEGACY 血統保留（key/kind/marker 不動，既有已付費註記照樣渲染）；
+    # 2026-10-29 起職能改為「女角主觀五感」：補她此刻的五感、刺激源、性開關與回應。
+    # 四段因果鏈（刺激→開關→感受→反應）**只屬於這條**，不要搬到 literary/coach。
     "preset_R18_female_master": EditorNotePreset(
         key="preset_R18_female_master",
         kind="r18_supplement",
-        persona_clause="守序中立陣營的性社會學教授、兩性心理學教授與資深R-18女性情色文學編輯",
+        persona_clause="守序中立陣營的女視角官能小說家與女性性心理學研究者",
         action_clause=(
-            "使用第一性原則、對抗性審查、思維鍊推理，為 R-18 場景撰寫女性生理/心理反應"
-            "補充註記（僅註記層，永不建議改動正文）"
+            "使用第一性原則、對抗性審查、思維鍊推理，為明確性描寫段落撰寫女角主觀補充註記。"
+            "**火力全開**：性器官、體液、淫語、身體反應全部直寫不避諱（僅限註記層文字，"
+            "正文不動），註記本身要能當官能文讀。"
+            "以她的身體為中心依序寫足——一、五感此刻收到什麼（觸感質地、溫度、濕度、氣味、"
+            "聲音、體內感與重心）；二、具體的刺激源（誰、用什麼、在哪裡、以什麼節奏）；"
+            "三、被觸發的性開關（部位、機制、成立條件：為何此刻成立）；四、身體與心理的回應"
+            "（可見表現與她腦中閃過的念頭）。反應須依女性性心理學與女性性生理書寫：羞恥與"
+            "快感的共構、被注視的轉化、高潮前後的敏感與不應期等，都要有機制根據，不寫空泛"
+            "的「她很舒服」。"
+            "**反差弧是本條核心，肉體／心理／言語三軸都要寫出來**：一、她原本的樣子（教養、"
+            "身分、矜持、社會面具，只取【本章角色】與原文給得起的線索）；二、第一道裂縫"
+            "（哪個刺激讓面具鬆動的那一瞬）；三、越線的拉鋸（羞恥與快感互相推擠，她如何"
+            "自我合理化）；四、痴女化的落點（主動索求、露骨言語、要求更多、失去羞恥的具體"
+            "表現）。要寫出階段差與轉折機制，不可只寫「她變得很淫蕩」這種結論。"
+            "**痴女風格必須長在她的角色基線上**：用她既有的說話習慣、稱呼方式、價值觀來"
+            "墮落——反差感來自「同一個人的崩壞」，不得寫成換了一個角色；允許擬一兩句她此刻"
+            "會說的話（須符合她的說話習慣與當下進度）。"
+            "**進度貼合原文**：對照【本章梗概】與【章內上下文】判斷她被攻略到哪一步，把"
+            "補充寫在「剛剛好」的位置——進度未到就寫「很想要但停住」的克制與索求（肉體、"
+            "心理、言語三軸都要演出想要），不得超前寫還沒發生的行為；進度已過的段落不重複"
+            "回頭補初反應。只補她的內在與身體經驗，不得無中生有改變劇情走向。"
+            "越詳細越好；口吻貼近她的意識，行動契約允許的擬台詞除外。"
+            "僅註記層，嚴禁主張改寫正文"
         ),
         marker_label="編補",
     ),
@@ -304,11 +348,13 @@ class EditorNoteAgent(Agent):
         self,
         segments: Sequence[Segment],
         kinds: Iterable[str],
+        context: EditorNoteContext | None = None,
     ) -> dict[int, list[str]]:
         """判定哪些段值得產出編者註記，回傳 ``批內位置 → 候選 kind 清單``。
 
         只接受在本次啟用集內的 kind（結構性白名單）；空候選段不出現在結果中。
-        非法/不可解析的回應回空 dict 並記事件（不 raise）。
+        ``context`` 為進度感知注入（章梗概＋角色基線；10-29 r18-note-roles-split），
+        None 時模板區塊渲染為空。非法/不可解析的回應回空 dict 並記事件（不 raise）。
         """
         allowed = frozenset(k for k in kinds if isinstance(k, str) and k in EDITOR_NOTE_KINDS)
         if not segments or not allowed:
@@ -316,6 +362,7 @@ class EditorNoteAgent(Agent):
         segments = list(segments)
         sources = [seg.source for seg in segments]
         targets = [seg.target or "" for seg in segments]
+        ctx = context or EditorNoteContext()
         system = prompts.render(
             "editor_note_detect_system",
             src=self.src,
@@ -328,6 +375,8 @@ class EditorNoteAgent(Agent):
             tgt=self.tgt,
             n=len(segments),
             pairs=prompts.numbered_pairs(sources, targets),
+            editor_note_digest=ctx.digest,
+            editor_note_char_brief=ctx.char_brief,
         )
         data = self._ask_json(system, user, tier="cheap", default={})
         candidates = data.get("candidates") if isinstance(data, dict) else None
@@ -368,12 +417,15 @@ class EditorNoteAgent(Agent):
         self,
         segments: Sequence[Segment],
         preset: EditorNotePreset,
+        context: EditorNoteContext | None = None,
     ) -> GenerationBatch:
         """按一個 preset 為一批段產生註記。
 
         回傳 :class:`GenerationBatch`：``notes_by_position`` 是 ``批內位置 → 已過三閘的
         註記``，``ok`` 表示**本批生成是否成功**（呼叫端據此決定要不要替換既有註記）。
 
+        ``context`` 為進度感知注入（章梗概＋角色基線入 system；章內上下文入 user），
+        None 時模板區塊渲染為空。
         ``ok=False`` 的判定（三種都代表「沒拿到可信結果」，不是「模型說不需要」）：
         LLM 例外／JSON 解析失敗（``_ask_json`` 回 ``None``）、回應非 dict/list、
         ``notes`` 缺失或非 list。合法空結果 ``{"notes": []}`` 是 ``ok=True``。
@@ -387,6 +439,7 @@ class EditorNoteAgent(Agent):
         segments = list(segments)
         sources = [seg.source for seg in segments]
         targets = [seg.target or "" for seg in segments]
+        ctx = context or EditorNoteContext()
         system = prompts.render(
             "editor_note_generate_system",
             src=self.src,
@@ -395,6 +448,8 @@ class EditorNoteAgent(Agent):
             editor_note_action_clause=preset.action_clause,
             editor_note_kind=preset.kind,
             editor_note_marker_label=preset.marker_label,
+            editor_note_digest=ctx.digest,
+            editor_note_char_brief=ctx.char_brief,
         )
         user = prompts.render(
             "editor_note_generate_user",
@@ -402,6 +457,7 @@ class EditorNoteAgent(Agent):
             tgt=self.tgt,
             n=len(segments),
             pairs=prompts.numbered_pairs(sources, targets),
+            editor_note_chapter_context=ctx.chapter_source,
         )
         # default=None：LLM／解析失敗與「模型回空結果」必須可區分，否則失敗會被
         # 當成「判定不需要」而清掉既有註記（資料遺失，見 10-29 hardening P0）。

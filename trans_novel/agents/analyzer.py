@@ -1435,11 +1435,11 @@ class Analyzer(Agent):
         返回结果经 ``normalize_chapter_evidence`` 准入闸清洗（纯函数）：捏造
         source / 控制字符 / 超长 / 非 schema 字段一律丢弃，绝不写入无效数据。
 
-        統掃契約：LLM 單次呼叫同時產出 ``digest``（章節梗概，≤200 字）與
+        統掃契約：LLM 單次呼叫同時產出 ``digest``（章節梗概，≤300 字）與
         逐章證據（characters/terms/風格鍵）。回傳 dict 含 ``digest`` 與 ``scope``
         兩個 sibling 鍵；``digest`` 在 ``normalize_chapter_evidence`` 准入閘**之前**
         取出（守 llm-output-preservation：digest 是描述性欄位，不因長度丟棄，
-        僅做 ≤200 字截斷語義）。
+        僅做 ≤300 字截斷語義）。
         """
         if not source_text.strip():
             return {"digest": "", "scope": {}}
@@ -1481,7 +1481,7 @@ class Analyzer(Agent):
             return {"digest": "", "scope": {}}
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[:200]
+        digest = str(_raw_digest or "")[:300]
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
@@ -1505,7 +1505,7 @@ class Analyzer(Agent):
         - ``raw_source_text`` 為 None 時回退用 ``source_text``（無標註時兩者相同）。
 
         返回 **outcome** dict：
-        - ``digest``：統掃章節梗概（≤200 字，先取再進准入閘；失敗/空源文為 ""）
+        - ``digest``：統掃章節梗概（≤300 字，先取再進准入閘；失敗/空源文為 ""）
         - ``scope``：經 ``normalize_chapter_evidence`` 清洗後的證據 dict
         - ``failure_kind``：None（成功）或失敗原因字串
           （network/timeout/json_parse/empty_content/all_claims_rejected）
@@ -1573,7 +1573,7 @@ class Analyzer(Agent):
             }
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[:200]
+        digest = str(_raw_digest or "")[:300]
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")

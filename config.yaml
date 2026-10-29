@@ -19,6 +19,7 @@ language:
     preset_translator_master: yes
     preset_R18_literary_master: yes
     preset_R18_coach_master: yes
+    preset_R18_female_master: yes
 llm:
   provider: strata
   base_url: http://localhost:18001/v1

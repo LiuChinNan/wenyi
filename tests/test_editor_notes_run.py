@@ -313,7 +313,7 @@ class TestRunEditorNotes(unittest.TestCase):
                     },
                     ensure_ascii=False,
                 )
-            kind = "r18_literary" if "AV導演" in system else "r18_coach"
+            kind = "r18_literary" if "文義補充" in system else "r18_coach"
             quote = "肩を" if kind == "r18_literary" else "指先"
             return json.dumps(
                 {
@@ -426,6 +426,35 @@ class TestRunEditorNotes(unittest.TestCase):
                 snapshots.append((summary["notes_written"], bodies))
         self.assertEqual(snapshots[0][0], 4)
         self.assertEqual(snapshots[0], snapshots[1])
+
+    def test_chapter_context_injected_into_prompts(self) -> None:
+        """進度感知：章 digest＋章角色索引＋章內上下文要抵達 LLM 呼叫（偵測與生成）。"""
+        store = _setup_store(self.root, [self._main_chapter()])
+        chapter = store.load_chapter(0)
+        chapter.meta["source_digest"] = "標記-梗概D"
+        store.save_chapter(chapter)
+        store.save_analysis(
+            {"characters": [{"source": "彼女", "target": "她", "kind": "person"}]}
+        )
+        seen: list[str] = []
+
+        base_handler = _handler(
+            [{"index": 0, "kinds": ["lang_teaching"]}],
+            [{"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "注"}],
+        )
+
+        def handler(messages, tier, json_mode):
+            seen.append(messages[0]["content"] + "\n" + messages[1]["content"])
+            return base_handler(messages, tier, json_mode)
+
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_written"], 1)
+        combined = "\n".join(seen)
+        self.assertIn("標記-梗概D", combined)
+        # 角色基線來自 style_brief（身份短行含 target(source)）。
+        self.assertIn("她(彼女)", combined)
+        # 章內上下文＝本章原文節錄（生成端 user 區塊）。
+        self.assertIn("彼は黙った。", combined)
 
     def test_segment_without_target_is_skipped(self) -> None:
         """未翻譯段（無 target）不進掃描範圍。"""
