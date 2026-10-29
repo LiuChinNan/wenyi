@@ -598,3 +598,56 @@ test_review_apply.py 148 行）。
 ### Status
 
 [OK] **Completed**
+
+
+## Session 98: r18 P1 引台詞禁假名＋錨點保護 (10-29-r18-kana-and-glyph-p1)
+<!-- trellis-session: v=2 fp=b61ffb616954212d -->
+
+**Date**: 2026-10-29
+**Task**: r18 P1 引台詞禁假名＋錨點保護 (10-29-r18-kana-and-glyph-p1)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: r18 P1——引台詞禁假名＋殘留觀測＋glyph 保護區收斂（10-29-r18-kana-and-glyph-p1）
+
+**Commit**: `454d5fc` fix(prompts,glyph): 引台詞禁假名硬句＋殘留只觀測＋保護區逐字收斂
+
+**病灶（全書 39 章 210 條註記實測）**：①引台詞照譯文未生效 19/39 supplement 仍抄日文原形
+（「ひああっ」「ばかばかばか、駿馬くんのばか」）；②purify 含假名保護區太寬，緊鄰日文的
+中文簡體字被放過（グリグリ的拟态语双义层）；③director 1/45 用「此處是」編輯旁白。
+
+**交付**：female/director 引台詞禁假名硬句；kana/旁白**只觀測**（`editor_note_kana_residue`
+含半角片假名、`editor_note_narration_residue` **只掛 female**——director 規則 3 反而示範
+「此處……」）；glyph 保護區改逐字（`_JP_AMBIGUOUS` 75 字由 zhconv 實測推導，其餘照 s2t）；
+detect 規則 2 改「不要硬加」（主上否決每章硬加，seeding 全撤）。
+
+**雙軸審查（Standards＋Spec）修 12 條**：P0 旁白掛錯 kind、digest 仍准出截斷（改
+`digest_over_cap` 事件）；P1 detect 判準 3/4 漂移與自撞、空指向參照、曲線 vs 硬界、
+進度貼合措辭；Spec HIGH 代詞示例 `あたし` 自撞禁假名、director 缺引台詞硬句；MED 想像層
+下限、備援 state 鍵純化；LOW 條件閘、去重、臺詞/JSON 示例/半角/守衛清單。
+
+**主上點名「razor 把 high-entropy term 抺成骨架」**：AST 還原 9 版真實 prompt 文字比對，
+確認 **3 錨點在 95812bc 遺失**（「衣服已全部脫除」「裙子仍穿好」「已全裸卻寫裙子往上推」），
+另 2 處決策語被稀釋（露骨言語、拿不準就不列）→ 全部補回。防再犯：`TestPromptAnchorLock`
+（4 條逐字鎖錨點）＋錨點帳 `anchor-ledger.md`＋spec §28「prompt 重構的錨點保護」條。
+撤回兩條會刪錨點的 razor 提案（五感→場面事實、反差弧→痴女基線）。
+
+**驗收**：全量 2373 passed / 12 skipped（排除外部 API smoke）、ruff 綠。
+**Follow-ups（P2/P3）**：detect 判準由 registry 派生（消雙 SSOT）、coach×director 重疊量測、
+female clause 2531 字條目化。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `454d5fc` | fix(prompts,glyph): 引台詞禁假名硬句＋殘留只觀測＋保護區逐字收斂 |
+
+### Status
+
+[OK] **Completed**
