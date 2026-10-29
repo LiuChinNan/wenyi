@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對純化未違反輸出保護（無長度丟棄、無條目丟棄）"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §25 確定性後處理冪等契約與 §28 註記三閘/渲染復閘未被破壞；零註記 byte-identical 契約仍成立"}

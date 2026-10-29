@@ -1240,7 +1240,11 @@ class ReviewApplyService:
                         continue
                     run.write_before(ci, chapter_obj.to_dict())
                     for pos, row in targets:
-                        segments[pos].target = row["suggested"]
+                        # 字形純化（10-29-llm-zh-glyph-purity）：review 建議值寫回前過閘；
+                        # 冪等比較（current == suggested）已在上方用純化前值判定。
+                        segments[pos].target = self._runtime.purify_target_text(
+                            row["suggested"]
+                        )
                         applied.append(
                             {
                                 "chapter": ci,

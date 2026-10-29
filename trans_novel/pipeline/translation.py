@@ -830,12 +830,20 @@ class TranslationService:
                     repaired=repaired,
                 )
             for segment, normalized in zip(text_segs, normalized_targets):
-                segment.target = normalized
+                # 字形純化（10-29-llm-zh-glyph-purity）：標點規範化之後、寫回前，
+                # 與 context 同步共用同一份純化結果（語言閘+冪等見 purify_zh_glyphs）。
+                segment.target = self._runtime.purify_target_text(normalized)
             # 当前章译文已在逐批处理中加入滚动上下文；同步替换其保留在尾部的
             # 部分，确保下一章看到的是最终规范化版本。
             retained = min(len(normalized_targets), len(context.recent_targets))
             if retained:
                 context.recent_targets[-retained:] = normalized_targets[-retained:]
+            self.update_translation_history(translation_history, ci, 0, text_segs)
+        else:
+            # 標點規範化關閉時，字形純化仍須施加（兩者為獨立契約，純化在寫回層）；
+            # 純化冪等，重複套用無害。
+            for segment in text_segs:
+                segment.target = self._runtime.purify_target_text(segment.target or "")
             self.update_translation_history(translation_history, ci, 0, text_segs)
 
         # 章末潤色遍（polished 段級解耦模型）：翻譯只產出 polished=False；
@@ -982,7 +990,7 @@ class TranslationService:
                 )
                 continue
             for s, new_t in zip(sub, polished_targets):
-                s.target = new_t
+                s.target = self._runtime.purify_target_text(new_t)
                 s.polished = True
             store.save_chapter(chapter)
 
@@ -1550,14 +1558,18 @@ class TranslationService:
 
         return targets
 
-    @staticmethod
     def _apply_segment_target(
+        self,
         segment: Segment,
         target: str,
         digest_map: dict[int, str] | None,
     ) -> None:
-        """写入单段译文 + 润色旗標 + digest（正常/echo 重試共用入口）。"""
-        segment.target = target
+        """写入单段译文 + 潤色旗標 + digest（正常/echo 重試共用入口）。
+
+        字形純化在此統一施加（echo 守衛已在呼叫端用**純化前**的 raw target 判定，
+        日文源文照抄不受純化干擾）。
+        """
+        segment.target = self._runtime.purify_target_text(target)
         # 段級潤色旗標：翻譯只產出 polished=False，章末潤色遍成功才翻 True。
         segment.polished = False
         if digest_map is not None:

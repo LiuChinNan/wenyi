@@ -2779,8 +2779,37 @@ def _echo_service(retry_values: list[str]):
     runtime = SimpleNamespace(
         translator=_FakeTranslator(retry_values),
         config=SimpleNamespace(),
+        purify_target_text=lambda text: text,
     )
     return TranslationService(runtime, annotations=None)
+
+
+class TestTargetGlyphPurify(unittest.TestCase):
+    """譯文寫回點字形純化契約（10-29-llm-zh-glyph-purity）。"""
+
+    def test_apply_segment_target_purifies(self) -> None:
+        from trans_novel.config import Config
+        from trans_novel.ingest.models import Segment
+        from trans_novel.pipeline.runtime import PipelineRuntime
+        from trans_novel.pipeline.translation import TranslationService
+
+        config = Config.from_dict(
+            {
+                "language": {"source": "ja", "target": "zh_TW"},
+                "llm": {
+                    "provider": "fake",
+                    "tiers": {
+                        "strong": {"model": "p"},
+                        "cheap": {"model": "f"},
+                        "fast": {"model": "x"},
+                    },
+                },
+            }
+        )
+        svc = TranslationService(PipelineRuntime(config), annotations=None)
+        seg = Segment(index=0, source="节奏", kind="text")
+        svc._apply_segment_target(seg, "她已經在节奏中段", None)
+        self.assertEqual(seg.target, "她已經在節奏中段")
 
 
 class TestTranslateEchoGuard(unittest.TestCase):

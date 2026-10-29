@@ -165,6 +165,29 @@ class TestGenerate(unittest.TestCase):
         self.assertEqual(note.at, "segment_end")
         self.assertEqual(note.quote, "食べられる")
 
+    def test_note_text_purified_quote_untouched(self) -> None:
+        """字形純化（10-29-llm-zh-glyph-purity）：text 簡體轉繁，quote 源文逐字不動。"""
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {
+                            "index": 0,
+                            "kind": "lang_teaching",
+                            "quote": "食べられる",
+                            "text": "可能形与可能义在此叠加，注意动作的节奏。",
+                        }
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        note = agent.generate_batch(_segments(), LANG_PRESET).notes_by_position[0][0]
+        self.assertEqual(note.text, "可能形與可能義在此疊加，注意動作的節奏。")
+        self.assertEqual(note.quote, "食べられる")
+
     def test_fabricated_quote_and_bad_index_dropped(self) -> None:
         """quote 非源文子串（捏造）與越界 index → 條目級丟棄，其餘照常。"""
 

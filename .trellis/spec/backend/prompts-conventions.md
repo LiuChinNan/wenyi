@@ -1297,3 +1297,35 @@ kwargs.setdefault(
   逐位元組相同（`tests/test_editor_notes_run.py::test_concurrency_matches_serial_state`）。
 - **驗收**：`tests/test_editor_notes_{validate,config,agent,run,render}.py`；prompt 無專門
   單元測試（調度硬約束）。
+
+## 29. LLM 中文產出字形純化：zhconv s2t ＋ 日文保護區（2026-10-29 `10-29-llm-zh-glyph-purity`）
+
+- **實測病灶**（該書全 21 章）：`editor_note.text` 污染 92/177＝51%、`chapter.meta
+  ["source_digest"]` 7/32＝21%、書級 `analysis.json` 1/1、定稿譯文 11/3036＝0.4%——
+  病灶在非譯文的 LLM 中文產出（譯文有 prompt 紀律＋postprocess 所以乾淨）。
+- **契約**：`postprocess/glyph.py::purify_zh_glyphs(text, *, target)`——純函式、零 LLM、
+  確定性、冪等。**語言閘** `is_tw_target`（zh_CN/英文目標逐字直回）；**日文保護區**＝
+  含假名的 CJK 連續段逐字不動（實測 zhconv 對日文 shinjitai 發/経/実/範囲/機能天然安全，
+  但 `会うために会った`→`會う…`、`売却`→`売卻`、`台風`→`臺風` 會改壞日文引文；只護假名
+  本體不夠，兩個 `会` 會漏網，必須整段護）；其餘段 `zhconv.convert(chunk,"zh-tw")`
+  （**既有依賴**，`analyzer._norm_name` 同引擎；歧義字一簡對多繁交給其片語字典：
+  `心里→心裡`、`干部→幹部`，比人工白名單準）。1:1 映射長度不變、不截斷
+  （守 llm-output-preservation）；zhconv 異常該段原樣保留（寧可漏轉不可吞字）。
+- **掛點（7 處寫回點明確呼叫，不在 RunStore 收口——store 是啞的、不持 target_lang）**：
+  譯文五點統一走 `PipelineRuntime.purify_target_text`（目標語單點取用，標點規範化**之後**；
+  標點關閉分支也要純化——兩者獨立契約；`_apply_segment_target` 內施加，echo 守衛已在
+  呼叫端用**純化前** raw target 判定）；註記層在 `generate_batch` **三閘之後**只轉
+  `note.text`（`quote` 源文逐字不動）；analyzer 兩處 digest 取出點（截斷後套用）＋
+  `analyze()` 返回值＋逐章 `scope`（准入閘後）經 `purify_target_values` 遞迴——
+  **源語字面鍵 `source/reading/quote/evidence/literal` 跳過**（改了破壞源文命中比對；
+  reconcile 比對走 `_norm_name` 本就容忍簡繁變體）。
+- **已知殘留（如實回報，不假裝 0）**：保護區外、無假名相鄰的日文漢字仍可能被轉
+  （`会社`→`會社` 類）；zhconv 表外的日本新字（`体`/`売`本字）則完全不轉——ch12 實測
+  新生成註記真簡體污染 0，僅剩教學註記引文 `体に入っている` 一處（表外字，任何 s2t
+  引擎都救不了）。
+- **範圍決策（主上定案）**：只管**新產出**，不做既有 state 一次性修復（舊污染等全書重跑）；
+  不做第二次 LLM 呼叫；不改 prompt 語言契約文案。
+- **驗收**：`tests/test_postprocess_glyph.py`（轉化/保護/冪等/no-op 矩陣）、
+  `tests/test_analyzer_glyph.py`（digest/analysis/scope＋源語鍵不動）、
+  `test_editor_notes_agent.py`（text 純化 quote 不動）、`test_orchestrator.py::
+  TestTargetGlyphPurify`（寫回點契約）。

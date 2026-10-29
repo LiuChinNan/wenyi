@@ -34,6 +34,7 @@ from ..llm.base import LLMClient
 from ..llm.factory import build_client
 from ..llm.replay_cache import LLMReplayCache
 from ..llm.usage import merge_usage_summaries, usage_delta
+from ..postprocess.glyph import purify_zh_glyphs
 from ..regional.context import RegionalContext
 from .language import normalize_lang
 from .metrics import RunMetricsRecorder
@@ -180,6 +181,18 @@ class PipelineRuntime:
         """判断当前目标语言是否应启用中文标点规范化。"""
         target = (self.config.target_lang or "").lower().replace("_", "-")
         return self.config.punctuation_normalize and (target == "zh" or target.startswith("zh-"))
+
+    def purify_target_text(self, text: str) -> str:
+        """對將寫入 state 的中文目標文字做確定性字形純化（10-29-llm-zh-glyph-purity）。
+
+        語言閘（僅繁體目標生效）與冪等契約都在 :func:`purify_zh_glyphs` 內；
+        本方法是各寫回點（translation / polish / review_apply / editor_notes /
+        analyzer）統一取用 `target_lang` 的單點，禁止各處自行解析 config。
+        非字串輸入原樣返回（防禦 None）。
+        """
+        if not isinstance(text, str) or not text:
+            return text
+        return purify_zh_glyphs(text, target=self.config.target_lang)
 
     def flush_usage(self, store: RunStore, *, scope: str) -> dict[str, Any]:
         """把当前 client 尚未落盘的用量增量合并到本书 usage.json。"""

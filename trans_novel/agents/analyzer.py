@@ -22,6 +22,7 @@ from ..glossary.store import (
     validate_target_for_pair,
 )
 from ..llm.errors import EmptyContentError
+from ..postprocess.glyph import purify_zh_glyphs
 from . import prompts
 from .base import Agent
 
@@ -207,6 +208,33 @@ def _identity_conflicts(
             }
         )
     return conflicts
+
+
+# 源語字面值鍵（10-29-llm-zh-glyph-purity）：這些鍵的值是源文逐字/讀音
+# （日文字面），不做字形純化——改了會破壞源文命中比對，且源語字面本就不該動。
+_SOURCE_LITERAL_KEYS = frozenset({"source", "reading", "quote", "evidence", "literal"})
+
+
+def purify_target_values(value: Any, *, target: str) -> Any:
+    """遞迴純化 dict/list 內的**目標語**字串值（跳過源語字面鍵）。
+
+    只轉字形不改結構、不丟條目（守 llm-output-preservation）；非字串原樣
+    返回。冪等性由 :func:`purify_zh_glyphs` 保證。
+    """
+    if isinstance(value, str):
+        return purify_zh_glyphs(value, target=target)
+    if isinstance(value, list):
+        return [purify_target_values(item, target=target) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: (
+                item
+                if key in _SOURCE_LITERAL_KEYS
+                else purify_target_values(item, target=target)
+            )
+            for key, item in value.items()
+        }
+    return value
 
 
 def _norm_name(name: str) -> str:
@@ -1332,7 +1360,10 @@ class Analyzer(Agent):
         data["characters"] = self.dict_items(data.get("characters"))
         data["terms"] = self.dict_items(data.get("terms"))
         # 顶层键白名单过滤：丢弃 LLM 回传中的垃圾键（如 "," / ""），单一事实来源。
-        return {k: v for k, v in data.items() if k in _ANALYSIS_TOP_LEVEL_KEYS}
+        # 字形純化（10-29-llm-zh-glyph-purity）：書級 analysis 的中文欄位值統一過閘
+        # （跳過源語字面鍵 source/reading；只轉字形不丟條目）。
+        purified = purify_target_values(data, target=self.tgt)
+        return {k: v for k, v in purified.items() if k in _ANALYSIS_TOP_LEVEL_KEYS}
 
     def seed_glossary(
         self,
@@ -1482,6 +1513,9 @@ class Analyzer(Agent):
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
         digest = str(_raw_digest or "")[:300]
+        # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
+        # （1:1 映射不改長度），冪等。
+        digest = purify_zh_glyphs(digest, target=self.tgt)
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
@@ -1574,9 +1608,16 @@ class Analyzer(Agent):
         # 統掃：先取 digest（[:200]）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
         digest = str(_raw_digest or "")[:300]
+        # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
+        # （1:1 映射不改長度），冪等。
+        digest = purify_zh_glyphs(digest, target=self.tgt)
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
+        # 字形純化（10-29-llm-zh-glyph-purity）：准入閘**之後**純化證據的描述性中文值
+        # （source/quote/evidence 等源語字面鍵跳過）；reconcile 比對走 _norm_name
+        # （zhconv 已容忍簡繁變體），不受影響。冪等。
+        scope = purify_target_values(scope, target=self.tgt)
         # P0-4：記錄 submitted/accepted claim 計數，區分「全空」與「全部被准入閘拒收」
         submitted = 0
         if isinstance(data, dict):

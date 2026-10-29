@@ -126,7 +126,8 @@ class PolishService:
                 # F2 洩漏網：源文（eff）含 <X-NER> 標注，譯文必須純淨（R4）。
                 polished = [strip_inline_ner(t) for t in polished]
                 for segment, new_target in zip(sub_segs, polished):
-                    segment.target = new_target
+                    # 字形純化（10-29-llm-zh-glyph-purity）：潤色結果寫回前統一過閘。
+                    segment.target = self._runtime.purify_target_text(new_target)
                     segment.polished = True
                 store.save_chapter(chapter_obj)
                 run.write_after(chapter_obj.to_dict())

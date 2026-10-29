@@ -21,6 +21,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from ..ingest.models import Segment
+from ..postprocess.glyph import purify_zh_glyphs
 from . import prompts
 from .base import Agent
 
@@ -510,6 +511,10 @@ class EditorNoteAgent(Agent):
                 segments[index].source,
                 frozenset({preset.kind}),
             )
+            # 字形純化（10-29-llm-zh-glyph-purity，實測註記污染 51%）：三閘**之後**
+            # 只轉 text 的簡體字形；quote 是源文逐字（命中判定靠它）不動。冪等。
+            for note in notes:
+                note.text = purify_zh_glyphs(note.text, target=self.tgt)
             if notes:
                 validated[index] = notes
         if notes_raw and not validated:
