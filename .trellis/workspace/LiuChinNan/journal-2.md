@@ -322,3 +322,43 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 93: r18 三 preset 職能拆分＋進度感知 (10-29-r18-note-roles-split)
+<!-- trellis-session: v=2 fp=f51cf812e772bc03 -->
+
+**Date**: 2026-10-29
+**Task**: r18 三 preset 職能拆分＋進度感知 (10-29-r18-note-roles-split)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: r18 三 preset 職能拆分＋進度感知（10-29-r18-note-roles-split）
+
+**Commit**: `4099b6e` refactor(notes): r18 三 preset 職能拆分（文義／實戰／女角反差弧）＋偵測判準互斥化＋進度感知（17 files；config.yaml 僅 stage female 行，`review_fix_max_rounds: 4` hunk 留在 working tree 屬另一實驗）。
+
+**主上 6 點需求落地**：①反差三軸（肉體/心理/言語，階段差不寫結論）②痴女風格長在角色基線（同一人的崩壞非換角色）③偷看原文進度（統掃 digest 強制記 per-pair 性進度＋生成端注入【本章梗概】【本章角色】【章內上下文】；進度未到＝「很想要但停住」三軸演出想要）④女性性心理學/性生理機制根據⑤全火力（器官/體液/淫語直寫，僅註記層）⑥可擬 1–2 句台詞（GENERATE_SYSTEM 規則 3/7 kind 例外）。
+
+**關鍵教訓（實測校準）**：
+- run 1（嚴判準）：77 段僅 4 候選、coach/female 零候選——「純呻吟不列」殺掉 coach 訊號判讀本職；「進度貼合」放在偵測端錯置（舊 digest 無 per-pair 進度→偵測判不了→全滅）。校正後 run 2 female 2 條落地且品質正中需求。
+- **沉澱原則**：偵測端（cheap、無上下文）只守「有沒有素材」；「寫到什麼深度、停在哪」由生成端守。
+- **殘留缺口（主上裁定接受）**：偵測端決定論性（prompt 不變→回應不變），segs 15/21/74 穩定不被提出→4 條舊生理註記（Cooper 韌帶/副交感/不應期）永久殘留；「全書重跑自然覆蓋」被證偽（同 prompt 同結果）。既有註記段無 revisit 機制——留待未來任務（--refresh 或強制回爐）。
+
+**驗收**：全量 pytest 2325 passed / 12 skipped（含 glimmer live 煙霧轉綠）；ruff 綠；ch12 實跑 14 條（lang 2／literary 4／coach 6／supplement 2），female 段（seg14/seg1）反差弧停點正確、零禁詞。
+
+**Follow-ups**：全書重跑（~500k tok，主上決定成本）；既有書 digest 重生（無 per-pair 進度）；stale 註記 revisit 機制；deferred cleanups（orchestrator 588 行、`_pack_batches` 與 dialog_attribution 重複、`EditorNote.at` dead field、docstring 繁簡混用）。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4099b6e` | refactor(notes): r18 三 preset 職能拆分（文義／實戰／女角反差弧）＋偵測判準互斥化＋進度感知 |
+
+### Status
+
+[OK] **Completed**
