@@ -411,3 +411,58 @@ clear 前 13/14 條既有註記亦有 → 生成端問題，非 clear 造成；�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 95: LLM 中文產出字形純化 (10-29-llm-zh-glyph-purity)
+<!-- trellis-session: v=2 fp=d070f97b7d596d97 -->
+
+**Date**: 2026-10-29
+**Task**: LLM 中文產出字形純化 (10-29-llm-zh-glyph-purity)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: LLM 中文產出字形純化（10-29-llm-zh-glyph-purity）
+
+**Commit**: `6e5855d` feat(postprocess): LLM 中文產出字形純化（zhconv s2t＋日文保護區，7 寫回點）
+
+**病灶（實測該書 21 章）**：`editor_note.text` 污染 51%（92/177）、章梗概 21%（7/32）、
+書級 analysis 1/1、定稿譯文 0.4%（含「徹彻底底」）。
+
+**交付**：`postprocess/glyph.py::purify_zh_glyphs`（zhconv＝既有依賴、語言閘 is_tw_target、
+含假名 CJK 連續段逐字保護、冪等、1:1 長度守恆、zhconv 異常原樣保留）。歧義字交
+zhconv 片語字典（心里→心裡）。實測依據：zhconv 對發/経/実/範囲天然安全，但
+`会うために会った`→`會う…`、`売却`→`売卻` 會改壞日文引文 → 必須整段保護。
+掛點 7 處只在寫回層（RunStore 不收口）：譯文五點經 `PipelineRuntime.purify_target_text`
+（標點規範化之後；標點關閉分支補純化；echo 守衛仍用純化前 raw target）、註記三閘後
+只轉 text（quote 不動）、analyzer digest×2＋analyze()＋scope（源語字面鍵
+source/reading/quote/evidence/literal 跳過）。範圍＝只管新產出（主上定案，不做既有
+state 修復）。
+
+**驗收**：純函式 9＋analyzer 4＋agent 1＋寫回點 1 測試綠；全量 2341 passed/12 skipped、
+ruff 綠；ch12 `--clear --yes` 新生成 5 條真簡體污染 0（掃描字集假陽性 `奏` 已剔除）。
+**已知殘留（如實）**：保護區外無假名相鄰日文漢詞仍轉（会社→會社）；zhconv 表外日本
+新字（体）完全不轉——ch12 僅剩「体に入っている」一處。
+
+**工程備註**：工作樹混入未提交的 **AC9（10-28 review-apply unresolved_issues 措辭，
+review_apply.py＋test_review_apply.py 共 148 行）**——本 commit 用 `git apply --cached`
+逐 hunk 只收純化 hunk，AC9 留待其所屬工作流提交（未提交原因不明，接手先查所屬任務）。
+
+**Follow-ups**：①r18_supplement 沉浸化（主上已批新任務：純意識流/零旁白/三態加料/
+術語禁入文/detect 升 strong，病灶實例 ch12 seg0「交感神經的驚嚇閾值」教科書體）；
+②AC9 歸屬確認與提交；③全書重跑（~500k tok）；④既有書 digest 重生。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6e5855d` | feat(postprocess): LLM 中文產出字形純化（zhconv s2t＋日文保護區，7 寫回點） |
+
+### Status
+
+[OK] **Completed**
