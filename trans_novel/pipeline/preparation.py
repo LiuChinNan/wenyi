@@ -22,6 +22,7 @@ from ..agents.character_norm import (
     chapter_presence,
     normalize_state_keys,
 )
+from ..agents.prompts import DIGEST_STATE_MAX_CHARS
 from ..glossary.store import GlossaryStore
 from ..ingest.epub_reader import peek_epub_title
 from ..ingest.models import Chapter
@@ -402,7 +403,7 @@ class PreparationService:
                 }
                 for n_done, fut in enumerate(as_completed(futs), 1):
                     ci = futs[fut]
-                    digest, state = fut.result()  # 失败时 _ask_json 已回退空 dict
+                    digest, state, state_over = fut.result()  # 失败时 _ask_json 已回退空 dict
                     loaded[ci].meta["source_digest"] = digest
                     if state:
                         # state key 正規化（10-29 state-key-canonicalization）：analysis
@@ -411,6 +412,13 @@ class PreparationService:
                         _pres = chapter_presence(
                             [{"meta": ch.meta} for ch in loaded.values()], _idx
                         )
+                        if state_over:
+                            store.log_event(
+                                "digest_state_over_cap",
+                                chapter=ci,
+                                characters=state_over,
+                                cap=DIGEST_STATE_MAX_CHARS,
+                            )
                         state, _stats = normalize_state_keys(state, _idx, _pres)
                         loaded[ci].meta["source_state"] = state
                         store.log_event(

@@ -33,6 +33,7 @@ from ..agents.editor_notes import (
     EditorNoteContext,
     EditorNotePreset,
 )
+from ..agents.prompts import NOTE_CONTEXT_WINDOW
 from ..ingest.models import Chapter, Segment
 from .runstore import RunStore
 from .runtime import PipelineRuntime, ProgressFn
@@ -258,7 +259,7 @@ def _chapter_context(
     * char_brief：章級角色索引 → ``analyzer.style_brief(include_note=False)``
       （與 ``translation.py`` 的章級 style 同機制）；角色挑選的 log_event 用 no-op——
       事件只由主線程發（=1 byte-identical 契約）；
-    * chapter_source：章內上下文＝本章 text 段原文節錄（≤12000 字防禦性上限，
+    * chapter_source：章內上下文＝本章 text 段原文節錄（≤NOTE_CONTEXT_WINDOW 字防禦性上限，
       供生成端判斷「偷看原文進度」與「剛剛好」落點）。
     """
     digest = str(chapter.meta.get("source_digest") or "")
@@ -279,7 +280,9 @@ def _chapter_context(
             {**analysis, "characters": ch_index},
             include_note=False,
         )
-    chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[:12000]
+    chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[
+        : NOTE_CONTEXT_WINDOW
+    ]
     return EditorNoteContext(
         digest=digest, state=state, char_brief=char_brief, chapter_source=chapter_source
     )

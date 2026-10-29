@@ -25,6 +25,7 @@ from ..llm.errors import EmptyContentError
 from ..postprocess.glyph import purify_zh_glyphs
 from . import prompts
 from .base import Agent
+from .digest_state import normalize_state
 
 # 逐章证据准入：LLM 产出昂贵，除 glossary SSOT 键外，不得因长度丢弃任何栏位。
 # 仅守三道闸：① source 字面命中章源文（防捏造实体）② 控制字符（防注入）
@@ -236,32 +237,6 @@ def purify_target_values(value: Any, *, target: str) -> Any:
         }
     return value
 
-
-def _norm_state(raw: Any) -> dict[str, str]:
-    """把 LLM 的 ``state`` 正規化為「角色 → 狀態」字典，逐項截斷。
-
-    契約（10-29 chapter-digest-contract-razor，主上裁決）：**每個主要角色各自**
-    ≤ ``DIGEST_STATE_MAX_CHARS`` 字，總量不設上限（不是整章 400）。模型若回字串
-    （單一角色／不合形狀），收成 ``{"": ...}`` 交由下游渲染；非 dict/list 一律空。
-    """
-    cap = prompts.DIGEST_STATE_MAX_CHARS
-    out: dict[str, str] = {}
-    if isinstance(raw, dict):
-        for name, value in raw.items():
-            if not isinstance(name, str) or not isinstance(value, str):
-                continue
-            if value.strip():
-                out[name.strip()] = value.strip()[:cap]
-    elif isinstance(raw, list):
-        for item in raw:
-            if isinstance(item, dict):
-                name = item.get("character") or item.get("name") or ""
-                value = item.get("state") or item.get("text") or ""
-                if isinstance(name, str) and isinstance(value, str) and value.strip():
-                    out[name.strip()] = value.strip()[:cap]
-    elif isinstance(raw, str) and raw.strip():
-        out[""] = raw.strip()[:cap]
-    return out
 
 def _norm_name(name: str) -> str:
     """名稱正規化（NFKC + 簡繁統一 + 空白壓縮），供字形變體比對。"""
@@ -1510,7 +1485,7 @@ class Analyzer(Agent):
             tgt=self.tgt,
             book_brief=book_brief or "（无）",
             known_context=known_context or "（无）",
-            source=source_text[:8000],
+            source=source_text[: prompts.DIGEST_SOURCE_WINDOW],
         )
         try:
             data = self._ask_json(system, user, tier="cheap")
@@ -1521,7 +1496,7 @@ class Analyzer(Agent):
             self._emit_event(
                 "analyzer_empty_retry",
                 reason="empty_content",
-                original_window=8000,
+                original_window=prompts.DIGEST_SOURCE_WINDOW,
                 retry_window=4000,
             )
             user_half = prompts.render(
@@ -1541,15 +1516,19 @@ class Analyzer(Agent):
         digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
         # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
         _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
-        state = _norm_state(_raw_state)
+        state, _state_over_cap = normalize_state(_raw_state)
         # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
         # （1:1 映射不改長度），冪等。
         digest = purify_zh_glyphs(digest, target=self.tgt)
-        state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
+        # 鍵也要純化（角色名可能帶簡體字形，會進【本章狀態】注入）
+        state = {
+            purify_zh_glyphs(k, target=self.tgt): purify_zh_glyphs(v, target=self.tgt)
+            for k, v in state.items()
+        }
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
-        return {"digest": digest, "state": state, "scope": scope}
+        return {"digest": digest, "state": state, "state_over_cap": _state_over_cap, "scope": scope}
 
     def analyze_chapter_once(
         self,
@@ -1640,11 +1619,15 @@ class Analyzer(Agent):
         digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
         # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
         _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
-        state = _norm_state(_raw_state)
+        state, _state_over_cap = normalize_state(_raw_state)
         # 字形純化（10-29-llm-zh-glyph-purity，實測 digest 污染 21%）：截斷後套用
         # （1:1 映射不改長度），冪等。
         digest = purify_zh_glyphs(digest, target=self.tgt)
-        state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
+        # 鍵也要純化（角色名可能帶簡體字形，會進【本章狀態】注入）
+        state = {
+            purify_zh_glyphs(k, target=self.tgt): purify_zh_glyphs(v, target=self.tgt)
+            for k, v in state.items()
+        }
         # 雙軌：prompt 用 source_text（eff），校驗用 raw_source_text（raw source）
         validate_text = raw_source_text if raw_source_text is not None else source_text
         scope = normalize_chapter_evidence(validate_text, data, pair=f"{self.src}->{self.tgt}")
@@ -1667,6 +1650,7 @@ class Analyzer(Agent):
         return {
             "digest": digest,
             "state": state,
+            "state_over_cap": _state_over_cap,
             "scope": scope,
             "failure_kind": failure_kind,
             "physical_request_count": 1,

@@ -292,11 +292,13 @@ class TestChapterDigestSingleContract(unittest.TestCase):
         with patch.object(prompts, "DIGEST_MAX_CHARS", 12), patch.object(
             prompts, "DIGEST_STATE_MAX_CHARS", 7
         ):
-            digest, state = Synopsizer(client, cfg).digest_chapter("源文" * 50)
-        self.assertEqual(len(digest), 12)
-        # state 為「角色 → 狀態」，**每角色各自**吃上限（總量不設上限＝非整章 400）
+            digest, state, over = Synopsizer(client, cfg).digest_chapter("源文" * 50)
+        self.assertEqual(len(digest), 12)  # 情節 summary 一項受上限
+        # state **不截斷**（llm-output-preservation）：每角色各自 400 是 prompt 意圖，
+        # 超長只回報 over_cap，不丟內容
         self.assertEqual(len(state), 2)
-        self.assertTrue(all(len(v) == 7 for v in state.values()))
+        self.assertTrue(all(len(v) == 100 for v in state.values()))
+        self.assertEqual(sorted(over), ["乙", "甲"])
         # 輸入窗吃 DIGEST_SOURCE_WINDOW（值不變，只去魔數）
         self.assertEqual(prompts.DIGEST_SOURCE_WINDOW, 8000)
         self.assertEqual(prompts.NOTE_CONTEXT_WINDOW, 12000)
@@ -328,6 +330,20 @@ class TestChapterDigestSingleContract(unittest.TestCase):
             self.assertEqual(ch.meta.get("source_digest"), "統掃梗概")
             self.assertEqual(ch.meta.get("source_digest_source"), "analyzer")
 
+    def test_backup_max_tokens_covers_multi_character_state(self):
+        """備援 max_tokens 依「情節一項＋每角色各自」預算，不以單角色封頂（P0）。"""
+        from trans_novel.agents import prompts
+        from trans_novel.agents.synopsis import Synopsizer
+
+        cfg = Config.from_dict({"language": {"source": "ja", "target": "zh"}})
+        client = FakeClient(handler=lambda m, t, j: '{"digest": "d", "state": {}}')
+        Synopsizer(client, cfg).digest_chapter("源文" * 50)
+        self.assertEqual(
+            client.calls[-1]["max_tokens"],
+            prompts.DIGEST_MAX_CHARS + prompts.DIGEST_STATE_MAX_CHARS * 4,
+        )
+        self.assertGreaterEqual(client.calls[-1]["max_tokens"], 2000)
+
     def test_digest_chapter_purifies_glyphs(self):
         """備援 digest 過字形純化（主路徑 analyzer 已過，備援曾漏）。"""
         from trans_novel.agents.synopsis import Synopsizer
@@ -338,7 +354,7 @@ class TestChapterDigestSingleContract(unittest.TestCase):
                 '{"digest": "列举这个证据", "state": {"甲": "举证"}}'
             )
         )
-        digest, state = Synopsizer(client, cfg).digest_chapter("源文" * 50)
+        digest, state, _over = Synopsizer(client, cfg).digest_chapter("源文" * 50)
         self.assertIn("列舉", digest)
         self.assertNotIn("列举", digest)
         self.assertIn("舉證", state["甲"])

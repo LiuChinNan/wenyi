@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對佔位安全（$tgt_label 正確使用、JSON 示例可解析）與 digest/state 契約語義"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增任何長度丟棄；超長只發事件"}

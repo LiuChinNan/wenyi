@@ -14,21 +14,24 @@ from __future__ import annotations
 from ..postprocess.glyph import purify_zh_glyphs
 from . import prompts
 from .base import Agent
+from .digest_state import normalize_state
 
 # 归并时单次喂入的各章梗概字符预算；超过则分组先归并再合并。
 _REDUCE_BUDGET = 12000
 
 
 class Synopsizer(Agent):
-    def digest_chapter(self, source_text: str) -> tuple[str, str]:
-        """把单章源文压成（情节梗概, 章节状态）；空文本或失败返回两个空串。
+    def digest_chapter(self, source_text: str) -> tuple[str, dict[str, str], list[str]]:
+        """把单章源文压成（情节梗概, 章节状态）；空文本或失败返回空值。
 
         契约与主产出（analyzer 统扫 `_UNIFIED_DIGEST_FIELD`）同源
-        （2026-10-29 chapter-digest-contract-razor）：两栏**各自独立预算**
-        `DIGEST_MAX_CHARS` / `DIGEST_STATE_MAX_CHARS`，互不吃篇幅。
+        （2026-10-29 chapter-digest-contract-razor / prompt-contract-p0）：
+        两栏**各自独立预算**——`DIGEST_MAX_CHARS`（情节一项）、
+        `DIGEST_STATE_MAX_CHARS`（**每个主要角色各自**，整章不设总量）；
+        state 形状经 `normalize_state` 与主产出对齐，且**不截断**。
         """
         if not source_text.strip():
-            return "", ""
+            return "", {}, []
         system = prompts.render("chapter_digest_system", src=self.src, tgt=self.tgt)
         # 前缀缓存：内联标注规则恒在 system（规则内含「无标注则忽略」语义），
         # 使 system 前缀逐 token 稳定，vLLM 自动前缀缓存跨章命中。
@@ -39,34 +42,25 @@ class Synopsizer(Agent):
             tgt=self.tgt,
             source=source_text[: prompts.DIGEST_SOURCE_WINDOW],
         )
-        # 機械任務走 fast 档；兩欄上限吃單一契約常數，max_tokens 依常數留裕量。
+        # 機械任務走 fast 档；max_tokens 依「情節一項＋每角色各自」預算（不再以單角色封頂，
+        # 否則多角色 JSON 會被截斷 → _ask_json 回 {} → digest/state 同時靜默全失）。
         data = self._ask_json(
             system,
             user,
             tier="fast",
             default={},
-            max_tokens=max(600, (prompts.DIGEST_MAX_CHARS + prompts.DIGEST_STATE_MAX_CHARS)),
+            max_tokens=(
+                prompts.DIGEST_MAX_CHARS + prompts.DIGEST_STATE_MAX_CHARS * 4
+            ),
         )
         raw = data if isinstance(data, dict) else {}
-        # 字形純化（主路徑 analyzer 已過；備援曾漏 → 實測輸出「列举」簡體）：截斷後套用
-        # （1:1 映射不改長度），冪等。
+        # 字形純化（主路徑 analyzer 已過；備援曾漏 → 實測輸出「列举」簡體）：冪等。
         digest = purify_zh_glyphs(
-            str(raw.get("digest") or "")[: prompts.DIGEST_MAX_CHARS], target=self.tgt
-        )
-        # state：每個主要角色各自 ≤ DIGEST_STATE_MAX_CHARS（逐項預算，非整章總量）
-        raw_state = raw.get("state")
-        state: dict[str, str] = {}
-        if isinstance(raw_state, dict):
-            for name, value in raw_state.items():
-                if isinstance(name, str) and isinstance(value, str) and value.strip():
-                    state[name.strip()] = purify_zh_glyphs(
-                        value.strip()[: prompts.DIGEST_STATE_MAX_CHARS], target=self.tgt
-                    )
-        elif isinstance(raw_state, str) and raw_state.strip():
-            state[""] = purify_zh_glyphs(
-                raw_state.strip()[: prompts.DIGEST_STATE_MAX_CHARS], target=self.tgt
-            )
-        return digest, state
+            str(raw.get("digest") or ""), target=self.tgt
+        )[: prompts.DIGEST_MAX_CHARS]
+        state, over_cap = normalize_state(raw.get("state"))
+        state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
+        return digest, state, over_cap
 
     def book_synopsis(self, digests: list[str], analysis_brief: str) -> str:
         """把各章梗概 + 前期分析归并成全书概览。超长则分组 map-reduce。"""

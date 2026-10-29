@@ -2552,11 +2552,13 @@ class TestTierRouting(unittest.TestCase):
                         self.assertEqual(c["tier"], tier, f"{marker} 应走 {tier} 档")
                         seen.add(marker)
                         if marker == "章節梗概員":
-                            # 上限吃單一 digest 契約常數（10-29 chapter-digest-contract-razor）
+                            # 上限吃單一 digest 契約常數（10-29 prompt-contract-p0：
+                            # 情節一項＋每角色各自，不再以單角色封頂）
                             from trans_novel.agents import prompts as _p
 
                             self.assertEqual(
-                                c["max_tokens"], max(600, _p.DIGEST_MAX_CHARS * 2)
+                                c["max_tokens"],
+                                _p.DIGEST_MAX_CHARS + _p.DIGEST_STATE_MAX_CHARS * 4,
                             )
                         if marker == "全书概览员":
                             self.assertEqual(c["max_tokens"], 1200)

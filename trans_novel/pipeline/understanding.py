@@ -33,6 +33,7 @@ from ..agents.character_norm import (
     chapter_presence,
     normalize_state_keys,
 )
+from ..agents.prompts import DIGEST_SOURCE_WINDOW, DIGEST_STATE_MAX_CHARS
 from ..glossary.store import (
     GlossaryStore,
     GlossaryTerm,
@@ -456,7 +457,7 @@ class UnderstandingService:
                 # 指紋須與落盤值用同一窗口重構：retry 章（attempts==2）記 4000 窗口，
                 # 非 retry 章記 8000 窗口（ora-3 缺口 #2：指紋記實際用的窗口）。
                 attempts = ch.meta.get("attempts", 1)
-                window = 4000 if attempts == 2 else 8000
+                window = 4000 if attempts == 2 else DIGEST_SOURCE_WINDOW
                 current_fp = action_fingerprint(
                     src_check[:window],
                     _fingerprint_messages(self._runtime.analyzer, src_check, window),
@@ -497,7 +498,7 @@ class UnderstandingService:
             # analyzer 請求（取代舊 digest(fast) + analyze(cheap) 並行支）。
             # options 路径用 analyze_chapter_once（状态机 + 有界恢复）；
             # translate/prepare 路径用 analyze_chapter（byte-identical）。
-            results: dict[int, tuple[str, str, dict, str]] = {}
+            results: dict[int, dict[str, Any]] = {}
             with ThreadPoolExecutor(max_workers=workers) as ex:
                 futs = {}
                 for ci, src, raw_src, digest_only in wave:
@@ -505,14 +506,15 @@ class UnderstandingService:
                         # digest 來源可觀測（10-29 chapter-digest-contract-razor）：
                         # 統掃＝"analyzer"；統掃回空走備援＝"fallback"（備援契約已同源）。
                         digest_source = "analyzer"
-                        state = ""
+                        state: dict[str, str] = {}
+                        state_over: list[str] = []
                         if digest_only:
                             # 分析已完成，只補 digest：走統掃（analyzer 產 digest+scope），
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）。
                             if options is not None:
                                 outcome = self._runtime.analyzer.analyze_chapter_once(
                                     src,
-                                    window=8000,
+                                    window=DIGEST_SOURCE_WINDOW,
                                     profile=None,
                                     book_brief=book_brief,
                                     known_context=known_context,
@@ -520,9 +522,10 @@ class UnderstandingService:
                                 )
                                 scope = outcome["scope"]
                                 digest = outcome.get("digest", "")
-                                state = outcome.get("state", "")
+                                state = outcome.get("state", {})
+                                state_over = list(outcome.get("state_over_cap") or [])
                                 if not digest:
-                                    digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
                                     digest_source = "fallback" if digest else ""
                             else:
                                 result = self._runtime.analyzer.analyze_chapter(
@@ -531,17 +534,24 @@ class UnderstandingService:
                                 )
                                 scope = result["scope"]
                                 digest = result["digest"]
-                                state = result.get("state", "")
+                                state = result.get("state", {})
+                                state_over = list(result.get("state_over_cap") or [])
                                 if not digest:
-                                    digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
                                     digest_source = "fallback" if digest else ""
-                            return digest, state, scope, digest_source
+                            return {
+                            "digest": digest,
+                            "state": state,
+                            "state_over": state_over,
+                            "scope": scope,
+                            "source": digest_source,
+                        }
                         if options is not None:
                             # 統掃路徑：analyze_chapter_once 一次呼叫產 digest + scope
                             # （取代舊 digest_chapter 並行支）。
                             outcome = self._runtime.analyzer.analyze_chapter_once(
                                 src,
-                                window=8000,
+                                window=DIGEST_SOURCE_WINDOW,
                                 profile=None,
                                 book_brief=book_brief,
                                 known_context=known_context,
@@ -549,7 +559,8 @@ class UnderstandingService:
                             )
                             status = _classify_chapter_analysis(outcome)
                             digest = outcome.get("digest", "")
-                            state = outcome.get("state", "")
+                            state = outcome.get("state", {})
+                            state_over = list(outcome.get("state_over_cap") or [])
                             # 有界恢复：suspect_empty → 换设定重投 1 次（4000 窗口）
                             if status == "suspect_empty":
                                 # 換設定重投：縮短輸入 8000→4000（design §2.3「縮短輸入
@@ -597,13 +608,13 @@ class UnderstandingService:
                                 attempts = 1
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
                                 digest_source = "fallback" if digest else ""
                             # 写状态机 + 单一 action fingerprint（MD5）
                             loaded[ci].meta["chapter_analysis_status"] = status
                             # 指纹记实际用的窗口（retry 用 4000 时记 4000，ora-3 缺口 #2）
                             # 指纹 messages 使用实际渲染的 prompt（含新 _UNIFIED_DIGEST_FIELD 模板）
-                            used_window = 4000 if attempts == 2 else 8000
+                            used_window = 4000 if attempts == 2 else DIGEST_SOURCE_WINDOW
                             fp_input = src[:used_window]
                             loaded[ci].meta["action_fingerprint"] = action_fingerprint(
                                 fp_input,
@@ -618,21 +629,28 @@ class UnderstandingService:
                             )
                             scope = result["scope"]
                             digest = result["digest"]
-                            state = result.get("state", "")
+                            state = result.get("state", {})
+                            state_over = list(result.get("state_over_cap") or [])
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest, state = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
                                 digest_source = "fallback" if digest else ""
                             # 落盘 action_fingerprint（MD5，ora-3 缺口 #1：prepare/translate
                             # 路径也做指纹比對，續跑 0 請求）。窗口 8000（此路徑無 retry）。
                             # 指纹 messages 使用实际渲染的 prompt（含新 _UNIFIED_DIGEST_FIELD 模板），
                             # profile 含 LLM 配置维度（P0-2）。
                             loaded[ci].meta["action_fingerprint"] = action_fingerprint(
-                                src[:8000],
-                                _fingerprint_messages(self._runtime.analyzer, src, 8000),
+                                src[:DIGEST_SOURCE_WINDOW],
+                                _fingerprint_messages(self._runtime.analyzer, src, DIGEST_SOURCE_WINDOW),
                                 _analyzer_profile(self._runtime),
                             )
-                        return digest, state, scope, digest_source
+                        return {
+                            "digest": digest,
+                            "state": state,
+                            "state_over": state_over,
+                            "scope": scope,
+                            "source": digest_source,
+                        }
 
                     futs[ex.submit(_run)] = ci
                 for fut in as_completed(futs):
@@ -648,10 +666,22 @@ class UnderstandingService:
                 [{"meta": ch.meta} for ch in loaded.values()], _canon_index
             )
             for ci, _, _, digest_only in wave:
-                digest, state, scope, digest_source = results[ci]
+                _row = results[ci]
+                digest = _row["digest"]
+                state = _row["state"]
+                state_over = _row["state_over"]
+                scope = _row["scope"]
+                digest_source = _row["source"]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest
                     loaded[ci].meta["source_digest_source"] = digest_source
+                if state_over:
+                    store.log_event(
+                        "digest_state_over_cap",
+                        chapter=ci,
+                        characters=state_over,
+                        cap=DIGEST_STATE_MAX_CHARS,
+                    )
                 if state:
                     norm_state, norm_stats = normalize_state_keys(
                         state, _canon_index, _presence

@@ -131,7 +131,7 @@ class TestAnalyzer(unittest.TestCase):
         a = Analyzer(client, _cfg())
         self.assertEqual(
             a.analyze_chapter("……本章源文……", ""),
-            {"digest": "", "state": {}, "scope": {}},
+            {"digest": "", "state": {}, "state_over_cap": [], "scope": {}},
         )
 
         # 空源文 → 直接回退（不调用 LLM）
