@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 93
+- **Total Sessions**: 94
 - **Last Active**: 2026-10-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~364 | Active |
+| `journal-2.md` | ~413 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 94 | 2026-10-29 | editor-notes --clear 回爐閘 (10-29-editor-notes-clear) | `fa16c1a` | `my-v0.5.1` |
 | 93 | 2026-10-29 | r18 三 preset 職能拆分＋進度感知 (10-29-r18-note-roles-split) | `4099b6e` | `my-v0.5.1` |
 | 92 | 2026-10-29 | editor notes 硬化：P0 資料遺失實測修正＋章級併發＋notes 升一級 step（前置於 review） | `07dacc4` | `my-v0.5.1` |
 | 91 | 2026-10-28 | r18 preset 男凝化：文學(編描)＋攻略(攻略)雙 preset 與四段因果鏈契約 | `6927186` | `my-v0.5.1` |

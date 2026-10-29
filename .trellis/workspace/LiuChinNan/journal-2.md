@@ -362,3 +362,52 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 94: editor-notes --clear 回爐閘 (10-29-editor-notes-clear)
+<!-- trellis-session: v=2 fp=62a78088c7cb3627 -->
+
+**Date**: 2026-10-29
+**Task**: editor-notes --clear 回爐閘 (10-29-editor-notes-clear)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: editor-notes `--clear` 回爐閘（10-29-editor-notes-clear）
+
+**Commit**: `fa16c1a` feat(notes): editor-notes 新增 --clear／--yes 回爐閘（舊註記唯一 revisit 路徑）
+
+**病灶（實證）**：偵測端決定論性（同 prompt → 同候選）造成缺口——既有註記段一旦偵測不再提出，
+無任何 revisit 路徑。ch12 三連 run 穩定不提出 segs 15/21/74 → 4 條契約違反舊生理註記
+（Cooper 韌帶／副交感／不應期）永久殘留；「全書重跑自然覆蓋」被證偽（同 prompt 同結果）。
+
+**交付**：`editor-notes --clear` 先清範圍內**啟用 kind** 既有註記再整輪重生（非啟用 kind 保留，
+對齊「降級不刪」）；未帶 `--yes` 為預覽閘（只報數量＋0 次模型呼叫＋狀態逐字不動）。
+**先清後跑＝明示資料損失**（P0 只保護非 clear 路徑），已寫入 help 與 spec。
+新增 `count_chapter_notes(only_kinds=)`／`clear_chapter_notes`、`editor_notes_cleared` 事件、
+摘要 `notes_cleared`／`clear_preview`／`ran`。主流程 hook 預設 clear=False（非 clear 路徑逐字不變）。
+
+**驗收**：ch12 預覽列 14 條 0 呼叫 cmp 逐字不變；`--clear --yes` cleared total=14、禁詞殘留 0、
+重生 4 條（coach seg1/seg3、supplement seg1/seg14）品質合格。全量 2326 passed／12 skipped、ruff 綠。
+
+**使用須知**：單次 `--clear --yes` 只產出本輪候選（ch12 14→4）；恢復密度需 clear 後再跑
+不帶 clear 的 run 累積。
+
+**Follow-ups**：①**字形純化**（主上已選開新任務）：註記文字混入簡體（節奏／反复／接纳／于），
+clear 前 13/14 條既有註記亦有 → 生成端問題，非 clear 造成；②全書重跑（~500k tok）；
+③既有書 digest 重生（無 per-pair 進度）；④ch12 密度累積（再跑 1–2 輪）。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fa16c1a` | feat(notes): editor-notes 新增 --clear／--yes 回爐閘（舊註記唯一 revisit 路徑） |
+
+### Status
+
+[OK] **Completed**
