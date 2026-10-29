@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 96
+- **Total Sessions**: 97
 - **Last Active**: 2026-10-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~537 | Active |
+| `journal-2.md` | ~600 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 97 | 2026-10-29 | 章節摘要單一 digest 契約 razor 重構 (10-29-chapter-digest-contract-razor) | `95812bc` | `my-v0.5.1` |
 | 96 | 2026-10-29 | r18_supplement 沉浸化＋編導 kind＋正交化＋detect strong (10-29-r18-supplement-immersion) | `ed107a3` | `my-v0.5.1` |
 | 95 | 2026-10-29 | LLM 中文產出字形純化 (10-29-llm-zh-glyph-purity) | `6e5855d` | `my-v0.5.1` |
 | 94 | 2026-10-29 | editor-notes --clear 回爐閘 (10-29-editor-notes-clear) | `fa16c1a` | `my-v0.5.1` |

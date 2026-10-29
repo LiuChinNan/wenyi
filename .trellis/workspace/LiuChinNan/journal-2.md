@@ -535,3 +535,66 @@ test_review_apply.py 148 行，其所屬工作流另行提交）。
 ### Status
 
 [OK] **Completed**
+
+
+## Session 97: 章節摘要單一 digest 契約 razor 重構 (10-29-chapter-digest-contract-razor)
+<!-- trellis-session: v=2 fp=7e2246f417d7bc3f -->
+
+**Date**: 2026-10-29
+**Task**: 章節摘要單一 digest 契約 razor 重構 (10-29-chapter-digest-contract-razor)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: 章節摘要 prompt 收斂——單一 digest 契約（10-29-chapter-digest-contract-razor）
+
+**Commit**: `95812bc` refactor(digest): 章節摘要單一契約——digest/state 各自 400 字、主備援同源、來源可觀測
+
+**方法**：第一性原則＋對抗性審查＋`hai-razor`（razor 目標＝章節摘要 prompt 層）＋
+`code-review` 雙軸（Standards/Spec）＋`geju`/`goudi`（開框→落地）。
+
+**razor 判定與落地**：
+- **B 備援吃同一份契約**（Merge）：實證漂移＝衣著/道具欄只進主產出，備援觸發時下游
+  editor-notes 直接失去該欄。抽 `_DIGEST_PLOT_SPEC`/`_DIGEST_STATE_SPEC` 共用。
+- **單一長度常數**（Replace）：`DIGEST_MAX_CHARS`(400)＝情節 summary；
+  `DIGEST_STATE_MAX_CHARS`(400)＝**每個主要角色**的 state（逐項預算，整章不設總量）。
+- **同名異義改名**（Replace）：`runstore.source_chapter_digest`→`source_content_hash`
+  （內容雜湊 vs LLM 散文）；持久化 key 不動、零遷移。
+- **條件句合併／刪儀式字**（Merge/Delete）：「首欄」刪、兩條件句併為狀態段。
+- **來源可觀測**：`meta["source_digest_source"]`＝`analyzer`/`fallback`。
+- **去魔數**：`DIGEST_SOURCE_WINDOW`(8000)／`NOTE_CONTEXT_WINDOW`(12000) 具名，值不變。
+
+**主上裁決（本輪關鍵澄清）**：「400 不是整章上限」——情節 summary 一項 400；`state` 為
+`{角色名: 狀態}`，**每角色各自** 400；路人、一次性登場者不記；只寫原文明寫，沒寫寫「未述」。
+落盤 `meta["source_state"]`（dict），editor-notes 生成端新增【本章狀態】注入。
+
+**實測（ch12 備援 fast tier，5 次迭代）**：首跑 400 字被清單吃掉且缺衣著欄（falsifier）→
+純散文規則 → 情節篇幅預算 → 拆兩欄 → per-character：digest 295 字；
+state `{駿馬:145, 菜實:181}`，路人/老嫗未成條目，衣著細節如實「原文未述」。
+**殘留（如實）**：fast tier 對結構欄服從度不穩（首跑缺欄），靠同源契約＋純散文/篇幅規則＋
+來源標記三層緩解；硬保證（editor-notes 不吃 fallback digest）留 follow-up。
+
+**驗收**：全量 2347 passed/12 skipped、ruff 綠；`tests/test_scope_skip_consistency.py::
+TestChapterDigestSingleContract` 4 條（同源契約、逐角色截斷吃常數、備援字形純化、
+fallback/analyzer 標記）；`test_glimmer_zhtw_smoke` 曾在全量偶發失敗、單跑通過（外部 API）。
+
+**範圍**：不含 config.yaml（本地無關 hunk）、不含 AC9 未提交改動（review_apply.py＋
+test_review_apply.py 148 行）。
+
+**Follow-ups**：①editor-notes 不吃 fallback digest（硬保證）②全書 digest 重生（新 state 欄
+才生效）③`book_synopsis` 吃 400 字 digest 的成本觀察。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `95812bc` | refactor(digest): 章節摘要單一契約——digest/state 各自 400 字、主備援同源、來源可觀測 |
+
+### Status
+
+[OK] **Completed**
