@@ -466,3 +466,72 @@ review_apply.py＋test_review_apply.py 共 148 行）**——本 commit 用 `git
 ### Status
 
 [OK] **Completed**
+
+
+## Session 96: r18_supplement 沉浸化＋編導 kind＋正交化＋detect strong (10-29-r18-supplement-immersion)
+<!-- trellis-session: v=2 fp=abc124dfc34821b0 -->
+
+**Date**: 2026-10-29
+**Task**: r18_supplement 沉浸化＋編導 kind＋正交化＋detect strong (10-29-r18-supplement-immersion)
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+## Session: r18_supplement 沉浸化＋編導 kind＋正交化＋detect strong（10-29-r18-supplement-immersion）
+
+**Commit**: `ed107a3` feat(editor-notes): r18_supplement 沉浸化（第一人稱意識流）＋新 kind 編導拆解＋detect 升 strong
+
+**病灶實證**：ch12 舊編補＝第三人稱生理課（「交感神經的驚嚇閾值」「不应期未完全啟動」
+「【五感與身體即時接收】」段落標題＋「此處是…需補寫的是」編輯旁白）；機制分析類內容
+（客观機制拆解）與女角主觀自述混在同一條＝結構根因。
+
+**交付**：
+- `preset_R18_female_master` 重寫：嚴格第一人稱意識流（代詞隨口癖）、零旁白、禁【】/編號、
+  全文目標語言（禁假名/日文擬音，引台词照譯文逐字搬）、機制無痕（術語禁入文、只準體感
+  語言＋≤1 半吊子詞）、三態加料契約（未插入只三軸想要/中途態只小動作/已插入加好加滿）、
+  意淫三條＋力度兩段曲線（開關自開/超前伏筆/慕強想被強迫；溫柔啟動→開了被壓著強制高潮，
+  順序不可逆）、原文五感線索優先、場面事實原文優先、單條 400→800→1200 字
+- 新 `preset_R18_director_master`→`r18_director_supplement`（編導）：第三人稱編導拆解
+  （這一拍幹活→逐拍應答儀表板→手法對位→下一拍指令照力度曲線），≤400 字
+- kind 去互斥改正交（主上裁決）：各條獨立鏡頭、同段多條並存互不否決、各自證據門檻保留；
+  detect 規則 3 正交語義、判準 5 新增 director、判準 3 補 coach↔director 對照句
+- detect tier cheap→strong（實測 cheap 漏提 ch12 segs 15/21/74；strong 後 20 條全 strong）
+- 統掃 digest 增逐角色衣著/道具狀態（防「已全裸卻寫裙子往上推」捏造），上限 300→400
+
+**驗收**：全量 2343 passed/12 skipped、ruff 綠；ch12 四輪實書——round-4 收口：10 條註記、
+術語/旁白/【】零命中、**假名 0**（round-3 有 19）、長度全 ≤1200、hint 軸（路人/怕被看見/
+海報）貫穿、兩段曲線換檔可見、seg3 三 kind 正交並存。
+**殘留（如實）**：seg≥24 原文已全裸，seg74 仍寫裙子布料——ch12 原文對幕間重新穿衣無字面
+實據，待 digest 衣著欄重生釘死；strong 非決定論致候選 10-11 條波動。
+
+**雙軸審查（code-review skill，Standards＋Spec）**：硬違反 2（舒适/行爲）已修；Spec 軸 5 項
+已修（判準 3 對照句、analyzer docstring ≤300 殘留、意淫②病句、場面事實×意淫未調和、正交
+裁決未入 PRD）。已知缺口記錄不修：detect 判準與 registry 雙份文案無測試互鎖；判準 3/5 證據
+近重疊（正交下雙發＝成本非品質）。
+
+**架構判斷（geju/goudi）**：Trap＝把品質問題一路往 action_clause 堆（單條已 700+ 字），
+而長度/事實類約束在 prompt 是**不可執行契約**（llm-output-preservation 禁丟棄）。Clean
+target 四刀＝①digest 結構化 state 欄位（衣著/道具成強制注入欄）②clause 拆契約條目清單
+（每條 ≤40 字、可測試鎖）③長度改生成端分批而非截斷 ④detect 判準由 registry 生成（消雙
+SSOT）。First proof＝條目化後 ch12 三指標不退步；Stop rule＝再兩輪 prompt 加碼不穩即停。
+
+**範圍**：不含 config.yaml（本地無關 hunk）、不含 AC9 未提交改動（review_apply.py＋
+test_review_apply.py 148 行，其所屬工作流另行提交）。
+
+**Follow-ups**：①全書重跑（strong-detect＋director 後成本 +30–50%）②既有書 digest 重生
+（衣著/道具欄才生效）③AC9 歸屬確認與提交 ④架構四刀（下一任務）。
+
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ed107a3` | feat(editor-notes): r18_supplement 沉浸化（第一人稱意識流）＋新 kind 編導拆解＋detect 升 strong |
+
+### Status
+
+[OK] **Completed**

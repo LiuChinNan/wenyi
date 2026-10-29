@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 95
+- **Total Sessions**: 96
 - **Last Active**: 2026-10-29
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~468 | Active |
+| `journal-2.md` | ~537 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 96 | 2026-10-29 | r18_supplement 沉浸化＋編導 kind＋正交化＋detect strong (10-29-r18-supplement-immersion) | `ed107a3` | `my-v0.5.1` |
 | 95 | 2026-10-29 | LLM 中文產出字形純化 (10-29-llm-zh-glyph-purity) | `6e5855d` | `my-v0.5.1` |
 | 94 | 2026-10-29 | editor-notes --clear 回爐閘 (10-29-editor-notes-clear) | `fa16c1a` | `my-v0.5.1` |
 | 93 | 2026-10-29 | r18 三 preset 職能拆分＋進度感知 (10-29-r18-note-roles-split) | `4099b6e` | `my-v0.5.1` |
