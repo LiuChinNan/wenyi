@@ -42,6 +42,16 @@ class TestPurifyZhGlyphs(unittest.TestCase):
         ):
             self.assertEqual(purify_zh_glyphs(text, target=TW), text, text)
 
+    def test_chinese_glued_to_kana_still_converted(self) -> None:
+        """保護區逐字收斂（10-29 P1）：緊鄰日文的中文簡體字照轉，歧義字才跳過。"""
+        self.assertEqual(
+            purify_zh_glyphs("グリグリ的拟态语双义层", target=TW),
+            "グリグリ的擬態語雙義層",
+        )
+        # 歧義字（日文也用）必須逐字不動
+        for text in ("与える", "来る", "体を震わせた", "数える"):
+            self.assertEqual(purify_zh_glyphs(text, target=TW), text, text)
+
     def test_japanese_quote_inside_chinese_prose_is_protected(self) -> None:
         """中文敘述夾日文引文：只轉中文側，引文原樣保留。"""
         src = "此處「オタ入ってる」是極度省略的口語碎片，主語与助詞一併切除。"

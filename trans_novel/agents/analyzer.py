@@ -1469,7 +1469,7 @@ class Analyzer(Agent):
 
         統掃契約：LLM 單次呼叫同時產出 ``digest``（章節梗概，≤400 字）與
         逐章證據（characters/terms/風格鍵）。回傳 dict 含 ``digest`` 與 ``scope``
-        兩個 sibling 鍵；``digest`` 在 ``normalize_chapter_evidence`` 准入閘**之前**
+        四個 sibling 鍵（digest/state/state_over_cap/scope）；``digest`` 在 ``normalize_chapter_evidence`` 准入閘**之前**
         取出（守 llm-output-preservation：digest 是描述性欄位，不因長度丟棄，
         僅做 ≤400 字截斷語義）。
         """
@@ -1513,7 +1513,7 @@ class Analyzer(Agent):
             return {"digest": "", "scope": {}}
         # 統掃：先取 digest（[:400]，10-29 增衣著道具狀態後放寬）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
+        digest = str(_raw_digest or "")  # 不截斷（llm-output-preservation）
         # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
         _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
         state, _state_over_cap = normalize_state(_raw_state)
@@ -1616,7 +1616,7 @@ class Analyzer(Agent):
             }
         # 統掃：先取 digest（[:400]，10-29 增衣著道具狀態後放寬）再進准入閘（whitelist 不動）
         _raw_digest = data.get("digest", "") if isinstance(data, dict) else ""
-        digest = str(_raw_digest or "")[: prompts.DIGEST_MAX_CHARS]
+        digest = str(_raw_digest or "")  # 不截斷（llm-output-preservation）
         # 章節狀態（per-chapter state，獨立預算；10-29 主上定案各自 400 字）
         _raw_state = data.get("state", {}) if isinstance(data, dict) else {}
         state, _state_over_cap = normalize_state(_raw_state)

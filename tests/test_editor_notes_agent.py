@@ -23,6 +23,7 @@ from trans_novel.llm.providers.fake import FakeClient
 
 LANG_PRESET = EDITOR_NOTE_PRESETS["preset_translator_master"]
 R18_PRESET = EDITOR_NOTE_PRESETS["preset_R18_female_master"]
+DIRECTOR_PRESET = EDITOR_NOTE_PRESETS["preset_R18_director_master"]
 
 
 def _make_config() -> Config:
@@ -320,3 +321,51 @@ class TestContextInjection(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestContractResidueEvents(unittest.TestCase):
+    """契約殘留觀測（10-29 r18-kana-and-glyph-p1）：假名／編輯旁白只發事件不改 text。"""
+
+    def _run(self, kind: str, text: str) -> tuple[Any, list[dict]]:
+        events: list[dict] = []
+
+        def handler(messages, tier, json_mode):
+            return json.dumps(
+                {
+                    "notes": [
+                        {"index": 0, "kind": kind, "quote": "食べられる", "text": text}
+                    ]
+                },
+                ensure_ascii=False,
+            )
+
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        agent._emit_event = lambda name, **kw: events.append({"event": name, **kw})
+        preset = (
+            R18_PRESET if kind == "r18_supplement" else DIRECTOR_PRESET
+        )
+        result = agent.generate_batch(_segments(), preset)
+        return result, events
+
+    def test_kana_residue_emits_event_and_keeps_text(self):
+        result, events = self._run("r18_supplement", "「ひああっ」と声が出た。")
+        names = [e["event"] for e in events]
+        self.assertIn("editor_note_kana_residue", names)
+        # 不修改、不丟棄（llm-output-preservation）
+        self.assertIn("ひああっ", result.notes_by_position[0][0].text)
+
+    def test_female_narration_residue_emits_event(self):
+        """禁旁白的是 female（director 的規則 3 反而示範「此處……」）。"""
+        result, events = self._run("r18_supplement", "此處是她被壓住的瞬間。")
+        names = [e["event"] for e in events]
+        self.assertIn("editor_note_narration_residue", names)
+        self.assertIn("此處", result.notes_by_position[0][0].text)
+
+    def test_director_narration_is_allowed(self):
+        """director 是第三人稱編導拆解，用「此處」不算違規（不得誤報）。"""
+        _result, events = self._run("r18_director_supplement", "此處是突襲的瞬間。")
+        self.assertEqual(events, [])
+
+    def test_clean_text_emits_nothing(self):
+        _result, events = self._run("r18_supplement", "腿中間自己就濕了。")
+        self.assertEqual(events, [])

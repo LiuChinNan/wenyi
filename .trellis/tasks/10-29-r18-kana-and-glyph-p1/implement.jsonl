@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 editor notes 契約（目標語言/引台詞/機制無痕）與 §29 字形純化保護區：本任務在其上收斂"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "kana/旁白偵測只發事件不得丟棄或改寫 LLM 產出"}
+{"file": ".trellis/spec/backend/index.md", "reason": "完成後登記 §28/§29 修訂"}

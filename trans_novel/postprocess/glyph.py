@@ -6,10 +6,11 @@
 
 契約：
 - **語言閘**：`is_tw_target(target)` 為假時原字串逐字直回（zh_CN / 非中文目標不受影響）。
-- **日文保護區**：含假名的 CJK 連續段**逐字不動**。實測依據：zhconv 對日文 shinjitai
-  （発/経/実/範囲/機能）安全，但 `会`→`會`、`売却`→`売卻`、`台風`→`臺風` 會改壞
-  日文引文；只保護假名本體不夠（`会うために会った` 的兩個 `会` 會漏網），
-  故以「假名＋相鄰漢字」的連續段為保護單元。
+- **日文保護區（10-29 r18-kana-and-glyph-p1 收斂）**：含假名的連續段內**逐字**判斷——
+  只有「繁簡同形且日文常用」的**歧義字**（`_JP_AMBIGUOUS`：会/売/台/発/経/実…）跳過，
+  其餘漢字照常 s2t。實測依據：整段跳過會放過緊鄰日文的**中文**簡體字
+  （`グリグリ的拟态语双义层` 的 拟/态/义/层 沒轉），而 zhconv 對 会/売/台 這類
+  兩邊都用的字才會改壞日文引文。
 - **冪等**：保護判定只看假名（假名不會被轉），非保護段轉繁後再過一次不變。
 - **不丟資料**：1:1 字形映射，長度不變、不截斷（守 llm-output-preservation）。
 - **保守失敗**：zhconv 異常時該段原樣保留，絕不吞字。
@@ -40,6 +41,26 @@ _RUN = re.compile(
 )
 _KANA = re.compile("[\u3041-\u309f\u30a1-\u30ff\u31f0-\u31ff]")
 
+# 繁簡同形且日文常用的「歧義字」：保護區內遇到就跳過。
+# 由「常用漢字候選字集」逐字以 zhconv 實測推導（會轉成繁體者才列入）——這些字在日文
+# 與簡體中文同形，zhconv 會把它們當簡體轉壞日文引文（医学部→醫學部、台風→臺風、
+# 売却→売卻）。其餘漢字（拟/态/语/双/义/层…）照常 s2t，修掉「緊鄰日文的中文漏轉」。
+_JP_AMBIGUOUS = frozenset(
+    "会台献却来医学数点欧殴画岳戯旧虚峡挟狭区径茎号国参蚕惨残辞湿写寿叙称条状触嘱寝随"
+    "枢声静窃浅践潜禅装属堕体滞担胆昼虫灯盗独届麦蛮宝朴没与余誉乱礼炉楼禄湾"
+)
+
+
+def _purify_mixed(chunk: str) -> str:
+    """含假名段落的逐字處理：歧義字跳過，其餘漢字照 s2t。"""
+    out: list[str] = []
+    for ch in chunk:
+        if ch in _JP_AMBIGUOUS or _KANA.match(ch) or not ("\u4e00" <= ch <= "\u9fff"):
+            out.append(ch)
+        else:
+            out.append(_to_traditional(ch))
+    return "".join(out)
+
 
 def _to_traditional(chunk: str) -> str:
     """單段 s2t 轉換；zhconv 異常時原樣保留（保守：寧可漏轉不可吞字）。"""
@@ -65,7 +86,7 @@ def purify_zh_glyphs(text: str, *, target: str) -> str:
     for match in _RUN.finditer(text):
         pieces.append(text[pos : match.start()])
         chunk = match.group()
-        pieces.append(chunk if _KANA.search(chunk) else _to_traditional(chunk))
+        pieces.append(_purify_mixed(chunk) if _KANA.search(chunk) else _to_traditional(chunk))
         pos = match.end()
     pieces.append(text[pos:])
     return "".join(pieces)

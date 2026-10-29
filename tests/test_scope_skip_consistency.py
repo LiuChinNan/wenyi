@@ -277,8 +277,9 @@ class TestChapterDigestSingleContract(unittest.TestCase):
         self.assertIn(f"{prompts.DIGEST_MAX_CHARS} 字", prompts._UNIFIED_DIGEST_FIELD)
         self.assertNotIn("首欄", prompts._UNIFIED_DIGEST_FIELD)
 
-    def test_digest_chapter_truncates_to_contract_constant(self):
-        """`digest_chapter` 輸出截斷吃 `DIGEST_MAX_CHARS`（改常數即改行為）。"""
+    def test_digest_chapter_never_truncates(self):
+        """`digest_chapter` **不截斷**（llm-output-preservation）：400 是 prompt 契約，
+        不是准出閘；超長由 understanding 發 `digest_over_cap` 事件。"""
         from trans_novel.agents import prompts
         from trans_novel.agents.synopsis import Synopsizer
 
@@ -293,7 +294,7 @@ class TestChapterDigestSingleContract(unittest.TestCase):
             prompts, "DIGEST_STATE_MAX_CHARS", 7
         ):
             digest, state, over = Synopsizer(client, cfg).digest_chapter("源文" * 50)
-        self.assertEqual(len(digest), 12)  # 情節 summary 一項受上限
+        self.assertEqual(len(digest), 100)  # 不截斷（原本會切到 12）
         # state **不截斷**（llm-output-preservation）：每角色各自 400 是 prompt 意圖，
         # 超長只回報 over_cap，不丟內容
         self.assertEqual(len(state), 2)

@@ -55,9 +55,8 @@ class Synopsizer(Agent):
         )
         raw = data if isinstance(data, dict) else {}
         # 字形純化（主路徑 analyzer 已過；備援曾漏 → 實測輸出「列举」簡體）：冪等。
-        digest = purify_zh_glyphs(
-            str(raw.get("digest") or ""), target=self.tgt
-        )[: prompts.DIGEST_MAX_CHARS]
+        # 不截斷（llm-output-preservation）：400 是 prompt 契約，不是准出閘。
+        digest = purify_zh_glyphs(str(raw.get("digest") or ""), target=self.tgt)
         state, over_cap = normalize_state(raw.get("state"))
         state = {k: purify_zh_glyphs(v, target=self.tgt) for k, v in state.items()}
         return digest, state, over_cap

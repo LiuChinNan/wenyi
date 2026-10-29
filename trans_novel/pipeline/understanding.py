@@ -33,7 +33,11 @@ from ..agents.character_norm import (
     chapter_presence,
     normalize_state_keys,
 )
-from ..agents.prompts import DIGEST_SOURCE_WINDOW, DIGEST_STATE_MAX_CHARS
+from ..agents.prompts import (
+    DIGEST_MAX_CHARS,
+    DIGEST_SOURCE_WINDOW,
+    DIGEST_STATE_MAX_CHARS,
+)
 from ..glossary.store import (
     GlossaryStore,
     GlossaryTerm,
@@ -674,6 +678,13 @@ class UnderstandingService:
                 digest_source = _row["source"]
                 if digest:
                     loaded[ci].meta["source_digest"] = digest
+                    if len(digest) > DIGEST_MAX_CHARS:
+                        store.log_event(
+                            "digest_over_cap",
+                            chapter=ci,
+                            length=len(digest),
+                            cap=DIGEST_MAX_CHARS,
+                        )
                     loaded[ci].meta["source_digest_source"] = digest_source
                 if state_over:
                     store.log_event(

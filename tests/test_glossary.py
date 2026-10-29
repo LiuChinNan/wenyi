@@ -959,6 +959,12 @@ class TestGlossary(unittest.TestCase):
             "vote_merge_term_system",
             "vote_merge_term_batch_system",
             "canonicalize_system",
+            # 10-29 digest/editor-notes 契約：JSON 示例可解析（§9）
+            "chapter_digest_system",
+            "chapter_digest_user",
+            "editor_note_generate_system",
+            "editor_note_detect_system",
+            # user 模板含「{"notes":[...]}」示意（非完整 JSON），依既有慣例不入守衛
         ]:
             out = prompts_mod.render(name, src="ja", tgt="zh")
             bad = malformed_blocks(out)

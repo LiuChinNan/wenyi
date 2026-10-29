@@ -1254,15 +1254,30 @@ kwargs.setdefault(
   （`10-29-state-key-canonicalization`：canonical 索引取 `analysis.characters`、
   別名/日本新字收斂（実→實、去假名取 CJK 本體）、**≥3 章**才算主要角色、
   描述型 key（主角/金髮女子/黒縁眼鏡）丟棄、索引為空時原樣保留；事件
-  `source_state_keys_normalized` 記 kept/renamed/dropped），來源可觀測；**10-29 `10-29-prompt-contract-p0`**：①`state` **不做 OUTPUT 截斷**
+  `source_state_keys_normalized` 記 kept/renamed/dropped），來源可觀測；**10-29 `10-29-prompt-contract-p0`**：①`state` **與 `digest` 都不做 OUTPUT 截斷**
   （`llm-output-preservation`：描述性欄位不得因長度丟棄），超長只發
-  `digest_state_over_cap` 事件；②備援 `max_tokens =
+  `digest_state_over_cap`／`digest_over_cap` 事件；
+  **prompt 重構的錨點保護（2026-10-29 主上點名「razor 把 high-entropy term 抺成骨架」）**：
+  審查/重構 prompt 只准砍「概念是否該存在」與抽象重複句；**high-entropy 錨點**——具體例子
+  （「衣服已全部脫除」）、擬聲映射（イく→「要去了」）、身體動作（摳乳頭/掰穴/挺腰送穴）、
+  場景物件（路人/海報）、角色口癖（「聽說這叫什麼來著」）、反例（「裙子往上推」）——
+  必須原樣保留或整段搬移，**不得改寫成抽象句**。守衛＝`TestPromptAnchorLock`
+  （`tests/test_editor_notes_validate.py`）+ 錨點帳 `anchor-ledger.md`。②備援 `max_tokens =
   DIGEST_MAX_CHARS + DIGEST_STATE_MAX_CHARS*4`（不以單角色封頂，否則多角色 JSON
   截斷→digest/state 同時全失）；③主/備援共用 `agents/digest_state.normalize_state`
   （dict/list/str 同形狀）；④未述/無消歧（衣著沒寫＝未述、關係無進展＝無）＋
   state 記「章末＋關鍵轉折點」；⑤角色名要求 canonical 譯名（別名由
   `normalize_state_keys` 兜底）＋state **鍵**也過字形純化；
-  ⑥常數接線 `NOTE_CONTEXT_WINDOW`/`DIGEST_SOURCE_WINDOW`（去 12000/8000 魔數）
+  ⑥常數接線 `NOTE_CONTEXT_WINDOW`/`DIGEST_SOURCE_WINDOW`（去 12000/8000 魔數）；
+  **10-29 `10-29-r18-kana-and-glyph-p1`**：⑦detect 規則 2 由「寧缺毋濫」改寫為
+  「**不要硬加**」——沒有自己證據的段不列、不得湊數，但也**不要過度保守**
+  （證據明顯成立就列；**不設章級配額、不必每章都有**——主上否決「每章硬加」的
+  確定性補種子做法）；⑧**假名/旁白殘留只觀測**——supplement/director 的 `text`
+  偵測假名（`editor_note_kana_residue`，含半角片假名）；**旁白只掛 female**
+  （`editor_note_narration_residue`，匹配裸「此處」/「本註」/「需補寫」——director 的
+  規則 3 反而示範「此處……」的第三人稱寫法，掛 director 會誤報），**不修改不丟棄**
+  （llm-output-preservation）；
+  ⑨female 目標語言段加硬句「連呻吟、語尾、稱呼都不得出現假名；引號內照譯文逐字搬」
   `meta["source_digest_source"]`（`analyzer`/`fallback`）；備援走 `_ask_json` 並過字形純化
   （實測曾漏→輸出「列举」）；`runstore.source_chapter_digest` 更名 `source_content_hash`
   （同名異義：內容雜湊 vs LLM 散文）；
@@ -1355,6 +1370,10 @@ kwargs.setdefault(
   `analyze()` 返回值＋逐章 `scope`（准入閘後）經 `purify_target_values` 遞迴——
   **源語字面鍵 `source/reading/quote/evidence/literal` 跳過**（改了破壞源文命中比對；
   reconcile 比對走 `_norm_name` 本就容忍簡繁變體）。
+- **保護區收斂（10-29 `10-29-r18-kana-and-glyph-p1`）**：含假名段改**逐字**判斷——
+  只有「繁簡同形且日文常用」的歧義字（`_JP_AMBIGUOUS`，由常用漢字候選集以 zhconv
+  實測推導：会/台/来/医学数点/与…）跳過，其餘漢字照 s2t。實測動機：整段跳過會放過
+  緊鄰日文的中文簡體字（`グリグリ的拟态语双义层` 的 拟/态/义/层 未轉）。
 - **已知殘留（如實回報，不假裝 0）**：保護區外、無假名相鄰的日文漢字仍可能被轉
   （`会社`→`會社` 類）；zhconv 表外的日本新字（`体`/`売`本字）則完全不轉——ch12 實測
   新生成註記真簡體污染 0，僅剩教學註記引文 `体に入っている` 一處（表外字，任何 s2t

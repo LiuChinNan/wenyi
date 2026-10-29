@@ -35,7 +35,7 @@ def normalize_state(raw: Any) -> tuple[dict[str, str], list[str]]:
             return
         key = name.strip()
         if key in out:
-            # 同名衝突：留資訊量大者（不丟資料）
+            # 同名衝突：留較長者（同鍵不可能並存；短版內容被長版覆蓋，非長度丟棄）
             if len(value) > len(out[key]):
                 out[key] = value
         else:

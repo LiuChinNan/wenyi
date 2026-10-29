@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28/§29 契約未被破壞（三閘、長度語義、保護區既有 3 案例）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增任何改寫/丟棄路徑"}

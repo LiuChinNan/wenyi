@@ -97,7 +97,7 @@ class TestRegistry(unittest.TestCase):
                      "$tgt_label", "イく→「要去了」", "裙子往上推", "常識預設道具",
                      "五感線索優先於一切設定", "拽回社死邊緣", "同場景同時空的坐標",
                      # P0（10-29 prompt-contract-p0）：互斥消解
-                     "現實的動作與台詞仍受下面三態上限管", "兩段力度曲線（現實",
+                     "現實的動作與臺詞仍受下面三態上限管", "兩段力度曲線（現實",
                      "優先序（想像 vs 現實）"):
             self.assertIn(term, female.action_clause)
         # 意淫增補（2026-10-29 immersion 第二輪，主上定案）：開關自開／超前伏筆／
@@ -286,3 +286,47 @@ class TestValidateEditorNotes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestPromptAnchorLock(unittest.TestCase):
+    """high-entropy 錨點鎖（2026-10-29 主上點名「razor 把錨點抺成骨架」）。
+
+    razor 只准砍「概念是否該存在」，**不准把具體錨點（擬聲映射、身體動作、場景物件、
+    角色口癖、反例）換成抽象句**。此測試把現行錨點逐字鎖住：任何未經審查的改寫
+    （含未來的 merge/simplify）只要抹掉一個錨點就會紅。
+    """
+
+    def test_female_anchors_survive(self):
+        clause = EDITOR_NOTE_PRESETS["preset_R18_female_master"].action_clause
+        for anchor in (
+            "イく→「要去了」",   # 擬聲映射
+            "パンッ→「啪」",
+            "裙子往上推",         # 反例（捏造道具）
+            "摳乳頭", "掰穴", "挺腰送穴",  # 具體身體動作
+            "社死", "路人",       # 場景錨點
+            "海報上的精靈",       # 專有名詞處置示例
+            "聽說這叫什麼來著",   # 角色化半吊子詞示例
+            "女性性心理學",       # 機制正確性基準
+            "露骨言語",           # 痴女落點錨點
+            "一千二百字",         # 長度契約
+        ):
+            self.assertIn(anchor, clause, anchor)
+
+    def test_director_anchors_survive(self):
+        clause = EDITOR_NOTE_PRESETS["preset_R18_director_master"].action_clause
+        for anchor in ("逐拍", "儀表板", "操作建議", "パンッ→啪", "四百字", "編導"):
+            self.assertIn(anchor, clause, anchor)
+
+    def test_digest_state_anchors_survive(self):
+        from trans_novel.agents import prompts
+
+        spec = prompts._DIGEST_STATE_SPEC
+        for anchor in ("衣服已全部脫除", "裙子仍穿好", "未述", "路人", "主要角色"):
+            self.assertIn(anchor, spec, anchor)
+
+    def test_detect_anchors_survive(self):
+        from trans_novel.agents import prompts
+
+        text = prompts.EDITOR_NOTE_DETECT_SYSTEM.template
+        for anchor in ("淑女→痴女", "意識流素材", "拿不準就不列", "正交"):
+            self.assertIn(anchor, text, anchor)
