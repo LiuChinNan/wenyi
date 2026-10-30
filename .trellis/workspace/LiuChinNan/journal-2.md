@@ -651,3 +651,23 @@ female clause 2531 字條目化。
 ### Status
 
 [OK] **Completed**
+
+
+## Session 99: r18 精簡版：DIRTY WORD＋禁文藝腔＋海明威式（ecd765）
+<!-- trellis-session: v=2 fp=3026f4a8b22bdfaf -->
+
+**Date**: 2026-10-30
+**Task**: r18 精簡版：DIRTY WORD＋禁文藝腔＋海明威式（ecd765）
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session 99: r18 精簡版落地。證據：v2 融會重寫把 454d5fc dense canonical 句抺成摘要腔（輸出文藝化、男凝 6 處→1 處），主上叫停『從 head 精簡』；四檔還原 454d5fc 後最小編輯疊五點——DIRTY WORD 火力全開（動詞級：操/幹/被操壞）、兩張詞表（可用白話淫語＋禁文藝借代對照：兩坨肉→奶子/腿心→小穴）、禁文藝腔（髒多於美）、表恥裡無恥等 v2 錨擱置（負向斷言鎖）、海明威句一字不漏、保留兩段曲線＋春夢錨（溫柔愛撫/被壓著強迫）。female 2543→2957/coach→305/director→858；禁文藝腔只進 prompt 不做結構閘。全量 2375 passed/12 skipped、ruff 綠；commit eced765（9 檔）。待辦：ch12 --clear --yes 重跑驗證髒度與借代清零。教訓：razor/重寫不得把 canonical 高熵句抺成摘要——錨點鎖＋負向斷言雙防。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**
