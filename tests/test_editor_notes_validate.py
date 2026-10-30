@@ -319,6 +319,13 @@ class TestPromptAnchorLock(unittest.TestCase):
             "春夢", "溫柔愛撫", "被壓著強迫",
             # 衣著硬約束（10-30 主上：裙子跟褲子又回來了）
             "【本章狀態】衣著欄說了算", "沒有東西可遮", "裸露感",
+            # 角色本色（10-30 主上：女角都是隱藏的絕世痴女；其他個性照原作）
+            "絕世痴女是她的本色", "面具攔得住嘴", "其餘個性一律照原作",
+            "不是把這個人換掉",
+            # 直呼修正（10-30 主上：腿中間那個地方不是直呼）
+            "小穴自己濕了", "沒有體感直述例外", "腿中間（連位置描述也禁", "兩瓣",
+            # 稱呼假名殘留（10-30 ch12 實證：駿馬くん → 駿馬君）
+            "駿馬くん", "駿馬君",
         ):
             self.assertIn(anchor, clause, anchor)
 
@@ -331,7 +338,7 @@ class TestPromptAnchorLock(unittest.TestCase):
     def test_coach_anchors_survive(self):
         clause = EDITOR_NOTE_PRESETS["preset_R18_coach_master"].action_clause
         for anchor in ("節奏", "角度", "體位", "手的位置", "語言引導", "訊號",
-                       "下一步", "常見錯誤", "男讀者", "第二人稱", "不得寫解剖學",
+                       "下一步", "常見錯誤", "男讀者", "第二人稱", "不得寫解剖學", "充血",
                        # 同向契約（精簡版）
                        "DIRTY WORD", "白話淫語", "文藝腔", "海明威式"):
             self.assertIn(anchor, clause, anchor)
@@ -342,7 +349,17 @@ class TestPromptAnchorLock(unittest.TestCase):
 
         text = prompts.EDITOR_NOTE_GENERATE_SYSTEM.template
         for anchor in ("服裝道具以【本章狀態】衣著欄＋該段原文為硬約束",
-                       "沒有東西可遮", "女孩子一定穿著裙子"):
+                       "男女角皆同", "不得跨章套用", "沒有東西可遮",
+                       "女孩子一定穿著裙子", "男人一定穿褲子",
+                       "指令語境同理", "寫身體頂開的"):
+            self.assertIn(anchor, text, anchor)
+
+    def test_generate_proper_noun_rule_survives(self):
+        """GENERATE_SYSTEM 規則 9：專名照譯文用字（10-30 マルシェ 實證）。"""
+        from trans_novel.agents import prompts
+
+        text = prompts.EDITOR_NOTE_GENERATE_SYSTEM.template
+        for anchor in ("專有名詞照譯文用字", "不得搬原文假名形", "取材，不是替換譯名"):
             self.assertIn(anchor, text, anchor)
 
     def test_director_anchors_survive(self):
@@ -365,3 +382,19 @@ class TestPromptAnchorLock(unittest.TestCase):
         text = prompts.EDITOR_NOTE_DETECT_SYSTEM.template
         for anchor in ("淑女→痴女", "意識流素材", "拿不準就不列", "正交"):
             self.assertIn(anchor, text, anchor)
+
+
+class TestControlCharGate(unittest.TestCase):
+    """控制字符閘：換行是正常排版，不得判成注入（10-30 實測复产）。"""
+
+    def test_newline_is_allowed(self):
+        from trans_novel.agents.editor_notes import _has_control_char
+
+        self.assertFalse(_has_control_char("一、這一步。\n\n二、訊號判讀。"))
+        self.assertFalse(_has_control_char("段落\r\n換行"))
+
+    def test_invisible_controls_still_blocked(self):
+        from trans_novel.agents.editor_notes import _has_control_char
+
+        for ch in ("\u0000", "\u0007", "\u200b", "\ufeff", "\u202e"):
+            self.assertTrue(_has_control_char(f"文字{ch}文字"), repr(ch))
