@@ -135,6 +135,8 @@ class TestRegistry(unittest.TestCase):
             kind="lang_teaching",  # 与 preset_translator_master 撞 kind
             persona_clause="x",
             action_clause="y",
+            evidence_clause="z",
+            criterion_label="語文教學註記",
             marker_label="編注",
         )
         with self.assertRaises(ValueError):
@@ -149,6 +151,8 @@ class TestRegistry(unittest.TestCase):
                 kind="lang_teaching",
                 persona_clause="x",
                 action_clause="y",
+                evidence_clause="z",
+                criterion_label="語文教學註記",
                 marker_label="編注",
             )
         }
@@ -378,11 +382,53 @@ class TestPromptAnchorLock(unittest.TestCase):
             self.assertIn(anchor, spec, anchor)
 
     def test_detect_anchors_survive(self):
+        """detect 判準＝registry evidence_clause（10-29 detect-criteria-derivation 單一 SSOT）。"""
         from trans_novel.agents import prompts
+        from trans_novel.agents.editor_notes import EDITOR_NOTE_PRESETS
 
+        # 通用規則留在模板（跨 kind 語義，不搬）
         text = prompts.EDITOR_NOTE_DETECT_SYSTEM.template
-        for anchor in ("淑女→痴女", "意識流素材", "拿不準就不列", "正交"):
+        for anchor in ("拿不準就不列", "正交", "$editor_note_evidence_criteria"):
             self.assertIn(anchor, text, anchor)
+        # 逐 kind 證據門檻搬進 registry
+        anchors = {
+            "preset_R18_female_master": ("淑女→痴女", "意識流素材"),
+            "preset_R18_coach_master": ("第二人稱攻略服務", "第 5 類"),
+            "preset_R18_director_master": ("下一拍怎麼打", "操作建議"),
+            "preset_R18_literary_master": ("語文裝置", "語域落差"),
+            "preset_translator_master": ("語法結構", "文化專有表達"),
+        }
+        for key, wanted in anchors.items():
+            clause = EDITOR_NOTE_PRESETS[key].evidence_clause
+            for anchor in wanted:
+                self.assertIn(anchor, clause, f"{key}:{anchor}")
+
+    def test_evidence_injected_only_for_enabled_kinds(self):
+        """未啟用的 kind 不進 detect prompt；編號固定為 registry 插入序。"""
+        from trans_novel.agents import prompts
+        from trans_novel.agents.editor_notes import _evidence_text
+
+        only_female = _evidence_text({"r18_supplement"})
+        self.assertIn("4. r18_supplement（女角主觀意識流）", only_female)
+        self.assertNotIn("r18_coach", only_female)
+        self.assertNotIn("r18_director_supplement", only_female)
+        rendered = prompts.render(
+            "editor_note_detect_system",
+            editor_note_kinds_allowed="r18_supplement",
+            editor_note_evidence_criteria=only_female,
+        )
+        self.assertIn("4. r18_supplement（女角主觀意識流）", rendered)
+        self.assertNotIn("1. lang_teaching", rendered)
+        # 全開時五條依 registry 序
+        all_text = _evidence_text(
+            {"lang_teaching", "r18_literary", "r18_coach", "r18_supplement",
+             "r18_director_supplement"}
+        )
+        for num, kind in enumerate(
+            ("lang_teaching", "r18_literary", "r18_coach", "r18_supplement",
+             "r18_director_supplement"), start=1
+        ):
+            self.assertIn(f"{num}. {kind}（", all_text)
 
 
 class TestControlCharGate(unittest.TestCase):

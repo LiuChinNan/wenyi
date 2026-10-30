@@ -1235,6 +1235,29 @@ kwargs.setdefault(
   kind 是否成立影響——各自過閘就全部列出（一性描寫段同時出兩三條不同種類註記是預期行為，
   不是瀆職）；沒有自己證據的 kind 不得湊數。實測 96 段有 62 段重複的根因靠各條只寫自己
   那一眼治，不靠跨條踢出場。
+
+### 判準由 registry 派生（2026-10-30 `10-29-detect-criteria-derivation`，單一 SSOT）
+
+- **問題（實測）**：判準 1–5 手寫在 `EDITOR_NOTE_DETECT_SYSTEM`，registry `action_clause`
+  另寫一份同職能描述，4-gram 交集僅 1–21%（literary 21%、director 6%、coach 7%、female 1%）
+  ——各自演化，新增 kind 必漏改一處（漏改＝該 kind 永無候選）。
+- **契約**：`EditorNotePreset` 新增 `evidence_clause`（該 kind 的證據門檻，唯一來源）與
+  `criterion_label`（判準行的人類可讀標籤，如「語文教學註記」）。detect 模板只留通用規則
+  1–4 與 `$editor_note_evidence_criteria` 佔位；`_evidence_text(kinds)` 按 registry 插入序
+  渲染「N. kind（label）：evidence」，**未啟用的 kind 不進 prompt**（省 token）。
+  編號固定為 registry 插入序（1=lang…5=director），不因未啟用而重排——判準 3 內文引用
+  「第 5 類」故編號必須穩定。
+- **§2 陷阱沿用**：`evidence_clause` 內含 `$src_label`，注入前由 `render()` 先行
+  `safe_substitute`（與 persona/action clause 同一迴圈）。
+- **錨點**：`TestPromptAnchorLock.test_detect_anchors_survive` 改掛 registry
+  （female 淑女→痴女／意識流素材；coach 第二人稱攻略服務／第 5 類；director 下一拍怎麼打；
+  literary 語文裝置／語域落差；translator 語法結構／文化專有表達），模板端只鎖通用規則
+  （拿不準就不列／正交）與佔位存在。另有 `test_evidence_injected_only_for_enabled_kinds`
+  鎖「未啟用不注入＋編號固定」。
+- **coach×director 量測（零 LLM）**：152 個註記段中 coach 107、director 13、同段雙發 10
+  （director 段 76.9% 與 coach 同段），4-gram Jaccard 中位數 **0.0038**（最高 1.3%）
+  → 同段卻幾乎零文字重疊，正交設計成立；建議 **keep（不合併）**，若日後要動走 prove
+  而非 merge。報告：`.trellis/tasks/10-29-detect-criteria-derivation/overlap-report.md`。
 - **進度感知注入（同任務第二輪，2026-10-29 主上定案）**：editor-notes 偵測/生成 prompt
   注入【本章梗概】（`chapter.meta["source_digest"]`）＋【本章角色】（章級角色索引 →
   `analyzer.style_brief(include_note=False)`，與 translation 同機制）＋生成端【章內上下文】

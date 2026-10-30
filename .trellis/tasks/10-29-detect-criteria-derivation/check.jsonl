@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28 判準語義（證據門檻/正交/不要硬加）與錨點未被改寫"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增任何丟棄/改寫路徑"}

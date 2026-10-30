@@ -112,6 +112,8 @@ class EditorNotePreset:
     kind: str
     persona_clause: str
     action_clause: str
+    evidence_clause: str   # detect 端「什麼算候選」的唯一來源（10-29 detect-criteria-derivation）
+    criterion_label: str   # detect 判準行的人類可讀標籤（如「語文教學註記」）
     marker_label: str
 
 
@@ -139,6 +141,12 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "使用第一性原則、對抗性審查、思維鍊推理，為日語初學讀者撰寫語文教學註記"
             "（語法/慣用/文字遊戲/語用構式，含原文引例）"
         ),
+        evidence_clause=(
+            "$src_label的語法結構、慣用表現、文字遊戲（雙關/諧音/掛詞）、\n"
+            "語用構式或文化專有表達，會讓初學讀者**僅憑該段譯文與上下文**無法解讀或必然誤解，\n"
+            "需要額外語言學說明才成立；單純的字詞替換、可由上下文自然推得的普通句子不算候選。"
+        ),
+        criterion_label="語文教學註記",
         marker_label="編注",
     ),
     "preset_R18_literary_master": EditorNotePreset(
@@ -155,6 +163,13 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "**不得描述生理機制**——器官反應、神經傳導、激素、解剖名詞、性反應流程一律不寫"
             "（本條不寫這類名詞）。僅註記層，嚴禁輸出正文改寫建議"
         ),
+        evidence_clause=(
+            "該段原文含**譯文必然丟失的語文裝置**——雙關、掛詞、歧義、\n"
+            "俗諺、慣用表現、擬音擬態的雙義、出版審查替字、語域落差（敬語／方言／人稱／年齡層），\n"
+            "且該裝置在場景中生效（影響語氣、笑點、羞恥、權力關係、情報落差）。\n"
+            "純生理描寫而沒有語文裝置 → 不列為本類候選。"
+        ),
+        criterion_label="文義補充",
         marker_label="編描",
     ),
     "preset_R18_coach_master": EditorNotePreset(
@@ -172,6 +187,15 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "禁文藝腔、禁借代；海明威式短句直給，禁裝飾性狀語補語。"
             "**衣著以【本章狀態】為硬約束**：全裸場面不寫衣物，未述不預設。僅註記層，嚴禁主張改寫正文"
         ),
+        evidence_clause=(
+            "該段含可拆解的實戰訊息——節奏、角度、體位、手的位置、語言引導\n"
+            "等**可操作點**，**或**她的反應訊號本身有判讀價值（呻吟的音質／強度／節奏變化、\n"
+            "身體徵兆的強度階梯——對照前後文能讀出她到了哪一步、下一步往哪去）。\n"
+            "只有完全無資訊量的重複呻吟、或她完全不在場的純敘事 → 不列為本類候選。本類是\n"
+            "**第二人稱攻略服務**（把訊號判讀成給男讀者的下一步）；第三人稱的手法機制拆解另有\n"
+            "第 5 類，兩者正交——同一段可同時列本類與第 5 類，互不否決。"
+        ),
+        criterion_label="實戰攻略",
         marker_label="攻略",
     ),
     # LEGACY 血統保留（key/kind/marker 不動，既有已付費註記照樣渲染）；
@@ -285,6 +309,16 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "且推演必須綁在與線索同場景同時空的坐標上，不得搬到原文之外的場面。"
             "僅註記層，嚴禁主張改寫正文"
         ),
+        evidence_clause=(
+            "該段有**她的主觀經驗可補**——她的體感（觸/溫/濕/\n"
+            "嗅/聽/體內感）、閃過的念頭、想說卻沒說出口的話（意識流素材）、羞恥與快感的拉扯，\n"
+            "且譯文未承載（譯文只寫出可見的呻吟與動作、沒寫她體內與腦中的經驗 → 就是有可補）；\n"
+            "若段中另有教養／身分／矜持與當下反應形成落差的線索（淑女→痴女的反差弧材料），\n"
+            "優先列為本類候選。\n"
+            "進度判斷**留給生成端**（生成 prompt 有【章內上下文】與【本章角色】）；偵測端只要\n"
+            "她的身體在場、有體感或心理線索即可列候選。她完全不在場的純旁觀敘述 → 不列為本類候選。"
+        ),
+        criterion_label="女角主觀意識流",
         marker_label="編補",
     ),
     "preset_R18_director_master": EditorNotePreset(
@@ -322,6 +356,13 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "海明威式短句，逐拍直錄不抒情。"
             "三條共通硬界：不新增事件、不改變兩人互動結果、嚴禁主張改寫正文"
         ),
+        evidence_clause=(
+            "該段含**可拆解的手法與機制**——他的動作細節\n"
+            "（姿勢、角度、深淺、節奏、手與腰的協同、語言引導）與她身體反應的**強度階梯**\n"
+            "（濕、緊、收縮、顫抖、拱腰、呻吟音質/頻率變化）彼此對位，讀得出「哪個動作在做什麼、\n"
+            "下一拍怎麼打（**操作建議**，不是事件預測）」；以第三人稱編導視角呈現。完全無手法資訊的重複呻吟 → 不列為本類候選。"
+        ),
+        criterion_label="編導拆解",
         marker_label="編導",
     ),
 }
@@ -475,6 +516,24 @@ def _kinds_text(kinds: Iterable[str]) -> str:
     )
 
 
+def _evidence_text(kinds: Iterable[str]) -> str:
+    """把**啟用** kind 的證據門檻渲染為 detect 判準清單（10-29 detect-criteria-derivation）。
+
+    單一 SSOT：判準文字住在 preset 的 ``evidence_clause``，模板只留通用規則與
+    ``$editor_note_evidence_criteria`` 佔位。編號固定為 registry 插入序（1=lang…
+    5=director），**不因未啟用而重排**——判準 3 內文引用「第 5 類」故編號必須穩定；
+    未啟用的 kind 不進清單（省 token，模型不需知道沒開的類型）。
+    """
+    wanted = set(kinds)
+    lines = [
+        f"{idx}. {preset.kind}（{preset.criterion_label}）："
+        + preset.evidence_clause.replace("\n", "\n   ")
+        for idx, preset in enumerate(EDITOR_NOTE_PRESETS.values(), start=1)
+        if preset.kind in wanted
+    ]
+    return "\n".join(lines)
+
+
 class EditorNoteAgent(Agent):
     """編者註記產生 Agent：偵測批（cheap）→ 生成批（strong，按 preset 一次一 kind）。
 
@@ -510,6 +569,7 @@ class EditorNoteAgent(Agent):
             src=self.src,
             tgt=self.tgt,
             editor_note_kinds_allowed=_kinds_text(allowed),
+            editor_note_evidence_criteria=_evidence_text(allowed),
         )
         user = prompts.render(
             "editor_note_detect_user",

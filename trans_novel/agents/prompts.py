@@ -1488,31 +1488,8 @@ EDITOR_NOTE_DETECT_SYSTEM = Template("""\
 
 本次啟用的註記類型只有：$editor_note_kinds_allowed
 
-候選判準（只針對上面列出的啟用類型）：
-1. lang_teaching（語文教學註記）：$src_label的語法結構、慣用表現、文字遊戲（雙關/諧音/掛詞）、
-   語用構式或文化專有表達，會讓初學讀者**僅憑該段譯文與上下文**無法解讀或必然誤解，
-   需要額外語言學說明才成立；單純的字詞替換、可由上下文自然推得的普通句子不算候選。
-2. r18_literary（文義補充）：該段原文含**譯文必然丟失的語文裝置**——雙關、掛詞、歧義、
-   俗諺、慣用表現、擬音擬態的雙義、出版審查替字、語域落差（敬語／方言／人稱／年齡層），
-   且該裝置在場景中生效（影響語氣、笑點、羞恥、權力關係、情報落差）。
-   純生理描寫而沒有語文裝置 → 不列為本類候選。
-3. r18_coach（實戰攻略）：該段含可拆解的實戰訊息——節奏、角度、體位、手的位置、語言引導
-   等**可操作點**，**或**她的反應訊號本身有判讀價值（呻吟的音質／強度／節奏變化、
-   身體徵兆的強度階梯——對照前後文能讀出她到了哪一步、下一步往哪去）。
-   只有完全無資訊量的重複呻吟、或她完全不在場的純敘事 → 不列為本類候選。本類是
-   **第二人稱攻略服務**（把訊號判讀成給男讀者的下一步）；第三人稱的手法機制拆解另有
-   第 5 類，兩者正交——同一段可同時列本類與第 5 類，互不否決。
-4. r18_supplement（女角主觀意識流）：該段有**她的主觀經驗可補**——她的體感（觸/溫/濕/
-   嗅/聽/體內感）、閃過的念頭、想說卻沒說出口的話（意識流素材）、羞恥與快感的拉扯，
-   且譯文未承載（譯文只寫出可見的呻吟與動作、沒寫她體內與腦中的經驗 → 就是有可補）；
-   若段中另有教養／身分／矜持與當下反應形成落差的線索（淑女→痴女的反差弧材料），
-   優先列為本類候選。
-   進度判斷**留給生成端**（生成 prompt 有【章內上下文】與【本章角色】）；偵測端只要
-   她的身體在場、有體感或心理線索即可列候選。她完全不在場的純旁觀敘述 → 不列為本類候選。
-5. r18_director_supplement（編導拆解）：該段含**可拆解的手法與機制**——他的動作細節
-   （姿勢、角度、深淺、節奏、手與腰的協同、語言引導）與她身體反應的**強度階梯**
-   （濕、緊、收縮、顫抖、拱腰、呻吟音質/頻率變化）彼此對位，讀得出「哪個動作在做什麼、
-   下一拍怎麼打（**操作建議**，不是事件預測）」；以第三人稱編導視角呈現。完全無手法資訊的重複呻吟 → 不列為本類候選。
+候選判準（只針對上面列出的啟用類型；編號固定，未啟用的類型不會出現在此清單）：
+$editor_note_evidence_criteria
 
 規則：
 1. 只判定【待判定段落】列出的段；該清單的編號就是輸出 index，不得指向未列出的段。
@@ -1761,6 +1738,7 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     # 編者註記層（10-28-editor-notes-layer）：偵測批的啟用類型串與生成批的
     # preset 身份句／類型／渲染標籤。未注入時渲染為空串，僅本功能模板使用。
     kwargs.setdefault("editor_note_kinds_allowed", "")
+    kwargs.setdefault("editor_note_evidence_criteria", "")
     kwargs.setdefault("editor_note_persona_clause", "")
     kwargs.setdefault("editor_note_action_clause", "")
     kwargs.setdefault("editor_note_kind", "")
@@ -1773,7 +1751,11 @@ def render(name: str, *, src: str = "ja", tgt: str = "zh", **kwargs) -> str:
     kwargs.setdefault("editor_note_chapter_context", "")
     # §2 陷阱：preset 身份句（code SSOT）內含 `$src_label`，若直接作為占位值注入，
     # safe_substitute 單趟替換會讓內層占位以字面殘留進 prompt —— 注入前先就地解析。
-    for _key in ("editor_note_persona_clause", "editor_note_action_clause"):
+    for _key in (
+        "editor_note_persona_clause",
+        "editor_note_action_clause",
+        "editor_note_evidence_criteria",
+    ):
         _value = kwargs.get(_key)
         if isinstance(_value, str) and "$" in _value:
             kwargs[_key] = Template(_value).safe_substitute(
