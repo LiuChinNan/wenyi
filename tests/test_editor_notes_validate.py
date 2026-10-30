@@ -317,6 +317,8 @@ class TestPromptAnchorLock(unittest.TestCase):
             "用海明威式STYLE，並且禁止使用无意义的、装饰性的状语、补语",
             # 保留的 v2 錨：兩段曲線＋春夢
             "春夢", "溫柔愛撫", "被壓著強迫",
+            # 衣著硬約束（10-30 主上：裙子跟褲子又回來了）
+            "【本章狀態】衣著欄說了算", "沒有東西可遮", "裸露感",
         ):
             self.assertIn(anchor, clause, anchor)
 
@@ -333,6 +335,15 @@ class TestPromptAnchorLock(unittest.TestCase):
                        # 同向契約（精簡版）
                        "DIRTY WORD", "白話淫語", "文藝腔", "海明威式"):
             self.assertIn(anchor, clause, anchor)
+
+    def test_generate_clothing_rule_survives(self):
+        """GENERATE_SYSTEM 規則 8：衣著硬約束（10-30 主上，裙子/褲子捏造實證）。"""
+        from trans_novel.agents import prompts
+
+        text = prompts.EDITOR_NOTE_GENERATE_SYSTEM.template
+        for anchor in ("服裝道具以【本章狀態】衣著欄＋該段原文為硬約束",
+                       "沒有東西可遮", "女孩子一定穿著裙子"):
+            self.assertIn(anchor, text, anchor)
 
     def test_director_anchors_survive(self):
         clause = EDITOR_NOTE_PRESETS["preset_R18_director_master"].action_clause
