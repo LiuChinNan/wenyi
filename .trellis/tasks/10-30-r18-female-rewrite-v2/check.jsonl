@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "核對 §28 契約未被破壞（三態/進度貼合/錨點/長度）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對未新增丟棄或改寫路徑"}

@@ -309,12 +309,36 @@ class TestPromptAnchorLock(unittest.TestCase):
             "女性性心理學",       # 機制正確性基準
             "露骨言語",           # 痴女落點錨點
             "一千二百字",         # 長度契約
+            # 精簡版（10-30 主上五點）：DIRTY WORD／兩表／禁文藝腔／海明威
+            "心裡話就是男凝市場的 DIRTY WORD，火力全開",
+            "提高詞彙火力，不提高文學力",
+            "兩張詞表", "兩坨肉", "腿心", "花徑", "操",  # 可用淫語＋借代禁令
+            "文藝腔", "髒多於美",
+            "用海明威式STYLE，並且禁止使用无意义的、装饰性的状语、补语",
+            # 保留的 v2 錨：兩段曲線＋春夢
+            "春夢", "溫柔愛撫", "被壓著強迫",
         ):
+            self.assertIn(anchor, clause, anchor)
+
+    def test_female_shelved_anchors_absent(self):
+        """10-30 主上精簡五點：下列 v2 錨點本輪擱置（若要增刪須經主上裁決）。"""
+        clause = EDITOR_NOTE_PRESETS["preset_R18_female_master"].action_clause
+        for anchor in ("表恥裡無恥", "痴女度分級", "事後餘韻", "淫語語氣層"):
+            self.assertNotIn(anchor, clause, anchor)
+
+    def test_coach_anchors_survive(self):
+        clause = EDITOR_NOTE_PRESETS["preset_R18_coach_master"].action_clause
+        for anchor in ("節奏", "角度", "體位", "手的位置", "語言引導", "訊號",
+                       "下一步", "常見錯誤", "男讀者", "第二人稱", "不得寫解剖學",
+                       # 同向契約（精簡版）
+                       "DIRTY WORD", "白話淫語", "文藝腔", "海明威式"):
             self.assertIn(anchor, clause, anchor)
 
     def test_director_anchors_survive(self):
         clause = EDITOR_NOTE_PRESETS["preset_R18_director_master"].action_clause
-        for anchor in ("逐拍", "儀表板", "操作建議", "パンッ→啪", "四百字", "編導"):
+        for anchor in ("逐拍", "儀表板", "操作建議", "パンッ→啪", "四百字", "編導",
+                       # 同向契約（精簡版）
+                       "DIRTY WORD", "白話淫語", "文藝腔", "海明威式"):
             self.assertIn(anchor, clause, anchor)
 
     def test_digest_state_anchors_survive(self):
