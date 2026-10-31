@@ -366,6 +366,26 @@ class TestContractResidueEvents(unittest.TestCase):
         _result, events = self._run("r18_director_supplement", "此處是突襲的瞬間。")
         self.assertEqual(events, [])
 
+    def test_third_person_residue_emits_event(self):
+        """第三人稱破功（10-31 實測 3/46）：引號外「她」發事件，不改 text。"""
+        result, events = self._run("r18_supplement", "她被頂得整個人抬不起腰。")
+        self.assertIn("editor_note_third_person_residue", [e["event"] for e in events])
+        self.assertIn("她", result.notes_by_position[0][0].text)
+
+    def test_third_person_inside_quotes_is_ignored(self):
+        """引號內引用她自己的話含「她」不算破功（不得誤報）。"""
+        _result, events = self._run("r18_supplement", "我喊「她不會懂的」，喉嚨就啞了。")
+        self.assertNotIn(
+            "editor_note_third_person_residue", [e["event"] for e in events]
+        )
+
+    def test_director_third_person_is_allowed(self):
+        """director 本體就是第三人稱；「她」不該觸發 female 的破功觀測。"""
+        _result, events = self._run("r18_director_supplement", "她被逼著把腿撐開。")
+        self.assertNotIn(
+            "editor_note_third_person_residue", [e["event"] for e in events]
+        )
+
     def test_clean_text_emits_nothing(self):
         _result, events = self._run("r18_supplement", "腿中間自己就濕了。")
         self.assertEqual(events, [])
