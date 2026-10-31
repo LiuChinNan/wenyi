@@ -316,8 +316,16 @@ def _chapter_context(
     chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[
         : NOTE_CONTEXT_WINDOW
     ]
+    # 世界設定（book scope）：公開全裸社會、感染式群交常態這類世界觀只存在
+    # analysis.book_synopsis，不在章原文——不注入就只能靠模型猜（實測 ch8 的
+    # 規範落差因此寫成「周圍環境的催化」）。style_brief 不動，另走 world_brief。
+    world = runtime.analyzer.world_brief(analysis) if isinstance(analysis, dict) else ""
     return EditorNoteContext(
-        digest=digest, state=state, char_brief=char_brief, chapter_source=chapter_source
+        digest=digest,
+        state=state,
+        char_brief=char_brief,
+        chapter_source=chapter_source,
+        world=world,
     )
 
 

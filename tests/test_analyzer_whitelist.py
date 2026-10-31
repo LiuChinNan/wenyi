@@ -68,6 +68,10 @@ def test_analyze_drops_garbage_top_level_keys() -> None:
     assert set(result.keys()) == {
         "content_rating",
         "genre",
+        "world_setting",
+        "r18_acts",
+        "r18_scenes",
+        "r18_dirty_talk",
         "tone",
         "style_guide",
         "narration",
@@ -90,6 +94,10 @@ def test_analyze_empty_llm_result() -> None:
     assert result == {
         "content_rating": "",
         "genre": "",
+        "world_setting": "",
+        "r18_acts": "",
+        "r18_scenes": "",
+        "r18_dirty_talk": "",
         "tone": "",
         "style_guide": "",
         "narration": "",

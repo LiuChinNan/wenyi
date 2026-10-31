@@ -53,6 +53,33 @@ if TYPE_CHECKING:
 
 ProgressFn = Callable[[int, int, str], None]
 
+# R-18 樣章取樣（2026-10-31）：位置抽樣（1／中／尾）會漏掉全書性描寫最密的章，
+# 而 R-18 世界觀（公開全裸、群交常態、體位與淫語習慣）往往只在那些章出現。
+# 用**確定性關鍵詞密度**挑第 4 個樣章——零 LLM、不隨機、可重現。
+_R18_TERMS = (
+    "セックス", "エッチ", "チンポ", "ちんぽ", "おまんこ", "まんこ", "フェラ", "手コキ",
+    "中出し", "射精", "ザーメン", "精液", "乳首", "クリトリス", "クリ", "挿入", "抜く",
+    "イく", "イッた", "絶頂", "ヌルヌル", "ぐちゅ", "ぱんぱん", "腰振", "騎乗位",
+    "バック", "正常位", "全裸", "裸", "群交", "乱交", "公開", "見られ",
+)
+
+
+def _r18_score(text: str) -> int:
+    """粗略的 R-18 密度分數（確定性、零 LLM）：關鍵詞出現次數。"""
+    return sum(text.count(term) for term in _R18_TERMS)
+
+
+def _top_r18_indices(texts: list[str], used: set[int], count: int = 3) -> list[int]:
+    """回傳 R-18 密度最高的前 N 章索引（排除已取樣章、排除零命中）。
+
+    確定性排序：分數降冪、同分以章序升冪（可重現，不受 dict/set 順序影響）。
+    """
+    scored = sorted(
+        ((_r18_score(t), i) for i, t in enumerate(texts) if i not in used),
+        key=lambda pair: (-pair[0], pair[1]),
+    )
+    return [idx for score, idx in scored if score > 0][:count]
+
 
 class PreparationService:
     """准备阶段的领域服务：定位/解析/初始化/全书理解。"""
@@ -339,6 +366,8 @@ class PreparationService:
             (len(texts) // 2, "中部样章"),
             (len(texts) - 1, "结尾样章"),
         ]
+        for n, idx in enumerate(_top_r18_indices(texts, {i for i, _ in picks}, 3), start=1):
+            picks.append((idx, f"高密度R-18樣章{n}"))
         parts: list[str] = []
         seen: set[int] = set()
         for idx, tag in picks:

@@ -5,7 +5,7 @@
 2. 身份句恰好 1 句（spec §3 驗證式，V0.5 身份 = 「你是精通…」）。
 3. JSON 示例花括號配對可解析（spec §8 守衛）。
 4. 無「守序中立陣營的守序中立陣營的」重複（含 CHAPTER_DIGEST_SYSTEM 的 :999 修復）。
-5. 輸出鍵集合 = host 白名單（11 鍵，含 content_rating——2026-09-01 白名單修復）。
+5. 輸出鍵集合 = host 白名單（15 鍵，含 content_rating、world_setting、r18_*——2026-09-01 白名單修復）。
 6. src=en 不含日文專屬規則字樣（spec §6：$target_rules 佔位注入）。
 
 已移除的 C1 風格斷言（簡體標記掃描 / ≤3500 長度預算 / 新骨架 identity 標記）——

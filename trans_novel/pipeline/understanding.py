@@ -483,6 +483,11 @@ class UnderstandingService:
             return
         analysis = store.load_analysis() or {}
         book_brief = self._runtime.analyzer.style_brief(analysis)
+        # 世界設定只存在 analysis.book_synopsis（例：公開全裸社會／群交常態）。
+        # 不注入 → 章節摘要的「規範落差」只能從單章猜（實測 ch8 寫成「周圍環境催化」）。
+        _world = self._runtime.analyzer.world_brief(analysis)
+        if _world:
+            book_brief = f"{book_brief}\n【本書設定】{_world}"
         store.log_event(
             "book_understanding_chapter_analysis_started",
             chapters=[ci for ci, _, _, _ in todo],
@@ -529,7 +534,7 @@ class UnderstandingService:
                                 state = outcome.get("state", {})
                                 state_over = list(outcome.get("state_over_cap") or [])
                                 if not digest:
-                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
+                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src, book_setting=book_brief)
                                     digest_source = "fallback" if digest else ""
                             else:
                                 result = self._runtime.analyzer.analyze_chapter(
@@ -541,7 +546,7 @@ class UnderstandingService:
                                 state = result.get("state", {})
                                 state_over = list(result.get("state_over_cap") or [])
                                 if not digest:
-                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
+                                    digest, state, state_over = self._runtime.synopsizer.digest_chapter(src, book_setting=book_brief)
                                     digest_source = "fallback" if digest else ""
                             return {
                             "digest": digest,
@@ -612,7 +617,7 @@ class UnderstandingService:
                                 attempts = 1
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src, book_setting=book_brief)
                                 digest_source = "fallback" if digest else ""
                             # 写状态机 + 单一 action fingerprint（MD5）
                             loaded[ci].meta["chapter_analysis_status"] = status
@@ -637,7 +642,7 @@ class UnderstandingService:
                             state_over = list(result.get("state_over_cap") or [])
                             # 統掃 digest 空 → 回退 digest_chapter 單請（stop rule）
                             if not digest:
-                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src)
+                                digest, state, state_over = self._runtime.synopsizer.digest_chapter(src, book_setting=book_brief)
                                 digest_source = "fallback" if digest else ""
                             # 落盘 action_fingerprint（MD5，ora-3 缺口 #1：prepare/translate
                             # 路径也做指纹比對，續跑 0 請求）。窗口 8000（此路徑無 retry）。

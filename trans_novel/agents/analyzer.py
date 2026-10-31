@@ -72,7 +72,21 @@ _STYLE_KEYS = ("tone", "narration", "pacing", "register", "dialogue_style", "rhe
 # 归一化循环与白名单共用此序列，避免多处枚举漂移（单一事实来源）。
 # content_rating（2026-09-01 修復）：prompt schema 一直要求輸出、
 # rich_bible_brief（analyzer.py:1071）一直消費，卻被舊白名單靜默丟棄——補入。
-_ANALYSIS_TEXT_KEYS = ("content_rating", "genre", "tone", "style_guide", *_STYLE_KEYS)
+# world_setting（2026-10-31）：世界觀的性規範與男凝賣點（公開全裸是否合法、誰在看、
+# 違規後果…）。book-level 顯式抽取，供章節摘要的規範落差與編者註記使用。
+_ANALYSIS_TEXT_KEYS = (
+    "content_rating",
+    "genre",
+    "world_setting",
+    # R-18 清單（2026-10-31）：行為／場景／淫語三份清單，book-level 抽取一次，
+    # 供章節摘要與編者註記直接選目標（不再是每章各自猜）。
+    "r18_acts",
+    "r18_scenes",
+    "r18_dirty_talk",
+    "tone",
+    "style_guide",
+    *_STYLE_KEYS,
+)
 
 # analyze() 顶层键白名单：LLM 回传的 analysis 顶层只保留这 11 个合法键；
 # json_repair 宽松修复产生的垃圾键（如 "," / ""）在此统一丢弃（单一事实来源）。
@@ -2266,6 +2280,37 @@ class Analyzer(Agent):
         """
         chars = self.dict_items(analysis.get("characters"))
         return render_character_rich_brief(chars, include_note=include_note)
+
+    def world_brief(self, analysis: dict[str, Any]) -> str:
+        """世界設定簡報（book scope，一至三句）：分級／類型／全書概覽。
+
+        與 `style_brief` 分開的理由：style_brief 是**譯者語氣契約**（六個既有呼叫點
+        byte-identical 不可動）；world_brief 只服務需要「世界規範」的階段——
+        章節摘要的規範落差子欄位、編者註記的規範推導。缺資料回空字串。
+        """
+        if not isinstance(analysis, dict):
+            return ""
+        parts: list[str] = []
+        if analysis.get("content_rating"):
+            parts.append(f"分級：{analysis['content_rating']}")
+        if analysis.get("genre"):
+            parts.append(f"類型：{analysis['genre']}")
+        setting = analysis.get("world_setting")
+        if isinstance(setting, str) and setting.strip():
+            # 首選：book-level 顯式抽取的世界規範與男凝賣點（10-31）。
+            parts.append(f"世界規範與賣點：{setting.strip()}")
+        for key, label in (
+            ("r18_acts", "R-18 行為清單"),
+            ("r18_scenes", "R-18 場景清單"),
+            ("r18_dirty_talk", "淫語與稱呼語域"),
+        ):
+            value = analysis.get(key)
+            if isinstance(value, str) and value.strip():
+                parts.append(f"{label}：{value.strip()}")
+        synopsis = analysis.get("book_synopsis")
+        if isinstance(synopsis, str) and synopsis.strip():
+            parts.append(f"全書概覽：{synopsis.strip()}")
+        return "；".join(parts)
 
     def style_brief(self, analysis: dict[str, Any], *, include_note: bool = True) -> str:
         """把分析结果浓缩成给译者注入的风格/角色简报。

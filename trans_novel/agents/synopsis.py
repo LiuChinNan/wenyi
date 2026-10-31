@@ -21,7 +21,9 @@ _REDUCE_BUDGET = 12000
 
 
 class Synopsizer(Agent):
-    def digest_chapter(self, source_text: str) -> tuple[str, dict[str, str], list[str]]:
+    def digest_chapter(
+        self, source_text: str, book_setting: str = ""
+    ) -> tuple[str, dict[str, str], list[str]]:
         """把单章源文压成（情节梗概, 章节状态）；空文本或失败返回空值。
 
         契约与主产出（analyzer 统扫 `_UNIFIED_DIGEST_FIELD`）同源
@@ -41,6 +43,9 @@ class Synopsizer(Agent):
             src=self.src,
             tgt=self.tgt,
             source=source_text[: prompts.DIGEST_SOURCE_WINDOW],
+            # 世界設定（book scope）：摘要的規範落差子欄位要靠它才不會亂猜
+            # （例：公開全裸社會／群交常態 vs 一般社會）。
+            book_setting=book_setting or "（未提供）",
         )
         # 機械任務走 fast 档；max_tokens 依「情節一項＋每角色各自」預算（不再以單角色封頂，
         # 否則多角色 JSON 會被截斷 → _ask_json 回 {} → digest/state 同時靜默全失）。

@@ -853,6 +853,19 @@ ANALYZER_SYSTEM = Template(
     + "{\n"
     + '  "content_rating": "作品內容分級(如: R-15/R-18+/全年齡)",\n'
     + '  "genre": "体裁",\n'
+    + '  "r18_acts": "$tgt_label，逗號分隔清單（只列樣章真的出現的）：行為類型——'
+    '口交／手交／後入／騎乘／正常位／中出／顏射／乳交／素股／手指…；'
+    '每項一行內不展開描寫，只列名稱。",\n'
+    + '  "r18_scenes": "$tgt_label，逗號分隔清單（只列樣章真的出現的）：場景類型——'
+    '公園／巴士／車內／公共廁所／主題樂園／透明艙／海灘／街邊…；標出公開或私密。",\n'
+    + '  "r18_dirty_talk": "$tgt_label：淫語與稱呼的語域（3-5 句）——'
+    '原文用哪些直白詞、譯文對應哪些台灣口語（如 チンポ→小弟弟／おまんこ→小穴）、'
+    '角色各自的語氣與稱呼習慣；只寫樣章有證據的。",\n'
+    + '  "world_setting": "世界觀的性規範與 R-18 男凝賣點（$tgt_label，3-6 句，只寫樣章撐得起的）：'
+    '①性與裸露的法規／社會常態（公開全裸是否合法、公然性行為是否常態、違規後果）'
+    '②誰在看、誰能制止、旁觀者的典型反應 ③可用的公開場景與其限制 ④禁忌與羞恥來源'
+    '⑤本書特有的突圍刺激（以前不行、現在突然可以的規則落差）。'
+    '禁止寫成評價或建議，只寫設定事實。",\n'
     + '  "tone": "整体语气/文体（如：青春校园、冷峻第三人称）",\n'
     + '  "style_guide": "给译者的原作者寫作风格指南（$tgt_label，3-6 条要点）",\n'
     + '  "narration": "叙事人称与时态（如：第一人称限知、过去时, point_of_view, focalization, narrative_distance）",\n'
@@ -1400,7 +1413,9 @@ CHAPTER_DIGEST_SYSTEM = Template(
 )
 
 CHAPTER_DIGEST_USER = Template(
-    "【章節原文（$src_label）】\n"
+    "【本書設定】（世界觀，不是本章情節）\n"
+    "$book_setting\n"
+    "\n【章節原文（$src_label）】\n"
     "$source\n"
     f"\n請輸出 JSON：{{\"digest\": \"…\", \"state\": {{\"角色名\": \"…\"}}}}"
     f"（digest ≤{DIGEST_MAX_CHARS} 字；state 為物件，**每個主要角色各自** "
@@ -1517,6 +1532,9 @@ $editor_note_evidence_criteria
 """)
 
 EDITOR_NOTE_DETECT_USER = Template("""\
+【本書設定】（世界觀，不是本章情節；舊書可能沒有）
+$editor_note_world
+
 【本章梗概】（供進度判斷；舊書可能沒有）
 $editor_note_digest
 
@@ -1587,6 +1605,9 @@ EDITOR_NOTE_GENERATE_SYSTEM = Template("""\
     **原作自己寫了體位矛盾的動作時，不與原文打架也不裝作沒看到**：把它轉成欲望落空——
     想餵奶頭卻被頂得整個人抬不起腰、嘴搆不到、手被壓在身下抽不出來、想掰開自己卻被撞得
     手指打滑；落空要寫成騷動（想要、搆不到、更想要），不是抱怨，也不准偷偷改成「做到了」。
+
+【本書設定】（世界觀，不是本章情節；舊書可能沒有）
+$editor_note_world
 
 【本章梗概】（供進度判斷；舊書可能沒有）
 $editor_note_digest
