@@ -1488,6 +1488,28 @@ kwargs.setdefault(
 - **明確未做**：純被動率口徑、假名確定性詞表轉寫、LLM 重試清假名——皆為後續選項，
   不在本輪。體位規則（規則 10）在已重建章節 0 樣本（無後入場景），**不得宣稱有效**。
 
+### 10-31 第三輪：自稱基線與 glyph 新字體（主上定案）
+
+重生成實測的第二批缺陷與處置：
+
+- **自稱與譯文脫鉤（最嚴重）**：該書譯文全 20+ 章**零次「人家」**（全用「我」），
+  重生成註記卻出現 133 次「人家」（ch4 22／ch6 63／ch10 20／ch3 13／ch7 26）。
+  根因：`_chapter_context` 的 `char_brief` 走 `style_brief(include_note=False)`
+  ＝只有 `target(source)` 身份短行，**pragmatics 完全沒進 prompt**，模型無基線可依。
+  主上裁決：**自稱由角色基線決定**（基線 あたし → 中文形可選人家，但一經選定全書不換）。
+  實作：`editor_notes_run._pronoun_brief`（regex `自稱「([^」]+)」`）把章內角色的自稱
+  抽成「自稱基線：」區塊接在 `char_brief` 後注入；female clause 的「自稱鎖」改三級優先序
+  （①【本章角色】自稱基線 → ②該章譯文她的用語 → ③「我」），並要求全書一致不換。
+- **假名／日文新字體**：主上裁決「改 glyph 保護區」而非詞表或重試 → 詳見 §29 的
+  `_JP_SHINJITAI` 條（引號外轉繁、引號內引文保留）。**假名本體不在本次範圍**：
+  `ま、また……` 這類假名殘留無法由字形轉換修掉，仍靠 prompt 與
+  `editor_note_kana_residue` 觀測（實測新產出 9%，舊 14%）。
+- **未解**：`ch8 seg8` 語法破損（「我從未有人這樣觸碰過這裡」）屬流暢度缺陷，
+  無確定性判準，暫不處理；`editor_notes_generate_invalid` 3 次（validation_dropped）
+  屬三閘正常工作，不算 bug。
+- **操作面教訓**：本書 10-31 被跑了兩次 `editor-notes --clear`（事件 2×cleared／
+  2×started），第二次 clear 把第一次 46 條洗成 33 條。重跑前先確認沒有同名 run 在跑。
+
 ## 29. LLM 中文產出字形純化：zhconv s2t ＋ 日文保護區（2026-10-29 `10-29-llm-zh-glyph-purity`）
 
 - **實測病灶**（該書全 21 章）：`editor_note.text` 污染 92/177＝51%、`chapter.meta
@@ -1519,6 +1541,16 @@ kwargs.setdefault(
   引擎都救不了）。
 - **範圍決策（主上定案）**：只管**新產出**，不做既有 state 一次性修復（舊污染等全書重跑）；
   不做第二次 LLM 呼叫；不改 prompt 語言契約文案。
+- **日文新字體對照（2026-10-31 主上：改 glyph 保護區；`10-31-editor-note-female-agency`
+  第二輪）**：實測重生成後 `r18_supplement` 仍有 `処女`、`我菜実？` 這類**裸新字體**——
+  zhconv 表內根本沒有 処/実/図/変/対/発/経… 所以既有假設「保護區外的日文漢字會被轉」
+  不成立（不是轉壞，是**根本不轉**）。治法：新增 `_JP_SHINJITAI` 映射表（48 字，
+  処→處、実→實、図→圖…），只套在**引號外**的中文側；引號內視為引文（可能是純漢字日文
+  「発射」「実験」）原樣保留。切分在 `purify_zh_glyphs` 層級（`_QUOTED` span → 引號外走
+  `_purify_plain`），含假名段仍走 `_purify_mixed` 原樣保護。**行為變更**：裸 `発射`
+  由「不轉」變成 `發射`——`test_japanese_shinjitai_not_in_table_are_safe` 已改寫成
+  「引號內保留／引號外轉繁」兩組斷言。實測：処女→處女、我菜実？→我菜實？、
+  実はそうだ→不動、「発射」→不動、冪等維持。
 - **驗收**：`tests/test_postprocess_glyph.py`（轉化/保護/冪等/no-op 矩陣）、
   `tests/test_analyzer_glyph.py`（digest/analysis/scope＋源語鍵不動）、
   `test_editor_notes_agent.py`（text 純化 quote 不動）、`test_orchestrator.py::

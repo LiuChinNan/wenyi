@@ -19,6 +19,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
@@ -242,6 +243,32 @@ def _enabled_presets(enabled_kinds: frozenset[str]) -> list[EditorNotePreset]:
     return [preset for preset in EDITOR_NOTE_PRESETS.values() if preset.kind in enabled_kinds]
 
 
+def _pronoun_brief(characters: Sequence[dict[str, Any]]) -> str:
+    """從角色 pragmatics.deixis 抽出「自稱「X」」，渲染成注入用的自稱基線行。
+
+    只取**有明寫自稱**的角色（舊書／缺 pragmatics 時回空字串）；格式固定
+    ``  - 菜実：自稱「あたし」``，供生成端決定註記的第一人稱（中文形全書統一）。
+    """
+    lines: list[str] = []
+    for character in characters:
+        if not isinstance(character, dict):
+            continue
+        pragmatics = character.get("pragmatics")
+        if not isinstance(pragmatics, dict):
+            continue
+        deixis = pragmatics.get("deixis")
+        if not isinstance(deixis, str):
+            continue
+        match = re.search("自稱「([^」]+)」", deixis)
+        if not match:
+            continue
+        name = character.get("target") or character.get("source") or ""
+        if not name:
+            continue
+        lines.append(f"  - {name}：自稱「{match.group(1)}」")
+    return "\n".join(lines)
+
+
 def _iter_waves(indices: Sequence[int], size: int) -> Iterator[list[int]]:
     """把章號按 wave 大小切片（size=1 即逐章）。"""
     for start in range(0, len(indices), size):
@@ -280,6 +307,12 @@ def _chapter_context(
             {**analysis, "characters": ch_index},
             include_note=False,
         )
+        # 自稱基線（10-31 重生成實測：譯文全書用「我」，註記卻出現 133 次「人家」）。
+        # 角色基線的 pragmatics.deixis 已寫明原文自稱（菜実＝あたし），把它注入給
+        # 生成端，讓註記的自稱「由角色基線決定」而不是模型自由漂移。
+        pronouns = _pronoun_brief(ch_index)
+        if pronouns:
+            char_brief = f"{char_brief}\n自稱基線：\n{pronouns}"
     chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[
         : NOTE_CONTEXT_WINDOW
     ]

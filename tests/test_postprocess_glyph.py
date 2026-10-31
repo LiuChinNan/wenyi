@@ -61,9 +61,24 @@ class TestPurifyZhGlyphs(unittest.TestCase):
         self.assertNotIn("与", out)
 
     def test_japanese_shinjitai_not_in_table_are_safe(self) -> None:
-        """實測 zhconv 表內沒有日文 shinjitai（発/経/実）→ 天然安全。"""
-        for text in ("発射", "経験", "実験", "範囲", "機能"):
+        """日文新字體（zhconv 表內沒有）：引號內引文保留、引號外裸字轉繁。
+
+        2026-10-31 改（主上：改 glyph 保護區）：實測註記混進「我菜実？」「処女」
+        這類裸新字體，舊行為會讓它們留在成稿裡；現行契約只保護引號內的引文
+        （「発射」「実験」是取材），中文字側一律轉繁。
+        """
+        for text in ("「発射」", "「経験」", "「実験」", "「範囲」", "「機能」"):
             self.assertEqual(purify_zh_glyphs(text, target=TW), text, text)
+        for text, want in (
+            ("発射", "發射"),
+            ("経験", "經驗"),
+            ("実験", "實驗"),
+            ("範囲", "範圍"),
+            ("機能", "機能"),
+            ("我菜実？", "我菜實？"),
+            ("処女", "處女"),
+        ):
+            self.assertEqual(purify_zh_glyphs(text, target=TW), want, text)
 
     def test_idempotent(self) -> None:
         """冪等：二次套用逐字相同（對齊標點規範化的冪等契約）。"""

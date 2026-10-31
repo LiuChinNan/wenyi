@@ -501,7 +501,16 @@ class TestRunEditorNotes(unittest.TestCase):
         chapter.meta["source_digest"] = "標記-梗概D"
         store.save_chapter(chapter)
         store.save_analysis(
-            {"characters": [{"source": "彼女", "target": "她", "kind": "person"}]}
+            {
+                "characters": [
+                    {
+                        "source": "彼女",
+                        "target": "她",
+                        "kind": "person",
+                        "pragmatics": {"deixis": "自稱「あたし」，稱對方「あなた」"},
+                    }
+                ]
+            }
         )
         seen: list[str] = []
 
@@ -520,6 +529,10 @@ class TestRunEditorNotes(unittest.TestCase):
         self.assertIn("標記-梗概D", combined)
         # 角色基線來自 style_brief（身份短行含 target(source)）。
         self.assertIn("她(彼女)", combined)
+        # 自稱基線（10-31 重生成實測：註記自稱漂離譯文）——pragmatics.deixis 的自稱
+        # 要抵達生成端，讓自稱「由角色基線決定」。
+        self.assertIn("自稱基線", combined)
+        self.assertIn("自稱「あたし」", combined)
         # 章內上下文＝本章原文節錄（生成端 user 區塊）。
         self.assertIn("彼は黙った。", combined)
 
