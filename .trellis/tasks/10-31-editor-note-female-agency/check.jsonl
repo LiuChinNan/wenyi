@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 驗收：preset registry key/kind 1:1 不動、三閘校驗不改、既有錨點鎖（tests/test_editor_notes_validate.py TestPromptAnchorLock）全數通過"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff + pytest 驗證命令與通過標準"}

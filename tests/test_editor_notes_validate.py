@@ -91,17 +91,18 @@ class TestRegistry(unittest.TestCase):
             self.assertIn(term, coach.action_clause)
         self.assertNotIn("性開關", coach.action_clause)
         # 沉浸化重寫（2026-10-29 r18-supplement-immersion）：四段因果鏈讓位給
-        # 第一人稱意識流；機制名詞禁入文、三態加料、單條四百字。
+        # 第一人稱意識流；機制名詞禁入文、三態參考刻度與加法自由、單條一千二百字。
         for term in ("第一", "意識流", "嚴禁", "一千二百字", "三態", "體感語言",
                      "照譯文逐字搬",
                      "$tgt_label", "イく→「要去了」", "裙子往上推", "常識預設道具",
                      "五感線索優先於一切設定", "拽回社死邊緣", "同場景同時空的坐標",
                      # P0（10-29 prompt-contract-p0）：互斥消解
-                     "現實的動作與臺詞仍受下面三態上限管", "兩段力度曲線（現實",
-                     "優先序（想像 vs 現實）"):
+                     # （2026-10-31 錨點改鎖：三態降至參考刻度，加法自由接管現實動作）
+                     "現實的動作與臺詞照下面的加料契約燒——加法自由，減法為零",
+                     "兩段力度曲線（現實", "優先序（想像 vs 現實）"):
             self.assertIn(term, female.action_clause)
         # 意淫增補（2026-10-29 immersion 第二輪，主上定案）：開關自開／超前伏筆／
-        # 慕強想被強迫——想象可超三態上限，現實動作與話仍受三態管。
+        # 慕強想被強迫——（2026-10-31 加法自由接管：想象與現實動作皆可超出原文，場面事實剎車）
         for term in ("意淫", "開關自開", "超前伏筆", "慕強", "想被他強迫", "不是他真的這樣做了"):
             self.assertIn(term, female.action_clause)
         # 正交新增：編導條承接第三人稱機制拆解（從編補拆出）。
@@ -330,13 +331,18 @@ class TestPromptAnchorLock(unittest.TestCase):
             "小穴自己濕了", "沒有體感直述例外", "腿中間／兩腿中間（連位置描述也禁", "兩瓣",
             # 稱呼假名殘留（10-30 ch12 實證：駿馬くん → 駿馬君）
             "駿馬くん", "駿馬君",
+            # 主動化契約（10-31 editor-note-female-agency）
+            "加法自由，減法為零", "主動翻譯義務", "身體從第一拍起就在找刺激",
+            "把奶頭送到他嘴邊餵他", "挺腰自己磨陰蒂", "加害其他女角", "把奶頭餵到女角嘴邊",
+            "成長線：表恥裡無恥的雙軸階梯", "羞恥從阻力退化成燃料", "只准進不准退", "殘次品",
         ):
             self.assertIn(anchor, clause, anchor)
 
     def test_female_shelved_anchors_absent(self):
         """10-30 主上精簡五點：下列 v2 錨點本輪擱置（若要增刪須經主上裁決）。"""
         clause = EDITOR_NOTE_PRESETS["preset_R18_female_master"].action_clause
-        for anchor in ("表恥裡無恥", "痴女度分級", "事後餘韻", "淫語語氣層"):
+        # 2026-10-31 主上解封：表恥裡無恥移入 survive 鎖
+        for anchor in ("痴女度分級", "事後餘韻", "淫語語氣層"):
             self.assertNotIn(anchor, clause, anchor)
 
     def test_coach_anchors_survive(self):
@@ -348,7 +354,11 @@ class TestPromptAnchorLock(unittest.TestCase):
             self.assertIn(anchor, clause, anchor)
 
     def test_generate_clothing_rule_survives(self):
-        """GENERATE_SYSTEM 規則 8：衣著硬約束（10-30 主上，裙子/褲子捏造實證）。"""
+        """GENERATE_SYSTEM 規則 8：衣著硬約束（10-30 主上，裙子/褲子捏造實證）。
+
+        同時鎖規則 7 反捏造例外新增的 ③ 加料契約——放寬「新增性互動」時，
+        衣著／道具／既發事件仍是硬約束，兩條必須同時在場才算自洽。
+        """
         from trans_novel.agents import prompts
 
         text = prompts.EDITOR_NOTE_GENERATE_SYSTEM.template
@@ -356,7 +366,11 @@ class TestPromptAnchorLock(unittest.TestCase):
                        "男女角皆同", "不得跨章套用", "沒有東西可遮",
                        "女孩子一定穿著裙子", "男人一定穿褲子",
                        "深了一號的痕", "暗示布料",
-                       "指令語境同理", "寫身體頂開的"):
+                       "指令語境同理", "寫身體頂開的",
+                       # 規則 7 反捏造例外 ③（2026-10-31 加法自由接管）
+                       "不得編造原文未支持的事實",
+                       "加料契約明示允許的新增性互動",
+                       "性互動、主動回應與五感主動徵用"):
             self.assertIn(anchor, text, anchor)
 
     def test_generate_proper_noun_rule_survives(self):
