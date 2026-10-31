@@ -54,6 +54,33 @@ if TYPE_CHECKING:
 ProgressFn = Callable[[int, int, str], None]
 
 
+# `understand --clear` 的清除範圍（2026-10-31 主上定案）：這兩個 meta 鍵是
+# `ensure_understanding` 的跳過條件（`ca_complete and has_digest`），清掉它們才會
+# 真的重打 digest/state（含 ③ 規範落差子欄位）。`chapter_analysis` 刻意不清——
+# digest-only 分支會保留既有證據，只補 digest/state，比重跑證據便宜。
+CLEARABLE_STATE_KEYS = ("source_digest", "source_state")
+
+
+def count_chapter_state(chapter: Chapter) -> dict[str, int]:
+    """統計一章現存的 digest/state（`--clear` 預覽閘用；零 LLM、零變更）。"""
+    meta = chapter.meta if isinstance(chapter.meta, dict) else {}
+    return {key: 1 for key in CLEARABLE_STATE_KEYS if meta.get(key)}
+
+
+def clear_chapter_state(chapter: Chapter) -> dict[str, int]:
+    """就地移除一章的 digest/state（不落盤），回傳被清除的鍵。
+
+    清空後不留空字串鍵（`pop` 掉），讓 `has_digest` 判定回到 False。
+    """
+    meta = chapter.meta if isinstance(chapter.meta, dict) else {}
+    cleared: dict[str, int] = {}
+    for key in CLEARABLE_STATE_KEYS:
+        if key in meta:
+            meta.pop(key, None)
+            cleared[key] = 1
+    return cleared
+
+
 @dataclass
 class UnderstandingRunOptions:
     """build() 運行選項（P0-1 修訂：translate/prepare 路徑不顯式傳 False）。

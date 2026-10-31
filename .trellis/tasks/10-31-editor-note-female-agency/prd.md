@@ -191,6 +191,20 @@ notes prompt 自己找出這些男凝市場的賣點＋痴女突破的曲線，�
 - **全書同段配對 53 條**（含 ch8 前的章）：意志 16→14、競爭 0→3、男凝 6→9。
   誠實記錄：意志沒有提升，主要收益在競爭與男凝的「有」。
 
+
+### P1-k `understand --clear` 命令（2026-10-31 主上要求）
+
+- 問題：`prepare` 在既有狀態目錄 resume 短路；`editor-notes` 只重寫註記 →
+  新摘要 prompt（world_setting／③ 規範落差）對舊書**永遠不生效**。
+- 解法：`trans_novel understand "<epub>" --chapters N --clear --yes`：
+  `--clear` 清 `source_digest`/`source_state`（不動 `chapter_analysis`，走 digest-only
+  分支較便宜）；未帶 `--yes` 為**預覽**（只報將清除章數與鍵，零 LLM、零狀態變更）。
+- 實作：`understanding.CLEARABLE_STATE_KEYS` / `count_chapter_state()` /
+  `clear_chapter_state()`（純函式）；CLI 於 `_understand_impl` 清後照常 build。
+- 驗證：預覽閘實測（1 章 → 2 鍵，零呼叫）；ch14 端到端重生後 ③ 出現
+  （「她帶來的舊規範是日本社會對女性體型的羞恥線…該國規範允許公開性行為與身體展示」）；
+  `tests/test_understanding_clear.py` 2 passed；全倉 2386 passed。
+
 ## 不做什麼
 - 不改其他 preset 的職能定義（lang ／ literary 保持職能；coach／director 只受全域規則 10 約束）。
 - 不改 `prompts.py` 的 GENERATE_SYSTEM 各硬規則（衣著、專名、假名禁令）。

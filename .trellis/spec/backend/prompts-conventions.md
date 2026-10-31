@@ -1618,6 +1618,15 @@ kwargs.setdefault(
      （只影響優先序，不是排除條件）。動機：偵測段選變異主導了指標（同章兩輪 9/10 vs 0/8）。
    * **量測口徑＝只報同段配對（主上定案）**：兩輪整章比例不可直接比較；工具改為在給舊
      目錄時只統計共同段並列段號，單一目錄只列段號不下跨輪結論。
+   * **更新既有書的命令序列（2026-10-31）**：`prepare` 在既有狀態目錄會 resume 短路
+     （不重跑書級分析、不重打 digest），`editor-notes` 只重寫註記——**都不會**讓新的
+     摘要 prompt 生效。正確三步：①書級分析走 `analyzer.analyze(sample_text(doc))`
+     （或刪 state 目錄重 prepare）；②章級 digest/state 用
+     `trans_novel understand "<epub>" --chapters N --clear --yes --no-dialog --no-reduce`
+     （`--clear` 清 `source_digest`/`source_state`，**不動** `chapter_analysis`；
+     未帶 `--yes` 為預覽，零 LLM）；③`editor-notes --chapter N --clear --yes`。
+     契約實現：`understanding.CLEARABLE_STATE_KEYS`／`count_chapter_state()`／
+     `clear_chapter_state()`（純函式、可測；測試 `tests/test_understanding_clear.py`）。
    * **量測工具**：`tools/measure_notes.py`（離線零 LLM）固定三率口徑＋殘留率，
      詞表註解記錄「競爭初版誤判 0%」的教訓；用法
      `uv run python tools/measure_notes.py <新 chapters> [舊 chapters]`。

@@ -1338,16 +1338,30 @@ def understand(
         "--reduce/--no-reduce",
         help="是否执行终局归并（canonical + bible + glossary + synopsis）",
     ),
+    clear: bool = typer.Option(
+        False,
+        "--clear",
+        help="先清除范围内章的 digest/state 再重抽取（既有 digest 会让这些章被跳过）",
+    ),
+    yes: bool = typer.Option(
+        False,
+        "--yes",
+        help="与 --clear 合用：跳过数量提示，直接清除（未带 = 预览零 LLM）",
+    ),
 ) -> None:
     """独立可续跑的全书理解：逐章证据 + 圣经归并 + 全书概览。
 
     默认对 empty_confirmed 章重试（主上定案，无 --force 参数）。
     跑完整 build()（含 migrate/finalize/glossary 同步），非半截。
+    `--clear` 用于「prompt 契约改了、要重打 digest/state」：清掉 source_digest/
+    source_state（不動 chapter_analysis，走 digest-only 分支较便宜）。
     """
     if extract is False and dialog is False and reduce is False:
         console.print("[red]错误：--no-extract --no-dialog --no-reduce 全关，无步骤可执行。[/]")
         raise typer.Exit(2)
-    _understand_impl(input, chapters, extract, dialog, reduce)
+    _understand_impl(
+        input, chapters, extract, dialog, reduce, clear=clear, assume_yes=yes
+    )
 
 
 def _editor_notes_impl(
@@ -1458,9 +1472,18 @@ def _understand_impl(
     extract: bool | None = None,
     dialog: bool | None = None,
     reduce: bool | None = None,
+    *,
+    clear: bool = False,
+    assume_yes: bool = False,
 ) -> None:
-    """执行 understand 命令：解析章号 → 调 Orchestrator.run_understanding。"""
+    """执行 understand 命令：解析章号 → （可选）清 digest/state → 调 run_understanding。
+
+    ``clear``（2026-10-31）：既有 ``source_digest`` 会让章在 ``ensure_understanding``
+    被跳过（``ca_complete and has_digest``），prompt 契约改了就必须先清。未带
+    ``assume_yes`` 时为**预览**：只统计将清除的章数，零 LLM、零状态变更。
+    """
     from .pipeline.orchestrator import Orchestrator
+    from .pipeline.understanding import clear_chapter_state, count_chapter_state
 
     try:
         _require_input_file(input_path)
@@ -1470,6 +1493,42 @@ def _understand_impl(
         chapter_indices: list[int] | None = None
         if chapters:
             chapter_indices = [int(x.strip()) for x in chapters.split(",") if x.strip()]
+
+        if clear:
+            store = _runstore_for(config, input_path)
+            if chapter_indices is None:
+                manifest = store.load_manifest()
+                indices = [
+                    item["index"]
+                    for item in manifest.get("chapters", [])
+                    if isinstance(item.get("index"), int)
+                ]
+            else:
+                indices = chapter_indices
+            cleared_total = 0
+            by_key: dict[str, int] = {}
+            for ci in indices:
+                try:
+                    chapter = store.load_chapter(ci)
+                except (OSError, ValueError):
+                    continue
+                counts = count_chapter_state(chapter)
+                if assume_yes and counts:
+                    clear_chapter_state(chapter)
+                    store.save_chapter(chapter)
+                for key, value in counts.items():
+                    by_key[key] = by_key.get(key, 0) + value
+                    cleared_total += value
+            if not assume_yes:
+                console.print(
+                    "[yellow]--clear 预览[/]："
+                    f"{len(indices)} 章范围内将清除 {cleared_total} 个键"
+                    f"（{by_key or '无'}）；加 --yes 才会真的清除并重抽取。"
+                )
+                return
+            console.print(
+                f"[green]已清除[/]：{cleared_total} 个键（{by_key or '无'}），开始重抽取…"
+            )
         with Progress(
             SpinnerColumn(),
             TextColumn("[progress.description]{task.description}"),
