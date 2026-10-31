@@ -194,7 +194,7 @@ class TestRunEditorNotes(unittest.TestCase):
         self.assertEqual(notes2[0]["kind"], "r18_supplement")
 
     def test_rerun_is_idempotent(self) -> None:
-        """重跑不累積：同一段同 kind 註記數量維持 1。"""
+        """重跑不累積；hash 命中時第二輪 **0 生成 0 替換**（2026-11-01 快取契約）。"""
         store = _setup_store(self.root, [self._main_chapter()])
         handler = _handler(
             [{"index": 0, "kinds": ["lang_teaching"]}, {"index": 1, "kinds": ["lang_teaching"]}],
@@ -203,11 +203,108 @@ class TestRunEditorNotes(unittest.TestCase):
         runtime = _runtime(_make_config(), handler)
         run_editor_notes(runtime, store)
         second = run_editor_notes(runtime, store)
-        self.assertEqual(second["notes_replaced"], 2)  # 兩條既有同 kind 註記各被換掉一次
+        # 輸入文字與契約簽章都沒變 → 全部命中快取，不重打、不替換。
+        self.assertEqual(second["notes_replaced"], 0)
+        self.assertEqual(second["notes_written"], 0)
         after = store.load_chapter(0)
         self.assertEqual(len(after.segments[0].meta["editor_notes"]), 1)
         self.assertEqual(len(after.segments[1].meta["editor_notes"]), 1)
         self.assertEqual(len(after.segments[2].meta["editor_notes"]), 1)
+
+    def test_second_run_hits_cache_with_zero_calls(self) -> None:
+        """hash 快取（2026-11-01）：輸入與契約沒變 → 第二輪 **0 LLM 呼叫**。"""
+        calls = {"n": 0}
+        base = _handler(
+            [{"index": 0, "kinds": ["lang_teaching"]}], self._notes()
+        )
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            return base(messages, tier, json_mode)
+
+        store = _setup_store(self.root, [self._main_chapter()])
+        runtime = _runtime(_make_config(), handler)
+        run_editor_notes(runtime, store)
+        first = calls["n"]
+        self.assertGreater(first, 0)
+        run_editor_notes(runtime, store)
+        self.assertEqual(calls["n"], first, "第二輪不該有任何 LLM 呼叫")
+
+    def test_changed_target_regenerates_only_that_segment(self) -> None:
+        """改一段譯文（review-apply／polish 情境）→ 只重打那一段。"""
+        calls = {"n": 0}
+        base = _handler(
+            [
+                {"index": 0, "kinds": ["lang_teaching"]},
+                {"index": 1, "kinds": ["lang_teaching"]},
+            ],
+            self._notes(),
+        )
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            return base(messages, tier, json_mode)
+
+        store = _setup_store(self.root, [self._main_chapter()])
+        runtime = _runtime(_make_config(), handler)
+        run_editor_notes(runtime, store)
+
+        chapter = store.load_chapter(0)
+        chapter.segments[1].target = "改過的譯文（術語更新）"
+        store.save_chapter(chapter)
+        before = calls["n"]
+        summary = run_editor_notes(runtime, store)
+        # 只有一段過期 → 偵測 1 次 + 生成 1 次。
+        self.assertEqual(calls["n"] - before, 2)
+        self.assertEqual(summary["notes_written"], 1)
+
+    def test_contract_change_invalidates_cache(self) -> None:
+        """prompt 文案一改（契約簽章變）→ 全部重打，避免舊 hash 吃掉新規則。"""
+        from dataclasses import replace
+
+        from trans_novel.agents.editor_notes import EDITOR_NOTE_PRESETS
+
+        calls = {"n": 0}
+        base = _handler(
+            [{"index": 0, "kinds": ["lang_teaching"]}], self._notes()
+        )
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            return base(messages, tier, json_mode)
+
+        store = _setup_store(self.root, [self._main_chapter()])
+        runtime = _runtime(_make_config(), handler)
+        run_editor_notes(runtime, store)
+
+        preset = EDITOR_NOTE_PRESETS["preset_translator_master"]
+        before = calls["n"]
+        EDITOR_NOTE_PRESETS["preset_translator_master"] = replace(
+            preset, action_clause=preset.action_clause + "（新規則）"
+        )
+        try:
+            summary = run_editor_notes(runtime, store)
+        finally:
+            EDITOR_NOTE_PRESETS["preset_translator_master"] = preset
+        self.assertGreater(calls["n"], before, "契約變更後必須重打")
+        self.assertGreaterEqual(summary["notes_written"], 1)
+
+    def test_detect_failure_is_not_cached_negatively(self) -> None:
+        """偵測失敗（壞 JSON）不得寫進負向快取——否則一次故障讓該批永久跳過。"""
+        calls = {"n": 0}
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            if "候選分類器" in messages[0]["content"]:
+                return "{}"  # 缺 candidates → detect 失敗
+            return json.dumps({"notes": []}, ensure_ascii=False)
+
+        store = _setup_store(self.root, [self._main_chapter()])
+        runtime = _runtime(_make_config(), handler)
+        run_editor_notes(runtime, store)
+        first = calls["n"]
+        run_editor_notes(runtime, store)
+        self.assertGreater(calls["n"], first, "偵測失敗後重跑必須再試一次")
 
     def test_chapter_scope_limits_to_given_chapter(self) -> None:
         """`chapters=` 限章：只處理指定章，其他章節檔不動。"""
@@ -250,7 +347,8 @@ class TestRunEditorNotes(unittest.TestCase):
                         {
                             "index": 0,
                             "kind": "r18_supplement",
-                            "quote": "抱いた",
+                            # tgt-only（2026-11-01）：quote 取譯文子串
+                            "quote": "他抱住了她",
                             "text": "此處女性角色的反應以身體緊繃為主。",
                         }
                     ]
@@ -314,7 +412,9 @@ class TestRunEditorNotes(unittest.TestCase):
                     ensure_ascii=False,
                 )
             kind = "r18_literary" if "文義補充" in system else "r18_coach"
-            quote = "肩を" if kind == "r18_literary" else "指先"
+            # r18_literary 是 source+target（quote 取原文）；r18_coach 是 tgt-only
+            # （2026-11-01）→ quote 必須是譯文子串。
+            quote = "肩を" if kind == "r18_literary" else "指尖搔过我的胸口"
             return json.dumps(
                 {
                     "notes": [

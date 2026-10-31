@@ -22,7 +22,12 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from html import escape
 
-from ..agents.editor_notes import EditorNote, kind_marker_label, validate_editor_notes
+from ..agents.editor_notes import (
+    EDITOR_NOTE_PRESETS,
+    EditorNote,
+    kind_marker_label,
+    validate_editor_notes,
+)
 from ..ingest.models import Chapter, Segment
 from .writer_common import _paragraph_segment_groups
 
@@ -158,7 +163,11 @@ def noteref_markup(fn_id: str, label: str, number: int) -> str:
 def note_aside_markup(fn_id: str, note: EditorNote, label: str | None = None) -> str:
     """章末脚注区块：``<aside epub:type="footnote" id="fn…">``，正文后附原文引例。"""
     marker = kind_marker_label(note.kind) if label is None else label
-    quote = f"（原文：「{escape(note.quote)}」）" if note.quote else ""
+    # 引文標籤依 preset 的輸入面分派（2026-11-01 主上定案）：source-based 的 quote 是
+    # 原文子串（語文教學／文義補充），tgt-only 的是譯文子串——標成「原文」會誤導讀者。
+    preset = EDITOR_NOTE_PRESETS.get(note.preset)
+    quote_label = "原文" if preset is not None and preset.text_base == "source+target" else "引文"
+    quote = f"（{quote_label}：「{escape(note.quote)}」）" if note.quote else ""
     return (
         f'<aside epub:type="footnote" id="{escape(fn_id, quote=True)}" '
         f'class="{NOTE_ASIDE_CLASS}"><p>【{escape(marker)}】'

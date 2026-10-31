@@ -119,7 +119,8 @@ class EpubNotePlanTest(unittest.TestCase):
         self.assertIn("fn-r1-1", plan.markup_by_anchor["a0"])
         self.assertIn("fn-r1-2", plan.markup_by_anchor["a2"])
         self.assertEqual(plan.asides_html.count('epub:type="footnote"'), 2)
-        self.assertIn("（原文：「丙」）", plan.asides_html)
+        # tgt-only preset（2026-11-01）：quote 是譯文子串 → 標籤「引文」。
+        self.assertIn("（引文：「丙」）", plan.asides_html)
 
     def test_cont_notes_merge_into_previous_anchor(self) -> None:
         head = _seg(0, "前半", "前半译文")

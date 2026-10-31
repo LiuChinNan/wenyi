@@ -33,6 +33,8 @@ from ..agents.editor_notes import (
     EditorNoteAgent,
     EditorNoteContext,
     EditorNotePreset,
+    note_fingerprint,
+    note_is_fresh,
 )
 from ..agents.prompts import NOTE_CONTEXT_WINDOW
 from ..ingest.models import Chapter, Segment
@@ -108,6 +110,14 @@ def clear_chapter_notes(
     """
     cleared: dict[str, int] = {}
     for seg in chapter.segments:
+        # 指紋一併清掉（2026-11-01）：否則 --clear 之後 hash 仍新鮮 → 整章被跳過。
+        hashes = seg.meta.get("editor_notes_hashes")
+        if isinstance(hashes, dict):
+            kept_hashes = {k: v for k, v in hashes.items() if k not in enabled_kinds}
+            if kept_hashes:
+                seg.meta["editor_notes_hashes"] = kept_hashes
+            else:
+                seg.meta.pop("editor_notes_hashes", None)
         raw = seg.meta.get("editor_notes")
         if not isinstance(raw, list):
             continue
@@ -183,6 +193,9 @@ class ChapterNotes:
     generated: dict[int, list[EditorNote]] = field(default_factory=dict)
     succeeded: dict[int, set[str]] = field(default_factory=dict)
     error: str | None = None
+    # 負向快取（2026-11-01）：偵測**成功**但判定「這段不需要該 kind」→ 寫入 hash，
+    # 下次不再重偵測。失敗（ok=False）不寫，避免一次故障造成永久跳過。
+    negative: dict[int, set[str]] = field(default_factory=dict)
 
 
 def _collect_chapter(
@@ -192,7 +205,7 @@ def _collect_chapter(
     enabled_kinds: frozenset[str],
     budget: int,
     context: EditorNoteContext | None = None,
-) -> tuple[int, dict[int, list[EditorNote]], dict[int, set[str]]]:
+) -> tuple[int, dict[int, list[EditorNote]], dict[int, set[str]], dict[int, set[str]]]:
     """跑一批待註記段的偵測＋生成（**只讀段、只呼叫 LLM**，不寫 state）。
 
     回傳 ``(候選段數, Segment.index → 註記, Segment.index → 生成成功的 kind 集合)``。
@@ -201,15 +214,34 @@ def _collect_chapter(
     """
     generated: dict[int, list[EditorNote]] = {}
     succeeded: dict[int, set[str]] = {}
+    negative: dict[int, set[str]] = {}
     candidates = 0
-    for batch in _pack_batches(targets, budget):
-        found = agent.detect(batch, enabled_kinds, context=context)
+    # hash 快取（2026-11-01 主上定案）：只有「輸入文字或契約簽章變了」的 (段, kind)
+    # 才進偵測與生成；其餘 0 呼叫。review-apply／polish 改譯文後自然失效。
+    stale: dict[str, set[int]] = {
+        preset.kind: {seg.index for seg in targets if not note_is_fresh(seg, preset)}
+        for preset in presets
+    }
+    active = [
+        seg for seg in targets if any(seg.index in stale[p.kind] for p in presets)
+    ]
+    for batch in _pack_batches(active, budget):
+        found, detect_ok = agent.detect_batch(batch, enabled_kinds, context=context)
+        if not detect_ok:
+            continue  # 偵測不可信：不寫負向快取、不生成
+        for seg in batch:
+            proposed = set(found.get(batch.index(seg), []))
+            skip = {p.kind for p in presets if p.kind not in proposed}
+            if skip:
+                negative.setdefault(seg.index, set()).update(skip)
         if not found:
             continue
         candidates += len(found)
         for preset in presets:
             picked = [
-                batch[pos] for pos, kinds in sorted(found.items()) if preset.kind in kinds
+                batch[pos]
+                for pos, kinds in sorted(found.items())
+                if preset.kind in kinds and batch[pos].index in stale[preset.kind]
             ]
             if not picked:
                 continue
@@ -221,7 +253,7 @@ def _collect_chapter(
                 succeeded.setdefault(seg.index, set()).add(preset.kind)
             for pos, notes in result.notes_by_position.items():
                 generated.setdefault(picked[pos].index, []).extend(notes)
-    return candidates, generated, succeeded
+    return candidates, generated, succeeded, negative
 
 
 def _chapter_indices(store: RunStore, chapters: int | Sequence[int] | None) -> list[int]:
@@ -316,6 +348,10 @@ def _chapter_context(
     chapter_source = "\n".join(seg.source for seg in chapter.text_segments)[
         : NOTE_CONTEXT_WINDOW
     ]
+    # tgt-only preset 的章內上下文（2026-11-01）：只給譯文節錄，否則又從原文借詞。
+    chapter_target = "\n".join(seg.target or "" for seg in chapter.text_segments)[
+        : NOTE_CONTEXT_WINDOW
+    ]
     # 世界設定（book scope）：公開全裸社會、感染式群交常態這類世界觀只存在
     # analysis.book_synopsis，不在章原文——不注入就只能靠模型猜（實測 ch8 的
     # 規範落差因此寫成「周圍環境的催化」）。style_brief 不動，另走 world_brief。
@@ -325,6 +361,7 @@ def _chapter_context(
         state=state,
         char_brief=char_brief,
         chapter_source=chapter_source,
+        chapter_target=chapter_target,
         world=world,
     )
 
@@ -348,7 +385,7 @@ def _collect_for_chapter(
         return ChapterNotes(ci, error=type(error).__name__)
     targets = _note_segments(chapter)
     context = _chapter_context(runtime, store, ci, chapter)
-    candidates, generated, succeeded = _collect_chapter(
+    candidates, generated, succeeded, negative = _collect_chapter(
         agent, targets, presets, enabled_kinds, budget, context=context
     )
     return ChapterNotes(
@@ -358,6 +395,7 @@ def _collect_for_chapter(
         generated=generated,
         succeeded=succeeded,
         error=None,
+        negative=negative,
     )
 
 
@@ -371,6 +409,23 @@ def _apply_chapter_work(
     written, replaced, changed = _apply_notes(
         chapter, work.generated, enabled_kinds, work.succeeded
     )
+    # 指紋落盤（與註記同一次 save）：只記「本輪真的生成成功」的 kind，
+    # 失敗的 kind 不更新 → 下次仍會重試。
+    by_kind = {preset.kind: preset for preset in EDITOR_NOTE_PRESETS.values()}
+    for seg in chapter.segments:
+        kinds = set(work.succeeded.get(seg.index) or ()) | set(
+            work.negative.get(seg.index) or ()
+        )
+        if not kinds:
+            continue
+        hashes = dict(seg.meta.get("editor_notes_hashes") or {})
+        for kind in kinds:
+            preset = by_kind.get(kind)
+            if preset is not None:
+                hashes[kind] = note_fingerprint(seg, preset)
+        if hashes:
+            seg.meta["editor_notes_hashes"] = hashes
+            changed = True
     if changed:
         store.save_chapter(chapter)
     return written, replaced, changed

@@ -44,9 +44,12 @@ def _make_config() -> Config:
 
 def _segments() -> list[Segment]:
     return [
-        Segment(index=0, source="彼女は「食べられる」と言った。", target="她說「可以吃」。"),
+        # target 也含同一個 token：tgt-only preset 的 quote 閘比對譯文（2026-11-01）。
+        Segment(index=0, source="彼女は「食べられる」と言った。", target="她說「食べられる」可以吃。"),
         Segment(
-            index=1, source="そして「食べられる」と笑った。", target="然後笑著說「會被吃掉」。"
+            index=1,
+            source="そして「食べられる」と笑った。",
+            target="然後笑著說「食べられる」會被吃掉。",
         ),
     ]
 
@@ -298,16 +301,42 @@ class TestContextInjection(unittest.TestCase):
     def test_generate_injects_context_into_system_and_user(self):
         calls, handler = self._capture()
         agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        # female＝tgt-only（2026-11-01）：章內上下文取 chapter_target，不餵原文節錄。
         context = EditorNoteContext(
-            digest="標記-梗概X", char_brief="標記-角色Y", chapter_source="標記-章內Z"
+            digest="標記-梗概X",
+            char_brief="標記-角色Y",
+            chapter_source="標記-原文Z",
+            chapter_target="標記-譯文Z",
         )
         agent.generate_batch(_segments(), R18_PRESET, context=context)
         self.assertEqual(calls[0][0], "strong")
         _, system, user = calls[0]
         self.assertIn("標記-梗概X", system)
         self.assertIn("標記-角色Y", system)
-        self.assertNotIn("標記-章內Z", system)
-        self.assertIn("標記-章內Z", user)
+        self.assertNotIn("標記-譯文Z", system)
+        self.assertIn("標記-譯文Z", user)
+        self.assertNotIn("標記-原文Z", user)  # 原文節錄不得進 tgt-only prompt
+
+    def test_generate_prompt_respects_text_base(self):
+        """輸入面契約（2026-11-01）：tgt-only preset 的生成 prompt 不得出現原文。
+
+        這不是風格偏好，是結構保證——模型看不到原文，就不可能從原文借假名或補寫
+        譯文沒有的事實。
+        """
+        calls, handler = self._capture()
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        agent.generate_batch(_segments(), R18_PRESET)  # female＝tgt-only
+        _, _system, user = calls[0]
+        self.assertIn("譯文：", user)
+        self.assertNotIn("原文：", user)
+
+        calls, handler = self._capture()
+        agent = EditorNoteAgent(FakeClient(handler=handler), _make_config())
+        agent.generate_batch(_segments(), LANG_PRESET)  # lang_teaching＝source+target
+        _, _system, user = calls[0]
+        # numbered_pairs 的標籤沿用既有簡體「原文／译文」（不動既有渲染器）。
+        self.assertIn("原文：", user)
+        self.assertIn("译文：", user)
 
     def test_none_context_renders_empty_blocks(self):
         calls, handler = self._capture()

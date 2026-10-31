@@ -13,6 +13,7 @@ preset + config 加一行開關，不改 pipeline。config 只選 on/off，未�
 
 from __future__ import annotations
 
+import hashlib
 import re
 import unicodedata
 from collections.abc import Iterable, Sequence
@@ -33,12 +34,17 @@ __all__ = [
     "EDITOR_NOTE_KINDS_BY_KEY",
     "EDITOR_NOTE_PRESETS",
     "MAX_SEGS_PER_BATCH",
+    "NOTE_HASH_META_KEY",
     "EditorNote",
     "EditorNoteAgent",
     "EditorNoteContext",
     "EditorNotePreset",
     "GenerationBatch",
     "kind_marker_label",
+    "note_contract_sig",
+    "note_fingerprint",
+    "note_input_text",
+    "note_is_fresh",
     "validate_editor_notes",
 ]
 
@@ -140,6 +146,8 @@ class EditorNoteContext:
     state: str = ""
     char_brief: str = ""
     chapter_source: str = ""
+    # tgt-only preset 的章內上下文（譯文節錄）；source-based preset 用 chapter_source。
+    chapter_target: str = ""
     world: str = ""
 
 
@@ -154,6 +162,12 @@ class EditorNotePreset:
     evidence_clause: str   # detect 端「什麼算候選」的唯一來源（10-29 detect-criteria-derivation）
     criterion_label: str   # detect 判準行的人類可讀標籤（如「語文教學註記」）
     marker_label: str
+    # 生成端輸入面（2026-11-01 主上定案）：
+    #   "target"        = 只餵定稿譯文（編補／攻略／編導：主觀體感、實戰、逐拍都只該看讀者
+    #                     讀到的文字；也讓「從原文借假名」在結構上不可能）
+    #   "source+target" = 原文＋譯文（語文教學與文義補充本質上需要原文的語言裝置）
+    # quote 的比對基準與渲染標籤都跟這個值走。
+    text_base: str = "target"
 
 
 # preset = 一個職能，不是一個口氣（2026-10-29 `10-29-r18-note-roles-split`；
@@ -187,6 +201,7 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
         ),
         criterion_label="語文教學註記",
         marker_label="編注",
+        text_base="source+target",
     ),
     "preset_R18_literary_master": EditorNotePreset(
         key="preset_R18_literary_master",
@@ -210,6 +225,7 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
         ),
         criterion_label="文義補充",
         marker_label="編描",
+        text_base="source+target",
     ),
     "preset_R18_coach_master": EditorNotePreset(
         key="preset_R18_coach_master",
@@ -259,8 +275,10 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "えへへ→「嘿嘿」、ひゃあ→「呀啊」）；譯文沒有對應詞就自己寫中文擬聲。"
             "**稱呼照譯文的人稱形**——譯文寫「駿馬君」就寫「駿馬君」，不寫「駿馬くん」；"
             "專有名詞照譯文用字，譯文沒有就寫中文譯名（「海報上的精靈」）。**連呻吟、語尾、"
-            "稱呼都不得出現假名**——引號內的話一律照譯文逐字搬；單條全長不超過一千二百字。"
-"**火力全開**：性器官、體液、淫語、身體反應直寫不避諱（僅註記層，正文不動）。"
+            "稱呼都不得出現假名**——引號內的話一律照譯文逐字搬（**譯文沒有假名，所以引號內"
+            "出現假名就是違規**：お仲間／なんで／じゃ～ん這類台詞要寫成中文「同好～」「為什麼」，"
+            "不得為了原汁原味搬原文形）；單條全長不超過一千二百字。"
+            "**火力全開**：性器官、體液、淫語、身體反應直寫不避諱（僅註記層，正文不動）。"
             "**心裡話就是男凝市場的 DIRTY WORD，火力全開**：她心裡怎麼髒就寫多髒——小穴、"
             "雞巴、奶子、淫水、騷穴、要去了、操、幹、被操壞、被幹到……直呼其名，不修飾"
             "不換喻；**提高詞彙火力，不提高文學力**。"
@@ -486,6 +504,53 @@ def kind_marker_label(kind: str) -> str:
     return _KIND_MARKER_LABELS.get(kind, "")
 
 
+# 生成端輸入面 hash 快取（2026-11-01 主上定案）：`review-apply`／`polish` 改譯文後，
+# 只重打受影響的段（節省成本），同時自動吃到更新後的術語。
+# 存點是 segment.meta：`{kind: fingerprint}`。
+NOTE_HASH_META_KEY = "editor_notes_hashes"
+
+
+def note_input_text(segment: Segment, preset: EditorNotePreset) -> str:
+    """生成端實際看到的文字＝hash 的計算基準（tgt-only 就是譯文）。"""
+    if preset.text_base == "source+target":
+        return f"{segment.source}\x00{segment.target or ''}"
+    return segment.target or ""
+
+
+def note_contract_sig(preset: EditorNotePreset) -> str:
+    """契約簽章：preset 文案或輸入面一改，所有既有 hash 立即失效。
+
+    沒有這一層的話，prompt 迭代永遠不會生效（舊 hash 一直命中）。
+    """
+    raw = "\x00".join(
+        (
+            preset.kind,
+            preset.text_base,
+            preset.persona_clause,
+            preset.action_clause,
+            preset.evidence_clause,
+        )
+    )
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()[:16]
+
+
+def note_fingerprint(segment: Segment, preset: EditorNotePreset) -> str:
+    """(契約簽章 + 輸入文字) 的指紋；與 `segment_hashes` 存的值比對即可判斷新鮮度。"""
+    raw = f"{note_contract_sig(preset)}\x00{note_input_text(segment, preset)}"
+    return hashlib.sha1(raw.encode("utf-8")).hexdigest()
+
+
+def segment_hashes(segment: Segment) -> dict[str, str]:
+    """讀出該段既有指紋（形狀不對就當沒有）。"""
+    stored = segment.meta.get(NOTE_HASH_META_KEY) if isinstance(segment.meta, dict) else None
+    return dict(stored) if isinstance(stored, dict) else {}
+
+
+def note_is_fresh(segment: Segment, preset: EditorNotePreset) -> bool:
+    """該段該 kind 的註記是否仍與當前輸入／契約一致（True＝可跳過、0 LLM）。"""
+    return segment_hashes(segment).get(preset.kind) == note_fingerprint(segment, preset)
+
+
 def _has_control_char(text: str) -> bool:
     """判断文本是否含**不可见**控制字符（C0/C1），防模型输出写入注入字元。
 
@@ -625,6 +690,24 @@ class EditorNoteAgent(Agent):
     條目級丟棄（不 raise）。
     """
 
+    # detect 最近一次是否拿到可信回應（`detect_batch` 用；不跨執行緒共享語意依賴，
+    # 因為每次呼叫都立即讀取）。
+    _last_detect_ok: bool = False
+
+    def detect_batch(
+        self,
+        segments: Sequence[Segment],
+        kinds: Iterable[str],
+        context: EditorNoteContext | None = None,
+    ) -> tuple[dict[int, list[str]], bool]:
+        """同 :meth:`detect`，但回傳 ``(候選, ok)``。
+
+        ``ok=False`` 代表沒拿到可信回應（LLM 失敗／JSON 壞形）——呼叫端**不得**把它
+        當成「這段不需要註記」寫進負向快取，否則一次 provider 故障會讓那批段永久跳過。
+        """
+        found = self.detect(segments, kinds, context=context)
+        return found, self._last_detect_ok
+
     def detect(
         self,
         segments: Sequence[Segment],
@@ -664,6 +747,7 @@ class EditorNoteAgent(Agent):
         )
         data = self._ask_json(system, user, tier="strong", default={})
         candidates = data.get("candidates") if isinstance(data, dict) else None
+        self._last_detect_ok = isinstance(candidates, list)
         if not isinstance(candidates, list):
             self._emit_event(
                 "editor_notes_detect_invalid",
@@ -737,13 +821,20 @@ class EditorNoteAgent(Agent):
             editor_note_char_brief=ctx.char_brief,
             editor_note_world=ctx.world,
         )
+        tgt_only = preset.text_base == "target"
         user = prompts.render(
             "editor_note_generate_user",
             src=self.src,
             tgt=self.tgt,
             n=len(segments),
-            pairs=prompts.numbered_pairs(sources, targets),
-            editor_note_chapter_context=ctx.chapter_source,
+            pairs=(
+                prompts.numbered_targets(targets)
+                if tgt_only
+                else prompts.numbered_pairs(sources, targets)
+            ),
+            editor_note_chapter_context=(
+                ctx.chapter_target if tgt_only else ctx.chapter_source
+            ),
         )
         # default=None：LLM／解析失敗與「模型回空結果」必須可區分，否則失敗會被
         # 當成「判定不需要」而清掉既有註記（資料遺失，見 10-29 hardening P0）。
@@ -791,9 +882,12 @@ class EditorNoteAgent(Agent):
             )
         validated: dict[int, list[EditorNote]] = {}
         for index, raw_items in raw_by_index.items():
+            # quote 的比對基準＝生成端實際看到的文字（tgt-only 用譯文），
+            # 否則模型永遠過不了閘（2026-11-01 主上定案）。
+            anchor = segments[index].target or segments[index].source
             notes = validate_editor_notes(
                 raw_items,
-                segments[index].source,
+                anchor if tgt_only else segments[index].source,
                 frozenset({preset.kind}),
             )
             # 字形純化（10-29-llm-zh-glyph-purity，實測註記污染 51%）：三閘**之後**

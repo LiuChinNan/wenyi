@@ -1646,10 +1646,42 @@ kwargs.setdefault(
      「進得更深」→「龜頭頂開穴口」；有主動肢體卻全條無器官直呼＝未達標。
      (c) 觀測：`editor_note_adverb_residue`（裝飾性副詞清單命中→事件，只觀測不改寫），
      測試 1 條。clause 4815→5133（+318，主上要求換取直白度）。
-     ⑥**旁人素材強制使用（主上定案）**：【本章狀態】寫「旁人在性行為：有」時，本章
+     ⑥**引號漏洞堵死（同日 ch12 複審）**：ch12 新註記出現「お仲間」「なんで」「じゃ～ん」——
+     譯文全章 0 假名，故屬註記層違規：模型把「引號內照譯文逐字搬」讀成「可搬原文台詞」。
+     修：括號加硬界「**譯文沒有假名，所以引號內出現假名就是違規**：這類台詞寫成中文
+     （「同好～」「為什麼」），不得為了原汁原味搬原文形」。錨點新增同名句。
+     觀測已有 `editor_note_kana_residue`（ch12 19:49/19:50 各一筆，證明可觀測）。
+     ⑦**state「旁人在性行為」門檻 → 主上裁決「dont care」**：不加證據門檻（路過者被標
+     「有」導致競爭規則空轉，接受現狀）；競爭規則保留，但不再為此改 digest。
+     ⑧**旁人素材強制使用（主上定案）**：【本章狀態】寫「旁人在性行為：有」時，本章
      **至少一條**註記必須寫出競爭（別人在做→我也想／不甘→加碼），不得只寫「有人經過」
      就交差；同批多段時挑最合適的一段，其餘不必重複。動機：ch12 state 已標「有」，
      3 條註記卻只寫「遠處有人經過」，競爭 0/3——素材在場卻沒被消費。
+   * **輸入面分層（2026-11-01 主上定案）**：`EditorNotePreset.text_base` 決定生成端看到什麼，
+     quote 閘與渲染標籤都跟它走：
+     * `target`（預設）＝編補／攻略／編導：**只餵定稿譯文**。理由是第一性原則——
+       假名殘留（お仲間／なんで）與「裙子/全裸」捏造的共同病根是「生成端同時看到兩份事實」；
+       只給譯文，這兩類病在結構上不可能發生，不必再靠 prompt 禁令。
+     * `source+target`＝語文教學（lang_teaching）與文義補充（r18_literary）：本質需要原文
+       的語言裝置（雙關/掛詞/語域）。
+     * 實作：`prompts.numbered_targets()`（`[i] 譯文：…`）vs `numbered_pairs()`
+       （`[i] 原文：… 译文：…`）；章內上下文對應 `EditorNoteContext.chapter_target`
+       ／`chapter_source`；`validate_editor_notes(anchor=…)` 對 tgt-only 傳譯文。
+     * 渲染：`note_aside_markup` 依 preset 分派標籤——source+target→「（原文：「…」）」、
+       tgt-only→「（引文：「…」）」，避免把譯文標成原文。
+     * 測試：`test_generate_prompt_respects_text_base`（tgt-only prompt 不得出現「原文：」）、
+       `test_generate_injects_context_into_system_and_user`（章內上下文走譯文節錄）。
+   * **per-segment hash 快取／失效（2026-11-01 主上定案，已落地）**：
+     * 指紋＝`sha1(契約簽章 ⊕ 輸入文字)`；`契約簽章＝sha1(kind, text_base, persona, action,
+       evidence)`——**prompt 文案一改就全失效**（否則舊 hash 會吃掉新規則）。
+     * 存點 `Segment.meta["editor_notes_hashes"] = {kind: fingerprint}`。
+     * **正向快取**：生成成功 → 寫指紋（失敗不寫，下次重試）。
+     * **負向快取**：偵測**成功**但判定「不需要該 kind」→ 也寫指紋（否則每輪都重偵測）；
+       `detect_batch()` 回傳 `(candidates, ok)`，`ok=False` 時**不寫**——避免一次
+       provider 故障把整批永久跳過（測試 `test_detect_failure_is_not_cached_negatively`）。
+     * `--clear` 會一併清掉對應 kind 的指紋（否則清完仍被 hash 跳過）。
+     * 驗收：第二輪 **0 LLM 呼叫**；改一段譯文只重打該段（偵測 1＋生成 1）；
+       改 clause → 全失效重打；`review-apply`／`polish` 改譯文後自動吃到新術語。
    * **量測工具**：`tools/measure_notes.py`（離線零 LLM）固定三率口徑＋殘留率，
      詞表註解記錄「競爭初版誤判 0%」的教訓；用法
      `uv run python tools/measure_notes.py <新 chapters> [舊 chapters]`。

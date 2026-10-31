@@ -1915,6 +1915,16 @@ def numbered_pairs(sources: list[str], targets: list[str]) -> str:
     return "\n".join(out)
 
 
+def numbered_targets(targets: list[str]) -> str:
+    """只渲染譯文的段落清單（tgt-only preset 專用）。
+
+    2026-11-01 主上定案：編補／攻略／編導的生成端只該看到**讀者讀到的文字**——
+    送原文會讓模型從原文借詞（實測假名殘留「お仲間」「なんで」）與補寫譯文沒有的
+    事實。偵測端與語文層 preset 仍用 :func:`numbered_pairs`。
+    """
+    return "\n".join(f"[{i}] 譯文：{t}" for i, t in enumerate(targets))
+
+
 def numbered_pairs_with_refs(
     sources: list[str],
     targets: list[str],
