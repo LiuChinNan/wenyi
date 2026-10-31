@@ -536,6 +536,44 @@ class TestRunEditorNotes(unittest.TestCase):
         # 章內上下文＝本章原文節錄（生成端 user 區塊）。
         self.assertIn("彼は黙った。", combined)
 
+    def test_norm_subfield_reaches_prompts_without_extra_call(self) -> None:
+        """規範落差走既有角色掃描（state 子欄位）：注入 prompt 且**不新增 LLM 呼叫**。
+
+        2026-10-31 主上定案：章級摘要 prompt 已有角色掃描，norm 只能當它的子欄位，
+        不得新增頂層 key，也不得為此多開一次 LLM 呼叫。
+        """
+        store = _setup_store(self.root, [self._main_chapter()])
+        chapter = store.load_chapter(0)
+        chapter.meta["source_state"] = {
+            "菜実": "①關係/性進度：本章僅被看 ②衣著：全裸 "
+            "③規範落差：世界已解禁、她仍遮；本章曲線＝試探→放開一次",
+        }
+        store.save_chapter(chapter)
+
+        calls = {"n": 0}
+        seen: list[str] = []
+
+        def handler(messages, tier, json_mode):
+            calls["n"] += 1
+            seen.append(messages[0]["content"] + "\n" + messages[1]["content"])
+            if "候選分類器" in messages[0]["content"]:
+                return json.dumps(
+                    {"candidates": [{"index": 0, "kinds": ["lang_teaching"]}]},
+                    ensure_ascii=False,
+                )
+            return json.dumps(
+                {"notes": [{"index": 0, "kind": "lang_teaching", "quote": LANG_OK, "text": "注"}]},
+                ensure_ascii=False,
+            )
+
+        summary = run_editor_notes(_runtime(_make_config(), handler), store)
+        self.assertEqual(summary["notes_written"], 1)
+        # 只有偵測＋生成兩次呼叫：不得為規範推導多開一步。
+        self.assertEqual(calls["n"], 2)
+        combined = "\n".join(seen)
+        self.assertIn("世界已解禁", combined)
+        self.assertIn("試探→放開一次", combined)
+
     def test_segment_without_target_is_skipped(self) -> None:
         """未翻譯段（無 target）不進掃描範圍。"""
         store = _setup_store(
