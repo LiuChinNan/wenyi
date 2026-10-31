@@ -358,6 +358,7 @@ class TestPromptAnchorLock(unittest.TestCase):
 
         同時鎖規則 7 反捏造例外新增的 ③ 加料契約——放寬「新增性互動」時，
         衣著／道具／既發事件仍是硬約束，兩條必須同時在場才算自洽。
+        以及規則 10 體位相容性（2026-10-31 主上：AV 動作導演上身；後入不能餵奶頭）。
         """
         from trans_novel.agents import prompts
 
@@ -370,7 +371,12 @@ class TestPromptAnchorLock(unittest.TestCase):
                        # 規則 7 反捏造例外 ③（2026-10-31 加法自由接管）
                        "不得編造原文未支持的事實",
                        "加料契約明示允許的新增性互動",
-                       "性互動、主動回應與五感主動徵用"):
+                       "性互動、主動回應與五感主動徵用",
+                       # 規則 10 體位相容性（2026-10-31）
+                       "體位與人體結構可行性", "AV 動作導演上身", "逆推",
+                       "背對後入", "餵奶頭、不能正面接吻", "能後頂",
+                       "正面對坐或騎乘", "**不能**後頂", "體位不得漂移",
+                       "欲望落空", "想餵奶頭卻被頂得整個人抬不起腰"):
             self.assertIn(anchor, text, anchor)
 
     def test_generate_proper_noun_rule_survives(self):
