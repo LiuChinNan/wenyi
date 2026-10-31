@@ -63,6 +63,40 @@ _QUOTED_SPAN = re.compile(r"「[^」]*」|『[^』]*』|“[^”]*”|‘[^’]*
 _THIRD_PERSON = re.compile("她")
 _KANA_KINDS = frozenset({"r18_supplement", "r18_director_supplement"})
 
+# 自動化句式觀測（2026-10-31 ch12 實測）：契約要求「自動化句全條至多一次，
+# 連續兩句＝把她寫成生理反射」。這裡只**觀測**，不改寫（llm-output-preservation）。
+_AUTOMATION = re.compile(
+    "自己夾|自己濕|自己動|自己縮|自己張|自己送|自己吞|自己頂|身體自己|小穴自己|"
+    "腰自己|穴口自己|胯自己|穴壁自己"
+)
+_SENTENCE_SPLIT = re.compile(r"[。！？!?…\n]+")
+# 自稱漂移觀測：章內混用（人家／老娘／我）。引號內的話不算（引用對話合法）。
+_SELF_PRONOUNS = ("人家", "老娘", "我")
+# 裝飾性副詞觀測（2026-10-31 主上：「海明威式，禁用副詞又不見了?」）：契約要求
+# 刪掉無意義的裝飾性副詞與形容詞堆疊。只**觀測**（不改寫），供 prompt 迭代。
+_DECORATIVE_ADVERBS = (
+    "慢慢地", "狠狠地", "深深地", "輕輕地", "不由自主地", "不知不覺", "情不自禁地",
+    "緩緩地", "緊緊地", "用力地", "瘋狂地", "放肆地",
+)
+
+
+def automation_run(text: str) -> int:
+    """回傳最長的「連續自動化句」長度（自動化詞在句中即算一句）。"""
+    longest = current = 0
+    for sentence in _SENTENCE_SPLIT.split(text):
+        if _AUTOMATION.search(sentence):
+            current += 1
+            longest = max(longest, current)
+        elif sentence.strip():
+            current = 0
+    return longest
+
+
+def pronoun_mix(text: str) -> list[str]:
+    """回傳引號外出現（≥1 次）的自稱清單；長度 ≥2 代表章內漂移。"""
+    unquoted = _QUOTED_SPAN.sub("", text)
+    return [p for p in _SELF_PRONOUNS if unquoted.count(p) > 0]
+
 
 class EditorNote(BaseModel):
     """一條編者註記。
@@ -242,9 +276,17 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "兩坨肉／那兩團→奶子、那兩瓣→屁股、腿中間／兩腿中間（連位置描述也禁，寫大腿內側或"
             "穴口）／腿心／花心→小穴、兩瓣→大腿根／屁股、那顆→陰蒂、那個→雞巴、花徑／蜜瓣→小穴"
             "——沒有體感直述例外：直呼就是「小穴自己濕了」，拿模糊詞代替器官直呼一律算借代。"
+            "**動作要器官級直白（部位借代也算文藝腔）**：每個主動動作至少寫出「哪個器官＋"
+            "怎麼動＋什麼觸感」，不可停在部位級模糊說法。硬映射：胸口／胸前／上身→奶子、"
+            "奶頭（送的動作寫「把奶頭塞進他嘴裡」「奶子擠到他臉上」「奶頭蹭他嘴角」）；"
+            "腿／腰／下半身→胯、大腿根、穴口（「進得更深」改成「龜頭頂開穴口」「頂到小穴"
+            "最深處」「穴口吞到根部」）；夾／磨／蹭要指名對象（「小穴夾雞巴」「陰蒂磨他"
+            "大腿」「穴口蹭龜頭」）。全條若出現主動肢體動作卻**一次都沒直呼器官**（穴口／"
+            "奶頭／陰蒂／雞巴／龜頭），就是文藝腔未達標。"
             "**禁文藝腔**：禁唯美、禁詩化比喻、禁排比抒情——髒多於美、白多於文；"
             "「用海明威式STYLE，並且禁止使用无意义的、装饰性的状语、补语」；"
-            "句短句直給。"
+            "**副詞也禁**：無意義的裝飾性副詞與形容詞堆疊（慢慢地／狠狠地／深深地／"
+            "不由自主地／輕輕地／不知不覺間）一律刪；句短句直給，動詞與器官當主語。"
             "**機制無痕**：以女性性心理學／女性性生理為正確性基準，自我察覺只準用體感語言"
             "（「小穴自己濕了」「耳朵比思慮先聽見」）；嚴禁生理學與心理學名詞入文（交感神經、"
             "充血、不應期、黏膜、盆底肌），至多一個她囫圇學來的半吊子詞（如「聽說這叫什麼"
@@ -284,6 +326,9 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "更不是被強迫。**競賽只在同一格內加碼，不越格**。⑥**男凝賣點自檢**：每條至少"
             "一個鏡頭——誰在看、看哪一塊皮膚、看多清楚、被看時身體如何先於意志回應、"
             "她如何利用鏡頭加碼；「合法」不是收工，是把展示推到更淫蕩的許可。"
+            "**旁人素材強制使用**：【本章狀態】寫「旁人在性行為：有」時，本章**至少一條**"
+            "註記要寫出競爭——別人在做→我也想／不甘→加碼，不得只寫「有人經過」就交差；"
+            "同批多段時挑最合適的一段寫，其餘段不必重複。"
             "**旁人預設在場（遠處有人在看、也有人在做）**：原文與【本章狀態】沒寫旁人時，預設"
             "**遠處有人在看，也有人正在公開做愛**——用氛圍寫（遠處人影、交談與喘息、腳步、體液、被"
             "目光掃過），**不指定身分、不寫對方細節、不得指名誰在性交**；有寫就照寫。"
@@ -302,8 +347,8 @@ EDITOR_NOTE_PRESETS: dict[str, EditorNotePreset] = {
             "就**不准**把同一段寫成「不敢說」「想停」「逃不掉」這種純羞澀——羞恥只能當燃料"
             "（越羞越濕、越羞越敢），不能倒退回阻力；state 寫她放開，這一段就要有放開的動作"
             "或言語；state 沒寫才由落差推導。"
-            "**意志主語（痴女的主體性）**：動作要有她的意志當主語——「我故意…」「我偏要…」"
-            "「我自己把…」，每條至少一個；「小穴自己夾」「腰自己送」「身體自己動」這類"
+            "**意志主語（痴女的主體性）**：動作要有她的意志當主語——代詞一律照自稱基線"
+            "（「（我／人家／老娘）故意…」「…偏要…」「…自己把…」），每條至少一個；「小穴自己夾」「腰自己送」「身體自己動」這類"
             "自動化句只是佐料，全條至多一次——連續兩句自動化就是把她寫成生理反射，不是痴女。"
             "被動承受時也要寫出她「選擇不躲」的那一瞬。"
             "**加害其他女角**：場面有其他女角時，主動往對方身上使——把奶頭餵到女角嘴邊、含住"
@@ -784,6 +829,37 @@ class EditorNoteAgent(Agent):
                     # （合法用法，如「人家看著她含下去」），故只觀測不改寫不丟棄。
                     unquoted = _QUOTED_SPAN.sub("", note.text)
                     third = _THIRD_PERSON.findall(unquoted)
+                    run = automation_run(note.text)
+                    if run >= 2:
+                        self._emit_event(
+                            "editor_note_automation_run",
+                            tier="strong",
+                            stage=type(self).__name__,
+                            kind=note.kind,
+                            segment=segments[index].index,
+                            run=run,
+                        )
+                    adverbs = [a for a in _DECORATIVE_ADVERBS if a in note.text]
+                    if adverbs:
+                        self._emit_event(
+                            "editor_note_adverb_residue",
+                            tier="strong",
+                            stage=type(self).__name__,
+                            kind=note.kind,
+                            segment=segments[index].index,
+                            count=len(adverbs),
+                            sample="、".join(adverbs[:3]),
+                        )
+                    mixed = pronoun_mix(note.text)
+                    if len(mixed) >= 2:
+                        self._emit_event(
+                            "editor_note_pronoun_drift",
+                            tier="strong",
+                            stage=type(self).__name__,
+                            kind=note.kind,
+                            segment=segments[index].index,
+                            pronouns=mixed,
+                        )
                     if third:
                         pos = unquoted.find("她")
                         self._emit_event(

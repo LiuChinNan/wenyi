@@ -386,6 +386,32 @@ class TestContractResidueEvents(unittest.TestCase):
             "editor_note_third_person_residue", [e["event"] for e in events]
         )
 
+    def test_automation_run_emits_event(self):
+        """連續自動化句（≥2）→ 事件；ch12 實測「穴口自己張開、自己吞」即此類。"""
+        _result, events = self._run(
+            "r18_supplement", "人家穴口自己張開、自己吞了那一頂。小穴自己夾。"
+        )
+        self.assertIn("editor_note_automation_run", [e["event"] for e in events])
+        self.assertEqual(events[0]["run"], 2)
+
+    def test_single_automation_sentence_is_fine(self):
+        """單句自動化是契約允許的佐料（全條至多一次）→ 不誤報。"""
+        _result, events = self._run("r18_supplement", "小穴自己夾了一下，可人家偏要。")
+        self.assertNotIn("editor_note_automation_run", [e["event"] for e in events])
+
+    def test_decorative_adverb_emits_event(self):
+        """裝飾性副詞（慢慢地／狠狠地…）→ 觀測事件；不改寫（llm-output-preservation）。"""
+        result, events = self._run("r18_supplement", "他慢慢地頂進來，人家狠狠地夾。")
+        self.assertIn("editor_note_adverb_residue", [e["event"] for e in events])
+        self.assertIn("慢慢地", result.notes_by_position[0][0].text)
+
+    def test_pronoun_drift_emits_event(self):
+        """章內混用自稱（人家＋我，引號外）→ 事件；引號內的「我」不算漂移。"""
+        _result, events = self._run("r18_supplement", "人家偏要。我又夾緊了。")
+        self.assertIn("editor_note_pronoun_drift", [e["event"] for e in events])
+        _result, clean = self._run("r18_supplement", "人家說「我不管」，可是偏要。")
+        self.assertNotIn("editor_note_pronoun_drift", [e["event"] for e in clean])
+
     def test_clean_text_emits_nothing(self):
         _result, events = self._run("r18_supplement", "腿中間自己就濕了。")
         self.assertEqual(events, [])
