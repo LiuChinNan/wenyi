@@ -340,6 +340,8 @@ class TestPromptAnchorLock(unittest.TestCase):
             "男凝賣點自檢", "不得輸出清單", "落筆仍然只有她的第一人稱意識流",
             # 意志主語（第三槓桿）
             "意志主語", "我偏要", "全條至多一次", "寫成生理反射",
+            # state 權威＋偵測動作空間（2026-10-31：B 輪「不敢說」與 state 矛盾）
+            "state 是權威（不得反向）", "不能倒退回阻力",
             # 主動化契約（10-31 editor-note-female-agency）
             "加法自由，減法為零", "主動翻譯義務", "身體從第一拍起就在找刺激",
             "把奶頭送到他嘴邊餵他", "挺腰自己磨陰蒂", "加害其他女角", "把奶頭餵到女角嘴邊",
@@ -421,7 +423,7 @@ class TestPromptAnchorLock(unittest.TestCase):
             self.assertIn(anchor, text, anchor)
         # 逐 kind 證據門檻搬進 registry
         anchors = {
-            "preset_R18_female_master": ("淑女→痴女", "意識流素材"),
+            "preset_R18_female_master": ("淑女→痴女", "意識流素材", "動作空間優先"),
             "preset_R18_coach_master": ("第二人稱攻略服務", "第 5 類"),
             "preset_R18_director_master": ("下一拍怎麼打", "操作建議"),
             "preset_R18_literary_master": ("語文裝置", "語域落差"),
