@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "驗收時對照 ruff/pytest 門檻與命名規範"}
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "驗收時核對 §28 註記渲染契約是否被破壞（byte-identical、復閘、kind 過濾）"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "核對卡片渲染未引入任何長度截斷"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "核對新模組職責與 import 方向未越界"}

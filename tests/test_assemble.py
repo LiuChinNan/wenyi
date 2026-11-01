@@ -23,7 +23,7 @@ from tests.sample_data import (
 from trans_novel.assemble.about import append_about_page
 from trans_novel.assemble.report import build_report
 from trans_novel.assemble.writer import (
-    _inject_bilingual_style,
+    _inject_chapter_styles,
     _render_chapter_html,
     _render_segments_html,
     _rewrite_html_document,
@@ -219,7 +219,9 @@ class TestAssembleText(unittest.TestCase):
                 ),
                 self.assertRaisesRegex(OSError, "replace failed"),
             ):
-                _inject_bilingual_style(path, {"ch0.xhtml"}, "zh-Hans")
+                _inject_chapter_styles(
+                    path, {"ch0.xhtml"}, "zh-Hans", bilingual=True
+                )
 
             self.assertFalse(os.path.exists(path + ".tmp"))
 

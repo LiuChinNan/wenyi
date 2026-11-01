@@ -15,10 +15,12 @@ import zipfile
 from bs4 import BeautifulSoup
 
 from tests.sample_data import write_sample_txt
+from trans_novel.agents.editor_notes import EditorNote
 from trans_novel.assemble.editor_notes_render import (
-    chapter_note_blocks,
+    chapter_note_cards,
     chapter_paragraph_note_text,
-    epub_note_plan,
+    epub_note_cards_by_anchor,
+    note_card_markup,
     render_notes_for_segment,
     visible_notes,
 )
@@ -99,13 +101,25 @@ class ParagraphAlignmentTest(unittest.TestCase):
             index=0,
             segments=[_seg(0, "原文", "译文", [_note(_LANG, "原文", "注")])],
         )
-        refs, asides = chapter_note_blocks(ch, frozenset())
-        self.assertEqual(refs, [""])
-        self.assertEqual(asides, "")
+        self.assertEqual(chapter_note_cards(ch, frozenset()), [""])
+
+    def test_cards_align_with_merged_paragraphs(self) -> None:
+        ch = Chapter(
+            index=0,
+            segments=[
+                _seg(0, "第一段原文", "第一段译文"),
+                _seg(1, "第二段原文", "第二段译文", [_note(_LANG, "第二段", "第二段注")]),
+            ],
+        )
+        cards = chapter_note_cards(ch, _ALL)
+        self.assertEqual(len(cards), 2)
+        self.assertEqual(cards[0], "")
+        self.assertIn("第二段注", cards[1])
+        self.assertIn("tn-note--lang_teaching", cards[1])
 
 
-class EpubNotePlanTest(unittest.TestCase):
-    def test_marker_and_aside_with_sequential_numbering(self) -> None:
+class EpubNoteCardsTest(unittest.TestCase):
+    def test_cards_per_anchor_with_quote_label(self) -> None:
         segs = [
             _seg(0, "甲原文", "甲译文", [_note(_LANG, "甲", "甲注")]),
             _seg(1, "乙原文", "乙译文"),
@@ -113,47 +127,84 @@ class EpubNotePlanTest(unittest.TestCase):
         ]
         segs[0].anchor = "a0"
         segs[2].anchor = "a2"
-        plan = epub_note_plan(segs, _ALL, prefix="r1-")
-        self.assertFalse(plan.is_empty())
-        self.assertIn('epub:type="noteref"', plan.markup_by_anchor["a0"])
-        self.assertIn("fn-r1-1", plan.markup_by_anchor["a0"])
-        self.assertIn("fn-r1-2", plan.markup_by_anchor["a2"])
-        self.assertEqual(plan.asides_html.count('epub:type="footnote"'), 2)
-        # tgt-only preset（2026-11-01）：quote 是譯文子串 → 標籤「引文」。
-        self.assertIn("（引文：「丙」）", plan.asides_html)
+        cards = epub_note_cards_by_anchor(segs, _ALL)
+        self.assertEqual(set(cards), {"a0", "a2"})
+        self.assertEqual(cards["a0"].count("tn-note--"), 1)
+        self.assertIn("tn-note--lang_teaching", cards["a0"])
+        self.assertIn("【編注】", cards["a0"])
+        self.assertIn("甲注", cards["a0"])
+        # 卡片是 blockquote（外層正文 + 巢狀引例補充），不是行內 sup。
+        self.assertEqual(cards["a0"].count("<blockquote"), 2)
+        self.assertIn('class="tn-note-supplement"', cards["a0"])
+        # 引文標籤依 preset 輸入面分派（2026-11-01 主上定案）：
+        # source-based → 「原文」；tgt-only → 「引文」。
+        self.assertIn("（原文：「甲」）", cards["a0"])
+        self.assertIn("（引文：「丙」）", cards["a2"])
+
+    def test_card_without_quote_has_no_supplement(self) -> None:
+        # quote 空字串在 validate_editor_notes 就被擋掉（反捏造閘），所以這條走
+        # 直接呼叫 markup 產生器，驗證形狀而非驗證資料流。
+        note = EditorNote(
+            kind="lang_teaching", preset="preset_translator_master", quote="", text="無引文注"
+        )
+        markup = note_card_markup(note)
+        self.assertEqual(markup.count("<blockquote"), 1)
+        self.assertNotIn("tn-note-supplement", markup)
+        self.assertIn("無引文注", markup)
 
     def test_cont_notes_merge_into_previous_anchor(self) -> None:
         head = _seg(0, "前半", "前半译文")
         head.anchor = "a0"
         cont = _seg(1, "后半", "后半译文", [_note(_LANG, "后半", "续段注")])
         cont.cont = True
-        plan = epub_note_plan([head, cont], _ALL)
-        self.assertIn("fn-", plan.markup_by_anchor.get("a0", ""))
-        self.assertEqual(len(plan.markup_by_anchor), 1)
+        cards = epub_note_cards_by_anchor([head, cont], _ALL)
+        self.assertEqual(set(cards), {"a0"})
+        self.assertIn("续段注", cards["a0"])
 
     def test_no_notes_is_empty(self) -> None:
         segs = [_seg(0, "原文", "译文", [_note(_LANG, "原文", "注")])]
         segs[0].anchor = "a0"
-        self.assertTrue(epub_note_plan(segs, _ALL, prefix="x-").is_empty() is False)
-        self.assertTrue(epub_note_plan(segs, frozenset()).is_empty())
+        self.assertTrue(epub_note_cards_by_anchor(segs, _ALL))
+        self.assertEqual(epub_note_cards_by_anchor(segs, frozenset()), {})
 
 
 class ParagraphHtmlRegressionTest(unittest.TestCase):
     @staticmethod
-    def _html(**kwargs) -> str:
+    def _html(kind: str = "text", **kwargs) -> str:
         kwargs.setdefault("bilingual", False)
         kwargs.setdefault("order", "target_first")
-        return "".join(_render_paragraph_html("text", "译文", "原文", **kwargs))
+        return "".join(_render_paragraph_html(kind, "译文", "原文", **kwargs))
 
-    def test_zero_note_markup_byte_identical(self) -> None:
-        self.assertEqual(self._html(), self._html(note_markup=""))
+    def test_zero_note_cards_byte_identical(self) -> None:
+        self.assertEqual(self._html(), self._html(note_cards=""))
 
-    def test_note_markup_appended_inside_paragraph(self) -> None:
-        html = self._html(note_markup='<sup class="x">〔編注1〕</sup>')
-        self.assertTrue(html.endswith("</p>"))
-        self.assertIn("译文", html)
-        self.assertIn("〔編注1〕", html)
-        self.assertLess(html.index("译文"), html.index("〔編注1〕"))
+    def test_note_cards_appended_after_paragraph(self) -> None:
+        cards = '<blockquote class="tn-note">卡片</blockquote>'
+        html = self._html(note_cards=cards)
+        self.assertLess(html.index("</p>"), html.index("tn-note"))
+        # blockquote 出現在 <p> 內是非法巢狀（<p> 只收 phrasing content）
+        self.assertNotIn("<p>译文<blockquote", html)
+
+    def test_dialogue_wraps_paragraph(self) -> None:
+        html = self._html(speaker="菜実", is_dialogue=True)
+        self.assertTrue(html.startswith('<fieldset class="tn-dlg">'))
+        self.assertIn('<legend class="tn-dlg-name" title="菜実">菜実</legend>', html)
+        self.assertTrue(html.endswith("</fieldset>"))
+
+    def test_anonymous_dialogue_has_no_legend(self) -> None:
+        html = self._html(is_dialogue=True)
+        self.assertIn("tn-dlg--anon", html)
+        self.assertNotIn("<legend", html)
+
+    def test_dialogue_card_lands_after_fieldset(self) -> None:
+        cards = '<blockquote class="tn-note">卡片</blockquote>'
+        html = self._html(is_dialogue=True, speaker="菜実", note_cards=cards)
+        self.assertLess(html.index("</fieldset>"), html.index("tn-note"))
+
+    def test_heading_never_wrapped(self) -> None:
+        html = self._html("heading", speaker="菜実", is_dialogue=True)
+        self.assertNotIn("<fieldset", html)
+        self.assertTrue(html.startswith("<h1>"))
 
 
 class StoreAssembleIntegrationTest(unittest.TestCase):
@@ -225,7 +276,7 @@ class StoreAssembleIntegrationTest(unittest.TestCase):
             # 每段两条注记；若原文侧也挂注会翻倍。
             self.assertEqual(text.count("〔編注："), text.count("〔編補："))
 
-    def test_epub_rebuild_footnotes_and_off_regression(self) -> None:
+    def test_epub_rebuild_cards_and_off_regression(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             store, txt = self._store_with_notes(directory)
             on_path = assemble(
@@ -237,20 +288,18 @@ class StoreAssembleIntegrationTest(unittest.TestCase):
                     for name in zf.namelist()
                     if name.endswith(".xhtml")
                 )
+            # 腳註機制整套退役（2026-11-01 主上定案：內縮卡片取代，不是並存）
+            self.assertNotIn('epub:type="noteref"', xhtml)
+            self.assertNotIn('epub:type="footnote"', xhtml)
+            self.assertNotIn("<aside", xhtml)
+            # 改為行內卡片
+            self.assertIn("tn-note--lang_teaching", xhtml)
+            self.assertIn("tn-note-supplement", xhtml)
+            # 卡片不得落在 <p> 內
             soup = BeautifulSoup(xhtml, "html.parser")
-            noterefs = [
-                a
-                for a in soup.find_all("a")
-                if a.get("epub:type") == "noteref" or a.get("epub:type") == "noteref"
-            ]
-            self.assertGreater(len(noterefs), 0)
-            asides = [
-                aside
-                for aside in soup.find_all("aside")
-                if aside.get("epub:type") == "footnote"
-                or aside.get("epub:type") == "footnote"
-            ]
-            self.assertGreater(len(asides), 0)
+            self.assertFalse(any(p.find("blockquote") for p in soup.find_all("p")))
+            # 排版基線（首行縮排）有注入
+            self.assertIn("tn-narration-style", xhtml)
 
             off_path = assemble(store, txt, out_format="epub", about_page=False)
             with zipfile.ZipFile(off_path) as zf:
@@ -259,8 +308,15 @@ class StoreAssembleIntegrationTest(unittest.TestCase):
                     for name in zf.namelist()
                     if name.endswith(".xhtml")
                 )
-            self.assertNotIn("noteref", off_xhtml)
-            self.assertNotIn("<aside", off_xhtml)
+            # 注記層歸零 = 無卡片標記、無卡片樣式
+            self.assertNotIn("tn-note--", off_xhtml)
+            self.assertNotIn("tn-note-style", off_xhtml)
+            # 對話泡泡與注記開關無關（R11：資料驅動）。樣本 txt 有「」開頭的段落，
+            # 所以關掉注記後匿名泡泡仍在。
+            self.assertIn('<fieldset class="tn-dlg', off_xhtml)
+            # 排版基線不受注記開關影響（R14）
+            self.assertIn("tn-narration-style", off_xhtml)
+
 
 
 if __name__ == "__main__":

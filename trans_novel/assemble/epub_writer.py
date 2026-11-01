@@ -19,15 +19,18 @@ from ..ingest.epub_toc import nav_root_list, nav_toc_scopes
 from ..ingest.fb2_reader import read_fb2_binaries
 from ..ingest.models import Chapter, Segment
 from ..pipeline.runstore import RunStore
+from .dialog_render import DIALOG_CLASS, DIALOG_CSS, chapter_paragraph_dialog
 from .editor_notes_render import (
-    EPUB_NOTE_NAMESPACE,
-    EpubNotePlan,
-    chapter_note_blocks,
-    epub_note_plan,
+    NOTE_CARD_CLASS,
+    NOTE_CSS,
+    chapter_note_cards,
+    epub_note_cards_by_anchor,
 )
 from .html_renderer import (
     _BILINGUAL_CSS,
     _BILINGUAL_STYLE_ID,
+    _NARRATION_CSS,
+    _NARRATION_STYLE_ID,
     _build_source_anchor_ids,
     _index_soup_ids,
     _render_chapter_html,
@@ -68,6 +71,9 @@ _VERTICAL_MARKERS = (
     ),
 )
 _HORIZONTAL_OVERRIDE_ID = "trans-novel-horizontal-override"
+# 对话泡泡 / 编者注记卡片的样式表 id（注入幂等判定用）。
+_DIALOG_STYLE_ID = "tn-dialog-style"
+_NOTE_STYLE_ID = "tn-note-style"
 _XML_ENCODING = re.compile(
     r"(<\?xml[^>]*\bencoding\s*=\s*)(['\"])[^'\"]+\2",
     re.IGNORECASE,
@@ -148,8 +154,9 @@ def _rewrite_html_document(
     lang: str,
     force_horizontal: bool,
     bilingual: bool = False,
+    narration: bool = False,
 ) -> bytes:
-    """给 XHTML/HTML 写入译后语言；必要时注入横排覆盖样式/双语原文样式。"""
+    """给 XHTML/HTML 写入译后语言；必要时注入横排覆盖样式/双语原文样式/排版基线。"""
     try:
         if isinstance(data, bytes):
             text = UnicodeDammit(data).unicode_markup
@@ -198,10 +205,57 @@ def _rewrite_html_document(
             style = soup.new_tag("style", id=_BILINGUAL_STYLE_ID)
             style.string = _BILINGUAL_CSS
             head.append(style)
+        _inject_render_styles(soup, text, narration=narration)
         output = _XML_ENCODING.sub(r'\1"utf-8"', str(soup))
         return output.encode("utf-8")
     except (ParserRejectedMarkup, UnicodeError, ValueError):
         return data if isinstance(data, bytes) else data.encode("utf-8")
+
+
+def _needed_render_styles(
+    html_fragment: str, *, narration: bool = False
+) -> list[tuple[str, str]]:
+    """返回该片段實際用到的 ``(style_id, css)`` 清單；未命中回空 list。
+
+    這是「哪些樣式要注入」的唯一判定點：模板回填（改既有 DOM）與章節重建
+    （拼字串）兩條路徑共用同一套嗅探規則，避免各自維護一份命中條件而漂移。
+
+    用內容嗅探而不是事前簿記受影響的檔案名：需要樣式的 XHTML 集合就等於實際
+    產出對應標記的集合，兩者天然同步；而且「沒命中就不注入」正是注記層關閉時
+    輸出逐位元組不變所需要的性質（無標記 → 零注入）。
+
+    嗅探串帶 ``tn-`` 前綴類名，避免把原書自帶的 ``<fieldset>`` 誤判成我們的泡泡。
+
+    ``narration=True`` 時無條件附上地の文首行縮排樣式——它與「有沒有對話/注記」
+    無關，是每次重新渲染章節時的排版基線（呼叫方只在實際渲染過的檔案傳 True）。
+    """
+    wanted: list[tuple[str, str]] = []
+    if narration:
+        wanted.append((_NARRATION_STYLE_ID, _NARRATION_CSS))
+    # 前綴比對（不含收尾引號）：匿名泡泡的 class 是 `tn-dlg tn-dlg--anon`，
+    # 用 `class="tn-dlg"` 完整比對會漏掉它們 → 那批檔案不注入樣式。
+    if f'class="{DIALOG_CLASS}' in html_fragment:
+        wanted.append((_DIALOG_STYLE_ID, DIALOG_CSS))
+    if f'class="{NOTE_CARD_CLASS}' in html_fragment:
+        wanted.append((_NOTE_STYLE_ID, NOTE_CSS))
+    return wanted
+
+
+def _inject_render_styles(soup: BeautifulSoup, text: str, *, narration: bool = False) -> None:
+    """按内容命中情况把樣式表注入既有 DOM 的 ``<head>``（冪等）。"""
+    html = soup.find("html")
+    if not isinstance(html, Tag):
+        return
+    for style_id, css in _needed_render_styles(text, narration=narration):
+        if soup.find(id=style_id) is not None:
+            continue
+        head = soup.find("head")
+        if head is None:
+            head = soup.new_tag("head")
+            html.insert(0, head)
+        style = soup.new_tag("style", id=style_id)
+        style.string = css
+        head.append(style)
 
 
 # ── 目录（TOC）回填 ──────────────────────────────────────────────────────────────
@@ -478,21 +532,17 @@ def _render_epub_resources(
                     source_link_targets[(href, fragment)] = source_id
 
     rendered: dict[str, str] = {}
-    for resource_index, href in resources:
+    for _resource_index, href in resources:
         resource = prepared.get(href)
         if resource is None:
             continue
         segments, template, fresh_meta_by_anchor = resource
-        # 编者注记脚注：按物理资源为单位编号（同一 XHTML 内 id 唯一即可），
-        # 脚注区追加到该资源 body 末尾——阅读器一次只显示一个 XHTML，语义等同章末。
-        note_plan: EpubNotePlan | None = None
+        # 编者注记卡片：按物理资源为单位、按锚点插在该段之后。空集 → 不产生任何
+        # 卡片串，输出与关闭注记层前逐位元组相同。
+        note_cards_by_anchor: dict[str, str] | None = None
         if editor_note_kinds:
-            candidate = epub_note_plan(
-                segments,
-                editor_note_kinds,
-                prefix=f"r{resource_index}-",
-            )
-            note_plan = candidate if not candidate.is_empty() else None
+            candidate = epub_note_cards_by_anchor(segments, editor_note_kinds)
+            note_cards_by_anchor = candidate or None
         rendered[href] = _render_segments_html(
             template,
             segments,
@@ -504,7 +554,7 @@ def _render_epub_resources(
             resource_href=href,
             source_ids_by_anchor=source_ids_by_resource.get(href),
             source_link_targets=source_link_targets,
-            note_plan=note_plan,
+            note_cards_by_anchor=note_cards_by_anchor,
         )
     return rendered
 
@@ -620,6 +670,9 @@ def _assemble_epub(
                             lang=target_lang,
                             force_horizontal=force_horizontal,
                             bilingual=bilingual and not preserve_source_style,
+                            # 只有這次實際重新渲染過的章節檔才套用排版基線；
+                            # 導覽頁／版權頁／關於頁維持原樣。
+                            narration=name in rendered,
                         ),
                     )
                 else:
@@ -632,9 +685,24 @@ def _is_nav(data: bytes) -> bool:
     return b"epub:type" in data and b"toc" in data
 
 
-def _inject_bilingual_style(out_path: str, chapter_filenames: set[str], lang: str) -> None:
-    """ebooklib 写盘时按模板重建每章 <head>，内联样式会被丢弃；这里对写好的 zip
-    做一次后处理，把双语样式补回各章节 head（复用 _rewrite_html_document）。"""
+def _inject_chapter_styles(
+    out_path: str,
+    chapter_filenames: set[str],
+    lang: str,
+    *,
+    bilingual: bool,
+    narration: bool = True,
+) -> None:
+    """對寫好的 zip 做一次後處理，把樣式補回各章節 head。
+
+    ebooklib 寫盤時會按模板重建每章 ``<head>``，寫進 ``item.content`` 的內聯
+    ``<style>`` 會被丟掉；唯一可靠的補法是事後重寫 zip（複用
+    `_rewrite_html_document`，其注入以 ``id`` 判重，故與 ``item.content`` 內已
+    存在的樣式並存不會重複）。
+
+    ``narration=True`` 會一併補上地の文首行縮排基線；``bilingual`` 控制雙語原文
+    淡化樣式。兩者皆為關時本函式等同純複製。
+    """
     with zipfile.ZipFile(out_path, "r") as zin:
         infos = zin.infolist()
         entries = {info.filename: zin.read(info.filename) for info in infos}
@@ -648,7 +716,8 @@ def _inject_bilingual_style(out_path: str, chapter_filenames: set[str], lang: st
                         data,
                         lang=lang,
                         force_horizontal=False,
-                        bilingual=True,
+                        bilingual=bilingual,
+                        narration=narration,
                     )
                 zout.writestr(info, data)
         os.replace(tmp_path, out_path)
@@ -740,18 +809,17 @@ def _build_epub_from_chapters(
                     images_by_position.setdefault(position, []).append(href)
 
         paragraphs = _merged_paragraphs(ch)
-        note_refs: list[str] = []
-        note_asides = ""
+        note_cards: list[str] = []
         if editor_note_kinds:
-            note_refs, note_asides = chapter_note_blocks(
-                ch,
-                editor_note_kinds,
-                prefix=f"ch{c['index']}-",
-            )
+            note_cards = chapter_note_cards(ch, editor_note_kinds)
+        dialogs = chapter_paragraph_dialog(ch)
         for position, (kind, target, source) in enumerate(paragraphs):
             body_parts.extend(
                 f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
                 for href in images_by_position.get(position, [])
+            )
+            speaker, is_dialogue = (
+                dialogs[position] if position < len(dialogs) else ("", False)
             )
             body_parts.extend(
                 _render_paragraph_html(
@@ -761,21 +829,20 @@ def _build_epub_from_chapters(
                     bilingual=bilingual,
                     order=order,
                     preserve_source_style=preserve_source_style,
-                    note_markup=note_refs[position] if position < len(note_refs) else "",
+                    speaker=speaker,
+                    is_dialogue=is_dialogue,
+                    note_cards=note_cards[position] if position < len(note_cards) else "",
                 )
             )
         body_parts.extend(
             f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
             for href in images_by_position.get(len(paragraphs), [])
         )
-        if note_asides:
-            body_parts.append(note_asides)
         fname = f"ch{c['index']}.xhtml"
         chapter_filenames.add(fname)
         item = epub.EpubHtml(title=ch_title, file_name=fname, lang=lang)
-        epub_ns = f' xmlns:epub="{EPUB_NOTE_NAMESPACE}"' if note_refs else ""
         item.content = (
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}"{epub_ns}>'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}">'
             f"<head><title>{escape(ch_title)}</title></head>"
             f"<body>{''.join(body_parts)}</body></html>"
         )
@@ -788,8 +855,13 @@ def _build_epub_from_chapters(
     book.add_item(epub.EpubNav())
     book.spine = spine
     epub.write_epub(out_path, book)
-    if bilingual and not preserve_source_style:
-        _inject_bilingual_style(out_path, chapter_filenames, lang)
+    _inject_chapter_styles(
+        out_path,
+        chapter_filenames,
+        lang,
+        bilingual=bilingual and not preserve_source_style,
+        narration=True,
+    )
     return out_path
 
 
@@ -833,24 +905,21 @@ def _build_epub_from_html_templates(
     spine: list = ["nav"]
     toc: list = []
     packaged_assets: dict[str, tuple[str, bytes]] = {}
+    chapter_filenames: set[str] = set()
 
     for chapter_meta in manifest["chapters"]:
         chapter = store.load_chapter(chapter_meta["index"])
         chapter_title = _ch_title(chapter_meta) or chapter.title
-        note_plan: EpubNotePlan | None = None
+        note_cards_by_anchor: dict[str, str] | None = None
         if editor_note_kinds:
-            candidate = epub_note_plan(
-                chapter.segments,
-                editor_note_kinds,
-                prefix=f"ch{chapter.index}-",
-            )
-            note_plan = candidate if not candidate.is_empty() else None
+            candidate = epub_note_cards_by_anchor(chapter.segments, editor_note_kinds)
+            note_cards_by_anchor = candidate or None
         rendered = _render_chapter_html(
             chapter,
             bilingual=bilingual,
             order=order,
             preserve_source_style=preserve_source_style,
-            note_plan=note_plan,
+            note_cards_by_anchor=note_cards_by_anchor,
         )
         rendered, assets = _package_html_resources(
             rendered,
@@ -859,10 +928,10 @@ def _build_epub_from_html_templates(
         )
         packaged_assets.update(assets)
         filename = f"ch{chapter.index}.xhtml"
+        chapter_filenames.add(filename)
         item = epub.EpubHtml(title=chapter_title, file_name=filename, lang=lang)
-        epub_ns = f' xmlns:epub="{EPUB_NOTE_NAMESPACE}"' if note_plan is not None else ""
         item.content = (
-            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}"{epub_ns}>'
+            f'<html xmlns="http://www.w3.org/1999/xhtml" xml:lang="{lang}">'
             f"<head><title>{escape(chapter_title)}</title>{head_html}</head>"
             f"<body>{rendered}</body></html>"
         )
@@ -884,4 +953,11 @@ def _build_epub_from_html_templates(
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
     epub.write_epub(out_path, book)
+    _inject_chapter_styles(
+        out_path,
+        chapter_filenames,
+        lang,
+        bilingual=bilingual and not preserve_source_style,
+        narration=True,
+    )
     return out_path

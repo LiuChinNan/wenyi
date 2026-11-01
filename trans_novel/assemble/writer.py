@@ -25,7 +25,7 @@ from .epub_writer import (
     _assemble_epub,
     _build_epub_from_chapters,
     _build_epub_from_html_templates,
-    _inject_bilingual_style,
+    _inject_chapter_styles,
     _rewrite_html_document,
     _rewrite_toc,
 )
@@ -45,7 +45,7 @@ __all__ = [
     "assemble",
     "bilingual_out_path",
     "_default_out",
-    "_inject_bilingual_style",
+    "_inject_chapter_styles",
     "_normalize_html_for_fpdf",
     "_render_chapter_html",
     "_render_segments_html",

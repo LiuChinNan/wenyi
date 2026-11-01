@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/prompts-conventions.md", "reason": "§28 編者註記層契約：preset registry code SSOT、渲染端復閘＋按啟用 kinds 再過濾、零註記 byte-identical、epub noteref/aside 三路徑共用——本任務正是要改這條渲染契約"}
+{"file": ".trellis/spec/backend/llm-output-preservation.md", "reason": "禁止因長度丟棄 LLM 輸出：注記 text/quote 不得截斷，卡片渲染不得加長度上限"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "assemble/ 模組職責邊界，決定 dialog_render.py 放哪、不得越界寫 state"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "ruff/pytest 與命名規範；中文 docstring 要求"}
+{"file": ".trellis/spec/guides/index.md", "reason": "跨層指引索引，確認渲染層變更是否觸及 ingest/schema 契約"}

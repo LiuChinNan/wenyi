@@ -15,11 +15,48 @@ from bs4.element import Comment, ProcessingInstruction, Tag
 
 from ..ingest.epub_toc import resolve_epub_href
 from ..ingest.models import KIND_HEADING, Chapter, Segment
-from .editor_notes_render import EPUB_NOTE_NAMESPACE, EpubNotePlan
+from .dialog_render import (
+    dialog_fieldset,
+    dialog_speaker,
+    is_dialogue_text,
+    wrap_dialog_fieldset,
+)
 from .writer_common import _bilingual_source, _ordered_pair, _seg_text
 
 # 双语原文样式 ID，用于在 <head> 中注入或检测已有样式
 _BILINGUAL_STYLE_ID = "tn-bilingual-style"
+
+# 地の文首行缩排样式 ID（对话泡泡与编注卡片不套用）
+_NARRATION_STYLE_ID = "tn-narration-style"
+
+# 地の文首行缩排：1em。
+#
+# 三層語意的排版契約（2026-11-01 主上定案）：
+#   * 地の文（敘述）   → 首行縮排 1em
+#   * 會話文（泡泡內） → **不另加縮排**：「」本身是 1em 全角字，正好當地の文的
+#                        那 1em；泡泡內再把「」掛到框線（見 `dialog_render.DIALOG_CSS`
+#                        的 `text-indent: -<泡泡 inline padding>`）
+#   * 編注卡片         → **不套用**：卡片自身有 `margin-inline-start` 分層，
+#                        再加首行縮排會變成兩套縮排語言
+#
+# 只有「這次實際重新渲染過的章節檔」才注入本樣式（`_assemble_epub` 以
+# `name in rendered` 判定）；導覽頁／版權頁／關於頁不受影響。
+_NARRATION_CSS = """\
+p {
+  text-indent: 1em;
+}
+fieldset.tn-dlg > p,
+fieldset.tn-dlg > legend {
+  text-indent: 0;
+}
+blockquote.tn-note > p,
+blockquote.tn-note > blockquote {
+  text-indent: 0;
+}
+p.tn-source {
+  text-indent: 0;
+}
+"""
 
 # 双语原文淡化和深色模式适配样式
 _BILINGUAL_CSS = """\
@@ -59,33 +96,41 @@ def _render_paragraph_html(
     order: str,
     preserve_source_style: bool = True,
     heading_level: int | None = None,
-    note_markup: str = "",
+    speaker: str = "",
+    is_dialogue: bool = False,
+    note_cards: str = "",
 ) -> list[str]:
     """渲染单个段落为 HTML 片段列表。
 
-    目前由 ``epub_writer._build_epub_from_chapters`` 调用：
+    由 ``epub_writer._build_epub_from_chapters`` 调用：
     - heading_level 为 None 时 heading 用 h1；传入正整数则用 h{level}。
     - preserve_source_style=True 时原文块用纯 tn-source 类；
     - preserve_source_style=False 时追加 ibooks-dark-theme-use-custom-text-color。
-    - note_markup 是编者注记的段尾脚注标记串（已是 HTML，不转义）；空串时输出
-      与关闭注记层前逐位元组相同。
+    - ``is_dialogue`` 为真且非标题时，译文（含双语原文块）包进对话泡泡；
+      ``speaker`` 为空 → 匿名泡泡（不印 legend）。
+    - ``note_cards`` 是编者注记的行内卡片串（已是 HTML，不转义），**追加在该段
+      ``</p>`` 之后**——卡片是 ``<blockquote>``，塞进 ``<p>`` 会变成非法巢状。
+      空串时输出与关闭注记层前逐位元组相同。
     """
     if kind == KIND_HEADING:
         level = heading_level if heading_level is not None else 1
-        target_html = f"<h{level}>{escape(target)}{note_markup}</h{level}>"
+        target_html = f"<h{level}>{escape(target)}</h{level}>"
     else:
-        target_html = f"<p>{escape(target)}{note_markup}</p>"
+        target_html = f"<p>{escape(target)}</p>"
     src = _bilingual_source(source, target) if (bilingual and kind != KIND_HEADING) else ""
-    if not src:
-        return [target_html]
-    source_class = (
-        "tn-source"
-        if preserve_source_style
-        else "tn-source ibooks-dark-theme-use-custom-text-color"
-    )
-    src_html = f'<p class="{source_class}">{escape(src)}</p>'
-    first, second = _ordered_pair(src_html, target_html, order)
-    return [first, second]
+    blocks = [target_html]
+    if src:
+        source_class = (
+            "tn-source"
+            if preserve_source_style
+            else "tn-source ibooks-dark-theme-use-custom-text-color"
+        )
+        src_html = f'<p class="{source_class}">{escape(src)}</p>'
+        blocks = list(_ordered_pair(src_html, target_html, order))
+    body = "".join(blocks)
+    if is_dialogue and kind != KIND_HEADING:
+        body = dialog_fieldset(speaker, blocks)
+    return [body, note_cards] if note_cards else [body]
 
 
 def _bilingual_source_markup(
@@ -598,7 +643,7 @@ def _render_segments_html(
     resource_href: str = "",
     source_ids_by_anchor: dict[str, str] | None = None,
     source_link_targets: dict[tuple[str, str], str] | None = None,
-    note_plan: EpubNotePlan | None = None,
+    note_cards_by_anchor: dict[str, str] | None = None,
 ) -> str:
     """把同一物理 HTML 资源内的译文按锚点一次性回填。
 
@@ -609,9 +654,12 @@ def _render_segments_html(
     ``preserve_source_style`` 开启时复用原块的 class/style 并不注入
     淡化样式；``tn-source`` 仅作为结构标记保留。
 
-    ``note_plan`` 是编者注记的 EPUB 脚注计划（见 `editor_notes_render`）：
-    按锚点把段尾 ``<sup>`` 标记追加进对应块，并把 ``<aside>`` 脚注区追加到
-    ``body`` 末尾；为 None 时不产生任何改动（普通 HTML 导出路径不受影响）。
+    ``note_cards_by_anchor`` 是编者注记的行内卡片串（见 `editor_notes_render`）：
+    按锚点插在对应段落（或其对话泡泡）**之后**；为 None/缺键时不产生任何改动
+    （普通 HTML 导出路径不受影响）。
+
+    对话泡泡由 ``meta["speaker"]`` 驱动（见 `dialog_render`）：有值才包
+    ``<fieldset>``，无值时段落 DOM 与关闭该功能前逐位元组相同。
     """
     soup = BeautifulSoup(template, "html.parser")
     by_anchor, src_by_anchor, kind_by_anchor, stored_meta_by_anchor = _segment_render_maps(segments)
@@ -668,46 +716,71 @@ def _render_segments_html(
         if text != src_by_anchor.get(anchor, ""):
             _replace_block_content(soup, el, text, render_meta)
         del el["data-tn-id"]
-        if note_plan is not None:
-            _append_note_markup(el, note_plan.markup_by_anchor.get(anchor, ""))
-        if not src:
-            continue
-        # p 的原文可作为相邻段落插入；li/blockquote 则必须留在原容器内，
-        # 避免生成 <ul><li>...</li><p>...</p></ul> 之类的非法列表结构，
-        # 同时保留引用块的语义和样式。
-        nested_source = el.name in {"li", "blockquote"}
-        src_el = soup.new_tag("span" if line_wrapper else "div" if nested_source else "p")
-        source_classes = ["tn-source"]
-        if preserve_source_style:
-            original_classes = el.get("class")
-            if isinstance(original_classes, list):
-                source_classes = [str(value) for value in original_classes]
-                if "tn-source" not in source_classes:
-                    source_classes.append("tn-source")
-            original_style = el.get("style")
-            if isinstance(original_style, str):
-                src_el["style"] = original_style
-        else:
-            source_classes.append("ibooks-dark-theme-use-custom-text-color")
-        src_el["class"] = " ".join(source_classes)
-        source_id = source_ids_by_anchor.get(anchor)
-        if source_id:
-            src_el["id"] = source_id
-        _append_source(soup, src_el, src, source_markup)
-        if line_wrapper and order == "source_first":
-            el.insert_before(src_el)
-            src_el.insert_after(soup.new_tag("br"))
-        elif line_wrapper:
-            el.insert_after(src_el)
-            el.insert_after(soup.new_tag("br"))
-        elif nested_source and order == "source_first":
-            el.insert(0, src_el)
-        elif nested_source:
-            el.append(src_el)
-        elif order == "source_first":
-            el.insert_before(src_el)
-        else:
-            el.insert_after(src_el)
+        speaker = dialog_speaker(render_meta)
+        cards_html = (note_cards_by_anchor or {}).get(anchor, "")
+        # 對話判定：說話人非空，或原文以引號開頭（歸屬模型漏掉的對話行）。
+        # 後者不印 legend，只求版面上仍是同一個框。
+        is_dialogue = bool(speaker) or is_dialogue_text(src_by_anchor.get(anchor, ""))
+        src_el: Tag | None = None
+        if src:
+            # p 的原文可作为相邻段落插入；li/blockquote 则必须留在原容器内，
+            # 避免生成 <ul><li>...</li><p>...</p></ul> 之类的非法列表结构，
+            # 同时保留引用块的语义和样式。
+            nested_source = el.name in {"li", "blockquote"}
+            src_el = soup.new_tag("span" if line_wrapper else "div" if nested_source else "p")
+            source_classes = ["tn-source"]
+            if preserve_source_style:
+                original_classes = el.get("class")
+                if isinstance(original_classes, list):
+                    source_classes = [str(value) for value in original_classes]
+                    if "tn-source" not in source_classes:
+                        source_classes.append("tn-source")
+                original_style = el.get("style")
+                if isinstance(original_style, str):
+                    src_el["style"] = original_style
+            else:
+                source_classes.append("ibooks-dark-theme-use-custom-text-color")
+            src_el["class"] = " ".join(source_classes)
+            source_id = source_ids_by_anchor.get(anchor)
+            if source_id:
+                src_el["id"] = source_id
+            _append_source(soup, src_el, src, source_markup)
+            if line_wrapper and order == "source_first":
+                el.insert_before(src_el)
+                src_el.insert_after(soup.new_tag("br"))
+            elif line_wrapper:
+                el.insert_after(src_el)
+                el.insert_after(soup.new_tag("br"))
+            elif nested_source and order == "source_first":
+                el.insert(0, src_el)
+            elif nested_source:
+                el.append(src_el)
+            elif order == "source_first":
+                el.insert_before(src_el)
+            else:
+                el.insert_after(src_el)
+        # 對話泡泡與注記卡片一律排在上面的原文塊處理之後：泡泡要把譯文與原文
+        # 一起收進同一個框（否則雙語對照會被泡泡邊界拆開），卡片則要落在泡泡外面。
+        anchored: Tag = el
+        wrap_ok = (
+            is_dialogue
+            and not line_wrapper
+            and el.name in {"p", "div"}
+            and kind_by_anchor.get(anchor) != KIND_HEADING
+        )
+        wrapped: Tag | None = None
+        if wrap_ok:
+            blocks = (
+                [el]
+                if src_el is None
+                else ([src_el, el] if order == "source_first" else [el, src_el])
+            )
+            wrapped = wrap_dialog_fieldset(soup, blocks, speaker)
+        if wrapped is not None:
+            anchored = wrapped
+        elif src_el is not None and order != "source_first" and el.name not in {"li", "blockquote"}:
+            anchored = src_el
+        _insert_note_cards(anchored, cards_html)
     # br 拆行包装只用于提供独立回填锚点；完成后去掉 span，恢复干净 DOM。
     for wrapper in list(soup.find_all(True, attrs={_LINE_WRAPPER_ATTR: True})):
         wrapper.unwrap()
@@ -715,33 +788,25 @@ def _render_segments_html(
         node.attrs.pop(_ANNOTATION_ID_ATTR, None)
     for node in soup.find_all(True, attrs={_INLINE_ID_ATTR: True}):
         node.attrs.pop(_INLINE_ID_ATTR, None)
-    if note_plan is not None:
-        _append_note_asides(soup, note_plan.asides_html)
     return str(soup)
 
 
-def _append_note_markup(el: Tag, markup: str) -> None:
-    """把编者注记的段尾脚注标记追加进译文的块元素（markup 为空时不动作）。"""
-    if not markup:
-        return
-    fragment = BeautifulSoup(markup, "html.parser")
-    for child in list(fragment.contents):
-        el.append(child.extract())
+def _insert_note_cards(anchor_el: Tag, cards_html: str) -> None:
+    """把编者注记卡片插到 ``anchor_el`` **之后**（``cards_html`` 为空时不动作）。
 
-
-def _append_note_asides(soup: BeautifulSoup, asides_html: str) -> None:
-    """把章末/资源末的编者注记脚注区追加到 body，并补 epub 命名空间声明。"""
-    if not asides_html:
+    卡片必须是 ``anchor_el`` 的兄弟节点：``<blockquote>`` 出现在 ``<p>`` 内是非法
+    巢状（``<p>`` 只收 phrasing content），舊的段尾 ``<sup>`` 才能塞在裡面。
+    多條卡片依字串順序連續排列，不反轉。
+    """
+    if not cards_html:
         return
-    body = soup.find("body")
-    if not isinstance(body, Tag):
-        return
-    fragment = BeautifulSoup(asides_html, "html.parser")
+    fragment = BeautifulSoup(cards_html, "html.parser")
+    cursor: Tag = anchor_el
     for child in list(fragment.contents):
-        body.append(child.extract())
-    html = soup.find("html")
-    if isinstance(html, Tag) and not html.get("xmlns:epub"):
-        html["xmlns:epub"] = EPUB_NOTE_NAMESPACE
+        node = child.extract()
+        cursor.insert_after(node)
+        if isinstance(node, Tag):
+            cursor = node
 
 
 def _render_chapter_html(
@@ -751,13 +816,13 @@ def _render_chapter_html(
     order: str = "target_first",
     preserve_source_style: bool = False,
     source_lang: str = "",
-    note_plan: EpubNotePlan | None = None,
+    note_cards_by_anchor: dict[str, str] | None = None,
 ) -> str:
     """回填一个旧式“每章一个模板”的 HTML/EPUB 章节。
 
     该包装仍供普通 HTML 输出和 0.3.x 以前的 EPUB 状态使用；新 EPUB 状态
-    由 :func:`_render_segments_html` 按物理资源聚合回填。``note_plan`` 只由
-    EPUB 模板路径传入，普通 HTML 导出保持 None → 输出不变。
+    由 :func:`_render_segments_html` 按物理资源聚合回填。``note_cards_by_anchor``
+    只由 EPUB 模板路径传入，普通 HTML 导出保持 None → 输出不变。
     """
     return _render_segments_html(
         chapter.template or "",
@@ -767,5 +832,5 @@ def _render_chapter_html(
         preserve_source_style=preserve_source_style,
         source_lang=source_lang,
         resource_href=chapter.href or "",
-        note_plan=note_plan,
+        note_cards_by_anchor=note_cards_by_anchor,
     )

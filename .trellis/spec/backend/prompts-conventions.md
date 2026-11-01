@@ -1351,12 +1351,24 @@ kwargs.setdefault(
   kind 註記同樣保留（降級不刪）。
 - **渲染契約**（`assemble/editor_notes_render.py`，postprocess 之後純函數）：渲染端必須
   復跑三閘並按當前啟用 kinds **再過濾一次**（關閉 preset 後 state 殘留不得洩漏）；
-  啟用集為空 → 輸出與功能關閉前 byte-identical；epub 三條路徑（模板回填 / 章節重建 /
-  html 模板）共用 `epub_note_plan`/`chapter_note_blocks`，按物理 XHTML 編號
-  （`epub:type="noteref"` + 章末 `aside epub:type="footnote"`，含
-  `xmlns:epub` 宣告）；txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`/`〔編導：…〕`
+  啟用集為空 → 零註記產出（`tn-note--` 計數 0、`tn-note-style` 注入 0）。
+  **EPUB 呈現＝行內內縮卡片（2026-11-01 主上定案：取代腳註，不是並存）**：
+  `blockquote.tn-note` 外層承載 label＋注記正文，巢狀 `blockquote.tn-note-supplement`
+  承載引例（`quote_label` 依 `preset.text_base` 分派「原文／引文」）；卡片插在該段
+  `</p>` **之後**（`<blockquote>` 在 `<p>` 內是非法巢狀——舊 `noteref` 是 `<sup>` 才能
+  塞進去）。三條路徑共用 `note_card_markup`：模板回填走
+  `epub_note_cards_by_anchor`（按錨點）、章節重建走 `chapter_note_cards`（按段落）。
+  **腳註機制整套退役**：`noteref_markup` / `note_aside_markup` / `_note_markup_pair` /
+  `epub_note_plan` / `chapter_note_blocks` / `EPUB_NOTE_NAMESPACE` 已刪，EPUB 不再宣告
+  `xmlns:epub`（原書自帶的宣告不受影響）。
+  txt 段尾 `〔編注：…〕`/`〔編描：…〕`/`〔攻略：…〕`/`〔編補：…〕`/`〔編導：…〕`
   （標籤取自 registry
   `marker_label`），bilingual 只掛譯文側。首版只渲染 epub/txt，markdown/pdf/docx 不渲染。
+- **ebooklib `<head>` 陷阱（2026-11-01 實測）**：`epub.EpubHtml.content` 內寫的
+  `<style>` 在 `write_epub` 後**被丟掉**（實測章節 head 只剩 `<title>`）。章節重建／
+  html 模板兩條路徑的樣式只能靠寫盤後 zip 重寫補回：`_inject_chapter_styles(out,
+  chapter_filenames, lang, *, bilingual, narration)`（原 `_inject_bilingual_style`），
+  以 `id` 判重故冪等。字串階段拼 `<style>` 是無效動作，不要再加回去。
 - **掛點／步驟序（2026-10-29 主上定案：notes 不依賴 review）**：註記只需定稿譯文
   （translate＋polish），故 `notes` 是 `ALL_STEPS` 一級 step，在 **review 之前**執行
   （`_finish_steps_locked` 開頭）；`run_all` 依 `config.editor_notes` 決定是否加 step；
