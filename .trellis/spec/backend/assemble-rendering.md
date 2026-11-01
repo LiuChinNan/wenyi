@@ -178,6 +178,10 @@ iBooks 夜間／棕褐主題**不保證觸發** `prefers-color-scheme`，硬色�
 ⚠ 降級風險：部分閱讀器不支援 custom properties → 顏色與圓角失效（泡泡退回無框無底色、
 仍可讀）。**負 `text-indent` 刻意維持字面值**就是為了這點：掛邊不依賴變數。
 
+**實機驗證（2026-11-02，iBooks）**：直排（`vertical-rl`）與夜間模式皆通過——泡泡不破版、
+negative `text-indent` 掛邊正確、深色半透明底色可讀。其他閱讀器（尤其不支援 custom
+properties 的中國 app）仍未驗證，維持降級可讀的設計前提。
+
 ---
 
 ## 4. 樣式注入：唯一的可靠方法是「寫盤後重寫 zip」
@@ -309,3 +313,166 @@ files with dialog style 32 / with note style 27
   以 `strip_indent=True` 生效；普通 HTML 匯出（flag 關）輸出不變。identity 判定
   **必須看原始值**，trim 只作用於送往 DOM 的文案——先 trim 再比較會把 identity 段
   誤判成已翻（會銷毀原書 inline 結構，寫測試時踩過）。
+
+---
+
+## 8. 可執行契約（API／旗標／錯誤矩陣）
+
+> 這一節是給實作者與 code review 用的**契約面**：簽名、輸入輸出、失敗行為、必測斷言。
+> 設計理由在 §0–§7；兩邊衝突時以本節為準並回頭修上文的敘述。
+
+### 8.1 Scope / Trigger
+
+任何動到下列任一项都必須照本節驗收（跨層：`state` → 三種輸出 → 閱讀器渲染）：
+
+- 泡泡判定或合併規則（`dialog_render`）
+- 注記卡片生成／去重（`editor_notes_render`）
+- 樣式判定或注入（`epub_writer`）
+- 任何新增的「呼叫端必須傳」旗標
+
+### 8.2 Signatures（契約相關參數完整；`...` 代表與本契約無關的既有參數）
+
+```python
+# trans_novel/assemble/dialog_render.py
+def dialog_speaker(meta: Mapping[str, Any] | None) -> str
+def is_bubble_text(text: str) -> bool
+def chapter_paragraph_bubbles(chapter: Chapter) -> list[tuple[str, bool]]
+def bubble_groups(entries: Sequence[tuple[str, bool]]) -> list[tuple[str, list[int]]]
+def dialog_fieldset(speaker: str, blocks_html: Sequence[str]) -> str
+def wrap_dialog_fieldset(soup: BeautifulSoup, blocks: Sequence[Tag], speaker: str) -> Tag | None
+def merge_adjacent_bubbles(soup: BeautifulSoup) -> int
+
+# trans_novel/assemble/editor_notes_render.py
+def visible_notes(segment: Segment, enabled_kinds: Iterable[str] | None) -> list[EditorNote]
+def chapter_note_cards(chapter: Chapter, enabled_kinds: Iterable[str] | None) -> list[str]
+def epub_note_cards_by_anchor(
+    segments: Sequence[Segment], enabled_kinds: Iterable[str] | None
+) -> dict[str, str]
+def note_card_markup(note: EditorNote, label: str | None = None) -> str
+
+# trans_novel/assemble/html_renderer.py
+def _render_paragraph_html(kind, target, source, *, bilingual, order,
+                           preserve_source_style=True, heading_level=None) -> list[str]
+def _render_segments_html(template, segments, *, ..., note_cards_by_anchor=None,
+                          strip_indent=False) -> str
+def _render_chapter_html(chapter, *, ..., note_cards_by_anchor=None,
+                         strip_indent=False) -> str
+def _strip_leading_indent(text: str) -> str
+def _strip_leading_indent_node(tag: Tag) -> None
+
+# trans_novel/assemble/epub_writer.py
+def _needed_render_styles(html_fragment: str, *, narration: bool = False) -> list[tuple[str, str]]
+def _inject_render_styles(soup, text, *, narration: bool = False) -> None
+def _inject_chapter_styles(out_path, chapter_filenames: set[str], lang, *,
+                           bilingual: bool, narration: bool = False) -> None
+def _rewrite_html_document(data: bytes | str, *, lang: str, force_horizontal: bool,
+                           bilingual: bool = False, narration: bool = False) -> bytes
+```
+
+### 8.3 Contracts
+
+**泡泡判定**（`is_bubble_text`）
+- 輸入：該段**顯示文字**（合併後譯文；未翻段回退 `source`）。
+- 真值條件：`text.strip()` 長度 ≥ 2，且 `(首字, 末字)` ∈ `{("「","」"),("『","』")}`。
+- 假值涵蓋：空字串、單引號字元、引號未收尾、段中引號、`「…』` 不成對。
+- `meta["speaker"]` **不參與**判定，只當 `legend` 文字（canonical 名，不做別名）。
+
+**合併**（`bubble_groups` / `merge_adjacent_bubbles`）
+- 合併 iff：兩段在序列上緊鄰 ∧ 都上泡泡 ∧ 說話人非空且相同。
+- 匿名（`speaker == ""`）永不合併。
+- 輸出：`[(speaker, [段落索引...]), ...]`，索引按原序列升冪；非泡泡段不出現在任何組。
+- DOM 版以「前一個元素兄弟是同 `tn-dlg` 且 `legend` 文字相同」實作同一條規則；
+  卡片 `<blockquote>` 插在中間即天然打斷相鄰性。
+
+**注記去重**（`_dedupe_by_quote`）
+- 作用域：單一掛點（`chapter_note_cards` = 段落；`epub_note_cards_by_anchor` = 錨點）。
+- 同 quote（`strip()` 後字面相等）第 2 次起：保留 label＋正文，只去掉補充層
+  （`model_copy(update={"quote": ""})`），**不改 state、不刪正文**。
+- `quote` 為空的卡片不參與去重；跨掛點不去重。
+
+**樣式注入**（`_needed_render_styles`）
+- 回傳 `(style_id, css)` 清單，依序為 `tn-narration-style`（僅 `narration=True`）、
+  `tn-dialog-style`（片段含 `class="tn-dlg` 前綴）、`tn-note-style`（片段含 `class="tn-note`）。
+- 前綴比對**不含收尾引號**：匿名泡泡是 `class="tn-dlg tn-dlg--anon"`，完整比對會漏。
+- 注入以 `id` 判重（冪等），已存在同名 style 即跳過。
+
+**旗標契約（誰必須傳什麼）**
+
+| 呼叫端 | `strip_indent` | `narration` | 備註 |
+|---|---|---|---|
+| EPUB 模板回填 `_render_epub_resources` | `True` | `True`（逐檔） | `narration` 以 `name in rendered` 判定 |
+| EPUB 章節重建 `_build_epub_from_chapters` | `True` | `_inject_chapter_styles(narration=True)` | — |
+| EPUB html 模板 `_build_epub_from_html_templates` | `True` | 同上 | — |
+| HTML 匯出（epub 來源） | `True`（走共用 `_render_epub_resources`） | `True` | — |
+| HTML 匯出（template 分支） | `True` | `True` | 2026-11-02 補 |
+| HTML 匯出（無模板分支） | 手動 `_strip_leading_indent` | `True` | 2026-11-02 補 |
+
+`_inject_chapter_styles` 的 `narration` 預設 **False**（fail-safe：漏傳只少注入）。
+`strip_indent` 沒有預設安全值可給，只能靠上表＋測試釘住。
+
+### 8.4 Validation & Error Matrix
+
+| 條件 | 行為 | 出處 |
+|---|---|---|
+| `paragraphs` / `bubbles` / `note_cards` 長度不一致 | `RuntimeError("paragraph/bubble/note 對位失敗：…")` | `epub_writer._build_epub_from_chapters` |
+| `enabled_kinds` 為 `None`/空集 | 零卡片字串；`tn-note-style` 不注入；泡泡不受影響 | `chapter_note_cards` / `_needed_render_styles` |
+| `note.kind` 未註冊（無 marker label） | `note_card_markup` 回 `""`（不輸出 `【】` 空標籤） | `editor_notes_render` |
+| `quote` 非該段原文子串（人工改 state） | `visible_notes` 復跑三閘後丟棄該卡 | `visible_notes` |
+| `blocks` 全空 | `wrap_dialog_fieldset` 回 `None`；`dialog_fieldset` 回 `""` | `dialog_render` |
+| 段落元素非 `p`/`div`、或 `data-tn-line` 行內包裝 | 不包泡泡（避免非法巢狀），文字照常輸出 | `_render_segments_html` |
+| 目標 XHTML markup 被 `html.parser` 拒收 | `_rewrite_html_document` 原樣返回 bytes → 該檔樣式**靜默**不注入（已知 fail-soft） | 見 §7 |
+| 來源書自帶 `id="tn-dialog-style"` | 注入被 id 判重跳過 → 我們的泡泡裸奔（已知理論風險） | 見 §7 |
+
+### 8.5 Good / Base / Bad Cases
+
+- **Good**：`「你好」` + speaker `菜実`；下一段 `「再見」` 同 speaker → 一個 fieldset、兩個 `<p>`、一個 legend。
+- **Base**：`接著她「嗯嗯」了一聲`（speaker 有值）→ **不包泡泡**，留在正文；首行縮排由基線負責。
+- **Bad**：`「你好`（引號未收尾）→ 不包；若硬包，負 `text-indent` 會把首字貼上框線。
+
+### 8.6 Tests Required（斷言點）
+
+| 檔案 | 必測斷言 |
+|---|---|
+| `tests/test_dialog_render.py` | 判定真值表（成對／不成對／段中引號／未收尾／只有 speaker）；合併（連講合併、換人斷、敘述斷、匿名不合併）；DOM 形狀（legend 在首、匿名無 legend、轉義一次）；`merge_adjacent_bubbles` 合併次數與 `tn-source` 隨段搬移；卡片夾在中間不合併 |
+| `tests/test_editor_notes_render.py` | 卡片落在 `</p>` 之後（`<p>[^<]*<blockquote` = 0）；`chapter_note_cards` 與段落對位；空集全空；`_render_paragraph_html` 只回未包裹塊 |
+| `tests/test_html_writer_styles.py` | 有泡泡 → 注入 `tn-dialog-style`+`tn-narration-style`；沒泡泡 → 不注入 dialog/note；HTML 與 EPUB 都剝前導 `　`；EPUB 有 `tn-narration-style` |
+| `tests/test_assemble.py` | `_inject_chapter_styles` 失敗時清 `.tmp`；bilingual 樣式行為不變 |
+
+**驗收命令**：`uv run pytest tests/test_dialog_render.py tests/test_editor_notes_render.py tests/test_html_writer_styles.py tests/test_assemble.py -q`
+
+### 8.7 Wrong vs Correct
+
+#### Wrong 1：先 trim 再判斷 identity
+
+```python
+by_anchor = {a: _strip_leading_indent(t) for a, t in by_anchor.items()}
+if text != src_by_anchor.get(anchor, ""):      # ← 已 trim，identity 判定失效
+    _replace_block_content(soup, el, text, render_meta)
+```
+Identity 段（譯文==原文）被誤判成已翻 → 整段 DOM 重寫，原書 inline `<span class="upr">` 等標記被銷毀。
+
+#### Correct 1：比較用 raw，只有送往 DOM 的文案 trim
+
+```python
+if text != src_by_anchor.get(anchor, ""):
+    _replace_block_content(soup, el, _strip_leading_indent(text), render_meta)
+elif strip_indent:
+    _strip_leading_indent_node(el)             # 只剝首個文字節點，保留 inline 結構
+```
+
+#### Wrong 2：只在 EPUB 傳 `strip_indent` / `narration`
+
+```python
+_render_chapter_html(ch, bilingual=bilingual, order=order)   # HTML 匯出分支
+```
+HTML 匯出一樣注入 `p{text-indent:1em}` → 譯文自帶 `　` 疊成 2em；樣式也只有雙語那一份，
+`<fieldset class="tn-dlg">` 變成沒有框線的裸標記。
+
+#### Correct 2：三條分支一致，樣式判定共用唯一入口
+
+```python
+_render_chapter_html(ch, ..., strip_indent=True)
+for style_id, css in _needed_render_styles(body_html, narration=True):
+    if f'id="{style_id}"' not in head_html:
+        head_html += f'<style id="{style_id}">\n{css}</style>'
+```

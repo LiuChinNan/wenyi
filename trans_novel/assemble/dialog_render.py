@@ -31,7 +31,8 @@
 `display`/`float`/`width`/`padding`。
 
 直書（`writing-mode: vertical-rl`）下**禁用 `float`**：泡泡一律走 `display: block`
-與 `margin`。此約束未經實機驗證前不得放寬。
+與 `margin`。2026-11-02 已在 iBooks 實機驗證直排與夜間模式（無破版），約束照舊保留——
+移除 `float` 禁令沒有任何好處，只有未驗證風險。
 """
 
 from __future__ import annotations

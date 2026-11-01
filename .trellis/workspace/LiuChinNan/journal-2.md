@@ -731,3 +731,13 @@ Session 101：iBook 驗收後的收尾。修兩個實測缺陷。① **HTML 匯�
 ### Status
 
 [OK] **Completed**
+
+### Spec 補強：assemble-rendering §8 可執行契約（11-02）
+
+把散落在 §0–§7 的敘述收斂成可執行契約面：8.2 簽名（20 個，程式驗證全部存在）、
+8.3 判定／合併／去重／注入的輸入輸出與**旗標表**（六個呼叫端 × strip_indent/narration）、
+8.4 錯誤矩陣（長度不符 RuntimeError、空 kinds 零卡片、未註冊 kind 回空串、壞 markup fail-soft、
+id 撞名）、8.5 Good/Base/Bad、8.6 必測斷言對應四支測試檔、8.7 兩組 Wrong-vs-Correct
+（先 trim 再比 identity 會銷毀 inline 標記；只在 EPUB 傳旗標會讓 HTML 匯出裸框＋2em）。
+順帶把 iBooks 實機（直排＋夜間）通過記入 §4 與 `dialog_render` docstring。
+驗證命令：pytest 四檔 93 passed；index.md 已標註 §8。
