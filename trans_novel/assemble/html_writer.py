@@ -15,11 +15,12 @@ from bs4.element import Tag
 
 from ..ingest.models import KIND_HEADING
 from ..pipeline.runstore import RunStore
-from .epub_writer import _epub_resource_specs, _render_epub_resources
+from .epub_writer import _epub_resource_specs, _needed_render_styles, _render_epub_resources
 from .html_renderer import (
     _BILINGUAL_CSS,
     _BILINGUAL_STYLE_ID,
     _render_chapter_html,
+    _strip_leading_indent,
 )
 from .html_resources import _materialize_html_resources, _template_resource_source
 from .writer_common import _bilingual_source, _epub_lang, _merged_paragraphs
@@ -86,12 +87,18 @@ def _assemble_html(
                     bilingual=bilingual,
                     order=order,
                     preserve_source_style=preserve_source_style,
+                    # HTML 匯出也注入 1em 排版基線 → 必須同樣剝掉譯文前導全角空格，
+                    # 否則同一份文本在 HTML 會疊成 2em（epub 來源分支走
+                    # `_render_epub_resources`，那裡已是 True，兩條分支必須一致）。
+                    strip_indent=True,
                 )
             )
             continue
 
         # TXT / Markdown 等无 HTML 模板的输入也必须能导出正文。
         for kind, target, source in _merged_paragraphs(ch):
+            # 與兩條模板分支同規則：注入 1em 基線就要剝譯文前導全角空格。
+            target = _strip_leading_indent(target)
             if kind == KIND_HEADING:
                 level = ch.meta.get("heading_level", 1)
                 level = level if isinstance(level, int) and 1 <= level <= 6 else 1
@@ -108,13 +115,22 @@ def _assemble_html(
             else:
                 body_parts.extend((target_html, source_html))
 
+    # 章節渲染與 EPUB 共用同一套渲染器，因此泡泡/卡片/排版基線標記也會出現在
+    # 這份 HTML 裡；樣式必須一起注入，否則輸出的 <fieldset> 是沒有框線與縮排的裸標記。
+    # 判定沿用 EPUB 的 `_needed_render_styles`（唯一判定點），不另寫一套嗅探。
+    body_html = "".join(body_parts)
+    for style_id, css in _needed_render_styles(body_html, narration=True):
+        if f'id="{style_id}"' in head_html:
+            continue
+        head_html += f'<style id="{style_id}">\n{css}</style>'
+
     full_html = f"""<!DOCTYPE html>
 <html lang="{escape(_epub_lang(m.get("target_lang", "zh")))}">
 <head>
 {head_html}
 </head>
 <body>
-{"".join(body_parts)}
+{body_html}
 </body>
 </html>"""
     full_html = _materialize_html_resources(

@@ -713,3 +713,21 @@ Session 100：EPUB 產物從「全部 <p>」改三層顯性語意——①會話
 - 重構：`_render_paragraph_html` 只出未包裹塊，分組／卡片由 `epub_writer` 決定。
 - 驗證：pytest **2433 passed**、ruff clean、G1 PASS（1111 = 1081 + 30，逐檔 match、卡片 523、XML 0、巢狀 0）；fieldset 1146→1111、legend 1116→1081、supplement 577→534、前導　0。
 - 教訓：同一條視覺規則用兩種機制實作（DOM 相鄰 vs 索引分組）必然漂移，要用逐檔對位驗證器釘住，不能只看總數。
+
+## Session 101: HTML 匯出樣式注入＋呼叫端 flag 回歸（11-02）
+<!-- trellis-session: v=2 fp=html-writer-styles -->
+
+**Date**: 2026-11-02
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session 101：iBook 驗收後的收尾。修兩個實測缺陷。① **HTML 匯出裸泡泡**：`html_writer` 與 EPUB 共用 `_render_chapter_html`，泡泡/基線標記會進 HTML，但 `<head>` 只注入 `_BILINGUAL_CSS` → 無框線、首行不縮排的裸 `<fieldset>`。改用 `epub_writer._needed_render_styles(narration=True)`（唯一判定點，不另寫嗅探）注入樣式。② **`strip_indent` 三條分支不一致**：epub 來源走 `_render_epub_resources`（已是 True）→ 已剝；template 分支與無模板分支沒剝 → 同樣注入 1em 基線卻疊成 2em。三條全統一為剝。這是「呼叫端 flag 漂移」第二次實例（第一次是 strip/narration 整組漏傳），故補呼叫端層級回歸 `tests/test_html_writer_styles.py`（樣式注入／反向斷言／前導剝除／EPUB narration+strip）。實測 bookA：HTML 匯出 bubbles 1109 < EPUB 1111 —— 因為 HTML 不渲染注記卡片、少了卡片屏障 → 合併更多，非漏畫（已寫進 spec）。全量 pytest 2437 passed、ruff clean；spec §5/§7 修正錯誤宣稱（HTML 輸出不變 → 會出泡泡）。
+
+### Git Commits
+
+（見本次 commit）
+
+### Status
+
+[OK] **Completed**

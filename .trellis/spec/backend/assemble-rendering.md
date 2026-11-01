@@ -216,7 +216,8 @@ iBooks 夜間／棕褐主題**不保證觸發** `prefers-color-scheme`，硬色�
 | `enabled_editor_note_kinds()` 空集 → `tn-note--` = 0、`tn-note-style` = 0 | **成立** |
 | 段落層：標題、顯示文字非「整段引號」→ 不包 fieldset | **成立**（段級，非全書級） |
 | 每個重新渲染的章節檔恰有一個 `tn-narration-style` | **成立** |
-| HTML / txt / docx / pdf / md 輸出不變 | **成立**（`html_writer` 不傳新參數） |
+| txt / docx / pdf / md 輸出不變 | **成立**（不經本層渲染） |
+| HTML 匯出 | **會**出現泡泡與排版基線（與 EPUB 共用渲染器），樣式**必須一起注入**（2026-11-02 修：`html_writer` 原本只注入雙語樣式，產出裸 `<fieldset>`） |
 | 「關掉注記 → 產物與改動前 byte-identical」 | **已失效**（排版基線注入每個章節檔） |
 | 「全書 `<fieldset>` = 0」 | **不是有效指標** |
 
@@ -262,6 +263,23 @@ files with dialog style 32 / with note style 27
 舊設計用 `tn-dlg--hang` 區分「譯文以引號開頭才掛邊」。2026-11-01 新判定（泡泡只收整段
 引號）讓首字必然是 `「`，修飾子與其分支一併刪除：`fieldset.tn-dlg > p:not(.tn-source)`
 一律 `text-indent: -0.8em`，與 `--tn-dlg-pad-inline: 0.8em` 綁定。
+
+### HTML 匯出與 EPUB 共用渲染器（2026-11-02）
+
+`html_writer._assemble_html` 與 EPUB 同一套三層渲染，因此 HTML 檔裡**也有**
+`<fieldset class="tn-dlg">` 與排版基線。樣式判定沿用 `epub_writer._needed_render_styles`
+（唯一判定點，不另寫嗅探），以 `narration=True` 注入。
+
+**`strip_indent` 也必須傳 True**（2026-11-02 修）：既然注入 1em 基線，不剝譯文前導 `　`
+就會疊成 2em。HTML 匯出有三條分支，**三條都要一致**：
+`_render_epub_resources`（epub 來源，與 EPUB 共用，已是 True）、template 分支
+`_render_chapter_html(strip_indent=True)`、無模板分支手動 `_strip_leading_indent`。
+先前只有第一條有，另兩條沒有——這是「呼叫端 flag 漂移」的第二次實例。
+
+**泡泡數可能少於 EPUB**：HTML 匯出不渲染注記卡片，少了「卡片屏障」→ 更多相鄰同說話人
+的泡泡被合併（實測 bookA：EPUB 1111 / HTML 1109）。不是漏畫。
+
+回歸測試：`tests/test_html_writer_styles.py`（呼叫端層級：樣式注入、反向斷言、前導剝除）。
 
 ### 呼叫端必須顯式傳的兩個 flag（漂移已實際發生過）
 
