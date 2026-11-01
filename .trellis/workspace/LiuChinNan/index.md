@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 99
-- **Last Active**: 2026-10-30
+- **Total Sessions**: 102
+- **Last Active**: 2026-11-02
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~673 | Active |
+| `journal-2.md` | ~768 | Active |
 | `journal-1.md` | ~1894 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 102 | 2026-11-02 | EPUB 三層語意輸出：泡泡／注記卡片／排版基線 | `29ec35b`, `120839e`, `eadb43a`, `4923eee` | `my-v0.5.1` |
 | 99 | 2026-10-30 | r18 精簡版：DIRTY WORD＋禁文藝腔＋海明威式（ecd765） | - | `my-v0.5.1` |
 | 98 | 2026-10-29 | r18 P1 引台詞禁假名＋錨點保護 (10-29-r18-kana-and-glyph-p1) | `454d5fc` | `my-v0.5.1` |
 | 97 | 2026-10-29 | 章節摘要單一 digest 契約 razor 重構 (10-29-chapter-digest-contract-razor) | `95812bc` | `my-v0.5.1` |

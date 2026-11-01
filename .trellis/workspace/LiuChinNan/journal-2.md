@@ -741,3 +741,28 @@ id 撞名）、8.5 Good/Base/Bad、8.6 必測斷言對應四支測試檔、8.7 �
 （先 trim 再比 identity 會銷毀 inline 標記；只在 EPUB 傳旗標會讓 HTML 匯出裸框＋2em）。
 順帶把 iBooks 實機（直排＋夜間）通過記入 §4 與 `dialog_render` docstring。
 驗證命令：pytest 四檔 93 passed；index.md 已標註 §8。
+
+
+## Session 102: EPUB 三層語意輸出：泡泡／注記卡片／排版基線
+<!-- trellis-session: v=2 fp=7332045f87c6d776 -->
+
+**Date**: 2026-11-02
+**Task**: EPUB 三層語意輸出：泡泡／注記卡片／排版基線
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+EPUB 產物從全 <p> 改三層語意。①台詞＝整段引號（is_bubble_text，首末字元成對）才上 fieldset 泡泡，meta.speaker 降級成 legend；相鄰同非空說話人合併成一個框多個 <p>（bubble_groups／merge_adjacent_bubbles 兩條路徑同規則），bookA fieldset 1146→1111、legend 1116→1081。②編注腳註整套退役改行內 blockquote 卡片，插在 </p> 之後（解非法巢狀）；同掛點重複引文去重、連卡 -0.2em。③排版基線 1em 首行縮排、台詞負 text-indent 掛框線、注記不縮排；全部改邏輯屬性（直書軸正確）。關鍵陷阱：ebooklib 會丟 item.content 的 <style>→樣式只能寫盤後 _inject_chapter_styles 補；strip_indent/narration 兩旗標各漂移過一次（HTML 匯出曾產裸 fieldset＋2em），已補呼叫端層級回歸。iBooks 直排＋夜間實機 PASS。spec 新增 backend/assemble-rendering.md（含 §8 可執行契約：簽名／旗標表／錯誤矩陣／必測斷言／Wrong-vs-Correct）。全量 pytest 2437 passed、ruff clean、G1 逐檔對位 PASS。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `29ec35b` | feat(assemble): EPUB 三層語意輸出——對話泡泡、編注卡片、段落排版基線 |
+| `120839e` | feat(assemble): 泡泡改「整段引號」判定＋同說話人合併＋注記去重與樣式變數 |
+| `eadb43a` | fix(assemble): HTML 匯出注入泡泡樣式＋三條分支統一剝前導全角空格 |
+| `4923eee` | docs(spec): assemble-rendering 補 §8 可執行契約；記錄 iBooks 實機驗證 |
+
+### Status
+
+[OK] **Completed**
