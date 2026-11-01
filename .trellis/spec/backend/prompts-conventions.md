@@ -1352,7 +1352,10 @@ kwargs.setdefault(
 - **渲染契約**（`assemble/editor_notes_render.py`，postprocess 之後純函數）：渲染端必須
   復跑三閘並按當前啟用 kinds **再過濾一次**（關閉 preset 後 state 殘留不得洩漏）；
   啟用集為空 → 零註記產出（`tn-note--` 計數 0、`tn-note-style` 注入 0）。
-  **EPUB 呈現＝行內內縮卡片（2026-11-01 主上定案：取代腳註，不是並存）**：
+  **EPUB 呈現**：台詞＝整段引號的 `fieldset.tn-dlg` 泡泡（`meta.speaker` 只決定 legend，
+  相鄰同說話人合併成一個框多個 `<p>`）；注記＝行內內縮卡片。詳見
+  [Assemble Rendering](./assemble-rendering.md)。
+  **腳註機制整套退役（2026-11-01 主上定案：卡片取代，不是並存）**：
   `blockquote.tn-note` 外層承載 label＋注記正文，巢狀 `blockquote.tn-note-supplement`
   承載引例（`quote_label` 依 `preset.text_base` 分派「原文／引文」）；卡片插在該段
   `</p>` **之後**（`<blockquote>` 在 `<p>` 內是非法巢狀——舊 `noteref` 是 `<sup>` 才能
@@ -1679,8 +1682,9 @@ kwargs.setdefault(
      * 實作：`prompts.numbered_targets()`（`[i] 譯文：…`）vs `numbered_pairs()`
        （`[i] 原文：… 译文：…`）；章內上下文對應 `EditorNoteContext.chapter_target`
        ／`chapter_source`；`validate_editor_notes(anchor=…)` 對 tgt-only 傳譯文。
-     * 渲染：`note_aside_markup` 依 preset 分派標籤——source+target→「（原文：「…」）」、
-       tgt-only→「（引文：「…」）」，避免把譯文標成原文。
+     * 渲染：`note_card_markup`（行內內縮卡片，2026-11-01 起腳註整套退役）內的
+       `_quote_supplement` 依 preset 分派標籤——source+target→「原文」、
+       tgt-only→「引文」，避免把譯文標成原文。
      * 測試：`test_generate_prompt_respects_text_base`（tgt-only prompt 不得出現「原文：」）、
        `test_generate_injects_context_into_system_and_user`（章內上下文走譯文節錄）。
    * **per-segment hash 快取／失效（2026-11-01 主上定案，已落地）**：

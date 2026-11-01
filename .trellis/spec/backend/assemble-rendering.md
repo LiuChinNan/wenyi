@@ -13,51 +13,74 @@
 | 層 | 判定來源 | markup | 樣式 |
 |---|---|---|---|
 | 地の文（敘述） | 其餘全部 | `<p>`（不動） | 首行 `text-indent: 1em` |
-| 會話文 | `meta["speaker"]` 非空 **或** 原文以 `「`/`『` 開頭 | `<fieldset class="tn-dlg">` + `<legend>` | 泡泡，**不另加縮排** |
+| 台詞 | 顯示文字整段被一對引號包住（`^「…」$` / `^『…』$`） | `<fieldset class="tn-dlg">` + `<legend>`（相鄰同說話人合併成多 `<p>`） | 泡泡，**不另加縮排** |
 | 編注 | `meta["editor_notes"]`（且 kind 在啟用集） | `<blockquote class="tn-note">` | 內縮卡片 |
+
+**`meta["speaker"]` 不是判定訊號**（2026-11-01 主上定案）：它只決定 `legend` 印誰。
+說話人有值但正文不是整段引號 → 留在正文；行內說話人標記（`菜実「……」`）同樣不參與判定。
 
 三層全部**資料驅動、無 config 開關**（除了編注總閘 `Config.enabled_editor_note_kinds()`）。
 有資料就有標記，沒資料就零產出。
 
 ---
 
-## 1. 會話文：`assemble/dialog_render.py`
+## 1. 台詞：`assemble/dialog_render.py`
 
-### 判定
+### 判定（唯一條件）
 
 ```python
-speaker = dialog_speaker(meta)          # meta["speaker"]，非字串/空白 → ""
-quoted  = is_dialogue_text(source)      # lstrip() 後首字元 ∈ {"「", "『"}
-is_dialogue = bool(speaker) or quoted
+def is_bubble_text(text: str) -> bool:
+    stripped = text.strip()
+    return len(stripped) >= 2 and any(
+        stripped[0] == o and stripped[-1] == c for o, c in (("「", "」"), ("『", "』"))
+    )
 ```
 
-**兩個訊號取或，缺一不可**：
+- **首末字元必須成對**：只有開頭 `「` 沒有收尾 `」` → 不上泡泡（可能是跨段台詞，寧可留正文）。
+- **判定用顯示文字**：`chapter_paragraph_bubbles` 以合併後譯文（`_seg_text`，未翻段回退原文）
+  為準——泡泡是視覺產物，必須跟讀者看到的那句一致。模板路徑同理取 `by_anchor` 的文字。
+- **段中引號不算**：`接著她「嗯嗯……」了一聲` 首字不是 `「` → 敘述。
+- **標題永不包**（`KIND_HEADING`）。
 
-- 只靠 `speaker` → 歸屬模型漏掉的行（實測 bookA 30 / bookB 154 行）會退化成普通段落，
-  整本書的泡泡樣式一段一段破功。
-- 只靠引號 → 那 20~30 行「有 speaker 但不以引號開頭」的段（內心話、短促應答）會漏掉。
+代價（已接受）：多行台詞、引號前有旁白的段、引號未收尾的段都留在正文。換來的是
+泡泡數 = 真台詞數，不會把敘述句誤框。
 
-`is_dialogue_text` **只看第一個字元**：段中引號（`彼は「行く」と言った`）是敘述。
-`『』` 與 `「」` 同待遇（實測語料裡 `『』` 是喊名字，不是引書名）。
+### 合併（2026-11-01 主上定案）
+
+相鄰且**同一個非空說話人**的台詞合併成**一個** `fieldset`，內含多個 `<p>`，`legend` 只印一次。
+
+| 狀況 | 結果 |
+|---|---|
+| A→A→A 連講 | 1 個 fieldset，3 個 `<p>`，1 個 legend |
+| A→B | 2 個 fieldset |
+| A→敘述→A | 2 個 fieldset（敘述打斷相鄰性） |
+| 匿名→匿名 | **不合併**（無證據顯示同一人） |
+| 有注記卡片的台詞 | 可當**最後一個**組員（卡片緊貼整個泡泡之後），但組在它之後關閉 |
+
+實測 bookA：1146 → **1111** 個 fieldset，legend 1116 → **1081**。
 
 ### markup
 
 ```html
-<!-- 有說話人 -->
+<!-- 有說話人（連講三句 → 合併） -->
 <fieldset class="tn-dlg">
   <legend class="tn-dlg-name" title="菜実">菜実</legend>
-  <p>「…」</p>
+  <p>「那個……只摸我的胸部……」</p>
+  <p>「還要摸到什麼時候啦……？」</p>
 </fieldset>
 
-<!-- 無說話人（實測 bookA 30 / bookB 154） -->
+<!-- 無說話人（實測 bookA 30 組） -->
 <fieldset class="tn-dlg tn-dlg--anon">
   <p>「呼哈……！呼、呼哈……！」</p>
 </fieldset>
 ```
 
-無說話人時**不產生 `legend`**：讀者看到同一個框，但不被餵一個假的說話人。
+無說話人時**不產生 `legend`**：同一個框，但不餵讀者一個假的說話人。
 `legend` 的 `title` 與可見文字同值，且**只讓 BeautifulSoup 轉義一次**（先 `escape()`
 再交給 bs4 會雙重轉義，角色名含 `&` 時畫面出現 `&amp;`）。
+
+**已移除 `tn-dlg--hang`**：泡泡只收整段引號，首字必然是 `「`，負 `text-indent` 一律成立、
+不需要修飾子（設計審查的 P0「首字貼框線」隨新判定消失）。
 
 ### 包裹順序（模板回填路徑，`html_renderer._render_segments_html`）
 
@@ -73,10 +96,12 @@ is_dialogue = bool(speaker) or quoted
 
 | 用途 | 函式 |
 |---|---|
-| 模板回填（改既有 DOM） | `wrap_dialog_fieldset(soup, blocks, speaker)` |
-| 章節重建（拼字串） | `dialog_fieldset(speaker, blocks_html)` |
+| 模板回填（改既有 DOM） | `wrap_dialog_fieldset(soup, blocks, speaker)` ＋ `merge_adjacent_bubbles(soup)` |
+| 章節重建（拼字串） | `bubble_groups(entries)` 先分組 → `dialog_fieldset(speaker, blocks_html)` |
 
-class 判定共用 `_fieldset_class(speaker)`；`legend` 都放最前。改 markup 形狀時**兩邊都改**。
+class 判定共用 `_fieldset_class(speaker)`；`legend` 都放最前。改 markup 形狀時**兩邊都要改**。
+合併規則共用 `bubble_groups` 的條件（相鄰 ∧ 同非空說話人）；模板路徑在 DOM 上以
+「前一個元素兄弟是 fieldset 且 legend 相同」實作同一條規則，並由卡片節點天然打斷相鄰性。
 
 ---
 
@@ -91,6 +116,13 @@ class 判定共用 `_fieldset_class(speaker)`；`legend` 都放最前。改 mark
 ```
 
 對應「摘要 → 補充」兩級內縮；`quote` 為空時不出補充層。
+
+**同段重複引文只印一次**（2026-11-01 主上定案）：連續卡片（例：攻略＋編導）常引用同一句
+原文，逐卡重印是字牆噪音。`_dedupe_by_quote` 以掛點為界（段落＝`chapter_note_cards`、
+錨點＝`epub_note_cards_by_anchor`）記已出現的 quote，重複者只保留 label＋正文、去掉補充層
+（`model_copy(update={"quote": ""})`，不改 state）。**跨段不去重**——不同段落的同句引用
+各有語境。
+連續卡片的節奏由 CSS 收攏：`blockquote.tn-note + blockquote.tn-note { margin-block-start: -0.2em }`。
 
 **引文標籤分派**（`_quote_supplement`，唯一來源）：`preset.text_base == "source+target"`
 → 「原文」，否則「引文」。標錯會誤導讀者——tgt-only preset 的 quote 是譯文子串。
@@ -118,9 +150,10 @@ blockquote.tn-note > p, blockquote.tn-note > blockquote { text-indent: 0; }
 p.tn-source { text-indent: 0; }
 ```
 
-**會話文為什麼不縮排**：`「` 是 1em 全角字，本身就當地の文那 1em。泡泡以
-`padding-inline: 0.8em` + `fieldset.tn-dlg > p { text-indent: -0.8em }` 把 `「` 掛到框線，
-使「」之後的文字起點落在 1em —— 與地の文首字對齊。**這兩個數值互相綁定**，改一個要改另一個。
+**台詞為什麼不縮排**：`「` 是 1em 全角字，本身就當地の文那 1em。泡泡以
+`padding-inline: var(--tn-dlg-pad-inline)`（0.8em）+ `fieldset.tn-dlg > p:not(.tn-source)`
+的 `text-indent: -0.8em` 把 `「` 掛到框線，使「」之後的文字起點落在 1em —— 與地の文首字
+對齊。**這兩個數值互相綁定**，改變數就必須改負值那一行（負值刻意寫死，見 §4 CSS 變數段）。
 
 `p.tn-source`（雙語原文）不縮排：原書原文自帶 `　` 前導，再縮排會變 2em。
 
@@ -134,6 +167,16 @@ p.tn-source { text-indent: 0; }
 泡泡與卡片的 `margin`/`padding` **一律用** `margin-block` / `padding-inline` 這類邏輯屬性。
 實體 `padding-left` 在 `writing-mode: vertical-rl` 下對到的是區塊軸，負 `text-indent`
 會掛錯位置。實測偏差 0.25em。
+
+### CSS 變數與深色模式（2026-11-01 主上定案）
+
+泡泡與卡片所有顏色/圓角/內距都掛在 `--tn-dlg-*` / `--tn-note-*` 變數上（`:root`），
+客製化只覆寫變數、不改規則。深色改用**半透明殘色**（`rgba(255,255,255,.06)` 之類）而非硬色：
+iBooks 夜間／棕褐主題**不保證觸發** `prefers-color-scheme`，硬色在深底上會刺眼；半透明讓
+閱讀器底色自己決定，`@media (prefers-color-scheme: dark)` 再把變數調成另一組值。
+
+⚠ 降級風險：部分閱讀器不支援 custom properties → 顏色與圓角失效（泡泡退回無框無底色、
+仍可讀）。**負 `text-indent` 刻意維持字面值**就是為了這點：掛邊不依賴變數。
 
 ---
 
@@ -153,7 +196,7 @@ p.tn-source { text-indent: 0; }
 | 章節重建（fb2/txt） | `chapter_filenames` | 寫盤後 `_inject_chapter_styles(...)` |
 | html 模板（`fmt=html/pdf`） | `chapter_filenames` | 同上 |
 
-`_needed_render_styles(fragment, *, narration=False)` 是**唯一的判定點**：
+`_needed_render_styles(fragment, *, narration=False)` 是**三層 render 樣式（泡泡／卡片／排版基線）的唯一判定點**（bilingual 樣式仍走 `_rewrite_html_document` 內聯，不在本函式範圍）：
 
 - `narration=True` → 無條件附排版基線
 - 片段含 `class="tn-dlg` → 附 `DIALOG_CSS`
@@ -171,7 +214,7 @@ p.tn-source { text-indent: 0; }
 | 斷言 | 狀態 |
 |---|---|
 | `enabled_editor_note_kinds()` 空集 → `tn-note--` = 0、`tn-note-style` = 0 | **成立** |
-| 段落層：標題、非引號開頭且無 speaker → 不包 fieldset | **成立**（段級，非全書級） |
+| 段落層：標題、顯示文字非「整段引號」→ 不包 fieldset | **成立**（段級，非全書級） |
 | 每個重新渲染的章節檔恰有一個 `tn-narration-style` | **成立** |
 | HTML / txt / docx / pdf / md 輸出不變 | **成立**（`html_writer` 不傳新參數） |
 | 「關掉注記 → 產物與改動前 byte-identical」 | **已失效**（排版基線注入每個章節檔） |
@@ -179,9 +222,8 @@ p.tn-source { text-indent: 0; }
 
 > 不要把 byte-identical 寫回任何驗收條件。那是腳註時代的契約，2026-11-01 起作廢。
 >
-> 也不要拿「整本書沒有泡泡」當驗收：引號補位讓任何有 `「`/`『` 開頭段落的小說都會
-> 產泡泡。實測 bookB `.good_v13`（`meta.speaker` 全為 0）仍產 **2935** 個匿名泡泡
-> ——這是正確輸出。泡泡的「無資料不產出」只能段級驗證。
+> 也不要拿「整本書沒有泡泡」當驗收：只要書裡有整段引號的台詞就會產泡泡。泡泡的
+> 「無資料不產出」只能段級驗證（標題段、敘述段、引號未收尾段）。
 
 ---
 
@@ -201,8 +243,9 @@ uv run python $TMPDIR/tn_g1_verify.py "<source>.epub" /tmp/new.epub
 實測基準（bookA `全裸が合法のセックス大国…`，`_runstore_for` 解析的無後綴 state）：
 
 ```
-labeled fieldset 1116 / anonymous fieldset 30 / total 1146
-editor note cards 523
+bubble groups 1081（labeled）/ 30（anonymous）/ fieldsets total 1111
+editor note cards 523（補充引例去重後 534 個 supplement）
+合併：1146→1111 個 fieldset；legend 1116→1081
 files with dialog style 32 / with note style 27
 ```
 
@@ -212,10 +255,39 @@ files with dialog style 32 / with note style 27
 
 ---
 
-## 7. 已知缺口
+## 7. 已知缺口與已守住的邊界
 
-- `meta["speaker"]` 是 canonical 名（`波多江秀一`），正文表面形是 `波多江くん`。
-  `segment.meta` 沒存逐行表面形，故泡泡標籤與正文稱呼可能不一致。要修正需新增
-  `meta["speaker_surface"]`（未做）。
-- 4141 個 `<p>` 中仍有 4 個譯文保留 `　` 前導，會與 `text-indent: 1em` 疊成 2em。
-  比例可忽略，未做清理。
+### ~~掛邊修飾子~~ 已隨新判定移除
+
+舊設計用 `tn-dlg--hang` 區分「譯文以引號開頭才掛邊」。2026-11-01 新判定（泡泡只收整段
+引號）讓首字必然是 `「`，修飾子與其分支一併刪除：`fieldset.tn-dlg > p:not(.tn-source)`
+一律 `text-indent: -0.8em`，與 `--tn-dlg-pad-inline: 0.8em` 綁定。
+
+### 呼叫端必須顯式傳的兩個 flag（漂移已實際發生過）
+
+`strip_indent`（`_render_segments_html` / `_render_chapter_html`）與 `narration`
+（`_inject_chapter_styles`）都是「呼叫端顯式傳」的設計：前者 commit 當下兩個 EPUB 呼叫端
+**同時漏傳**，靠輸出比對才抓到；後者預設已改 False（漏傳只少注入，不會靜默多改檔案）。
+新增參數時務必同一個 commit 內補齊呼叫端，並跑 §6 的逐檔驗證。
+
+### 樣式注入是 fail-soft，且以 `id` 判重
+
+- `_rewrite_html_document` 遇 `ParserRejectedMarkup` 原樣返回 bytes → 該檔樣式靜默跳過，
+  無事件可察。劣化只能靠 §6 的逐檔嗅探比對發現。
+- 注入以 `id`（`tn-dialog-style` / `tn-note-style` / `tn-narration-style`）判重。若來源書
+  自帶同名 id（理論可能、實測未見），我們的樣式會被跳過而 markup 裸奔。`tn-` 前綴已把
+  機率壓到可忽略；真要修需改成「無 id 樣式表＋內容比對」。
+
+### 缺口
+
+
+- ~~`meta["speaker"]` 是 canonical 名~~ → **2026-11-01 主上定案：canonical 是正解，不是缺口**。
+  泡泡標籤刻意用角色 master 名（`波多江秀一`），不跟隨正文表面形（`波多江くん`），
+  正文稱呼差異屬譯文自由度，泡泡保持全集一致。不需 `meta["speaker_surface"]`。
+- ~~4141 個 `<p>` 中 4 個譯文保留 `　` 前導~~ → **2026-11-01 已修（輸出層剝除）**。
+  實情：這 4 段並非 LLM 殘留，而是 **譯文==原文（未翻段的 identity 段）→ 刻意不回填**、
+  原書自己的縮排留在 DOM。處理：`html_renderer._strip_leading_indent`（回填字串）+
+  `_strip_leading_indent_node`（identity 跳過分支剝首個文字節點），只在 EPUB 路徑
+  以 `strip_indent=True` 生效；普通 HTML 匯出（flag 關）輸出不變。identity 判定
+  **必須看原始值**，trim 只作用於送往 DOM 的文案——先 trim 再比較會把 identity 段
+  誤判成已翻（會銷毀原書 inline 結構，寫測試時踩過）。

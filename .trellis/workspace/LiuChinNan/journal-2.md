@@ -671,3 +671,45 @@ Session 99: r18 精簡版落地。證據：v2 融會重寫把 454d5fc dense cano
 ### Status
 
 [OK] **Completed**
+
+
+## Session 100: EPUB 三層語意輸出：對話泡泡＋編注卡片（29ec35b）
+<!-- trellis-session: v=2 fp=epub-dialog-bubble -->
+
+**Date**: 2026-11-01
+**Task**: `.trellis/tasks/11-01-epub-dialog-bubble-note-card`
+**Branch**: `my-v0.5.1`
+
+### Summary
+
+Session 100：EPUB 產物從「全部 <p>」改三層顯性語意——①會話文 `<fieldset class="tn-dlg">` 泡泡（判定 = `meta.speaker` ∪ 原文 `「`/`『` 開頭；實測缺口 bookA 30/bookB 154；無 speaker 走 `tn-dlg--anon` 無 legend）；②編注腳註整套退役（noteref/aside/EPUB_NOTE_NAMESPACE 全刪），改行內內縮 `<blockquote class="tn-note">` 卡片，插在 `</p>` **之後**（blockquote 在 p 內非法巢狀）；③排版基線 1em 首行縮排（含負 text-indent 掛 `「`、邏輯屬性對直書軸、樣式只能靠寫盤後 zip 重寫——**實測 ebooklib 丟 `item.content` 的 `<style>`**）。主上追加：匿名泡泡也上框（R2b 引號補位）、三段縮排契約（會話文 `「` 自帶 1em；A 變體）。契約變更：byte-identical 不變量作廢（排版基線必改每章檔）、「全書零泡泡」非有效指標（bookB speaker 全 0 仍 2935 匿名泡）。commit 29ec35b（17 檔）；spec 新增 assemble-rendering.md。Session 續段（主上兩 directive）：speaker canonical 定案（不是缺口，不另做 surface）；譯文前導 `　` 輸出層剝除——真身是 **譯文==原文 identity 段不回填**，剝法分回填字串（`_strip_leading_indent`）與 identity 首文字節點（`_strip_leading_indent_node`），EPUB flag `strip_indent`、HTML 匯出不變，實測 bookA 4→0、G1 PASS、全量 2419 passed。教訓：identity 比較必須用 raw 值，先 trim 再比會銷毀原書 inline 結構；驗證基準數字一律由 `cli._runstore_for` 現算不寫死 state 目錄名。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `29ec35b` | feat(assemble): EPUB 三層語意輸出——對話泡泡、編注卡片、段落排版基線 |
+
+### Review round（三 lane）
+
+- **Designer [VISUAL] P0**：負 text-indent 無差別套用 → 18 個 speaker 命中但譯文行首非 `「` 的泡泡首字貼框線。修為 `tn-dlg--hang` 修飾子（`starts_with_quote(譯文)` 才掛邊），bookA 實測 hang 1128 / non-hang 18。
+- **Standards**：抽 `is_dialogue()` 為閘門唯一實作；`_inject_chapter_styles(narration=)` 預設翻 False；`_build_epub_from_chapters` 加長度斷言 fail-loud；修 `prompts-conventions.md:1682` 過期 `note_aside_markup` 引用（hard violation）；docstring byte-identical 語句收斂。
+- **Spec**：R1/R2b/卡片位置/腳註退役/不變量全部符合，僅上述 docstring 一處。
+- **架構 [EVIDENCE]**：`strip_indent` 呼叫端漏傳曾真實發生（本次未提交修正補回）→ 已寫進 spec §7「呼叫端必須顯式傳的 flag」；fail-soft 注入與 id 判重風險同樣落 spec。
+- 待決定（品味）：泡泡 `fit-content`、legend 去重、注記引文去重、dark mode 半透明、`--tn-*` 變數。
+- 全量 pytest **2427 passed**；G1 PASS；前導 `　` 0。
+
+### Status
+
+[WIP] Review 三 lane 已 reconcile；視覺品味項待主上裁；改動未提交
+
+### 第二輪（主上 5 條定案）
+
+- **R18**：泡泡 ⟺ 整段引號（`is_bubble_text`）；`meta.speaker` 只決定 legend，行內說話人標記不參與判定；判定用顯示文字（合併後譯文）。`tn-dlg--hang` 移除（首字必為「）。
+- **R19**：相鄰同非空說話人合併成一個 fieldset 多 `<p>`（`bubble_groups` / `merge_adjacent_bubbles`）。卡片段落可當最後組員、組在其後關閉——兩條路徑原本不一致（差 1 fieldset），已統一。
+- **R20**：`_dedupe_by_quote`（同掛點同引文只留一條，跨段不去重，不改 state）＋連卡 `-0.2em`。
+- **R21**：`:root` CSS 變數＋深色 rgba 殘色；負 text-indent 維持字面值（變數降級時掛邊仍成立）。
+- **R22**：泡泡寬度不動（主上不在意 fit-content）。
+- 重構：`_render_paragraph_html` 只出未包裹塊，分組／卡片由 `epub_writer` 決定。
+- 驗證：pytest **2433 passed**、ruff clean、G1 PASS（1111 = 1081 + 30，逐檔 match、卡片 523、XML 0、巢狀 0）；fieldset 1146→1111、legend 1116→1081、supplement 577→534、前導　0。
+- 教訓：同一條視覺規則用兩種機制實作（DOM 相鄰 vs 索引分組）必然漂移，要用逐檔對位驗證器釘住，不能只看總數。

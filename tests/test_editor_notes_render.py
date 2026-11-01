@@ -24,7 +24,7 @@ from trans_novel.assemble.editor_notes_render import (
     render_notes_for_segment,
     visible_notes,
 )
-from trans_novel.assemble.html_renderer import _render_paragraph_html
+from trans_novel.assemble.html_renderer import _render_paragraph_html, _render_segments_html
 from trans_novel.assemble.writer import assemble
 from trans_novel.ingest.models import Chapter, Segment
 from trans_novel.ingest.segmenter import load_document
@@ -169,42 +169,86 @@ class EpubNoteCardsTest(unittest.TestCase):
 
 
 class ParagraphHtmlRegressionTest(unittest.TestCase):
+    """`_render_paragraph_html` 只出未包裹的塊；泡泡與卡片由呼叫方決定（2026-11-01）。"""
+
     @staticmethod
-    def _html(kind: str = "text", **kwargs) -> str:
+    def _blocks(kind: str = "text", **kwargs) -> list[str]:
         kwargs.setdefault("bilingual", False)
         kwargs.setdefault("order", "target_first")
-        return "".join(_render_paragraph_html(kind, "译文", "原文", **kwargs))
+        return _render_paragraph_html(kind, "译文", "原文", **kwargs)
 
-    def test_zero_note_cards_byte_identical(self) -> None:
-        self.assertEqual(self._html(), self._html(note_cards=""))
+    def test_returns_single_block_without_wrapper(self) -> None:
+        self.assertEqual(self._blocks(), ["<p>译文</p>"])
 
-    def test_note_cards_appended_after_paragraph(self) -> None:
-        cards = '<blockquote class="tn-note">卡片</blockquote>'
-        html = self._html(note_cards=cards)
-        self.assertLess(html.index("</p>"), html.index("tn-note"))
-        # blockquote 出現在 <p> 內是非法巢狀（<p> 只收 phrasing content）
-        self.assertNotIn("<p>译文<blockquote", html)
-
-    def test_dialogue_wraps_paragraph(self) -> None:
-        html = self._html(speaker="菜実", is_dialogue=True)
-        self.assertTrue(html.startswith('<fieldset class="tn-dlg">'))
-        self.assertIn('<legend class="tn-dlg-name" title="菜実">菜実</legend>', html)
-        self.assertTrue(html.endswith("</fieldset>"))
-
-    def test_anonymous_dialogue_has_no_legend(self) -> None:
-        html = self._html(is_dialogue=True)
-        self.assertIn("tn-dlg--anon", html)
-        self.assertNotIn("<legend", html)
-
-    def test_dialogue_card_lands_after_fieldset(self) -> None:
-        cards = '<blockquote class="tn-note">卡片</blockquote>'
-        html = self._html(is_dialogue=True, speaker="菜実", note_cards=cards)
-        self.assertLess(html.index("</fieldset>"), html.index("tn-note"))
-
-    def test_heading_never_wrapped(self) -> None:
-        html = self._html("heading", speaker="菜実", is_dialogue=True)
+    def test_no_bubble_or_card_markup_inside(self) -> None:
+        html = "".join(self._blocks())
         self.assertNotIn("<fieldset", html)
-        self.assertTrue(html.startswith("<h1>"))
+        self.assertNotIn("tn-note", html)
+
+    def test_heading_uses_heading_tag(self) -> None:
+        blocks = self._blocks("heading")
+        self.assertTrue(blocks[0].startswith("<h1>"))
+        self.assertTrue(blocks[0].endswith("</h1>"))
+
+    def test_bilingual_pair_order(self) -> None:
+        blocks = self._blocks(bilingual=True)
+        self.assertEqual(len(blocks), 2)
+        self.assertEqual(blocks[0], "<p>译文</p>")
+        self.assertIn("tn-source", blocks[1])
+
+    def test_heading_never_gets_source_block(self) -> None:
+        blocks = self._blocks("heading", bilingual=True)
+        self.assertEqual(len(blocks), 1)
+
+
+class StripIndentTest(unittest.TestCase):
+    """譯文前導全角空格輸出層剝除（2026-11-01 主上定案：state 不動）。
+
+    實測缺口 bookA 4141 個 <p> 有 4 個殘留；不剝會與 tn-narration-style 的
+    text-indent: 1em 疊成 2em。
+    """
+
+    @staticmethod
+    def _html(**kwargs) -> str:
+        kwargs.setdefault("bilingual", False)
+        kwargs.setdefault("order", "target_first")
+        return "".join(_render_paragraph_html("text", "　……。", "……。", **kwargs))
+
+    def test_rebuild_path_strips(self) -> None:
+        self.assertIn("<p>……。</p>", self._html())
+        self.assertNotIn("<p>　", self._html())
+
+    def test_rebuild_path_default_noop_for_non_indent(self) -> None:
+        # 非　開頭原樣：連半形空白都不動（縮排語意只認全角空格）
+        html = "".join(
+            _render_paragraph_html("text", " Nice boat.", "Ｎｉ", bilingual=False, order="target_first")
+        )
+        self.assertIn("<p> Nice boat.</p>", html)
+
+    def test_tier_template_path_strips_only_when_flag_on(self) -> None:
+        template = '<body><p data-tn-id="a"></p></body>'
+        seg = _seg(0, "……。原文", "　……。譯文")
+        seg.anchor = "a"
+        seg.kind = "text"
+        on = _render_segments_html(template, [seg], strip_indent=True)
+        off = _render_segments_html(template, [seg])
+        self.assertIn("<p>……。譯文</p>", on)
+        self.assertNotIn("<p>　", on)
+        # 普通 HTML 匯出（flag 關）維持原樣 —— 輸出不變契約
+        self.assertIn("<p>　……。譯文</p>", off)
+        self.assertNotIn("<p>……。譯文</p>", off)
+
+    def test_tier_template_path_strips_identity_paragraphs(self) -> None:
+        """譯文==原文的段落不回填，但原書自己的 `　` 前導仍該剝（實測 bookA 4 段）。"""
+        template = '<body><p data-tn-id="a">　Nice boat.<span class="upr">☆</span></p></body>'
+        seg = _seg(0, "　Nice boat.", "　Nice boat.")
+        seg.anchor = "a"
+        seg.kind = "text"
+        on = _render_segments_html(template, [seg], strip_indent=True)
+        off = _render_segments_html(template, [seg])
+        self.assertIn('<p>Nice boat.<span class="upr">☆</span></p>', on)
+        # flag 關（普通 HTML 匯出）維持原樣
+        self.assertIn('<p>　Nice boat.<span class="upr">☆</span></p>', off)
 
 
 class StoreAssembleIntegrationTest(unittest.TestCase):
@@ -311,9 +355,9 @@ class StoreAssembleIntegrationTest(unittest.TestCase):
             # 注記層歸零 = 無卡片標記、無卡片樣式
             self.assertNotIn("tn-note--", off_xhtml)
             self.assertNotIn("tn-note-style", off_xhtml)
-            # 對話泡泡與注記開關無關（R11：資料驅動）。樣本 txt 有「」開頭的段落，
-            # 所以關掉注記後匿名泡泡仍在。
-            self.assertIn('<fieldset class="tn-dlg', off_xhtml)
+            # 泡泡只看資料：樣本 txt 的譯文沒有「整段引號」的台詞 → 零泡泡。
+            # （泡泡本身由 test_dialog_render 的單元測試與真實書驗證覆蓋。）
+            self.assertNotIn("<fieldset", off_xhtml)
             # 排版基線不受注記開關影響（R14）
             self.assertIn("tn-narration-style", off_xhtml)
 

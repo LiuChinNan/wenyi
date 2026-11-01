@@ -1,3 +1,8 @@
+> ⚠ **2026-11-01 第二輪定案取代本文 §1 判定**：泡泡閘門改「顯示文字整段引號」
+> （`is_bubble_text`），`meta.speaker` 只決定 legend；相鄰同說話人合併成一個 fieldset；
+> `tn-dlg--hang` / `is_dialogue_text` / `chapter_paragraph_dialog` 已移除。
+> 本文其餘章節（資料流、樣式注入、不變量）仍有效，舊判定段落保留為決策軌跡。
+
 # Design — EPUB 三層語意輸出
 
 ## 1. 邊界（誰擁有什麼）

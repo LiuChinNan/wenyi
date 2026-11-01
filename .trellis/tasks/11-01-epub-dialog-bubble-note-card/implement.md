@@ -284,3 +284,47 @@ PY
 # byte-identical 回歸（基線已驗：base_A vs base_A2 -> IDENTICAL 47 files）
 python3 $TMPDIR/tn_epub_diff.py /tmp/base_A.epub /tmp/new_A.epub
 ```
+
+## Review round（2026-11-01，三 lane：Standards+架構 / Spec / Design）
+
+已收口：
+
+- [x] **P0 掛邊 bug**（Designer 目視）：負 `text-indent` 無差別套用 → speaker 命中但譯文行首非
+      `「` 的 18 個泡泡首字被貼框線。改 `tn-dlg--hang` 修飾子：只有 `starts_with_quote(譯文)`
+      的泡泡才掛邊（bookA 實測 hang 1128 / non-hang 18）。
+- [x] **重複的對話閘門**（Standards）：`bool(speaker) or is_dialogue_text(...)` 出現兩份 →
+      抽 `dialog_render.is_dialogue(speaker, source)` 為唯一實作。
+- [x] **危險預設接縫**（Standards）：`_inject_chapter_styles(narration=True)` 預設翻 **False**，
+      漏傳只少注入不會靜默多改檔；兩個 EPUB 呼叫端顯式傳 True。
+- [x] **靜默漏泡泡/漏卡片**（Standards）：`_build_epub_from_chapters` 加對位長度斷言，漂移直接
+      RuntimeError 而非靜默少畫。
+- [x] **spec 過期引用**（Spec/Standards hard）：`prompts-conventions.md:1682` 仍寫已刪的
+      `note_aside_markup` → 改 `note_card_markup` + `_quote_supplement`；`_needed_render_styles`
+      docstring 的「notes-off byte-identical」改為結構性斷言說明；「唯一判定點」措辭收斂為
+      「三層 render 樣式的唯一判定點」。
+
+待主上決定（設計品味，未動）：泡泡寬度 `fit-content`、連續同 speaker legend 去重、注記卡片
+引文去重與連卡間距、dark mode 改半透明底色、抽 `--tn-*` CSS 變數。
+
+驗證：`pytest -q` **2427 passed / 12 skipped**；ruff clean；G1 PASS（1146 泡泡 / 523 卡片 /
+逐檔 match / XML 0 error / 巢狀 0）；前導 `　` = 0；hang 1128 / non-hang 18。
+
+## 第二輪（2026-11-01 主上定案 5 條，全部落地）
+
+- [x] R18 泡泡閘門改「整段引號」：`is_bubble_text`；`meta.speaker` 只當 legend
+- [x] R19 同說話人合併：`bubble_groups`（重建路徑）+ `merge_adjacent_bubbles`（模板路徑）
+- [x] R20 引文去重（`_dedupe_by_quote`）+ 連卡負 margin
+- [x] R21 CSS 變數 + 深色 rgba
+- [x] R22 泡泡寬度不動（不做 fit-content）
+- [x] 移除 `tn-dlg--hang`（新判定下首字必為 `「`，掛邊恆成立）
+- [x] `_render_paragraph_html` 只出未包裹塊；分組與卡片由 `epub_writer` 決定
+- [x] 驗證器 `tn_g1_verify.py` 按新語意獨立重寫（整段引號、合併、卡片屏障）
+
+驗證：pytest **2433 passed / 12 skipped**；ruff clean；G1 PASS（fieldsets 1111 = 1081+30、
+per-file match、XML 0 error、巢狀 0、注記 523）；前導 `　` 0。
+
+### 兩條路徑一致性陷阱（實戰修正）
+
+模板路徑的合併靠 DOM 相鄰性，**卡片段落可以併入前一組**（卡片在整組之後）；
+重建路徑原本把卡片段落當「兩邊都斷」的屏障 → 兩條路徑差 1 個 fieldset。
+已統一為「卡片段落可當最後組員、組在它之後關閉」。

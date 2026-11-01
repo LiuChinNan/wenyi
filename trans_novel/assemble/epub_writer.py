@@ -19,7 +19,13 @@ from ..ingest.epub_toc import nav_root_list, nav_toc_scopes
 from ..ingest.fb2_reader import read_fb2_binaries
 from ..ingest.models import Chapter, Segment
 from ..pipeline.runstore import RunStore
-from .dialog_render import DIALOG_CLASS, DIALOG_CSS, chapter_paragraph_dialog
+from .dialog_render import (
+    DIALOG_CLASS,
+    DIALOG_CSS,
+    bubble_groups,
+    chapter_paragraph_bubbles,
+    dialog_fieldset,
+)
 from .editor_notes_render import (
     NOTE_CARD_CLASS,
     NOTE_CSS,
@@ -221,8 +227,9 @@ def _needed_render_styles(
     （拼字串）兩條路徑共用同一套嗅探規則，避免各自維護一份命中條件而漂移。
 
     用內容嗅探而不是事前簿記受影響的檔案名：需要樣式的 XHTML 集合就等於實際
-    產出對應標記的集合，兩者天然同步；而且「沒命中就不注入」正是注記層關閉時
-    輸出逐位元組不變所需要的性質（無標記 → 零注入）。
+    產出對應標記的集合，兩者天然同步。（注記層關閉時泡泡/卡片零注入的性質仍在，
+    但「關閉注記 → 輸出逐位元組不變」**已不成立**：排版基線會改寫每個重新渲染的
+    章節檔，見 PRD R14–R17。）
 
     嗅探串帶 ``tn-`` 前綴類名，避免把原書自帶的 ``<fieldset>`` 誤判成我們的泡泡。
 
@@ -555,6 +562,7 @@ def _render_epub_resources(
             source_ids_by_anchor=source_ids_by_resource.get(href),
             source_link_targets=source_link_targets,
             note_cards_by_anchor=note_cards_by_anchor,
+            strip_indent=True,
         )
     return rendered
 
@@ -691,9 +699,12 @@ def _inject_chapter_styles(
     lang: str,
     *,
     bilingual: bool,
-    narration: bool = True,
+    narration: bool = False,
 ) -> None:
     """對寫好的 zip 做一次後處理，把樣式補回各章節 head。
+
+    ``narration`` 預設 **False**（fail-safe）：漏傳只會少注入排版基線，不會靜默
+    改寫呼叫端沒打算碰的檔案。EPUB 兩條重建路徑都必須顯式傳 True。
 
     ebooklib 寫盤時會按模板重建每章 ``<head>``，寫進 ``item.content`` 的內聯
     ``<style>`` 會被丟掉；唯一可靠的補法是事後重寫 zip（複用
@@ -812,28 +823,67 @@ def _build_epub_from_chapters(
         note_cards: list[str] = []
         if editor_note_kinds:
             note_cards = chapter_note_cards(ch, editor_note_kinds)
-        dialogs = chapter_paragraph_dialog(ch)
+        bubbles = chapter_paragraph_bubbles(ch)
+        # 三份清單同源 `_paragraph_segment_groups`；長度不一致代表切分規則被改過一側，
+        # 靜默漏泡泡/漏卡片比 abort 更難發現（review 2026-11-01）。
+        if len(bubbles) != len(paragraphs) or (
+            note_cards and len(note_cards) != len(paragraphs)
+        ):
+            raise RuntimeError(
+                f"paragraph/bubble/note 對位失敗：paragraphs={len(paragraphs)} "
+                f"bubbles={len(bubbles)} note_cards={len(note_cards)}"
+            )
+        # 泡泡分組：`bubble_groups` 給出「相鄰且同說話人」的合併組。有注記卡片的
+        # 段落**可以**是最後一個組員（卡片會緊貼整個泡泡之後），但組必須在它之後
+        # 關閉——否則卡片會被後面的台詞推走（模板回填路徑的 DOM 相鄰規則同此）。
+        group_of: dict[int, int] = {}
+        group_speaker: dict[int, str] = {}
+        for index, (speaker, members) in enumerate(bubble_groups(bubbles)):
+            for position in members:
+                group_of[position] = index
+                group_speaker[index] = speaker
+        open_group: int | None = None
+        group_blocks: list[str] = []
+
+        def _flush_group() -> None:
+            if open_group is None:
+                return
+            body_parts.append(dialog_fieldset(group_speaker[open_group], group_blocks))
+
         for position, (kind, target, source) in enumerate(paragraphs):
-            body_parts.extend(
+            images = [
                 f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
                 for href in images_by_position.get(position, [])
+            ]
+            cards = note_cards[position] if note_cards and position < len(note_cards) else ""
+            current = group_of.get(position)
+            # 圖片與換組都會打斷泡泡：先把上一個泡泡收掉，輸出順序才不會顛倒。
+            if images or current != open_group:
+                _flush_group()
+                group_blocks = []
+                open_group = None
+            body_parts.extend(images)
+            if not images:
+                open_group = current
+            blocks = _render_paragraph_html(
+                kind,
+                target,
+                source,
+                bilingual=bilingual,
+                order=order,
+                preserve_source_style=preserve_source_style,
             )
-            speaker, is_dialogue = (
-                dialogs[position] if position < len(dialogs) else ("", False)
-            )
-            body_parts.extend(
-                _render_paragraph_html(
-                    kind,
-                    target,
-                    source,
-                    bilingual=bilingual,
-                    order=order,
-                    preserve_source_style=preserve_source_style,
-                    speaker=speaker,
-                    is_dialogue=is_dialogue,
-                    note_cards=note_cards[position] if position < len(note_cards) else "",
-                )
-            )
+            if open_group is None:
+                body_parts.extend(blocks)
+            else:
+                group_blocks.extend(blocks)
+            if cards:
+                # 屏障段落：先把目前的泡泡收掉，卡片才能緊貼這一段。
+                _flush_group()
+                group_blocks = []
+                open_group = None
+                body_parts.append(cards)
+        _flush_group()
         body_parts.extend(
             f'<div class="fb2-image"><img src="{escape(href, quote=True)}" alt=""/></div>'
             for href in images_by_position.get(len(paragraphs), [])
@@ -920,6 +970,7 @@ def _build_epub_from_html_templates(
             order=order,
             preserve_source_style=preserve_source_style,
             note_cards_by_anchor=note_cards_by_anchor,
+            strip_indent=True,
         )
         rendered, assets = _package_html_resources(
             rendered,

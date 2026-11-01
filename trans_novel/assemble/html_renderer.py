@@ -11,20 +11,49 @@ import hashlib
 from html import escape
 
 from bs4 import BeautifulSoup
-from bs4.element import Comment, ProcessingInstruction, Tag
+from bs4.element import Comment, NavigableString, ProcessingInstruction, Tag
 
 from ..ingest.epub_toc import resolve_epub_href
 from ..ingest.models import KIND_HEADING, Chapter, Segment
 from .dialog_render import (
-    dialog_fieldset,
     dialog_speaker,
-    is_dialogue_text,
+    is_bubble_text,
+    merge_adjacent_bubbles,
     wrap_dialog_fieldset,
 )
 from .writer_common import _bilingual_source, _ordered_pair, _seg_text
 
 # 双语原文样式 ID，用于在 <head> 中注入或检测已有样式
 _BILINGUAL_STYLE_ID = "tn-bilingual-style"
+
+# 译文中由 LLM 沿用原文缩进而残留的全角空格前导（2026-11-01 主上定案：输出层剥掉，
+# state 不动）。原文的 `　` 缩进交给 `tn-narration-style` 的 text-indent: 1em 统一
+# 承担，译文再自带 `　` 会叠成 2em。实测 bookA 4141 个 <p> 有 4 个残留。
+_INDENT_CHARS = "\u3000"
+
+
+def _strip_leading_indent(text: str) -> str:
+    """剥掉译文开头的全角空格前导；非全角空格开头的字符串原样返回。"""
+    return text.lstrip(_INDENT_CHARS)
+
+
+def _strip_leading_indent_node(tag: Tag) -> None:
+    """剥掉段落**首个文本节点**开头的全角空格（保留 inline 子结构）。
+
+    译文与原文完全相同的段落会跳过 ``_replace_block_content``（避免销毁原书
+    inline 标记与样式），此时原书自己的 `　` 缩进仍留在 DOM 里；输出层对该
+    首个文本节点做同样的剥除，保证“要不要 2em”只由排版基线决定。
+    """
+    first = tag.contents[0] if tag.contents else None
+    if not isinstance(first, NavigableString) or not str(first):
+        return
+    stripped = str(first).lstrip(_INDENT_CHARS)
+    if stripped == str(first):
+        return
+    if stripped:
+        first.replace_with(stripped)
+    else:
+        first.extract()
 
 # 地の文首行缩排样式 ID（对话泡泡与编注卡片不套用）
 _NARRATION_STYLE_ID = "tn-narration-style"
@@ -96,41 +125,39 @@ def _render_paragraph_html(
     order: str,
     preserve_source_style: bool = True,
     heading_level: int | None = None,
-    speaker: str = "",
-    is_dialogue: bool = False,
-    note_cards: str = "",
 ) -> list[str]:
-    """渲染单个段落为 HTML 片段列表。
+    """渲染单个段落为**未包裹**的 HTML 块列表（chapters 重建路徑用）。
 
     由 ``epub_writer._build_epub_from_chapters`` 调用：
     - heading_level 为 None 时 heading 用 h1；传入正整数则用 h{level}。
     - preserve_source_style=True 时原文块用纯 tn-source 类；
     - preserve_source_style=False 时追加 ibooks-dark-theme-use-custom-text-color。
-    - ``is_dialogue`` 为真且非标题时，译文（含双语原文块）包进对话泡泡；
-      ``speaker`` 为空 → 匿名泡泡（不印 legend）。
-    - ``note_cards`` 是编者注记的行内卡片串（已是 HTML，不转义），**追加在该段
-      ``</p>`` 之后**——卡片是 ``<blockquote>``，塞进 ``<p>`` 会变成非法巢状。
-      空串时输出与关闭注记层前逐位元组相同。
+
+    **本函式不决定泡泡**：是否包 ``<fieldset>``、以及相邻同说话人的多段台詞是否
+    合併成一个泡泡，都属于章节层级的判断（需要看前后段），由调用方用
+    ``dialog_render.bubble_groups`` 决定后套 :func:`dialog_fieldset`。
+    注记卡片同理由调用方插在该段之后——卡片是 ``<blockquote>``，塞进 ``<p>``
+    会变成非法巢状。
     """
+    # LLM 偶尔沿用原文缩进多写全角空格前导（实测 bookA 4141 个 <p> 有 4 个）；
+    # 原文的 `　` 由 tn-narration-style 的 text-indent 统一承担，此处剥掉防 2em。
+    # 本函数只服务 EPUB 重建路径，无需 flag。
+    target = _strip_leading_indent(target)
     if kind == KIND_HEADING:
         level = heading_level if heading_level is not None else 1
         target_html = f"<h{level}>{escape(target)}</h{level}>"
     else:
         target_html = f"<p>{escape(target)}</p>"
     src = _bilingual_source(source, target) if (bilingual and kind != KIND_HEADING) else ""
-    blocks = [target_html]
-    if src:
-        source_class = (
-            "tn-source"
-            if preserve_source_style
-            else "tn-source ibooks-dark-theme-use-custom-text-color"
-        )
-        src_html = f'<p class="{source_class}">{escape(src)}</p>'
-        blocks = list(_ordered_pair(src_html, target_html, order))
-    body = "".join(blocks)
-    if is_dialogue and kind != KIND_HEADING:
-        body = dialog_fieldset(speaker, blocks)
-    return [body, note_cards] if note_cards else [body]
+    if not src:
+        return [target_html]
+    source_class = (
+        "tn-source"
+        if preserve_source_style
+        else "tn-source ibooks-dark-theme-use-custom-text-color"
+    )
+    src_html = f'<p class="{source_class}">{escape(src)}</p>'
+    return list(_ordered_pair(src_html, target_html, order))
 
 
 def _bilingual_source_markup(
@@ -644,6 +671,7 @@ def _render_segments_html(
     source_ids_by_anchor: dict[str, str] | None = None,
     source_link_targets: dict[tuple[str, str], str] | None = None,
     note_cards_by_anchor: dict[str, str] | None = None,
+    strip_indent: bool = False,
 ) -> str:
     """把同一物理 HTML 资源内的译文按锚点一次性回填。
 
@@ -658,11 +686,16 @@ def _render_segments_html(
     按锚点插在对应段落（或其对话泡泡）**之后**；为 None/缺键时不产生任何改动
     （普通 HTML 导出路径不受影响）。
 
+    ``strip_indent=True`` 时剥掉译文开头的全角空格前导（见 `_strip_leading_indent`）；
+    普通 HTML 导出保持 False → 输出不变。只有 EPUB 路径传 True。
+
     对话泡泡由 ``meta["speaker"]`` 驱动（见 `dialog_render`）：有值才包
     ``<fieldset>``，无值时段落 DOM 与关闭该功能前逐位元组相同。
     """
     soup = BeautifulSoup(template, "html.parser")
     by_anchor, src_by_anchor, kind_by_anchor, stored_meta_by_anchor = _segment_render_maps(segments)
+    # 身份判定（是否回填）看**原始**译文；trim 只作用于送往 DOM 的文案，
+    # 否则「译文中剥掉的　」会把 identity 段误判成已翻译 → 销毁原书 inline 结构。
     # 一次建索引，后续按 anchor 查找 data-tn-id 节点都是 O(1)，避免每个锚点都
     # 重新 soup.find() 扫一遍全页 DOM。
     occupied_ids, tn_id_index = _index_soup_ids(soup)
@@ -714,13 +747,21 @@ def _render_segments_html(
         )
         render_meta = _merge_epub_render_meta(stored_meta, fresh_meta)
         if text != src_by_anchor.get(anchor, ""):
-            _replace_block_content(soup, el, text, render_meta)
+            _replace_block_content(
+                soup, el, _strip_leading_indent(text) if strip_indent else text, render_meta
+            )
+        elif strip_indent:
+            # 譯文與原文相同 → 刻意不回填（保留原書 inline 結構）；但原書自己的
+            # `　` 首行縮進仍在 DOM 裡，輸出層統一剥掉，縮排語意只看排版基線。
+            _strip_leading_indent_node(el)
         del el["data-tn-id"]
         speaker = dialog_speaker(render_meta)
         cards_html = (note_cards_by_anchor or {}).get(anchor, "")
-        # 對話判定：說話人非空，或原文以引號開頭（歸屬模型漏掉的對話行）。
-        # 後者不印 legend，只求版面上仍是同一個框。
-        is_dialogue = bool(speaker) or is_dialogue_text(src_by_anchor.get(anchor, ""))
+        # 台詞判定：該段顯示文字（此處即 by_anchor 譯文；未翻段回退原文）是否整段
+        # 被一對引號包住。說話人不參與判定，只當 legend 標籤。
+        is_bubble_now = (
+            kind_by_anchor.get(anchor) != KIND_HEADING and is_bubble_text(text)
+        )
         src_el: Tag | None = None
         if src:
             # p 的原文可作为相邻段落插入；li/blockquote 则必须留在原容器内，
@@ -763,10 +804,9 @@ def _render_segments_html(
         # 一起收進同一個框（否則雙語對照會被泡泡邊界拆開），卡片則要落在泡泡外面。
         anchored: Tag = el
         wrap_ok = (
-            is_dialogue
+            is_bubble_now
             and not line_wrapper
             and el.name in {"p", "div"}
-            and kind_by_anchor.get(anchor) != KIND_HEADING
         )
         wrapped: Tag | None = None
         if wrap_ok:
@@ -781,6 +821,10 @@ def _render_segments_html(
         elif src_el is not None and order != "source_first" and el.name not in {"li", "blockquote"}:
             anchored = src_el
         _insert_note_cards(anchored, cards_html)
+    # 相鄰且同說話人的泡泡合併成一個 fieldset（多個 <p>，legend 只印一次）。
+    # 逐錨點包裹時看不到下一個錨點，故先各自包、再統一合併；中間夾卡片時
+    # 不是相鄰，天然不合併（卡片要緊貼它所屬的段落）。
+    merge_adjacent_bubbles(soup)
     # br 拆行包装只用于提供独立回填锚点；完成后去掉 span，恢复干净 DOM。
     for wrapper in list(soup.find_all(True, attrs={_LINE_WRAPPER_ATTR: True})):
         wrapper.unwrap()
@@ -817,12 +861,14 @@ def _render_chapter_html(
     preserve_source_style: bool = False,
     source_lang: str = "",
     note_cards_by_anchor: dict[str, str] | None = None,
+    strip_indent: bool = False,
 ) -> str:
     """回填一个旧式“每章一个模板”的 HTML/EPUB 章节。
 
     该包装仍供普通 HTML 输出和 0.3.x 以前的 EPUB 状态使用；新 EPUB 状态
     由 :func:`_render_segments_html` 按物理资源聚合回填。``note_cards_by_anchor``
     只由 EPUB 模板路径传入，普通 HTML 导出保持 None → 输出不变。
+    ``strip_indent`` 同理：普通 HTML 导出保持 False。
     """
     return _render_segments_html(
         chapter.template or "",
@@ -833,4 +879,5 @@ def _render_chapter_html(
         source_lang=source_lang,
         resource_href=chapter.href or "",
         note_cards_by_anchor=note_cards_by_anchor,
+        strip_indent=strip_indent,
     )

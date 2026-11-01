@@ -64,23 +64,34 @@ NOTE_CARD_SUPPLEMENT_CLASS = "tn-note-supplement"
 #   2. 內縮靠 `margin-inline-start`，不靠 `padding`，這樣巢狀的補充引例才能
 #      再往內一級（讀者看到「摘要 → 補充」兩段層級）。
 NOTE_CSS = """\
+:root {
+  --tn-note-border: #c9b48a;
+  --tn-note-bg: #fbf8f1;
+  --tn-note-radius: 6px;
+  --tn-note-label-color: #8a6d3b;
+  --tn-note-supplement-color: #6b6b6b;
+}
 blockquote.tn-note {
   display: block;
   margin-block: 0.7em 0.9em;
   margin-inline-start: 1.5em;
   padding-block: 0.5em 0.55em;
   padding-inline: 0.75em;
-  border-inline-start: 3px solid #c9b48a;
-  border-radius: 6px;
-  background-color: #fbf8f1;
+  border-inline-start: 3px solid var(--tn-note-border);
+  border-radius: var(--tn-note-radius);
+  background-color: var(--tn-note-bg);
   font-size: 0.9em;
   line-height: 1.6;
+}
+/* 同一段的連續卡片收攏：兩張卡各自 0.7em 上緣會把段落切碎，連續時吃掉一格。 */
+blockquote.tn-note + blockquote.tn-note {
+  margin-block-start: -0.2em;
 }
 blockquote.tn-note > p.tn-note-label {
   margin: 0 0 0.2em;
   font-size: 0.86em;
   font-weight: 600;
-  color: #8a6d3b;
+  color: var(--tn-note-label-color);
   letter-spacing: 0.02em;
 }
 blockquote.tn-note > p.tn-note-text {
@@ -94,18 +105,16 @@ blockquote.tn-note > blockquote.tn-note-supplement {
   border: 0;
   background: none;
   font-size: 0.94em;
-  color: #6b6b6b;
+  color: var(--tn-note-supplement-color);
 }
+/* 深色：改半透明殘色，底色交給閱讀器主題（iBooks 夜間/棕褐不觸發 prefers-color-scheme，
+   硬色會刺眼）。淺色下 5% 白仍保留卡片層次，靠 border 提供邊界。 */
 @media (prefers-color-scheme: dark) {
-  blockquote.tn-note {
-    background-color: #26221b;
-    border-inline-start-color: #8a6d3b;
-  }
-  blockquote.tn-note > p.tn-note-label {
-    color: #d0b184;
-  }
-  blockquote.tn-note > blockquote.tn-note-supplement {
-    color: #a8a8a8;
+  :root {
+    --tn-note-border: rgba(201, 180, 138, 0.55);
+    --tn-note-bg: rgba(255, 255, 255, 0.05);
+    --tn-note-label-color: #d3b781;
+    --tn-note-supplement-color: #a8a8a8;
   }
 }
 """
@@ -192,6 +201,27 @@ def _group_notes(
     return [note for segment in group for note in visible_notes(segment, enabled_kinds)]
 
 
+def _dedupe_by_quote(notes: Sequence[EditorNote], seen: set[str]) -> list[EditorNote]:
+    """同一個掛點內引用同一段原文時，只保留第一張卡的補充引例。
+
+    2026-11-01 主上定案：連續卡片（例：攻略＋編導）常引用同一句原文，逐卡重印是
+    字牆噪音。``seen`` 由呼叫方按掛點（段落或錨點）維護，跨段不共用——不同段落的
+    同句引用可能各有語境，不得跨段吞掉。quote 為空的卡片不參與去重。
+    """
+    out: list[EditorNote] = []
+    for note in notes:
+        quote = (note.quote or "").strip()
+        if quote:
+            if quote in seen:
+                # 空字串是合法 quote（`_quote_supplement` 據此不產補充層），
+                # 不動 note 的其他欄位，也不改 state。
+                out.append(note.model_copy(update={"quote": ""}))
+                continue
+            seen.add(quote)
+        out.append(note)
+    return out
+
+
 def chapter_note_cards(
     chapter: Chapter,
     enabled_kinds: Iterable[str] | None,
@@ -199,10 +229,14 @@ def chapter_note_cards(
     """按段落返回行內注記卡片串，與 ``_merged_paragraphs`` 的段落順序一一對位。
 
     章節重建路徑用：每段的多條卡片依落盤順序串接，插在該段 ``</p>`` 之後。
+    同段內引用同一句原文的重複引例只印一次（見 :func:`_dedupe_by_quote`）。
     空集 → 每段都是空串（呼叫方據此走零改動路徑）。
     """
     return [
-        "".join(note_card_markup(note) for note in _group_notes(group, enabled_kinds))
+        "".join(
+            note_card_markup(note)
+            for note in _dedupe_by_quote(_group_notes(group, enabled_kinds), set())
+        )
         for group in _paragraph_segment_groups(chapter)
     ]
 
@@ -260,6 +294,7 @@ def epub_note_cards_by_anchor(
     空串即走零改动路径。
     """
     cards: dict[str, str] = {}
+    seen_quotes: dict[str, set[str]] = {}
     current_anchor: str | None = None
     for segment in segments:
         if not (segment.cont and current_anchor is not None):
@@ -267,8 +302,10 @@ def epub_note_cards_by_anchor(
         anchor = current_anchor
         if anchor is None:
             continue
+        seen = seen_quotes.setdefault(anchor, set())
         markup = "".join(
-            note_card_markup(note) for note in visible_notes(segment, enabled_kinds)
+            note_card_markup(note)
+            for note in _dedupe_by_quote(visible_notes(segment, enabled_kinds), seen)
         )
         if markup:
             cards[anchor] = cards.get(anchor, "") + markup
