@@ -19,6 +19,9 @@
   「沒有修改建議」並附真實狀態，菜單對非 completed 來源打「未完成」標記。
 - AC8 尾訊息拆分：過期段若現值命中**別源**建議 → 另計 ``stale_superseded``，
   尾訊息呈現「過期跳過 N 段（其中 M 段已被較新建議取代）」；寫入決策不變。
+- AC9 未解問題措辭（2026-10-28）：來源 Review 最終輪沒拿到改寫的項 →
+  ``summary.unresolved_issues`` 帶座標與理由/建議，終端列成「在來源 Review 就沒
+  拿到改写」獨立段（舊措辭「未触及未解 issues N 项仍需 review」會被讀成套用跳過）。
 
 座標契約：``changes[].index`` 是 Review 側 ``enumerate(text_segments)`` 的
 位置，不是 ``Segment.index`` 欄位。
@@ -355,6 +358,58 @@ class TestReviewApplyService(unittest.TestCase):
             book_events = [row["event"] for row in _events(store.event_log_path)]
             self.assertIn("review_apply_started", book_events)
             self.assertIn("review_apply_finished", book_events)
+
+    def test_summary_lists_source_issues_without_rewrite(self):
+        """AC9：``unresolved_issues`` = 來源 ``result.json["issues"]`` 的緊湊行。
+
+        座標（``chapter``/``index``）歸一為 int；``detail``/``suggestion`` 全量
+        保留（LLM 產出不因長度丟棄）。
+        """
+        with tempfile.TemporaryDirectory() as d:
+            txt = os.path.join(d, "novel.txt")
+            write_sample_txt(txt)
+            store = _seed_book(d)
+            long_detail = "引號缺失" + "詳" * 200
+            rid = _record_review(
+                store,
+                [
+                    {
+                        "chapter": 0,
+                        "index": 0,
+                        "suggested_target": "新译甲",
+                        "issue_keys": ["k1"],
+                        "review_result": "fixed",
+                    },
+                ],
+                issues=[
+                    {
+                        # 真書欄位座標是字串（ch14 seg96），且沒有對應 change。
+                        "issue_key": "k2",
+                        "chapter": "1",
+                        "index": "0",
+                        "type": "missing",
+                        "detail": long_detail,
+                        "suggestion": "补上引號",
+                    }
+                ],
+            )
+
+            summary = _service(d).run(txt, apply_all=True).result["summary"]
+
+            self.assertEqual(summary["unresolved_issue_count"], 1)
+            self.assertEqual(
+                summary["unresolved_issues"],
+                [
+                    {
+                        "review_id": rid,
+                        "chapter": 1,
+                        "segment_index": 0,
+                        "type": "missing",
+                        "detail": long_detail,
+                        "suggestion": "补上引號",
+                    }
+                ],
+            )
 
     def test_idempotent_suggestion_is_counted_and_not_rewritten(self):
         """AC1：suggested == 現值 → 0 寫入 + 計數；其餘照套。"""
@@ -2110,8 +2165,13 @@ class TestReviewApplyCli(unittest.TestCase):
         salvaged: int = 0,
         salvage_skipped: int = 0,
         with_salvage_row: bool = False,
+        unresolved_rows: list[dict] | None = None,
     ):
-        """仿 service：两层交互（来源菜单 → 行选号）皆由传回的 callbacks 触发。"""
+        """仿 service：两层交互（来源菜单 → 行选号）皆由传回的 callbacks 触发。
+
+        ``unresolved_rows`` 控制 ``summary.unresolved_issues``：給定即寫入清單
+        （計數随之折算）；``None`` 沿用舊記錄形狀（只有計數 3、無清單欄位）。
+        """
 
         class FakeService:
             def __init__(self, runtime):
@@ -2237,6 +2297,14 @@ class TestReviewApplyCli(unittest.TestCase):
                     chosen = select(rows)
                     captured["chosen"] = chosen
                     applied_n = len(chosen)
+                if unresolved_rows is None:
+                    # 舊記錄形狀：只有計數、無清單（CLI 仍须正常收尾，不崩）.
+                    unresolved_summary = {"unresolved_issue_count": 3}
+                else:
+                    unresolved_summary = {
+                        "unresolved_issue_count": len(unresolved_rows),
+                        "unresolved_issues": [dict(row) for row in unresolved_rows],
+                    }
                 return SimpleNamespace(
                     run_dir="/tmp/state/novel/applies/apply-1",
                     result={
@@ -2260,7 +2328,7 @@ class TestReviewApplyCli(unittest.TestCase):
                             "salvage_conflict_count": 0,
                             "salvage_skipped": salvage_skipped,
                             "change_count": applied_n,
-                            "unresolved_issue_count": 3,
+                            **unresolved_summary,
                             "source_reviews": ["review-20261026-000002"],
                             "superseded_count": 1,
                             "folded_count": 0,
@@ -2289,7 +2357,7 @@ class TestReviewApplyCli(unittest.TestCase):
         self.assertIsNone(captured["select"])
         self.assertIn("已写回 chapters/（ch0）共 2 段", result.output)
         self.assertIn("过期跳过 1 段", result.output)  # R6：stale_skipped 呈现
-        self.assertIn("issues 3 项", result.output)
+        self.assertIn("另有 3 项问题在来源 Review 就没拿到改写", result.output)  # AC9
         self.assertIn("assemble", result.output)
 
     def test_cli_hides_stale_note_when_zero(self):
@@ -2509,6 +2577,39 @@ class TestReviewApplyCli(unittest.TestCase):
         flat = result.output.replace("\n", "")
         self.assertIn("含抢救建议 2 条（未经 fix 阶段）", flat)
         self.assertIn("另跳过 1 个可抢救来源", flat)
+
+    def test_cli_unresolved_issues_say_review_gap_not_apply_skip(self):
+        """AC9：未解問題列成「來源 Review 就沒拿到改写」+ 座標與理由，不讀成套用跳過。"""
+        cfg = _cfg("/tmp/state")
+        captured: dict = {}
+        rows = [
+            {
+                "review_id": "review-20261026-000002",
+                "chapter": 14,
+                "segment_index": 96,
+                "type": "missing",
+                "detail": "譯文完全缺少開頭與結尾引號",
+                "suggestion": "「……減個肥……」",
+            }
+        ]
+        with (
+            patch("trans_novel.cli._load_config", return_value=cfg),
+            patch("trans_novel.cli._require_input_file"),
+            patch(
+                "trans_novel.pipeline.review_apply.ReviewApplyService",
+                self._fake_service(captured, unresolved_rows=rows),
+            ),
+        ):
+            result = CliRunner().invoke(app, ["review-apply", "input.txt", "--all"])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        flat = result.output.replace("\n", "")
+        self.assertIn("1 项问题在来源 Review 就没拿到改写", flat)
+        self.assertIn("重跑 review 才会修", flat)
+        self.assertIn("ch14 seg96", flat)
+        self.assertIn("譯文完全缺少開頭與結尾引號", flat)
+        # 舊措辭（「未触及未解 issues N 项仍需 review」）把 Review 缺口讀成套用跳過。
+        self.assertNotIn("仍需 review", flat)
 
     def test_cli_review_menu_marks_incomplete_sources(self):
         """AC4：非 completed 來源在菜單打「未完成」標記（僅提示，不阻擋）。"""

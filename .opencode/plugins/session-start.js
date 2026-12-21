@@ -2,100 +2,128 @@
 /**
  * Trellis Session Start Plugin
  *
- * Injects context when user sends the first message in a session.
- * Uses OpenCode's chat.message hook directly so the context persists in history.
+ * Injects compact SessionStart context into the copy of the latest user
+ * message that OpenCode sends to the model, so TUI / Web / SQLite history
+ * stay untouched (issue #553).
+ *
+ * Dual OpenCode entrypoint (v1 >= 1.18.29 and v2):
+ *   - v1 calls `server()` and merges the returned hook map.
+ *   - v2 calls `setup(ctx)` and registers through domain hooks.
+ * Both read the same injection core below; only the transport differs:
+ *   v1 `experimental.chat.messages.transform` ({info, parts}[] transcript)
+ *   v2 `ctx.session.hook("context")` ({role, content}[] request messages)
+ * The v2 `compaction` hook is deliberately NOT registered: v1 fired the
+ * transform on compaction too, but the session context exists to orient
+ * agent replies, not compaction summaries.
  */
 
-import { TrellisContext, contextCollector, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
+import { TrellisContext, debugLog, isTrellisSubagent } from "../lib/trellis-context.js"
 import {
-  buildSessionContext,
-  hasPersistedInjectedContext,
-  markContextInjected,
-} from "../lib/session-utils.js"
+  MESSAGES_TRANSFORM_HOOK,
+  platformInputFromMessages,
+  prependEphemeralText,
+  prependEphemeralTextV2,
+  transcriptHasAssistantMessage,
+  transcriptHasAssistantMessageV2,
+} from "../lib/context-visibility.js"
+import { buildSessionContext } from "../lib/session-utils.js"
 
-// OpenCode 1.2.x expects plugins to be factory functions (see inject-subagent-context.js comment).
-export default async ({ directory, client }) => {
-  const ctx = new TrellisContext(directory)
-  debugLog("session", "Plugin loaded, directory:", directory)
+const FIRST_REPLY_NOTICE_RE = /<first-reply-notice>[\s\S]*?<\/first-reply-notice>\s*/g
 
-  return {
-    event: ({ event }) => {
-      try {
-        if (event?.type === "session.compacted" && event?.properties?.sessionID) {
-          const sessionID = event.properties.sessionID
-          contextCollector.clear(sessionID)
-          debugLog("session", "Cleared processed flag after compaction for session:", sessionID)
+function stripFirstReplyNotice(context) {
+  return context.replace(FIRST_REPLY_NOTICE_RE, "")
+}
+
+function hooksDisabled() {
+  return (
+    process.env.TRELLIS_HOOKS === "0" ||
+    process.env.TRELLIS_DISABLE_HOOKS === "1" ||
+    process.env.OPENCODE_NON_INTERACTIVE === "1"
+  )
+}
+
+export default {
+  id: "trellis-session-start",
+
+  // OpenCode v1 (>= 1.18.29): `server()` returns the v1 hook map.
+  async server({ directory }) {
+    const ctx = new TrellisContext(directory)
+    debugLog("session", "Plugin loaded (v1 server), directory:", directory)
+
+    return {
+      [MESSAGES_TRANSFORM_HOOK]: async (_input, output) => {
+        try {
+          const messages = output?.messages
+          const platformInput = platformInputFromMessages(messages)
+          const agent = platformInput?.agent || "unknown"
+          debugLog("session", "messages.transform called, agent:", agent)
+
+          if (isTrellisSubagent(platformInput)) {
+            debugLog("session", "Skipping trellis subagent turn:", agent)
+            return
+          }
+
+          if (hooksDisabled()) {
+            debugLog("session", "Skipping - hooks disabled")
+            return
+          }
+
+          let context = buildSessionContext(ctx, platformInput)
+          if (transcriptHasAssistantMessage(messages)) {
+            context = stripFirstReplyNotice(context)
+          }
+          debugLog("session", "Built context, length:", context.length)
+          prependEphemeralText(messages, context)
+        } catch (error) {
+          debugLog("session", "Error in messages.transform:", error.message, error.stack)
         }
-      } catch (error) {
-        debugLog(
-          "session",
-          "Error in event hook:",
-          error instanceof Error ? error.message : String(error),
-        )
-      }
-    },
+      },
+    }
+  },
 
-    // chat.message - triggered when user sends a message.
-    // Modify the message in-place so the context is persisted with updateMessage/updatePart.
-    "chat.message": async (input, output) => {
+  // OpenCode v2: `setup(ctx)` registers the domain-hook equivalent.
+  //
+  // v1 never calls `setup()` on a module that exports `server()` — its loader
+  // short-circuits on the `server` export, so v1 injection happens entirely
+  // through `server()`. (v1's promise adapter does invoke `setup()`, but only
+  // for separately-registered v2 promise plugins, whose context carries no
+  // `location`/`session` domains.) Stand down on any host that calls
+  // `setup()` without the required domains: registration needs the real v2
+  // host context.
+  async setup(pluginCtx) {
+    const directory = pluginCtx?.location?.directory
+    if (!directory || !pluginCtx?.session?.hook) {
+      debugLog("session", "setup() skipped: host has no location/session domain (incomplete setup context)")
+      return
+    }
+    const ctx = new TrellisContext(directory)
+    debugLog("session", "Plugin loaded (v2 setup), directory:", directory)
+
+    await pluginCtx.session.hook("context", (event) => {
       try {
-        const sessionID = input.sessionID
-        const agent = input.agent || "unknown"
-        debugLog("session", "chat.message called, sessionID:", sessionID, "agent:", agent)
+        const agent = event?.agent || "unknown"
+        debugLog("session", "session context hook called, agent:", agent)
 
-        // Skip Trellis sub-agent turns — sub-agent context is injected by
-        // `inject-subagent-context.js` on the parent's tool.execute.before;
-        // re-injecting the main-session SessionStart here would drown that.
-        if (isTrellisSubagent(input)) {
+        if (isTrellisSubagent(event)) {
           debugLog("session", "Skipping trellis subagent turn:", agent)
           return
         }
 
-        if (process.env.TRELLIS_HOOKS === "0" || process.env.TRELLIS_DISABLE_HOOKS === "1") {
-          debugLog("session", "Skipping - TRELLIS_HOOKS disabled")
+        if (hooksDisabled()) {
+          debugLog("session", "Skipping - hooks disabled")
           return
         }
 
-        if (process.env.OPENCODE_NON_INTERACTIVE === "1") {
-          debugLog("session", "Skipping - non-interactive mode")
-          return
+        const platformInput = { sessionID: event?.sessionID, agent: event?.agent }
+        let context = buildSessionContext(ctx, platformInput)
+        if (transcriptHasAssistantMessageV2(event?.messages)) {
+          context = stripFirstReplyNotice(context)
         }
-
-        if (contextCollector.isProcessed(sessionID)) {
-          debugLog("session", "Skipping - session already processed")
-          return
-        }
-
-        if (await hasPersistedInjectedContext(client, ctx.directory, sessionID)) {
-          contextCollector.markProcessed(sessionID)
-          debugLog("session", "Skipping - session already contains persisted Trellis context")
-          return
-        }
-
-        const context = buildSessionContext(ctx, input)
         debugLog("session", "Built context, length:", context.length)
-
-        const parts = output?.parts || []
-        const textPartIndex = parts.findIndex(
-          p => p.type === "text" && p.text !== undefined
-        )
-
-        if (textPartIndex !== -1) {
-          const originalText = parts[textPartIndex].text || ""
-          parts[textPartIndex].text = `${context}\n\n---\n\n${originalText}`
-          markContextInjected(parts[textPartIndex])
-          debugLog("session", "Injected context into chat.message text part, length:", context.length)
-        } else {
-          const injectedPart = { type: "text", text: context }
-          markContextInjected(injectedPart)
-          parts.unshift(injectedPart)
-          debugLog("session", "Prepended new text part with context, length:", context.length)
-        }
-
-        contextCollector.markProcessed(sessionID)
+        prependEphemeralTextV2(event?.messages, context, "sessionStart")
       } catch (error) {
-        debugLog("session", "Error in chat.message:", error.message, error.stack)
+        debugLog("session", "Error in session context hook:", error.message, error.stack)
       }
-    },
-  }
+    })
+  },
 }

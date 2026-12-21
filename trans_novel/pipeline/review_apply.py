@@ -29,7 +29,12 @@ overlay 与 ``reviews/<id>/result.json`` 的 ``changes[]``，正式
    字段（``text_segments`` 过滤空白源文段，两者可分歧）；
 4. 只改 ``segment.target``（``polished`` / ``source`` / 段拓扑不动）；
 5. 有变更的章写 ``applies/apply-<ts>/before|after/ch<N>.json`` 整章快照
-   （before 即回滚源），``write_json_atomic`` 原子落盘。
+   （before 即回滚源），``write_json_atomic`` 原子落盘；
+6. 摘要另帶 ``unresolved_issues[]``（照抄來源 ``result.json["issues"]``，即
+   Review 最終輪仍未解的問題）：這些 issue **沒有對應改寫**——真語料實證
+   （2026-10-28，``state/`` 5 本書全部 review record）135/135 條 issue 的
+   ``issue_key`` 都不與任何 ``changes[].issue_keys`` 相交，故本服務無從下手，
+   只能重跑 review。CLI 據此措辭，避免讀成「套用跳過了它們」。
 
 2026-10-26（task ``10-26-review-apply-selection-display``）：来源不再「默认
 只取最新一次 completed」，而是**候选集 + 可多选合并**：
@@ -146,6 +151,17 @@ def _scope_label(chapters: set[int] | frozenset[int] | None) -> str:
     return "第 " + "、".join(str(ci) for ci in ordered) + " 章"
 
 
+def _opt_int(value: Any) -> int | None:
+    """Review issue 行的 ``chapter``/``index`` 归一为 int；缺失或畸形回 ``None``。"""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int):
+        return value
+    if isinstance(value, str) and value.strip().isdigit():
+        return int(value.strip())
+    return None
+
+
 @dataclass(frozen=True)
 class ReviewCandidate:
     """一次可当作 review-apply 来源的 Review（已过 viable 闸）。
@@ -165,6 +181,12 @@ class ReviewCandidate:
     status: str = ""
     #: 中断记录可抢救的 issue 数（``changes`` 为空时才解析，见 review_salvage）。
     salvageable_count: int = 0
+    #: 來源最終輪仍未解的問題（``result.json["issues"]``）：fixer 未產出改寫，
+    #: 本服務無從下手（見模組 docstring 第 6 點與真語料實證）。元素為緊湊行
+    #: ``{review_id, chapter, segment_index, type, detail, suggestion}``——
+    #: ``detail``/``suggestion`` 全量保留（LLM 產出不因長度丟棄），完整清單另見
+    #: ``applies/<id>/result.json`` 的 ``summary.unresolved_issues``。
+    unresolved_issues: tuple[dict[str, Any], ...] = ()
 
     def display_row(self) -> dict[str, Any]:
         """返回来源菜单显示字段（不含完整 result，避免把整份 record 交给前端）。"""
@@ -627,6 +649,20 @@ class ReviewApplyService:
         digests = digests if isinstance(digests, dict) else {}
         changes = self._select_changes(result, chapter=None)
         started_at = str(result.get("started_at") or "")
+        # ``issues`` = Review 最終輪仍未解項（無對應改寫，故無法套用）；同时是
+        # ``issue_count`` 與 ``unresolved_issues`` 的唯一來源，避免兩處各數一次。
+        issues = [i for i in (result.get("issues") or []) if isinstance(i, dict)]
+        unresolved = tuple(
+            {
+                "review_id": name,
+                "chapter": _opt_int(issue.get("chapter")),
+                "segment_index": _opt_int(issue.get("index")),
+                "type": str(issue.get("type") or ""),
+                "detail": str(issue.get("detail") or ""),
+                "suggestion": str(issue.get("suggestion") or ""),
+            }
+            for issue in issues
+        )
         salvageable = 0
         if not changes and run_dir and started_at:
             # current_of 讓差量式建議能安全落地、片段級建議被擋掉（真書事故後收緊）。
@@ -636,12 +672,13 @@ class ReviewApplyService:
             result=result,
             scope_chapter=_review_scope_chapter(result),
             termination=str(result.get("termination") or ""),
-            issue_count=len([i for i in (result.get("issues") or []) if isinstance(i, dict)]),
+            issue_count=len(issues),
             change_count=len(changes),
             context_digest=str(digests.get("context") or ""),
             started_at=started_at,
             status=str(result.get("status") or ""),
             salvageable_count=salvageable,
+            unresolved_issues=unresolved,
         )
 
     def _list_candidates(
@@ -1170,7 +1207,10 @@ class ReviewApplyService:
 
         applied: list[dict[str, Any]] = []
         touched: list[int] = []
-        unresolved = sum(candidate.issue_count for candidate in candidates)
+        unresolved_issues = [
+            dict(row) for candidate in candidates for row in candidate.unresolved_issues
+        ]
+        unresolved = len(unresolved_issues)
 
         def _summary() -> dict[str, Any]:
             """终局/失败摘要（R6：新增 ``stale_skipped``，其余沿用 e9aacff/R7）。"""
@@ -1185,6 +1225,7 @@ class ReviewApplyService:
                 "salvage_skipped": salvage_skipped,
                 "change_count": len(rows),
                 "unresolved_issue_count": unresolved,
+                "unresolved_issues": [dict(row) for row in unresolved_issues],
                 "source_reviews": list(source_reviews),
                 "superseded_count": merged["superseded_count"],
                 "folded_count": merged["folded_count"],

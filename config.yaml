@@ -20,10 +20,11 @@ language:
     preset_R18_literary_master: yes
     preset_R18_coach_master: yes
     preset_R18_female_master: yes
+    preset_R18_director_master: yes
 llm:
   provider: strata
-  base_url: http://localhost:18001/v1
-  api_key_env: STRATA_API_KEY
+  base_url: http://100.71.149.34:8080/v1/
+  api_key_env: PUBLIC
   # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关
   log_llm_io: true
   # deepseek | openai | openrouter | qwen | none
@@ -38,7 +39,7 @@ llm:
   # 本機未驗證此 vLLM 是否接受每請求 chat_template；服務端拒絕時改用 --chat-template。
   tiers:
     strong:
-      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      model: qwen3.8-flash-next-iq3_s-cvec
       options:
         thinking: true
         # 实测更正：Strata 忽略 reasoning_effort 的 low/medium/high 差异
@@ -52,7 +53,7 @@ llm:
     # 偏離模型卡基準 1.0。首跑 0.3 時 12/15 章 EmptyContentError（thinking 燒盡
     # 預算不吐答案，events len=0 reasoning>0 fr=stop），上調 0.5 遠離退化區。
     cheap:
-      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      model: qwen3.8-flash-next-iq3_s-cvec
       options:
         thinking: true
         # 首跑 medium 時 EmptyContentError 燒盡率 60-80%（thinking 8k-48k tok 不吐答案，
@@ -63,7 +64,7 @@ llm:
     # thinking=false → reasoning_effort=none，實測 reasoning 0、content 正常。
     # 這是本部署唯一有效的 reasoning 控制槓桿。
     fast:
-      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      model: qwen3.8-flash-next-iq3_s-cvec
       options:
         thinking: false
         # G3/G4 机械：低温 0.3
@@ -86,7 +87,7 @@ pipeline:
   review_agent_max_evidence_rounds: 2
   review_conflict_arbitration: true
   review_fix_loop: true
-  review_fix_max_rounds: 2
+  review_fix_max_rounds: 4
   review_clean_confirmations: 2
   glossary_scope: chapter
 output:

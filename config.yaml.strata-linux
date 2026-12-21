@@ -1,0 +1,125 @@
+language:
+  source: auto
+  target: zh_TW
+  # 情緒增益檔位：譯文對原文形式手段（感嘆詞/省略/拖音/破折/句末助詞）承載的
+  # 心理狀態的顯化強度（emotion-gain-profiles 任務）。
+  #   faithful  預設：低承諾重建，原文形式未編碼的語彙補入仍算 added 可報
+  #   amplified 允許顯化（例：あっ→糟了、嗚呼……覚悟→「啊……完了……」），
+  #             原譯過淡以 missing/語用損失報告
+  #   loud      在 amplified 上再加強（跨句情緒標記強化、R-18 氛圍段增密）；
+  #             供速讀/高氛圍段
+  # 注意：本專案單一 config.yaml 全書共用——設 loud 即所有書 loud；
+  # 對不需放大的書請先回撥 faithful 再跑該書 review/translate。
+  # 2026-10-27 主上裁示：全裸が合法のセックス大国（R-18 氛圍書）＝loud。
+  emotion_gain: loud
+  # 編者註記層（10-28-editor-notes-layer）：譯文之外的平行註記，epub 腳注/txt 行內。
+  # 2026-10-28 dry-run：單章驗證 editor-notes。
+  editor_notes: yes
+  editor_presets:
+    preset_translator_master: yes
+    preset_R18_literary_master: yes
+    preset_R18_coach_master: yes
+    preset_R18_female_master: yes
+    preset_R18_director_master: yes
+llm:
+  provider: strata
+  base_url: http://localhost:18001/v1
+  api_key_env: STRATA_API_KEY
+  # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关
+  log_llm_io: true
+  # deepseek | openai | openrouter | qwen | none
+  # strata 必须用 openai：其 reasoning_effort 只认请求顶层；qwen 风格把 effort 塞进
+  # chat_template_kwargs 内，实测被 Strata 忽略（仅剩 thinking 二元开关）。
+  reasoning_style: openai
+  # 总帐口径 = 输入+输出（base.py _ledger_tokens → clamp_output_tokens），
+  # 必须对齐服务端上下文窗口（/props n_ctx）并留 ≥ CLAMP_FLOOR(4096) 给输出。
+  # 现值对齐 Strata n_ctx=100000（远端 2026-10-26 调整后）；ctx 变动须同步改这里。
+  max_tokens: 100000
+  # chat_template: path/to/chat_template.jinja
+  # 本機未驗證此 vLLM 是否接受每請求 chat_template；服務端拒絕時改用 --chat-template。
+  tiers:
+    strong:
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      options:
+        thinking: true
+        # 实测更正：Strata 忽略 reasoning_effort 的 low/medium/high 差异
+        # （中位数 420/394/430，与「未设置」同级）。唯一可靠控制是 thinking 开/关；
+        # thinking 深度上限由服务端按 max_tokens 扣 answer reserve 决定。
+        reasoning_effort: medium
+        # G1 生成（translate/polish）：Qwen3.5 Thinking Mode 模型卡基準
+        sampling: {temperature: 1.0, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0, repetition_penalty: 1.0}
+    # G2 判断/取证（书级+逐章 analyzer、merge ×5、review 比对、glossary-review、
+    # extractor、consistency QA、annotation_aligner）：同模型零品质损失，低温 0.5
+    # 偏離模型卡基準 1.0。首跑 0.3 時 12/15 章 EmptyContentError（thinking 燒盡
+    # 預算不吐答案，events len=0 reasoning>0 fr=stop），上調 0.5 遠離退化區。
+    cheap:
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      options:
+        thinking: true
+        # 首跑 medium 時 EmptyContentError 燒盡率 60-80%（thinking 8k-48k tok 不吐答案，
+        # events llm_ask_fallback 實證）→ 主上裁決降 low 砍思考預算（2026-08-29）
+        reasoning_effort: low
+        sampling: {temperature: 0.5, top_p: 0.95, top_k: 20, min_p: 0.0, presence_penalty: 0.0, repetition_penalty: 1.0}
+    # 機械任務（digest 摘要、回譯、review-fix、glossary-refine）關閉思考：
+    # thinking=false → reasoning_effort=none，實測 reasoning 0、content 正常。
+    # 這是本部署唯一有效的 reasoning 控制槓桿。
+    fast:
+      model: SC117-Qwen3.8-Flash-Next-IQ3_S
+      options:
+        thinking: false
+        # G3/G4 机械：低温 0.3
+        sampling: {temperature: 0.3, top_p: 0.95, top_k: 20, presence_penalty: 0.0, repetition_penalty: 1.0}
+pipeline:
+  review: true
+  polish: true
+  backtranslate_sample: 0
+  consistency_qa: true
+  rolling_context_segments: 6 # 注入的前文译文尾段数；兼作 nlp_digest 失效窗口 N（T04）
+  book_understanding: true
+  prescan_concurrency: 2
+  chapter_analysis_concurrency: 2
+  annotation_alignment: true
+  review_concurrency: 2
+  editor_notes_concurrency: 2 # 編者註記章級併發：wave 內並行 LLM、主線程依章序落盤（1=串行，>1 產物與 1 相同）
+  review_output_retries: 2
+  review_agent_loop: true
+  review_agent_tier: cheap
+  review_agent_max_evidence_rounds: 2
+  review_conflict_arbitration: true
+  review_fix_loop: true
+  review_fix_max_rounds: 4
+  review_clean_confirmations: 2
+  glossary_scope: chapter
+output:
+  mono: true
+  bilingual: true
+  bilingual_order: target_first
+  bilingual_preserve_source_style: false
+  about_page: true
+segment:
+  max_chars_per_batch: 1800
+  max_chars_per_segment: 1200
+
+honorific:
+  strategy: keep_style
+
+punctuation:
+  normalize: true
+
+# ── NLP 標註（prepare --nlp）────────────────────────────────────────────────
+# 模型授權：zh/ja MTL 模型為 CC BY-NC-SA 4.0（僅供研究/教學），商用請改用 jieba（MIT）。
+nlp:
+  token_mtl: auto   # auto | yes | no —— 是否用 MTL tok/pos/ner 模型標註源文
+  confidence_upper: 0.9      # LLM 修正 POS/NER 標注的回寫門檻（prepare-nlp / review-nlp）
+  refine_tier: strong        # LLM 修正/審校用的模型檔位
+  refine_batch_size: 20      # 每章 LLM refine 的單批段數上限
+  refine_enabled: false      # prepare-nlp 是否跑 LLM 修正 pass（false = 只標注產 sidecar，省用量）
+  # models:          # 可選：覆寫語言預設 MTL 模型（必須在白名單內）
+  #   zh: CLOSE_TOK_POS_NER_SRL_DEP_SDP_CON_ELECTRA_BASE_ZH
+  #   ja: NPCMJ_UD_KYOTO_TOK_POS_CON_BERT_BASE_CHAR_JA
+
+paths:
+  state_dir: state
+regional:
+  enabled: true
+  db_path: state/regional_reference.db

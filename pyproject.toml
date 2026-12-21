@@ -55,6 +55,7 @@ ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["slow: real-model integration/smoke, needs live endpoint", "integration: live-endpoint tests"]
 
 [project.scripts]
 trans-novel = "trans_novel.cli:main"
