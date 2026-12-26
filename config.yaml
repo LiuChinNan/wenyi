@@ -24,7 +24,7 @@ language:
 llm:
   provider: strata
   base_url: http://100.71.149.34:8080/v1/
-  api_key_env: PUBLIC
+  api_key_env: STRATA_API_KEY_WIN
   # 全量 LLM I/O 审计日志（llm_request_logs.jsonl 单文件，request/response 成对相邻），预设关
   log_llm_io: true
   # deepseek | openai | openrouter | qwen | none
